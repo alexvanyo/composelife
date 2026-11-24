@@ -95,7 +95,7 @@ kotlin {
         val wasmJsMain = getByName("wasmJsMain") {
             dependsOn(jbMain)
             dependencies {
-                implementation(libs.kotlinx.browser)
+                api(libs.kotlinx.browser)
             }
         }
         val commonTest = getByName("commonTest") {
