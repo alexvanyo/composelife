@@ -64,13 +64,39 @@ lean {
         "com/alexvanyo/composelife/algorithm/Equivalence\$Wrapper.class",
         "com/alexvanyo/composelife/algorithm/Equivalence\$FixedWrapper.class",
         "com/alexvanyo/composelife/algorithm/Equivalence\$ReusableWrapper.class",
+        // Area 21: Fixed-Format Cell State Serializer Bridges
+        "com/alexvanyo/composelife/model/FixedFormatCellStateSerializerKt.class",
+        "com/alexvanyo/composelife/model/PlaintextCellStateSerializer.class",
+        "com/alexvanyo/composelife/model/Life106CellStateSerializer.class",
+        "com/alexvanyo/composelife/model/Life105CellStateSerializer.class",
+        "com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer.class",
+        "com/alexvanyo/composelife/model/MacrocellCellStateSerializer.class",
+        "com/alexvanyo/composelife/model/MacrocellDag.class",
+        "com/alexvanyo/composelife/model/MacrocellDag\$IdentityKey.class",
+        // Area 22: FlatHashLifeCellState Bridge
+        "com/alexvanyo/composelife/model/FlatHashLifeCellStateKt.class",
+        "com/alexvanyo/composelife/model/FlatHashLifeCellState.class",
+        "com/alexvanyo/composelife/model/CellCursorIterator.class",
+        "com/alexvanyo/composelife/model/IdentityKey.class",
+        // Area 23: HashLifeCellState & MacroCell.jb
+        "com/alexvanyo/composelife/model/MacroCell_jbKt.class",
+        "com/alexvanyo/composelife/model/HashLifeCellStateKt.class",
+        "com/alexvanyo/composelife/model/HashLifeCellState.class",
+        // Area 24: NaiveGameOfLifeAlgorithm & GameOfLifeState
+        "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm.class",
+        "com/alexvanyo/composelife/model/GameOfLifeStateKt.class",
+        "com/alexvanyo/composelife/model/ImmutableGameOfLifeState.class",
+        "com/alexvanyo/composelife/model/MutableGameOfLifeStateImpl.class",
     )
     // Function-reference constructors (`::computeNextGenerationPureKotlin`) load `BitComputationKt::class` with an
     // `ldc` class constant, which the lifted instruction subset does not model. They are not verified; the
     // `<clinit>` that creates each singleton instance is, with `mkAlgKotlinHooks` modelling the constructed object.
+    // `emitsAnyCellPastX`/`emitsAnyCellPastY` discard unused `Long` parameters of inline lambdas via `pop2`.
     kotlinBytecodeUnliftedMethods.addAll(
         "com/alexvanyo/composelife/algorithm/HashLifeComputationKt\$computeLevel4NextGeneration\$1.<init>",
         "com/alexvanyo/composelife/algorithm/HashLifeComputationKt\$computeLevel4NextGeneration\$2.<init>",
+        "com/alexvanyo/composelife/model/FlatHashLifeCellStateKt.emitsAnyCellPastX",
+        "com/alexvanyo/composelife/model/FlatHashLifeCellStateKt.emitsAnyCellPastY",
     )
     entries {
         register("algorithm") {

@@ -16,18 +16,19 @@
 
 import Jvm.Audit
 import theorems.SerializersModelTheorems
+import theorems.SaversModelTheorems
 import proofs.Mutations
 
 open Lean Elab Command in
 elab "#audit_master_theorem_axioms" : command =>
-  Jvm.checkMasterTheoremAxioms (· == `theorems.SerializersModelTheorems)
+  Jvm.checkMasterTheoremAxioms (fun m => m == `theorems.SerializersModelTheorems || m == `theorems.SaversModelTheorems)
 
 #audit_master_theorem_axioms
 
 open Lean Elab Command in
 elab "#audit_master_theorem_names" : command =>
   Jvm.checkMasterTheoremNames
-    (· == `theorems.SerializersModelTheorems)
+    (fun m => m == `theorems.SerializersModelTheorems || m == `theorems.SaversModelTheorems)
     (fun mod => mod.getRoot == `proofs)
 
 #audit_master_theorem_names

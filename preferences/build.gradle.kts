@@ -29,9 +29,24 @@ plugins {
     alias(libs.plugins.convention.androidLibraryKsp)
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "Preferences:static"
+    packageName = "com.alexvanyo.composelife.preferences"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/preferences/CurrentShapeKt.class",
+        "com/alexvanyo/composelife/preferences/ToolConfigKt.class",
+        "com/alexvanyo/composelife/preferences/DateTimePeriodExtensionsKt.class",
+        "com/alexvanyo/composelife/preferences/UUIDExtensionsKt.class",
+        "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesKt.class",
+        "com/alexvanyo/composelife/preferences/PreferencesProtoTransform.class",
+        "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferencesKt.class",
+    )
 }
 
 kotlin {
@@ -130,6 +145,10 @@ kotlin {
         }
         val desktopTest by getting {
             dependsOn(jvmTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
+            }
         }
         val androidSharedTest by getting {
             dependsOn(jvmTest)

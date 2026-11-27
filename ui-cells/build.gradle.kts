@@ -47,6 +47,12 @@ lean {
         "com/alexvanyo/composelife/ui/cells/GridDraggableAnchors2d.class",
         "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl.class",
         "com/alexvanyo/composelife/ui/cells/TrackingCellWindowViewportState.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowViewport.class",
+        "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Fixed.class",
+        "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Navigable.class",
+        "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Tracking.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionStateKt.class",
+        "com/alexvanyo/composelife/ui/cells/CellStateDropState\$DropPreview.class",
     )
 }
 

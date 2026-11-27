@@ -18,5 +18,6 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.BackstackNavigation
 import proofs.KotlinJvmEquiv.BackstackState
+import proofs.KotlinJvmEquiv.SceneStrategy
 
 #audit_jvm_equiv_axioms Navigation.KotlinJvmVerification Navigation.KotlinJvmBytecode

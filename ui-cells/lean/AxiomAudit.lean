@@ -16,18 +16,20 @@
 
 import Jvm.Audit
 import theorems.ViewportMathModelTheorems
+import theorems.SelectionAndDropModelTheorems
 import proofs.Mutations
 
 open Lean Elab Command in
 elab "#audit_master_theorem_axioms" : command =>
-  Jvm.checkMasterTheoremAxioms (· == `theorems.ViewportMathModelTheorems)
+  Jvm.checkMasterTheoremAxioms
+    (fun m => m == `theorems.ViewportMathModelTheorems || m == `theorems.SelectionAndDropModelTheorems)
 
 #audit_master_theorem_axioms
 
 open Lean Elab Command in
 elab "#audit_master_theorem_names" : command =>
   Jvm.checkMasterTheoremNames
-    (· == `theorems.ViewportMathModelTheorems)
+    (fun m => m == `theorems.ViewportMathModelTheorems || m == `theorems.SelectionAndDropModelTheorems)
     (fun mod => mod.getRoot == `proofs)
 
 #audit_master_theorem_names
