@@ -44,6 +44,12 @@ composeCompiler {
 lean {
     target = "SessionValue:static"
     packageName = "com.alexvanyo.composelife.sessionvalue"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl.class",
+        "com/alexvanyo/composelife/sessionvalue/MappedSessionValueHolder.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueSaverKt.class",
+    )
     entries {
         register("sessionValue") {
             leanFile = "SessionValue/Basic.lean"
@@ -124,6 +130,9 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jbTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jbTest)

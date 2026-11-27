@@ -7,10 +7,14 @@ moreLeanArgs = ["-M4096", "-j2"]
 name = "UiCells"
 roots = [
   "models.ViewportMathModel",
+  "models.SelectionAndDropModel",
   "proofs.ViewportMathModelProofs",
+  "proofs.SelectionAndDropModelProofs",
   "theorems.ViewportMathModelTheorems",
+  "theorems.SelectionAndDropModelTheorems",
   "proofs.Mutations",
   "JvmSemantics",
+  "SelectionDropJvmSemantics",
   "AxiomAudit",
 ]
 

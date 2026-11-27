@@ -50,6 +50,11 @@ lean {
         "com/alexvanyo/composelife/ui/util/NonNegativeLongKt.class",
         "com/alexvanyo/composelife/ui/util/NonNegativeDouble.class",
         "com/alexvanyo/composelife/ui/util/NonNegativeDoubleKt.class",
+        "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/PlaceableExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/LayoutCoordinatesExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/DraggableAnchors2DConfig.class",
+        "com/alexvanyo/composelife/ui/util/MapDraggableAnchors2D.class",
     )
 }
 
