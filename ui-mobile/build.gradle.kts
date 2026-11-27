@@ -35,6 +35,8 @@ lean {
     packageName = "com.alexvanyo.composelife.ui.mobile.component"
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/mobile/ThemeKt.class",
     )
 }
 

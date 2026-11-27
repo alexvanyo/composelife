@@ -25,5 +25,6 @@ import proofs.KotlinJvmEquiv.UiUtil
 import proofs.KotlinJvmEquiv.LayoutAndAnchors
 import proofs.KotlinJvmEquiv.AnimatedVisibilityUi
 import proofs.KotlinJvmEquiv.CrossfadeUi
+import proofs.KotlinJvmEquiv.EdgeToEdgeDialogUi
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode
