@@ -87,6 +87,14 @@ class LeanConventionPlugin :
             exclude(".lake/**")
         }
 
+        val sharedComposeJvmLeanFiles = fileTree(isolated.rootProject.projectDirectory.dir("compose-jvm-lean")) {
+            include("**/*.lean")
+            include("lakefile.toml")
+            include("lakefile.lean")
+            include("lean-toolchain")
+            exclude(".lake/**")
+        }
+
         val moduleLeanInputFiles = leanExtension.leanDirectory.asFileTree.matching {
             include("**/*.lean")
             include("**/lrat/*.lrat")
@@ -109,6 +117,10 @@ class LeanConventionPlugin :
                     include("**/*.lean")
                     exclude(".lake/**")
                 },
+                fileTree(isolated.rootProject.projectDirectory.dir("compose-jvm-lean")) {
+                    include("**/*.lean")
+                    exclude(".lake/**")
+                },
             )
             stampFile.set(layout.buildDirectory.file("lean/check-bv-check.stamp"))
         }
@@ -118,7 +130,7 @@ class LeanConventionPlugin :
             group = LifecycleBasePlugin.VERIFICATION_GROUP
             dependsOn(cacheLean, checkLeanBvCheck)
             workingDir.set(leanExtension.leanDirectory)
-            leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles)
+            leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles, sharedComposeJvmLeanFiles)
             target.set(leanExtension.target)
             stampFile.set(layout.buildDirectory.file("lean/verify-lean.stamp"))
             usesService(heavyTaskLimitingBuildService)
@@ -130,7 +142,7 @@ class LeanConventionPlugin :
             group = LifecycleBasePlugin.BUILD_GROUP
             dependsOn(verifyLean)
             usesService(leanTaskLimitingBuildService)
-            leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles)
+            leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles, sharedComposeJvmLeanFiles)
             leanBinary.set(leanExtension.leanBinary)
             workingDir.set(leanExtension.leanDirectory)
             packageName.set(leanExtension.packageName)
@@ -181,7 +193,7 @@ class LeanConventionPlugin :
             group = LifecycleBasePlugin.VERIFICATION_GROUP
             dependsOn(verifyLean, checkLeanBvCheck, generateLeanKotlin)
             workingDir.set(leanExtension.leanDirectory)
-            leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles)
+            leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles, sharedComposeJvmLeanFiles)
             scriptFile.set(jvmBytecodeLiftScript)
             moduleNamespace.set(leanExtension.target.map { leanTarget -> leanTarget.substringBefore(':') })
             generatedBytecodeDir.set(layout.buildDirectory.dir("generated/lean/jvm"))
@@ -230,6 +242,9 @@ class LeanConventionPlugin :
                     .withPathSensitivity(PathSensitivity.RELATIVE)
                 inputs.files(sharedJvmLeanFiles)
                     .withPropertyName("sharedJvmLeanSources")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                inputs.files(sharedComposeJvmLeanFiles)
+                    .withPropertyName("sharedComposeJvmLeanSources")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
                 inputs.file(jvmBytecodeLiftScript)
                     .withPropertyName("jvmBytecodeLiftScript")
