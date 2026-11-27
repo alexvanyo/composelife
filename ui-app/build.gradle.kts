@@ -29,9 +29,19 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "UiApp:static"
+    packageName = "com.alexvanyo.composelife.ui.app.info"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.class",
+        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.class",
+    )
 }
 
 metro {
@@ -178,6 +188,7 @@ kotlin {
         val desktopTest by getting {
             dependsOn(jvmTest)
             dependencies {
+                implementation(projects.leanTestFixtures)
                 implementation(libs.kotlinx.coroutines.swing)
             }
         }

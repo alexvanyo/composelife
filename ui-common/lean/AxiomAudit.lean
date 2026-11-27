@@ -19,13 +19,16 @@ import theorems.TargetStateModelTheorems
 import theorems.EasingPiecewiseModelTheorems
 import theorems.ColorComponentModelTheorems
 import theorems.UiUtilModelTheorems
+import theorems.LayoutAndAnchorsModelTheorems
+import theorems.AnimatedVisibilityUiModelTheorems
 import proofs.Mutations
 
 open Lean Elab Command in
 elab "#audit_master_theorem_axioms" : command =>
   Jvm.checkMasterTheoremAxioms
     (fun mod => mod == `theorems.TargetStateModelTheorems || mod == `theorems.EasingPiecewiseModelTheorems ||
-      mod == `theorems.ColorComponentModelTheorems || mod == `theorems.UiUtilModelTheorems)
+      mod == `theorems.ColorComponentModelTheorems || mod == `theorems.UiUtilModelTheorems ||
+      mod == `theorems.LayoutAndAnchorsModelTheorems || mod == `theorems.AnimatedVisibilityUiModelTheorems)
 
 #audit_master_theorem_axioms
 
@@ -33,7 +36,8 @@ open Lean Elab Command in
 elab "#audit_master_theorem_names" : command =>
   Jvm.checkMasterTheoremNames
     (fun mod => mod == `theorems.TargetStateModelTheorems || mod == `theorems.EasingPiecewiseModelTheorems ||
-      mod == `theorems.ColorComponentModelTheorems || mod == `theorems.UiUtilModelTheorems)
+      mod == `theorems.ColorComponentModelTheorems || mod == `theorems.UiUtilModelTheorems ||
+      mod == `theorems.LayoutAndAnchorsModelTheorems || mod == `theorems.AnimatedVisibilityUiModelTheorems)
     (fun mod => mod.getRoot == `proofs)
 
 #audit_master_theorem_names

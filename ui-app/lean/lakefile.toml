@@ -1,0 +1,28 @@
+name = "UiApp"
+version = "0.1.0"
+defaultTargets = ["UiApp"]
+moreLeanArgs = ["-M4096", "-j2"]
+
+[[lean_lib]]
+name = "UiApp"
+roots = [
+  "models.InfoItemUiModel",
+  "models.ActionCardNavigationBarUiModel",
+  "proofs.InfoItemUiModelProofs",
+  "proofs.ActionCardNavigationBarUiModelProofs",
+  "theorems.InfoItemUiModelTheorems",
+  "theorems.ActionCardNavigationBarUiModelTheorems",
+  "proofs.Mutations",
+  "JvmSemantics",
+  "AxiomAudit",
+]
+
+[[lean_lib]]
+name = "Jvm"
+srcDir = "../../jvm-lean"
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]
+
+[[lean_lib]]
+name = "ComposeJvm"
+srcDir = "../../compose-jvm-lean"
+roots = ["ComposeJvmSemantics"]

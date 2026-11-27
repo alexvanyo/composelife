@@ -1,0 +1,39 @@
+/-
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ -/
+
+import models.InteractableCellUiModel
+
+namespace UiCells.InteractableCellUiModel
+open ComposeJvm
+
+theorem interactableCell_has_switch_role_Impl (onClick desc tog draw : String) (longOpt : Option String) :
+    UiNode.existsNode
+      (fun
+        | .canvas _ mods =>
+          mods.any (fun | .combinedClickable (some "Switch") _ _ => true | _ => false)
+        | _ => false)
+      (interactableCellUi onClick desc tog draw longOpt) = true :=
+  rfl
+
+theorem cellDrawState_dead_draws_nothing_Impl (a pa pd : UInt64) (s : CellDrawState) :
+    (s.drawnColor? a pa pd).isNone = (s == .dead) := by
+  cases s <;> rfl
+
+theorem cellDrawState_toggle_flips_value_Impl (s : CellDrawState) :
+    (!s.isAliveValue) = (s == .dead || s == .pendingDead) := by
+  cases s <;> rfl
+
+end UiCells.InteractableCellUiModel

@@ -1,0 +1,28 @@
+name = "UiSettings"
+version = "0.1.0"
+defaultTargets = ["UiSettings"]
+moreLeanArgs = ["-M4096", "-j2"]
+
+[[lean_lib]]
+name = "UiSettings"
+roots = [
+  "models.QuickAccessSettingHeaderUiModel",
+  "models.SettingsControlsUiModel",
+  "proofs.QuickAccessSettingHeaderUiModelProofs",
+  "proofs.SettingsControlsUiModelProofs",
+  "theorems.QuickAccessSettingHeaderUiModelTheorems",
+  "theorems.SettingsControlsUiModelTheorems",
+  "proofs.Mutations",
+  "JvmSemantics",
+  "AxiomAudit",
+]
+
+[[lean_lib]]
+name = "Jvm"
+srcDir = "../../jvm-lean"
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]
+
+[[lean_lib]]
+name = "ComposeJvm"
+srcDir = "../../compose-jvm-lean"
+roots = ["ComposeJvmSemantics"]

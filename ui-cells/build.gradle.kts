@@ -53,6 +53,7 @@ lean {
         "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Tracking.class",
         "com/alexvanyo/composelife/ui/cells/SelectionStateKt.class",
         "com/alexvanyo/composelife/ui/cells/CellStateDropState\$DropPreview.class",
+        "com/alexvanyo/composelife/ui/cells/InteractableCellKt.class",
     )
 }
 
