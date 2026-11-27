@@ -56,6 +56,7 @@ lean {
         "com/alexvanyo/composelife/ui/util/DraggableAnchors2DConfig.class",
         "com/alexvanyo/composelife/ui/util/MapDraggableAnchors2D.class",
         "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.class",
+        "com/alexvanyo/composelife/ui/util/CrossfadeKt.class",
     )
 }
 
