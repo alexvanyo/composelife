@@ -11,16 +11,19 @@ roots = [
   "models.ColorComponentModel",
   "models.UiUtilModel",
   "models.LayoutAndAnchorsModel",
+  "models.AnimatedVisibilityUiModel",
   "proofs.TargetStateModelProofs",
   "proofs.EasingPiecewiseModelProofs",
   "proofs.ColorComponentModelProofs",
   "proofs.UiUtilModelProofs",
   "proofs.LayoutAndAnchorsModelProofs",
+  "proofs.AnimatedVisibilityUiModelProofs",
   "theorems.TargetStateModelTheorems",
   "theorems.EasingPiecewiseModelTheorems",
   "theorems.ColorComponentModelTheorems",
   "theorems.UiUtilModelTheorems",
   "theorems.LayoutAndAnchorsModelTheorems",
+  "theorems.AnimatedVisibilityUiModelTheorems",
   "proofs.Mutations",
   "JvmSemantics",
   "LayoutAnchorsJvmSemantics",
@@ -31,3 +34,8 @@ roots = [
 name = "Jvm"
 srcDir = "../../jvm-lean"
 roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]
+
+[[lean_lib]]
+name = "ComposeJvm"
+srcDir = "../../compose-jvm-lean"
+roots = ["ComposeJvmSemantics"]
