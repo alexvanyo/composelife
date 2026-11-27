@@ -19,5 +19,6 @@ import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.ViewportMath
 import proofs.KotlinJvmEquiv.SelectionAndDrop
 import proofs.KotlinJvmEquiv.InteractableCellUi
+import proofs.KotlinJvmEquiv.CellsOverlaysAndRendererUi
 
 #audit_jvm_equiv_axioms UiCells.KotlinJvmVerification UiCells.KotlinJvmBytecode

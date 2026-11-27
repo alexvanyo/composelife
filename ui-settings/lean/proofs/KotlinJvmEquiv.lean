@@ -18,5 +18,6 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.QuickAccessSettingHeaderUi
 import proofs.KotlinJvmEquiv.SettingsControlsUi
+import proofs.KotlinJvmEquiv.BooleanSettingsUi
 
 #audit_jvm_equiv_axioms UiSettings.KotlinJvmVerification UiSettings.KotlinJvmBytecode

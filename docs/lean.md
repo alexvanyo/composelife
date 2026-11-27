@@ -312,7 +312,8 @@ Lean elaboration and symbolic JVM stepping can allocate significant memory if un
 # Verify Lean formalization across modules
 ./gradlew :session-value:verifyLean :geometry:verifyLean :algorithm:verifyLean \
   :navigation:verifyLean :resource-state:verifyLean :time-util:verifyLean \
-  :ui-common:verifyLean :ui-cells:verifyLean :ui-settings:verifyLean :ui-app:verifyLean \
+  :ui-common:verifyLean :ui-cells:verifyLean :ui-mobile:verifyLean \
+  :ui-settings:verifyLean :ui-app:verifyLean \
   :serialization:verifyLean :preferences:verifyLean :mosaic-calculator:verifyLean
 
 # Lift compiled JVM bytecode and check JvmEquiv / KotlinJvmEquiv proofs
@@ -320,7 +321,8 @@ Lean elaboration and symbolic JVM stepping can allocate significant memory if un
   :algorithm:verifyLeanJvmBytecode :navigation:verifyLeanJvmBytecode \
   :resource-state:verifyLeanJvmBytecode :time-util:verifyLeanJvmBytecode \
   :ui-common:verifyLeanJvmBytecode :ui-cells:verifyLeanJvmBytecode \
-  :ui-settings:verifyLeanJvmBytecode :ui-app:verifyLeanJvmBytecode \
+  :ui-mobile:verifyLeanJvmBytecode :ui-settings:verifyLeanJvmBytecode \
+  :ui-app:verifyLeanJvmBytecode \
   :serialization:verifyLeanJvmBytecode :preferences:verifyLeanJvmBytecode \
   :mosaic-calculator:verifyLeanJvmBytecode
 
@@ -340,7 +342,7 @@ When verifying existing hand-written Kotlin (or validating the JVM bytecode prod
 
 ### Shared JVM Semantics Library (`jvm-lean`)
 
-Each Lean package (`session-value/lean`, `geometry/lean`, `algorithm/lean`, `navigation/lean`, `resource-state/lean`, `time-util/lean`, `ui-common/lean`, `ui-cells/lean`, `ui-settings/lean`, `ui-app/lean`, `serialization/lean`, `preferences/lean`, `mosaic-calculator/lean`) includes `jvm-lean` as a `[[lean_lib]]` dependency (`Jvm`):
+Each Lean package (`session-value/lean`, `geometry/lean`, `algorithm/lean`, `navigation/lean`, `resource-state/lean`, `time-util/lean`, `ui-common/lean`, `ui-cells/lean`, `ui-mobile/lean`, `ui-settings/lean`, `ui-app/lean`, `serialization/lean`, `preferences/lean`, `mosaic-calculator/lean`) includes `jvm-lean` as a `[[lean_lib]]` dependency (`Jvm`):
 
 | Module | Role |
 |---|---|
@@ -376,10 +378,11 @@ UI modules verifying compiled `@Composable` JVM bytecode include the sibling lib
 - **Symbolic `Composer` & Material3/Foundation Runtime**: `ComposeHeap` tracks the active `frameStack` (`Composer.createNode` / `endNode` / `Updater.set-impl`), emitted `rootNodes`, remembered slot table, captured `LambdaMetafactory` closures, skipping (`shouldExecute` / `skipToGroupEnd`), and `ScopeUpdateScope.updateScope` recomposition registration. `mkComposeHooks` provides O(1) arity tables (avoiding scanning long Compose JVM descriptors in kernel `whnf`) and pluggable module callbacks (`userArity`, `userGetStatic`, `userInvokeStatic`, `userInvokeVirtual`, `userInvokeInterface`, `invokeComposableLambda`).
 - **Compositional Verification Pattern**: `runComposeUi` + `runComposeUi_ui` / `runComposeUi_ui_and_updateScope` / `runComposeUi_skipping` evaluate each lifted `@Composable` method in a single `Jvm.runJvmResFast` pass. Multi-lambda composables parameterize outer hooks by a child-lambda evaluator (`runInner` / `runMid`), prove outer and inner lifted `*_prog`s independently, and compose them end-to-end by rewriting with the inner equivalence theorems.
 - **Verified `@Composable` Components**:
-  - `:ui-common` (`AnimatedVisibilityKt.class`): Top-level and `ColumnScope.AnimatedVisibility` end-to-end UI tree equivalence (`contentNodes` emitted iff `visible = true`; hidden `ColumnScope` placeholder `Spacer(fillMaxWidth)`), recomposition skipping soundness, and `updateScope` lambda verification.
-  - `:ui-settings` (`QuickAccessSettingHeaderKt.class`, `AlgorithmImplementationUiKt.class`, `DarkThemeConfigUiKt.class`, `EnableClipboardWatchingUiKt.class`): Full compositional UI tree equivalence, universal interactive accessibility (`allInteractiveNodesAccessible = true`), conditional Open-in-Settings button, favorite icon/tooltip bijection, 4-way `AlgorithmType` & 3-way `DarkThemeConfig` dropdown bijections, faithful `LabeledSwitch` forwarding, coroutine update launches, and context-receiver wrapper delegation.
+  - `:ui-common` (`AnimatedVisibilityKt.class`, `CrossfadeKt.class`): Top-level and `ColumnScope.AnimatedVisibility` end-to-end UI tree equivalence (`contentNodes` emitted iff `visible = true`; hidden `ColumnScope` placeholder `Spacer(fillMaxWidth)`), `Crossfade` delegation to `AnimatedContent(animateInternalContentSizeChanges = false)` with identity default `contentKey`, recomposition skipping soundness, and `updateScope` lambda verification.
+  - `:ui-mobile` (`LabeledSwitchKt.class`): Reusable `LabeledSwitch` component proving Row `toggleable(checked, enabled, Role.Switch)` / `Switch(checked, enabled)` state synchronization and `clearAndSetSemantics` `contentDescription = label`.
+  - `:ui-settings` (`QuickAccessSettingHeaderKt.class`, `AlgorithmImplementationUiKt.class`, `DarkThemeConfigUiKt.class`, `EnableClipboardWatchingUiKt.class`, `DisableAGSLUiKt.class`, `DisableOpenGLUiKt.class`, `DoNotKeepProcessUiKt.class`, `EnableWindowShapeClippingUiKt.class`, `ClipboardWatchingOnboardingCompletedUiKt.class`): Full compositional UI tree equivalence, universal interactive accessibility (`allInteractiveNodesAccessible = true`), conditional Open-in-Settings button, favorite icon/tooltip bijection, 4-way `AlgorithmType` & 3-way `DarkThemeConfig` dropdown bijections, faithful `LabeledSwitch` forwarding across all 6 boolean preference UIs, coroutine update launches, and context-receiver wrapper delegation.
   - `:ui-app` (`CellUniverseInfoItemKt.class`, `ActionCardNavigationBarKt.class`): Full compositional UI tree equivalence for `InfoItem` (`AnimatedVisibility(isEditing || isChecked)`, conditional `triStateToggleable` + `semantics(mergeDescendants = true)`, trailing `Checkbox` vs `48.dp` `Spacer`, and `onClick` toggle proof) and `ActionCardNavigationBar` (elevation container color, exact-1-selected tab mutual exclusion, filled-icon bijection, and universal tab accessibility).
-  - `:ui-cells` (`InteractableCellKt.class`): 4-state `DrawState` (`Alive`, `PendingAlive`, `Dead`, `PendingDead`) `Canvas` UI tree equivalence with `Role.Switch` `combinedClickable`, `contentDescription` & `ToggleableState` semantics lambdas, `onClick` alive-flip proof, and `onDraw` theme-color / `Dead` no-draw proof.
+  - `:ui-cells` (`InteractableCellKt.class`, `SelectingBoxKt.class`, `NonInteractableCells_skikoKt.class`): 4-state `DrawState` `InteractableCell` (`Role.Switch` `combinedClickable`, `contentDescription`/`ToggleableState` semantics, `onClick` alive-flip, `onDraw` theme color vs `Dead` no-draw), `SelectingBox` (`fillMaxSize` `Canvas`, default secondary color, filled + dashed rect draw proof), and `NonInteractableCells_skiko` 3-way renderer dispatch (`Coil` for thumbnails, `SKSL` when AGSL enabled, `Canvas` when disabled).
 
 ### Bytecode Lifting (`script/jvm-bytecode2lean.py`)
 

@@ -21,6 +21,7 @@ namespace ComposeJvm
 /-- Declarative representation of a Jetpack Compose `Modifier` element. -/
 inductive ModAttr where
   | fillMaxWidth (fraction : Option UInt32)
+  | fillMaxSize (fraction : Option UInt32)
   | widthDp (dpBits : UInt32)
   | sizeDp (dpBits : UInt32)
   | paddingHorizontalDp (dpBits : UInt32)
@@ -28,9 +29,11 @@ inductive ModAttr where
   | align (alignment : String)
   | clickable (enabled : Bool) (role : Option String) (onClick : String)
   | combinedClickable (role : Option String) (onClick : String) (onLongClick : Option String)
+  | toggleable (checked : Bool) (enabled : Bool) (role : Option String) (onValueChange : String)
   | triStateToggleable (state : String) (enabled : Bool) (role : Option String) (onClick : String)
   | semantics (mergeDescendants : Bool)
   | semanticsLambda (mergeDescendants : Bool) (target : String)
+  | clearAndSetSemantics (target : String)
   | custom (name : String) (args : List String)
   deriving DecidableEq, Repr, Inhabited
 
@@ -42,6 +45,7 @@ inductive UiNode where
   | iconButton (onClick : String) (mods : List ModAttr) (children : List UiNode)
   | iconToggleButton (checked : Bool) (onCheckedChange : String) (mods : List ModAttr) (children : List UiNode)
   | checkbox (checked : Bool) (onCheckedChange : Option String) (mods : List ModAttr)
+  | switch (checked : Bool) (enabled : Bool) (onCheckedChange : Option String) (mods : List ModAttr)
   | tooltipBox (tooltip : List UiNode) (mods : List ModAttr) (children : List UiNode)
   | plainTooltip (mods : List ModAttr) (children : List UiNode)
   | navigationBar (containerColor : UInt64) (mods : List ModAttr) (children : List UiNode)
@@ -164,6 +168,7 @@ inductive ComposeExt (UserExt : Type) where
   | coroutineScope
   | emptyCoroutineContext
   | drawScope
+  | interactionSource
   | animationSpec
   | unitObj
   | user (u : UserExt)
@@ -293,6 +298,9 @@ def composeInterfaceArity? (cls method : String) : Option Nat :=
   | "androidx/compose/runtime/Composer", "endRestartGroup" => some 1
   | "androidx/compose/runtime/Composer", "startReplaceGroup" => some 2
   | "androidx/compose/runtime/Composer", "endReplaceGroup" => some 1
+  | "androidx/compose/runtime/Composer", "startDefaults" => some 1
+  | "androidx/compose/runtime/Composer", "endDefaults" => some 1
+  | "androidx/compose/runtime/Composer", "getDefaultsInvalid" => some 1
   | "androidx/compose/runtime/Composer", "startReusableNode" => some 1
   | "androidx/compose/runtime/Composer", "changed" => some 2
   | "androidx/compose/runtime/Composer", "changedInstance" => some 2
@@ -311,6 +319,7 @@ def composeInterfaceArity? (cls method : String) : Option Nat :=
   | "androidx/compose/foundation/layout/BoxScope", "align" => some 3
   | "androidx/compose/ui/Modifier", "then" => some 2
   | "androidx/compose/ui/graphics/drawscope/DrawScope", "getSize-NH-jbRc" => some 1
+  | "androidx/compose/ui/graphics/drawscope/DrawScope", "toPx-0680j_4" => some 2
   | "kotlin/jvm/functions/Function1", "invoke" => some 2
   | "kotlin/jvm/functions/Function2", "invoke" => some 3
   | "kotlin/jvm/functions/Function3", "invoke" => some 4
@@ -324,6 +333,7 @@ def composeVirtualArity? (cls method : String) : Option Nat :=
   | "androidx/compose/ui/Alignment$Companion", "getCenterEnd" => some 1
   | "androidx/compose/ui/Alignment$Companion", "getCenterVertically" => some 1
   | "androidx/compose/foundation/layout/Arrangement", "getStart" => some 1
+  | "androidx/compose/foundation/layout/Arrangement", "spacedBy-0680j_4" => some 2
   | "androidx/compose/runtime/Composer$Companion", "getEmpty" => some 1
   | "androidx/compose/ui/node/ComposeUiNode$Companion", "getConstructor" => some 1
   | "androidx/compose/ui/node/ComposeUiNode$Companion", "getSetMeasurePolicy" => some 1
@@ -337,6 +347,7 @@ def composeVirtualArity? (cls method : String) : Option Nat :=
   | "androidx/compose/ui/graphics/Color", "unbox-impl" => some 1
   | "androidx/compose/material3/MaterialTheme", "getColorScheme" => some 3
   | "androidx/compose/material3/ColorScheme", "getOutline-0d7_KjU" => some 1
+  | "androidx/compose/material3/ColorScheme", "getSecondary-0d7_KjU" => some 1
   | "androidx/compose/material3/ColorScheme", "getSurfaceContainerHigh-0d7_KjU" => some 1
   | "androidx/compose/material3/ColorScheme", "getSurfaceContainerLow-0d7_KjU" => some 1
   | "androidx/compose/material3/TooltipAnchorPosition$Companion", "getAbove-lOKsHw4" => some 1
@@ -367,22 +378,27 @@ def composeStaticArity? (cls method : String) : Option Nat :=
   | "androidx/compose/ui/geometry/Size", "times-7Ah8Wj8" => some 2
   | "androidx/compose/ui/graphics/Color", "copy-wmQWz5c$default" => some 7
   | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRoundRect-u-Aw5IA$default" => some 11
+  | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRect-n-J9OG0$default" => some 10
   | "androidx/compose/animation/core/AnimationSpecKt", "spring$default" => some 5
   | "androidx/compose/animation/SingleValueAnimationKt", "animateColorAsState-euL9pac" => some 7
   | "androidx/compose/foundation/CanvasKt", "Canvas" => some 4
   | "androidx/compose/foundation/ClickableKt", "combinedClickable-hoGz1lA$default" => some 12
+  | "androidx/compose/foundation/interaction/InteractionSourceKt", "MutableInteractionSource" => some 0
   | "androidx/compose/foundation/layout/RowKt", "rowMeasurePolicy" => some 4
   | "androidx/compose/foundation/layout/RowScope", "weight$default" => some 6
   | "androidx/compose/foundation/layout/BoxKt", "maybeCachedBoxMeasurePolicy" => some 2
   | "androidx/compose/foundation/layout/SizeKt", "fillMaxWidth$default" => some 4
+  | "androidx/compose/foundation/layout/SizeKt", "fillMaxSize$default" => some 4
   | "androidx/compose/foundation/layout/SizeKt", "width-3ABfNKs" => some 2
   | "androidx/compose/foundation/layout/SizeKt", "size-3ABfNKs" => some 2
   | "androidx/compose/foundation/layout/PaddingKt", "padding-VpY3zN4$default" => some 5
   | "androidx/compose/ui/state/ToggleableStateKt", "ToggleableState" => some 1
   | "androidx/compose/ui/semantics/Role", "box-impl" => some 1
+  | "androidx/compose/foundation/selection/ToggleableKt", "toggleable-O2vRcR0" => some 7
   | "androidx/compose/foundation/selection/ToggleableKt", "triStateToggleable-oSLSa3U$default" => some 8
   | "androidx/compose/ui/semantics/SemanticsModifierKt", "semantics" => some 3
   | "androidx/compose/ui/semantics/SemanticsModifierKt", "semantics$default" => some 5
+  | "androidx/compose/ui/semantics/SemanticsModifierKt", "clearAndSetSemantics" => some 2
   | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setContentDescription" => some 2
   | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setToggleableState" => some 2
   | "androidx/compose/foundation/layout/SpacerKt", "Spacer" => some 3
@@ -392,6 +408,7 @@ def composeStaticArity? (cls method : String) : Option Nat :=
   | "androidx/compose/material3/IconButtonKt", "IconButton" => some 10
   | "androidx/compose/material3/IconButtonKt", "IconToggleButton" => some 11
   | "androidx/compose/material3/CheckboxKt", "Checkbox" => some 9
+  | "androidx/compose/material3/SwitchKt", "Switch" => some 10
   | "androidx/compose/material3/TooltipKt", "rememberTooltipState" => some 6
   | "androidx/compose/material3/TooltipKt", "PlainTooltip-gv3ox5I" => some 13
   | "androidx/compose/material3/TooltipKt", "TooltipBox" => some 12
@@ -521,6 +538,12 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (none, st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "endReplaceGroup", _ =>
             some (none, st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/Composer", "startDefaults", _ =>
+            some (none, st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/Composer", "endDefaults", _ =>
+            some (none, st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/Composer", "getDefaultsInvalid", _ =>
+            some (some (.i32 0), st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "startReusableNode", _ =>
             some (none, st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "changed", _ =>
@@ -552,6 +575,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (none, st.jvmHeap, { st.heap with updateScopeLambda := extractStr? lam })
           | "androidx/compose/runtime/State", "getValue", [.ext (.stateVal c)] =>
             some (some (.i64 c), st.jvmHeap, st.heap)
+          | "androidx/compose/ui/graphics/drawscope/DrawScope", "toPx-0680j_4", [_, dpVal] =>
+            some (some dpVal, st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/BoxScope", "align", [_, modVal, .ext (.alignment al)] =>
             some (some (.ext (.modifier (extractMods modVal ++ [.align al]))), st.jvmHeap, st.heap)
           | "androidx/compose/ui/Modifier", "then", [m1, m2] =>
@@ -599,6 +624,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (some (.ext (.alignment "CenterVertically")), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/Arrangement", "getStart", _ =>
             some (some (.ext (.arrangement "Start")), st.jvmHeap, st.heap)
+          | "androidx/compose/foundation/layout/Arrangement", "spacedBy-0680j_4", _ =>
+            some (some (.ext (.arrangement "spacedBy")), st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer$Companion", "getEmpty", _ =>
             some (some (.ext .composerEmpty), st.jvmHeap, st.heap)
           | "androidx/compose/ui/node/ComposeUiNode$Companion", "getConstructor", _ =>
@@ -625,6 +652,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (some (.ext .colorScheme), st.jvmHeap, st.heap)
           | "androidx/compose/material3/ColorScheme", "getOutline-0d7_KjU", _ =>
             some (some (.i64 0), st.jvmHeap, st.heap)
+          | "androidx/compose/material3/ColorScheme", "getSecondary-0d7_KjU", _ =>
+            some (some (.i64 0xFF625B71), st.jvmHeap, st.heap)
           | "androidx/compose/material3/ColorScheme", "getSurfaceContainerHigh-0d7_KjU", _ =>
             some (some (.i64 0xFF202020), st.jvmHeap, st.heap)
           | "androidx/compose/material3/ColorScheme", "getSurfaceContainerLow-0d7_KjU", _ =>
@@ -740,6 +769,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             let longClickOpt := match onLongClickVal with | .null => none | v => extractStr? v
             let attr := ModAttr.combinedClickable roleNm clickNm longClickOpt
             some (some (.ext (.modifier (extractMods modVal ++ [attr]))), st.jvmHeap, st.heap)
+          | "androidx/compose/foundation/interaction/InteractionSourceKt", "MutableInteractionSource", _ =>
+            some (some (.ext .interactionSource), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/RowKt", "rowMeasurePolicy", _ =>
             some (some (.ext (.measurePolicy "Row")), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/RowScope", "weight$default", [_, modVal, .f32 w, _, _, _] =>
@@ -748,6 +779,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (some (.ext (.measurePolicy "Box")), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/SizeKt", "fillMaxWidth$default", [modVal, _, _, _] =>
             some (some (.ext (.modifier (extractMods modVal ++ [.fillMaxWidth none]))), st.jvmHeap, st.heap)
+          | "androidx/compose/foundation/layout/SizeKt", "fillMaxSize$default", [modVal, _, _, _] =>
+            some (some (.ext (.modifier (extractMods modVal ++ [.fillMaxSize none]))), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/SizeKt", "width-3ABfNKs", [modVal, .f32 dp] =>
             some (some (.ext (.modifier (extractMods modVal ++ [.widthDp dp.toBits]))), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/SizeKt", "size-3ABfNKs", [modVal, .f32 dp] =>
@@ -760,6 +793,12 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/ui/semantics/Role", "box-impl", [.i32 code] =>
             let nm := if code == 1 then "Checkbox" else if code == 2 then "Switch" else "Role"
             some (some (.ext (.role nm)), st.jvmHeap, st.heap)
+          | "androidx/compose/foundation/selection/ToggleableKt", "toggleable-O2vRcR0",
+              [modVal, valBool, _, _, enBool, roleVal, onValChange] =>
+            let roleNm := match roleVal with | .ext (.role r) => some r | _ => none
+            let cbNm := (extractStr? onValChange).getD "<onValueChange>"
+            let attr := ModAttr.toggleable (extractBool valBool) (extractBool enBool) roleNm cbNm
+            some (some (.ext (.modifier (extractMods modVal ++ [attr]))), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/selection/ToggleableKt", "triStateToggleable-oSLSa3U$default",
               [modVal, .ext (.toggleableState stNm), enVal, roleVal, _, onClickVal, _, _] =>
             let roleNm := match roleVal with | .ext (.role r) => some r | _ => none
@@ -771,6 +810,9 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (some (.ext (.modifier (extractMods modVal ++ [attr]))), st.jvmHeap, st.heap)
           | "androidx/compose/ui/semantics/SemanticsModifierKt", "semantics$default", [modVal, mergeVal, lamVal, _, _] =>
             let attr := ModAttr.semanticsLambda (extractBool mergeVal) ((extractStr? lamVal).getD "<semantics>")
+            some (some (.ext (.modifier (extractMods modVal ++ [attr]))), st.jvmHeap, st.heap)
+          | "androidx/compose/ui/semantics/SemanticsModifierKt", "clearAndSetSemantics", [modVal, lamVal] =>
+            let attr := ModAttr.clearAndSetSemantics ((extractStr? lamVal).getD "<semantics>")
             some (some (.ext (.modifier (extractMods modVal ++ [attr]))), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/SpacerKt", "Spacer", [modVal, _, _] =>
             some (none, st.jvmHeap, emitNode st.heap (.spacer (extractMods modVal)))
@@ -810,6 +852,11 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               checkedVal :: onChangeVal :: modVal :: _ =>
             let cbOpt := match onChangeVal with | .null => none | v => extractStr? v
             some (none, st.jvmHeap, emitNode st.heap (.checkbox (extractBool checkedVal) cbOpt (extractMods modVal)))
+          | "androidx/compose/material3/SwitchKt", "Switch",
+              [checkedVal, onChangeVal, modVal, _, enVal, _, _, _, _, _] =>
+            let cbOpt := match onChangeVal with | .null => none | v => extractStr? v
+            some (none, st.jvmHeap,
+              emitNode st.heap (.switch (extractBool checkedVal) (extractBool enVal) cbOpt (extractMods modVal)))
           | "androidx/compose/material3/TooltipKt", "rememberTooltipState", _ =>
             some (some (.ext .tooltipState), st.jvmHeap, st.heap)
           | "androidx/compose/material3/TooltipKt", "PlainTooltip-gv3ox5I",

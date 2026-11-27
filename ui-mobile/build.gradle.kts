@@ -26,7 +26,16 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "UiMobile:static"
+    packageName = "com.alexvanyo.composelife.ui.mobile.component"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt.class",
+    )
 }
 
 kotlin {
@@ -116,6 +125,9 @@ kotlin {
         }
         val desktopTest by getting {
             dependsOn(jbTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+            }
         }
         val androidSharedTest by getting {
             dependsOn(jbTest)
