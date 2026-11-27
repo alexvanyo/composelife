@@ -17,19 +17,22 @@
 import Jvm.Audit
 import theorems.ViewportMathModelTheorems
 import theorems.SelectionAndDropModelTheorems
+import theorems.InteractableCellUiModelTheorems
 import proofs.Mutations
 
 open Lean Elab Command in
 elab "#audit_master_theorem_axioms" : command =>
   Jvm.checkMasterTheoremAxioms
-    (fun m => m == `theorems.ViewportMathModelTheorems || m == `theorems.SelectionAndDropModelTheorems)
+    (fun m => m == `theorems.ViewportMathModelTheorems || m == `theorems.SelectionAndDropModelTheorems ||
+      m == `theorems.InteractableCellUiModelTheorems)
 
 #audit_master_theorem_axioms
 
 open Lean Elab Command in
 elab "#audit_master_theorem_names" : command =>
   Jvm.checkMasterTheoremNames
-    (fun m => m == `theorems.ViewportMathModelTheorems || m == `theorems.SelectionAndDropModelTheorems)
+    (fun m => m == `theorems.ViewportMathModelTheorems || m == `theorems.SelectionAndDropModelTheorems ||
+      m == `theorems.InteractableCellUiModelTheorems)
     (fun mod => mod.getRoot == `proofs)
 
 #audit_master_theorem_names

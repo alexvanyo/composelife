@@ -23,5 +23,6 @@ import proofs.KotlinJvmEquiv.EasingFactory
 import proofs.KotlinJvmEquiv.ColorComponent
 import proofs.KotlinJvmEquiv.UiUtil
 import proofs.KotlinJvmEquiv.LayoutAndAnchors
+import proofs.KotlinJvmEquiv.AnimatedVisibilityUi
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode

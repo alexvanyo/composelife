@@ -8,10 +8,13 @@ name = "UiCells"
 roots = [
   "models.ViewportMathModel",
   "models.SelectionAndDropModel",
+  "models.InteractableCellUiModel",
   "proofs.ViewportMathModelProofs",
   "proofs.SelectionAndDropModelProofs",
+  "proofs.InteractableCellUiModelProofs",
   "theorems.ViewportMathModelTheorems",
   "theorems.SelectionAndDropModelTheorems",
+  "theorems.InteractableCellUiModelTheorems",
   "proofs.Mutations",
   "JvmSemantics",
   "SelectionDropJvmSemantics",
@@ -22,3 +25,8 @@ roots = [
 name = "Jvm"
 srcDir = "../../jvm-lean"
 roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]
+
+[[lean_lib]]
+name = "ComposeJvm"
+srcDir = "../../compose-jvm-lean"
+roots = ["ComposeJvmSemantics"]
