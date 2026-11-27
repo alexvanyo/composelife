@@ -17,5 +17,6 @@
 import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.ViewportMath
+import proofs.KotlinJvmEquiv.SelectionAndDrop
 
 #audit_jvm_equiv_axioms UiCells.KotlinJvmVerification UiCells.KotlinJvmBytecode

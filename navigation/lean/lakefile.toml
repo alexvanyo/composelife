@@ -8,12 +8,16 @@ name = "Navigation"
 roots = [
   "models.BackstackNavigationModel",
   "models.BackstackStateModel",
+  "models.SceneStrategyModel",
   "proofs.BackstackNavigationModelProofs",
   "proofs.BackstackStateModelProofs",
+  "proofs.SceneStrategyModelProofs",
   "theorems.BackstackNavigationModelTheorems",
   "theorems.BackstackStateModelTheorems",
+  "theorems.SceneStrategyModelTheorems",
   "proofs.Mutations",
   "JvmSemantics",
+  "SceneJvmSemantics",
   "AxiomAudit",
 ]
 

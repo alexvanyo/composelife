@@ -16,6 +16,7 @@
 
 import Jvm.Audit
 import SessionValueTheorems
+import theorems.SessionValueHolderModelTheorems
 import proofs.Mutations
 
 /-!
@@ -29,7 +30,7 @@ Fails the build if any master theorem or mutation proof depends on an axiom othe
 open Lean Elab Command in
 /-- Checks the axioms of every theorem declared in the master theorem and mutation modules. -/
 elab "#audit_master_theorem_axioms" : command =>
-  Jvm.checkMasterTheoremAxioms (· == `SessionValueTheorems)
+  Jvm.checkMasterTheoremAxioms (fun m => m == `SessionValueTheorems || m == `theorems.SessionValueHolderModelTheorems)
 
 #audit_master_theorem_axioms
 
@@ -37,7 +38,7 @@ open Lean Elab Command in
 /-- Checks the `X` / `X_Impl` naming pattern for `SessionValueTheorems`. -/
 elab "#audit_master_theorem_names" : command =>
   Jvm.checkMasterTheoremNames
-    (· == `SessionValueTheorems)
+    (fun m => m == `SessionValueTheorems || m == `theorems.SessionValueHolderModelTheorems)
     (fun mod => mod.getRoot == `proofs || mod == `SessionValueProofs)
 
 #audit_master_theorem_names
