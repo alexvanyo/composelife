@@ -311,6 +311,39 @@ theorem algorithmImplementationUi_wrapper_and_recompose (choice : AlgorithmChoic
 
 /-! ### Area 3: `DarkThemeConfigUiKt` -/
 
+private theorem darkThemeConfigUi_tree_followSystem :
+    ∃ endSt,
+      Jvm.runJvmRes settingsCtrlHooks 520 DarkThemeConfigUiKt_DarkThemeConfigUi_1_prog
+        (initComposeState
+          [(0, .ext (.user (.darkType .followSystem))), (1, .ext (.lambda "setDark" 0)),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+        some (.unit, endSt) ∧
+      endSt.heap.rootNodes = darkThemeConfigUiTree .followSystem ∧
+      endSt.heap.updateScopeLambda.isSome = true :=
+  runComposeUi_ui_and_updateScope (sk := false) rfl rfl
+
+private theorem darkThemeConfigUi_tree_dark :
+    ∃ endSt,
+      Jvm.runJvmRes settingsCtrlHooks 520 DarkThemeConfigUiKt_DarkThemeConfigUi_1_prog
+        (initComposeState
+          [(0, .ext (.user (.darkType .dark))), (1, .ext (.lambda "setDark" 0)),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+        some (.unit, endSt) ∧
+      endSt.heap.rootNodes = darkThemeConfigUiTree .dark ∧
+      endSt.heap.updateScopeLambda.isSome = true :=
+  runComposeUi_ui_and_updateScope (sk := false) rfl rfl
+
+private theorem darkThemeConfigUi_tree_light :
+    ∃ endSt,
+      Jvm.runJvmRes settingsCtrlHooks 520 DarkThemeConfigUiKt_DarkThemeConfigUi_1_prog
+        (initComposeState
+          [(0, .ext (.user (.darkType .light))), (1, .ext (.lambda "setDark" 0)),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+        some (.unit, endSt) ∧
+      endSt.heap.rootNodes = darkThemeConfigUiTree .light ∧
+      endSt.heap.updateScopeLambda.isSome = true :=
+  runComposeUi_ui_and_updateScope (sk := false) rfl rfl
+
 /-- `DarkThemeConfigUi` stateless overload emits `Box { TextFieldDropdown(...) }` matching `choice` for all 3 configs. -/
 theorem darkThemeConfigUi_tree_equiv (choice : DarkThemeChoice) :
     ∃ endSt,
@@ -321,7 +354,10 @@ theorem darkThemeConfigUi_tree_equiv (choice : DarkThemeChoice) :
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = darkThemeConfigUiTree choice ∧
       endSt.heap.updateScopeLambda.isSome = true := by
-  cases choice <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
+  cases choice
+  · exact darkThemeConfigUi_tree_followSystem
+  · exact darkThemeConfigUi_tree_dark
+  · exact darkThemeConfigUi_tree_light
 
 /-- Selecting any `DarkThemeConfigDropdownOption` launches a coroutine with that exact option. -/
 theorem darkThemeConfigUi_setValue_launches (choice : DarkThemeChoice) :
