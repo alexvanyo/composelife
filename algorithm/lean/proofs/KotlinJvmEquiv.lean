@@ -24,5 +24,9 @@ import proofs.KotlinJvmEquiv.CellWindow
 import proofs.KotlinJvmEquiv.DeserializationResult
 import proofs.KotlinJvmEquiv.CellState
 import proofs.KotlinJvmEquiv.HashLifeCache
+import proofs.KotlinJvmEquiv.SerializerBridge
+import proofs.KotlinJvmEquiv.FlatHashLifeBridge
+import proofs.KotlinJvmEquiv.HashLifeBridge
+import proofs.KotlinJvmEquiv.NaiveAlgorithm
 
 #audit_jvm_equiv_axioms Algorithm.KotlinJvmVerification Algorithm.KotlinJvmBytecode

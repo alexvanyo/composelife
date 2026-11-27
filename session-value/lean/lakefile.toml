@@ -10,4 +10,16 @@ roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm
 
 [[lean_lib]]
 name = "SessionValue"
-roots = ["SessionValue", "SessionValueDefs", "SessionValueTheorems", "SessionValueProofs", "proofs.Mutations", "JvmSemantics", "AxiomAudit"]
+roots = [
+  "SessionValue",
+  "SessionValueDefs",
+  "SessionValueTheorems",
+  "SessionValueProofs",
+  "models.SessionValueHolderModel",
+  "proofs.SessionValueHolderModelProofs",
+  "theorems.SessionValueHolderModelTheorems",
+  "proofs.Mutations",
+  "JvmSemantics",
+  "KotlinJvmSemantics",
+  "AxiomAudit",
+]
