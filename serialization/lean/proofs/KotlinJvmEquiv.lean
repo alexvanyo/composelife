@@ -17,5 +17,6 @@
 import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.Serializers
+import proofs.KotlinJvmEquiv.Savers
 
 #audit_jvm_equiv_axioms Serialization.KotlinJvmVerification Serialization.KotlinJvmBytecode

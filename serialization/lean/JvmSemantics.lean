@@ -44,6 +44,17 @@ inductive SerExt where
   | surrogateSer (id : Nat) (descName : String)
   | fn1 (id : Nat)
   | payload (v : SerPayload)
+  | boxedInt (v : UInt32)
+  | sealedEnum (id : Nat)
+  | enumValuesList (seId : Nat)
+  | saverScope
+  | savedStateConfig (id : Nat)
+  | savedState (id : Nat)
+  | uuid (s : String)
+  | uuidCompanion
+  | uuidParseRef
+  | lambda (target : String) (caps : List SerPayload)
+  | saver (saveFn restoreFn : String) (caps : List SerPayload)
   deriving DecidableEq, Repr, Inhabited
 
 /-- Module heap tracking encoded outputs and decoder/lambda/serializer oracles. -/
@@ -55,6 +66,10 @@ structure SerHeap where
   decodedFloatArray : Array Float32 := #[]
   decodedSurrogate : SerPayload := .obj 0
   fn1Eval : Nat → SerPayload → SerPayload := fun _ x => x
+  sealedOrdinal : Nat → SerPayload → UInt32 := fun _ _ => 0
+  sealedGet : Nat → UInt32 → SerPayload := fun _ _ => .obj 0
+  encodeSavedState : Nat → SerPayload → Nat → Nat := fun _ _ _ => 0
+  decodeSavedState : Nat → Nat → Nat → SerPayload := fun _ _ _ => .obj 0
 
 abbrev SerVal := Jvm.JvmVal SerExt
 abbrev SerState := Jvm.JvmState SerExt SerHeap
@@ -88,11 +103,19 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => some v
     | "androidx/compose/ui/geometry/Rect", .ext (.rect _) => some v
     | "[F", .heapRef _ => some v
+    | "java/lang/Integer", .ext (.boxedInt _) => some v
+    | "kotlinx/serialization/SerializationStrategy", .ext (.surrogateSer _ _) => some v
+    | "kotlinx/serialization/DeserializationStrategy", .ext (.surrogateSer _ _) => some v
+    | "kotlin/jvm/functions/Function1", .ext .uuidParseRef => some v
     | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
   resolveStatic st cls field _desc :=
     match cls, field with
     | "kotlinx/serialization/descriptors/PrimitiveKind$LONG", "INSTANCE" =>
       some (.ext .primitiveKindLong)
+    | "androidx/savedstate/serialization/SavedStateConfiguration", "DEFAULT" =>
+      some (.ext (.savedStateConfig 0))
+    | "kotlin/uuid/Uuid", "Companion" =>
+      some (.ext .uuidCompanion)
     | _, _ => st.jvmHeap.getStatic? cls field
   stepNewClass st cls :=
     let (addr, h') := st.jvmHeap.alloc (.instance cls [])
@@ -109,6 +132,11 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "com/alexvanyo/composelife/serialization/RectSerializer", "<init>", "()V", _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "com/alexvanyo/composelife/serialization/UuidSaverKt$uuidSaver$2", "<init>", "(Ljava/lang/Object;)V",
+        .ext .uuidCompanion :: .heapRef addr :: rest =>
+      let refVal : SerVal := .ext .uuidParseRef
+      let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then refVal else x | _ => x
+      .inl (some { st with pc := st.pc + 1, stack := stack' })
     | "androidx/compose/ui/geometry/Rect", "<init>", "(FFFF)V",
         b :: r :: t :: l :: .heapRef addr :: rest =>
       match l.asF32?, t.asF32?, r.asF32?, b.asF32? with
@@ -165,11 +193,35 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
       match v.asI64? with
       | some p => .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedOffset p) :: rest })
       | none => .inr none
+    | "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;", v :: rest =>
+      match v.asI32? with
+      | some n => .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedInt n) :: rest })
+      | none => .inr none
+    | "androidx/compose/runtime/saveable/SaverKt", "Saver",
+        "(Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Landroidx/compose/runtime/saveable/Saver;",
+        restoreVal :: .ext (.lambda saveTarget caps) :: rest =>
+      let restoreTag := match restoreVal with
+        | .ext (.lambda rt _) => rt
+        | .ext .uuidParseRef => "Uuid::parse"
+        | _ => "unknown"
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.saver saveTarget restoreTag caps) :: rest })
+    | "androidx/savedstate/serialization/SavedStateEncoderKt", "encodeToSavedStateNullable",
+        "(Lkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;Landroidx/savedstate/serialization/SavedStateConfiguration;)Landroidx/savedstate/SavedState;",
+        .ext (.savedStateConfig cfgId) :: .ext (.payload p) :: .ext (.surrogateSer serId _) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.savedState (st.heap.encodeSavedState serId p cfgId)) :: rest })
+    | "androidx/savedstate/serialization/SavedStateDecoderKt", "decodeFromSavedStateNullable",
+        "(Lkotlinx/serialization/DeserializationStrategy;Landroidx/savedstate/SavedState;Landroidx/savedstate/serialization/SavedStateConfiguration;)Ljava/lang/Object;",
+        .ext (.savedStateConfig cfgId) :: .ext (.savedState sid) :: .ext (.surrogateSer serId _) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.payload (st.heap.decodeSavedState serId sid cfgId)) :: rest })
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
     | "java/lang/Number", "floatValue", "()F", .ext (.boxedFloat f) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .f32 f :: rest })
+    | "java/lang/Integer", "intValue", "()I", .ext (.boxedInt n) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i32 n :: rest })
+    | "kotlin/uuid/Uuid", "toString", "()Ljava/lang/String;", .ext (.uuid s) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "androidx/compose/ui/unit/IntOffset", "unbox-impl", "()J", .ext (.boxedIntOffset p) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 p :: rest })
     | "androidx/compose/ui/geometry/Offset", "unbox-impl", "()J", .ext (.boxedOffset p) :: rest =>
@@ -221,7 +273,35 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     | "kotlin/jvm/functions/Function1", "invoke", "(Ljava/lang/Object;)Ljava/lang/Object;",
         .ext (.payload p) :: .ext (.fn1 fid) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.payload (st.heap.fn1Eval fid p)) :: rest })
+    | "com/livefront/sealedenum/SealedEnum", "ordinalOf", "(Ljava/lang/Object;)I",
+        .ext (.payload p) :: .ext (.sealedEnum seId) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.sealedOrdinal seId p) :: rest })
+    | "com/livefront/sealedenum/SealedEnum", "getValues", "()Ljava/util/List;",
+        .ext (.sealedEnum seId) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.enumValuesList seId) :: rest })
+    | "java/util/List", "get", "(I)Ljava/lang/Object;",
+        idx :: .ext (.enumValuesList seId) :: rest =>
+      match idx.asI32? with
+      | some n => .inl (some { st with pc := st.pc + 1, stack := .ext (.payload (st.heap.sealedGet seId n)) :: rest })
+      | none => .inr none
     | _, _, _, _ => .inr none
+  stepInvokeDynamic st bsm name desc :=
+    match bsm, desc, st.stack with
+    | "LambdaMetafactory", "(Lcom/livefront/sealedenum/SealedEnum;)Lkotlin/jvm/functions/Function2;",
+        .ext (.sealedEnum seId) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name [.obj seId]) :: rest })
+    | "LambdaMetafactory", "(Lcom/livefront/sealedenum/SealedEnum;)Lkotlin/jvm/functions/Function1;",
+        .ext (.sealedEnum seId) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name [.obj seId]) :: rest })
+    | "LambdaMetafactory", "(Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;)Lkotlin/jvm/functions/Function2;",
+        .ext (.savedStateConfig cfgId) :: .ext (.surrogateSer serId _) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name [.obj serId, .obj cfgId]) :: rest })
+    | "LambdaMetafactory", "(Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;)Lkotlin/jvm/functions/Function1;",
+        .ext (.savedStateConfig cfgId) :: .ext (.surrogateSer serId _) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name [.obj serId, .obj cfgId]) :: rest })
+    | "LambdaMetafactory", "()Lkotlin/jvm/functions/Function2;", rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name []) :: rest })
+    | _, _, _ => .inr none
 
 /--
 Hooks extending `serBaseHooks` with 1-level dispatch for erased `KSerializer` bridge methods
@@ -230,6 +310,19 @@ Hooks extending `serBaseHooks` with 1-level dispatch for erased `KSerializer` br
 def mkSerHooks (resolveProg : String → Option (List JvmInstr)) (subFuel : Nat) :
     Jvm.JvmHooks SerExt SerHeap :=
   { serBaseHooks with
+    stepInvokeStatic := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "com/alexvanyo/composelife/serialization/KSerializerSaverKt", "saver",
+          "(Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;)Landroidx/compose/runtime/saveable/Saver;",
+          cfg :: ser :: rest =>
+        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some prog =>
+          match Jvm.runJvmRes serBaseHooks subFuel prog (initSerJvmState [(0, ser), (1, cfg)] st.heap st.jvmHeap) with
+          | some (retVal, endSt) =>
+            .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+          | none => .inr none
+        | none => .inr none
+      | _, _, _, _ => serBaseHooks.stepInvokeStatic st cls method desc
     stepInvokeVirtual := fun st cls method desc =>
       match cls, method, desc, st.stack with
       | "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer", "deserialize",

@@ -39,6 +39,12 @@ lean {
         "com/alexvanyo/composelife/navigation/BackstackEntry.class",
         "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.class",
         "com/alexvanyo/composelife/navigation/BackstackStateKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneStrategy.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope.class",
+        "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene.class",
+        "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy.class",
+        "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneState.class",
     )
 }
 
