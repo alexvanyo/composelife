@@ -301,10 +301,16 @@ private theorem stepStatic_ulongArrGet_u64
 
 private theorem stepStatic_coerceIn
     {pc : Nat} {hi lo v : UInt32} {rest : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
+    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
+    (hlo : hi.toBitVec.slt lo.toBitVec = false) :
     Jvm.stepInvokeStaticGeneric algHooks ⟨pc, .i32 hi :: .i32 lo :: .i32 v :: rest, locs, jh, hp⟩
       "kotlin/ranges/RangesKt" "coerceIn" "(III)I" =
-      .inl (some ⟨pc + 1, .i32 (coerceInI32 v lo hi) :: rest, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .i32 (coerceInI32 v lo hi) :: rest, locs, jh, hp⟩) := by
+  have h1 : Jvm.stepInvokeStaticGeneric algHooks ⟨pc, .i32 hi :: .i32 lo :: .i32 v :: rest, locs, jh, hp⟩
+      "kotlin/ranges/RangesKt" "coerceIn" "(III)I" =
+      if hi.toBitVec.slt lo.toBitVec then .inr none
+      else .inl (some ⟨pc + 1, .i32 (coerceInI32 v lo hi) :: rest, locs, jh, hp⟩) := rfl
+  rw [h1, hlo]; rfl
 
 private theorem stepStatic_ulongArrCtor
     {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
@@ -354,6 +360,18 @@ private theorem u64buf_toArray_of_prog (prog : List JvmInstr)
     · rw [UInt32.toNat_one, h01]; omega
     · rw [h01, hs]; omega
     · rw [hs]; omega
+  have hs0 : arr.size.toUInt32.toBitVec.slt (0 : UInt32).toBitVec = false := by
+    rw [Bool.eq_false_iff]; intro h
+    rw [BitVec.slt_iff_toInt_lt, BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond] at h
+    rw [show arr.size.toUInt32.toBitVec.toNat = arr.size from hs,
+      show (0 : UInt32).toBitVec.toNat = 0 from rfl] at h
+    split at h <;> split at h <;> omega
+  have hs1 : arr.size.toUInt32.toBitVec.slt (1 : UInt32).toBitVec = false := by
+    rw [Bool.eq_false_iff]; intro h
+    rw [BitVec.slt_iff_toInt_lt, BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond] at h
+    rw [show arr.size.toUInt32.toBitVec.toNat = arr.size from hs,
+      show (1 : UInt32).toBitVec.toNat = 1 from rfl] at h
+    split at h <;> split at h <;> omega
   apply runJvmRes_of_runJvmResFast0 _ _ _ _ rfl
   dsimp only [initJvmState, Jvm.initJvmState, List.foldl, Life105LeanKt_f_Algorithm_U64Buf_toArray_prog]
   rw [runJvmResFast_step_of_stepInstr' rfl (by simp) (hs := rfl) rfl]
@@ -362,7 +380,7 @@ private theorem u64buf_toArray_of_prog (prog : List JvmInstr)
   rw [runJvmResFast_step_of_stepInstr' rfl (by simp) (hs := rfl) rfl]
   simp only [setLocal, ite_true]
   rw [runJvmResFast_invokestatic_step' (stepStatic_ulongArrGetSize_u64 rfl)]
-  rw [runJvmResFast_invokestatic_generic' stepStatic_coerceIn, hc1]
+  rw [runJvmResFast_invokestatic_generic' (stepStatic_coerceIn hs0), hc1]
   rw [runJvmResFast_step_of_stepInstr' rfl (by simp) (hs := rfl) rfl]
   simp only [setLocal, ite_true]
   rw [runJvmResFast_step_of_stepInstr' rfl (by simp) (hs := rfl) rfl]
@@ -378,11 +396,11 @@ private theorem u64buf_toArray_of_prog (prog : List JvmInstr)
   rw [runJvmResFast_step_of_stepInstr' rfl (by simp) (hs := rfl) rfl]
   simp only [setLocal, ite_true]
   rw [runJvmResFast_invokestatic_step' (stepStatic_ulongArrGetSize_u64 rfl)]
-  rw [runJvmResFast_invokestatic_generic' stepStatic_coerceIn, hc1]
+  rw [runJvmResFast_invokestatic_generic' (stepStatic_coerceIn hs0), hc1]
   rw [runJvmResFast_step_of_stepInstr' rfl (by simp) (hs := rfl) rfl]
   simp only [setLocal, ite_true]
   rw [runJvmResFast_invokestatic_step' (stepStatic_ulongArrGetSize_u64 rfl)]
-  rw [runJvmResFast_invokestatic_generic' stepStatic_coerceIn, hc2]
+  rw [runJvmResFast_invokestatic_generic' (stepStatic_coerceIn hs1), hc2]
   have hs_lt : (1 : UInt32) < 0x80000000 := by decide
   have he_lt : arr[0]!.toUInt32 + 1 < 0x80000000 := by
     change (arr[0]!.toUInt32 + 1).toNat < 2147483648; omega

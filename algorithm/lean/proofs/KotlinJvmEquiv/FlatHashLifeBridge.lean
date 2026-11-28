@@ -112,8 +112,15 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
       | .level4 _ _ _ _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
       | .cellNode _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$CellNode"
       | .cellNode _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
+      | .macroCell _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
       | .boxedOffset _, "androidx/compose/ui/unit/IntOffset" => some (.ext e)
-      | .cellState _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
+      | .boxedUInt _, "kotlin/UInt"
+      | .boxedUInt _, "java/lang/Number" => some (.ext e)
+      | .boxedULong _, "kotlin/ULong" => some (.ext e)
+      | .pairVal _ _, "kotlin/Pair" => some (.ext e)
+      | .offsetSet _ _, "java/lang/Iterable"
+      | .offsetSet _ _, "java/util/Set" => some (.ext e)
+      | .cellState _ _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
       | _, _ => none)
     (beqRefExt := fun a b => some (a == b))
     (invokeVirtual := fun st cls method _ args =>

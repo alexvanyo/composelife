@@ -105,6 +105,7 @@ def naiveBaseHooks : Jvm.JvmHooks NaiveExt NaiveHeap :=
       | .offsetSet _, "java/util/Collection"
       | .offsetSet _, "java/lang/Iterable" => some (.ext e)
       | .cellState _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
+      | .mutableState _, "androidx/compose/runtime/State" => some (.ext e)
       | .coroutineCtx _, "kotlin/coroutines/CoroutineContext" => some (.ext e)
       | _, _ => none)
     (invokeVirtual := fun st cls method _ args =>
