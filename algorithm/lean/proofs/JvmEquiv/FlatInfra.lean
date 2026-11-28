@@ -1462,10 +1462,16 @@ theorem stepStatic_asciiSet_rle
 private theorem stepStatic_coerceIn
     {pc : Nat} {hi lo v : UInt32} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena}
-    {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes} :
+    {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
+    (hlo : hi.toBitVec.slt lo.toBitVec = false) :
     stepInvokeStatic ⟨pc, .i32 hi :: .i32 lo :: .i32 v :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "kotlin/ranges/RangesKt" "coerceIn" "(III)I" =
-      .inl (some ⟨pc + 1, .i32 (coerceInI32 v lo hi) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩) := rfl
+      .inl (some ⟨pc + 1, .i32 (coerceInI32 v lo hi) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩) := by
+  have h1 : stepInvokeStatic ⟨pc, .i32 hi :: .i32 lo :: .i32 v :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
+      "kotlin/ranges/RangesKt" "coerceIn" "(III)I" =
+      if hi.toBitVec.slt lo.toBitVec then .inr none
+      else .inl (some ⟨pc + 1, .i32 (coerceInI32 v lo hi) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩) := rfl
+  rw [h1, hlo]; rfl
 
 private theorem stepStatic_makeLevel4Node
     {pc : Nat} {se sw ne nw : UInt64} {rest : List JvmVal} {locs : Nat → JvmVal}
@@ -1811,7 +1817,7 @@ private def flatInvokeLookup :
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_makeLevel4Node-2jIhpxI", _ =>
     [(``stepStatic_makeLevel4Node, 0)]
   | ``Jvm.JvmInstr.invokestatic, "kotlin/ranges/RangesKt", "coerceIn", _ =>
-    [(``stepStatic_coerceIn, 0)]
+    [(``stepStatic_coerceIn, 1)]
   | ``Jvm.JvmInstr.invokestatic, "com/alexvanyo/composelife/algorithm/AlgorithmLeanKt", "f_Algorithm_computeNextGen4x4BitwiseUInt-WZ4Q5Ns", _ =>
     [(``stepStatic_computeNextGen4x4BitwiseUInt, 0)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_decodeCharAt-BltQuoY", _ =>
@@ -1870,14 +1876,26 @@ def tryStepFlatInvoke : Lean.Elab.Tactic.TacticM Bool := do
         if nHyps == 0 then
           Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId)])))
         else if nHyps == 1 then
-          Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId rfl)])))
+          if thmName == ``stepStatic_coerceIn then
+            try
+              Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId rfl)])))
+            catch _ =>
+              Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId (by assumption))])))
+          else
+            Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId rfl)])))
         else
           Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId rfl rfl)])))
       else
         if nHyps == 0 then
           Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId)])))
         else if nHyps == 1 then
-          Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId rfl)])))
+          if thmName == ``stepStatic_coerceIn then
+            try
+              Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId rfl)])))
+            catch _ =>
+              Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId (by assumption))])))
+          else
+            Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId rfl)])))
         else
           Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId rfl rfl)])))
       Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)))
