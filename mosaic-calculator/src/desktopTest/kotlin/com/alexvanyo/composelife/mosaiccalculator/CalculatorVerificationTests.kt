@@ -19,8 +19,30 @@ package com.alexvanyo.composelife.mosaiccalculator
 import com.alexvanyo.composelife.lean.JvmBytecodeVerificationSpec
 import com.alexvanyo.composelife.lean.verifyTheorem
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 
 class CalculatorVerificationTests {
+    @Test
+    fun whenMappings_and_enumOrdinals_match_lean_model() {
+        val whenMappingsClass = Class.forName(
+            "com.alexvanyo.composelife.mosaiccalculator.CalculatorEngineKt\$WhenMappings",
+        )
+        fun readMapping(name: String): IntArray =
+            whenMappingsClass.getDeclaredField(name).apply { isAccessible = true }.get(null) as IntArray
+
+        assertContentEquals(intArrayOf(1, 2, 3, 4), readMapping("\$EnumSwitchMapping\$0"))
+        assertContentEquals(intArrayOf(1, 2), readMapping("\$EnumSwitchMapping\$1"))
+        assertEquals(
+            listOf(CalculatorOp.Add, CalculatorOp.Sub, CalculatorOp.Mul, CalculatorOp.Div),
+            CalculatorOp.entries,
+        )
+        assertEquals(
+            listOf(CalculatorError.DivideByZero, CalculatorError.Overflow),
+            CalculatorError.entries,
+        )
+    }
+
     private val verificationSpec = JvmBytecodeVerificationSpec(
         moduleDirName = "mosaic-calculator",
         classResourcePath = "com/alexvanyo/composelife/mosaiccalculator/CalculatorScreenKt.class",

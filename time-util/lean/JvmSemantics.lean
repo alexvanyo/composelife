@@ -516,7 +516,7 @@ def mkTimeHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
         | "androidx/compose/runtime/ComposerKt", "traceEventEnd", "()V", rest =>
           .inl (some { st with pc := st.pc + 1, stack := rest })
         | "androidx/compose/runtime/SnapshotStateKt", "produceState", _,
-            _changed :: .ext .composer :: _producer :: initialVal :: rest =>
+            _changed :: .ext .composer :: .ext (.closureRef _) :: initialVal :: rest =>
           let (sid, comp') := Compose.allocState st.heap.composer initialVal
           .inl (some { st with
             pc := st.pc + 1

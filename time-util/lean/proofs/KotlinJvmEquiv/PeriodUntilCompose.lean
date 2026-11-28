@@ -148,12 +148,12 @@ theorem runFast_clockNow {C : Compose.ComposerModel JvmVal} {cid : Nat} :
   apply Jvm.runJvmResFast_invokeinterface_step
   rfl
 
-theorem runFast_produceState {ch prod init : JvmVal} :
+theorem runFast_produceState {ch init : JvmVal} {cid : Nat} :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "produceState"
           "(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;" ::
           rest)
-        ⟨pc0, ch :: .ext .composer :: prod :: init :: stk, locs, jh,
+        ⟨pc0, ch :: .ext .composer :: .ext (.closureRef cid) :: init :: stk, locs, jh,
           ⟨⟨ins, gs, gst, cells, nid, tr⟩, cl, r, now, ut, utm⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.stateRef nid) :: stk, locs, jh,

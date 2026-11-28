@@ -102,10 +102,20 @@ def fullscreenHooks (runSlot : String → List FullscreenVal → List UiNode) :
             ("onBack", (extractStr? onBackVal).getD "") ]
         let node := UiNode.custom "ListDetailPaneScaffold" props (extractMods modVal) (listNodes ++ detailNodes)
         some (none, st.jvmHeap, emitNode st.heap node)
-      | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneKt", "FullscreenSettingsListPane", _ =>
-        some (none, st.jvmHeap, emitNode st.heap (.custom "FullscreenSettingsListPane" [] [] []))
-      | "com/alexvanyo/composelife/ui/settings/__GENERATED__CALLABLES__Kt", "FullscreenSettingsDetailPane", _ =>
-        some (none, st.jvmHeap, emitNode st.heap (.custom "FullscreenSettingsDetailPane" [] [] []))
+      | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneKt", "FullscreenSettingsListPane",
+          [.ext (.user (.listPaneState _ _)), setCatVal, onBackVal, modVal, _, _, _] =>
+        match extractStr? setCatVal, extractStr? onBackVal, extractMods? modVal with
+        | some sc, some ob, some ms =>
+          some (none, st.jvmHeap,
+            emitNode st.heap (.custom "FullscreenSettingsListPane" [("setCat", sc), ("onBack", ob)] ms []))
+        | _, _, _ => none
+      | "com/alexvanyo/composelife/ui/settings/__GENERATED__CALLABLES__Kt", "FullscreenSettingsDetailPane",
+          [.ext (.user .detailPaneCtx), .ext (.user .detailPaneState), onBackVal, _, _] =>
+        match extractStr? onBackVal with
+        | some ob =>
+          some (none, st.jvmHeap,
+            emitNode st.heap (.custom "FullscreenSettingsDetailPane" [("onBack", ob)] [] []))
+        | none => none
       | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsPaneKt", "FullscreenSettingsPane", _ =>
         some (none, st.jvmHeap,
           { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
@@ -143,7 +153,8 @@ theorem fullscreen_lam0_equiv (showList showDetail : Bool) :
            (1, .ext (.lambda "setCat" 0)), (2, .ext (.lambda "onBack" 0)),
            (3, .ext .composer), (4, .i32 0)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.rootNodes = [.custom "FullscreenSettingsListPane" [] [] []] := by
+      endSt.heap.rootNodes =
+        [.custom "FullscreenSettingsListPane" [("setCat", "setCat"), ("onBack", "onBack")] [] []] := by
   cases showList <;> cases showDetail <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
 
 theorem fullscreen_lam1_equiv :
@@ -153,7 +164,7 @@ theorem fullscreen_lam1_equiv :
           [(0, .ext (.user .detailPaneCtx)), (1, .ext (.user .detailPaneState)),
            (2, .ext (.lambda "onBack" 0)), (3, .ext .composer), (4, .i32 0)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.rootNodes = [.custom "FullscreenSettingsDetailPane" [] [] []] :=
+      endSt.heap.rootNodes = [.custom "FullscreenSettingsDetailPane" [("onBack", "onBack")] [] []] :=
   runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
 
 private theorem fullscreen_outer_equiv (runSlot : String → List FullscreenVal → List UiNode)
@@ -183,7 +194,7 @@ private theorem fullscreen_outer_equiv (runSlot : String → List FullscreenVal 
 private theorem fullscreenExecSlot_0 (sl sd : Bool) :
     fullscreenExecSlot fsLam0Sig
       [.ext (.user (.listPaneState sl sd)), .ext (.lambda "setCat" 0), .ext (.lambda "onBack" 0)] =
-    [.custom "FullscreenSettingsListPane" [] [] []] := by
+    [.custom "FullscreenSettingsListPane" [("setCat", "setCat"), ("onBack", "onBack")] [] []] := by
   have ⟨s, hr, hn⟩ := fullscreen_lam0_equiv sl sd
   unfold fullscreenExecSlot
   simp only [beq_self_eq_true, ↓reduceIte, hr, hn]
@@ -191,14 +202,15 @@ private theorem fullscreenExecSlot_0 (sl sd : Bool) :
 private theorem fullscreenExecSlot_1 :
     fullscreenExecSlot fsLam1Sig
       [.ext (.user .detailPaneCtx), .ext (.user .detailPaneState), .ext (.lambda "onBack" 0)] =
-    [.custom "FullscreenSettingsDetailPane" [] [] []] := by
+    [.custom "FullscreenSettingsDetailPane" [("onBack", "onBack")] [] []] := by
   have ⟨s, hr, hn⟩ := fullscreen_lam1_equiv
   have hne : (fsLam1Sig == fsLam0Sig) = false := rfl
   unfold fullscreenExecSlot
   simp only [hne, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, hr, hn]
 
 /-- UI Theorem 1: End-to-end `FullscreenSettingsPane` composes both lifted pane lambdas and renders
-    `FullscreenSettingsListPane` iff `showList` and `FullscreenSettingsDetailPane` iff `showDetail`. -/
+    `FullscreenSettingsListPane` iff `showList` and `FullscreenSettingsDetailPane` iff `showDetail`,
+    forwarding `setCat` and `onBack`. -/
 theorem fullscreenSettingsPane_endToEnd_equiv (showList showDetail : Bool) :
     ∃ endSt,
       Jvm.runJvmRes (fullscreenHooks fullscreenExecSlot) 300 FullscreenSettingsPaneKt_FullscreenSettingsPane_prog
@@ -213,8 +225,8 @@ theorem fullscreenSettingsPane_endToEnd_equiv (showList showDetail : Bool) :
           [("showList", if showList then "true" else "false"),
            ("showDetail", if showDetail then "true" else "false"),
            ("onBack", "onBack")] []
-          ((if showList then [.custom "FullscreenSettingsListPane" [] [] []] else []) ++
-           (if showDetail then [.custom "FullscreenSettingsDetailPane" [] [] []] else []))] ∧
+          ((if showList then [.custom "FullscreenSettingsListPane" [("setCat", "setCat"), ("onBack", "onBack")] [] []] else []) ++
+           (if showDetail then [.custom "FullscreenSettingsDetailPane" [("onBack", "onBack")] [] []] else []))] ∧
       endSt.heap.updateScopeLambda.isSome = true := by
   have ⟨endSt, hr, hn, hu⟩ := fullscreen_outer_equiv fullscreenExecSlot showList showDetail
   refine ⟨endSt, hr, ?_, hu⟩
