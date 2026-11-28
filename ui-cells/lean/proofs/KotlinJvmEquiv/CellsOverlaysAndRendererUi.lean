@@ -95,6 +95,10 @@ private def cellsOverlayUserArity (cls method : String) : Option Nat :=
 def cellsOverlayHooks (computeImpl : Bool → Bool → CellsRendererKind) :
     Jvm.JvmHooks CellsOverlayExt CellsOverlayHeap :=
   mkComposeHooks
+    (userCheckCast := fun cls u =>
+      match u, cls with
+      | .implType _, "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType" => some (.ext (.user u))
+      | _, _ => none)
     (userArity := cellsOverlayUserArity)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with
@@ -155,10 +159,26 @@ def cellsOverlayBaseHooks : Jvm.JvmHooks CellsOverlayExt CellsOverlayHeap :=
 
 /-! ### `SelectingBoxKt` Theorems -/
 
-/-- `SelectingBox` emits a `fillMaxSize` `Canvas` (using `MaterialTheme.colorScheme.secondary` when defaulted)
+private def runSelectingBoxCheck (useDefaultColor : Bool) :
+    Option (Jvm.JvmVal CellsOverlayExt × List UiNode × Bool × Bool) :=
+  let defMask : UInt32 := if useDefaultColor then 2 else 0
+  let expectedColor : UInt64 := if useDefaultColor then 0xFF625B71 else 0xFF123456
+  match Jvm.runJvmResFast cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog 0
+      SelectingBoxKt_SelectingBox_prog
+      (initComposeState
+        [(0, .ext (.modifier [])), (1, .i64 0xFF123456),
+         (3, .ext .composer), (4, .i32 0), (5, .i32 defMask)]) with
+  | some (ret, endSt) =>
+    some (ret, endSt.heap.rootNodes, endSt.heap.updateScopeLambda.isSome,
+      hasCapturedLambda endSt.heap selBoxLam00Sig [.i64 expectedColor])
+  | none => none
+
+/-- `SelectingBox` emits a `fillMaxSize` `Canvas`, captures the resolved `selectionColor`
+    (`MaterialTheme.colorScheme.secondary` when defaulted, else the caller color) into its `onDraw` closure,
     and registers an `updateScope` recomposition lambda. -/
 theorem selectingBox_ui_tree_equiv (useDefaultColor : Bool) :
     let defMask : UInt32 := if useDefaultColor then 2 else 0
+    let expectedColor : UInt64 := if useDefaultColor then 0xFF625B71 else 0xFF123456
     ∃ endSt,
       Jvm.runJvmRes cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog
         (initComposeState
@@ -166,11 +186,27 @@ theorem selectingBox_ui_tree_equiv (useDefaultColor : Bool) :
            (3, .ext .composer), (4, .i32 0), (5, .i32 defMask)]) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = [.canvas selBoxLam00Sig [.fillMaxSize none]] ∧
-      endSt.heap.updateScopeLambda.isSome = true := by
-  cases useDefaultColor <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
+      endSt.heap.updateScopeLambda.isSome = true ∧
+      hasCapturedLambda endSt.heap selBoxLam00Sig [.i64 expectedColor] = true := by
+  have hcheck : runSelectingBoxCheck useDefaultColor =
+      some (.unit, [.canvas selBoxLam00Sig [.fillMaxSize none]], true, true) := by
+    cases useDefaultColor <;> rfl
+  unfold runSelectingBoxCheck at hcheck
+  cases hr : Jvm.runJvmResFast cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog 0
+      SelectingBoxKt_SelectingBox_prog
+      (initComposeState
+        [(0, .ext (.modifier [])), (1, .i64 0xFF123456),
+         (3, .ext .composer), (4, .i32 0), (5, .i32 (if useDefaultColor then 2 else 0))]) with
+  | none => simp [hr] at hcheck
+  | some p =>
+    cases p with
+    | mk r endSt =>
+      simp only [hr, Option.some.injEq, Prod.mk.injEq] at hcheck
+      rcases hcheck with ⟨rfl, h1, h2, h3⟩
+      exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl hr, h1, h2, h3⟩
 
-/-- `SelectingBox`'s `onDraw` lambda draws both the translucent filled rect and the symmetric dashed rect
-    using `selectionColor`, and `lambda$1` recomposes `SelectingBox`. -/
+/-- `SelectingBox`'s `onDraw` lambda draws both the filled rect and the symmetric dashed rect
+    with `selectionColor`, and `lambda$1` recomposes `SelectingBox`. -/
 theorem selectingBox_draw_and_recompose_equiv (color : UInt64) :
     (∃ endSt,
       Jvm.runJvmRes cellsOverlayBaseHooks 80 SelectingBoxKt_SelectingBox_iJQMabo_lambda_0_0_prog

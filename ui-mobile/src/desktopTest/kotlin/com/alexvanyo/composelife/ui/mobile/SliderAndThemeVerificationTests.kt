@@ -47,12 +47,13 @@ class SliderAndThemeVerificationTests {
                 |        [.custom "Slider"
                 |          [("onValueChange", "onValueChange"),
                 |           ("enabled", if enabled then "true" else "false"),
-                |           ("hasOnFinished", if hasOnFinished then "true" else "false")] [] []] := by
+                |           ("hasOnFinished", if hasOnFinished then "true" else "false")] [] []] ∧
+                |      endSt.heap.user.sliderValueSet = some 0x3f000000 := by
                 |  have heq : UiMobile.RealJvmBytecode.PlatformSlider_nonAndroidKt_PlatformSlider_prog =
                 |      UiMobile.KotlinJvmBytecode.PlatformSlider_nonAndroidKt_PlatformSlider_prog := rfl
                 |  rw [heq]
-                |  have ⟨endSt, hr, hn, _⟩ := platformSlider_ui_equiv enabled hasOnFinished
-                |  exact ⟨endSt, hr, hn⟩
+                |  have ⟨endSt, hr, hn, _, hv⟩ := platformSlider_ui_equiv enabled hasOnFinished
+                |  exact ⟨endSt, hr, hn, hv⟩
             """.trimMargin(),
         )
     }

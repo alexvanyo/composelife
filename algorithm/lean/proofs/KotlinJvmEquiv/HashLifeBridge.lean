@@ -116,6 +116,18 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
       | .level4 _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$Level4Node" => true
       | .cellNode _ _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$CellNode" => true
       | _, _ => false)
+    (checkCastExt := fun cls e =>
+      match e, cls with
+      | .level4 _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$Level4Node"
+      | .level4 _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
+      | .cellNode _ _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$CellNode"
+      | .cellNode _ _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
+      | .boxedOffset _, "androidx/compose/ui/unit/IntOffset" => some (.ext e)
+      | .offsetSet _, "java/util/Set"
+      | .offsetSet _, "java/util/Collection"
+      | .offsetSet _, "java/lang/Iterable" => some (.ext e)
+      | .cellState _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
+      | _, _ => none)
     (beqRefExt := fun a b => some (a == b))
     (getStatic := fun st cls field _ =>
       match cls, field with

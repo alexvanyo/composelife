@@ -98,6 +98,15 @@ private def setIterElems (hp : NaiveHeap) (id : Nat) (xs : List UInt64) : NaiveH
 def naiveBaseHooks : Jvm.JvmHooks NaiveExt NaiveHeap :=
   mkSimpleHooks
     (isSubtypeOf := naiveIsSubtype)
+    (checkCastExt := fun cls e =>
+      match e, cls with
+      | .boxedOffset _, "androidx/compose/ui/unit/IntOffset" => some (.ext e)
+      | .offsetSet _, "java/util/Set"
+      | .offsetSet _, "java/util/Collection"
+      | .offsetSet _, "java/lang/Iterable" => some (.ext e)
+      | .cellState _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
+      | .coroutineCtx _, "kotlin/coroutines/CoroutineContext" => some (.ext e)
+      | _, _ => none)
     (invokeVirtual := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/model/CellState", "getAliveCells", [.ext (.cellState cells)] =>
