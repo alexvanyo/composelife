@@ -53,6 +53,10 @@ class InfoItemUiVerificationTests {
                 |      UiApp.KotlinJvmBytecode.CellUniverseInfoItemKt_InfoItem_prog := rfl
                 |  have heq2 : UiApp.RealJvmBytecode.CellUniverseInfoItemKt_InfoItem_lambda_0_0_0_prog =
                 |      UiApp.KotlinJvmBytecode.CellUniverseInfoItemKt_InfoItem_lambda_0_0_0_prog := rfl
+                |  have heqSing :
+                |      UiApp.RealJvmBytecode.ComposableSingletons_CellUniverseInfoItemKt_clinit_prog =
+                |      UiApp.KotlinJvmBytecode.ComposableSingletons_CellUniverseInfoItemKt_clinit_prog := rfl
+                |  have _ := heqSing
                 |  rw [heq1, heq2]
                 |  exact ⟨infoItem_ui_tree_equiv isEditing isChecked, infoItem_onClick_toggles_isChecked isChecked⟩
             """.trimMargin(),
@@ -63,11 +67,15 @@ class InfoItemUiVerificationTests {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "ui-app",
             classResourcePath = "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.class",
+            extraClassResourcePaths = listOf(
+                "com/alexvanyo/composelife/ui/app/info/ComposableSingletons\$CellUniverseInfoItemKt.class",
+            ),
             realBytecodeNamespace = "UiApp.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
             requiredProgs = listOf(
                 "CellUniverseInfoItemKt_InfoItem_prog",
                 "CellUniverseInfoItemKt_InfoItem_lambda_0_0_0_prog",
+                "ComposableSingletons_CellUniverseInfoItemKt_clinit_prog",
             ),
             defaultImports = listOf(
                 "Jvm.Semantics",

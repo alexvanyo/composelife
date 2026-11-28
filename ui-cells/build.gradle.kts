@@ -57,6 +57,7 @@ lean {
         "com/alexvanyo/composelife/ui/cells/SelectingBoxKt.class",
         "com/alexvanyo/composelife/ui/cells/NonInteractableCells_skikoKt.class",
         "com/alexvanyo/composelife/ui/cells/SelectionHandleKt.class",
+        "com/alexvanyo/composelife/ui/cells/ComposableSingletons\$SelectionHandleKt.class",
     )
 }
 

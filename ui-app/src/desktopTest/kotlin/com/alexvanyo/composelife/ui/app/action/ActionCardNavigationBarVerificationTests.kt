@@ -47,6 +47,10 @@ class ActionCardNavigationBarVerificationTests {
                 |      UiNode.hasIconWithDesc "Icons.Filled.Settings" "" endSt.heap.rootNodes = (tab == .settings) := by
                 |  have heq : UiApp.RealJvmBytecode.ActionCardNavigationBarKt_ActionCardNavigationBar_prog =
                 |      UiApp.KotlinJvmBytecode.ActionCardNavigationBarKt_ActionCardNavigationBar_prog := rfl
+                |  have heqSing :
+                |      UiApp.RealJvmBytecode.ComposableSingletons_ActionCardNavigationBarKt_clinit_prog =
+                |      UiApp.KotlinJvmBytecode.ComposableSingletons_ActionCardNavigationBarKt_clinit_prog := rfl
+                |  have _ := heqSing
                 |  rw [heq]
                 |  exact actionCardNavBar_ui_properties tab isElevated
             """.trimMargin(),
@@ -57,10 +61,14 @@ class ActionCardNavigationBarVerificationTests {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "ui-app",
             classResourcePath = "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.class",
+            extraClassResourcePaths = listOf(
+                "com/alexvanyo/composelife/ui/app/action/ComposableSingletons\$ActionCardNavigationBarKt.class",
+            ),
             realBytecodeNamespace = "UiApp.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
             requiredProgs = listOf(
                 "ActionCardNavigationBarKt_ActionCardNavigationBar_prog",
+                "ComposableSingletons_ActionCardNavigationBarKt_clinit_prog",
             ),
             defaultImports = listOf(
                 "Jvm.Semantics",

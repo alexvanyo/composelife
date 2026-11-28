@@ -16,6 +16,9 @@
 
 import Jvm.Audit
 import GeometryTheorems
+import theorems.GeometryExtensionsModelTheorems
+import theorems.SpiralRingModelTheorems
+import theorems.RectAndLerpModelTheorems
 import proofs.Mutations
 
 /-!
@@ -29,15 +32,15 @@ Fails the build if any master theorem or mutation proof depends on an axiom othe
 open Lean Elab Command in
 /-- Checks the axioms of every theorem declared in the master theorem and mutation modules. -/
 elab "#audit_master_theorem_axioms" : command =>
-  Jvm.checkMasterTheoremAxioms (· == `GeometryTheorems)
+  Jvm.checkMasterTheoremAxioms (fun mod => "theorems".isPrefixOf mod.toString || mod == `GeometryTheorems)
 
 #audit_master_theorem_axioms
 
 open Lean Elab Command in
-/-- Checks the `X` / `X_Impl` naming pattern for `GeometryTheorems`. -/
+/-- Checks the `X` / `X_Impl` naming pattern for `GeometryTheorems` and model theorem modules. -/
 elab "#audit_master_theorem_names" : command =>
   Jvm.checkMasterTheoremNames
-    (· == `GeometryTheorems)
+    (fun mod => "theorems".isPrefixOf mod.toString || mod == `GeometryTheorems)
     (fun mod => mod.getRoot == `proofs || mod == `GeometryProofs)
 
 #audit_master_theorem_names

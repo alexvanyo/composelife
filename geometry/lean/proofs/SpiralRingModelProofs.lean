@@ -155,7 +155,7 @@ private theorem ring_exprs_exact (r : Int32) (hr1 : 1 ≤ r.toInt) (hrb : r.toIn
 theorem toRingIndex_origin_Impl : toRingIndexModel 0 0 = some 0 := by
   decide
 
-theorem toRingIndex_eq_math_Impl (x y : Int32) (hx : x.toInt.natAbs ≤ 23169) (hy : y.toInt.natAbs ≤ 23169) :
+theorem toRingIndex_eq_math_aux (x y : Int32) (hx : x.toInt.natAbs ≤ 23169) (hy : y.toInt.natAbs ≤ 23169) :
     toRingIndexModel x y = some (Int32.ofInt (toRingIndexMath x.toInt y.toInt)) ∧
     (Int32.ofInt (toRingIndexMath x.toInt y.toInt)).toInt = toRingIndexMath x.toInt y.toInt := by
   by_cases h0 : x = 0 ∧ y = 0
@@ -384,7 +384,7 @@ theorem toRingIndex_noCheckFail_and_shellBounds_Impl
        1 ≤ r →
        (2 * (r - 1) + 1) * (2 * (r - 1) + 1) ≤ idx.toInt ∧
        idx.toInt < (2 * r + 1) * (2 * r + 1)) := by
-  rcases toRingIndex_eq_math_Impl x y hx hy with ⟨hm, hi⟩
+  rcases toRingIndex_eq_math_aux x y hx hy with ⟨hm, hi⟩
   refine ⟨Int32.ofInt (toRingIndexMath x.toInt y.toInt), hm, hi, ?_, ?_⟩
   · rintro ⟨rfl, rfl⟩
     decide
@@ -488,8 +488,8 @@ theorem toRingIndex_injective_Impl
     (h1 : toRingIndexModel x1 y1 = some idx)
     (h2 : toRingIndexModel x2 y2 = some idx) :
     x1 = x2 ∧ y1 = y2 := by
-  rcases toRingIndex_eq_math_Impl x1 y1 hx1 hy1 with ⟨hm1, hi1⟩
-  rcases toRingIndex_eq_math_Impl x2 y2 hx2 hy2 with ⟨hm2, hi2⟩
+  rcases toRingIndex_eq_math_aux x1 y1 hx1 hy1 with ⟨hm1, hi1⟩
+  rcases toRingIndex_eq_math_aux x2 y2 hx2 hy2 with ⟨hm2, hi2⟩
   rw [h1] at hm1
   rw [h2] at hm2
   injection hm1 with hi1Eq

@@ -42,6 +42,7 @@ def popArgs {Ext : Type} (n : Nat) (stk : List (Jvm.JvmVal Ext)) :
 def mkSimpleHooks {Ext Heap : Type}
     (isSubtypeOf : String → String → Bool := Jvm.defaultIsSubtypeOf)
     (instanceOfExt : Ext → String → Bool := fun _ _ => false)
+    (checkCastExt : String → Ext → Option (Jvm.JvmVal Ext) := fun _ _ => none)
     (beqRefExt : Ext → Ext → Option Bool := fun _ _ => none)
     (getStatic : Jvm.JvmState Ext Heap → String → String → String → Option (Jvm.JvmVal Ext) :=
       fun st cls field _ => st.jvmHeap.getStatic? cls field)
@@ -65,8 +66,7 @@ def mkSimpleHooks {Ext Heap : Type}
   checkCast cls v :=
     match v with
     | .null => some .null
-    | .ext _ => some v
-    | .heapRef _ => some v
+    | .ext e => if cls == "java/lang/Object" then some (.ext e) else checkCastExt cls e
     | _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
   stepNewClass st cls :=
     let (addr, jh') := st.jvmHeap.alloc (.instance cls [])

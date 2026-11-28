@@ -53,6 +53,10 @@ class QuickAccessSettingHeaderVerificationTests {
                 |        endSt.heap.rootNodes = !isFavorite := by
                 |  have heq : UiSettings.RealJvmBytecode.QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog =
                 |      UiSettings.KotlinJvmBytecode.QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog := rfl
+                |  have heqSing :
+                |      UiSettings.RealJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_clinit_prog =
+                |      UiSettings.KotlinJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_clinit_prog := rfl
+                |  have _ := heqSing
                 |  rw [heq]
                 |  exact quickAccessSettingHeader_ui_properties isFavorite hasOpen
             """.trimMargin(),
@@ -63,10 +67,14 @@ class QuickAccessSettingHeaderVerificationTests {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "ui-settings",
             classResourcePath = "com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt.class",
+            extraClassResourcePaths = listOf(
+                "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$QuickAccessSettingHeaderKt.class",
+            ),
             realBytecodeNamespace = "UiSettings.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
             requiredProgs = listOf(
                 "QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog",
+                "ComposableSingletons_QuickAccessSettingHeaderKt_clinit_prog",
             ),
             defaultImports = listOf(
                 "Jvm.Semantics",

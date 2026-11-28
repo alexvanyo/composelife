@@ -16,6 +16,18 @@
 
 import Jvm.Audit
 import AlgorithmTheorems
+import theorems.BitComputationModelTheorems
+import theorems.HashLifeComputationModelTheorems
+import theorems.MacroCellCoordinatesModelTheorems
+import theorems.GameOfLifeStepModelTheorems
+import theorems.CellWindowModelTheorems
+import theorems.DeserializationResultModelTheorems
+import theorems.CellStateModelTheorems
+import theorems.HashLifeCacheModelTheorems
+import theorems.HashLifeBridgeModelTheorems
+import theorems.FlatHashLifeBridgeModelTheorems
+import theorems.SerializerBridgeModelTheorems
+import theorems.NaiveAlgorithmModelTheorems
 import proofs.Mutations
 
 /-!
