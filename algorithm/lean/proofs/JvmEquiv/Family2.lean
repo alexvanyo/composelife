@@ -840,6 +840,14 @@ theorem growBufToArray_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
     coerceInI32_of_bounds (by decide) (by decide) hdata_lt (Nat.zero_le _) (Nat.zero_le _)
   have hc2 : Jvm.coerceInI32 sz 0 (UInt32.ofNat dataElems.size) = sz :=
     coerceInI32_of_bounds hsz_lt (by decide) hdata_lt (Nat.zero_le _) (by omega)
+  have hslt0 : (UInt32.ofNat dataElems.size).toBitVec.slt (0 : UInt32).toBitVec = false := by
+    rw [Bool.eq_false_iff]; intro h
+    rw [BitVec.slt_iff_toInt_lt, BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond] at h
+    change (if 2 * (UInt32.ofNat dataElems.size).toNat < 2 ^ 32 then ((UInt32.ofNat dataElems.size).toNat : Int)
+      else ((UInt32.ofNat dataElems.size).toNat : Int) - 2 ^ 32) <
+      (if 2 * (0 : UInt32).toNat < 2 ^ 32 then ((0 : UInt32).toNat : Int)
+      else ((0 : UInt32).toNat : Int) - 2 ^ 32) at h
+    simp only [UInt32.toNat_zero] at h; split at h <;> split at h <;> omega
   exact ⟨_, by
     apply runJvmRes_of_runJvmResFast0 _ _ _ _ rfl
     split_res_fuel 5; heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
@@ -1348,6 +1356,22 @@ theorem asciiBytesToStringRange_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
     simp only [String.fromUTF8?, hvalid, ↓reduceDIte]
     congr 1
     simp only [Algorithm.AsciiBytes.toStringRange, Algorithm.asciiString, hsliced_eq, String.fromUTF8]
+  have hslt0 : (UInt32.ofNat g.val.data.size).toBitVec.slt (0 : UInt32).toBitVec = false := by
+    rw [Bool.eq_false_iff]; intro h
+    rw [BitVec.slt_iff_toInt_lt, BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond] at h
+    change (if 2 * (UInt32.ofNat g.val.data.size).toNat < 2 ^ 32 then ((UInt32.ofNat g.val.data.size).toNat : Int)
+      else ((UInt32.ofNat g.val.data.size).toNat : Int) - 2 ^ 32) <
+      (if 2 * (0 : UInt32).toNat < 2 ^ 32 then ((0 : UInt32).toNat : Int)
+      else ((0 : UInt32).toNat : Int) - 2 ^ 32) at h
+    simp only [UInt32.toNat_zero] at h; split at h <;> split at h <;> omega
+  have hslt1 : (UInt32.ofNat g.val.data.size).toBitVec.slt s.toBitVec = false := by
+    rw [Bool.eq_false_iff]; intro h
+    rw [BitVec.slt_iff_toInt_lt, BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond] at h
+    change (if 2 * (UInt32.ofNat g.val.data.size).toNat < 2 ^ 32 then ((UInt32.ofNat g.val.data.size).toNat : Int)
+      else ((UInt32.ofNat g.val.data.size).toNat : Int) - 2 ^ 32) <
+      (if 2 * s.toNat < 2 ^ 32 then (s.toNat : Int)
+      else (s.toNat : Int) - 2 ^ 32) at h
+    split at h <;> split at h <;> omega
   rw [runJvm_eq_runJvmRes]
   suffices h : ∃ st', runJvmRes 60 Life105LeanKt_f_Algorithm_AsciiBytes_toStringRange_prog
       ⟨0, [], setLocal (setLocal (setLocal (fun _ => .null) 0 (.heapRef addr)) 1 (.i32 s)) 2 (.i32 e), jh, hp⟩ =

@@ -968,7 +968,9 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     | "coerceIn", "(III)I", hi :: lo :: v :: rest =>
       match v.asI32?, lo.asI32?, hi.asI32? with
       | some vv, some vlo, some vhi =>
-        .inl (some { st with pc := st.pc + 1, stack := .i32 (coerceInI32 vv vlo vhi) :: rest })
+        -- Kotlin `Int.coerceIn(lo, hi)` throws `IllegalArgumentException` when `lo > hi`.
+        if vhi.toBitVec.slt vlo.toBitVec then .inr none
+        else .inl (some { st with pc := st.pc + 1, stack := .i32 (coerceInI32 vv vlo vhi) :: rest })
       | _, _, _ => .inr none
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "kotlin/jvm/internal/TypeIntrinsics" =>

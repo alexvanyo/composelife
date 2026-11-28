@@ -118,9 +118,20 @@ def sbHooks : Jvm.JvmHooks SerBridgeExt SerBridgeHeap :=
       | .level4 _, "com/alexvanyo/composelife/model/MacroCell$Level4Node"
       | .level4 _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
       | .boxedOffset _, "androidx/compose/ui/unit/IntOffset" => some (.ext e)
+      | .boxedUInt _, "kotlin/UInt" => some (.ext e)
+      | .offsetSet _, "java/lang/Iterable"
+      | .offsetSet _, "java/util/Set"
+      | .offsetSet _, "java/util/Collection" => some (.ext e)
+      | .lineList _, "java/util/Collection"
+      | .lineList _, "java/util/List" => some (.ext e)
+      | .emptyListVal, "java/util/Collection"
+      | .emptyListVal, "java/util/List" => some (.ext e)
+      | .objArr _, "[Ljava/lang/String;"
+      | .objArr _, "[Ljava/lang/Object;" => some (.ext e)
       | .formatObj _, "com/alexvanyo/composelife/model/CellStateFormat$FixedFormat"
       | .formatObj _, "com/alexvanyo/composelife/model/CellStateFormat" => some (.ext e)
-      | .cellState _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
+      | .cellState _, "com/alexvanyo/composelife/model/CellState"
+      | .hashLifeState _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
       | _, _ => none)
     (beqRefExt := fun a b => some (a == b))
     (getStatic := fun st cls field _ =>
