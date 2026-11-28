@@ -120,6 +120,21 @@ private def settingsCtrlUserArity (cls method : String) : Option Nat :=
 /-- Shared Compose JVM hooks for all 3 settings control composables. -/
 def settingsCtrlHooks : Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
   mkComposeHooks
+    (userCheckCast := fun cls u =>
+      match u, cls with
+      | .algOption _, "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationDropdownOption"
+      | .algOption _, "com/alexvanyo/composelife/ui/mobile/component/DropdownOption" => some (.ext (.user u))
+      | .darkOption _, "com/alexvanyo/composelife/ui/settings/DarkThemeConfigDropdownOption"
+      | .darkOption _, "com/alexvanyo/composelife/ui/mobile/component/DropdownOption" => some (.ext (.user u))
+      | .darkType _, "com/alexvanyo/composelife/preferences/DarkThemeConfig" => some (.ext (.user u))
+      | .algOptionsList, "java/lang/Iterable"
+      | .algOptionsList, "java/util/List"
+      | .algOptionsList, "kotlinx/collections/immutable/ImmutableList"
+      | .darkOptionsList, "java/lang/Iterable"
+      | .darkOptionsList, "java/util/List"
+      | .darkOptionsList, "kotlinx/collections/immutable/ImmutableList" => some (.ext (.user u))
+      | .suspendBlock _, "kotlin/jvm/functions/Function2" => some (.ext (.user u))
+      | _, _ => none)
     (userArity := settingsCtrlUserArity)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with

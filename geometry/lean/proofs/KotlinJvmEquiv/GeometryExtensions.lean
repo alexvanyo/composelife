@@ -1313,7 +1313,7 @@ theorem getMooreNeighbors_bytecode_unit_sphere (o : UInt64) :
   rcases clinit_GeometryExtensionsKt_equiv with ⟨st0, hclinit, hluts⟩
   rcases getMooreNeighbors_equiv o hluts with ⟨setAddr, st1, hrun, hextract⟩
   refine ⟨st0, setAddr, st1, getMooreNeighborsModel o, hclinit, hrun, hextract,
-    (getMooreNeighborsModel_spec o).1, (getMooreNeighborsModel_spec o).2, ?_⟩
+    (getMooreNeighborsModel_length_and_nodup o).1, (getMooreNeighborsModel_length_and_nodup o).2, ?_⟩
   intro n hn
   rw [chebyshevDistance_equiv, getMooreNeighborsModel_chebyshev_one o n hn]
 
@@ -1337,7 +1337,7 @@ theorem getVonNeumannNeighbors_bytecode_unit_sphere_subset (o : UInt64) :
   rcases getMooreNeighbors_equiv o hluts with ⟨mSet, stM, hrunM, hextractM⟩
   refine ⟨st0, vSet, mSet, stV, stM, getVonNeumannNeighborsModel o, getMooreNeighborsModel o,
     hclinit, hrunV, hrunM, hextractV, hextractM,
-    (getVonNeumannNeighborsModel_spec o).1, (getVonNeumannNeighborsModel_spec o).2, ?_,
+    (getVonNeumannNeighborsModel_length_and_nodup o).1, (getVonNeumannNeighborsModel_length_and_nodup o).2, ?_,
     getVonNeumannNeighborsModel_subset_moore o⟩
   intro n hn
   rw [manhattanDistance_equiv, getVonNeumannNeighborsModel_manhattan_one o n hn]

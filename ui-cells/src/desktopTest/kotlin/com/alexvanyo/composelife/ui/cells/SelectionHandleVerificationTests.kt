@@ -46,6 +46,10 @@ class SelectionHandleVerificationTests {
                 |             .custom "shadowElevation" [toString (Jvm.i32ToFloat32 (if isActive then 4 else 0)).toBits]] []]] := by
                 |  have heq : UiCells.RealJvmBytecode.SelectionHandleKt_SelectionHandle_prog =
                 |      UiCells.KotlinJvmBytecode.SelectionHandleKt_SelectionHandle_prog := rfl
+                |  have heqSing :
+                |      UiCells.RealJvmBytecode.ComposableSingletons_SelectionHandleKt_clinit_prog =
+                |      UiCells.KotlinJvmBytecode.ComposableSingletons_SelectionHandleKt_clinit_prog := rfl
+                |  have _ := heqSing
                 |  rw [heq]
                 |  have ⟨endSt, hr, hn, _⟩ := selectionHandle_ui_tree_equiv isActive
                 |  exact ⟨endSt, hr, hn⟩
@@ -57,9 +61,15 @@ class SelectionHandleVerificationTests {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "ui-cells",
             classResourcePath = "com/alexvanyo/composelife/ui/cells/SelectionHandleKt.class",
+            extraClassResourcePaths = listOf(
+                "com/alexvanyo/composelife/ui/cells/ComposableSingletons\$SelectionHandleKt.class",
+            ),
             realBytecodeNamespace = "UiCells.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
-            requiredProgs = listOf("SelectionHandleKt_SelectionHandle_prog"),
+            requiredProgs = listOf(
+                "SelectionHandleKt_SelectionHandle_prog",
+                "ComposableSingletons_SelectionHandleKt_clinit_prog",
+            ),
             defaultImports = listOf(
                 "Jvm.Semantics",
                 "ComposeJvmSemantics",
