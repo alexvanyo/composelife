@@ -56,7 +56,7 @@ inductive SliderThemeUserExt where
   | colorSchemeTag (tag : String)
   | typographyObj
   | localAppliedKey
-  | providedTrue
+  | provided (b : Bool)
   deriving DecidableEq, Repr, Inhabited
 
 /-- Domain heap tracking slider value updates, theme local/system state, and recompositions. -/
@@ -127,6 +127,17 @@ def sliderThemeHooks (runProviderBody : String → List SliderThemeVal → List 
       | .resFailure, "com/alexvanyo/composelife/resourcestate/ResourceState$Failure" => true
       | .resSuccess _, "com/alexvanyo/composelife/resourcestate/ResourceState$Success" => true
       | _, _ => false)
+    (userCheckCast := fun cls u =>
+      match u, cls with
+      | .localAppliedKey, "androidx/compose/runtime/CompositionLocal" => some (.ext (.user u))
+      | .sliderStateObj, "androidx/compose/material3/SliderState" => some (.ext (.user u))
+      | .valueRangeObj, "kotlin/ranges/ClosedRange" => some (.ext (.user u))
+      | .resLoading, "com/alexvanyo/composelife/resourcestate/ResourceState"
+      | .resFailure, "com/alexvanyo/composelife/resourcestate/ResourceState"
+      | .resSuccess _, "com/alexvanyo/composelife/resourcestate/ResourceState"
+      | .resSuccess _, "com/alexvanyo/composelife/resourcestate/ResourceState$Success" => some (.ext (.user u))
+      | .darkCfg _, "com/alexvanyo/composelife/preferences/DarkThemeConfig" => some (.ext (.user u))
+      | _, _ => none)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with
       | "androidx/compose/material3/SliderState", "$stable" => some (.i32 0)
@@ -154,8 +165,8 @@ def sliderThemeHooks (runProviderBody : String → List SliderThemeVal → List 
       match cls, method, args with
       | "androidx/compose/material3/SliderState", "setValue", [_, .f32 v] =>
         some (none, st.jvmHeap, { st.heap with user := { st.heap.user with sliderValueSet := some v.toBits } })
-      | "androidx/compose/runtime/ProvidableCompositionLocal", "provides", [_, _] =>
-        some (some (.ext (.user .providedTrue)), st.jvmHeap, st.heap)
+      | "androidx/compose/runtime/ProvidableCompositionLocal", "provides", [_, .boxedBool b] =>
+        some (some (.ext (.user (.provided b))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/resourcestate/ResourceState$Success", "getValue", [.ext (.user (.resSuccess cfg))] =>
         some (some (.ext (.user (.darkCfg cfg))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "colorScheme", [_, darkVal, _, _] =>
@@ -187,17 +198,19 @@ def sliderThemeHooks (runProviderBody : String → List SliderThemeVal → List 
         some (some (.boxedBool (extractBool b)), st.jvmHeap, st.heap)
       | "androidx/compose/runtime/CompositionLocalKt", "compositionLocalOf$default", _ =>
         some (some (.ext (.user .localAppliedKey)), st.jvmHeap, st.heap)
-      | "androidx/compose/runtime/CompositionLocalKt", "CompositionLocalProvider", [_, contentVal, _, _] =>
-        let children :=
-          match contentVal with
-          | .ext (.composableLambda _ t capId) =>
-            let caps := match getLambda? st.heap capId with | some (_, cs) => cs | none => []
-            runProviderBody t caps
-          | _ => []
-        some (none, st.jvmHeap, emitNode st.heap (.custom "CompositionLocalProvider" [("applied", "true")] [] children))
+      | "androidx/compose/runtime/CompositionLocalKt", "CompositionLocalProvider",
+          [.ext (.user (.provided b)), .ext (.composableLambda _ t capId), _, _] =>
+        let caps := match getLambda? st.heap capId with | some (_, cs) => cs | none => []
+        let children := runProviderBody t caps
+        some (none, st.jvmHeap,
+          emitNode st.heap (.custom "CompositionLocalProvider" [("applied", if b then "true" else "false")] [] children))
       | "androidx/compose/material3/MaterialThemeKt", "MaterialTheme",
-          [.ext (.user (.colorSchemeTag tag)), _, _, _, _, _, _] =>
-        some (none, st.jvmHeap, emitNode st.heap (.custom "MaterialTheme" [("colorScheme", tag)] [] [.text "content" []]))
+          [.ext (.user (.colorSchemeTag tag)), _, _, contentVal, _, _, _] =>
+        match contentVal with
+        | .ext (.lambda target _) | .ext (.composableLambda _ target _) =>
+          let children := if target == "userContent" then [.text "content" []] else []
+          some (none, st.jvmHeap, emitNode st.heap (.custom "MaterialTheme" [("colorScheme", tag)] [] children))
+        | _ => none
       | "androidx/compose/foundation/DarkThemeKt", "isSystemInDarkTheme", _ =>
         some (some (.i32 (if st.heap.user.systemDark then 1 else 0)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "getDarkThemeConfigState", _ =>
@@ -244,6 +257,22 @@ def themeExecProviderBody (target : String) (caps : List SliderThemeVal) : List 
 
 /-! ### `PlatformSlider_nonAndroidKt` Theorems -/
 
+private def runPlatformSliderCheck (enabled hasOnFinished : Bool) :
+    Option (Jvm.JvmVal SliderThemeExt × List UiNode × Bool × Option UInt32) :=
+  let valBits : UInt32 := 0x3f000000
+  let finArg : SliderThemeVal := if hasOnFinished then .ext (.lambda "onFinished" 0) else .null
+  match Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
+      PlatformSlider_nonAndroidKt_PlatformSlider_prog
+      (initComposeState
+        [(0, .f32 (Float32.ofBits valBits)), (1, .ext (.lambda "onValueChange" 0)),
+         (2, .ext (.user .valueRangeObj)), (3, .i32 0), (4, finArg),
+         (5, .ext .interactionSource), (6, .ext (.user .sliderColorsObj)),
+         (7, .ext (.modifier [])), (8, .i32 (if enabled then 1 else 0)),
+         (9, .ext .composer), (10, .i32 0), (11, .i32 0)]) with
+  | some (ret, endSt) =>
+    some (ret, endSt.heap.rootNodes, endSt.heap.updateScopeLambda.isSome, endSt.heap.user.sliderValueSet)
+  | none => none
+
 /-- `PlatformSlider` updates `sliderState.value = value` and emits `Slider` with matching `enabled` and callbacks. -/
 theorem platformSlider_ui_equiv (enabled : Bool) (hasOnFinished : Bool) :
     let valBits : UInt32 := 0x3f000000
@@ -262,8 +291,33 @@ theorem platformSlider_ui_equiv (enabled : Bool) (hasOnFinished : Bool) :
           [("onValueChange", "onValueChange"),
            ("enabled", if enabled then "true" else "false"),
            ("hasOnFinished", if hasOnFinished then "true" else "false")] [] []] ∧
-      endSt.heap.updateScopeLambda.isSome = true := by
-  cases enabled <;> cases hasOnFinished <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
+      endSt.heap.updateScopeLambda.isSome = true ∧
+      endSt.heap.user.sliderValueSet = some valBits := by
+  have hcheck : runPlatformSliderCheck enabled hasOnFinished =
+      some (.unit,
+        [.custom "Slider"
+          [("onValueChange", "onValueChange"),
+           ("enabled", if enabled then "true" else "false"),
+           ("hasOnFinished", if hasOnFinished then "true" else "false")] [] []],
+        true, some 0x3f000000) := by
+    cases enabled <;> cases hasOnFinished <;> rfl
+  unfold runPlatformSliderCheck at hcheck
+  cases hr : Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
+      PlatformSlider_nonAndroidKt_PlatformSlider_prog
+      (initComposeState
+        [(0, .f32 (Float32.ofBits 0x3f000000)), (1, .ext (.lambda "onValueChange" 0)),
+         (2, .ext (.user .valueRangeObj)), (3, .i32 0),
+         (4, if hasOnFinished then .ext (.lambda "onFinished" 0) else .null),
+         (5, .ext .interactionSource), (6, .ext (.user .sliderColorsObj)),
+         (7, .ext (.modifier [])), (8, .i32 (if enabled then 1 else 0)),
+         (9, .ext .composer), (10, .i32 0), (11, .i32 0)]) with
+  | none => simp [hr] at hcheck
+  | some p =>
+    cases p with
+    | mk r endSt =>
+      simp only [hr, Option.some.injEq, Prod.mk.injEq] at hcheck
+      rcases hcheck with ⟨rfl, h1, h2, h3⟩
+      exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl hr, h1, h2, h3⟩
 
 theorem platformSlider_recompose_equiv :
     ∃ endSt,

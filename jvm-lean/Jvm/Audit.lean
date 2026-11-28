@@ -83,11 +83,30 @@ def theoremBinderTypes (ty : Expr) : Array Expr := Id.run do
   return out
 
 open Lean in
+private def hasFalseBinder (ty : Expr) : Bool :=
+  (theoremBinderTypes ty).any fun dom => dom.isConstOf ``False
+
+open Lean in
+private def isTrivialExistsRun (cur : Expr) : Bool :=
+  if cur.isAppOfArity ``Exists 2 then
+    match cur.getArg! 1 with
+    | .lam _ _ body _ =>
+      body.isAppOfArity ``Eq 3 &&
+        ((body.getArg! 1 == .bvar 0 && (body.getArg! 2).isApp) ||
+         (body.getArg! 2 == .bvar 0 && (body.getArg! 1).isApp))
+    | _ => false
+  else false
+
+open Lean in
 def isNonTrivialTheoremType (ty : Expr) : Bool := Id.run do
+  if hasFalseBinder ty then
+    return false
   let cur := theoremConclusion ty
   if cur.isConstOf ``True then
     return false
   if cur.isAppOfArity ``Eq 3 && cur.getArg! 1 == cur.getArg! 2 then
+    return false
+  if isTrivialExistsRun cur then
     return false
   return true
 

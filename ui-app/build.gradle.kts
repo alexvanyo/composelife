@@ -40,7 +40,9 @@ lean {
     packageName = "com.alexvanyo.composelife.ui.app.info"
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.class",
+        "com/alexvanyo/composelife/ui/app/info/ComposableSingletons\$CellUniverseInfoItemKt.class",
         "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.class",
+        "com/alexvanyo/composelife/ui/app/action/ComposableSingletons\$ActionCardNavigationBarKt.class",
     )
 }
 

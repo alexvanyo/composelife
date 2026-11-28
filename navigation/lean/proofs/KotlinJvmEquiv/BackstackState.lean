@@ -149,7 +149,8 @@ def mkBackstackStateHooks
     | "kotlin/jvm/functions/Function1", .str _ => some v
     | "kotlin/reflect/KFunction", .str _ => some v
     | "kotlinx/serialization/KSerializer", .str _ => some v
-    | "com/alexvanyo/composelife/navigation/BackstackValueSurrogate", _ => some v
+    | "com/alexvanyo/composelife/navigation/BackstackValueSurrogate", .str _ => some v
+    | "com/alexvanyo/composelife/navigation/BackstackValueSurrogate", .null => some .null
     | "com/alexvanyo/composelife/navigation/BackstackEntry", .null => some .null
     | _, _ => Jvm.defaultCheckCast (fun _ a => nomatch a) cls v
   resolveStatic _st cls field _desc :=
