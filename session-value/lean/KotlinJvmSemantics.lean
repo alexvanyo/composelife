@@ -152,9 +152,11 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
       let v : HVal := .ext (.kSerializer (sid + 100))
       let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
       .inl (some { st with pc := st.pc + 1, stack := stack' })
+    -- Trusted coroutine-body boundary: `rememberAsyncSessionValueHolder$1$1` is a suspend
+    -- state-machine class (JVM exception handlers); validate its constructor arg types here.
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1", "<init>",
         "(Landroidx/compose/runtime/snapshots/SnapshotStateList;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)V",
-        _ :: _ :: _ :: _ :: .heapRef addr :: rest =>
+        .null :: .ext (.fn3 _) :: .ext (.holderRef _) :: .ext (.mutableListRef _) :: .heapRef addr :: rest =>
       let v : HVal := .ext .launchedEffectBlock
       let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
       .inl (some { st with pc := st.pc + 1, stack := stack' })
@@ -243,7 +245,7 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
       .inl (some { st with pc := st.pc + 1, stack := res :: rest })
     | "androidx/compose/runtime/EffectsKt", "LaunchedEffect",
         "(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V",
-        _ :: _ :: _ :: .ext (.uuid key) :: rest =>
+        _ :: .ext (.composer _) :: .ext .launchedEffectBlock :: .ext (.uuid key) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with launchedEffectKey := some key } })
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=

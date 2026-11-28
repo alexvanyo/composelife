@@ -46,8 +46,12 @@ class FullscreenSettingsPaneVerificationTests {
                 |          [("showList", if showList then "true" else "false"),
                 |           ("showDetail", if showDetail then "true" else "false"),
                 |           ("onBack", "onBack")] []
-                |          ((if showList then [.custom "FullscreenSettingsListPane" [] [] []] else []) ++
-                |           (if showDetail then [.custom "FullscreenSettingsDetailPane" [] [] []] else []))] := by
+                |          ((if showList then
+                |              [.custom "FullscreenSettingsListPane" [("setCat", "setCat"), ("onBack", "onBack")] [] []]
+                |            else []) ++
+                |           (if showDetail then
+                |              [.custom "FullscreenSettingsDetailPane" [("onBack", "onBack")] [] []]
+                |            else []))] := by
                 |  have heq : UiSettings.RealJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_prog =
                 |      UiSettings.KotlinJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_prog := rfl
                 |  rw [heq]

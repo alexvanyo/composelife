@@ -295,6 +295,10 @@ def mkRsHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : Na
               })
             else .inr none
           | none => .inr none
+        -- Trusted suspend-Flow boundary: Kotlin compiles `flow { transform }`, `map`, and `catch`
+        -- lambdas into suspend state-machine inner classes with JVM exception tables (outside
+        -- `jvm-lean`'s exception-free subset), so these 3 hooks model the inner Flow transforms
+        -- directly while `ResourceStateKt` verifies the outer wiring.
         | "ResourceStateKt$successes$$inlined$transform$1", "<init>", _,
             _cont :: .ext (.resFlow tr) :: .allocRef _ :: .allocRef _ :: rest =>
           .inl (some {
