@@ -137,27 +137,27 @@ def optSvPeriodToVal : Option (PrefSessionValue String) → PVal
   | some sv => .ext (.svPeriod sv)
 
 def qaProtoOrdinal : QuickAccessSettingProtoModel → UInt32
-  | .algorithmImplementation => 0
-  | .darkThemeConfig => 1
-  | .cellShapeConfig => 2
-  | .disableAGSL => 3
-  | .disableOpenGL => 4
-  | .doNotKeepProcess => 5
-  | .enableClipboardWatching => 6
-  | .clipboardWatchingOnboardingCompleted => 7
-  | .synchronizePatternCollectionsOnMeteredNetwork => 8
-  | .patternCollectionsSynchronizationPeriod => 9
-  | .enableWindowShapeClipping => 10
-  | .cellStatePruningPeriod => 11
-  | .unknown => 12
+  | .unknown => 0
+  | .algorithmImplementation => 1
+  | .darkThemeConfig => 2
+  | .cellShapeConfig => 3
+  | .disableAGSL => 4
+  | .disableOpenGL => 5
+  | .doNotKeepProcess => 6
+  | .enableClipboardWatching => 7
+  | .clipboardWatchingOnboardingCompleted => 8
+  | .synchronizePatternCollectionsOnMeteredNetwork => 9
+  | .patternCollectionsSynchronizationPeriod => 10
+  | .enableWindowShapeClipping => 11
+  | .cellStatePruningPeriod => 12
 
 def algProtoOrdinal : AlgorithmProtoModel → UInt32
   | .unknown => 0
   | .default => 1
-  | .hashLife => 2
-  | .leanHashLife => 3
-  | .flatLeanHashLife => 4
-  | .naive => 5
+  | .naive => 2
+  | .hashLife => 3
+  | .leanHashLife => 4
+  | .flatLeanHashLife => 5
 
 def shapeTypeProtoOrdinal : CurrentShapeTypeProtoModel → UInt32
   | .unknown => 0
@@ -166,8 +166,8 @@ def shapeTypeProtoOrdinal : CurrentShapeTypeProtoModel → UInt32
 def darkProtoOrdinal : DarkThemeConfigProtoModel → UInt32
   | .unknown => 0
   | .system => 1
-  | .dark => 2
-  | .light => 3
+  | .light => 2
+  | .dark => 3
 
 def toolProtoOrdinal : ToolConfigProtoModel → UInt32
   | .unknown => 0
@@ -177,12 +177,16 @@ def toolProtoOrdinal : ToolConfigProtoModel → UInt32
   | .select => 4
   | .none => 5
 
+/-- Static `$WhenMappings` switch arrays for `DefaultComposeLifePreferencesKt`.
+    `DefaultComposeLifePreferencesKt$WhenMappings.<clinit>` uses JVM `try`/`catch NoSuchFieldError`
+    exception handlers (outside `jvm-lean`'s exception-free subset), so these arrays are modeled here
+    and asserted against the live JVM class via reflection in `PreferencesVerificationTests`. -/
 def prefWhenMappingsHeap : Jvm.JvmHeap PrefExt :=
   { objects := #[
-      .intArray #[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
-      .intArray #[1, 2, 3, 4, 5, 6],
+      .intArray #[13, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      .intArray #[1, 2, 6, 3, 4, 5],
       .intArray #[1, 2],
-      .intArray #[1, 2, 3, 4],
+      .intArray #[1, 2, 4, 3],
       .intArray #[1, 2, 3, 4, 5, 6]
     ],
     statics := [

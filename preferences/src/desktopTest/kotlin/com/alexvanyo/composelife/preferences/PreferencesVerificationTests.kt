@@ -18,13 +18,95 @@ package com.alexvanyo.composelife.preferences
 
 import com.alexvanyo.composelife.lean.JvmBytecodeVerificationSpec
 import com.alexvanyo.composelife.lean.verifyTheorem
+import com.alexvanyo.composelife.preferences.proto.AlgorithmProto
+import com.alexvanyo.composelife.preferences.proto.CurrentShapeTypeProto
+import com.alexvanyo.composelife.preferences.proto.DarkThemeConfigProto
+import com.alexvanyo.composelife.preferences.proto.QuickAccessSettingProto
+import com.alexvanyo.composelife.preferences.proto.ToolConfigProto
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 
 /**
  * Standard `@Test` suite verifying preference proto codecs and [PreferencesProtoTransform] in `:preferences`
  * by lifting the live compiled `.class` bytecode into Lean 4.
  */
 class PreferencesVerificationTests {
+    @Test
+    fun whenMappings_and_enumOrdinals_match_lean_model() {
+        val whenMappingsClass = Class.forName(
+            "com.alexvanyo.composelife.preferences.DefaultComposeLifePreferencesKt\$WhenMappings",
+        )
+        fun readMapping(name: String): IntArray =
+            whenMappingsClass.getDeclaredField(name).apply { isAccessible = true }.get(null) as IntArray
+
+        assertContentEquals(
+            intArrayOf(13, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
+            readMapping("\$EnumSwitchMapping\$0"),
+        )
+        assertContentEquals(intArrayOf(1, 2, 6, 3, 4, 5), readMapping("\$EnumSwitchMapping\$1"))
+        assertContentEquals(intArrayOf(1, 2), readMapping("\$EnumSwitchMapping\$2"))
+        assertContentEquals(intArrayOf(1, 2, 4, 3), readMapping("\$EnumSwitchMapping\$3"))
+        assertContentEquals(intArrayOf(1, 2, 3, 4, 5, 6), readMapping("\$EnumSwitchMapping\$4"))
+
+        assertEquals(
+            listOf(
+                QuickAccessSettingProto.SETTINGS_UNKNOWN,
+                QuickAccessSettingProto.ALGORITHM_IMPLEMENTATION,
+                QuickAccessSettingProto.DARK_THEME_CONFIG,
+                QuickAccessSettingProto.CELL_SHAPE_CONFIG,
+                QuickAccessSettingProto.DISABLE_AGSL,
+                QuickAccessSettingProto.DISABLE_OPENGL,
+                QuickAccessSettingProto.DO_NOT_KEEP_PROCESS,
+                QuickAccessSettingProto.ENABLE_CLIPBOARD_WATCHING,
+                QuickAccessSettingProto.CLIPBOARD_WATCHING_ONBOARDING_COMPLETED,
+                QuickAccessSettingProto.SYNCHRONIZE_PATTERN_COLLECTION_ON_METERED_NETWORK,
+                QuickAccessSettingProto.PATTERN_COLLECTIONS_SYNCHRONIZATION_PERIOD,
+                QuickAccessSettingProto.ENABLE_WINDOW_SHAPE_CLIPPING,
+                QuickAccessSettingProto.CELL_STATE_PRUNING_PERIOD,
+            ),
+            QuickAccessSettingProto.entries,
+        )
+        assertEquals(
+            listOf(
+                AlgorithmProto.ALGORITHM_UNKNOWN,
+                AlgorithmProto.DEFAULT,
+                AlgorithmProto.NAIVE,
+                AlgorithmProto.HASHLIFE,
+                AlgorithmProto.LEAN_HASHLIFE,
+                AlgorithmProto.FLAT_LEAN_HASHLIFE,
+            ),
+            AlgorithmProto.entries,
+        )
+        assertEquals(
+            listOf(
+                CurrentShapeTypeProto.CURRENT_SHAPE_TYPE_UNKNOWN,
+                CurrentShapeTypeProto.ROUND_RECTANGLE,
+            ),
+            CurrentShapeTypeProto.entries,
+        )
+        assertEquals(
+            listOf(
+                DarkThemeConfigProto.DARK_THEME_UNKNOWN,
+                DarkThemeConfigProto.SYSTEM,
+                DarkThemeConfigProto.LIGHT,
+                DarkThemeConfigProto.DARK,
+            ),
+            DarkThemeConfigProto.entries,
+        )
+        assertEquals(
+            listOf(
+                ToolConfigProto.TOOL_CONFIG_UNKNOWN,
+                ToolConfigProto.PAN,
+                ToolConfigProto.DRAW,
+                ToolConfigProto.ERASE,
+                ToolConfigProto.SELECT,
+                ToolConfigProto.NONE,
+            ),
+            ToolConfigProto.entries,
+        )
+    }
+
     @Test
     fun preferencesCodecs_and_transform_bytecode_equiv() {
         spec.verifyTheorem(

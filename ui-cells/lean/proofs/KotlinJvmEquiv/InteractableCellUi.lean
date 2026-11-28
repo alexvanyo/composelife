@@ -98,6 +98,10 @@ def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
       match u, cls with
       | .roundRectShape, "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" => true
       | _, _ => false)
+    (userCheckCast := fun cls u =>
+      match u, cls with
+      | .roundRectShape, "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" => some (.ext (.user u))
+      | _, _ => none)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "INSTANCE" =>
@@ -154,16 +158,34 @@ def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
         some (none, st.jvmHeap, { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
       | _, _, _ => none)
 
-private theorem interactableCell_ui_tree_case (drawState : CellDrawState) (hasLongClick : Bool)
-    (h : runComposeUi cellUiHooks 600 InteractableCellKt_InteractableCell_prog
+private def expectedCellCaptures (drawState : CellDrawState) (endSt : Jvm.JvmState CellUiExt CellUiHeap) : Bool :=
+  hasCapturedLambda endSt.heap cellLam00Sig
+    [.ext (.user .onValueChangeFn), .i32 (if drawState.isAliveValue then 1 else 0)] &&
+  hasCapturedLambda endSt.heap cellLam10Sig [.str "Cell (0, 0)"] &&
+  hasCapturedLambda endSt.heap cellLam20Sig [.ext (.toggleableState drawState.toggleableStateName)] &&
+  hasCapturedLambda endSt.heap cellLam30Sig
+    [.ext (.user (.drawState drawState)),
+     .i64 cellAliveColor, .i64 cellPendingAliveColor, .i64 cellPendingDeadColor,
+     .ext (.user .roundRectShape)]
+
+private def runInteractableCellCheck (drawState : CellDrawState) (hasLongClick : Bool) :
+    Option (Jvm.JvmVal CellUiExt × List UiNode × Bool × Bool) :=
+  match Jvm.runJvmResFast cellUiHooks 600 InteractableCellKt_InteractableCell_prog 0
+      InteractableCellKt_InteractableCell_prog
       (initComposeState
         [(0, .ext (.modifier [])), (1, .ext (.user (.drawState drawState))),
          (2, .ext (.user .roundRectShape)), (3, .str "Cell (0, 0)"),
          (4, .ext (.user .onValueChangeFn)),
          (5, if hasLongClick then .ext (.lambda "onLongClick" 0) else .null),
-         (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
+         (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) with
+  | some (ret, endSt) =>
+    some (ret, endSt.heap.rootNodes, endSt.heap.updateScopeLambda.isSome, expectedCellCaptures drawState endSt)
+  | none => none
+
+private theorem interactableCell_ui_tree_case (drawState : CellDrawState) (hasLongClick : Bool)
+    (h : runInteractableCellCheck drawState hasLongClick =
       some (.unit, interactableCellUi cellLam00Sig cellLam10Sig cellLam20Sig cellLam30Sig
-        (if hasLongClick then some "onLongClick" else none), false, true)) :
+        (if hasLongClick then some "onLongClick" else none), true, true)) :
     ∃ endSt,
       Jvm.runJvmRes cellUiHooks 600 InteractableCellKt_InteractableCell_prog
         (initComposeState
@@ -176,59 +198,52 @@ private theorem interactableCell_ui_tree_case (drawState : CellDrawState) (hasLo
       endSt.heap.rootNodes =
         interactableCellUi cellLam00Sig cellLam10Sig cellLam20Sig cellLam30Sig
           (if hasLongClick then some "onLongClick" else none) ∧
-      endSt.heap.updateScopeLambda.isSome = true :=
-  runComposeUi_ui_and_updateScope (sk := false) rfl h
-
-private theorem interactableCell_ui_alive (b : Bool) :
-    runComposeUi cellUiHooks 600 InteractableCellKt_InteractableCell_prog
+      endSt.heap.updateScopeLambda.isSome = true ∧
+      expectedCellCaptures drawState endSt = true := by
+  unfold runInteractableCellCheck at h
+  cases hr : Jvm.runJvmResFast cellUiHooks 600 InteractableCellKt_InteractableCell_prog 0
+      InteractableCellKt_InteractableCell_prog
       (initComposeState
-        [(0, .ext (.modifier [])), (1, .ext (.user (.drawState .alive))),
+        [(0, .ext (.modifier [])), (1, .ext (.user (.drawState drawState))),
          (2, .ext (.user .roundRectShape)), (3, .str "Cell (0, 0)"),
          (4, .ext (.user .onValueChangeFn)),
-         (5, if b then .ext (.lambda "onLongClick" 0) else .null),
-         (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
+         (5, if hasLongClick then .ext (.lambda "onLongClick" 0) else .null),
+         (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) with
+  | none => simp [hr] at h
+  | some p =>
+    cases p with
+    | mk r endSt =>
+      simp only [hr, Option.some.injEq, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, h1, h2, h3⟩
+      exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl hr, h1, h2, h3⟩
+
+private theorem interactableCell_ui_alive (b : Bool) :
+    runInteractableCellCheck .alive b =
       some (.unit, interactableCellUi cellLam00Sig cellLam10Sig cellLam20Sig cellLam30Sig
-        (if b then some "onLongClick" else none), false, true) := by
+        (if b then some "onLongClick" else none), true, true) := by
   cases b <;> rfl
 
 private theorem interactableCell_ui_pendingAlive (b : Bool) :
-    runComposeUi cellUiHooks 600 InteractableCellKt_InteractableCell_prog
-      (initComposeState
-        [(0, .ext (.modifier [])), (1, .ext (.user (.drawState .pendingAlive))),
-         (2, .ext (.user .roundRectShape)), (3, .str "Cell (0, 0)"),
-         (4, .ext (.user .onValueChangeFn)),
-         (5, if b then .ext (.lambda "onLongClick" 0) else .null),
-         (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
+    runInteractableCellCheck .pendingAlive b =
       some (.unit, interactableCellUi cellLam00Sig cellLam10Sig cellLam20Sig cellLam30Sig
-        (if b then some "onLongClick" else none), false, true) := by
+        (if b then some "onLongClick" else none), true, true) := by
   cases b <;> rfl
 
 private theorem interactableCell_ui_dead (b : Bool) :
-    runComposeUi cellUiHooks 600 InteractableCellKt_InteractableCell_prog
-      (initComposeState
-        [(0, .ext (.modifier [])), (1, .ext (.user (.drawState .dead))),
-         (2, .ext (.user .roundRectShape)), (3, .str "Cell (0, 0)"),
-         (4, .ext (.user .onValueChangeFn)),
-         (5, if b then .ext (.lambda "onLongClick" 0) else .null),
-         (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
+    runInteractableCellCheck .dead b =
       some (.unit, interactableCellUi cellLam00Sig cellLam10Sig cellLam20Sig cellLam30Sig
-        (if b then some "onLongClick" else none), false, true) := by
+        (if b then some "onLongClick" else none), true, true) := by
   cases b <;> rfl
 
 private theorem interactableCell_ui_pendingDead (b : Bool) :
-    runComposeUi cellUiHooks 600 InteractableCellKt_InteractableCell_prog
-      (initComposeState
-        [(0, .ext (.modifier [])), (1, .ext (.user (.drawState .pendingDead))),
-         (2, .ext (.user .roundRectShape)), (3, .str "Cell (0, 0)"),
-         (4, .ext (.user .onValueChangeFn)),
-         (5, if b then .ext (.lambda "onLongClick" 0) else .null),
-         (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
+    runInteractableCellCheck .pendingDead b =
       some (.unit, interactableCellUi cellLam00Sig cellLam10Sig cellLam20Sig cellLam30Sig
-        (if b then some "onLongClick" else none), false, true) := by
+        (if b then some "onLongClick" else none), true, true) := by
   cases b <;> rfl
 
 /-- UI Theorem 1: `InteractableCell` emits a `Canvas` with `semantics(desc)`, `combinedClickable(Role.Switch)`,
-    and `semantics(toggleableState)` for every `CellDrawState` and `hasLongClick`. -/
+    and `semantics(toggleableState)`, and captures the exact arguments for all 4 inner lambdas
+    (`onClick`, `contentDescription`, `toggleableState`, and `onDraw`) for every `CellDrawState` and `hasLongClick`. -/
 theorem interactableCell_ui_tree_equiv (drawState : CellDrawState) (hasLongClick : Bool) :
     let longVal : CellUiVal := if hasLongClick then .ext (.lambda "onLongClick" 0) else .null
     let longOpt : Option String := if hasLongClick then some "onLongClick" else none
@@ -242,7 +257,8 @@ theorem interactableCell_ui_tree_equiv (drawState : CellDrawState) (hasLongClick
         some (.unit, endSt) ∧
       endSt.heap.rootNodes =
         interactableCellUi cellLam00Sig cellLam10Sig cellLam20Sig cellLam30Sig longOpt ∧
-      endSt.heap.updateScopeLambda.isSome = true := by
+      endSt.heap.updateScopeLambda.isSome = true ∧
+      expectedCellCaptures drawState endSt = true := by
   cases drawState
   · exact interactableCell_ui_tree_case .alive hasLongClick (interactableCell_ui_alive hasLongClick)
   · exact interactableCell_ui_tree_case .pendingAlive hasLongClick (interactableCell_ui_pendingAlive hasLongClick)

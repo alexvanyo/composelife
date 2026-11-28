@@ -111,6 +111,17 @@ def sbHooks : Jvm.JvmHooks SerBridgeExt SerBridgeHeap :=
       | .warningObj c, target => c == target
       | .level4 _, "com/alexvanyo/composelife/model/MacroCell$Level4Node" => true
       | _, _ => false)
+    (checkCastExt := fun cls e =>
+      match e, cls with
+      | .statusObj c, target => if c == target then some (.ext e) else none
+      | .warningObj c, target => if c == target then some (.ext e) else none
+      | .level4 _, "com/alexvanyo/composelife/model/MacroCell$Level4Node"
+      | .level4 _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
+      | .boxedOffset _, "androidx/compose/ui/unit/IntOffset" => some (.ext e)
+      | .formatObj _, "com/alexvanyo/composelife/model/CellStateFormat$FixedFormat"
+      | .formatObj _, "com/alexvanyo/composelife/model/CellStateFormat" => some (.ext e)
+      | .cellState _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
+      | _, _ => none)
     (beqRefExt := fun a b => some (a == b))
     (getStatic := fun st cls field _ =>
       match cls, field with

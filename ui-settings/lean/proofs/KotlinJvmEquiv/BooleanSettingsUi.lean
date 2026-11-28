@@ -90,6 +90,23 @@ private def boolSettingUserArity (cls method : String) : Option Nat :=
 /-- Shared Compose JVM hooks for all 5 boolean toggle setting UIs. -/
 def boolSettingHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
   mkComposeHooks
+    (isSubtypeOf := fun a b =>
+      a == b || b == "java/lang/Object" ||
+      ((b == "kotlin/reflect/KFunction" || b == "kotlin/jvm/functions/Function2") &&
+        (a == "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1")))
+    (userCheckCast := fun cls u =>
+      match u, cls with
+      | .suspendBlock _, "kotlin/jvm/functions/Function2" => some (.ext (.user u))
+      | _, _ => none)
     (userArity := boolSettingUserArity)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with

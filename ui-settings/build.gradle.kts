@@ -40,6 +40,7 @@ lean {
     packageName = "com.alexvanyo.composelife.ui.settings"
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt.class",
+        "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$QuickAccessSettingHeaderKt.class",
         "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt.class",
         "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt.class",
         "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt.class",
