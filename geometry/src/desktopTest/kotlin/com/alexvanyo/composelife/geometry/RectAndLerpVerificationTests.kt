@@ -16,15 +16,30 @@
 
 package com.alexvanyo.composelife.geometry
 
+import androidx.compose.ui.unit.LayoutDirection
 import com.alexvanyo.composelife.lean.JvmBytecodeVerificationSpec
 import com.alexvanyo.composelife.lean.verifyTheorem
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 
 /**
  * Standard `@Test` suite verifying `RectExtensions.kt` and `IntSizeLerp.kt` against their
  * live compiled JVM bytecode lifted into Lean 4.
  */
 class RectAndLerpVerificationTests {
+    @Test
+    fun whenMappings_and_layoutDirectionOrdinals_match_lean_model() {
+        val whenMappingsClass = Class.forName(
+            "com.alexvanyo.composelife.geometry.RectExtensionsKt\$WhenMappings",
+        )
+        val mapping0 = whenMappingsClass.getDeclaredField("\$EnumSwitchMapping\$0")
+            .apply { isAccessible = true }
+            .get(null) as IntArray
+        assertContentEquals(intArrayOf(1, 2), mapping0)
+        assertEquals(listOf(LayoutDirection.Ltr, LayoutDirection.Rtl), LayoutDirection.entries)
+    }
+
     @Test
     fun rect_rtl_ltr_duality_and_scaling_bytecode() {
         spec.verifyTheorem(

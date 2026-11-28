@@ -200,11 +200,12 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     | "androidx/compose/runtime/saveable/SaverKt", "Saver",
         "(Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Landroidx/compose/runtime/saveable/Saver;",
         restoreVal :: .ext (.lambda saveTarget caps) :: rest =>
-      let restoreTag := match restoreVal with
-        | .ext (.lambda rt _) => rt
-        | .ext .uuidParseRef => "Uuid::parse"
-        | _ => "unknown"
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.saver saveTarget restoreTag caps) :: rest })
+      match restoreVal with
+      | .ext (.lambda rt _) =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.saver saveTarget rt caps) :: rest })
+      | .ext .uuidParseRef =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.saver saveTarget "Uuid::parse" caps) :: rest })
+      | _ => .inr none
     | "androidx/savedstate/serialization/SavedStateEncoderKt", "encodeToSavedStateNullable",
         "(Lkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;Landroidx/savedstate/serialization/SavedStateConfiguration;)Landroidx/savedstate/SavedState;",
         .ext (.savedStateConfig cfgId) :: .ext (.payload p) :: .ext (.surrogateSer serId _) :: rest =>
