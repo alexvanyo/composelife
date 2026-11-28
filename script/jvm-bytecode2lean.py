@@ -606,6 +606,9 @@ def lift_method(method: DisassembledMethod) -> list[str]:
         elif op == "tableswitch":
             cases, default_off = parse_switch_entries(arg)
             low = cases[0][0] if cases else 0
+            for idx, (k, _) in enumerate(cases):
+                if k != low + idx:
+                    raise ValueError(f"Non-contiguous tableswitch key {k} (expected {low + idx})")
             targets = ", ".join(str(resolve_target(t, op)) for _, t in cases)
             lifted.append(f".tableswitch {to_i32_lit(low)} [{targets}] {resolve_target(default_off, op)}")
         elif op == "lookupswitch":
