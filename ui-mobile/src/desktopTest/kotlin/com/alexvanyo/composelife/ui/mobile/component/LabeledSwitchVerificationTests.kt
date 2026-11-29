@@ -47,7 +47,7 @@ class LabeledSwitchVerificationTests {
                 |        UiMobile.RealJvmBytecode.LabeledSwitchKt_LabeledSwitch_lambda_1_0_prog
                 |        (initComposeState [(0, .str label), (1, .ext (.user .semanticsReceiver))]) =
                 |        some (.ext .unitObj, endSt) ∧
-                |      endSt.heap.user.contentDesc = some label) := by
+                |      endSt.heap.contentDesc = some label) := by
                 |  have heq1 : UiMobile.RealJvmBytecode.LabeledSwitchKt_LabeledSwitch_prog =
                 |      UiMobile.KotlinJvmBytecode.LabeledSwitchKt_LabeledSwitch_prog := rfl
                 |  have heq2 : UiMobile.RealJvmBytecode.LabeledSwitchKt_LabeledSwitch_lambda_1_0_prog =

@@ -59,69 +59,30 @@ inductive SliderThemeUserExt where
   | provided (b : Bool)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap tracking slider value updates, theme local/system state, and recompositions. -/
+/-- Domain heap tracking slider value updates and theme local/system state. -/
 structure SliderThemeUserHeap where
   sliderValueSet : Option UInt32 := none
   themeAlreadyApplied : Bool := false
   systemDark : Bool := false
   darkState : DarkThemeStateCase := .loading
   forwardedDark : Option Bool := none
-  recomposeCalls : Nat := 0
   deriving DecidableEq, Repr, Inhabited
 
 abbrev SliderThemeExt := ComposeExt SliderThemeUserExt
 abbrev SliderThemeHeap := ComposeHeap SliderThemeUserExt SliderThemeUserHeap
 abbrev SliderThemeVal := Jvm.JvmVal SliderThemeExt
 
-private def sliderLam1Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt.PlatformSlider$lambda$1:(FLkotlin/jvm/functions/Function1;Lkotlin/ranges/ClosedFloatingPointRange;ILkotlin/jvm/functions/Function0;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/material3/SliderColors;Landroidx/compose/ui/Modifier;ZIILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def themeLocalLam0Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/ThemeKt.LocalAppliedComposeLifeTheme$lambda$0:()Z"
-
-private def themeLam0Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/ThemeKt.ComposeLifeTheme$lambda$0:(Lcom/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider;Lkotlin/jvm/functions/Function2;ILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
 private def themeLam1Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/ThemeKt.ComposeLifeTheme$lambda$1:(ZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
-private def themeLam2Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/ThemeKt.ComposeLifeTheme$lambda$2:(ZLkotlin/jvm/functions/Function2;ILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def sliderThemeUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "androidx/compose/material3/SliderState", "<init>" => some 3
-  | "androidx/compose/material3/SliderState", "setValue" => some 1
-  | "androidx/compose/material3/SliderKt", "Slider" => some 12
-  | "com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt", "PlatformSlider" => some 12
-  | "androidx/compose/runtime/Composer", "consume" => some 1
-  | "androidx/compose/runtime/ProvidableCompositionLocal", "provides" => some 1
-  | "androidx/compose/runtime/CompositionLocalKt", "compositionLocalOf$default" => some 4
-  | "androidx/compose/runtime/CompositionLocalKt", "CompositionLocalProvider" => some 4
-  | "androidx/compose/material3/Typography", "<init>" => some 17
-  | "androidx/compose/material3/MaterialThemeKt", "MaterialTheme" => some 7
-  | "androidx/compose/foundation/DarkThemeKt", "isSystemInDarkTheme" => some 2
-  | "com/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider", "getComposeLifePreferences" => some 0
-  | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "getDarkThemeConfigState" => some 1
-  | "com/alexvanyo/composelife/resourcestate/ResourceState$Success", "getValue" => some 0
-  | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "colorScheme" => some 3
-  | "com/alexvanyo/composelife/ui/mobile/ThemeKt", "shouldUseDarkTheme" => some 3
-  | "com/alexvanyo/composelife/ui/mobile/ThemeKt", "ComposeLifeTheme" => some 4
-  | "java/lang/Boolean", "valueOf" => some 1
-  | "java/lang/Boolean", "booleanValue" => some 0
-  | "LambdaMetafactory", m =>
-    if m == themeLocalLam0Sig then some 0
-    else if m == themeLam1Sig then some 2
-    else if m == themeLam0Sig || m == themeLam2Sig then some 3
-    else if m == sliderLam1Sig then some 11
-    else none
-  | _, _ => none
-
 /-- Compositional Compose JVM hooks for `PlatformSlider_nonAndroidKt` and `ThemeKt`. -/
-def sliderThemeHooks (runProviderBody : String → List SliderThemeVal → List UiNode) :
+def sliderThemeHooks
+    (runProviderBody : String → List SliderThemeVal → List UiNode)
+    (runShouldUseDarkTheme : List SliderThemeVal → Jvm.JvmHeap SliderThemeExt → SliderThemeHeap →
+      Option (Option SliderThemeVal × Jvm.JvmHeap SliderThemeExt × SliderThemeHeap) := fun _ _ _ => none) :
     Jvm.JvmHooks SliderThemeExt SliderThemeHeap :=
   mkComposeHooks
-    (userArity := sliderThemeUserArity)
+    (descArity := liftedDescArity)
     (userInstanceOf := fun u cls =>
       match u, cls with
       | .resFailure, "com/alexvanyo/composelife/resourcestate/ResourceState$Failure" => true
@@ -172,8 +133,6 @@ def sliderThemeHooks (runProviderBody : String → List SliderThemeVal → List 
       | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "colorScheme", [_, darkVal, _, _] =>
         let tag := if extractBool darkVal then "dark" else "light"
         some (some (.ext (.user (.colorSchemeTag tag))), st.jvmHeap, st.heap)
-      | "java/lang/Boolean", "booleanValue", [.boxedBool b] =>
-        some (some (.i32 (if b then 1 else 0)), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeSpecial := fun st cls method _ _ =>
       match cls, method with
@@ -192,10 +151,7 @@ def sliderThemeHooks (runProviderBody : String → List SliderThemeVal → List 
             ("hasOnFinished", match onFinished with | .null => "false" | _ => "true") ]
         some (none, st.jvmHeap, emitNode st.heap (.custom "Slider" props (extractMods modVal) []))
       | "com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt", "PlatformSlider", _ =>
-        some (none, st.jvmHeap,
-          { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
-      | "java/lang/Boolean", "valueOf", [b] =>
-        some (some (.boxedBool (extractBool b)), st.jvmHeap, st.heap)
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | "androidx/compose/runtime/CompositionLocalKt", "compositionLocalOf$default", _ =>
         some (some (.ext (.user .localAppliedKey)), st.jvmHeap, st.heap)
       | "androidx/compose/runtime/CompositionLocalKt", "CompositionLocalProvider",
@@ -222,17 +178,13 @@ def sliderThemeHooks (runProviderBody : String → List SliderThemeVal → List 
           | .successDark => .ext (.user (.resSuccess "Dark"))
           | .successLight => .ext (.user (.resSuccess "Light"))
         some (some v, st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/mobile/ThemeKt", "shouldUseDarkTheme", _ =>
-        let d := expectedShouldUseDarkTheme st.heap.user.darkState st.heap.user.systemDark
-        some (some (.i32 (if d then 1 else 0)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/mobile/ThemeKt", "shouldUseDarkTheme", args =>
+        runShouldUseDarkTheme args st.jvmHeap st.heap
       | "com/alexvanyo/composelife/ui/mobile/ThemeKt", "ComposeLifeTheme", [.i32 d, _, _, _] =>
         some (none, st.jvmHeap,
-          { st.heap with user := { st.heap.user with
-            forwardedDark := some (d != 0)
-            recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+          recordRecompose { st.heap with user := { st.heap.user with forwardedDark := some (d != 0) } })
       | "com/alexvanyo/composelife/ui/mobile/ThemeKt", "ComposeLifeTheme", _ =>
-        some (none, st.jvmHeap,
-          { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | _, _, _ => none)
     (invokeComposableLambda := fun target _ _ jh hp =>
       if target == "userContent" then
@@ -242,6 +194,10 @@ def sliderThemeHooks (runProviderBody : String → List SliderThemeVal → List 
 /-- Base hooks for leaf methods and `PlatformSlider`. -/
 def sliderThemeBaseHooks : Jvm.JvmHooks SliderThemeExt SliderThemeHeap :=
   sliderThemeHooks (fun _ _ => [])
+
+/-- Hooks for context-receiver `ComposeLifeTheme` that execute lifted `shouldUseDarkTheme` bytecode directly. -/
+def sliderThemeWrapperHooks : Jvm.JvmHooks SliderThemeExt SliderThemeHeap :=
+  sliderThemeHooks (fun _ _ => []) (evalLiftedStatic sliderThemeBaseHooks 150 ThemeKt_shouldUseDarkTheme_prog)
 
 /-- Real lifted execution of `ComposeLifeTheme`'s `CompositionLocalProvider` content lambda (`lambda$1`). -/
 def themeExecProviderBody (target : String) (caps : List SliderThemeVal) : List UiNode :=
@@ -329,7 +285,7 @@ theorem platformSlider_recompose_equiv :
            (7, .ext (.modifier [])), (8, .i32 1),
            (9, .i32 0), (10, .i32 0), (11, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1 :=
+      endSt.heap.recomposeCalls = 1 :=
   ⟨_, rfl, rfl⟩
 
 /-! ### `ThemeKt` Theorems -/
@@ -404,7 +360,7 @@ theorem theme_composeLifeTheme_idempotent_equiv (alreadyApplied darkTheme : Bool
     annotation holder, and both `updateScope` recomposition lambdas. -/
 theorem theme_wrapper_and_helpers_equiv (st : DarkThemeStateCase) (systemDark : Bool) :
     (∃ endSt,
-      Jvm.runJvmRes sliderThemeBaseHooks 150 ThemeKt_ComposeLifeTheme_prog
+      Jvm.runJvmRes sliderThemeWrapperHooks 150 ThemeKt_ComposeLifeTheme_prog
         (initComposeState
           [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0)),
            (2, .ext .composer), (3, .i32 0)]
@@ -418,12 +374,12 @@ theorem theme_wrapper_and_helpers_equiv (st : DarkThemeStateCase) (systemDark : 
       Jvm.runJvmRes sliderThemeBaseHooks 30 ThemeKt_ComposeLifeTheme_lambda_0_prog
         (initComposeState [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0)), (2, .i32 0), (3, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) ∧
+      endSt.heap.recomposeCalls = 1) ∧
     (∃ endSt,
       Jvm.runJvmRes sliderThemeBaseHooks 30 ThemeKt_ComposeLifeTheme_lambda_2_prog
         (initComposeState [(0, .i32 1), (1, .ext (.lambda "userContent" 0)), (2, .i32 0), (3, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) := by
+      endSt.heap.recomposeCalls = 1) := by
   cases st <;> cases systemDark <;> exact ⟨⟨_, rfl, rfl⟩, rfl, rfl, rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
 end UiMobile.KotlinJvmVerification

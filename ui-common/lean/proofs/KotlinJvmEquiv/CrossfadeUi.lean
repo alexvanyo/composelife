@@ -30,35 +30,17 @@ inductive CrossfadeUserExt where
   | payload (id : Nat)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap for `CrossfadeKt`. -/
-structure CrossfadeUserHeap where
-  recomposeCalls : Nat := 0
-  deriving DecidableEq, Repr, Inhabited
-
 abbrev CrossfadeExt := ComposeExt CrossfadeUserExt
-abbrev CrossfadeHeap := ComposeHeap CrossfadeUserExt CrossfadeUserHeap
+abbrev CrossfadeHeap := ComposeHeap CrossfadeUserExt Unit
 abbrev CrossfadeVal := Jvm.JvmVal CrossfadeExt
 
 private def crossfadeLam00Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/util/CrossfadeKt.Crossfade$lambda$0$0:(Ljava/lang/Object;)Ljava/lang/Object;"
 
-private def crossfadeLam1Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/util/CrossfadeKt.Crossfade$lambda$1:(Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def crossfadeUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent" => some 13
-  | "com/alexvanyo/composelife/ui/util/CrossfadeKt", "Crossfade" => some 7
-  | "LambdaMetafactory", m =>
-    if m == crossfadeLam00Sig then some 0
-    else if m == crossfadeLam1Sig then some 6
-    else none
-  | _, _ => none
-
 /-- Compose JVM hooks for `CrossfadeKt`: records `AnimatedContent` delegation and `animateInternalContentSizeChanges`. -/
 def crossfadeHooks : Jvm.JvmHooks CrossfadeExt CrossfadeHeap :=
   mkComposeHooks
-    (userArity := crossfadeUserArity)
+    (descArity := liftedDescArity)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
@@ -70,8 +52,7 @@ def crossfadeHooks : Jvm.JvmHooks CrossfadeExt CrossfadeHeap :=
             ("content", (extractStr? contentVal).getD "") ]
         some (none, st.jvmHeap, emitNode st.heap (.custom "AnimatedContent" props (extractMods modVal) []))
       | "com/alexvanyo/composelife/ui/util/CrossfadeKt", "Crossfade", _ =>
-        some (none, st.jvmHeap,
-          { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | _, _, _ => none)
 
 /-- UI Theorem 1: `Crossfade` delegates to `AnimatedContent` with `animateInternalContentSizeChanges = false`
@@ -105,7 +86,7 @@ theorem crossfade_defaultKey_and_recompose_equiv (v : CrossfadeVal) :
            (2, .ext (.lambda "customKey" 0)), (3, .ext (.lambda "content" 0)),
            (4, .i32 0), (5, .i32 0), (6, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) :=
+      endSt.heap.recomposeCalls = 1) :=
   ⟨rfl, ⟨_, rfl, rfl⟩⟩
 
 end UiCommon.KotlinJvmVerification
