@@ -413,9 +413,10 @@ private theorem stepInstr_invokespecial_companion (r : String → Option (List J
 
 private theorem stepInstr_dup (hooks : Jvm.JvmHooks UiExt UiHeap)
     (pc : Nat) (v : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
-    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) (hv : v.isCat2 = false) :
     Jvm.stepInstr hooks .dup ⟨pc, v :: stk, locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩) := by
+  unfold Jvm.stepInstr; simp [hv]
 
 private theorem stepInstr_aconstNull (hooks : Jvm.JvmHooks UiExt UiHeap)
     (pc : Nat) (stk : List JvmVal) (locs : Nat → JvmVal)
@@ -520,7 +521,7 @@ theorem clinit_TargetState_InProgress_equiv (resolveProg : String → Option (Li
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.newClass "com/alexvanyo/composelife/ui/util/TargetState$InProgress$Companion") (by rfl) rfl]
     rw [stepInstr_newClass_other _ _ _ _ _ _ _ _ _ (by decide) (by decide) (by decide)]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]
-    rw [stepInstr_dup]; dsimp only
+    rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .aconstNull (by rfl) rfl]
     rw [stepInstr_aconstNull]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "com/alexvanyo/composelife/ui/util/TargetState$InProgress$Companion" "<init>" "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V") (by rfl) rfl]
@@ -1020,7 +1021,7 @@ theorem inProgress_ctor_trap_equiv (resolveProg : String → Option (List JvmIns
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.newClass "java/lang/IllegalArgumentException") (by rfl) rfl]
   rw [stepInstr_newClass_other _ _ _ _ _ _ _ _ _ (by decide) (by decide) (by decide)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]
-  rw [stepInstr_dup]; dsimp only
+  rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 5) (by rfl) rfl]
   rw [stepInstr_aload]; simp only [Jvm.setLocal, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "java/lang/Object" "toString" "()Ljava/lang/String;") (by rfl) rfl]
@@ -1058,9 +1059,10 @@ private theorem stepInstr_fconst (hooks : Jvm.JvmHooks UiExt UiHeap)
 
 private theorem stepInstr_pop (hooks : Jvm.JvmHooks UiExt UiHeap)
     (pc : Nat) (v : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
-    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) (hv : v.isCat2 = false := by rfl) :
     Jvm.stepInstr hooks .pop ⟨pc, v :: stk, locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := by
+  unfold Jvm.stepInstr; simp [hv]
 
 private theorem stepInstr_swap (hooks : Jvm.JvmHooks UiExt UiHeap)
     (pc : Nat) (a b : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
@@ -1260,7 +1262,7 @@ theorem copy_valid_equiv (resolveProg : String → Option (List JvmInstr))
   rw [stepInstr_newClass_inProgress]; dsimp only
   change Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) (k + 9) TargetState_InProgress_copy_prog
       ⟨1, [.heapRef newAddr], _, jh0, hp⟩ = _
-  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, hloc.2.1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 2) (by rfl) rfl]; rw [stepInstr_aload, hloc.2.2.1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.fload 3) (by rfl) rfl]; rw [stepInstr_fload, hloc.2.2.2.1]; dsimp only
@@ -1297,7 +1299,7 @@ theorem copy_trap_equiv (resolveProg : String → Option (List JvmInstr))
   rw [stepInstr_newClass_inProgress]; dsimp only
   change Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) (k + 9) TargetState_InProgress_copy_prog
       ⟨1, [.heapRef newAddr], _, jh0, hp⟩ = none
-  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, hloc.2.1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 2) (by rfl) rfl]; rw [stepInstr_aload, hloc.2.2.1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.fload 3) (by rfl) rfl]; rw [stepInstr_fload, hloc.2.2.2.1]; dsimp only
@@ -2698,7 +2700,7 @@ theorem and_false_equiv (resolveProg : String → Option (List JvmInstr))
   rw [stepInstr_newClass_single]; dsimp only
   change Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) (k + 7) TargetStateKt_and_prog
       ⟨8, [.heapRef newAddr], _, jh0, hp⟩ = _
-  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 0) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokestatic "java/lang/Boolean" "valueOf" "(Z)Ljava/lang/Boolean;") (by rfl) rfl]
   rw [show (0 : UInt32) = (if false then 1 else 0) from rfl]
@@ -2743,7 +2745,7 @@ theorem or_true_equiv (resolveProg : String → Option (List JvmInstr))
   rw [stepInstr_newClass_single]; dsimp only
   change Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) (k + 8) TargetStateKt_or_prog
       ⟨6, [.heapRef newAddr], _, jh0, hp⟩ = _
-  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokestatic "java/lang/Boolean" "valueOf" "(Z)Ljava/lang/Boolean;") (by rfl) rfl]
   rw [show (1 : UInt32) = (if true then 1 else 0) from rfl]
@@ -2839,7 +2841,7 @@ theorem map_single_equiv (resolveProg : String → Option (List JvmInstr))
   rw [stepInstr_newClass_single]; dsimp only
   change Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) (k + 11) TargetStateKt_map_prog
       ⟨12, [.heapRef newAddr], _, jh0, hp⟩ = _
-  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, hl0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
   rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_single resolveProg depth sf hs0)]; dsimp only
@@ -2915,7 +2917,7 @@ private theorem map_inProgress_prefix (resolveProg : String → Option (List Jvm
   rw [stepInstr_newClass_inProgress]; dsimp only
   change Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) (k + 23) TargetStateKt_map_prog
       ⟨26, [.heapRef newAddr], locs2, jh0, hp⟩ = _
-  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   -- f current
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, show locs2 0 = .heapRef addr from hl0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]

@@ -122,12 +122,16 @@ theorem runFast_mapPut {fs : Array (JvmVal → Option JvmVal)} {es : Array (Floa
   have key : Jvm.stepInvokeInterfaceGeneric (mkUiCommonHooks r d sf)
       ⟨pc, .ext (.easing e) :: .ext (.boxedFloat k) :: .ext (.mapRef mid) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩
       "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" =
-      match ms[mid]? with
-      | some m =>
-        .inl (some ⟨pc + 1, .null :: stk, locs, jh, ⟨fs, es, ms.set! mid (putKeyMap m k e), cs⟩⟩)
-      | none => .inr none := by
+      if hMid : mid < ms.size then
+        .inl (some ⟨pc + 1, .null :: stk, locs, jh, ⟨fs, es, ms.set mid (putKeyMap ms[mid] k e) hMid, cs⟩⟩)
+      else .inr none := by
     cases d <;> rfl
-  rw [key, hm]
+  rw [key]
+  by_cases hMid : mid < ms.size
+  · simp only [hMid, ↓reduceDIte, Array.getElem?_eq_getElem hMid, Option.some.injEq] at hm ⊢
+    rw [hm, Array.set!_eq_setIfInBounds, Array.setIfInBounds_def]
+    simp [hMid]
+  · simp [hMid] at hm
 
 theorem runFast_putAll {fs : Array (JvmVal → Option JvmVal)} {es : Array (Float32 → Float32)}
     {ms : Array (List (Float32 × UiEasing))} {cs : Array (String × List JvmVal)}
@@ -143,18 +147,25 @@ theorem runFast_putAll {fs : Array (JvmVal → Option JvmVal)} {es : Array (Floa
   have key : Jvm.stepInvokeStaticGeneric (mkUiCommonHooks r d sf)
       ⟨pc, .heapRef addr :: .ext (.mapRef mid) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩
       "kotlin/collections/MapsKt" "putAll" "(Ljava/util/Map;[Lkotlin/Pair;)V" =
-      match jh.get? addr, ms[mid]? with
-      | some (.objArray _ elems), some m =>
-        match decodePairArray elems with
-        | some pairs =>
-          .inl (some ⟨pc + 1, stk, locs, jh,
-            ⟨fs, es, ms.set! mid (pairs.foldl (fun acc (k, e) => putKeyMap acc k e) m), cs⟩⟩)
-        | none => .inr none
-      | _, _ => .inr none := by
+      if hMid : mid < ms.size then
+        match jh.get? addr with
+        | some (.objArray _ elems) =>
+          match decodePairArray elems with
+          | some pairs =>
+            .inl (some ⟨pc + 1, stk, locs, jh,
+              ⟨fs, es, ms.set mid (pairs.foldl (fun acc (k, e) => putKeyMap acc k e) ms[mid]) hMid, cs⟩⟩)
+          | none => .inr none
+        | _ => .inr none
+      else .inr none := by
     cases d <;> rfl
-  rw [key, hget, hm]
-  dsimp only
-  rw [hdec]
+  rw [key]
+  by_cases hMid : mid < ms.size
+  · simp only [hMid, ↓reduceDIte, Array.getElem?_eq_getElem hMid, Option.some.injEq] at hm ⊢
+    rw [hget]
+    dsimp only
+    rw [hdec, hm, Array.set!_eq_setIfInBounds, Array.setIfInBounds_def]
+    simp [hMid]
+  · simp [hMid] at hm
 
 theorem runFast_mapSize {fs : Array (JvmVal → Option JvmVal)} {es : Array (Float32 → Float32)}
     {ms : Array (List (Float32 × UiEasing))} {cs : Array (String × List JvmVal)}

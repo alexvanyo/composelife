@@ -16,6 +16,9 @@
 
 package com.alexvanyo.composelife.lean
 
+import java.nio.file.Path
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -39,6 +42,9 @@ class JvmClasspathSignatureAuditorTests {
             |    stepInvokeVirtual := fun st cls method desc =>
             |      match cls, method, args with
             |      | "java/lang/String", "length", [recv] => none
+            |    resolveStatic st cls field desc :=
+            |      match cls, field with
+            |      | "kotlin/Unit", "INSTANCE" => none
         """.trimMargin()
 
         auditLeanHookSignatures(
@@ -80,5 +86,94 @@ class JvmClasspathSignatureAuditorTests {
                 sourceLabel = "WrongArity.lean",
             )
         }
+    }
+
+    @Test
+    fun rejects_mismatched_exact_descriptor_on_live_classpath() {
+        val leanSource = """
+            |    stepInvokeStatic st cls method desc :=
+            |      match cls, method, desc, st.stack with
+            |      | "java/lang/Integer", "compareUnsigned", "(JJ)I", b :: a :: rest => none
+        """.trimMargin()
+
+        assertFailsWith<AssertionError> {
+            auditLeanHookSignatures(
+                classLoader = javaClass.classLoader,
+                leanSource = leanSource,
+                sourceLabel = "WrongDescriptor.lean",
+            )
+        }
+    }
+
+    @Test
+    fun rejects_missing_static_field_on_live_classpath() {
+        val leanSource = """
+            |    userGetStatic := fun _ cls field _ =>
+            |      match cls, field with
+            |      | "kotlin/Unit", "NON_EXISTENT_FIELD" => none
+        """.trimMargin()
+
+        assertFailsWith<AssertionError> {
+            auditLeanHookSignatures(
+                classLoader = javaClass.classLoader,
+                leanSource = leanSource,
+                sourceLabel = "MissingStaticField.lean",
+            )
+        }
+    }
+
+    @Test
+    fun rejects_missing_project_class_when_strict() {
+        val leanSource = """
+            |    userInvokeStatic := fun st cls method desc args =>
+            |      match cls, method, args with
+            |      | "com/alexvanyo/composelife/doesnotexist/TypoKt", "foo", [a] => none
+        """.trimMargin()
+
+        assertFailsWith<AssertionError> {
+            auditLeanHookSignatures(
+                classLoader = javaClass.classLoader,
+                leanSource = leanSource,
+                sourceLabel = "MissingProjectClass.lean",
+                requireProjectClassesOnClasspath = true,
+            )
+        }
+    }
+
+    @Test
+    fun ignores_commented_out_hook_arms() {
+        val leanSource = """
+            |    userInvokeStatic := fun st cls method desc args =>
+            |      match cls, method, args with
+            |      -- | "java/lang/Integer", "commentedOutMissing", [a] => none
+            |      /- | "java/lang/Integer", "blockCommentedMissing", [a] => none -/
+            |      | "java/lang/Integer", "compareUnsigned", [a, b] => none
+        """.trimMargin()
+
+        auditLeanHookSignatures(
+            classLoader = javaClass.classLoader,
+            leanSource = leanSource,
+            sourceLabel = "CommentedHooks.lean",
+        )
+    }
+
+    @Test
+    fun audits_shared_jvm_lean_semantics_against_live_classpath() {
+        var current: Path? = Path.of(System.getProperty("user.dir")).toAbsolutePath()
+        var semanticsPath: Path? = null
+        while (current != null) {
+            val candidate = current.resolve("jvm-lean/Jvm/Semantics.lean")
+            if (candidate.exists()) {
+                semanticsPath = candidate
+                break
+            }
+            current = current.parent
+        }
+        val file = requireNotNull(semanticsPath) { "Unable to locate jvm-lean/Jvm/Semantics.lean" }
+        auditLeanHookSignatures(
+            classLoader = javaClass.classLoader,
+            leanSource = file.readText(),
+            sourceLabel = "jvm-lean/Jvm/Semantics.lean",
+        )
     }
 }

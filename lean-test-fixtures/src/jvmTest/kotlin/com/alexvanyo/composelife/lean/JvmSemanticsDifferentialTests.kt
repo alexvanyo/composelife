@@ -1,0 +1,827 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+@file:Suppress("MagicNumber")
+
+package com.alexvanyo.composelife.lean
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.exists
+import kotlin.io.path.writeBytes
+import kotlin.io.path.writeText
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private sealed interface LeanVal {
+    data class I32(val value: Int) : LeanVal
+    data class I64(val value: Long) : LeanVal
+    data class F64(val value: Double) : LeanVal
+    data class Str(val value: String) : LeanVal
+}
+
+private sealed interface ExpectedOutcome {
+    data class I32(val value: Int) : ExpectedOutcome
+    data class F32BitsI32(val bits: Int, val isNaN: Boolean) : ExpectedOutcome
+    data class I64(val value: Long) : ExpectedOutcome
+    data class F64Bits(val bits: Long, val isNaN: Boolean) : ExpectedOutcome
+    data class Str(val value: String) : ExpectedOutcome
+    data object FailClosed : ExpectedOutcome
+}
+
+private fun f32BitsOutcome(bits: Int): ExpectedOutcome =
+    ExpectedOutcome.F32BitsI32(bits = bits, isNaN = java.lang.Float.intBitsToFloat(bits).isNaN())
+
+private data class DiffCase(
+    val label: String,
+    val progName: String,
+    val args: List<LeanVal>,
+    val expected: ExpectedOutcome,
+    val fuel: Int = 500,
+)
+
+/**
+ * Differential test suite validating `script/jvm-bytecode2lean.py` and `jvm-lean/Jvm/Semantics.lean` directly against
+ * the live HotSpot JVM. Each fixture method in [JvmDifferentialFixturesKt] is executed on HotSpot across boundary
+ * inputs, its live compiled `.class` bytecode is lifted into Lean, and `Jvm.runJvm` is asserted to agree bit-for-bit
+ * (and fail closed on JVM exceptions).
+ */
+class JvmSemanticsDifferentialTests {
+    @Test
+    fun jvm_lean_matches_live_hotspot_across_opcodes_and_builtins() {
+        val cases = buildList {
+            addIntegerCases(this)
+            addFloatAndDoubleCases(this)
+            addControlFlowAndArrayCases(this)
+            addStdlibAndStringCases(this)
+        }
+
+        val repoRoot = findRepoRootForDiffTest()
+        val jvmLeanDir = repoRoot.resolve("jvm-lean")
+        val tempDir = Files.createTempDirectory("composelife-jvm-diff-")
+        try {
+            val classResPath = "com/alexvanyo/composelife/lean/JvmDifferentialFixturesKt.class"
+            val classBytes = javaClass.classLoader.getResourceAsStream(classResPath)?.use { it.readBytes() }
+            requireNotNull(classBytes) { "Missing compiled fixture class $classResPath" }
+            val classFile = tempDir.resolve(classResPath)
+            Files.createDirectories(classFile.parent)
+            classFile.writeBytes(classBytes)
+
+            val bytecodeLean = tempDir.resolve("DiffBytecode.lean")
+            runCommand(
+                workingDir = repoRoot,
+                command = listOf(
+                    "python3",
+                    repoRoot.resolve("script/jvm-bytecode2lean.py").toString(),
+                    "--class-file",
+                    classFile.toString(),
+                    "--import",
+                    "Jvm.Semantics",
+                    "--namespace",
+                    "JvmDiff.Bytecode",
+                    "--instr-type",
+                    "Jvm.JvmInstr",
+                    "--strict",
+                    "--qualify-names",
+                    "-o",
+                    bytecodeLean.toString(),
+                ),
+            )
+
+            val libDir = tempDir.resolve("lib")
+            Files.createDirectories(libDir)
+            val baseLeanPath = runCommand(
+                workingDir = jvmLeanDir,
+                command = listOf("lake", "env", "printenv", "LEAN_PATH"),
+            ).trim()
+            val leanEnv = mapOf(
+                "LEAN_PATH" to listOf(
+                    libDir.toString(),
+                    jvmLeanDir.resolve(".lake/build/lib/lean").toString(),
+                    baseLeanPath,
+                ).filter { it.isNotEmpty() }.joinToString(":"),
+            )
+
+            runCommand(
+                workingDir = jvmLeanDir,
+                env = leanEnv,
+                command = listOf(
+                    "lake",
+                    "env",
+                    "lean",
+                    "-DwarningAsError=true",
+                    "-j",
+                    "2",
+                    "-M",
+                    "4096",
+                    "--root=$tempDir",
+                    "-o",
+                    libDir.resolve("DiffBytecode.olean").toString(),
+                    bytecodeLean.toString(),
+                ),
+            )
+
+            val runnerFile = tempDir.resolve("RunDiff.lean")
+            runnerFile.writeText(buildDifferentialLeanDriver(cases))
+            val output = runCommand(
+                workingDir = jvmLeanDir,
+                env = leanEnv,
+                command = listOf(
+                    "lake",
+                    "env",
+                    "lean",
+                    "-j",
+                    "2",
+                    "-M",
+                    "4096",
+                    runnerFile.toString(),
+                ),
+            )
+            assertTrue(
+                output.contains("DIFF_OK:${cases.size}"),
+                "Expected DIFF_OK:${cases.size} from Lean differential runner, got:\n$output",
+            )
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
+}
+
+private fun addIntegerCases(cases: MutableList<DiffCase>) {
+    val ints = listOf(0, 1, -1, 42, -42, Int.MAX_VALUE, Int.MIN_VALUE, 0x12345678, -0x76543210)
+    for ((a, b, c) in listOf(
+        Triple(0, 0, 0),
+        Triple(17, -29, 5),
+        Triple(Int.MAX_VALUE, 1, Int.MIN_VALUE),
+        Triple(Int.MIN_VALUE, -1, 7),
+    )) {
+        cases += DiffCase(
+            label = "i32Arith($a,$b,$c)",
+            progName = "JvmDifferentialFixturesKt_diffI32Arith_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b), LeanVal.I32(c)),
+            expected = ExpectedOutcome.I32(diffI32Arith(a, b, c)),
+        )
+    }
+    for ((x, s) in listOf(
+        0x80000001.toInt() to 1,
+        -1 to 31,
+        0x12345678 to 33,
+        -12345 to -1,
+        Int.MIN_VALUE to 0,
+        Int.MIN_VALUE to 32,
+    )) {
+        cases += DiffCase(
+            label = "i32Shifts($x,$s)",
+            progName = "JvmDifferentialFixturesKt_diffI32Shifts_prog",
+            args = listOf(LeanVal.I32(x), LeanVal.I32(s)),
+            expected = ExpectedOutcome.I32(diffI32Shifts(x, s)),
+        )
+    }
+    for ((a, b) in listOf(
+        7 to 3,
+        -7 to 3,
+        7 to -3,
+        -7 to -3,
+        Int.MIN_VALUE to -1,
+        Int.MIN_VALUE to 2,
+        0 to -5,
+    )) {
+        cases += DiffCase(
+            label = "i32Div($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffI32Div_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b)),
+            expected = ExpectedOutcome.I32(diffI32Div(a, b)),
+        )
+        cases += DiffCase(
+            label = "i32Rem($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffI32Rem_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b)),
+            expected = ExpectedOutcome.I32(diffI32Rem(a, b)),
+        )
+    }
+    cases += DiffCase(
+        label = "i32Div(1,0) fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffI32Div_prog",
+        args = listOf(LeanVal.I32(1), LeanVal.I32(0)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    cases += DiffCase(
+        label = "i32Rem(1,0) fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffI32Rem_prog",
+        args = listOf(LeanVal.I32(1), LeanVal.I32(0)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+
+    for ((a, b) in listOf(
+        0L to 0L,
+        Long.MAX_VALUE to -1L,
+        Long.MIN_VALUE to 1L,
+        0x123456789ABCDEF0L to -0x0FEDCBA987654321L,
+    )) {
+        cases += DiffCase(
+            label = "i64Arith($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffI64Arith_prog",
+            args = listOf(LeanVal.I64(a), LeanVal.I64(b)),
+            expected = ExpectedOutcome.I64(diffI64Arith(a, b)),
+        )
+        cases += DiffCase(
+            label = "i64Cmp($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffI64Cmp_prog",
+            args = listOf(LeanVal.I64(a), LeanVal.I64(b)),
+            expected = ExpectedOutcome.I32(diffI64Cmp(a, b)),
+        )
+    }
+    for ((x, s) in listOf(
+        Long.MIN_VALUE to 1,
+        -1L to 63,
+        0x123456789ABCDEF0L to 65,
+        -9876543210L to -1,
+    )) {
+        cases += DiffCase(
+            label = "i64Shifts($x,$s)",
+            progName = "JvmDifferentialFixturesKt_diffI64Shifts_prog",
+            args = listOf(LeanVal.I64(x), LeanVal.I32(s)),
+            expected = ExpectedOutcome.I64(diffI64Shifts(x, s)),
+        )
+    }
+    for ((a, b) in listOf(
+        100L to 7L,
+        -100L to 7L,
+        100L to -7L,
+        -100L to -7L,
+        Long.MIN_VALUE to -1L,
+    )) {
+        cases += DiffCase(
+            label = "i64Div($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffI64Div_prog",
+            args = listOf(LeanVal.I64(a), LeanVal.I64(b)),
+            expected = ExpectedOutcome.I64(diffI64Div(a, b)),
+        )
+        cases += DiffCase(
+            label = "i64Rem($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffI64Rem_prog",
+            args = listOf(LeanVal.I64(a), LeanVal.I64(b)),
+            expected = ExpectedOutcome.I64(diffI64Rem(a, b)),
+        )
+    }
+    cases += DiffCase(
+        label = "i64Div(1,0) fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffI64Div_prog",
+        args = listOf(LeanVal.I64(1L), LeanVal.I64(0L)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    for (x in ints) {
+        cases += DiffCase(
+            label = "intNarrowing($x)",
+            progName = "JvmDifferentialFixturesKt_diffIntNarrowing_prog",
+            args = listOf(LeanVal.I32(x)),
+            expected = ExpectedOutcome.I32(diffIntNarrowing(x)),
+        )
+    }
+}
+
+private fun addFloatAndDoubleCases(cases: MutableList<DiffCase>) {
+    val f32Samples = listOf(
+        0.0f.toRawBits(),
+        (-0.0f).toRawBits(),
+        1.5f.toRawBits(),
+        (-2.25f).toRawBits(),
+        Float.MAX_VALUE.toRawBits(),
+        (-Float.MAX_VALUE).toRawBits(),
+        Float.POSITIVE_INFINITY.toRawBits(),
+        Float.NEGATIVE_INFINITY.toRawBits(),
+        Float.NaN.toRawBits(),
+        Int.MAX_VALUE.toFloat().toRawBits(),
+        Int.MIN_VALUE.toFloat().toRawBits(),
+    )
+    for ((a, b) in listOf(
+        1.5f.toRawBits() to (-2.25f).toRawBits(),
+        0.0f.toRawBits() to (-0.0f).toRawBits(),
+        (-0.0f).toRawBits() to 0.0f.toRawBits(),
+        Float.POSITIVE_INFINITY.toRawBits() to Float.NEGATIVE_INFINITY.toRawBits(),
+        Float.NaN.toRawBits() to 1.0f.toRawBits(),
+        1.0f.toRawBits() to 0.0f.toRawBits(),
+    )) {
+        cases += DiffCase(
+            label = "f32Add($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffF32AddBits_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b)),
+            expected = f32BitsOutcome(diffF32AddBits(a, b)),
+        )
+        cases += DiffCase(
+            label = "f32Sub($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffF32SubBits_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b)),
+            expected = f32BitsOutcome(diffF32SubBits(a, b)),
+        )
+        cases += DiffCase(
+            label = "f32Mul($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffF32MulBits_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b)),
+            expected = f32BitsOutcome(diffF32MulBits(a, b)),
+        )
+        cases += DiffCase(
+            label = "f32Div($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffF32DivBits_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b)),
+            expected = f32BitsOutcome(diffF32DivBits(a, b)),
+        )
+        cases += DiffCase(
+            label = "f32CmpMask($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffF32CmpMask_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b)),
+            expected = ExpectedOutcome.I32(diffF32CmpMask(a, b)),
+        )
+    }
+    for (bits in f32Samples) {
+        cases += DiffCase(
+            label = "f32Neg($bits)",
+            progName = "JvmDifferentialFixturesKt_diffF32NegBits_prog",
+            args = listOf(LeanVal.I32(bits)),
+            expected = f32BitsOutcome(diffF32NegBits(bits)),
+        )
+        cases += DiffCase(
+            label = "f32ToInt($bits)",
+            progName = "JvmDifferentialFixturesKt_diffF32ToInt_prog",
+            args = listOf(LeanVal.I32(bits)),
+            expected = ExpectedOutcome.I32(diffF32ToInt(bits)),
+        )
+        cases += DiffCase(
+            label = "f32ToLong($bits)",
+            progName = "JvmDifferentialFixturesKt_diffF32ToLong_prog",
+            args = listOf(LeanVal.I32(bits)),
+            expected = ExpectedOutcome.I64(diffF32ToLong(bits)),
+        )
+        val dOut = diffF32ToF64(bits)
+        cases += DiffCase(
+            label = "f32ToF64($bits)",
+            progName = "JvmDifferentialFixturesKt_diffF32ToF64_prog",
+            args = listOf(LeanVal.I32(bits)),
+            expected = ExpectedOutcome.F64Bits(dOut.toRawBits(), dOut.isNaN()),
+        )
+    }
+    for (x in listOf(0, 1, -1, 16777217, Int.MAX_VALUE, Int.MIN_VALUE)) {
+        cases += DiffCase(
+            label = "intToFloat($x)",
+            progName = "JvmDifferentialFixturesKt_diffIntToFloatBits_prog",
+            args = listOf(LeanVal.I32(x)),
+            expected = ExpectedOutcome.I32(diffIntToFloatBits(x)),
+        )
+        val d = diffIntToDouble(x)
+        cases += DiffCase(
+            label = "intToDouble($x)",
+            progName = "JvmDifferentialFixturesKt_diffIntToDouble_prog",
+            args = listOf(LeanVal.I32(x)),
+            expected = ExpectedOutcome.F64Bits(d.toRawBits(), d.isNaN()),
+        )
+    }
+    // Single-rounding l2f edge cases (would double-round if converted via Double first).
+    val longSamples = listOf(
+        0L,
+        1L,
+        -1L,
+        (1L shl 53) + 1L,
+        0x0100000100000001L,
+        -0x0100000100000001L,
+        Long.MAX_VALUE,
+        Long.MIN_VALUE,
+    )
+    for (x in longSamples) {
+        cases += DiffCase(
+            label = "longToFloat($x)",
+            progName = "JvmDifferentialFixturesKt_diffLongToFloatBits_prog",
+            args = listOf(LeanVal.I64(x)),
+            expected = ExpectedOutcome.I32(diffLongToFloatBits(x)),
+        )
+        val d = diffLongToDouble(x)
+        cases += DiffCase(
+            label = "longToDouble($x)",
+            progName = "JvmDifferentialFixturesKt_diffLongToDouble_prog",
+            args = listOf(LeanVal.I64(x)),
+            expected = ExpectedOutcome.F64Bits(d.toRawBits(), d.isNaN()),
+        )
+    }
+    val f64Samples = listOf(
+        0.0,
+        -0.0,
+        1.75,
+        -3.5,
+        Double.MAX_VALUE,
+        -Double.MAX_VALUE,
+        Double.POSITIVE_INFINITY,
+        Double.NEGATIVE_INFINITY,
+        Double.NaN,
+    )
+    for (d in f64Samples) {
+        cases += DiffCase(
+            label = "f64ToInt($d)",
+            progName = "JvmDifferentialFixturesKt_diffF64ToInt_prog",
+            args = listOf(LeanVal.F64(d)),
+            expected = ExpectedOutcome.I32(diffF64ToInt(d)),
+        )
+        cases += DiffCase(
+            label = "f64ToLong($d)",
+            progName = "JvmDifferentialFixturesKt_diffF64ToLong_prog",
+            args = listOf(LeanVal.F64(d)),
+            expected = ExpectedOutcome.I64(diffF64ToLong(d)),
+        )
+        cases += DiffCase(
+            label = "f64ToF32($d)",
+            progName = "JvmDifferentialFixturesKt_diffF64ToF32Bits_prog",
+            args = listOf(LeanVal.F64(d)),
+            expected = f32BitsOutcome(diffF64ToF32Bits(d)),
+        )
+    }
+    for ((a, b) in listOf(
+        1.5 to -2.0,
+        -0.0 to 0.0,
+        Double.NaN to 1.0,
+        Double.POSITIVE_INFINITY to 2.0,
+    )) {
+        val out = diffF64Arith(a, b)
+        cases += DiffCase(
+            label = "f64Arith($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffF64Arith_prog",
+            args = listOf(LeanVal.F64(a), LeanVal.F64(b)),
+            expected = ExpectedOutcome.F64Bits(out.toRawBits(), out.isNaN()),
+        )
+        cases += DiffCase(
+            label = "f64CmpMask($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffF64CmpMask_prog",
+            args = listOf(LeanVal.F64(a), LeanVal.F64(b)),
+            expected = ExpectedOutcome.I32(diffF64CmpMask(a, b)),
+        )
+    }
+}
+
+private fun addControlFlowAndArrayCases(cases: MutableList<DiffCase>) {
+    for (x in listOf(-1, 0, 1, 2, 3, 4, 100)) {
+        cases += DiffCase(
+            label = "tableSwitch($x)",
+            progName = "JvmDifferentialFixturesKt_diffTableSwitch_prog",
+            args = listOf(LeanVal.I32(x)),
+            expected = ExpectedOutcome.I32(diffTableSwitch(x)),
+        )
+    }
+    for (x in listOf(-1000, -1, 0, 7, 42, 999999, 1000000)) {
+        cases += DiffCase(
+            label = "lookupSwitch($x)",
+            progName = "JvmDifferentialFixturesKt_diffLookupSwitch_prog",
+            args = listOf(LeanVal.I32(x)),
+            expected = ExpectedOutcome.I32(diffLookupSwitch(x)),
+        )
+    }
+    for (n in listOf(-3, 0, 1, 5, 12)) {
+        cases += DiffCase(
+            label = "loopSum($n)",
+            progName = "JvmDifferentialFixturesKt_diffLoopSum_prog",
+            args = listOf(LeanVal.I32(n)),
+            expected = ExpectedOutcome.I32(diffLoopSum(n)),
+        )
+    }
+    cases += DiffCase(
+        label = "intArrayOps(4,2,99)",
+        progName = "JvmDifferentialFixturesKt_diffIntArrayOps_prog",
+        args = listOf(LeanVal.I32(4), LeanVal.I32(2), LeanVal.I32(99)),
+        expected = ExpectedOutcome.I32(diffIntArrayOps(4, 2, 99)),
+    )
+    cases += DiffCase(
+        label = "intArrayOps(-1,0,0) negative size fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffIntArrayOps_prog",
+        args = listOf(LeanVal.I32(-1), LeanVal.I32(0), LeanVal.I32(0)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    cases += DiffCase(
+        label = "intArrayOps(2,2,0) OOB fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffIntArrayOps_prog",
+        args = listOf(LeanVal.I32(2), LeanVal.I32(2), LeanVal.I32(0)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    cases += DiffCase(
+        label = "intArrayOps(2,-1,0) negative idx fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffIntArrayOps_prog",
+        args = listOf(LeanVal.I32(2), LeanVal.I32(-1), LeanVal.I32(0)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    for ((b, c) in listOf(0x7F to 0x0041, 0x80 to 0xFFFF, -1 to 0x1234)) {
+        cases += DiffCase(
+            label = "byteAndCharArray($b,$c)",
+            progName = "JvmDifferentialFixturesKt_diffByteAndCharArray_prog",
+            args = listOf(LeanVal.I32(b), LeanVal.I32(c)),
+            expected = ExpectedOutcome.I32(diffByteAndCharArray(b, c)),
+        )
+    }
+    cases += DiffCase(
+        label = "longArrayOps",
+        progName = "JvmDifferentialFixturesKt_diffLongArrayOps_prog",
+        args = listOf(LeanVal.I64(1234567890123L), LeanVal.I64(-9876543210L)),
+        expected = ExpectedOutcome.I64(diffLongArrayOps(1234567890123L, -9876543210L)),
+    )
+}
+
+private fun addStdlibAndStringCases(cases: MutableList<DiffCase>) {
+    for ((a, b) in listOf(
+        -1 to 2,
+        Int.MIN_VALUE to 3,
+        0 to 1,
+        42 to -1,
+    )) {
+        cases += DiffCase(
+            label = "unsignedIntOps($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffUnsignedIntOps_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b)),
+            expected = ExpectedOutcome.I32(diffUnsignedIntOps(a, b)),
+        )
+    }
+    for ((a, b) in listOf(
+        -1L to 2L,
+        Long.MIN_VALUE to 0L,
+        0x123456789ABCDEF0L to -1L,
+    )) {
+        cases += DiffCase(
+            label = "unsignedLongOps($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffUnsignedLongOps_prog",
+            args = listOf(LeanVal.I64(a), LeanVal.I64(b)),
+            expected = ExpectedOutcome.I32(diffUnsignedLongOps(a, b)),
+        )
+    }
+    for ((a, b) in listOf(-5 to 3, Int.MIN_VALUE to -1, 7 to 7)) {
+        cases += DiffCase(
+            label = "mathI32($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffMathI32_prog",
+            args = listOf(LeanVal.I32(a), LeanVal.I32(b)),
+            expected = ExpectedOutcome.I32(diffMathI32(a, b)),
+        )
+    }
+    for (a in listOf(0L, -1L, Long.MIN_VALUE, 123456789L)) {
+        cases += DiffCase(
+            label = "mathI64($a)",
+            progName = "JvmDifferentialFixturesKt_diffMathI64_prog",
+            args = listOf(LeanVal.I64(a)),
+            expected = ExpectedOutcome.I64(diffMathI64(a)),
+        )
+    }
+    for (bits in listOf(
+        0.0f.toRawBits(),
+        (-0.0f).toRawBits(),
+        5.0f.toRawBits(),
+        (-5.0f).toRawBits(),
+        Float.NaN.toRawBits(),
+    )) {
+        cases += DiffCase(
+            label = "mathSignumF32($bits)",
+            progName = "JvmDifferentialFixturesKt_diffMathSignumF32Bits_prog",
+            args = listOf(LeanVal.I32(bits)),
+            expected = f32BitsOutcome(diffMathSignumF32Bits(bits)),
+        )
+    }
+    for (d in listOf(-1.5, -0.0, 0.0, 2.9, Double.NaN)) {
+        val fl = diffMathFloorF64(d)
+        cases += DiffCase(
+            label = "mathFloorF64($d)",
+            progName = "JvmDifferentialFixturesKt_diffMathFloorF64_prog",
+            args = listOf(LeanVal.F64(d)),
+            expected = ExpectedOutcome.F64Bits(fl.toRawBits(), fl.isNaN()),
+        )
+        val sq = diffMathSqrtF64(d)
+        cases += DiffCase(
+            label = "mathSqrtF64($d)",
+            progName = "JvmDifferentialFixturesKt_diffMathSqrtF64_prog",
+            args = listOf(LeanVal.F64(d)),
+            expected = ExpectedOutcome.F64Bits(sq.toRawBits(), sq.isNaN()),
+        )
+    }
+    for ((v, lo, hi) in listOf(Triple(-5, 0, 10), Triple(5, 0, 10), Triple(20, 0, 10), Triple(7, 7, 7))) {
+        cases += DiffCase(
+            label = "coerceInI32($v,$lo,$hi)",
+            progName = "JvmDifferentialFixturesKt_diffCoerceInI32_prog",
+            args = listOf(LeanVal.I32(v), LeanVal.I32(lo), LeanVal.I32(hi)),
+            expected = ExpectedOutcome.I32(diffCoerceInI32(v, lo, hi)),
+        )
+    }
+    cases += DiffCase(
+        label = "coerceInI32(5,10,0) inverted bounds fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffCoerceInI32_prog",
+        args = listOf(LeanVal.I32(5), LeanVal.I32(10), LeanVal.I32(0)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    cases += DiffCase(
+        label = "stringOps",
+        progName = "JvmDifferentialFixturesKt_diffStringOps_prog",
+        args = listOf(LeanVal.Str("life"), LeanVal.Str("ok"), LeanVal.I32(-42)),
+        expected = ExpectedOutcome.Str(diffStringOps("life", "ok", -42)),
+    )
+    cases += DiffCase(
+        label = "utf8RoundTrip",
+        progName = "JvmDifferentialFixturesKt_diffUtf8RoundTrip_prog",
+        args = listOf(LeanVal.Str("Hello, λ!")),
+        expected = ExpectedOutcome.Str(diffUtf8RoundTrip("Hello, λ!")),
+    )
+    cases += DiffCase(
+        label = "charArrayConcat surrogate pair",
+        progName = "JvmDifferentialFixturesKt_diffCharArrayConcat_prog",
+        args = listOf(LeanVal.I32(0xD83D), LeanVal.I32(0xDE00)),
+        expected = ExpectedOutcome.Str(diffCharArrayConcat(0xD83D, 0xDE00)),
+    )
+    cases += DiffCase(
+        label = "charArrayConcat lone surrogate fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffCharArrayConcat_prog",
+        args = listOf(LeanVal.I32(0xD800), LeanVal.I32(0x0041)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    cases += DiffCase(
+        label = "templateConcat makeConcatWithConstants",
+        progName = "JvmDifferentialFixturesKt_diffTemplateConcat_prog",
+        args = listOf(LeanVal.Str("gen"), LeanVal.I32(42)),
+        expected = ExpectedOutcome.Str(diffTemplateConcat("gen", 42)),
+    )
+}
+
+private fun buildDifferentialLeanDriver(cases: List<DiffCase>): String = buildString {
+    appendLine("import Jvm.Semantics")
+    appendLine("import DiffBytecode")
+    appendLine()
+    appendLine("open Jvm")
+    appendLine("open JvmDiff.Bytecode")
+    appendLine()
+    appendLine("private def diffHooks : JvmHooks Empty Unit := {}")
+    appendLine()
+    appendLine("private inductive DiffExp where")
+    appendLine("  | i32 (v : UInt32)")
+    appendLine("  | f32BitsI32 (bits : UInt32) (isNaN : Bool)")
+    appendLine("  | i64 (v : UInt64)")
+    appendLine("  | f64Bits (bits : UInt64) (isNaN : Bool)")
+    appendLine("  | str (s : String)")
+    appendLine("  | failClosed")
+    appendLine()
+    appendLine("private structure DiffEntry where")
+    appendLine("  label : String")
+    appendLine("  prog : List JvmInstr")
+    appendLine("  slots : List (Nat × JvmVal Empty)")
+    appendLine("  fuel : Nat")
+    appendLine("  expected : DiffExp")
+    appendLine()
+    appendLine("private def checkEntry (e : DiffEntry) : IO Unit := do")
+    appendLine("  let res := runJvm diffHooks e.fuel e.prog (initJvmState e.slots .null () {})")
+    appendLine("  match e.expected, res with")
+    appendLine("  | .i32 exp, some (.i32 got) =>")
+    appendLine("    if got != exp then")
+    appendLine("      throw (IO.userError s!\"MISMATCH {e.label}: got i32 {got}, expected {exp}\")")
+    appendLine("  | .f32BitsI32 expBits isNaN, some (.i32 got) =>")
+    appendLine("    if isNaN then")
+    appendLine("      if !(Float32.ofBits got).isNaN then")
+    appendLine("        throw (IO.userError s!\"MISMATCH {e.label}: expected f32 NaN, got {got}\")")
+    appendLine("    else if got != expBits then")
+    appendLine("      throw (IO.userError s!\"MISMATCH {e.label}: got f32 bits {got}, expected {expBits}\")")
+    appendLine("  | .i64 exp, some (.i64 got) =>")
+    appendLine("    if got != exp then")
+    appendLine("      throw (IO.userError s!\"MISMATCH {e.label}: got i64 {got}, expected {exp}\")")
+    appendLine("  | .f64Bits expBits isNaN, some (.f64 got) =>")
+    appendLine("    if isNaN then")
+    appendLine("      if !got.isNaN then")
+    appendLine("        throw (IO.userError s!\"MISMATCH {e.label}: expected NaN, got {got.toBits}\")")
+    appendLine("    else if got.toBits != expBits then")
+    appendLine("      throw (IO.userError s!\"MISMATCH {e.label}: got f64 bits {got.toBits}, expected {expBits}\")")
+    appendLine("  | .str exp, some (.str got) =>")
+    appendLine("    if got != exp then")
+    appendLine("      throw (IO.userError s!\"MISMATCH {e.label}: got {repr got}, expected {repr exp}\")")
+    appendLine("  | .failClosed, none => pure ()")
+    appendLine("  | .failClosed, some _ =>")
+    appendLine("    throw (IO.userError s!\"MISMATCH {e.label}: expected fail-closed, got some\")")
+    appendLine("  | _, _ =>")
+    appendLine("    throw (IO.userError s!\"MISMATCH {e.label}: unexpected result shape or none\")")
+    appendLine()
+    appendLine("private def checkCat2StackGuards : IO Unit := do")
+    appendLine("  let st0 : JvmState Empty Unit := initJvmState [] .null () {}")
+    appendLine("  match stepInstr diffHooks .dup { st0 with stack := [.i64 42] } with")
+    appendLine("  | .inr none => pure ()")
+    appendLine("  | _ => throw (IO.userError \"dup on cat-2 i64 must fail closed\")")
+    appendLine("  match stepInstr diffHooks .pop { st0 with stack := [.f64 1.0] } with")
+    appendLine("  | .inr none => pure ()")
+    appendLine("  | _ => throw (IO.userError \"pop on cat-2 f64 must fail closed\")")
+    appendLine()
+    val chunks = cases.chunked(25)
+    chunks.forEachIndexed { idx, chunk ->
+        appendLine("private def diffBatch$idx : List DiffEntry := [")
+        chunk.forEachIndexed { i, c ->
+            val comma = if (i + 1 < chunk.size) "," else ""
+            val expExpr = when (val exp = c.expected) {
+                is ExpectedOutcome.I32 -> ".i32 (${Integer.toUnsignedString(exp.value)} : UInt32)"
+
+                is ExpectedOutcome.F32BitsI32 ->
+                    ".f32BitsI32 (${Integer.toUnsignedString(exp.bits)} : UInt32) ${exp.isNaN}"
+
+                is ExpectedOutcome.I64 -> ".i64 (${java.lang.Long.toUnsignedString(exp.value)} : UInt64)"
+
+                is ExpectedOutcome.F64Bits ->
+                    ".f64Bits (${java.lang.Long.toUnsignedString(exp.bits)} : UInt64) ${exp.isNaN}"
+
+                is ExpectedOutcome.Str -> ".str ${leanStringLiteral(exp.value)}"
+
+                ExpectedOutcome.FailClosed -> ".failClosed"
+            }
+            appendLine(
+                "  ⟨${leanStringLiteral(c.label)}, ${c.progName}, ${formatSlots(c.args)}, ${c.fuel}, $expExpr⟩$comma",
+            )
+        }
+        appendLine("]")
+        appendLine()
+    }
+    appendLine("private def runDiffChecks : IO Unit := do")
+    appendLine("  checkCat2StackGuards")
+    for (idx in chunks.indices) {
+        appendLine("  for e in diffBatch$idx do checkEntry e")
+    }
+    appendLine("  IO.println \"DIFF_OK:${cases.size}\"")
+    appendLine()
+    appendLine("#eval runDiffChecks")
+}
+
+private fun formatSlots(args: List<LeanVal>): String {
+    var idx = 0
+    val entries = buildList {
+        for (arg in args) {
+            when (arg) {
+                is LeanVal.I32 -> {
+                    add("($idx, .i32 (${Integer.toUnsignedString(arg.value)} : UInt32))")
+                    idx += 1
+                }
+
+                is LeanVal.I64 -> {
+                    add("($idx, .i64 (${java.lang.Long.toUnsignedString(arg.value)} : UInt64))")
+                    idx += 2
+                }
+
+                is LeanVal.F64 -> {
+                    val bits = java.lang.Long.toUnsignedString(arg.value.toRawBits())
+                    add("($idx, .f64 (Float.ofBits ($bits : UInt64)))")
+                    idx += 2
+                }
+
+                is LeanVal.Str -> {
+                    add("($idx, .str ${leanStringLiteral(arg.value)})")
+                    idx += 1
+                }
+            }
+        }
+    }
+    return "[${entries.joinToString(", ")}]"
+}
+
+private fun leanStringLiteral(s: String): String = buildString {
+    append('"')
+    for (ch in s) {
+        when (ch) {
+            '\\' -> append("\\\\")
+            '"' -> append("\\\"")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> append(ch)
+        }
+    }
+    append('"')
+}
+
+private fun findRepoRootForDiffTest(): Path {
+    var current: Path? = Path.of(System.getProperty("user.dir")).toAbsolutePath()
+    while (current != null) {
+        if (current.resolve("script/jvm-bytecode2lean.py").exists() &&
+            current.resolve("jvm-lean/lakefile.toml").exists()
+        ) {
+            return current
+        }
+        current = current.parent
+    }
+    error("Unable to locate repository root containing jvm-lean and script/jvm-bytecode2lean.py")
+}
+
+private fun runCommand(workingDir: Path, command: List<String>, env: Map<String, String> = emptyMap()): String {
+    val pb = ProcessBuilder(command)
+        .directory(workingDir.toFile())
+        .redirectErrorStream(true)
+    pb.environment().putAll(env)
+    val process = pb.start()
+    val output = process.inputStream.bufferedReader().readText()
+    val exitCode = process.waitFor()
+    assertEquals(
+        0,
+        exitCode,
+        "Command `${command.joinToString(" ")}` in $workingDir failed (exit $exitCode):\n$output",
+    )
+    return output
+}

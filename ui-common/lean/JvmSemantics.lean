@@ -387,15 +387,17 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
           .inl (some { st with pc := st.pc + 1, stack := .ext (.mapRef id) :: rest, heap := heap' })
         | "kotlin/collections/MapsKt", "putAll", "(Ljava/util/Map;[Lkotlin/Pair;)V",
             .heapRef arrAddr :: .ext (.mapRef mid) :: rest =>
-          match st.jvmHeap.get? arrAddr, st.heap.maps[mid]? with
-          | some (.objArray _ elems), some m =>
-            match decodePairArray elems with
-            | some pairs =>
-              let m' := pairs.foldl (fun acc (k, e) => Model.putKeyMap acc k e) m
-              let heap' := { st.heap with maps := st.heap.maps.set! mid m' }
-              .inl (some { st with pc := st.pc + 1, stack := rest, heap := heap' })
-            | none => .inr none
-          | _, _ => .inr none
+          if hMid : mid < st.heap.maps.size then
+            match st.jvmHeap.get? arrAddr with
+            | some (.objArray _ elems) =>
+              match decodePairArray elems with
+              | some pairs =>
+                let m' := pairs.foldl (fun acc (k, e) => Model.putKeyMap acc k e) st.heap.maps[mid]
+                let heap' := { st.heap with maps := st.heap.maps.set mid m' hMid }
+                .inl (some { st with pc := st.pc + 1, stack := rest, heap := heap' })
+              | none => .inr none
+            | _ => .inr none
+          else .inr none
         | "kotlin/collections/MapsKt", "build", "(Ljava/util/Map;)Ljava/util/Map;",
             .ext (.mapRef mid) :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .ext (.mapRef mid) :: rest })
@@ -420,12 +422,11 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
             | none => .inr none
           | none => .inr none
         | "java/util/Map", "put", _, .ext (.easing e) :: .ext (.boxedFloat k) :: .ext (.mapRef mid) :: rest =>
-          match st.heap.maps[mid]? with
-          | some m =>
-            let m' := Model.putKeyMap m k e
-            let heap' := { st.heap with maps := st.heap.maps.set! mid m' }
+          if hMid : mid < st.heap.maps.size then
+            let m' := Model.putKeyMap st.heap.maps[mid] k e
+            let heap' := { st.heap with maps := st.heap.maps.set mid m' hMid }
             .inl (some { st with pc := st.pc + 1, stack := .null :: rest, heap := heap' })
-          | none => .inr none
+          else .inr none
         | "java/util/Map", "size", "()I", .ext (.mapRef mid) :: rest =>
           match st.heap.maps[mid]? with
           | some m => .inl (some { st with pc := st.pc + 1, stack := .i32 (UInt32.ofNat m.length) :: rest })

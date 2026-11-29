@@ -118,10 +118,11 @@ theorem uiHooks_chunk {hooks : Jvm.JvmHooks CalcExt CalcHeap} (maxSteps fuel : N
 
 theorem runFast_dup {hooks : Jvm.JvmHooks CalcExt CalcHeap} {f pc : Nat}
     {prog rest : List JvmInstr} {v : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} (hv : v.isCat2 = false := by first | rfl | (split <;> rfl)) :
     Jvm.runJvmResFast hooks (f + 1) prog pc (.dup :: rest) ⟨pc, v :: stack, locs, jh, hp⟩ =
-      Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, v :: v :: stack, locs, jh, hp⟩ :=
-  Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp) rfl rfl
+      Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, v :: v :: stack, locs, jh, hp⟩ := by
+  refine Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp) ?_ rfl
+  unfold Jvm.stepInstr; dsimp only; rw [hv]; rfl
 
 theorem runFast_iconst {hooks : Jvm.JvmHooks CalcExt CalcHeap} {f pc : Nat}
     {prog rest : List JvmInstr} {n : UInt32} {stack : List JvmVal} {locs : Nat → JvmVal}
@@ -789,10 +790,11 @@ theorem runFast_swap {hooks : Jvm.JvmHooks CalcExt CalcHeap} {f pc : Nat}
 
 theorem runFast_pop {hooks : Jvm.JvmHooks CalcExt CalcHeap} {f pc : Nat}
     {prog rest : List JvmInstr} {a : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} (ha : a.isCat2 = false := by first | rfl | (split <;> rfl)) :
     Jvm.runJvmResFast hooks (f + 1) prog pc (.pop :: rest) ⟨pc, a :: stack, locs, jh, hp⟩ =
-      Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, stack, locs, jh, hp⟩ :=
-  Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp) rfl rfl
+      Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, stack, locs, jh, hp⟩ := by
+  refine Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp) ?_ rfl
+  unfold Jvm.stepInstr; dsimp only; rw [ha]; rfl
 
 theorem runFast_if_acmpne_ext {d f fuel pc target : Nat} {prog rest : List JvmInstr}
     {b a : CalcExt} {eq : Bool} {stack : List JvmVal} {locs : Nat → JvmVal}

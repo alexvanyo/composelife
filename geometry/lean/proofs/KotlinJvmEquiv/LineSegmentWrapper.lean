@@ -179,14 +179,6 @@ def mkLineSegHooks
     | .inl (some st') => .inl (some st')
     | _ =>
       match cls, method, desc, st.stack with
-      | "java/lang/Float", "intBitsToFloat", "(I)F", x :: rest =>
-        match x.asI32? with
-        | some bits => .inl (some { st with pc := st.pc + 1, stack := .f32 (Float32.ofBits bits) :: rest })
-        | none => .inr none
-      | "kotlin/jvm/internal/Intrinsics", "checkNotNull", "(Ljava/lang/Object;Ljava/lang/String;)V",
-          _ :: v :: rest =>
-        if v.isNull then .inr none
-        else .inl (some { st with pc := st.pc + 1, stack := rest })
       | "kotlin/collections/SetsKt", "createSetBuilder", "()Ljava/util/Set;", rest =>
         let (addr, h') := allocCollection st.jvmHeap "java/util/Set" #[]
         .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })

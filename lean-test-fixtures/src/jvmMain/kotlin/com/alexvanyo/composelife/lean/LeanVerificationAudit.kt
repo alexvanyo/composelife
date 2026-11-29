@@ -193,3 +193,40 @@ private fun skipDoubleQuotedString(source: String, start: Int, out: StringBuilde
     }
     return i
 }
+
+internal fun stripLeanCommentsPreservingStrings(source: String): String {
+    val out = StringBuilder(source.length)
+    var i = 0
+    while (i < source.length) {
+        i = when {
+            source.startsWith("--", i) -> skipLineComment(source, i, out)
+
+            source.startsWith("/-", i) -> skipBlockComment(source, i, out)
+
+            source[i] == '"' -> copyQuotedString(source, i, out)
+
+            else -> {
+                out.append(source[i])
+                i + 1
+            }
+        }
+    }
+    return out.toString()
+}
+
+private fun copyQuotedString(source: String, start: Int, out: StringBuilder): Int {
+    out.append('"')
+    var i = start + 1
+    while (i < source.length) {
+        val ch = source[i]
+        out.append(ch)
+        if (ch == '\\' && i + 1 < source.length) {
+            out.append(source[i + 1])
+            i += 2
+        } else {
+            i++
+            if (ch == '"') break
+        }
+    }
+    return i
+}

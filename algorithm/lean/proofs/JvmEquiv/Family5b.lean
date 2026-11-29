@@ -2977,9 +2977,10 @@ private theorem allFuelNoneAt_checkcast_ext_objArr {prog rest : List JvmInstr} {
 private theorem allFuelNoneAt_dup {prog rest : List JvmInstr} {pc : Nat}
     {v : JvmVal} {stkRest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
-    (hnext : AllFuelNoneAt prog (pc + 1) rest ⟨pc + 1, v :: v :: stkRest, locs, jh, hp⟩) :
+    (hnext : AllFuelNoneAt prog (pc + 1) rest ⟨pc + 1, v :: v :: stkRest, locs, jh, hp⟩)
+    (hv : v.isCat2 = false := by rfl) :
     AllFuelNoneAt prog pc (.dup :: rest) ⟨pc, v :: stkRest, locs, jh, hp⟩ :=
-  allFuelNoneAt_step rfl (by unfold stepInstr Jvm.stepInstr; rfl) hnext
+  allFuelNoneAt_step rfl (by unfold stepInstr Jvm.stepInstr; simp [hv]) hnext
 
 private theorem allFuelNoneAt_ldcStr {prog rest : List JvmInstr} {pc : Nat}
     {s : String} {stkRest : List JvmVal} {locs : Nat → JvmVal}

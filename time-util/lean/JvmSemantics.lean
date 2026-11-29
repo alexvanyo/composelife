@@ -482,18 +482,6 @@ def mkTimeHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
           | _, _, _, _, _, _, _, _ => .inr none
         | "kotlin/TuplesKt", "to", _, b :: a :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .pair a b :: rest })
-        | "java/lang/Math", "abs", "(J)J", v :: rest =>
-          match v.asI64? with
-          | some lv =>
-            let res : UInt64 := if lv.toBitVec.slt 0#64 then -lv else lv
-            .inl (some { st with pc := st.pc + 1, stack := .i64 res :: rest })
-          | none => .inr none
-        | "java/lang/Math", "abs", "(I)I", v :: rest =>
-          match v.asI32? with
-          | some iv =>
-            let res : UInt32 := if iv.toBitVec.slt 0#32 then -iv else iv
-            .inl (some { st with pc := st.pc + 1, stack := .i32 res :: rest })
-          | none => .inr none
         | "kotlin/collections/CollectionsKt", "last", _, .heapRef colAddr :: rest =>
           match Jvm.extractListArray? st.jvmHeap colAddr with
           | some elems =>

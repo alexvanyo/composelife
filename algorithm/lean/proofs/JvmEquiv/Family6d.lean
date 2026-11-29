@@ -93,7 +93,7 @@ open Lean Elab Tactic in
 elab "step_res_plain6d " n:num : tactic => do
   for _ in [:n.getNat] do
     evalTactic (← `(tactic| rw [runJvmResFast_step_nonbranch (hbr := rfl) (hno := by simp)]))
-    evalTactic (← `(tactic| dsimp only [stepInstr, Jvm.stepInstr]))
+    evalTactic (← `(tactic| dsimp only [stepInstr, Jvm.stepInstr, Jvm.JvmVal.isCat2]))
     evalTactic (← `(tactic| try simp only [setLocal_apply6d, Jvm.JvmVal.asI32?, Jvm.JvmVal.asI64?,
       Nat.reduceAdd, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte]))
 

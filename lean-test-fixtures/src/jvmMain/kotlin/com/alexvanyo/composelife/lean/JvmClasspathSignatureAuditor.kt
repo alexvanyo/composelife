@@ -16,12 +16,11 @@
 
 package com.alexvanyo.composelife.lean
 
-import java.io.ByteArrayInputStream
-import java.io.DataInputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.readText
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 internal enum class HookInvokeKind(val includesReceiver: Boolean) {
@@ -35,45 +34,76 @@ internal data class HookedMethodRef(
     val internalClassName: String,
     val methodName: String,
     val kind: HookInvokeKind,
-    val expectedArgsCount: Int?,
+    val expectedArgsCount: Int? = null,
+    val expectedDescriptor: String? = null,
 )
 
-internal data class JvmMethodSignature(
-    val name: String,
-    val descriptor: String,
-    val isStatic: Boolean,
-    val paramCount: Int,
-)
+internal data class HookedFieldRef(val internalClassName: String, val fieldName: String)
 
-internal data class ParsedClassSignatures(
-    val superInternalName: String?,
-    val interfaceInternalNames: List<String>,
-    val methods: List<JvmMethodSignature>,
-)
+private enum class SectionKind {
+    INVOKE_STATIC,
+    INVOKE_VIRTUAL,
+    INVOKE_INTERFACE,
+    INVOKE_SPECIAL,
+    STATIC_FIELD,
+    OTHER,
+}
+
+private data class HookSection(val kind: SectionKind, val start: Int, val end: Int)
 
 private val auditedModules = ConcurrentHashMap.newKeySet<Pair<String, Int>>()
 
 private val sectionBoundaryPattern = Regex(
-    """\b(?:(?:stepInvoke|userInvoke)(Static|Virtual|Interface|Special)|""" +
-        """stepInvokeDynamic|resolveStatic|userGetStatic|invokeComposableLambda|""" +
-        """userInstanceOf|userCheckCast|isSubtypeOf)\s*:=""",
+    """(?m)(?:^|\b)(?:""" +
+        """(?:private\s+|protected\s+)?(?:def|theorem|abbrev|structure|inductive|namespace|end)\b|""" +
+        """(?:[A-Za-z0-9_]*[Ss]tepInvoke|userInvoke)(Static|Virtual|Interface|Special)[A-Za-z0-9_]*\b[^:=\n]*:=|""" +
+        """(?:[A-Za-z0-9_]*[Rr]esolveStatic|userGetStatic)\b[^:=\n]*:=|""" +
+        """(?:stepInvokeDynamic|invokeComposableLambda|userInstanceOf|userCheckCast|""" +
+        """checkInstanceOf|checkCast|isSubtypeOf|stepNewClass|stepGetField|stepPutField)\b[^:=\n]*:=""" +
+        """)""",
 )
 
-private val hookArmPattern = Regex(
-    """\|\s*"([A-Za-z0-9_$/]+/[A-Za-z0-9_$]+)"\s*,\s*"([^"]+)"(?:\s*,\s*\[([^\]]*)\])?""",
+private val invokeArmPattern = Regex(
+    """\|\s*"([A-Za-z0-9_$/]+/[A-Za-z0-9_$]+)"\s*,\s*"([^"]+)"(?:\s*,\s*(?:"(\([^")]*\)[^"]*)"|\[([^\]]*)\]))?""",
 )
 
-private const val CLASS_MAGIC = 0xCAFEBABE.toInt()
-private const val ACC_STATIC = 0x0008
+private val nestedClassArmPattern = Regex(
+    """(?m)^\s*\|\s*"([A-Za-z0-9_$/]+/[A-Za-z0-9_$]+)"\s*=>""",
+)
+
+private val nestedMethodArmPattern = Regex(
+    """\|\s*"([^"]+)"\s*,\s*"(\([^")]*\)[^"]*)"""",
+)
+
+private val staticFieldArmPattern = Regex(
+    """\|\s*"([A-Za-z0-9_$/]+/[A-Za-z0-9_$]+)"\s*,\s*"([^"]+)"""",
+)
+
+private const val PROJECT_CLASS_PREFIX = "com/alexvanyo/composelife/"
 
 internal fun auditModuleHookSignatures(classLoader: ClassLoader, repoRoot: Path, moduleDirName: String) {
     val cacheKey = moduleDirName to System.identityHashCode(classLoader)
     if (!auditedModules.add(cacheKey)) return
 
-    val leanFiles = buildList {
+    val sharedFiles = buildList {
+        val jvmSemantics = repoRoot.resolve("jvm-lean/Jvm/Semantics.lean")
+        if (Files.isRegularFile(jvmSemantics)) {
+            add(jvmSemantics)
+        }
         val composeSemantics = repoRoot.resolve("compose-jvm-lean/ComposeJvmSemantics.lean")
         if (Files.isRegularFile(composeSemantics)) {
             add(composeSemantics)
+        }
+    }
+
+    val moduleFiles = buildList {
+        val moduleLeanDir = repoRoot.resolve("$moduleDirName/lean")
+        if (Files.isDirectory(moduleLeanDir)) {
+            Files.list(moduleLeanDir).use { stream ->
+                stream
+                    .filter { Files.isRegularFile(it) && it.fileName.toString().endsWith("JvmSemantics.lean") }
+                    .forEach { add(it) }
+            }
         }
         val moduleProofsDir = repoRoot.resolve("$moduleDirName/lean/proofs/KotlinJvmEquiv")
         if (Files.isDirectory(moduleProofsDir)) {
@@ -86,13 +116,22 @@ internal fun auditModuleHookSignatures(classLoader: ClassLoader, repoRoot: Path,
     }
 
     val classCache = mutableMapOf<String, ParsedClassSignatures?>()
-    for (file in leanFiles) {
-        val source = file.readText()
+    for (file in sharedFiles) {
         auditLeanHookSignatures(
             classLoader = classLoader,
-            leanSource = source,
+            leanSource = file.readText(),
             sourceLabel = repoRoot.relativize(file).toString(),
             classCache = classCache,
+            requireProjectClassesOnClasspath = false,
+        )
+    }
+    for (file in moduleFiles) {
+        auditLeanHookSignatures(
+            classLoader = classLoader,
+            leanSource = file.readText(),
+            sourceLabel = repoRoot.relativize(file).toString(),
+            classCache = classCache,
+            requireProjectClassesOnClasspath = true,
         )
     }
 }
@@ -102,67 +141,167 @@ internal fun auditLeanHookSignatures(
     leanSource: String,
     sourceLabel: String,
     classCache: MutableMap<String, ParsedClassSignatures?> = mutableMapOf(),
+    requireProjectClassesOnClasspath: Boolean = false,
 ) {
-    val refs = extractHookedMethodRefs(leanSource)
-    for (ref in refs) {
-        val methods = collectClassMethods(classLoader, ref.internalClassName, classCache)
-        if (methods != null) {
-            val matchingName = methods.filter { it.name == ref.methodName }
-            assertTrue(
-                matchingName.isNotEmpty(),
-                "Hook in $sourceLabel references `${ref.internalClassName}.${ref.methodName}` " +
-                    "(${ref.kind}), which was not found on the live classpath.",
+    val stripped = stripLeanCommentsPreservingStrings(leanSource)
+    for (ref in extractHookedMethodRefs(stripped)) {
+        val hierarchy = collectClassHierarchy(classLoader, ref.internalClassName, classCache)
+        if (hierarchy == null) {
+            if (requireProjectClassesOnClasspath && ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
+                assertNotNull(
+                    hierarchy,
+                    "Hook in $sourceLabel references project class `${ref.internalClassName}` " +
+                        "(method `${ref.methodName}`, ${ref.kind}), which was not found on the live classpath.",
+                )
+            }
+            continue
+        }
+        auditMethodRefAgainstLiveClass(ref, hierarchy.flatMap { it.methods }, sourceLabel)
+    }
+
+    for (ref in extractHookedFieldRefs(stripped)) {
+        val hierarchy = collectClassHierarchy(classLoader, ref.internalClassName, classCache)
+        if (hierarchy == null) {
+            if (requireProjectClassesOnClasspath && ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
+                assertNotNull(
+                    hierarchy,
+                    "Static field hook in $sourceLabel references project class `${ref.internalClassName}` " +
+                        "(field `${ref.fieldName}`), which was not found on the live classpath.",
+                )
+            }
+            continue
+        }
+        val fields = hierarchy.flatMap { it.fields }
+        val matching = fields.filter { it.name == ref.fieldName && it.isStatic }
+        assertTrue(
+            matching.isNotEmpty(),
+            "Static field hook in $sourceLabel references `${ref.internalClassName}.${ref.fieldName}`, " +
+                "which was not found as a static field on the live classpath " +
+                "(available static fields: ${fields.filter { it.isStatic }.map { it.name }}).",
+        )
+    }
+}
+
+private fun auditMethodRefAgainstLiveClass(
+    ref: HookedMethodRef,
+    methods: List<JvmMethodSignature>,
+    sourceLabel: String,
+) {
+    val matchingName = methods.filter { it.name == ref.methodName }
+    assertTrue(
+        matchingName.isNotEmpty(),
+        "Hook in $sourceLabel references `${ref.internalClassName}.${ref.methodName}` " +
+            "(${ref.kind}), which was not found on the live classpath.",
+    )
+    val expectedDesc = ref.expectedDescriptor
+    if (expectedDesc != null) {
+        val descMatches = matchingName.any { sig -> sig.descriptor == expectedDesc }
+        assertTrue(
+            descMatches,
+            "Hook in $sourceLabel matches descriptor `$expectedDesc` for " +
+                "`${ref.internalClassName}.${ref.methodName}` (${ref.kind}), " +
+                "but live classpath overloads have descriptors ${matchingName.map { it.descriptor }}.",
+        )
+    }
+    val expectedArgs = ref.expectedArgsCount
+    if (expectedArgs != null) {
+        val expectedParams = if (ref.kind.includesReceiver) expectedArgs - 1 else expectedArgs
+        val arityMatches = matchingName.any { sig ->
+            sig.paramCount == expectedParams ||
+                // Kotlin default-interface/static bridges may appear as static or virtual on the class.
+                (ref.kind.includesReceiver && sig.isStatic && sig.paramCount == expectedArgs)
+        }
+        assertTrue(
+            arityMatches,
+            "Hook in $sourceLabel matches `$expectedArgs` args for " +
+                "`${ref.internalClassName}.${ref.methodName}` (${ref.kind}), " +
+                "but live classpath overloads have param counts " +
+                "${matchingName.map { it.paramCount to it.descriptor }}.",
+        )
+    }
+}
+
+private fun findHookSections(leanSource: String): List<HookSection> {
+    val matches = sectionBoundaryPattern.findAll(leanSource).toList()
+    if (matches.isEmpty()) return emptyList()
+    return matches.indices.map { index ->
+        val match = matches[index]
+        val invokeGroup = match.groupValues[1]
+        val kind = when {
+            invokeGroup == "Static" -> SectionKind.INVOKE_STATIC
+            invokeGroup == "Virtual" -> SectionKind.INVOKE_VIRTUAL
+            invokeGroup == "Interface" -> SectionKind.INVOKE_INTERFACE
+            invokeGroup == "Special" -> SectionKind.INVOKE_SPECIAL
+            match.value.contains("resolveStatic") || match.value.contains("userGetStatic") -> SectionKind.STATIC_FIELD
+            else -> SectionKind.OTHER
+        }
+        val start = match.range.last + 1
+        val end = if (index + 1 < matches.size) matches[index + 1].range.first else leanSource.length
+        HookSection(kind = kind, start = start, end = end)
+    }
+}
+
+internal fun extractHookedMethodRefs(leanSource: String): List<HookedMethodRef> {
+    val refs = LinkedHashSet<HookedMethodRef>()
+    for (section in findHookSections(leanSource)) {
+        val kind = when (section.kind) {
+            SectionKind.INVOKE_STATIC -> HookInvokeKind.STATIC
+            SectionKind.INVOKE_VIRTUAL -> HookInvokeKind.VIRTUAL
+            SectionKind.INVOKE_INTERFACE -> HookInvokeKind.INTERFACE
+            SectionKind.INVOKE_SPECIAL -> HookInvokeKind.SPECIAL
+            else -> continue
+        }
+        val slice = leanSource.substring(section.start, section.end)
+        for (arm in invokeArmPattern.findAll(slice)) {
+            val cls = arm.groupValues[1]
+            val method = arm.groupValues[2]
+            val descriptor = arm.groups[3]?.value
+            val listBody = arm.groups[4]?.value
+            refs.add(
+                HookedMethodRef(
+                    internalClassName = cls,
+                    methodName = method,
+                    kind = kind,
+                    expectedArgsCount = listBody?.let(::countTopLevelListElements),
+                    expectedDescriptor = descriptor,
+                ),
             )
-            val expectedArgs = ref.expectedArgsCount
-            if (expectedArgs != null) {
-                val expectedParams = if (ref.kind.includesReceiver) expectedArgs - 1 else expectedArgs
-                val arityMatches = matchingName.any { sig ->
-                    sig.paramCount == expectedParams ||
-                        // Kotlin default-interface/static bridges may appear as static or virtual on the class.
-                        (ref.kind.includesReceiver && sig.isStatic && sig.paramCount == expectedArgs)
-                }
-                assertTrue(
-                    arityMatches,
-                    "Hook in $sourceLabel matches `$expectedArgs` args for " +
-                        "`${ref.internalClassName}.${ref.methodName}` (${ref.kind}), " +
-                        "but live classpath overloads have param counts " +
-                        "${matchingName.map { it.paramCount to it.descriptor }}.",
+        }
+        extractNestedMethodRefs(slice, kind, refs)
+    }
+    return refs.toList()
+}
+
+private fun extractNestedMethodRefs(slice: String, kind: HookInvokeKind, refs: MutableSet<HookedMethodRef>) {
+    val classMatches = nestedClassArmPattern.findAll(slice).toList()
+    for (index in classMatches.indices) {
+        val clsMatch = classMatches[index]
+        val cls = clsMatch.groupValues[1]
+        val start = clsMatch.range.last + 1
+        val end = if (index + 1 < classMatches.size) classMatches[index + 1].range.first else slice.length
+        for (methodMatch in nestedMethodArmPattern.findAll(slice.substring(start, end))) {
+            val method = methodMatch.groupValues[1]
+            if ('/' !in method) {
+                refs.add(
+                    HookedMethodRef(
+                        internalClassName = cls,
+                        methodName = method,
+                        kind = kind,
+                        expectedDescriptor = methodMatch.groupValues[2],
+                    ),
                 )
             }
         }
     }
 }
 
-internal fun extractHookedMethodRefs(leanSource: String): List<HookedMethodRef> {
-    val sections = sectionBoundaryPattern.findAll(leanSource).toList()
-    if (sections.isEmpty()) return emptyList()
-
-    val refs = LinkedHashSet<HookedMethodRef>()
-    for (index in sections.indices) {
-        val match = sections[index]
-        val kind = when (match.groupValues[1]) {
-            "Static" -> HookInvokeKind.STATIC
-            "Virtual" -> HookInvokeKind.VIRTUAL
-            "Interface" -> HookInvokeKind.INTERFACE
-            "Special" -> HookInvokeKind.SPECIAL
-            else -> continue
-        }
-        val start = match.range.last + 1
-        val end = if (index + 1 < sections.size) sections[index + 1].range.first else leanSource.length
-        val slice = leanSource.substring(start, end)
-        for (arm in hookArmPattern.findAll(slice)) {
-            val cls = arm.groupValues[1]
-            val method = arm.groupValues[2]
-            val listBody = arm.groups[3]?.value
-            val expectedArgs = listBody?.let(::countTopLevelListElements)
-            refs.add(
-                HookedMethodRef(
-                    internalClassName = cls,
-                    methodName = method,
-                    kind = kind,
-                    expectedArgsCount = expectedArgs,
-                ),
-            )
+internal fun extractHookedFieldRefs(leanSource: String): List<HookedFieldRef> {
+    val refs = LinkedHashSet<HookedFieldRef>()
+    for (section in findHookSections(leanSource)) {
+        if (section.kind != SectionKind.STATIC_FIELD) continue
+        val slice = leanSource.substring(section.start, section.end)
+        for (arm in staticFieldArmPattern.findAll(slice)) {
+            refs.add(HookedFieldRef(internalClassName = arm.groupValues[1], fieldName = arm.groupValues[2]))
         }
     }
     return refs.toList()
@@ -181,157 +320,4 @@ internal fun countTopLevelListElements(listBody: String): Int {
         }
     }
     return count
-}
-
-internal fun countJvmDescParams(descriptor: String): Int {
-    if (!descriptor.startsWith("(")) return 0
-    var i = 1
-    var count = 0
-    while (i < descriptor.length && descriptor[i] != ')') {
-        when (descriptor[i]) {
-            '[' -> i++
-
-            'L' -> {
-                val end = descriptor.indexOf(';', startIndex = i)
-                if (end < 0) break
-                i = end + 1
-                count++
-            }
-
-            else -> {
-                i++
-                count++
-            }
-        }
-    }
-    return count
-}
-
-private fun collectClassMethods(
-    classLoader: ClassLoader,
-    internalClassName: String,
-    cache: MutableMap<String, ParsedClassSignatures?>,
-): List<JvmMethodSignature>? {
-    val root = loadParsedClass(classLoader, internalClassName, cache) ?: return null
-    val visited = mutableSetOf(internalClassName)
-    val queue = ArrayDeque<ParsedClassSignatures>()
-    queue.add(root)
-    val allMethods = mutableListOf<JvmMethodSignature>()
-    while (queue.isNotEmpty()) {
-        val current = queue.removeFirst()
-        allMethods.addAll(current.methods)
-        val parents = buildList {
-            current.superInternalName?.let(::add)
-            addAll(current.interfaceInternalNames)
-        }
-        for (parent in parents) {
-            if (visited.add(parent)) {
-                loadParsedClass(classLoader, parent, cache)?.let(queue::add)
-            }
-        }
-    }
-    return allMethods
-}
-
-private fun loadParsedClass(
-    classLoader: ClassLoader,
-    internalClassName: String,
-    cache: MutableMap<String, ParsedClassSignatures?>,
-): ParsedClassSignatures? = cache.getOrPut(internalClassName) {
-    val bytes = classLoader.getResourceAsStream("$internalClassName.class")?.use { it.readBytes() }
-        ?: return@getOrPut null
-    parseClassMethodSignatures(bytes)
-}
-
-internal fun parseClassMethodSignatures(classBytes: ByteArray): ParsedClassSignatures {
-    val input = DataInputStream(ByteArrayInputStream(classBytes))
-    val magic = input.readInt()
-    require(magic == CLASS_MAGIC) { "Invalid JVM class magic: 0x${magic.toUInt().toString(16)}" }
-    input.readUnsignedShort() // minor_version
-    input.readUnsignedShort() // major_version
-
-    val cpCount = input.readUnsignedShort()
-    val utf8 = arrayOfNulls<String>(cpCount)
-    val classNameIndex = IntArray(cpCount)
-    readConstantPool(input, cpCount, utf8, classNameIndex)
-
-    fun resolveClass(cpIdx: Int): String? {
-        if (cpIdx <= 0 || cpIdx >= classNameIndex.size) return null
-        val nameIdx = classNameIndex[cpIdx]
-        return if (nameIdx in utf8.indices) utf8[nameIdx] else null
-    }
-
-    input.readUnsignedShort() // access_flags
-    input.readUnsignedShort() // this_class
-    val superName = resolveClass(input.readUnsignedShort())
-
-    val ifaceCount = input.readUnsignedShort()
-    val interfaces = List(ifaceCount) {
-        resolveClass(input.readUnsignedShort())
-    }.filterNotNull()
-
-    val fieldCount = input.readUnsignedShort()
-    repeat(fieldCount) {
-        input.skipNBytes(6) // access_flags, name_index, descriptor_index
-        skipAttributes(input)
-    }
-    val methods = readMethods(input, utf8)
-    return ParsedClassSignatures(
-        superInternalName = superName,
-        interfaceInternalNames = interfaces,
-        methods = methods,
-    )
-}
-
-@Suppress("MagicNumber", "CyclomaticComplexMethod")
-private fun readConstantPool(input: DataInputStream, cpCount: Int, utf8: Array<String?>, classNameIndex: IntArray) {
-    var i = 1
-    while (i < cpCount) {
-        when (val tag = input.readUnsignedByte()) {
-            1 -> utf8[i] = input.readUTF()
-
-            7 -> classNameIndex[i] = input.readUnsignedShort()
-
-            3, 4, 9, 10, 11, 12, 17, 18 -> input.skipNBytes(4)
-
-            5, 6 -> {
-                input.skipNBytes(8)
-                i++
-            }
-
-            8, 16, 19, 20 -> input.skipNBytes(2)
-
-            15 -> input.skipNBytes(3)
-
-            else -> error("Unsupported JVM constant pool tag $tag at index $i")
-        }
-        i++
-    }
-}
-
-private fun readMethods(input: DataInputStream, utf8: Array<String?>): List<JvmMethodSignature> {
-    val count = input.readUnsignedShort()
-    return List(count) {
-        val accessFlags = input.readUnsignedShort()
-        val nameIdx = input.readUnsignedShort()
-        val descIdx = input.readUnsignedShort()
-        skipAttributes(input)
-        val name = utf8[nameIdx].orEmpty()
-        val desc = utf8[descIdx].orEmpty()
-        JvmMethodSignature(
-            name = name,
-            descriptor = desc,
-            isStatic = (accessFlags and ACC_STATIC) != 0,
-            paramCount = countJvmDescParams(desc),
-        )
-    }
-}
-
-private fun skipAttributes(input: DataInputStream) {
-    val attrCount = input.readUnsignedShort()
-    repeat(attrCount) {
-        input.readUnsignedShort() // attribute_name_index
-        val length = input.readInt().toLong() and 0xFFFFFFFFL
-        input.skipNBytes(length)
-    }
 }

@@ -137,28 +137,6 @@ def stepIntOffsetStatic (st : JvmState) (cls method desc : String) :
         match v.asI64? with
         | some p => .inl (some { st with pc := st.pc + 1, stack := .f32 (calcDistance p) :: rest })
         | none => .inr none
-      | "java/lang/Float", "intBitsToFloat", "(I)F", x :: rest =>
-        match x.asI32? with
-        | some va => .inl (some { st with pc := st.pc + 1, stack := .f32 (Float32.ofBits va) :: rest })
-        | none => .inr none
-      | "java/lang/Float", "floatToRawIntBits", "(F)I", x :: rest =>
-        match x.asF32? with
-        | some va => .inl (some { st with pc := st.pc + 1, stack := .i32 va.toBits :: rest })
-        | none => .inr none
-      | "java/lang/Math", "floor", "(D)D", x :: rest =>
-        match x.asF64? with
-        | some va => .inl (some { st with pc := st.pc + 1, stack := .f64 va.floor :: rest })
-        | none => .inr none
-      | "java/lang/Math", "sqrt", "(D)D", x :: rest =>
-        match x.asF64? with
-        | some va => .inl (some { st with pc := st.pc + 1, stack := .f64 (Float.sqrt va) :: rest })
-        | none => .inr none
-      | "java/lang/Math", "signum", "(F)F", x :: rest =>
-        match x.asF32? with
-        | some va =>
-          let s := if va.isNaN || va == 0.0 then va else if va < 0.0 then (-1.0 : Float32) else (1.0 : Float32)
-          .inl (some { st with pc := st.pc + 1, stack := .f32 s :: rest })
-        | none => .inr none
       | "kotlin/TuplesKt", "to", "(Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;", b :: a :: rest =>
         .inl (some { st with pc := st.pc + 1, stack := .pair a b :: rest })
       | _, "f_Geometry_absFloat___closed__0", "()D", rest =>

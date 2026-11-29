@@ -1918,11 +1918,13 @@ private theorem runJvmResFast_astore {f pc pc0 idx : Nat} {prog rest : List JvmI
   simp only [stepInstr, hstep, ↓reduceIte]
 
 private theorem runJvmResFast_dup {f pc pc0 : Nat} {prog rest : List JvmInstr} {v : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
+    (hv : v.isCat2 = false := by rfl) :
     runJvmResFast (f + 1) prog pc (.dup :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       runJvmResFast f prog (pc + 1) rest ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩ := by
   have hstep : Jvm.stepInstr algHooks .dup ⟨pc, v :: stk, locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩) := by
+    unfold Jvm.stepInstr; simp [hv]
   rw [runJvmResFast_step_nonbranch (hbr := rfl) (hno := by simp)]
   simp only [stepInstr, hstep, ↓reduceIte]
 

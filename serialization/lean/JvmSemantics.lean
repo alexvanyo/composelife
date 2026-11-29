@@ -148,14 +148,6 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
-    | "java/lang/Float", "intBitsToFloat", "(I)F", x :: rest =>
-      match x.asI32? with
-      | some bits => .inl (some { st with pc := st.pc + 1, stack := .f32 (Float32.ofBits bits) :: rest })
-      | none => .inr none
-    | "java/lang/Float", "floatToRawIntBits", "(F)I", x :: rest =>
-      match x.asF32? with
-      | some f => .inl (some { st with pc := st.pc + 1, stack := .i32 f.toBits :: rest })
-      | none => .inr none
     | "kotlin/ranges/RangesKt", "rangeTo", "(FF)Lkotlin/ranges/ClosedFloatingPointRange;",
         hi :: lo :: rest =>
       match lo.asF32?, hi.asF32? with
