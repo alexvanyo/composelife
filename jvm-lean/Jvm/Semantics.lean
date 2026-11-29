@@ -614,7 +614,7 @@ def extractListArray? {Ext : Type} (h : JvmHeap Ext) (addr : Nat) : Option (Arra
     else none
   | _ => none
 
-private def stepCopyOfRange {Ext Heap : Type} (st : JvmState Ext Heap)
+def stepCopyOfRange {Ext Heap : Type} (st : JvmState Ext Heap)
     (addr : Nat) (fromIdx toIdx : Int) (rest : List (JvmVal Ext)) :
     Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
   match st.jvmHeap.get? addr with
@@ -652,7 +652,7 @@ private def stepCopyOfRange {Ext Heap : Type} (st : JvmState Ext Heap)
       .inl (some { st with pc := st.pc + 1, stack := .heapRef newAddr :: rest, jvmHeap := h' })
   | _ => .inr none
 
-private def stepFillRange {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (st : JvmState Ext Heap)
+def stepFillRange {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (st : JvmState Ext Heap)
     (addr : Nat) (elem fromVal toVal maskVal : JvmVal Ext) (rest : List (JvmVal Ext)) :
     Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
   match maskVal.asI32? with
@@ -1211,7 +1211,7 @@ def stepInvokeInterfaceGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     | _ => hooks.stepInvokeInterface st cls method desc
   | _, _, _, _ => hooks.stepInvokeInterface st cls method desc
 
-private def stepNewArray {Ext Heap : Type} (st : JvmState Ext Heap) (elemType : String) :
+def stepNewArray {Ext Heap : Type} (st : JvmState Ext Heap) (elemType : String) :
     Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
   match st.stack with
   | lenVal :: rest =>
@@ -1239,7 +1239,7 @@ private def stepNewArray {Ext Heap : Type} (st : JvmState Ext Heap) (elemType : 
         | none => .inr none
   | _ => .inr none
 
-private def stepArrayLoad {Ext Heap : Type} (st : JvmState Ext Heap) (kind : UInt8) :
+def stepArrayLoad {Ext Heap : Type} (st : JvmState Ext Heap) (kind : UInt8) :
     Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
   match st.stack with
   | idxVal :: arrVal :: rest =>
@@ -1296,7 +1296,7 @@ private def stepArrayLoad {Ext Heap : Type} (st : JvmState Ext Heap) (kind : UIn
         | _ => .inr none
   | _ => .inr none
 
-private def stepArrayStore {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+def stepArrayStore {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     (st : JvmState Ext Heap) (kind : UInt8) :
     Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
   match st.stack with

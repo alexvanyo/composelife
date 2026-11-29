@@ -18,5 +18,6 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.LabeledSwitchUi
 import proofs.KotlinJvmEquiv.SliderAndThemeUi
+import proofs.KotlinJvmEquiv.TextFieldDropdownUi
 
 #audit_jvm_equiv_axioms UiMobile.KotlinJvmVerification UiMobile.KotlinJvmBytecode

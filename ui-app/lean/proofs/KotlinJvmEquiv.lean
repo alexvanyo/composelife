@@ -18,5 +18,6 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.InfoItemUi
 import proofs.KotlinJvmEquiv.ActionCardNavigationBarUi
+import proofs.KotlinJvmEquiv.CellUniversePaneUi
 
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

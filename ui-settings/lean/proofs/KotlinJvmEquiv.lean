@@ -20,5 +20,7 @@ import proofs.KotlinJvmEquiv.QuickAccessSettingHeaderUi
 import proofs.KotlinJvmEquiv.SettingsControlsUi
 import proofs.KotlinJvmEquiv.BooleanSettingsUi
 import proofs.KotlinJvmEquiv.FullscreenSettingsPaneUi
+import proofs.KotlinJvmEquiv.SettingUi
+import proofs.KotlinJvmEquiv.CellShapeConfigUi
 
 #audit_jvm_equiv_axioms UiSettings.KotlinJvmVerification UiSettings.KotlinJvmBytecode

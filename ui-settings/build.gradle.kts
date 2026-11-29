@@ -50,6 +50,8 @@ lean {
         "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt.class",
         "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt.class",
         "com/alexvanyo/composelife/ui/settings/FullscreenSettingsPaneKt.class",
+        "com/alexvanyo/composelife/ui/settings/SettingUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiKt.class",
     )
 }
 

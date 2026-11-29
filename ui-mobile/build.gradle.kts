@@ -37,6 +37,7 @@ lean {
         "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt.class",
         "com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt.class",
         "com/alexvanyo/composelife/ui/mobile/ThemeKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/TextFieldDropdownKt.class",
     )
 }
 

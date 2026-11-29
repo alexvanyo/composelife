@@ -21,5 +21,6 @@ import proofs.KotlinJvmEquiv.SelectionAndDrop
 import proofs.KotlinJvmEquiv.InteractableCellUi
 import proofs.KotlinJvmEquiv.CellsOverlaysAndRendererUi
 import proofs.KotlinJvmEquiv.SelectionHandleUi
+import proofs.KotlinJvmEquiv.TransientSelectingBoxOverlayUi
 
 #audit_jvm_equiv_axioms UiCells.KotlinJvmVerification UiCells.KotlinJvmBytecode

@@ -356,7 +356,10 @@ def composeVirtualArity? (cls method : String) : Option Nat :=
   | "androidx/compose/ui/Alignment$Companion", "getCenter" => some 1
   | "androidx/compose/ui/Alignment$Companion", "getCenterEnd" => some 1
   | "androidx/compose/ui/Alignment$Companion", "getCenterVertically" => some 1
+  | "androidx/compose/ui/Alignment$Companion", "getCenterHorizontally" => some 1
+  | "androidx/compose/ui/Alignment$Companion", "getStart" => some 1
   | "androidx/compose/foundation/layout/Arrangement", "getStart" => some 1
+  | "androidx/compose/foundation/layout/Arrangement", "getTop" => some 1
   | "androidx/compose/foundation/layout/Arrangement", "spacedBy-0680j_4" => some 2
   | "androidx/compose/runtime/Composer$Companion", "getEmpty" => some 1
   | "androidx/compose/ui/node/ComposeUiNode$Companion", "getConstructor" => some 1
@@ -411,6 +414,7 @@ def composeStaticArity? (cls method : String) : Option Nat :=
   | "androidx/compose/foundation/ClickableKt", "combinedClickable-hoGz1lA$default" => some 12
   | "androidx/compose/foundation/interaction/InteractionSourceKt", "MutableInteractionSource" => some 0
   | "androidx/compose/foundation/layout/RowKt", "rowMeasurePolicy" => some 4
+  | "androidx/compose/foundation/layout/ColumnKt", "columnMeasurePolicy" => some 4
   | "androidx/compose/foundation/layout/RowScope", "weight$default" => some 6
   | "androidx/compose/foundation/layout/BoxKt", "maybeCachedBoxMeasurePolicy" => some 2
   | "androidx/compose/foundation/layout/SizeKt", "fillMaxWidth$default" => some 4
@@ -471,7 +475,8 @@ def checkCastComposeExt {UserExt : Type}
     | .windowInsets _, "androidx/compose/foundation/layout/WindowInsets" => some (.ext e)
     | .animationSpec, "androidx/compose/animation/core/AnimationSpec"
     | .animationSpec, "androidx/compose/animation/core/FiniteAnimationSpec" => some (.ext e)
-    | .interactionSource, "androidx/compose/foundation/interaction/MutableInteractionSource" => some (.ext e)
+    | .interactionSource, "androidx/compose/foundation/interaction/MutableInteractionSource"
+    | .interactionSource, "androidx/compose/foundation/interaction/InteractionSource" => some (.ext e)
     | .stateVal _, "androidx/compose/runtime/State"
     | .stateVal _, "androidx/compose/ui/graphics/Color" => some (.ext e)
     | .emptyCoroutineContext, "kotlin/coroutines/CoroutineContext" => some (.ext e)
@@ -520,7 +525,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
       String → List (Jvm.JvmVal (ComposeExt UserExt)) → List (Jvm.JvmVal (ComposeExt UserExt)) →
       Jvm.JvmHeap (ComposeExt UserExt) → ComposeHeap UserExt UserHeap →
       Option (Jvm.JvmHeap (ComposeExt UserExt) × ComposeHeap UserExt UserHeap) :=
-      fun _ _ _ jh hp => some (jh, hp)) :
+      fun _ _ _ jh hp => some (jh, hp))
+    (userLambdaArity : Nat → String → Option Nat := fun _ _ => none) :
     Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap) :=
   let evalComposeLambda (lamVal : Jvm.JvmVal (ComposeExt UserExt))
       (extraArgs : List (Jvm.JvmVal (ComposeExt UserExt)))
@@ -535,6 +541,10 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
     checkInstanceOf := fun cls v =>
       match v with
       | .ext .applier => cls == "androidx/compose/runtime/Applier"
+      | .ext (.lambda _ _) =>
+        cls == "kotlin/jvm/functions/Function0" || cls == "kotlin/jvm/functions/Function1" ||
+        cls == "kotlin/jvm/functions/Function2" || cls == "kotlin/jvm/functions/Function3" ||
+        cls == "java/lang/Object"
       | .ext (.user u) => userInstanceOf u cls
       | .ext _ => false
       | _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
@@ -574,7 +584,10 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
     stepInvokeDynamic := fun st bsmKind bsmArg desc =>
       match bsmKind with
       | "LambdaMetafactory" =>
-        let nCaps := (userArity bsmKind bsmArg).getD (countDescArgs desc)
+        let nCaps :=
+          match userLambdaArity st.pc bsmArg with
+          | some n => n
+          | none => (userArity bsmKind bsmArg).getD (countDescArgs desc)
         match popArgs nCaps st.stack with
         | none => .inr none
         | some (caps, rest) =>
@@ -689,8 +702,14 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (some (.ext (.alignment "CenterEnd")), st.jvmHeap, st.heap)
           | "androidx/compose/ui/Alignment$Companion", "getCenterVertically", _ =>
             some (some (.ext (.alignment "CenterVertically")), st.jvmHeap, st.heap)
+          | "androidx/compose/ui/Alignment$Companion", "getCenterHorizontally", _ =>
+            some (some (.ext (.alignment "CenterHorizontally")), st.jvmHeap, st.heap)
+          | "androidx/compose/ui/Alignment$Companion", "getStart", _ =>
+            some (some (.ext (.alignment "Start")), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/Arrangement", "getStart", _ =>
             some (some (.ext (.arrangement "Start")), st.jvmHeap, st.heap)
+          | "androidx/compose/foundation/layout/Arrangement", "getTop", _ =>
+            some (some (.ext (.arrangement "Top")), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/Arrangement", "spacedBy-0680j_4", _ =>
             some (some (.ext (.arrangement "spacedBy")), st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer$Companion", "getEmpty", _ =>
@@ -853,6 +872,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (some (.ext .interactionSource), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/RowKt", "rowMeasurePolicy", _ =>
             some (some (.ext (.measurePolicy "Row")), st.jvmHeap, st.heap)
+          | "androidx/compose/foundation/layout/ColumnKt", "columnMeasurePolicy", _ =>
+            some (some (.ext (.measurePolicy "Column")), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/RowScope", "weight$default", [_, modVal, .f32 w, _, _, _] =>
             (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.weight w.toBits]))), st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/BoxKt", "maybeCachedBoxMeasurePolicy", _ =>
@@ -1148,5 +1169,671 @@ theorem runComposeUi_skipping {UserExt UserHeap : Type}
       endSt.heap.rootNodes = [] := by
   have ⟨endSt, hr, hn, hs, _⟩ := runComposeUi_some_iff hpc h
   exact ⟨endSt, hr, hs, hn⟩
+
+/-- Execute exactly `k` sequential (non-returning) JVM steps in O(1) per sequential instruction,
+    returning the intermediate `JvmState`. Used to split large `@Composable` proofs into small
+    kernel-checked chunks that stay well within Lean's `-M 4096` memory limit. -/
+def stepFastChunk {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap) :
+    Nat → List Jvm.JvmInstr → Nat → List Jvm.JvmInstr → Jvm.JvmState Ext Heap →
+    Option (Jvm.JvmState Ext Heap)
+  | 0, _, _, _, st => some st
+  | k + 1, prog, pc, instrs, st =>
+    match instrs with
+    | [] => none
+    | instr :: rest =>
+      if Jvm.isBranchInstr instr then
+        match Jvm.evalBranchTarget hooks pc instr st.stack with
+        | some (true, target, s) =>
+          stepFastChunk hooks k prog target (prog.drop target) { st with pc := target, stack := s }
+        | some (false, _, s) =>
+          stepFastChunk hooks k prog (pc + 1) rest { st with pc := pc + 1, stack := s }
+        | none => none
+      else
+        match Jvm.stepInstr hooks instr { st with pc := pc } with
+        | .inl (some st') =>
+          if st'.pc == pc + 1 then stepFastChunk hooks k prog (pc + 1) rest st'
+          else stepFastChunk hooks k prog st'.pc (prog.drop st'.pc) st'
+        | _ => none
+
+private theorem runJvmRes_branch_local {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
+    {fuel : Nat} {prog : List Jvm.JvmInstr} {st : Jvm.JvmState Ext Heap} {instr : Jvm.JvmInstr}
+    (hget : prog[st.pc]? = some instr) (hbr : Jvm.isBranchInstr instr = true) :
+    Jvm.runJvmRes hooks (fuel + 1) prog st =
+      match Jvm.evalBranchTarget hooks st.pc instr st.stack with
+      | some (_, nextPc, s') => Jvm.runJvmRes hooks fuel prog { st with pc := nextPc, stack := s' }
+      | none => none := by
+  cases instr <;> simp [Jvm.isBranchInstr] at hbr <;>
+    simp [Jvm.runJvmRes, hget, Jvm.evalBranchTarget, Jvm.dispatchBranch]
+  · rcases st.stack with _ | ⟨v, s⟩
+    · rfl
+    · cases hev : hooks.isZero? v with | none => simp [hev] | some b => cases b <;> simp [hev]
+  · rcases st.stack with _ | ⟨v, s⟩
+    · rfl
+    · cases hev : hooks.isZero? v with | none => simp [hev] | some b => cases b <;> simp [hev]
+  · rcases st.stack with _ | ⟨v, s⟩
+    · rfl
+    · cases hv : v.asI32? with | none => simp [hv] | some iv => by_cases h : iv.toBitVec.slt 0#32 <;> simp [hv, h]
+  · rcases st.stack with _ | ⟨v, s⟩
+    · rfl
+    · cases hv : v.asI32? with | none => simp [hv] | some iv => by_cases h : iv.toBitVec.sle 0#32 <;> simp [hv, h]
+  · rcases st.stack with _ | ⟨v, s⟩
+    · rfl
+    · cases hv : v.asI32? with | none => simp [hv] | some iv => by_cases h : (0#32).slt iv.toBitVec <;> simp [hv, h]
+  · rcases st.stack with _ | ⟨v, s⟩
+    · rfl
+    · cases hv : v.asI32? with | none => simp [hv] | some iv => by_cases h : (0#32).sle iv.toBitVec <;> simp [hv, h]
+  · rcases st.stack with _ | ⟨v, s⟩
+    · rfl
+    · by_cases h : v.isNull <;> simp [h]
+  · rcases st.stack with _ | ⟨v, s⟩
+    · rfl
+    · by_cases h : v.isNull <;> simp [h]
+  · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
+    cases ha : a.asI32? <;> cases hb : b.asI32? <;> simp [ha, hb]
+    split <;> rfl
+  · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
+    cases ha : a.asI32? <;> cases hb : b.asI32? <;> simp [ha, hb]
+    split <;> rfl
+  · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
+    cases ha : a.asI32? <;> cases hb : b.asI32? <;> simp [ha, hb]
+    split <;> rfl
+  · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
+    cases ha : a.asI32? <;> cases hb : b.asI32? <;> simp [ha, hb]
+    split <;> rfl
+  · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
+    cases ha : a.asI32? <;> cases hb : b.asI32? <;> simp [ha, hb]
+    split <;> rfl
+  · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
+    cases ha : a.asI32? <;> cases hb : b.asI32? <;> simp [ha, hb]
+    split <;> rfl
+  · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
+    cases hc : Jvm.JvmVal.refEq? hooks.beqRefExt a b with | none => simp [hc] | some c => cases c <;> simp [hc]
+  · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
+    cases hc : Jvm.JvmVal.refEq? hooks.beqRefExt a b with | none => simp [hc] | some c => cases c <;> simp [hc]
+  · unfold Jvm.stepInstr; rfl
+  · rcases st.stack with _ | ⟨k, s⟩
+    · rfl
+    · cases hk : k.asI32? <;> simp [hk]
+  · rcases st.stack with _ | ⟨k, s⟩
+    · rfl
+    · cases hk : k.asI32? <;> simp [hk]
+
+private theorem evalBranchTarget_false_pc {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
+    {pc nextPc : Nat} {instr : Jvm.JvmInstr} {s s' : List (Jvm.JvmVal Ext)}
+    (h : Jvm.evalBranchTarget hooks pc instr s = some (false, nextPc, s')) :
+    nextPc = pc + 1 := by
+  unfold Jvm.evalBranchTarget at h
+  cases instr <;> simp only [Jvm.dispatchBranch] at h <;>
+    (repeat (first | contradiction | cases h; rfl | split at h)) <;>
+    simp_all only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq, false_and]
+
+/-- Soundness of `stepFastChunk`: composing a `k`-step chunk with a remaining `f2`-step
+    `Jvm.runJvmRes` execution yields a `(k + f2)`-step `Jvm.runJvmRes` execution. -/
+theorem runJvmRes_of_stepFastChunk {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap) :
+    ∀ (k : Nat) (f2 : Nat) (prog : List Jvm.JvmInstr) (pc : Nat) (instrs : List Jvm.JvmInstr)
+      (st st' : Jvm.JvmState Ext Heap) (res : Jvm.JvmVal Ext × Jvm.JvmState Ext Heap),
+      st.pc = pc →
+      prog.drop pc = instrs →
+      stepFastChunk hooks k prog pc instrs st = some st' →
+      Jvm.runJvmRes hooks f2 prog st' = some res →
+      Jvm.runJvmRes hooks (k + f2) prog st = some res
+  | 0, f2, prog, pc, instrs, st, st', res, _, _, h1, h2 => by
+    simp only [stepFastChunk, Option.some.injEq] at h1
+    subst h1
+    simpa using h2
+  | k + 1, f2, prog, pc, instrs, st, st', res, hpc, hdrop, h1, h2 => by
+    cases instrs with
+    | nil => simp [stepFastChunk] at h1
+    | cons instr rest =>
+      have hget : prog[st.pc]? = some instr := by
+        rw [hpc]
+        have h0 : (prog.drop pc)[0]? = some instr := by rw [hdrop]; rfl
+        simpa [List.getElem?_drop] using h0
+      have hdrop1 : prog.drop (pc + 1) = rest := by
+        have : (prog.drop pc).tail = prog.drop (pc + 1) := by simp [List.tail_drop]
+        rw [← this, hdrop]; rfl
+      have hadd : k + 1 + f2 = (k + f2) + 1 := by omega
+      cases hbr : Jvm.isBranchInstr instr with
+      | true =>
+        rw [hadd, runJvmRes_branch_local hooks hget hbr, hpc]
+        simp only [stepFastChunk, hbr, ↓reduceIte] at h1
+        cases hev : Jvm.evalBranchTarget hooks pc instr st.stack with
+        | none => simp [hev] at h1
+        | some p =>
+          rcases p with ⟨taken, nextPc, s'⟩
+          cases taken with
+          | true =>
+            simp only [hev] at h1 ⊢
+            exact runJvmRes_of_stepFastChunk hooks k f2 prog nextPc (prog.drop nextPc)
+              { st with pc := nextPc, stack := s' } st' res rfl rfl h1 h2
+          | false =>
+            have hnpc := evalBranchTarget_false_pc hooks hev
+            subst hnpc
+            simp only [hev] at h1 ⊢
+            exact runJvmRes_of_stepFastChunk hooks k f2 prog (pc + 1) rest
+              { st with pc := pc + 1, stack := s' } st' res rfl hdrop1 h1 h2
+      | false =>
+        have hst_eq : { st with pc := pc } = st := by cases st; simp at hpc; subst hpc; rfl
+        have hstep : ∃ st1, Jvm.stepInstr hooks instr st = .inl (some st1) ∧
+            (if st1.pc = pc + 1 then stepFastChunk hooks k prog (pc + 1) rest st1
+             else stepFastChunk hooks k prog st1.pc (prog.drop st1.pc) st1) = some st' := by
+          simp only [stepFastChunk, hbr, Bool.false_eq_true, ↓reduceIte, hst_eq] at h1
+          cases hs : Jvm.stepInstr hooks instr st with
+          | inl o =>
+            cases o with
+            | none => simp [hs] at h1
+            | some st1 => simp [hs] at h1; exact ⟨st1, rfl, h1⟩
+          | inr o => simp [hs] at h1
+        rcases hstep with ⟨st1, hs, hrest⟩
+        rw [hadd, Jvm.runJvmRes_nonbranch hooks (k + f2) prog st instr hget hbr, hs]
+        split at hrest
+        · rename_i hpc1
+          exact runJvmRes_of_stepFastChunk hooks k f2 prog (pc + 1) rest st1 st' res hpc1 hdrop1 hrest h2
+        · exact runJvmRes_of_stepFastChunk hooks k f2 prog st1.pc (prog.drop st1.pc) st1 st' res rfl rfl hrest h2
+
+/-- Clean O(1)-per-step JVM executor without the `i2l`/`land` lookahead or `Decidable` `pc` check
+    in `Jvm.runJvmResFast`, drastically reducing Lean kernel `whnf` memory consumption on long
+    `@Composable` bytecode programs. -/
+def runJvmResClean {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap) :
+    Nat → List Jvm.JvmInstr → Nat → List Jvm.JvmInstr → Jvm.JvmState Ext Heap →
+    Option (Jvm.JvmVal Ext × Jvm.JvmState Ext Heap)
+  | 0, _, _, _, _ => none
+  | fuel + 1, prog, pc, instrs, st =>
+    match instrs with
+    | [] => none
+    | instr :: rest =>
+      if Jvm.isBranchInstr instr then
+        match Jvm.evalBranchTarget hooks pc instr st.stack with
+        | some (true, target, s) =>
+          runJvmResClean hooks fuel prog target (prog.drop target) { st with pc := target, stack := s }
+        | some (false, _, s) =>
+          runJvmResClean hooks fuel prog (pc + 1) rest { st with pc := pc + 1, stack := s }
+        | none => none
+      else
+        match Jvm.stepInstr hooks instr { st with pc := pc } with
+        | .inl (some st') =>
+          if st'.pc == pc + 1 then runJvmResClean hooks fuel prog (pc + 1) rest st'
+          else runJvmResClean hooks fuel prog st'.pc (prog.drop st'.pc) st'
+        | .inl none => none
+        | .inr (some v) => some (v, { st with pc := pc })
+        | .inr none => none
+
+/-- Soundness of `runJvmResClean`: every terminating `runJvmResClean` run corresponds to an
+    identical `Jvm.runJvmRes` run. -/
+theorem runJvmRes_of_runJvmResClean {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap) :
+    ∀ (fuel : Nat) (prog : List Jvm.JvmInstr) (pc : Nat) (instrs : List Jvm.JvmInstr)
+      (st : Jvm.JvmState Ext Heap) (res : Jvm.JvmVal Ext × Jvm.JvmState Ext Heap),
+      st.pc = pc →
+      prog.drop pc = instrs →
+      runJvmResClean hooks fuel prog pc instrs st = some res →
+      Jvm.runJvmRes hooks fuel prog st = some res
+  | 0, _, _, _, _, _, _, _, h => by simp [runJvmResClean] at h
+  | fuel + 1, prog, pc, instrs, st, res, hpc, hdrop, h => by
+    cases instrs with
+    | nil => simp [runJvmResClean] at h
+    | cons instr rest =>
+      have hget : prog[st.pc]? = some instr := by
+        rw [hpc]
+        have h0 : (prog.drop pc)[0]? = some instr := by rw [hdrop]; rfl
+        simpa [List.getElem?_drop] using h0
+      have hdrop1 : prog.drop (pc + 1) = rest := by
+        have : (prog.drop pc).tail = prog.drop (pc + 1) := by simp [List.tail_drop]
+        rw [← this, hdrop]; rfl
+      cases hbr : Jvm.isBranchInstr instr with
+      | true =>
+        rw [runJvmRes_branch_local hooks hget hbr, hpc]
+        simp only [runJvmResClean, hbr, ↓reduceIte] at h
+        cases hev : Jvm.evalBranchTarget hooks pc instr st.stack with
+        | none => simp [hev] at h
+        | some p =>
+          rcases p with ⟨taken, nextPc, s'⟩
+          cases taken with
+          | true =>
+            simp only [hev] at h ⊢
+            exact runJvmRes_of_runJvmResClean hooks fuel prog nextPc (prog.drop nextPc)
+              { st with pc := nextPc, stack := s' } res rfl rfl h
+          | false =>
+            have hnpc := evalBranchTarget_false_pc hooks hev
+            subst hnpc
+            simp only [hev] at h ⊢
+            exact runJvmRes_of_runJvmResClean hooks fuel prog (pc + 1) rest
+              { st with pc := pc + 1, stack := s' } res rfl hdrop1 h
+      | false =>
+        have hst_eq : { st with pc := pc } = st := by cases st; simp at hpc; subst hpc; rfl
+        rw [Jvm.runJvmRes_nonbranch hooks fuel prog st instr hget hbr]
+        simp only [runJvmResClean, hbr, Bool.false_eq_true, ↓reduceIte, hst_eq] at h
+        cases hs : Jvm.stepInstr hooks instr st with
+        | inl o =>
+          cases o with
+          | none => simp [hs] at h
+          | some st1 =>
+            simp only [hs] at h ⊢
+            split at h
+            · rename_i hbeq
+              have hpc1 : st1.pc = pc + 1 := by simpa using hbeq
+              exact runJvmRes_of_runJvmResClean hooks fuel prog (pc + 1) rest st1 res hpc1 hdrop1 h
+            · exact runJvmRes_of_runJvmResClean hooks fuel prog st1.pc (prog.drop st1.pc) st1 res rfl rfl h
+        | inr o =>
+          cases o with
+          | none => simp [hs] at h
+          | some v => simp [hs] at h ⊢; exact h
+
+/-- Run a `@Composable` JVM program from an arbitrary checkpoint state `st` via `runJvmResClean`
+    and project `(ret, rootNodes, skipped, hasUpdateScope)`. -/
+def runComposeUiAt {UserExt UserHeap : Type}
+    (hooks : Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap))
+    (fuel : Nat) (prog : List Jvm.JvmInstr)
+    (st : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)) :
+    Option (Jvm.JvmVal (ComposeExt UserExt) × List UiNode × Bool × Bool) :=
+  match runJvmResClean hooks fuel prog st.pc (prog.drop st.pc) st with
+  | some (ret, endSt) => some (ret, endSt.heap.rootNodes, endSt.heap.skipped, endSt.heap.updateScopeLambda.isSome)
+  | none => none
+
+/-- Bridge from `runComposeUiAt` to `∃ endSt, Jvm.runJvmRes ...` from an arbitrary checkpoint state. -/
+theorem runComposeUiAt_some_iff {UserExt UserHeap : Type}
+    {hooks : Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)}
+    {fuel : Nat} {prog : List Jvm.JvmInstr}
+    {st : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)}
+    {ret : Jvm.JvmVal (ComposeExt UserExt)} {nodes : List UiNode} {sk hasUpd : Bool}
+    (h : runComposeUiAt hooks fuel prog st = some (ret, nodes, sk, hasUpd)) :
+    ∃ endSt,
+      Jvm.runJvmRes hooks fuel prog st = some (ret, endSt) ∧
+      endSt.heap.rootNodes = nodes ∧
+      endSt.heap.skipped = sk ∧
+      endSt.heap.updateScopeLambda.isSome = hasUpd := by
+  unfold runComposeUiAt at h
+  cases hr : runJvmResClean hooks fuel prog st.pc (prog.drop st.pc) st with
+  | none => simp [hr] at h
+  | some p =>
+    cases p with
+    | mk r endSt =>
+      simp only [hr, Option.some.injEq, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, h1, h2, h3⟩
+      exact ⟨endSt, runJvmRes_of_runJvmResClean hooks fuel prog st.pc (prog.drop st.pc) st (r, endSt) rfl rfl hr,
+        h1, h2, h3⟩
+
+/-- Compose a `stepFastChunk` checkpoint with a `runComposeUiAt` tail proof to obtain
+    `∃ endSt, Jvm.runJvmRes hooks (k + fuel) prog st = some (ret, endSt) ∧ endSt.heap.rootNodes = nodes`. -/
+theorem runComposeUi_of_chunk {UserExt UserHeap : Type}
+    {hooks : Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)}
+    {k fuel : Nat} {prog : List Jvm.JvmInstr}
+    {st st1 : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)}
+    {ret : Jvm.JvmVal (ComposeExt UserExt)} {nodes : List UiNode} {sk hasUpd : Bool}
+    (hpc : st.pc = 0)
+    (h1 : stepFastChunk hooks k prog 0 prog st = some st1)
+    (h2 : runComposeUiAt hooks fuel prog st1 = some (ret, nodes, sk, hasUpd)) :
+    ∃ endSt,
+      Jvm.runJvmRes hooks (k + fuel) prog st = some (ret, endSt) ∧
+      endSt.heap.rootNodes = nodes := by
+  have ⟨endSt, hr2, hn, _, _⟩ := runComposeUiAt_some_iff h2
+  exact ⟨endSt, runJvmRes_of_stepFastChunk hooks k fuel prog 0 prog st st1 (ret, endSt) hpc rfl h1 hr2, hn⟩
+
+/-- Run a `@Composable` JVM program from `pc = 0` via `runJvmResClean` (no `i2l` lookahead,
+    Boolean `BEq` on `pc`) and project `(ret, rootNodes, skipped, hasUpdateScope)`. -/
+def runComposeUiClean {UserExt UserHeap : Type}
+    (hooks : Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap))
+    (fuel : Nat) (prog : List Jvm.JvmInstr)
+    (st : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)) :
+    Option (Jvm.JvmVal (ComposeExt UserExt) × List UiNode × Bool × Bool) :=
+  match runJvmResClean hooks fuel prog 0 prog st with
+  | some (ret, endSt) => some (ret, endSt.heap.rootNodes, endSt.heap.skipped, endSt.heap.updateScopeLambda.isSome)
+  | none => none
+
+/-- Bridge from `runComposeUiClean` to `∃ endSt, Jvm.runJvmRes ... ∧ endSt.heap.rootNodes = nodes`. -/
+theorem runComposeUiClean_ui {UserExt UserHeap : Type}
+    {hooks : Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)}
+    {fuel : Nat} {prog : List Jvm.JvmInstr}
+    {st : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)}
+    {ret : Jvm.JvmVal (ComposeExt UserExt)} {nodes : List UiNode} {sk hasUpd : Bool}
+    (hpc : st.pc = 0)
+    (h : runComposeUiClean hooks fuel prog st = some (ret, nodes, sk, hasUpd)) :
+    ∃ endSt, Jvm.runJvmRes hooks fuel prog st = some (ret, endSt) ∧ endSt.heap.rootNodes = nodes := by
+  unfold runComposeUiClean at h
+  cases hr : runJvmResClean hooks fuel prog 0 prog st with
+  | none => simp [hr] at h
+  | some p =>
+    cases p with
+    | mk r endSt =>
+      simp only [hr, Option.some.injEq, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, h1, _, _⟩
+      exact ⟨endSt, runJvmRes_of_runJvmResClean hooks fuel prog 0 prog st (r, endSt) hpc rfl hr, h1⟩
+
+/-- Flat-locals lookup: `List (Nat × JvmVal Ext)` with `.i32 0` default. -/
+def flatLocalsGet {Ext : Type} (locs : List (Nat × Jvm.JvmVal Ext)) (idx : Nat) : Jvm.JvmVal Ext :=
+  match locs with
+  | [] => .i32 0
+  | (k, v) :: rest => if idx == k then v else flatLocalsGet rest idx
+
+/-- Flat-locals in-place update: overwrites existing slot `idx` without growing the list. -/
+def flatLocalsSet {Ext : Type} (locs : List (Nat × Jvm.JvmVal Ext)) (idx : Nat) (v : Jvm.JvmVal Ext) :
+    List (Nat × Jvm.JvmVal Ext) :=
+  match locs with
+  | [] => [(idx, v)]
+  | (k, v0) :: rest => if idx == k then (k, v) :: rest else (k, v0) :: flatLocalsSet rest idx v
+
+theorem flatLocalsGet_set {Ext : Type} (locs : List (Nat × Jvm.JvmVal Ext)) (idx : Nat) (v : Jvm.JvmVal Ext) :
+    flatLocalsGet (flatLocalsSet locs idx v) = Jvm.setLocal (flatLocalsGet locs) idx v := by
+  funext i
+  induction locs with
+  | nil =>
+    simp only [flatLocalsSet, flatLocalsGet, Jvm.setLocal]
+    by_cases h : i = idx <;> simp [h]
+  | cons hd tl ih =>
+    rcases hd with ⟨k, v0⟩
+    simp only [flatLocalsSet]
+    by_cases h1 : idx = k
+    · subst h1
+      simp only [beq_self_eq_true, ↓reduceIte, flatLocalsGet, Jvm.setLocal]
+      by_cases h2 : i = idx <;> simp [h2]
+    · have hne : (idx == k) = false := beq_false_of_ne h1
+      simp only [hne, Bool.false_eq_true, ↓reduceIte, flatLocalsGet, Jvm.setLocal]
+      by_cases h2 : i = k
+      · subst h2
+        have h2' : i ≠ idx := fun heq => h1 heq.symm
+        simp [h2']
+      · have hne2 : (i == k) = false := beq_false_of_ne h2
+        simp only [hne2, Bool.false_eq_true, ↓reduceIte]
+        simpa [Jvm.setLocal] using ih
+
+theorem flatLocalsGet_initAux {Ext : Type} (slots : List (Nat × Jvm.JvmVal Ext))
+    (acc : List (Nat × Jvm.JvmVal Ext)) :
+    flatLocalsGet (slots.foldl (fun a (k, v) => flatLocalsSet a k v) acc) =
+      slots.foldl (fun loc (k, v) => Jvm.setLocal loc k v) (flatLocalsGet acc) := by
+  induction slots generalizing acc with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨k, v⟩
+    simp only [List.foldl_cons]
+    rw [ih, flatLocalsGet_set]
+
+/-- Pure-data JVM state with `List`-backed locals, enabling zero-TCB checkpointed proofs across
+    separate Lean theorems so each theorem stays well under `-M 4096`. -/
+structure FlatState (Ext Heap : Type) where
+  pc : Nat
+  stack : List (Jvm.JvmVal Ext)
+  locs : List (Nat × Jvm.JvmVal Ext)
+  jvmHeap : Jvm.JvmHeap Ext
+  heap : Heap
+
+def FlatState.toJvmState {Ext Heap : Type} (fs : FlatState Ext Heap) : Jvm.JvmState Ext Heap where
+  pc := fs.pc
+  stack := fs.stack
+  locals := flatLocalsGet fs.locs
+  jvmHeap := fs.jvmHeap
+  heap := fs.heap
+
+/-- Predicate stating that all `JvmHooks` step callbacks leave `st.locals` unchanged. -/
+structure PreservesLocals {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap) : Prop where
+  newClass : ∀ st cls st', hooks.stepNewClass st cls = .inl (some st') → st'.locals = st.locals
+  invokeVirtual : ∀ st c m d st', hooks.stepInvokeVirtual st c m d = .inl (some st') → st'.locals = st.locals
+  invokeSpecial : ∀ st c m d st', hooks.stepInvokeSpecial st c m d = .inl (some st') → st'.locals = st.locals
+  invokeStatic : ∀ st c m d st', hooks.stepInvokeStatic st c m d = .inl (some st') → st'.locals = st.locals
+  invokeInterface : ∀ st c m d st', hooks.stepInvokeInterface st c m d = .inl (some st') → st'.locals = st.locals
+  invokeDynamic : ∀ st k a d st', hooks.stepInvokeDynamic st k a d = .inl (some st') → st'.locals = st.locals
+  getField : ∀ st c f d st', hooks.stepGetField st c f d = .inl (some st') → st'.locals = st.locals
+  putField : ∀ st c f d st', hooks.stepPutField st c f d = .inl (some st') → st'.locals = st.locals
+  putStatic : ∀ st c f d st', hooks.stepPutStatic st c f d = .inl (some st') → st'.locals = st.locals
+
+/-- Every `mkComposeHooks` instance preserves `st.locals`. -/
+theorem mkComposeHooks_preservesLocals {UserExt UserHeap : Type} [DecidableEq UserExt]
+    {userInstanceOf userCheckCast isSubtypeOf userArity userGetStatic userInvokeSpecial
+      userInvokeVirtual userInvokeInterface userInvokeStatic invokeComposableLambda userLambdaArity} :
+    PreservesLocals (mkComposeHooks (UserExt := UserExt) (UserHeap := UserHeap)
+      userInstanceOf userCheckCast isSubtypeOf userArity userGetStatic
+      userInvokeSpecial userInvokeVirtual userInvokeInterface userInvokeStatic
+      invokeComposableLambda userLambdaArity) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro st cls st' h; dsimp only [mkComposeHooks] at h; cases h; rfl
+  · intro st c m d st' h
+    dsimp only [mkComposeHooks] at h
+    split at h
+    · cases h
+    · split at h
+      · cases h; rfl
+      · cases h
+  · intro st c m d st' h
+    dsimp only [mkComposeHooks] at h
+    split at h
+    · cases h
+    · split at h
+      · cases h; rfl
+      · split at h
+        · cases h; rfl
+        · cases h
+  · intro st c m d st' h
+    dsimp only [mkComposeHooks] at h
+    split at h
+    · cases h
+    · split at h
+      · cases h; rfl
+      · cases h
+  · intro st c m d st' h
+    dsimp only [mkComposeHooks] at h
+    split at h
+    · cases h
+    · split at h
+      · cases h; rfl
+      · cases h
+  · intro st k a d st' h
+    dsimp only [mkComposeHooks] at h
+    split at h
+    · split at h
+      · cases h
+      · cases h; rfl
+    · cases h
+  · intro st c f d st' h; dsimp only [mkComposeHooks] at h; cases h
+  · intro st c f d st' h; dsimp only [mkComposeHooks] at h; cases h
+  · intro st c f d st' h; dsimp only [mkComposeHooks] at h; cases h
+
+private def isFlatSupported : Jvm.JvmInstr → Bool
+  | .iload _ | .lload _ | .aload _ | .fload _ | .dload _
+  | .istore _ | .lstore _ | .astore _ | .fstore _ | .dstore _
+  | .iinc _ _ => false
+  | _ => true
+
+set_option maxHeartbeats 1600000 in
+private theorem stepInstr_preservesLocals {Ext Heap : Type} {hooks : Jvm.JvmHooks Ext Heap}
+    (hpl : PreservesLocals hooks) {instr : Jvm.JvmInstr} {st st' : Jvm.JvmState Ext Heap}
+    (hsup : isFlatSupported instr = true) (h : Jvm.stepInstr hooks instr st = .inl (some st')) :
+    st'.locals = st.locals := by
+  cases instr <;> simp only [isFlatSupported] at hsup
+  all_goals try cases hsup
+  all_goals dsimp only [Jvm.stepInstr] at h
+  all_goals
+    try dsimp only [Jvm.stepInvokeVirtualGeneric, Jvm.stepInvokeSpecialGeneric,
+      Jvm.stepInvokeStaticGeneric, Jvm.stepInvokeInterfaceGeneric,
+      Jvm.stepCopyOfRange, Jvm.stepFillRange, Jvm.stepNewArray,
+      Jvm.stepArrayLoad, Jvm.stepArrayStore] at h
+  all_goals
+    repeat (first
+      | exact hpl.newClass _ _ _ h
+      | exact hpl.invokeVirtual _ _ _ _ _ h
+      | exact hpl.invokeSpecial _ _ _ _ _ h
+      | exact hpl.invokeStatic _ _ _ _ _ h
+      | exact hpl.invokeInterface _ _ _ _ _ h
+      | exact hpl.invokeDynamic _ _ _ _ _ h
+      | exact hpl.getField _ _ _ _ _ h
+      | exact hpl.putField _ _ _ _ _ h
+      | exact hpl.putStatic _ _ _ _ _ h
+      | exact hpl.putStatic _ _ _ _ _ ‹_›
+      | (cases h; try rfl)
+      | split at h)
+
+private def stepFlatLocal? {Ext Heap : Type} (instr : Jvm.JvmInstr) (pc : Nat) (fs : FlatState Ext Heap) :
+    Option (Option (FlatState Ext Heap)) :=
+  match instr with
+  | .iload idx | .lload idx | .aload idx | .fload idx | .dload idx =>
+    some (some { fs with pc := pc + 1, stack := flatLocalsGet fs.locs idx :: fs.stack })
+  | .istore idx | .lstore idx | .astore idx | .fstore idx | .dstore idx =>
+    some (match fs.stack with
+      | v :: s => some { fs with pc := pc + 1, stack := s, locs := flatLocalsSet fs.locs idx v }
+      | _ => none)
+  | .iinc idx delta =>
+    some (match (flatLocalsGet fs.locs idx).asI32? with
+      | some cur => some { fs with pc := pc + 1, locs := flatLocalsSet fs.locs idx (.i32 (cur + delta.toUInt32)) }
+      | none => none)
+  | _ => none
+
+private theorem stepFlatLocal?_some {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
+    {instr : Jvm.JvmInstr} {pc : Nat} {fs fs1 : FlatState Ext Heap}
+    (hpc : fs.pc = pc) (h : stepFlatLocal? instr pc fs = some (some fs1)) :
+    Jvm.isBranchInstr instr = false ∧
+    fs1.pc = pc + 1 ∧
+    Jvm.stepInstr hooks instr fs.toJvmState = .inl (some fs1.toJvmState) := by
+  cases instr with
+  | iload idx | lload idx | aload idx | fload idx | dload idx =>
+    simp only [stepFlatLocal?, Option.some.injEq] at h; subst h
+    exact ⟨rfl, rfl, by dsimp only [Jvm.stepInstr, FlatState.toJvmState]; rw [hpc]⟩
+  | istore idx | lstore idx | astore idx | fstore idx | dstore idx =>
+    simp only [stepFlatLocal?] at h
+    cases hs : fs.stack with
+    | nil => simp [hs] at h
+    | cons v s =>
+      simp only [hs, Option.some.injEq] at h; subst h
+      exact ⟨rfl, rfl, by dsimp only [Jvm.stepInstr, FlatState.toJvmState]; rw [hpc, hs, flatLocalsGet_set]⟩
+  | iinc idx delta =>
+    simp only [stepFlatLocal?] at h
+    cases hi : (flatLocalsGet fs.locs idx).asI32? with
+    | none => simp [hi] at h
+    | some cur =>
+      simp only [hi, Option.some.injEq] at h; subst h
+      exact ⟨rfl, rfl, by dsimp only [Jvm.stepInstr, FlatState.toJvmState]; rw [hpc, hi, flatLocalsGet_set]⟩
+  | _ => simp [stepFlatLocal?] at h
+
+/-- Execute `k` non-returning steps on a `FlatState` with flat `List`-backed locals. -/
+def stepFlatChunk {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap) :
+    Nat → List Jvm.JvmInstr → Nat → List Jvm.JvmInstr → FlatState Ext Heap →
+    Option (FlatState Ext Heap)
+  | 0, _, _, _, fs => some fs
+  | k + 1, prog, pc, instrs, fs =>
+    match instrs with
+    | [] => none
+    | instr :: rest =>
+      match stepFlatLocal? instr pc fs with
+      | some (some fs1) => stepFlatChunk hooks k prog (pc + 1) rest fs1
+      | some none => none
+      | none =>
+        if Jvm.isBranchInstr instr then
+          match Jvm.evalBranchTarget hooks pc instr fs.stack with
+          | some (true, target, s) =>
+            stepFlatChunk hooks k prog target (prog.drop target) { fs with pc := target, stack := s }
+          | some (false, _, s) =>
+            stepFlatChunk hooks k prog (pc + 1) rest { fs with pc := pc + 1, stack := s }
+          | none => none
+        else if isFlatSupported instr then
+          match Jvm.stepInstr hooks instr ⟨pc, fs.stack, flatLocalsGet fs.locs, fs.jvmHeap, fs.heap⟩ with
+          | .inl (some st') =>
+            let fs' : FlatState Ext Heap :=
+              { pc := st'.pc, stack := st'.stack, locs := fs.locs, jvmHeap := st'.jvmHeap, heap := st'.heap }
+            if st'.pc == pc + 1 then stepFlatChunk hooks k prog (pc + 1) rest fs'
+            else stepFlatChunk hooks k prog st'.pc (prog.drop st'.pc) fs'
+          | _ => none
+        else none
+
+/-- Soundness of `stepFlatChunk`: composes a `k`-step flat chunk with a remaining `Jvm.runJvmRes`. -/
+theorem runJvmRes_of_stepFlatChunk {Ext Heap : Type} {hooks : Jvm.JvmHooks Ext Heap}
+    (hpl : PreservesLocals hooks) :
+    ∀ (k f2 : Nat) (prog : List Jvm.JvmInstr) (pc : Nat) (instrs : List Jvm.JvmInstr)
+      (fs fs' : FlatState Ext Heap) (res : Jvm.JvmVal Ext × Jvm.JvmState Ext Heap),
+      fs.pc = pc →
+      prog.drop pc = instrs →
+      stepFlatChunk hooks k prog pc instrs fs = some fs' →
+      Jvm.runJvmRes hooks f2 prog fs'.toJvmState = some res →
+      Jvm.runJvmRes hooks (k + f2) prog fs.toJvmState = some res
+  | 0, f2, prog, pc, instrs, fs, fs', res, _, _, h1, h2 => by
+    simp only [stepFlatChunk, Option.some.injEq] at h1; subst h1; simpa using h2
+  | k + 1, f2, prog, pc, instrs, fs, fs', res, hpc, hdrop, h1, h2 => by
+    cases instrs with
+    | nil => simp [stepFlatChunk] at h1
+    | cons instr rest =>
+      have hget : prog[fs.toJvmState.pc]? = some instr := by
+        simp only [FlatState.toJvmState, hpc]
+        have h0 : (prog.drop pc)[0]? = some instr := by rw [hdrop]; rfl
+        simpa [List.getElem?_drop] using h0
+      have hdrop1 : prog.drop (pc + 1) = rest := by
+        have : (prog.drop pc).tail = prog.drop (pc + 1) := by simp [List.tail_drop]
+        rw [← this, hdrop]; rfl
+      have hadd : k + 1 + f2 = (k + f2) + 1 := by omega
+      simp only [stepFlatChunk] at h1
+      cases hloc : stepFlatLocal? instr pc fs with
+      | some o =>
+        cases o with
+        | none => simp [hloc] at h1
+        | some fs1 =>
+          simp only [hloc] at h1
+          have ⟨hnbr, hpc1, hst1⟩ := stepFlatLocal?_some hooks hpc hloc
+          rw [hadd, Jvm.runJvmRes_nonbranch hooks (k + f2) prog fs.toJvmState instr hget hnbr, hst1]
+          exact runJvmRes_of_stepFlatChunk hpl k f2 prog (pc + 1) rest fs1 fs' res hpc1 hdrop1 h1 h2
+      | none =>
+        simp only [hloc] at h1
+        cases hbr : Jvm.isBranchInstr instr with
+        | true =>
+          rw [hadd, runJvmRes_branch_local hooks hget hbr]
+          simp only [FlatState.toJvmState, hpc]
+          simp only [hbr, ↓reduceIte] at h1
+          cases hev : Jvm.evalBranchTarget hooks pc instr fs.stack with
+          | none => simp [hev] at h1
+          | some p =>
+            rcases p with ⟨taken, nextPc, s'⟩
+            cases taken with
+            | true =>
+              simp only [hev] at h1 ⊢
+              exact runJvmRes_of_stepFlatChunk hpl k f2 prog nextPc (prog.drop nextPc)
+                { fs with pc := nextPc, stack := s' } fs' res rfl rfl h1 h2
+            | false =>
+              have hnpc := evalBranchTarget_false_pc hooks hev
+              subst hnpc
+              simp only [hev] at h1 ⊢
+              exact runJvmRes_of_stepFlatChunk hpl k f2 prog (pc + 1) rest
+                { fs with pc := pc + 1, stack := s' } fs' res rfl hdrop1 h1 h2
+        | false =>
+          rw [hadd, Jvm.runJvmRes_nonbranch hooks (k + f2) prog fs.toJvmState instr hget hbr]
+          simp only [hbr, Bool.false_eq_true, ↓reduceIte] at h1
+          cases hsup : isFlatSupported instr with
+          | false => simp [hsup] at h1
+          | true =>
+            simp only [hsup, ↓reduceIte] at h1
+            have hstEq : fs.toJvmState = ⟨pc, fs.stack, flatLocalsGet fs.locs, fs.jvmHeap, fs.heap⟩ := by
+              simp only [FlatState.toJvmState, hpc]
+            rw [hstEq]
+            cases hs : Jvm.stepInstr hooks instr ⟨pc, fs.stack, flatLocalsGet fs.locs, fs.jvmHeap, fs.heap⟩ with
+            | inl o =>
+              cases o with
+              | none => simp [hs] at h1
+              | some st1 =>
+                simp only [hs] at h1 ⊢
+                have hloc1 : st1.locals = flatLocalsGet fs.locs := stepInstr_preservesLocals hpl hsup hs
+                let fs1 : FlatState Ext Heap :=
+                  { pc := st1.pc, stack := st1.stack, locs := fs.locs, jvmHeap := st1.jvmHeap, heap := st1.heap }
+                have hfs1 : fs1.toJvmState = st1 := by
+                  cases st1; simp only [FlatState.toJvmState, fs1, ← hloc1]
+                rw [← hfs1]
+                split at h1
+                · rename_i hbeq
+                  have hpc1 : st1.pc = pc + 1 := by simpa using hbeq
+                  exact runJvmRes_of_stepFlatChunk hpl k f2 prog (pc + 1) rest fs1 fs' res hpc1 hdrop1 h1 h2
+                · exact runJvmRes_of_stepFlatChunk hpl k f2 prog st1.pc (prog.drop st1.pc) fs1 fs' res rfl rfl h1 h2
+            | inr o => simp [hs] at h1
+
+/-- Convert `initComposeState slots heap` into an equivalent initial `FlatState`. -/
+def initFlatComposeState {UserExt UserHeap : Type} [Inhabited UserHeap]
+    (slots : List (Nat × Jvm.JvmVal (ComposeExt UserExt)))
+    (heap : ComposeHeap UserExt UserHeap := { user := default })
+    (jvmHeap : Jvm.JvmHeap (ComposeExt UserExt) := {}) :
+    FlatState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap) where
+  pc := 0
+  stack := []
+  locs := slots.foldl (fun a (k, v) => flatLocalsSet a k v) []
+  jvmHeap := jvmHeap
+  heap := heap
+
+theorem initFlatComposeState_toJvmState {UserExt UserHeap : Type} [Inhabited UserHeap]
+    (slots : List (Nat × Jvm.JvmVal (ComposeExt UserExt)))
+    (heap : ComposeHeap UserExt UserHeap := { user := default })
+    (jvmHeap : Jvm.JvmHeap (ComposeExt UserExt) := {}) :
+    (initFlatComposeState slots heap jvmHeap).toJvmState = initComposeState slots heap jvmHeap := by
+  simp only [initFlatComposeState, FlatState.toJvmState, initComposeState, Jvm.initJvmState]
+  congr 1
+  exact flatLocalsGet_initAux slots []
 
 end ComposeJvm
