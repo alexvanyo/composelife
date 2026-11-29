@@ -475,7 +475,7 @@ theorem clinit_AlgorithmLeanKt_equiv :
   rw [runJvmResFast_newarray_byte (by decide)]
   f1_split_res_fuel 1
   rw [runJvmResFast_stepResFlatChunk 1]
-  dsimp only [List.foldl, stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr,
+  dsimp only [List.foldl, stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr, Jvm.JvmVal.isCat2,
     Jvm.JvmHeap.alloc, Array.size_empty, afterResBlockChunk, Jvm.afterResBlockChunk]
   exact hrun
 
@@ -500,7 +500,7 @@ private theorem clinit_mc_node_step {f : Nat} (pc : Nat) (h : UInt32)
         ⟨pc + 14, [], locs,
           jh.setStatic "com/alexvanyo/composelife/model/MacroCellLeanKt" next (.ext (.mc (.cellNode h sub sub sub sub))), ⟨[], [], []⟩⟩ := by
   rw [hprog, show f + 1 + 14 = (f + 3) + 12 by omega, runJvmResFast_stepResFlatChunk 12]
-  (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr,
+  (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr, Jvm.JvmVal.isCat2,
     Jvm.evalCheckCast, Jvm.JvmHeap.checkCast, isSubtypeOf,
     algHooks, algResolveStatic, checkCast, Jvm.defaultCheckCast])
   (conv => lhs; arg 1; simp only [
@@ -512,7 +512,7 @@ private theorem clinit_mc_node_step {f : Nat} (pc : Nat) (h : UInt32)
     show ((pc + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1).add 0).succ = pc + 12 from rfl,
     runJvmResFast_invokespecial_step rfl,
     show f + 2 = (f + 1) + 1 by omega, runJvmResFast_stepResFlatChunk 1]
-  (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr, setLocal])
+  (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr, Jvm.JvmVal.isCat2, setLocal])
   (conv => lhs; arg 1; simp only [Bool.or_false, Bool.false_eq_true, ↓reduceIte, ite_true])
   rw [afterResBlockChunk_cont]
 
@@ -774,7 +774,7 @@ theorem clinit_MacroCellLeanKt_equiv :
           "Lcom/alexvanyo/composelife/model/MacroCell$Level4Node;" ::
         clinit_MacroCellLeanKt_prog.drop 7 := rfl
     rw [hp0, show (550 : Nat) = 545 + 5 by decide, runJvmResFast_stepResFlatChunk 5]
-    (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr,
+    (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr, Jvm.JvmVal.isCat2,
       algHooks, algResolveStatic])
     (conv => lhs; arg 1; simp only [
       show ({} : Jvm.JvmHeap AlgExt).getStatic? "com/alexvanyo/composelife/model/MacroCell$Level4Node" "Companion" =
@@ -898,7 +898,7 @@ theorem clinit_MacroCellLeanKt_equiv :
       simp [BitVec.slt, BitVec.toInt]; omega
     have hlt_elems : (UInt32.ofNat idx).toNat < elems.size := by omega
     rw [hp, show f + 4 = (f + 1) + 3 by omega, runJvmResFast_stepResFlatChunk 3]
-    (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr,
+    (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr, Jvm.JvmVal.isCat2,
       Jvm.JvmVal.asI32?])
     (conv => lhs; arg 1; simp only [hl0, hjg, Bool.or_false, Bool.false_eq_true, ↓reduceIte])
     rw [afterResBlockChunk_cont, show pc + 1 + 1 + 1 = pc + 3 by omega]
@@ -989,7 +989,7 @@ theorem clinit_MacroCellLeanKt_equiv :
       rw [hrepl]
       simp [Jvm.JvmHeap.alloc, hmk0]
     rw [hp399, show (151 : Nat) = 148 + 3 by decide, runJvmResFast_stepResFlatChunk 3]
-    (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr,
+    (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr, Jvm.JvmVal.isCat2,
       Jvm.JvmVal.asI32?])
     (conv => lhs; arg 1; simp only [show ((33 : UInt32).toBitVec.slt 0#32) = false from rfl,
       show (33 : UInt32).toNat = 33 from rfl, harr0', Bool.or_false, Bool.false_eq_true, ↓reduceIte])

@@ -2067,12 +2067,14 @@ theorem runJvmResFast_iconst {resolveProg : String → Option (List JvmInstr)}
 theorem runJvmResFast_pop {resolveProg : String → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
+    {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
+    (hv : v.isCat2 = false := by first | exact RsVal.toJvmVal_isCat2 _ | rfl) :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.pop :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, stk, locs, jh, hp⟩ :=
-  runJvmResFast_of_step _ rfl (by simp) rfl rfl
+        ⟨pc + 1, stk, locs, jh, hp⟩ := by
+  refine runJvmResFast_of_step _ rfl (by simp) ?_ rfl
+  unfold Jvm.stepInstr; simp [hv]
 
 theorem runJvmResFast_swap {resolveProg : String → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
@@ -2645,12 +2647,14 @@ theorem runJvmResFast_mapSuccess_loop {resolveProg : String → Option (List Jvm
 theorem runJvmResFast_dup {resolveProg : String → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
+    {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
+    (hv : v.isCat2 = false := by first | exact RsVal.toJvmVal_isCat2 _ | rfl) :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.dup :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩ :=
-  runJvmResFast_of_step _ rfl (by simp) rfl rfl
+        ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩ := by
+  refine runJvmResFast_of_step _ rfl (by simp) ?_ rfl
+  unfold Jvm.stepInstr; simp [hv]
 
 theorem runJvmResFast_nop {resolveProg : String → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}

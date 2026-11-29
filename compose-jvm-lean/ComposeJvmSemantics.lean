@@ -344,6 +344,19 @@ def evalLiftedStatic {UserExt UserHeap : Type}
   | some (ret, endSt) => some (some ret, endSt.jvmHeap, endSt.heap)
   | none => none
 
+/-- Execute an already-lifted void (`V`) static JVM method directly using `hooks`. -/
+def evalLiftedVoidStatic {UserExt UserHeap : Type}
+    (hooks : Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap))
+    (fuel : Nat) (prog : List Jvm.JvmInstr)
+    (args : List (Jvm.JvmVal (ComposeExt UserExt)))
+    (jh : Jvm.JvmHeap (ComposeExt UserExt)) (hp : ComposeHeap UserExt UserHeap) :
+    Option (Option (Jvm.JvmVal (ComposeExt UserExt)) × Jvm.JvmHeap (ComposeExt UserExt) ×
+      ComposeHeap UserExt UserHeap) :=
+  let st0 := Jvm.initJvmState (argsToLocalSlots args) (.i32 0) hp jh
+  match Jvm.runJvmResFast hooks fuel prog 0 prog st0 with
+  | some (_, endSt) => some (none, endSt.jvmHeap, endSt.heap)
+  | none => none
+
 private def stripPrefixChars : List Char → List Char → Option (List Char)
   | [], ys => some ys
   | x :: xs, y :: ys => if x == y then stripPrefixChars xs ys else none
