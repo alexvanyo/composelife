@@ -32,10 +32,9 @@ inductive AvUserExt where
   | targetState (visible : Bool)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap for `AnimatedVisibilityKt`: tracks content emission & recompose calls. -/
+/-- Domain heap for `AnimatedVisibilityKt`: tracks content emission. -/
 structure AvUserHeap where
   contentNodes : List UiNode := [.text "child" []]
-  recomposeCalls : Nat := 0
   deriving BEq, Repr, Inhabited
 
 abbrev AvExt := ComposeExt AvUserExt
@@ -47,6 +46,7 @@ abbrev AvState := Jvm.JvmState AvExt AvHeap
     and recomposition lambdas (`lambda$1`, `lambda$3`). -/
 def avLeafHooks : Jvm.JvmHooks AvExt AvHeap :=
   mkComposeHooks
+    (descArity := liftedDescArity)
     (invokeComposableLambda := fun target _ _ jh hp =>
       if target == "contentSlot" then
         some (jh, hp.user.contentNodes.foldl emitNode hp)
@@ -54,7 +54,7 @@ def avLeafHooks : Jvm.JvmHooks AvExt AvHeap :=
     (userInvokeStatic := fun st cls method _ _ =>
       match cls, method with
       | "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt", "AnimatedVisibility" =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | _, _ => none)
 
 private def avLambda0Sig : String :=
@@ -63,28 +63,12 @@ private def avLambda0Sig : String :=
 private def avLambda2Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.AnimatedVisibility$lambda$2:(Lkotlin/jvm/functions/Function2;ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
-private def avLambda1Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.AnimatedVisibility$lambda$1:(Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/Alignment;Landroidx/compose/animation/core/FiniteAnimationSpec;Lkotlin/jvm/functions/Function2;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def avLambda3Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.AnimatedVisibility$lambda$3:(Landroidx/compose/foundation/layout/ColumnScope;Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/Alignment;Landroidx/compose/animation/core/FiniteAnimationSpec;Lkotlin/jvm/functions/Function2;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def avUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent" => some 13
-  | "LambdaMetafactory", m =>
-    if m == avLambda0Sig || m == avLambda2Sig then some 1
-    else if m == avLambda1Sig then some 7
-    else if m == avLambda3Sig then some 8
-    else none
-  | _, _ => none
-
 /-- Compositional outer hooks for `AnimatedVisibility` and `ColumnScope.AnimatedVisibility`.
     `runInner` is parameterized so outer bytecode reduces in O(1) without nested kernel reduction,
     and is instantiated with the real lifted inner `*_prog` execution in the end-to-end theorems. -/
 def avOuterHooks (runInner : String → Bool → List UiNode) : Jvm.JvmHooks AvExt AvHeap :=
   mkComposeHooks
-    (userArity := avUserArity)
+    (descArity := liftedDescArity)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
@@ -259,7 +243,7 @@ theorem animatedVisibility_updateScope_lambdas_equiv :
            (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
            (4, .ext (.lambda "contentSlot" 0)), (5, .i32 0), (6, .i32 0), (7, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) ∧
+      endSt.heap.recomposeCalls = 1) ∧
     (∃ endSt,
       Jvm.runJvmRes avLeafHooks 30 AnimatedVisibilityKt_AnimatedVisibility_lambda_3_prog
         (initComposeState
@@ -268,7 +252,7 @@ theorem animatedVisibility_updateScope_lambdas_equiv :
            (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
            (6, .i32 0), (7, .i32 0), (8, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) :=
+      endSt.heap.recomposeCalls = 1) :=
   ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
 end UiCommon.KotlinJvmVerification

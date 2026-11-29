@@ -947,6 +947,22 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
         let res : UInt32 := if va == vb then 0 else if va < vb then 4294967295 else 1
         .inl (some { st with pc := st.pc + 1, stack := .i32 res :: rest })
       | _, _ => .inr none
+    | "hashCode", "(J)I", a :: rest =>
+      match a.asI64? with
+      | some va =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 (va ^^^ (va >>> 32)).toUInt32 :: rest })
+      | none => .inr none
+    | _, _, _ => hooks.stepInvokeStatic st cls method desc
+  | "java/lang/Float" =>
+    match method, desc, st.stack with
+    | "floatToRawIntBits", "(F)I", a :: rest =>
+      match a.asF32? with
+      | some f => .inl (some { st with pc := st.pc + 1, stack := .i32 f.toBits :: rest })
+      | none => .inr none
+    | "intBitsToFloat", "(I)F", a :: rest =>
+      match a.asI32? with
+      | some bits => .inl (some { st with pc := st.pc + 1, stack := .f32 (Float32.ofBits bits) :: rest })
+      | none => .inr none
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "java/lang/Math" =>
     match method, desc, st.stack with
