@@ -36,18 +36,22 @@ inductive BoolSettingUserExt where
   | jobObj
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap tracking boolean preference value, forwarded value, and launched value. -/
+/-- Domain heap tracking boolean preference value and launched value. -/
 structure BoolSettingUserHeap where
   prefVal : Bool := true
   launchedArg : Option String := none
-  forwardedArg : Option String := none
   deriving DecidableEq, Repr, Inhabited
 
 abbrev BoolSettingExt := ComposeExt BoolSettingUserExt
 abbrev BoolSettingHeap := ComposeHeap BoolSettingUserExt BoolSettingUserHeap
+abbrev BoolSettingVal := Jvm.JvmVal BoolSettingExt
 
 /-- Shared Compose JVM hooks for all 5 boolean toggle setting UIs. -/
-def boolSettingHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+def boolSettingHooksWith
+    (runInner : String → List BoolSettingVal → Jvm.JvmHeap BoolSettingExt → BoolSettingHeap →
+      Option (Option BoolSettingVal × Jvm.JvmHeap BoolSettingExt × BoolSettingHeap) :=
+      fun _ _ jh hp => some (none, jh, recordRecompose hp)) :
+    Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
   mkComposeHooks
     (isSubtypeOf := fun a b =>
       a == b || b == "java/lang/Object" ||
@@ -127,14 +131,12 @@ def boolSettingHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
       | "kotlinx/coroutines/BuildersKt", "launch$default", [_, _, _, .ext (.user (.suspendBlock arg)), _, _] =>
         some (some (.ext (.user .jobObj)), st.jvmHeap,
           { st.heap with user := { st.heap.user with launchedArg := some arg } })
-      | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt", "DisableAGSLUi", [.i32 b, _, _, _, _, _]
-      | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt", "DisableOpenGLUi", [.i32 b, _, _, _, _, _]
-      | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt", "DoNotKeepProcessUi", [.i32 b, _, _, _, _, _]
-      | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt", "EnableWindowShapeClippingUi", [.i32 b, _, _, _, _, _]
-      | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt", "ClipboardWatchingOnboardingCompletedUi", [.i32 b, _, _, _, _, _] =>
-        some (none, st.jvmHeap,
-          recordRecompose { st.heap with user := { st.heap.user with
-            forwardedArg := some (if b != 0 then "true" else "false") } })
+      | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt", "DisableAGSLUi", [a@(.i32 _), b, c, d, e, f]
+      | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt", "DisableOpenGLUi", [a@(.i32 _), b, c, d, e, f]
+      | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt", "DoNotKeepProcessUi", [a@(.i32 _), b, c, d, e, f]
+      | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt", "EnableWindowShapeClippingUi", [a@(.i32 _), b, c, d, e, f]
+      | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt", "ClipboardWatchingOnboardingCompletedUi", [a@(.i32 _), b, c, d, e, f] =>
+        runInner cls [a, b, c, d, e, f] st.jvmHeap st.heap
       | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt", "DisableAGSLUi", _
       | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt", "DisableOpenGLUi", _
       | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt", "DoNotKeepProcessUi", _
@@ -143,7 +145,28 @@ def boolSettingHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
         some (none, st.jvmHeap, recordRecompose st.heap)
       | _, _, _ => none)
 
-/-- `DisableAGSLUi`: emits `LabeledSwitch("DisableAGSL", checked = v)`, faithfully launches `v`, and delegates wrapper. -/
+/-- Base hooks for stateless boolean setting UIs and recomposition lambdas. -/
+def boolSettingHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+  boolSettingHooksWith
+
+/-- Wrapper hooks dispatching outer context-receiver composables directly to their real lifted `*_1_prog` bytecode. -/
+def boolSettingWrapperHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+  boolSettingHooksWith fun cls args jh hp =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt" =>
+      evalLiftedVoidStatic boolSettingHooks 320 DisableAGSLUiKt_DisableAGSLUi_1_prog args jh hp
+    | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt" =>
+      evalLiftedVoidStatic boolSettingHooks 320 DisableOpenGLUiKt_DisableOpenGLUi_1_prog args jh hp
+    | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt" =>
+      evalLiftedVoidStatic boolSettingHooks 320 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_prog args jh hp
+    | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt" =>
+      evalLiftedVoidStatic boolSettingHooks 320 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_prog args jh hp
+    | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt" =>
+      evalLiftedVoidStatic boolSettingHooks 320
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_prog args jh hp
+    | _ => none
+
+/-- `DisableAGSLUi`: emits `LabeledSwitch("DisableAGSL", checked = v)`, faithfully launches `v`, and delegates wrapper end-to-end. -/
 theorem disableAGSLUi_all_equiv (v : Bool) :
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 320 DisableAGSLUiKt_DisableAGSLUi_1_prog
@@ -157,10 +180,10 @@ theorem disableAGSLUi_all_equiv (v : Bool) :
         some (.ext .unitObj, endSt) ∧
       endSt.heap.user.launchedArg = some (if v then "true" else "false")) ∧
     (∃ endSt,
-      Jvm.runJvmRes boolSettingHooks 220 DisableAGSLUiKt_DisableAGSLUi_prog
+      Jvm.runJvmRes boolSettingWrapperHooks 220 DisableAGSLUiKt_DisableAGSLUi_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
           (3, .ext .composer), (4, .i32 0), (5, .i32 0)] { user := { prefVal := v } }) = some (.unit, endSt) ∧
-      endSt.heap.user.forwardedArg = some (if v then "true" else "false")) ∧
+      endSt.heap.rootNodes = [.custom "LabeledSwitch" [("label", "DisableAGSL"), ("checked", if v then "true" else "false")] [] []]) ∧
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 30 DisableAGSLUiKt_DisableAGSLUi_lambda_1_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
@@ -171,9 +194,10 @@ theorem disableAGSLUi_all_equiv (v : Bool) :
         (initComposeState [(0, .i32 1), (1, .ext (.lambda "set" 0)), (2, .ext (.modifier [])),
           (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) = some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1) := by
-  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩,
+    runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
-/-- `DisableOpenGLUi`: emits `LabeledSwitch("DisableOpenGL", checked = v)`, faithfully launches `v`, and delegates wrapper. -/
+/-- `DisableOpenGLUi`: emits `LabeledSwitch("DisableOpenGL", checked = v)`, faithfully launches `v`, and delegates wrapper end-to-end. -/
 theorem disableOpenGLUi_all_equiv (v : Bool) :
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 320 DisableOpenGLUiKt_DisableOpenGLUi_1_prog
@@ -187,10 +211,10 @@ theorem disableOpenGLUi_all_equiv (v : Bool) :
         some (.ext .unitObj, endSt) ∧
       endSt.heap.user.launchedArg = some (if v then "true" else "false")) ∧
     (∃ endSt,
-      Jvm.runJvmRes boolSettingHooks 220 DisableOpenGLUiKt_DisableOpenGLUi_prog
+      Jvm.runJvmRes boolSettingWrapperHooks 220 DisableOpenGLUiKt_DisableOpenGLUi_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
           (3, .ext .composer), (4, .i32 0), (5, .i32 0)] { user := { prefVal := v } }) = some (.unit, endSt) ∧
-      endSt.heap.user.forwardedArg = some (if v then "true" else "false")) ∧
+      endSt.heap.rootNodes = [.custom "LabeledSwitch" [("label", "DisableOpenGL"), ("checked", if v then "true" else "false")] [] []]) ∧
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 30 DisableOpenGLUiKt_DisableOpenGLUi_lambda_1_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
@@ -201,9 +225,10 @@ theorem disableOpenGLUi_all_equiv (v : Bool) :
         (initComposeState [(0, .i32 1), (1, .ext (.lambda "set" 0)), (2, .ext (.modifier [])),
           (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) = some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1) := by
-  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩,
+    runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
-/-- `DoNotKeepProcessUi`: emits `LabeledSwitch("DoNotKeepProcess", checked = v)`, faithfully launches `v`, and delegates wrapper. -/
+/-- `DoNotKeepProcessUi`: emits `LabeledSwitch("DoNotKeepProcess", checked = v)`, faithfully launches `v`, and delegates wrapper end-to-end. -/
 theorem doNotKeepProcessUi_all_equiv (v : Bool) :
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 320 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_prog
@@ -217,10 +242,10 @@ theorem doNotKeepProcessUi_all_equiv (v : Bool) :
         some (.ext .unitObj, endSt) ∧
       endSt.heap.user.launchedArg = some (if v then "true" else "false")) ∧
     (∃ endSt,
-      Jvm.runJvmRes boolSettingHooks 220 DoNotKeepProcessUiKt_DoNotKeepProcessUi_prog
+      Jvm.runJvmRes boolSettingWrapperHooks 220 DoNotKeepProcessUiKt_DoNotKeepProcessUi_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
           (3, .ext .composer), (4, .i32 0), (5, .i32 0)] { user := { prefVal := v } }) = some (.unit, endSt) ∧
-      endSt.heap.user.forwardedArg = some (if v then "true" else "false")) ∧
+      endSt.heap.rootNodes = [.custom "LabeledSwitch" [("label", "DoNotKeepProcess"), ("checked", if v then "true" else "false")] [] []]) ∧
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 30 DoNotKeepProcessUiKt_DoNotKeepProcessUi_lambda_1_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
@@ -231,9 +256,10 @@ theorem doNotKeepProcessUi_all_equiv (v : Bool) :
         (initComposeState [(0, .i32 1), (1, .ext (.lambda "set" 0)), (2, .ext (.modifier [])),
           (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) = some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1) := by
-  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩,
+    runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
-/-- `EnableWindowShapeClippingUi`: emits `LabeledSwitch("EnableWindowShapeClipping", checked = v)`, faithfully launches `v`, and delegates wrapper. -/
+/-- `EnableWindowShapeClippingUi`: emits `LabeledSwitch("EnableWindowShapeClipping", checked = v)`, faithfully launches `v`, and delegates wrapper end-to-end. -/
 theorem enableWindowShapeClippingUi_all_equiv (v : Bool) :
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 320 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_prog
@@ -247,10 +273,10 @@ theorem enableWindowShapeClippingUi_all_equiv (v : Bool) :
         some (.ext .unitObj, endSt) ∧
       endSt.heap.user.launchedArg = some (if v then "true" else "false")) ∧
     (∃ endSt,
-      Jvm.runJvmRes boolSettingHooks 220 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_prog
+      Jvm.runJvmRes boolSettingWrapperHooks 220 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
           (3, .ext .composer), (4, .i32 0), (5, .i32 0)] { user := { prefVal := v } }) = some (.unit, endSt) ∧
-      endSt.heap.user.forwardedArg = some (if v then "true" else "false")) ∧
+      endSt.heap.rootNodes = [.custom "LabeledSwitch" [("label", "EnableWindowShapeClipping"), ("checked", if v then "true" else "false")] [] []]) ∧
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 30 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_lambda_1_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
@@ -261,9 +287,10 @@ theorem enableWindowShapeClippingUi_all_equiv (v : Bool) :
         (initComposeState [(0, .i32 1), (1, .ext (.lambda "set" 0)), (2, .ext (.modifier [])),
           (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) = some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1) := by
-  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩,
+    runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
-/-- `ClipboardWatchingOnboardingCompletedUi`: emits `LabeledSwitch("ClipboardWatchingOnboardingCompleted", checked = v)`, faithfully launches `v`, and delegates wrapper. -/
+/-- `ClipboardWatchingOnboardingCompletedUi`: emits `LabeledSwitch("ClipboardWatchingOnboardingCompleted", checked = v)`, faithfully launches `v`, and delegates wrapper end-to-end. -/
 theorem clipboardOnboardingUi_all_equiv (v : Bool) :
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 320 ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_prog
@@ -277,10 +304,10 @@ theorem clipboardOnboardingUi_all_equiv (v : Bool) :
         some (.ext .unitObj, endSt) ∧
       endSt.heap.user.launchedArg = some (if v then "true" else "false")) ∧
     (∃ endSt,
-      Jvm.runJvmRes boolSettingHooks 220 ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_prog
+      Jvm.runJvmRes boolSettingWrapperHooks 220 ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
           (3, .ext .composer), (4, .i32 0), (5, .i32 0)] { user := { prefVal := v } }) = some (.unit, endSt) ∧
-      endSt.heap.user.forwardedArg = some (if v then "true" else "false")) ∧
+      endSt.heap.rootNodes = [.custom "LabeledSwitch" [("label", "ClipboardWatchingOnboardingCompleted"), ("checked", if v then "true" else "false")] [] []]) ∧
     (∃ endSt,
       Jvm.runJvmRes boolSettingHooks 30 ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_lambda_1_prog
         (initComposeState [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)), (2, .ext (.modifier [])),
@@ -291,6 +318,7 @@ theorem clipboardOnboardingUi_all_equiv (v : Bool) :
         (initComposeState [(0, .i32 1), (1, .ext (.lambda "set" 0)), (2, .ext (.modifier [])),
           (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) = some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1) := by
-  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+  cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl⟩,
+    runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
 end UiSettings.KotlinJvmVerification

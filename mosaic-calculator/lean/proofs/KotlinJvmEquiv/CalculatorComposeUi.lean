@@ -2376,6 +2376,7 @@ theorem CalculatorApp_dispatchKeyEvent_and_recompose (depth fuel : Nat)
         Jvm.runJvmRes (mkCalcHooks calcProgLookup (depth - 1) fuel) fuel CalculatorScreenKt_CalculatorApp_lambda_3_0_prog
             (initCalcJvmState [(0, .ext (.stateRef 0)), (1, .ext (.calcKey k))] st.heap st.jvmHeap) =
           some (res, subEnd) ∧
+        res.isCat2 = false ∧
         subEnd.jvmHeap = jh' ∧ subEnd.heap = hp' := by
     intro k
     have hread : Compose.readMutableState st.heap.composer 0 =
@@ -2408,7 +2409,7 @@ theorem CalculatorApp_dispatchKeyEvent_and_recompose (depth fuel : Nat)
       0 k cSt st.heap st.jvmHeap hinv.whenMappings st.heap.composer comp2 hread hwrite
     obtain ⟨subEnd, hrun30, hjh30, hhp30⟩ := h30
     exact ⟨{ st.heap with composer := comp2 }, st.jvmHeap, .ext .unit, subEnd, hClosOnKey, rfl,
-      hrun30, hjh30, hhp30⟩
+      hrun30, rfl, hjh30, hhp30⟩
   have hScreenLam := CalculatorScreen_lambda_0_0_equiv depth fuel fuel (by omega) (by omega) (by omega)
     cidOnKey keyStr st.heap st.jvmHeap hinv.whenMappings.staticsClean
     "CalculatorScreenKt.CalculatorApp$lambda$3$0" (some (.ext (.stateRef 0)))

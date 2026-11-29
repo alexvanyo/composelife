@@ -226,16 +226,20 @@ private theorem runJvmResFast_nop {f pc pc0 : Nat} {prog rest : List JvmInstr}
   Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
 
 private theorem runJvmResFast_dup {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    (hv : v.isCat2 = false := by rfl) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.dup :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
-      Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩ :=
-  Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
+      Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩ := by
+  refine Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) ?_ rfl
+  unfold Jvm.stepInstr; dsimp only; rw [hv]; rfl
 
 private theorem runJvmResFast_pop {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    (hv : v.isCat2 = false := by rfl) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.pop :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
-      Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ :=
-  Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
+      Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ := by
+  refine Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) ?_ rfl
+  unfold Jvm.stepInstr; dsimp only; rw [hv]; rfl
 
 private theorem runJvmResFast_swap {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {a b : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}

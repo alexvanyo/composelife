@@ -112,10 +112,12 @@ private theorem runJvmResFast_nop_local {f pc : Nat} {prog rest : List JvmInstr}
 
 private theorem runJvmResFast_dup_local {f pc : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
+    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
+    (hv : v.isCat2 = false := by rfl) :
     runJvmResFast (f + 1) prog pc (.dup :: rest) ⟨pc, v :: stk, locs, jh, hp⟩ =
-      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩ :=
-  Jvm.runJvmResFast_step_of_stepInstr algHooks rfl (by simp) rfl rfl
+      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩ := by
+  refine Jvm.runJvmResFast_step_of_stepInstr algHooks rfl (by simp) ?_ rfl
+  unfold Jvm.stepInstr; dsimp only; rw [hv]; rfl
 
 private theorem runJvmResFast_iconst_local {f pc : Nat} {prog rest : List JvmInstr} {c : UInt32}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
