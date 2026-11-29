@@ -972,12 +972,32 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
         let res : UInt32 := if va.toBitVec.slt 0#32 then -va else va
         .inl (some { st with pc := st.pc + 1, stack := .i32 res :: rest })
       | none => .inr none
+    | "abs", "(J)J", a :: rest =>
+      match a.asI64? with
+      | some va =>
+        let res : UInt64 := if va.toBitVec.slt 0#64 then -va else va
+        .inl (some { st with pc := st.pc + 1, stack := .i64 res :: rest })
+      | none => .inr none
     | "max", "(II)I", b :: a :: rest =>
       match a.asI32?, b.asI32? with
       | some va, some vb =>
         let res : UInt32 := if va.toBitVec.slt vb.toBitVec then vb else va
         .inl (some { st with pc := st.pc + 1, stack := .i32 res :: rest })
       | _, _ => .inr none
+    | "floor", "(D)D", a :: rest =>
+      match a.asF64? with
+      | some va => .inl (some { st with pc := st.pc + 1, stack := .f64 va.floor :: rest })
+      | none => .inr none
+    | "sqrt", "(D)D", a :: rest =>
+      match a.asF64? with
+      | some va => .inl (some { st with pc := st.pc + 1, stack := .f64 (Float.sqrt va) :: rest })
+      | none => .inr none
+    | "signum", "(F)F", a :: rest =>
+      match a.asF32? with
+      | some va =>
+        let s := if va.isNaN || va == 0.0 then va else if va < 0.0 then (-1.0 : Float32) else (1.0 : Float32)
+        .inl (some { st with pc := st.pc + 1, stack := .f32 s :: rest })
+      | none => .inr none
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "kotlin/ranges/RangesKt" =>
     match method, desc, st.stack with
@@ -1403,11 +1423,15 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
   | .aconstNull => .inl (some { st with pc := st.pc + 1, stack := .null :: st.stack })
   | .dup =>
     match st.stack with
-    | v :: _ => .inl (some { st with pc := st.pc + 1, stack := v :: st.stack })
+    | v :: _ =>
+      if v.isCat2 then .inr none
+      else .inl (some { st with pc := st.pc + 1, stack := v :: st.stack })
     | _ => .inr none
   | .pop =>
     match st.stack with
-    | _ :: rest => .inl (some { st with pc := st.pc + 1, stack := rest })
+    | v :: rest =>
+      if v.isCat2 then .inr none
+      else .inl (some { st with pc := st.pc + 1, stack := rest })
     | _ => .inr none
   | .swap =>
     match st.stack with

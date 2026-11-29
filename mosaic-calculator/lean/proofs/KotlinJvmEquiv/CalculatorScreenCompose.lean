@@ -559,6 +559,7 @@ theorem CalculatorScreen_lambda_0_0_equiv (d subFuel fuel : Nat)
               | some c => [(0, c), (1, .ext (.calcKey k))])
               hp jh) =
           some (res, subEnd) ∧
+        res.isCat2 = false ∧
         subEnd.jvmHeap = jh' ∧ subEnd.heap = hp') :
     ∃ endSt handled,
       Jvm.runJvmRes (mkCalcHooks calcProgLookup d subFuel) fuel CalculatorScreenKt_CalculatorScreen_lambda_0_0_prog
@@ -662,7 +663,7 @@ theorem CalculatorScreen_lambda_0_0_equiv (d subFuel fuel : Nat)
     rw [runFast_iconst, runFast_ireturn calcProgLookup (d' + 2) subFuel]
     rfl
   | some ck =>
-    obtain ⟨hp', jh', res, subEnd, hclos, hlook, hsubRun, hsubJh, hsubHp⟩ := hInvoke ck
+    obtain ⟨hp', jh', res, subEnd, hclos, hlook, hsubRun, hresCat1, hsubJh, hsubHp⟩ := hInvoke ck
     refine ⟨⟨16, [.i32 1], @setLocal CalcExt locs0 2 (.ext (.calcKey ck)), jh', hp'⟩, true,
       Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_,
       ⟨rfl, res, subEnd, hclos, hlook, hsubRun, hsubJh, hsubHp⟩⟩
@@ -679,7 +680,7 @@ theorem CalculatorScreen_lambda_0_0_equiv (d subFuel fuel : Nat)
     rw [runFast_aload, hl0', runFast_aload, hl2']
     rw [runFast_function1Invoke (d' + 1) subFuel _ _ fnTag caps? bodyProg hclos hlook
       ⟨subEnd, hsubRun, hsubJh, hsubHp⟩]
-    rw [runFast_pop, runFast_iconst, runFast_goto']
+    rw [runFast_pop (ha := hresCat1), runFast_iconst, runFast_goto']
     dsimp only [CalculatorScreenKt_CalculatorScreen_lambda_0_0_prog, List.drop]
     rw [runFast_ireturn calcProgLookup (d' + 2) subFuel]
     rfl
