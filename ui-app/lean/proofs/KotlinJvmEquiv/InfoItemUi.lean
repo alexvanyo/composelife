@@ -41,7 +41,6 @@ inductive InfoUserExt where
 structure InfoUserHeap where
   isChecked : Bool := false
   labelText : String := "Generation: 0"
-  recomposeCalls : Nat := 0
   deriving DecidableEq, Repr, Inhabited
 
 abbrev InfoExt := ComposeExt InfoUserExt
@@ -60,33 +59,8 @@ private def infoLam010Sig : String :=
 private def infoLam021Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.InfoItem$lambda$0$2$1:(Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
-private def infoLam1Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.InfoItem$lambda$1:(Landroidx/compose/foundation/layout/ColumnScope;Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
 private def infoSingletonLamSig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt.lambda_1574566822$lambda$0:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def infoUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent", "isChecked" => some 0
-  | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent", "setChecked" => some 1
-  | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent", "getText" => some 0
-  | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt",
-      "getLambda$1574566822$ComposeLife_ui_app" => some 0
-  | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "<init>" => some 0
-  | "java/lang/Boolean", "booleanValue" => some 0
-  | "com/alexvanyo/composelife/ui/util/TargetState", "getCurrent" => some 0
-  | "com/alexvanyo/composelife/ui/util/TargetStateKt", "or" => some 2
-  | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent" => some 13
-  | "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt", "AnimatedVisibility" => some 9
-  | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt", "InfoItem" => some 7
-  | "LambdaMetafactory", m =>
-    if m == infoLam010Sig || m == infoSingletonLamSig then some 0
-    else if m == infoLam000Sig || m == infoLam021Sig then some 1
-    else if m == infoLam0Sig then some 2
-    else if m == infoLam1Sig then some 6
-    else none
-  | _, _ => none
 
 /-- Compositional hooks for `CellUniverseInfoItemKt` and `ComposableSingletons$CellUniverseInfoItemKt`:
     `runAnimContent` executes `AnimatedContent` child lambdas; `runAnimVis` executes `AnimatedVisibility` child lambdas. -/
@@ -94,7 +68,7 @@ def infoHooks
     (runAnimContent : String → Bool → List UiNode)
     (runAnimVis : String → List InfoVal → List UiNode) : Jvm.JvmHooks InfoExt InfoHeap :=
   mkComposeHooks
-    (userArity := infoUserArity)
+    (descArity := liftedDescArity)
     (userGetStatic := fun st cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "INSTANCE" =>
@@ -116,8 +90,6 @@ def infoHooks
       | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt",
           "getLambda$1574566822$ComposeLife_ui_app", _ =>
         some (some (.ext (.composableLambda 1574566822 infoSingletonLamSig 0)), st.jvmHeap, st.heap)
-      | "java/lang/Boolean", "booleanValue", [.boxedBool b] =>
-        some (some (.i32 (if b then 1 else 0)), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
@@ -131,7 +103,7 @@ def infoHooks
       | "com/alexvanyo/composelife/ui/util/TargetStateKt", "or", [.ext (.user (.targetState cur)), b] =>
         some (some (.ext (.user (.targetState (cur || extractBool b)))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt", "InfoItem", _ =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
           [.ext (.user (.targetState cur)), modVal, _, _, _, _, _, _, _, lamVal, _, _, _] =>
         let children : List UiNode :=
@@ -344,7 +316,7 @@ theorem infoItem_semantics_and_updateScope_lambdas_equiv :
            (2, .ext (.user (.targetState true))), (3, .ext (.modifier [])),
            (4, .i32 0), (5, .i32 0), (6, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) ∧
+      endSt.heap.recomposeCalls = 1) ∧
     Jvm.runJvm infoBaseHooks 10 ComposableSingletons_CellUniverseInfoItemKt_init_prog
       (initComposeState [(0, .ext (.user .singletonsObj))]) = some .unit ∧
     (∃ endSt,

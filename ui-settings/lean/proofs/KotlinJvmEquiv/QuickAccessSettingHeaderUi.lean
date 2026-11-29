@@ -35,13 +35,8 @@ inductive QahUserExt where
   | paramStr (key : String)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap for `QuickAccessSettingHeaderKt`. -/
-structure QahUserHeap where
-  recomposeCalls : Nat := 0
-  deriving DecidableEq, Repr, Inhabited
-
 abbrev QahExt := ComposeExt QahUserExt
-abbrev QahHeap := ComposeHeap QahUserExt QahUserHeap
+abbrev QahHeap := ComposeHeap QahUserExt Unit
 abbrev QahVal := Jvm.JvmVal QahExt
 
 private def qahLam00Sig : String :=
@@ -59,9 +54,6 @@ private def qahLam02Sig : String :=
 private def qahLam020Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt.QuickAccessSettingHeader$lambda$0$2$0:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
-private def qahLam1Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt.QuickAccessSettingHeader$lambda$1:(ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
 private def qahSing1125Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt.lambda_1125326365$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
@@ -71,33 +63,11 @@ private def qahSingNeg768Sig : String :=
 private def qahSing994Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt.lambda_994310481$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
-private def qahUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getAddSettingToQuickAccess" => some 1
-  | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getRemoveSettingFromQuickAccess" => some 1
-  | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getOpenInSettings" => some 1
-  | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt", "parameterizedStringResource" => some 3
-  | "com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt", "QuickAccessSettingHeader" => some 7
-  | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt", "<init>" => some 0
-  | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
-      "getLambda$1125326365$ComposeLife_ui_settings" => some 0
-  | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
-      "getLambda$-768061621$ComposeLife_ui_settings" => some 0
-  | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
-      "getLambda$994310481$ComposeLife_ui_settings" => some 0
-  | "LambdaMetafactory", m =>
-    if m == qahSing1125Sig || m == qahSingNeg768Sig || m == qahSing994Sig then some 0
-    else if m == qahLam00Sig || m == qahLam01Sig || m == qahLam010Sig || m == qahLam020Sig then some 1
-    else if m == qahLam02Sig then some 2
-    else if m == qahLam1Sig then some 6
-    else none
-  | _, _ => none
-
 /-- Compositional hooks for `QuickAccessSettingHeaderKt` and `ComposableSingletons$QuickAccessSettingHeaderKt`:
     `runChild` executes a child composable lambda `(target, captures)` and returns its emitted `List UiNode`. -/
 def qahHooks (runChild : String → List QahVal → List UiNode) : Jvm.JvmHooks QahExt QahHeap :=
   mkComposeHooks
-    (userArity := qahUserArity)
+    (descArity := liftedDescArity)
     (userGetStatic := fun st cls field _ =>
       match st.jvmHeap.getStatic? cls field with
       | some v => some v
@@ -129,7 +99,7 @@ def qahHooks (runChild : String → List QahVal → List UiNode) : Jvm.JvmHooks 
           "parameterizedStringResource", [.ext (.user (.paramStr k)), _, _] =>
         some (some (.str k), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt", "QuickAccessSettingHeader", _ =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | _, _, _ => none)
     (userInvokeVirtual := fun st cls method _ args =>
       match cls, method, args with
@@ -468,7 +438,7 @@ theorem quickAccessSettingHeader_updateScope_lambda_equiv :
           [(0, .i32 1), (1, .ext (.lambda "setIsFavorite" 0)), (2, .ext (.modifier [])),
            (3, .null), (4, .i32 0), (5, .i32 0), (6, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) ∧
+      endSt.heap.recomposeCalls = 1) ∧
     Jvm.runJvm qahBaseHooks 10 ComposableSingletons_QuickAccessSettingHeaderKt_init_prog
       (initComposeState [(0, .ext (.user .singletonsObj))]) = some .unit ∧
     (∃ endSt,

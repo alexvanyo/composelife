@@ -32,47 +32,26 @@ inductive SelHandleUserExt where
   | singletonsObj
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap for `SelectionHandleKt`. -/
-structure SelHandleUserHeap where
-  recomposeCalls : Nat := 0
-  deriving DecidableEq, Repr, Inhabited
-
 abbrev SelHandleExt := ComposeExt SelHandleUserExt
-abbrev SelHandleHeap := ComposeHeap SelHandleUserExt SelHandleUserHeap
-
-private def selHandleLam1Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/cells/SelectionHandleKt.SelectionHandle_FNF3uiM$lambda$1:(ZLandroidx/compose/ui/Modifier;JIILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+abbrev SelHandleHeap := ComposeHeap SelHandleUserExt Unit
 
 private def selHandleSingletonLamSig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt.lambda__1272467086$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
-private def selHandleUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "androidx/compose/animation/core/AnimateAsStateKt", "animateDpAsState-AjpBEmI" => some 7
-  | "androidx/compose/foundation/shape/RoundedCornerShapeKt", "getCircleShape" => some 0
-  | "androidx/compose/material3/SurfaceKt", "Surface-T9BRK9s" => some 11
-  | "androidx/compose/ui/unit/Dp", "unbox-impl" => some 0
-  | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$0" => some 1
-  | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$1" => some 1
-  | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle-FNF3uiM" => some 6
-  | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt",
-      "getLambda$-1272467086$ComposeLife_ui_cells" => some 0
-  | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt", "<init>" => some 0
-  | "LambdaMetafactory", m =>
-    if m == selHandleSingletonLamSig then some 0
-    else if m == selHandleLam1Sig then some 5
-    else none
-  | _, _ => none
-
 /-- Compose JVM hooks for `SelectionHandleKt` and `ComposableSingletons$SelectionHandleKt`. -/
-def selHandleHooksWith (runSurfaceContent : String → List UiNode) : Jvm.JvmHooks SelHandleExt SelHandleHeap :=
+def selHandleHooksWith
+    (runSurfaceContent : String → List UiNode)
+    (runDpGetter : List Jvm.JvmInstr → List (Jvm.JvmVal SelHandleExt) →
+      Jvm.JvmHeap SelHandleExt → SelHandleHeap →
+      Option (Option (Jvm.JvmVal SelHandleExt) × Jvm.JvmHeap SelHandleExt × SelHandleHeap) :=
+      fun _ _ _ _ => none) : Jvm.JvmHooks SelHandleExt SelHandleHeap :=
   mkComposeHooks
     (userCheckCast := fun cls u =>
       match u, cls with
       | .dpState _, "androidx/compose/ui/unit/Dp" => some (.ext (.user u))
       | .circleShape, "androidx/compose/ui/graphics/Shape" => some (.ext (.user u))
       | _, _ => none)
-    (userArity := selHandleUserArity)
+    (descArity := liftedDescArity)
     (userGetStatic := fun st cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt", "INSTANCE" =>
@@ -102,11 +81,10 @@ def selHandleHooksWith (runSurfaceContent : String → List UiNode) : Jvm.JvmHoo
         some (some (.ext (.user (.dpState d))), st.jvmHeap, st.heap)
       | "androidx/compose/foundation/shape/RoundedCornerShapeKt", "getCircleShape", _ =>
         some (some (.ext (.user .circleShape)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$0",
-          [.ext (.user (.dpState d))]
-      | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$1",
-          [.ext (.user (.dpState d))] =>
-        some (some (.f32 d), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$0", args =>
+        runDpGetter SelectionHandleKt_SelectionHandle_FNF3uiM_lambda_0_0_prog args st.jvmHeap st.heap
+      | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$1", args =>
+        runDpGetter SelectionHandleKt_SelectionHandle_FNF3uiM_lambda_0_1_prog args st.jvmHeap st.heap
       | "androidx/compose/material3/SurfaceKt", "Surface-T9BRK9s",
           [modVal, shapeVal, .i64 color, _, _, .f32 elev, _, contentVal, _, _, _] =>
         let shapeNm := match shapeVal with | .ext (.user .circleShape) => "CircleShape" | _ => ""
@@ -120,11 +98,10 @@ def selHandleHooksWith (runSurfaceContent : String → List UiNode) : Jvm.JvmHoo
           | _ => []
         some (none, st.jvmHeap, emitNode st.heap (.custom "Surface" props mods children))
       | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle-FNF3uiM", _ =>
-        some (none, st.jvmHeap,
-          { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | _, _, _ => none)
 
-/-- Base hooks for `ComposableSingletons$SelectionHandleKt` leaf methods. -/
+/-- Base hooks for `ComposableSingletons$SelectionHandleKt` and `Dp` delegate leaf methods. -/
 def selHandleBaseHooks : Jvm.JvmHooks SelHandleExt SelHandleHeap :=
   selHandleHooksWith (fun _ => [])
 
@@ -138,9 +115,9 @@ def selHandleExecSingleton (target : String) : List UiNode :=
     | none => []
   else []
 
-/-- Compose JVM hooks for `SelectionHandleKt` wired to the real lifted `ComposableSingletons$SelectionHandleKt` lambda. -/
+/-- Compose JVM hooks for `SelectionHandleKt` wired to real lifted `lambda$0$0`/`lambda$0$1` and singleton bytecode. -/
 def selHandleHooks : Jvm.JvmHooks SelHandleExt SelHandleHeap :=
-  selHandleHooksWith selHandleExecSingleton
+  selHandleHooksWith selHandleExecSingleton (evalLiftedStatic selHandleBaseHooks 20)
 
 private theorem selHandle_singleton_empty_equiv :
     ∃ endSt,
@@ -152,7 +129,8 @@ private theorem selHandle_singleton_empty_equiv :
   runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
 
 private theorem selHandle_case_false (runContent : String → List UiNode) :
-    runComposeUi (selHandleHooksWith runContent) 460 SelectionHandleKt_SelectionHandle_prog
+    runComposeUi (selHandleHooksWith runContent (evalLiftedStatic selHandleBaseHooks 20)) 460
+      SelectionHandleKt_SelectionHandle_prog
       (initComposeState
         [(0, .i32 0), (1, .ext (.modifier [])), (2, .i64 0),
          (4, .ext .composer), (5, .i32 0), (6, .i32 4)]) =
@@ -166,7 +144,8 @@ private theorem selHandle_case_false (runContent : String → List UiNode) :
   rfl
 
 private theorem selHandle_case_true (runContent : String → List UiNode) :
-    runComposeUi (selHandleHooksWith runContent) 460 SelectionHandleKt_SelectionHandle_prog
+    runComposeUi (selHandleHooksWith runContent (evalLiftedStatic selHandleBaseHooks 20)) 460
+      SelectionHandleKt_SelectionHandle_prog
       (initComposeState
         [(0, .i32 1), (1, .ext (.modifier [])), (2, .i64 0),
          (4, .ext .composer), (5, .i32 0), (6, .i32 4)]) =
@@ -221,7 +200,7 @@ theorem selectionHandle_helpers_equiv (d : Float32) :
         (initComposeState
           [(0, .i32 1), (1, .ext (.modifier [])), (2, .i64 0), (4, .i32 0), (5, .i32 0), (6, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) :=
+      endSt.heap.recomposeCalls = 1) :=
   ⟨rfl, rfl, ⟨_, rfl, rfl⟩⟩
 
 /-- UI Theorem 3: `ComposableSingletons$SelectionHandleKt` `<init>`, `<clinit>`, getter, and empty content lambda. -/

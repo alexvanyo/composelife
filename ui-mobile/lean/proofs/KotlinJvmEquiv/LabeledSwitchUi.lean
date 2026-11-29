@@ -33,43 +33,22 @@ inductive LabeledSwitchUserExt where
   | semanticsReceiver
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap tracking `clearAndSetSemantics` contentDescription and recompositions. -/
-structure LabeledSwitchUserHeap where
-  contentDesc : Option String := none
-  recomposeCalls : Nat := 0
-  deriving DecidableEq, Repr, Inhabited
-
 abbrev LabeledSwitchExt := ComposeExt LabeledSwitchUserExt
-abbrev LabeledSwitchHeap := ComposeHeap LabeledSwitchUserExt LabeledSwitchUserHeap
+abbrev LabeledSwitchHeap := ComposeHeap LabeledSwitchUserExt Unit
 abbrev LabeledSwitchVal := Jvm.JvmVal LabeledSwitchExt
 
 private def lsLam10Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt.LabeledSwitch$lambda$1$0:(Ljava/lang/String;Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;)Lkotlin/Unit;"
 
-private def lsLam3Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt.LabeledSwitch$lambda$3:(Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLandroidx/compose/foundation/interaction/MutableInteractionSource;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def lsUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt", "LabeledSwitch" => some 9
-  | "LambdaMetafactory", m =>
-    if m == lsLam10Sig then some 1
-    else if m == lsLam3Sig then some 8
-    else none
-  | _, _ => none
-
 /-- Compose JVM hooks for `LabeledSwitchKt`. -/
 def labeledSwitchHooks : Jvm.JvmHooks LabeledSwitchExt LabeledSwitchHeap :=
   mkComposeHooks
-    (userArity := lsUserArity)
-    (userInvokeStatic := fun st cls method _ args =>
-      match cls, method, args with
-      | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setContentDescription", [_, .str desc] =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with contentDesc := some desc } })
-      | "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt", "LabeledSwitch", _ =>
-        some (none, st.jvmHeap,
-          { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
-      | _, _, _ => none)
+    (descArity := liftedDescArity)
+    (userInvokeStatic := fun st cls method _ _ =>
+      match cls, method with
+      | "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt", "LabeledSwitch" =>
+        some (none, st.jvmHeap, recordRecompose st.heap)
+      | _, _ => none)
 
 /-- UI Theorem 1: `LabeledSwitch` emits the exact synchronized `Row(toggleable + clearAndSetSemantics)` +
     `Text` + `Switch` UI tree for all `(checked, enabled)` combinations. -/
@@ -94,7 +73,7 @@ theorem labeledSwitch_semantics_and_recompose_equiv (label : String) :
       Jvm.runJvmRes labeledSwitchHooks 20 LabeledSwitchKt_LabeledSwitch_lambda_1_0_prog
         (initComposeState [(0, .str label), (1, .ext (.user .semanticsReceiver))]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.contentDesc = some label) ∧
+      endSt.heap.contentDesc = some label) ∧
     (∃ endSt,
       Jvm.runJvmRes labeledSwitchHooks 30 LabeledSwitchKt_LabeledSwitch_lambda_3_prog
         (initComposeState
@@ -102,7 +81,7 @@ theorem labeledSwitch_semantics_and_recompose_equiv (label : String) :
            (3, .ext (.modifier [])), (4, .i32 1), (5, .ext .interactionSource),
            (6, .i32 0), (7, .i32 0), (8, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) :=
+      endSt.heap.recomposeCalls = 1) :=
   ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
 end UiMobile.KotlinJvmVerification

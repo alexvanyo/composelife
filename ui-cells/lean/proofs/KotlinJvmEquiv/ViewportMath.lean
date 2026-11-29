@@ -372,10 +372,6 @@ def mkViewportHooks
       match a.asI64?, s.asF32? with
       | some pa, some fs => .inl (some { st with pc := st.pc + 1, stack := .i64 (offsetDiv pa fs) :: rest })
       | _, _ => .inr none
-    | "java/lang/Float", "floatToRawIntBits", "(F)I", x :: rest =>
-      match x.asF32? with
-      | some f => .inl (some { st with pc := st.pc + 1, stack := .i32 f.toBits :: rest })
-      | none => .inr none
     | "java/lang/Float", "valueOf", "(F)Ljava/lang/Float;", x :: rest =>
       match x.asF32? with
       | some f => .inl (some { st with pc := st.pc + 1, stack := .f32 f :: rest })

@@ -39,13 +39,8 @@ inductive NavBarUserExt where
   | singletonsObj
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap for `ActionCardNavigationBarKt`. -/
-structure NavBarUserHeap where
-  recomposeCalls : Nat := 0
-  deriving DecidableEq, Repr, Inhabited
-
 abbrev NavBarExt := ComposeExt NavBarUserExt
-abbrev NavBarHeap := ComposeHeap NavBarUserExt NavBarUserHeap
+abbrev NavBarHeap := ComposeHeap NavBarUserExt Unit
 abbrev NavBarVal := Jvm.JvmVal NavBarExt
 
 private def navLam1Sig : String :=
@@ -60,9 +55,6 @@ private def navLam13Sig : String :=
 private def navLam15Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.ActionCardNavigationBar$lambda$1$5:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
-private def navLam2Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.ActionCardNavigationBar$lambda$2:(Lcom/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState;ZLandroidx/compose/ui/Modifier;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
 private def navSingSpeedSig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt.lambda_1867934115$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
@@ -71,35 +63,6 @@ private def navSingEditSig : String :=
 
 private def navSingSettingsSig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt.lambda__476556645$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def navBarUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "getInlineNavigationState" => some 0
-  | "com/alexvanyo/composelife/navigation/NavigationStateKt", "getCurrentEntry" => some 1
-  | "com/alexvanyo/composelife/navigation/BackstackEntry", "getValue" => some 0
-  | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar$lambda$0" => some 1
-  | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar" => some 6
-  | "com/alexvanyo/composelife/ui/util/WindowInsetsExtensionsKt", "getZero" => some 1
-  | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getSpeed" => some 1
-  | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getEdit" => some 1
-  | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getSettings" => some 1
-  | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt", "parameterizedStringResource" => some 3
-  | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "<init>" => some 0
-  | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
-      "getLambda$1867934115$ComposeLife_ui_app" => some 0
-  | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
-      "getLambda$1605994714$ComposeLife_ui_app" => some 0
-  | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
-      "getLambda$-476556645$ComposeLife_ui_app" => some 0
-  | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$1$1", "<init>" => some 1
-  | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$3$1", "<init>" => some 1
-  | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$5$1", "<init>" => some 1
-  | "LambdaMetafactory", m =>
-    if m == navSingSpeedSig || m == navSingEditSig || m == navSingSettingsSig then some 0
-    else if m == navLam1Sig || m == navLam11Sig || m == navLam13Sig || m == navLam15Sig then some 1
-    else if m == navLam2Sig then some 5
-    else none
-  | _, _ => none
 
 /-- Compositional hooks for `ActionCardNavigationBarKt` and `ComposableSingletons$ActionCardNavigationBarKt`:
     `runChild` executes a child composable lambda `(target, captures)` and returns its emitted `List UiNode`. -/
@@ -115,7 +78,7 @@ def navBarHooks (runChild : String → List NavBarVal → List UiNode) : Jvm.Jvm
       match u, cls with
       | .backstackEntry _, "com/alexvanyo/composelife/navigation/BackstackEntry" => some (.ext (.user u))
       | _, _ => none)
-    (userArity := navBarUserArity)
+    (descArity := liftedDescArity)
     (userInstanceOf := fun u cls =>
       match u, cls with
       | .tabDest .speed, "com/alexvanyo/composelife/ui/app/action/InlineActionCardNavigation$Speed" => true
@@ -185,11 +148,11 @@ def navBarHooks (runChild : String → List NavBarVal → List UiNode) : Jvm.Jvm
       | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt",
           "parameterizedStringResource", [.ext (.user (.paramStr k)), _, _] =>
         some (some (.str k), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar$lambda$0",
-          [.ext (.stateVal c)] =>
-        some (some (.i64 c), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar$lambda$0", args =>
+        evalLiftedStatic (mkComposeHooks (descArity := liftedDescArity)) 30
+          ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_0_prog args st.jvmHeap st.heap
       | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar", _ =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | _, _, _ => none)
     (invokeComposableLambda := fun target caps _ jh hp =>
       let ns := runChild target caps
@@ -459,7 +422,7 @@ theorem actionCardNavBar_helpers_equiv (c : UInt64) :
           [(0, .ext (.user (.actionCardState .speed))), (1, .i32 1), (2, .ext (.modifier [])),
            (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1) ∧
+      endSt.heap.recomposeCalls = 1) ∧
     Jvm.runJvm navBarBaseHooks 10 ComposableSingletons_ActionCardNavigationBarKt_init_prog
       (initComposeState [(0, .ext (.user .singletonsObj))]) = some .unit ∧
     (∃ endSt,

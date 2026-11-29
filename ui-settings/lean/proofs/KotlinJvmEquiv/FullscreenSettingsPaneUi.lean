@@ -32,13 +32,8 @@ inductive FullscreenUserExt where
   | detailPaneState
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap for `FullscreenSettingsPaneKt`. -/
-structure FullscreenUserHeap where
-  recomposeCalls : Nat := 0
-  deriving DecidableEq, Repr, Inhabited
-
 abbrev FullscreenExt := ComposeExt FullscreenUserExt
-abbrev FullscreenHeap := ComposeHeap FullscreenUserExt FullscreenUserHeap
+abbrev FullscreenHeap := ComposeHeap FullscreenUserExt Unit
 abbrev FullscreenVal := Jvm.JvmVal FullscreenExt
 
 private def fsLam0Sig : String :=
@@ -47,28 +42,11 @@ private def fsLam0Sig : String :=
 private def fsLam1Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/settings/FullscreenSettingsPaneKt.FullscreenSettingsPane$lambda$1:(Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPane;Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPaneState;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
-private def fsLam2Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/FullscreenSettingsPaneKt.FullscreenSettingsPane$lambda$2:(Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPane;Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState;Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPaneState;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def fsUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState", "isListVisible" => some 0
-  | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState", "isDetailVisible" => some 0
-  | "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScaffoldKt", "ListDetailPaneScaffold" => some 9
-  | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneKt", "FullscreenSettingsListPane" => some 7
-  | "com/alexvanyo/composelife/ui/settings/__GENERATED__CALLABLES__Kt", "FullscreenSettingsDetailPane" => some 5
-  | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsPaneKt", "FullscreenSettingsPane" => some 9
-  | "LambdaMetafactory", m =>
-    if m == fsLam0Sig || m == fsLam1Sig then some 3
-    else if m == fsLam2Sig then some 8
-    else none
-  | _, _ => none
-
 /-- Compositional hooks for `FullscreenSettingsPaneKt`: `runSlot` executes `listContent` / `detailContent` lambdas. -/
 def fullscreenHooks (runSlot : String → List FullscreenVal → List UiNode) :
     Jvm.JvmHooks FullscreenExt FullscreenHeap :=
   mkComposeHooks
-    (userArity := fsUserArity)
+    (descArity := liftedDescArity)
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState", "isListVisible",
@@ -117,8 +95,7 @@ def fullscreenHooks (runSlot : String → List FullscreenVal → List UiNode) :
             emitNode st.heap (.custom "FullscreenSettingsDetailPane" [("onBack", ob)] [] []))
         | none => none
       | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsPaneKt", "FullscreenSettingsPane", _ =>
-        some (none, st.jvmHeap,
-          { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | _, _, _ => none)
 
 /-- Base hooks for child slot lambdas and `updateScope`. -/
@@ -242,7 +219,7 @@ theorem fullscreenSettingsPane_recompose_equiv :
            (4, .ext (.lambda "setCat" 0)), (5, .ext (.modifier [])),
            (6, .i32 0), (7, .i32 0), (8, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1 :=
+      endSt.heap.recomposeCalls = 1 :=
   ⟨_, rfl, rfl⟩
 
 end UiSettings.KotlinJvmVerification

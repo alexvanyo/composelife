@@ -37,13 +37,10 @@ inductive CellUiUserExt where
   | semanticsReceiver
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap tracking semantics writes, click callbacks, canvas draw commands, and recompositions. -/
+/-- Domain heap tracking click callbacks and canvas draw commands. -/
 structure CellUiUserHeap where
   toggledTo : Option Bool := none
-  contentDesc : Option String := none
-  toggleState : Option String := none
   drawnColor : Option UInt64 := none
-  recomposeCalls : Nat := 0
   deriving DecidableEq, Repr, Inhabited
 
 abbrev CellUiExt := ComposeExt CellUiUserExt
@@ -62,29 +59,6 @@ private def cellLam20Sig : String :=
 private def cellLam30Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/cells/InteractableCellKt.InteractableCell$lambda$3$0:(Lcom/alexvanyo/composelife/ui/cells/DrawState;JJJLcom/alexvanyo/composelife/preferences/CurrentShape;Landroidx/compose/ui/graphics/drawscope/DrawScope;)Lkotlin/Unit;"
 
-private def cellLam4Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/cells/InteractableCellKt.InteractableCell$lambda$4:(Landroidx/compose/ui/Modifier;Lcom/alexvanyo/composelife/ui/cells/DrawState;Lcom/alexvanyo/composelife/preferences/CurrentShape;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
-
-private def cellUiUserArity (cls method : String) : Option Nat :=
-  match cls, method with
-  | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "getAliveCellColor" => some 2
-  | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "getPendingAliveCellColor" => some 2
-  | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "getPendingDeadCellColor" => some 2
-  | "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle", "getSizeFraction" => some 0
-  | "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle", "getCornerFraction" => some 0
-  | "java/lang/Enum", "ordinal" => some 0
-  | "java/lang/Boolean", "valueOf" => some 1
-  | "java/lang/Float", "floatToRawIntBits" => some 1
-  | "java/lang/Float", "intBitsToFloat" => some 1
-  | "com/alexvanyo/composelife/ui/cells/InteractableCellKt", "InteractableCell" => some 9
-  | "LambdaMetafactory", m =>
-    if m == cellLam10Sig || m == cellLam20Sig then some 1
-    else if m == cellLam00Sig then some 2
-    else if m == cellLam30Sig then some 5
-    else if m == cellLam4Sig then some 8
-    else none
-  | _, _ => none
-
 /-- Distinct non-Unspecified ARGB colors for alive / pendingAlive / pendingDead cells. -/
 def cellAliveColor : UInt64 := 0xFF00FF00
 def cellPendingAliveColor : UInt64 := 0xFF88FF88
@@ -93,7 +67,7 @@ def cellPendingDeadColor : UInt64 := 0xFF444444
 /-- Compose JVM hooks for `InteractableCellKt`. -/
 def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
   mkComposeHooks
-    (userArity := cellUiUserArity)
+    (descArity := liftedDescArity)
     (userInstanceOf := fun u cls =>
       match u, cls with
       | .roundRectShape, "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" => true
@@ -141,21 +115,11 @@ def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
-      | "java/lang/Boolean", "valueOf", [b] =>
-        some (some (.boxedBool (extractBool b)), st.jvmHeap, st.heap)
-      | "java/lang/Float", "floatToRawIntBits", [.f32 f] =>
-        some (some (.i32 f.toBits), st.jvmHeap, st.heap)
-      | "java/lang/Float", "intBitsToFloat", [.i32 bits] =>
-        some (some (.f32 (Float32.ofBits bits)), st.jvmHeap, st.heap)
-      | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setContentDescription", [_, .str desc] =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with contentDesc := some desc } })
-      | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setToggleableState", [_, .ext (.toggleableState s)] =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with toggleState := some s } })
       | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRoundRect-u-Aw5IA$default",
           _ :: .i64 color :: _ =>
         some (none, st.jvmHeap, { st.heap with user := { st.heap.user with drawnColor := some color } })
       | "com/alexvanyo/composelife/ui/cells/InteractableCellKt", "InteractableCell", _ =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with recomposeCalls := st.heap.user.recomposeCalls + 1 } })
+        some (none, st.jvmHeap, recordRecompose st.heap)
       | _, _, _ => none)
 
 private def expectedCellCaptures (drawState : CellDrawState) (endSt : Jvm.JvmState CellUiExt CellUiHeap) : Bool :=
@@ -281,12 +245,12 @@ theorem interactableCell_semantics_lambdas_equiv (drawState : CellDrawState) (de
       Jvm.runJvmRes cellUiHooks 20 InteractableCellKt_InteractableCell_lambda_1_0_prog
         (initComposeState [(0, .str desc), (1, .ext (.user .semanticsReceiver))]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.contentDesc = some desc) ∧
+      endSt.heap.contentDesc = some desc) ∧
     (∃ endSt,
       Jvm.runJvmRes cellUiHooks 20 InteractableCellKt_InteractableCell_lambda_2_0_prog
         (initComposeState [(0, .ext (.toggleableState drawState.toggleableStateName)), (1, .ext (.user .semanticsReceiver))]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.toggleState = some drawState.toggleableStateName) := by
+      endSt.heap.toggleState = some drawState.toggleableStateName) := by
   cases drawState <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
 /-- UI Theorem 4: Canvas draw lambda (`lambda$3$0`) draws the exact theme color for `Alive`/`PendingAlive`/`PendingDead`
@@ -312,7 +276,7 @@ theorem interactableCell_updateScope_lambda_equiv :
            (4, .ext (.user .onValueChangeFn)), (5, .null),
            (6, .i32 0), (7, .i32 0), (8, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.recomposeCalls = 1 :=
+      endSt.heap.recomposeCalls = 1 :=
   ⟨_, rfl, rfl⟩
 
 end UiCells.KotlinJvmVerification

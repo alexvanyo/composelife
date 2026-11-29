@@ -174,7 +174,7 @@ inductive ComposeExt (UserExt : Type) where
   | user (u : UserExt)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Symbolic `Composer` heap tracking emitted UI trees, slots, and captured lambdas. -/
+/-- Symbolic `Composer` heap tracking emitted UI trees, slots, semantics, recompositions, and captured lambdas. -/
 structure ComposeHeap (UserExt UserHeap : Type) where
   frameStack : List UiFrame := []
   rootNodes : List UiNode := []
@@ -185,10 +185,18 @@ structure ComposeHeap (UserExt UserHeap : Type) where
   forceCompose : Bool := true
   skipped : Bool := false
   updateScopeLambda : Option String := none
+  recomposeCalls : Nat := 0
+  contentDesc : Option String := none
+  toggleState : Option String := none
   user : UserHeap
 
 instance [Inhabited UserHeap] : Inhabited (ComposeHeap UserExt UserHeap) where
   default := { user := default }
+
+/-- Record a recomposition self-call on `ComposeHeap`. -/
+def recordRecompose {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap) :
+    ComposeHeap UserExt UserHeap :=
+  { hp with recomposeCalls := hp.recomposeCalls + 1 }
 
 /-- Append a `UiNode` to the top frame on `frameStack`, or to `rootNodes` if the stack is empty. -/
 def emitNode {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap) (node : UiNode) :
@@ -314,144 +322,61 @@ def initComposeState {UserExt UserHeap : Type} [Inhabited UserHeap]
     Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap) :=
   Jvm.initJvmState slots (.i32 0) hp jh
 
-/-- Fast O(1) arity lookup for standard Compose `invokeinterface` methods (avoids scanning long JVM descriptors
-    in kernel `whnf`). Returns the total number of popped stack slots including the receiver. -/
-def composeInterfaceArity? (cls method : String) : Option Nat :=
-  match cls, method with
-  | "androidx/compose/runtime/Composer", "startRestartGroup" => some 2
-  | "androidx/compose/runtime/Composer", "endRestartGroup" => some 1
-  | "androidx/compose/runtime/Composer", "startReplaceGroup" => some 2
-  | "androidx/compose/runtime/Composer", "endReplaceGroup" => some 1
-  | "androidx/compose/runtime/Composer", "startDefaults" => some 1
-  | "androidx/compose/runtime/Composer", "endDefaults" => some 1
-  | "androidx/compose/runtime/Composer", "getDefaultsInvalid" => some 1
-  | "androidx/compose/runtime/Composer", "startReusableNode" => some 1
-  | "androidx/compose/runtime/Composer", "changed" => some 2
-  | "androidx/compose/runtime/Composer", "changedInstance" => some 2
-  | "androidx/compose/runtime/Composer", "shouldExecute" => some 3
-  | "androidx/compose/runtime/Composer", "skipToGroupEnd" => some 1
-  | "androidx/compose/runtime/Composer", "getInserting" => some 1
-  | "androidx/compose/runtime/Composer", "createNode" => some 2
-  | "androidx/compose/runtime/Composer", "useNode" => some 1
-  | "androidx/compose/runtime/Composer", "endNode" => some 1
-  | "androidx/compose/runtime/Composer", "getApplier" => some 1
-  | "androidx/compose/runtime/Composer", "getCurrentCompositionLocalMap" => some 1
-  | "androidx/compose/runtime/Composer", "rememberedValue" => some 1
-  | "androidx/compose/runtime/Composer", "updateRememberedValue" => some 2
-  | "androidx/compose/runtime/ScopeUpdateScope", "updateScope" => some 2
-  | "androidx/compose/runtime/State", "getValue" => some 1
-  | "androidx/compose/foundation/layout/BoxScope", "align" => some 3
-  | "androidx/compose/ui/Modifier", "then" => some 2
-  | "androidx/compose/ui/graphics/drawscope/DrawScope", "getSize-NH-jbRc" => some 1
-  | "androidx/compose/ui/graphics/drawscope/DrawScope", "toPx-0680j_4" => some 2
-  | "kotlin/jvm/functions/Function1", "invoke" => some 2
-  | "kotlin/jvm/functions/Function2", "invoke" => some 3
-  | "kotlin/jvm/functions/Function3", "invoke" => some 4
-  | _, _ => none
+/-- Convert JVM call arguments into `(slotIdx, val)` pairs, advancing by 2 for wide (`i64`/`f64`) values. -/
+def argsToLocalSlots {Ext : Type} (args : List (Jvm.JvmVal Ext)) : List (Nat × Jvm.JvmVal Ext) :=
+  let rec go (idx : Nat) : List (Jvm.JvmVal Ext) → List (Nat × Jvm.JvmVal Ext)
+    | [] => []
+    | v :: rest =>
+      let width := match v with | .i64 _ | .f64 _ => 2 | _ => 1
+      (idx, v) :: go (idx + width) rest
+  go 0 args
 
-/-- Fast O(1) arity lookup for standard Compose `invokevirtual` methods (including receiver). -/
-def composeVirtualArity? (cls method : String) : Option Nat :=
-  match cls, method with
-  | "androidx/compose/ui/Alignment$Companion", "getTopStart" => some 1
-  | "androidx/compose/ui/Alignment$Companion", "getCenter" => some 1
-  | "androidx/compose/ui/Alignment$Companion", "getCenterEnd" => some 1
-  | "androidx/compose/ui/Alignment$Companion", "getCenterVertically" => some 1
-  | "androidx/compose/foundation/layout/Arrangement", "getStart" => some 1
-  | "androidx/compose/foundation/layout/Arrangement", "spacedBy-0680j_4" => some 2
-  | "androidx/compose/runtime/Composer$Companion", "getEmpty" => some 1
-  | "androidx/compose/ui/node/ComposeUiNode$Companion", "getConstructor" => some 1
-  | "androidx/compose/ui/node/ComposeUiNode$Companion", "getSetMeasurePolicy" => some 1
-  | "androidx/compose/ui/node/ComposeUiNode$Companion", "getSetModifier" => some 1
-  | "androidx/compose/ui/node/ComposeUiNode$Companion", "getSetResolvedCompositionLocals" => some 1
-  | "androidx/compose/ui/node/ComposeUiNode$Companion", "getSetCompositeKeyHash" => some 1
-  | "androidx/compose/ui/node/ComposeUiNode$Companion", "getApplyOnDeactivatedNodeAssertion" => some 1
-  | "androidx/compose/ui/semantics/Role$Companion", "getCheckbox-o7Vup1c" => some 1
-  | "androidx/compose/ui/semantics/Role$Companion", "getSwitch-o7Vup1c" => some 1
-  | "androidx/compose/ui/graphics/Color$Companion", "getUnspecified-0d7_KjU" => some 1
-  | "androidx/compose/ui/graphics/Color", "unbox-impl" => some 1
-  | "androidx/compose/material3/MaterialTheme", "getColorScheme" => some 3
-  | "androidx/compose/material3/ColorScheme", "getOutline-0d7_KjU" => some 1
-  | "androidx/compose/material3/ColorScheme", "getSecondary-0d7_KjU" => some 1
-  | "androidx/compose/material3/ColorScheme", "getSurfaceContainerHigh-0d7_KjU" => some 1
-  | "androidx/compose/material3/ColorScheme", "getSurfaceContainerLow-0d7_KjU" => some 1
-  | "androidx/compose/material3/TooltipAnchorPosition$Companion", "getAbove-lOKsHw4" => some 1
-  | "androidx/compose/material3/TooltipDefaults", "rememberTooltipPositionProvider-Hu5FAss" => some 6
-  | "androidx/compose/material/icons/Icons", "getDefault" => some 1
-  | _, _ => none
+/-- Execute an already-lifted non-void static JVM method directly using `hooks`. -/
+def evalLiftedStatic {UserExt UserHeap : Type}
+    (hooks : Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap))
+    (fuel : Nat) (prog : List Jvm.JvmInstr)
+    (args : List (Jvm.JvmVal (ComposeExt UserExt)))
+    (jh : Jvm.JvmHeap (ComposeExt UserExt)) (hp : ComposeHeap UserExt UserHeap) :
+    Option (Option (Jvm.JvmVal (ComposeExt UserExt)) × Jvm.JvmHeap (ComposeExt UserExt) ×
+      ComposeHeap UserExt UserHeap) :=
+  let st0 := Jvm.initJvmState (argsToLocalSlots args) (.i32 0) hp jh
+  match Jvm.runJvmResFast hooks fuel prog 0 prog st0 with
+  | some (ret, endSt) => some (some ret, endSt.jvmHeap, endSt.heap)
+  | none => none
 
-/-- Fast O(1) arity lookup for standard Compose `invokestatic` methods. -/
-def composeStaticArity? (cls method : String) : Option Nat :=
-  match cls, method with
-  | "androidx/compose/runtime/ComposerKt", "isTraceInProgress" => some 0
-  | "androidx/compose/runtime/ComposerKt", "traceEventStart" => some 4
-  | "androidx/compose/runtime/ComposerKt", "traceEventEnd" => some 0
-  | "androidx/compose/runtime/ComposerKt", "sourceInformation" => some 2
-  | "androidx/compose/runtime/ComposerKt", "sourceInformationMarkerStart" => some 3
-  | "androidx/compose/runtime/ComposerKt", "sourceInformationMarkerEnd" => some 1
-  | "androidx/compose/runtime/ComposablesKt", "getCurrentCompositeKeyHashCode" => some 2
-  | "androidx/compose/runtime/ComposablesKt", "invalidApplier" => some 0
-  | "androidx/compose/runtime/EffectsKt", "createCompositionCoroutineScope" => some 2
-  | "androidx/compose/runtime/RecomposeScopeImplKt", "updateChangedFlags" => some 1
-  | "androidx/compose/runtime/Updater", "constructor-impl" => some 1
-  | "androidx/compose/runtime/Updater", "reconcile-impl" => some 2
-  | "androidx/compose/runtime/Updater", "set-impl" => some 3
-  | "androidx/compose/runtime/internal/ComposableLambdaKt", "rememberComposableLambda" => some 5
-  | "androidx/compose/runtime/internal/ComposableLambdaKt", "composableLambdaInstance" => some 3
-  | "androidx/compose/ui/ComposedModifierKt", "materializeModifier" => some 2
-  | "androidx/compose/ui/unit/Dp", "constructor-impl" => some 1
-  | "androidx/compose/ui/geometry/Offset", "constructor-impl" => some 1
-  | "androidx/compose/ui/geometry/CornerRadius", "constructor-impl" => some 1
-  | "androidx/compose/ui/geometry/Size", "times-7Ah8Wj8" => some 2
-  | "androidx/compose/ui/graphics/Color", "copy-wmQWz5c$default" => some 7
-  | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRoundRect-u-Aw5IA$default" => some 11
-  | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRect-n-J9OG0$default" => some 10
-  | "androidx/compose/animation/core/AnimationSpecKt", "spring$default" => some 5
-  | "androidx/compose/animation/SingleValueAnimationKt", "animateColorAsState-euL9pac" => some 7
-  | "androidx/compose/foundation/CanvasKt", "Canvas" => some 4
-  | "androidx/compose/foundation/ClickableKt", "combinedClickable-hoGz1lA$default" => some 12
-  | "androidx/compose/foundation/interaction/InteractionSourceKt", "MutableInteractionSource" => some 0
-  | "androidx/compose/foundation/layout/RowKt", "rowMeasurePolicy" => some 4
-  | "androidx/compose/foundation/layout/RowScope", "weight$default" => some 6
-  | "androidx/compose/foundation/layout/BoxKt", "maybeCachedBoxMeasurePolicy" => some 2
-  | "androidx/compose/foundation/layout/SizeKt", "fillMaxWidth$default" => some 4
-  | "androidx/compose/foundation/layout/SizeKt", "fillMaxSize$default" => some 4
-  | "androidx/compose/foundation/layout/SizeKt", "width-3ABfNKs" => some 2
-  | "androidx/compose/foundation/layout/SizeKt", "size-3ABfNKs" => some 2
-  | "androidx/compose/foundation/layout/PaddingKt", "padding-VpY3zN4$default" => some 5
-  | "androidx/compose/ui/state/ToggleableStateKt", "ToggleableState" => some 1
-  | "androidx/compose/ui/semantics/Role", "box-impl" => some 1
-  | "androidx/compose/foundation/selection/ToggleableKt", "toggleable-O2vRcR0" => some 7
-  | "androidx/compose/foundation/selection/ToggleableKt", "triStateToggleable-oSLSa3U$default" => some 8
-  | "androidx/compose/ui/semantics/SemanticsModifierKt", "semantics" => some 3
-  | "androidx/compose/ui/semantics/SemanticsModifierKt", "semantics$default" => some 5
-  | "androidx/compose/ui/semantics/SemanticsModifierKt", "clearAndSetSemantics" => some 2
-  | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setContentDescription" => some 2
-  | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setToggleableState" => some 2
-  | "androidx/compose/foundation/layout/SpacerKt", "Spacer" => some 3
-  | "androidx/compose/material3/DividerKt", "HorizontalDivider-9IZ8Weo" => some 6
-  | "androidx/compose/material3/TextKt", "Text-Nvy7gAk" => some 22
-  | "androidx/compose/material3/IconKt", "Icon-ww6aTOc" => some 7
-  | "androidx/compose/material3/IconButtonKt", "IconButton" => some 10
-  | "androidx/compose/material3/IconButtonKt", "IconToggleButton" => some 11
-  | "androidx/compose/material3/CheckboxKt", "Checkbox" => some 9
-  | "androidx/compose/material3/SwitchKt", "Switch" => some 10
-  | "androidx/compose/material3/TooltipKt", "rememberTooltipState" => some 6
-  | "androidx/compose/material3/TooltipKt", "PlainTooltip-gv3ox5I" => some 13
-  | "androidx/compose/material3/TooltipKt", "TooltipBox" => some 12
-  | "androidx/compose/material3/NavigationBarKt", "NavigationBar-HsRjFd4" => some 9
-  | "androidx/compose/material3/NavigationBarKt", "NavigationBarItem" => some 13
-  | "androidx/compose/material/icons/filled/BookmarkKt", "getBookmark" => some 1
-  | "androidx/compose/material/icons/outlined/BookmarkBorderKt", "getBookmarkBorder" => some 1
-  | "androidx/compose/material/icons/filled/OpenInFullKt", "getOpenInFull" => some 1
-  | "androidx/compose/material/icons/filled/SpeedKt", "getSpeed" => some 1
-  | "androidx/compose/material/icons/outlined/SpeedKt", "getSpeed" => some 1
-  | "androidx/compose/material/icons/filled/EditKt", "getEdit" => some 1
-  | "androidx/compose/material/icons/outlined/EditKt", "getEdit" => some 1
-  | "androidx/compose/material/icons/filled/SettingsKt", "getSettings" => some 1
-  | "androidx/compose/material/icons/outlined/SettingsKt", "getSettings" => some 1
-  | "kotlinx/collections/immutable/ExtensionsKt", "toImmutableList" => some 1
-  | "kotlinx/coroutines/BuildersKt", "launch$default" => some 6
-  | "java/lang/Long", "hashCode" => some 1
+private def stripPrefixChars : List Char → List Char → Option (List Char)
+  | [], ys => some ys
+  | x :: xs, y :: ys => if x == y then stripPrefixChars xs ys else none
+  | _ :: _, [] => none
+
+/-- Generic Material icon resolver for `androidx/compose/material/icons/<style>/*Kt.get<Name>`.
+    Uses pure `List Char` prefix matching so it reduces cleanly in Lean's kernel (`rfl`). -/
+def materialIconName? (cls method : String) : Option String :=
+  match stripPrefixChars "androidx/compose/material/icons/".toList cls.toList,
+        stripPrefixChars "get".toList method.toList with
+  | some rest, some iconChars =>
+    let icon := String.ofList iconChars
+    match stripPrefixChars "filled/".toList rest with
+    | some _ => some ("Icons.Filled." ++ icon)
+    | none =>
+      match stripPrefixChars "outlined/".toList rest with
+      | some _ => some ("Icons.Outlined." ++ icon)
+      | none =>
+        match stripPrefixChars "rounded/".toList rest with
+        | some _ => some ("Icons.Rounded." ++ icon)
+        | none =>
+          match stripPrefixChars "sharp/".toList rest with
+          | some _ => some ("Icons.Sharp." ++ icon)
+          | none =>
+            match stripPrefixChars "twotone/".toList rest with
+            | some _ => some ("Icons.TwoTone." ++ icon)
+            | none =>
+              match stripPrefixChars "automirrored/filled/".toList rest with
+              | some _ => some ("Icons.AutoMirrored.Filled." ++ icon)
+              | none =>
+                match stripPrefixChars "automirrored/outlined/".toList rest with
+                | some _ => some ("Icons.AutoMirrored.Outlined." ++ icon)
+                | none => none
   | _, _ => none
 
 /-- Typed `checkcast` for standard `ComposeExt` values; user extensions delegate to `userCheckCast`. -/
@@ -497,7 +422,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
     (isSubtypeOf : String → String → Bool := fun a b => a == b || b == "java/lang/Object")
     (userInstanceOf : UserExt → String → Bool := fun _ _ => false)
     (userCheckCast : String → UserExt → Option (Jvm.JvmVal (ComposeExt UserExt)) := fun _ _ => none)
-    (userArity : String → String → Option Nat := fun _ _ => none)
+    (descArity : String → String → Option Nat := fun _ _ => none)
     (userGetStatic : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap) →
       String → String → String → Option (Jvm.JvmVal (ComposeExt UserExt)) := fun _ _ _ _ => none)
     (userInvokeStatic : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap) →
@@ -574,7 +499,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
     stepInvokeDynamic := fun st bsmKind bsmArg desc =>
       match bsmKind with
       | "LambdaMetafactory" =>
-        let nCaps := (userArity bsmKind bsmArg).getD (countDescArgs desc)
+        let nCaps := (descArity bsmKind desc).getD (countDescArgs desc)
         match popArgs nCaps st.stack with
         | none => .inr none
         | some (caps, rest) =>
@@ -582,13 +507,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda bsmArg id) :: rest, heap := hp' })
       | _ => .inr none
     stepInvokeInterface := fun st cls method desc =>
-      let nArgs :=
-        match composeInterfaceArity? cls method with
-        | some n => n
-        | none =>
-          match userArity cls method with
-          | some n => n + 1
-          | none => countDescArgs desc + 1
+      let nArgs := (descArity method desc).getD (countDescArgs desc) + 1
       match popArgs nArgs st.stack with
       | none => .inr none
       | some (args, rest) =>
@@ -602,6 +521,10 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/runtime/Composer", "startReplaceGroup", _ =>
             some (none, st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "endReplaceGroup", _ =>
+            some (none, st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/Composer", "startMovableGroup", _ =>
+            some (none, st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/Composer", "endMovableGroup", _ =>
             some (none, st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "startDefaults", _ =>
             some (none, st.jvmHeap, st.heap)
@@ -668,13 +591,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             heap := hp' })
         | none => .inr none
     stepInvokeVirtual := fun st cls method desc =>
-      let nArgs :=
-        match composeVirtualArity? cls method with
-        | some n => n
-        | none =>
-          match userArity cls method with
-          | some n => n + 1
-          | none => countDescArgs desc + 1
+      let nArgs := (descArity method desc).getD (countDescArgs desc) + 1
       match popArgs nArgs st.stack with
       | none => .inr none
       | some (args, rest) =>
@@ -742,10 +659,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             heap := hp' })
         | none => .inr none
     stepInvokeSpecial := fun st cls method desc =>
-      let nArgs :=
-        match userArity cls method with
-        | some n => n + 1
-        | none => countDescArgs desc + 1
+      let nArgs := (descArity method desc).getD (countDescArgs desc) + 1
       match popArgs nArgs st.stack with
       | none => .inr none
       | some (args, rest) =>
@@ -766,13 +680,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             .inl (some { st with pc := st.pc + 1, stack := rest })
           else .inr none
     stepInvokeStatic := fun st cls method desc =>
-      let nArgs :=
-        match composeStaticArity? cls method with
-        | some n => n
-        | none =>
-          match userArity cls method with
-          | some n => n
-          | none => countDescArgs desc
+      let nArgs := (descArity method desc).getD (countDescArgs desc)
       match popArgs nArgs st.stack with
       | none => .inr none
       | some (args, rest) =>
@@ -917,6 +825,11 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             | some ms, some lamNm =>
               some (some (.ext (.modifier (ms ++ [.clearAndSetSemantics lamNm]))), st.jvmHeap, st.heap)
             | _, _ => none
+          | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setContentDescription", [_, .str desc] =>
+            some (none, st.jvmHeap, { st.heap with contentDesc := some desc })
+          | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setToggleableState",
+              [_, .ext (.toggleableState s)] =>
+            some (none, st.jvmHeap, { st.heap with toggleState := some s })
           | "androidx/compose/foundation/layout/SpacerKt", "Spacer", [modVal, _, _] =>
             (extractMods? modVal).map fun ms => (none, st.jvmHeap, emitNode st.heap (.spacer ms))
           | "androidx/compose/material3/DividerKt", "HorizontalDivider-9IZ8Weo", modVal :: _ =>
@@ -1041,29 +954,15 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
                 | [] => none
               | none => none
             | _, _, _ => none
-          | "androidx/compose/material/icons/filled/BookmarkKt", "getBookmark", _ =>
-            some (some (.ext (.iconVector "Icons.Filled.Bookmark")), st.jvmHeap, st.heap)
-          | "androidx/compose/material/icons/outlined/BookmarkBorderKt", "getBookmarkBorder", _ =>
-            some (some (.ext (.iconVector "Icons.Outlined.BookmarkBorder")), st.jvmHeap, st.heap)
-          | "androidx/compose/material/icons/filled/OpenInFullKt", "getOpenInFull", _ =>
-            some (some (.ext (.iconVector "Icons.Filled.OpenInFull")), st.jvmHeap, st.heap)
-          | "androidx/compose/material/icons/filled/SpeedKt", "getSpeed", _ =>
-            some (some (.ext (.iconVector "Icons.Filled.Speed")), st.jvmHeap, st.heap)
-          | "androidx/compose/material/icons/outlined/SpeedKt", "getSpeed", _ =>
-            some (some (.ext (.iconVector "Icons.Outlined.Speed")), st.jvmHeap, st.heap)
-          | "androidx/compose/material/icons/filled/EditKt", "getEdit", _ =>
-            some (some (.ext (.iconVector "Icons.Filled.Edit")), st.jvmHeap, st.heap)
-          | "androidx/compose/material/icons/outlined/EditKt", "getEdit", _ =>
-            some (some (.ext (.iconVector "Icons.Outlined.Edit")), st.jvmHeap, st.heap)
-          | "androidx/compose/material/icons/filled/SettingsKt", "getSettings", _ =>
-            some (some (.ext (.iconVector "Icons.Filled.Settings")), st.jvmHeap, st.heap)
-          | "androidx/compose/material/icons/outlined/SettingsKt", "getSettings", _ =>
-            some (some (.ext (.iconVector "Icons.Outlined.Settings")), st.jvmHeap, st.heap)
           | "kotlinx/collections/immutable/ExtensionsKt", "toImmutableList", [xs] =>
             some (some xs, st.jvmHeap, st.heap)
-          | "java/lang/Long", "hashCode", [.i64 v] =>
-            some (some (.i32 (v ^^^ (v >>> 32)).toUInt32), st.jvmHeap, st.heap)
-          | _, _, _ => userInvokeStatic st cls method desc args
+          | _, _, _ =>
+            match userInvokeStatic st cls method desc args with
+            | some r => some r
+            | none =>
+              match materialIconName? cls method with
+              | some iconNm => some (some (.ext (.iconVector iconNm)), st.jvmHeap, st.heap)
+              | none => none
         match res? with
         | some (ret?, jh', hp') =>
           .inl (some { st with

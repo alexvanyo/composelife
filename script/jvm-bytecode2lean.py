@@ -507,7 +507,33 @@ def parse_switch_entries(payload: str) -> tuple[list[tuple[int, int]], int]:
     return cases, default_off
 
 
-def lift_method(method: DisassembledMethod) -> list[str]:
+def count_desc_args(desc: str) -> int:
+    """Counts parameter slots in a JVM method descriptor `(...)R`."""
+    if not desc.startswith("("):
+        return 0
+    i = 1
+    count = 0
+    while i < len(desc) and desc[i] != ")":
+        ch = desc[i]
+        if ch == "[":
+            i += 1
+            continue
+        if ch == "L":
+            end = desc.find(";", i)
+            if end < 0:
+                break
+            i = end + 1
+            count += 1
+        else:
+            i += 1
+            count += 1
+    return count
+
+
+def lift_method(
+    method: DisassembledMethod,
+    collected_arities: dict[str, dict[str, int]] | None = None,
+) -> list[str]:
     """Translates raw `(offset, opcode, arg)` tuples into generic Lean `JvmInstr` strings."""
     if method.has_exception_table:
         raise ValueError(
@@ -631,10 +657,16 @@ def lift_method(method: DisassembledMethod) -> list[str]:
             lifted.append(f".{op} {lean_str_lit(owner)} {lean_str_lit(member)} {lean_str_lit(desc)}")
         elif op in ("invokestatic", "invokevirtual", "invokespecial", "invokeinterface"):
             owner, member, desc = parse_method_ref(arg, method.owner_internal)
+            if collected_arities is not None:
+                descs = collected_arities.setdefault(member, {})
+                descs[desc] = descs.get(desc, 0) + 1
             lifted.append(f".{op} {lean_str_lit(owner)} {lean_str_lit(member)} {lean_str_lit(desc)}")
         elif op == "invokedynamic":
             bsm_idx, member, desc = parse_invokedynamic_ref(arg)
             bsm_kind, bsm_arg = method.bootstrap_methods.get(bsm_idx, (member, ""))
+            if collected_arities is not None:
+                descs = collected_arities.setdefault(bsm_kind, {})
+                descs[desc] = descs.get(desc, 0) + 1
             lifted.append(
                 f".invokedynamic {lean_str_lit(bsm_kind)} {lean_str_lit(bsm_arg)} {lean_str_lit(desc)}"
             )
@@ -723,17 +755,23 @@ def generate_lean_bytecode_file(
 
     lifted_entries: list[tuple[DisassembledMethod, list[str]]] = []
     skipped: list[tuple[str, str]] = []
+    collected_arities: dict[str, dict[str, int]] = {}
     required_set = set(required_methods)
 
     for m in all_methods:
         matches_required = m.jvm_name in required_set or strip_kotlin_mangle(m.jvm_name) in required_set
+        method_arities: dict[str, dict[str, int]] = {}
         try:
-            instrs = lift_method(m)
+            instrs = lift_method(m, method_arities)
         except ValueError as exc:
             if matches_required:
                 raise ValueError(f"Required method {m.jvm_name} failed to lift: {exc}") from exc
             skipped.append((method_id(m), str(exc)))
             continue
+        for key, descs in method_arities.items():
+            bucket = collected_arities.setdefault(key, {})
+            for desc, cnt in descs.items():
+                bucket[desc] = bucket.get(desc, 0) + cnt
         lifted_entries.append((m, instrs))
 
     if strict:
@@ -775,6 +813,30 @@ def generate_lean_bytecode_file(
         instrs = lifted_by_obj[id(m)]
         total_instrs += len(instrs)
         lines.append(f"def {lean_name} : List {instr_type} := [{', '.join(instrs)}]")
+
+    lines.append("")
+    if collected_arities:
+        ordered_keys = sorted(
+            collected_arities.items(),
+            key=lambda kv: (-sum(kv[1].values()), kv[0]),
+        )
+        uses_desc = any(len({count_desc_args(d) for d in descs}) > 1 for _, descs in ordered_keys)
+        desc_param = "desc" if uses_desc else "_"
+        lines.append(f"def liftedDescArity (method {desc_param} : String) : Option Nat :=")
+        lines.append("  match method with")
+        for key, descs in ordered_keys:
+            arities = {count_desc_args(d) for d in descs}
+            if len(arities) == 1:
+                lines.append(f"  | {lean_str_lit(key)} => some {next(iter(arities))}")
+            else:
+                lines.append(f"  | {lean_str_lit(key)} =>")
+                lines.append("    match desc with")
+                for desc, _ in sorted(descs.items(), key=lambda kv: (-kv[1], kv[0])):
+                    lines.append(f"    | {lean_str_lit(desc)} => some {count_desc_args(desc)}")
+                lines.append("    | _ => none")
+        lines.append("  | _ => none")
+    else:
+        lines.append("def liftedDescArity (_ _ : String) : Option Nat := none")
 
     if skipped:
         lines.append("")
