@@ -411,23 +411,63 @@ theorem quickAccessSettingHeader_ui_properties (isFavorite hasOpen : Bool) :
   · rw [htree]; exact (quickAccessHeader_favorite_icon_bijection isFavorite "setIsFavorite" _).1
   · rw [htree]; exact (quickAccessHeader_favorite_icon_bijection isFavorite "setIsFavorite" _).2
 
-/-- UI Theorem 3: Recomposition skipping soundness — when `forceCompose = false`, `QuickAccessSettingHeader`
-    calls `skipToGroupEnd()` and emits zero UI nodes. -/
+private def qahInitState (isFavorite : Bool) (hp : QahHeap := { user := default })
+    (jh : Jvm.JvmHeap QahExt := {}) : Jvm.JvmState QahExt QahHeap :=
+  initComposeState
+    [(0, .i32 (if isFavorite then 1 else 0)),
+     (1, .ext (.lambda "setIsFavorite" 0)),
+     (2, .ext (.modifier [])),
+     (3, .null),
+     (4, .ext .composer),
+     (5, .i32 0),
+     (6, .i32 0)]
+    hp jh
+
+private def qahRunTwoPassSkip (runMid : String → List QahVal → List UiNode) (isFavorite : Bool) :
+    Option (QahVal × QahVal × Bool × List UiNode) :=
+  match Jvm.runJvmResFast (qahHooks runMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog 0
+      QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog (qahInitState isFavorite) with
+  | none => none
+  | some (r1, st1) =>
+    match Jvm.runJvmResFast (qahHooks runMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog 0
+        QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog
+        (qahInitState isFavorite (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+    | none => none
+    | some (r2, st2) =>
+      some (r1, r2, st2.heap.skipped, st2.heap.rootNodes)
+
+/-- UI Theorem 3: Slot-table recomposition skipping soundness — after initial composition populates the
+    restart group's slot table, recomposing `QuickAccessSettingHeader` with unchanged inputs via
+    `beginRecomposeHeap` hits matching slots, calls `skipToGroupEnd()`, and emits zero UI nodes. -/
 theorem quickAccessSettingHeader_skipping_soundness (runMid : String → List QahVal → List UiNode) (isFavorite : Bool) :
-    ∃ endSt,
+    ∃ st1 st2,
       Jvm.runJvmRes (qahHooks runMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog
-        (initComposeState
-          [(0, .i32 (if isFavorite then 1 else 0)),
-           (1, .ext (.lambda "setIsFavorite" 0)),
-           (2, .ext (.modifier [])),
-           (3, .null),
-           (4, .ext .composer),
-           (5, .i32 0),
-           (6, .i32 0)]
-          { forceCompose := false, user := default }) =
-        some (.unit, endSt) ∧
-      endSt.heap.skipped = true ∧ endSt.heap.rootNodes = [] := by
-  cases isFavorite <;> exact runComposeUi_skipping (hasUpd := true) rfl rfl
+        (qahInitState isFavorite) = some (.unit, st1) ∧
+      Jvm.runJvmRes (qahHooks runMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog
+        (qahInitState isFavorite (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
+      st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
+  have heval : qahRunTwoPassSkip runMid isFavorite = some (.unit, .unit, true, []) := by
+    cases isFavorite <;> rfl
+  unfold qahRunTwoPassSkip at heval
+  cases h1 : Jvm.runJvmResFast (qahHooks runMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog 0
+      QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog (qahInitState isFavorite) with
+  | none => simp [h1] at heval
+  | some p1 =>
+    cases p1 with
+    | mk r1 st1 =>
+      simp only [h1] at heval
+      cases h2 : Jvm.runJvmResFast (qahHooks runMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog 0
+          QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog
+          (qahInitState isFavorite (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+      | none => simp [h2] at heval
+      | some p2 =>
+        cases p2 with
+        | mk r2 st2 =>
+          simp only [h2, Option.some.injEq, Prod.mk.injEq] at heval
+          rcases heval with ⟨rfl, rfl, hsk2, hn2⟩
+          exact ⟨st1, st2,
+            Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h1,
+            Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h2, hsk2, hn2⟩
 
 /-- UI Theorem 4: `updateScope` recomposition lambda (`lambda$1`) and `ComposableSingletons$QuickAccessSettingHeaderKt`
     `<init>`, `<clinit>`, and singleton getters. -/

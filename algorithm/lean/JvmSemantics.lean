@@ -341,8 +341,6 @@ def isSubtypeOf (objCls targetCls : String) : Bool :=
     | "com/alexvanyo/composelife/model/MacrocellWarning",
         "com/alexvanyo/composelife/model/MacrocellWarning$UnexpectedInput"
     | "com/alexvanyo/composelife/model/PlaintextWarning",
-        "com/alexvanyo/composelife/model/PlaintextWarning$EmptyFile"
-    | "com/alexvanyo/composelife/model/PlaintextWarning",
         "com/alexvanyo/composelife/model/PlaintextWarning$BlankLine"
     | "com/alexvanyo/composelife/model/PlaintextWarning",
         "com/alexvanyo/composelife/model/PlaintextWarning$ShortLine"
@@ -912,9 +910,21 @@ def copyObjArrayPrefix (srcElems dstElems : Array JvmVal) (n i : UInt32) : Nat �
   | 0 => dstElems
   | fuel + 1 =>
     if i < n then
-      let dst' := dstElems.set! i.toNat (srcElems[i.toNat]?.getD .null)
+      let dst' :=
+        if h : i.toNat < dstElems.size then
+          dstElems.set i.toNat (srcElems[i.toNat]?.getD .null) h
+        else dstElems
       copyObjArrayPrefix srcElems dst' n (i + 1) fuel
     else dstElems
+
+@[simp] def encodeMCNodeLineInner (nl : Algorithm.MCNodeLine) : Array JvmVal :=
+  #[.boxedInt 0, .boxedUInt nl.level, .null, .null, .null,
+    .boxedUInt nl.nw, .null, .null, .null, .boxedUInt nl.nwStart, .null, .null, .null,
+    .boxedUInt nl.nwEnd, .null, .null, .null, .boxedUInt nl.ne, .null, .null, .null,
+    .boxedUInt nl.neStart, .null, .null, .null, .boxedUInt nl.neEnd, .null, .null, .null,
+    .boxedUInt nl.sw, .null, .null, .null, .boxedUInt nl.swStart, .null, .null, .null,
+    .boxedUInt nl.swEnd, .null, .null, .null, .boxedUInt nl.se, .null, .null, .null,
+    .boxedUInt nl.seStart, .null, .null, .null, .boxedUInt nl.seEnd]
 
 def encodeOptScalarPair (h : Jvm.JvmHeap AlgExt) : Option (JvmVal × JvmVal) → JvmVal × Jvm.JvmHeap AlgExt
   | none =>
@@ -1854,10 +1864,12 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
         .heapRef dstAddr :: .i32 i :: .i32 n :: .heapRef srcAddr :: _inst :: rest =>
       match st.jvmHeap.get? srcAddr, st.jvmHeap.get? dstAddr with
       | some (.objArray _ srcElems), some (.objArray dstCls dstElems) =>
-        let dst' := copyObjArrayPrefix srcElems dstElems n i (n.toNat + 1)
-        .inl (some { st with
-          pc := st.pc + 1, stack := rest,
-          jvmHeap := st.jvmHeap.set dstAddr (.objArray dstCls dst') })
+        if i.toNat ≤ n.toNat && n.toNat ≤ srcElems.size && n.toNat ≤ dstElems.size then
+          let dst' := copyObjArrayPrefix srcElems dstElems n i (n.toNat + 1)
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            jvmHeap := st.jvmHeap.set dstAddr (.objArray dstCls dst') })
+        else .inr none
       | _, _ => .inr none
     | "f_Algorithm_countChars", .i32 n :: .i32 p :: .i32 limit :: bytesVal :: rest =>
       match decodeBytes st bytesVal with
@@ -2210,22 +2222,7 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
           let (addr, h') := st.jvmHeap.alloc (.objArray "java/lang/Object" #[.boxedInt 0])
           .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
         | some nl =>
-          let inner : Array JvmVal := (Array.replicate 50 .null)
-            |>.set! 0 (.boxedInt 0)
-            |>.set! 1 (.boxedUInt nl.level)
-            |>.set! 5 (.boxedUInt nl.nw)
-            |>.set! 9 (.boxedUInt nl.nwStart)
-            |>.set! 13 (.boxedUInt nl.nwEnd)
-            |>.set! 17 (.boxedUInt nl.ne)
-            |>.set! 21 (.boxedUInt nl.neStart)
-            |>.set! 25 (.boxedUInt nl.neEnd)
-            |>.set! 29 (.boxedUInt nl.sw)
-            |>.set! 33 (.boxedUInt nl.swStart)
-            |>.set! 37 (.boxedUInt nl.swEnd)
-            |>.set! 41 (.boxedUInt nl.se)
-            |>.set! 45 (.boxedUInt nl.seStart)
-            |>.set! 49 (.boxedUInt nl.seEnd)
-          let (innerAddr, h1) := st.jvmHeap.alloc (.objArray "java/lang/Object" inner)
+          let (innerAddr, h1) := st.jvmHeap.alloc (.objArray "java/lang/Object" (encodeMCNodeLineInner nl))
           let (outerAddr, h2) := h1.alloc (.objArray "java/lang/Object" #[.boxedInt 1, .heapRef innerAddr])
           .inl (some { st with pc := st.pc + 1, stack := .heapRef outerAddr :: rest, jvmHeap := h2 })
       | none => .inr none
@@ -2685,17 +2682,17 @@ def intRectCenter (l t r b : UInt32) : UInt64 :=
 def geomMooreNeighborOffsets : List (Int32 × Int32) :=
   [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
 
-/-- Copy of `Geometry.KotlinModel.packOffset`. -/
+/-- `IntOffset` packing over `Int32` delegating directly to `packIntOffset`. -/
 def geomPackOffset (x y : Int32) : UInt64 :=
-  (x.toUInt32.toUInt64 <<< 32) ||| y.toUInt32.toUInt64
+  packIntOffset x.toUInt32 y.toUInt32
 
-/-- Copy of `Geometry.KotlinModel.offsetX`. -/
+/-- `IntOffset` x-unpacking over `Int32` delegating directly to `intOffsetX`. -/
 def geomOffsetX (packed : UInt64) : Int32 :=
-  (packed >>> 32).toUInt32.toInt32
+  (intOffsetX packed).toInt32
 
-/-- Copy of `Geometry.KotlinModel.offsetY`. -/
+/-- `IntOffset` y-unpacking over `Int32` delegating directly to `intOffsetY`. -/
 def geomOffsetY (packed : UInt64) : Int32 :=
-  packed.toUInt32.toInt32
+  (intOffsetY packed).toInt32
 
 /-- Copy of `Geometry.KotlinModel.addPackedOffset`. -/
 def geomAddPackedOffset (a b : UInt64) : UInt64 :=

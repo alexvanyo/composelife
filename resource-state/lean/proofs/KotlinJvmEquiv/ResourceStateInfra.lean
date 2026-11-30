@@ -530,14 +530,16 @@ theorem runJvmResFast_instanceof_res {resolveProg : String → Option (List JvmI
     {cls : String} {v : JvmVal} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
     (res : Bool)
-    (heval : Jvm.evalInstanceOf (mkRsHooks resolveProg (d + 1) subFuel) jh cls v = res) :
+    (heval : Jvm.evalInstanceOf (mkRsHooks resolveProg (d + 1) subFuel) jh cls v = res)
+    (hopt : Jvm.evalInstanceOf? (mkRsHooks resolveProg (d + 1) subFuel) jh cls v =
+      some (Jvm.evalInstanceOf (mkRsHooks resolveProg (d + 1) subFuel) jh cls v) := by rfl) :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.instanceof cls :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .i32 (if res then 1 else 0) :: stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
   dsimp only [Jvm.stepInstr]
-  rw [heval]
+  rw [hopt, heval]
 
 theorem runJvmResFast_checkcast_res {resolveProg : String → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}

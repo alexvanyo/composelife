@@ -367,7 +367,7 @@ private theorem runJvmResFast_ldcStr {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext
 private theorem runJvmResFast_dup {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {v : Jvm.JvmVal Ext} {stk : List (Jvm.JvmVal Ext)}
     {locs : Nat → Jvm.JvmVal Ext} {jh : Jvm.JvmHeap Ext} {hp : Heap}
-    (hv : v.isCat2 = false := by rfl) :
+    (hv : v.isCat2 = false := by first | rfl | (split <;> rfl)) :
     Jvm.runJvmResFast hooks (f + 1) prog pc (.dup :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp) ?_ rfl
@@ -376,7 +376,7 @@ private theorem runJvmResFast_dup {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext He
 private theorem runJvmResFast_pop {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {v : Jvm.JvmVal Ext} {stk : List (Jvm.JvmVal Ext)}
     {locs : Nat → Jvm.JvmVal Ext} {jh : Jvm.JvmHeap Ext} {hp : Heap}
-    (hv : v.isCat2 = false := by rfl) :
+    (hv : v.isCat2 = false := by first | rfl | (split <;> rfl)) :
     Jvm.runJvmResFast hooks (f + 1) prog pc (.pop :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp) ?_ rfl

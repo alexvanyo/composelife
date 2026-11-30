@@ -1790,11 +1790,32 @@ theorem hashCode_equiv (resolveProg : String → Option (List JvmInstr))
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.istore 1) (by rfl) rfl]; rw [stepInstr_istore_i32]; dsimp only
     exact hProv (k + 38) _ (by omega) (by simp [setLocal, h0]) (by simp [setLocal])
 
-private theorem stepInstr_instanceof_val (hooks : Jvm.JvmHooks UiExt UiHeap)
-    (pc : Nat) (cls : String) (v : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
+private theorem stepInstr_instanceof_null (hooks : Jvm.JvmHooks UiExt UiHeap)
+    (pc : Nat) (cls : String) (stk : List JvmVal) (locs : Nat → JvmVal)
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
-    Jvm.stepInstr hooks (.instanceof cls) ⟨pc, v :: stk, locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, .i32 (if Jvm.evalInstanceOf hooks jh cls v then 1 else 0) :: stk, locs, jh, hp⟩) := rfl
+    Jvm.stepInstr hooks (.instanceof cls) ⟨pc, .null :: stk, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, .i32 (if Jvm.evalInstanceOf hooks jh cls .null then 1 else 0) :: stk, locs, jh, hp⟩) := rfl
+
+private theorem stepInstr_instanceof_single {hooks : Jvm.JvmHooks UiExt UiHeap}
+    {pc : Nat} {cls : String} {addr : Nat} {c : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {jh : Jvm.JvmHeap UiExt} {hp : UiHeap} (hs : HasSingleFields jh addr c) :
+    Jvm.stepInstr hooks (.instanceof cls) ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, .i32 (if Jvm.evalInstanceOf hooks jh cls (.heapRef addr) then 1 else 0) :: stk,
+        locs, jh, hp⟩) := by
+  obtain ⟨_, _, hget, _, _⟩ := hs
+  unfold Jvm.stepInstr
+  simp [Jvm.evalInstanceOf?, Jvm.evalInstanceOf, Jvm.JvmHeap.checkInstanceOf, hget]
+
+private theorem stepInstr_instanceof_inProgress {hooks : Jvm.JvmHooks UiExt UiHeap}
+    {pc : Nat} {cls : String} {addr : Nat} {c p : JvmVal} {pr : Float32} {m : JvmVal}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap UiExt} {hp : UiHeap}
+    (hi : HasInProgressFields jh addr c p pr m) :
+    Jvm.stepInstr hooks (.instanceof cls) ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, .i32 (if Jvm.evalInstanceOf hooks jh cls (.heapRef addr) then 1 else 0) :: stk,
+        locs, jh, hp⟩) := by
+  obtain ⟨_, _, hget, _, _, _, _, _⟩ := hi
+  unfold Jvm.stepInstr
+  simp [Jvm.evalInstanceOf?, Jvm.evalInstanceOf, Jvm.JvmHeap.checkInstanceOf, hget]
 
 private theorem stepInstr_checkcast_some (hooks : Jvm.JvmHooks UiExt UiHeap)
     (pc : Nat) (cls : String) (v v' : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
@@ -1847,7 +1868,7 @@ theorem equals_null_equiv (resolveProg : String → Option (List JvmInstr))
   rw [runJvmRes_if_acmpne_heapRef_null _ _ _ 2 5 addr _ _ _ _ (by rfl)]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_null]
   simp only [Jvm.evalInstanceOf, Bool.false_eq_true, ↓reduceIte]
   rw [runJvmRes_ifne_i32 _ _ _ 7 10 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((0 : UInt32) != 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
@@ -1878,7 +1899,7 @@ theorem equals_single_equiv (resolveProg : String → Option (List JvmInstr))
   simp only [beq_false_of_ne hne, Bool.false_eq_true, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_single hs2]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_single_not_inProgress resolveProg depth sf hs2,
     Bool.false_eq_true, ↓reduceIte]
   rw [runJvmRes_ifne_i32 _ _ _ 7 10 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
@@ -1920,7 +1941,7 @@ theorem equals_inProgress_equiv (resolveProg : String → Option (List JvmInstr)
   simp only [beq_false_of_ne hne, Bool.false_eq_true, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]; dsimp only [Jvm.evalInstanceOf]
+  rw [stepInstr_instanceof_inProgress hi2]; dsimp only [Jvm.evalInstanceOf]
   simp only [checkInstanceOf_inProgress resolveProg depth sf hi2, ↓reduceIte]
   rw [runJvmRes_ifne_i32 _ _ _ 7 10 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) != 0) = true from rfl, ↓reduceIte]
@@ -2447,7 +2468,7 @@ theorem isInProgress_single_equiv (resolveProg : String → Option (List JvmInst
       [(0, Jvm.JvmVal.heapRef addr)]) 1 (.heapRef addr) 1 = .heapRef addr := rfl
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_single hs]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_single resolveProg depth sf hs, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 7 10 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
@@ -2482,14 +2503,14 @@ theorem isInProgress_inProgress_equiv (resolveProg : String → Option (List Jvm
       [(0, Jvm.JvmVal.heapRef addr)]) 1 (.heapRef addr) 1 = .heapRef addr := rfl
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_inProgress hi]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_inProgress_not_single resolveProg depth sf hi,
     Bool.false_eq_true, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 7 10 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((0 : UInt32) == 0) = true from rfl, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_inProgress hi]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_inProgress resolveProg depth sf hi, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 12 15 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
@@ -2526,7 +2547,7 @@ theorem getProgressToTrue_inProgress_equiv (resolveProg : String → Option (Lis
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.astore 1) (by rfl) rfl]; rw [stepInstr_astore]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, hl1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_inProgress hi]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_inProgress resolveProg (d + 1) sf hi, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 7 24 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
@@ -2598,14 +2619,14 @@ theorem getProgressToTrue_single_equiv (resolveProg : String → Option (List Jv
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.astore 1) (by rfl) rfl]; rw [stepInstr_astore]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, hl1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_single hs]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_single_not_inProgress resolveProg depth sf hs,
     Bool.false_eq_true, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 7 24 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((0 : UInt32) == 0) = true from rfl, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, hl1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_single hs]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_single resolveProg depth sf hs, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 26 37 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
@@ -2833,7 +2854,7 @@ theorem map_single_equiv (resolveProg : String → Option (List JvmInstr))
       [(0, Jvm.JvmVal.heapRef addr), (1, fnVal)]) 2 (.heapRef addr) 2 = .heapRef addr := rfl
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 2) (by rfl) rfl]; rw [stepInstr_aload, hl2]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_single hs]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_single resolveProg depth sf hs, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 10 22 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
@@ -2902,14 +2923,14 @@ private theorem map_inProgress_prefix (resolveProg : String → Option (List Jvm
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.astore 2) (by rfl) rfl]; rw [stepInstr_astore]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 2) (by rfl) rfl]; rw [stepInstr_aload, hl2]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_inProgress hi]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_inProgress_not_single resolveProg (d + 2) sf hi,
     Bool.false_eq_true, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 10 22 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((0 : UInt32) == 0) = true from rfl, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 2) (by rfl) rfl]; rw [stepInstr_aload, hl2]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
-  rw [stepInstr_instanceof_val]
+  rw [stepInstr_instanceof_inProgress hi]
   simp only [Jvm.evalInstanceOf, checkInstanceOf_inProgress resolveProg (d + 2) sf hi, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 24 48 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
