@@ -297,15 +297,8 @@ private theorem copyPrefix_loop (rem fuel : Nat) (jh : Jvm.JvmHeap AlgExt) (hp :
         dsimp only [jh1]
         rw [jvmHeap_set_set]
         congr 3
-        apply Array.ext
-        · simp [dst1, Array.size_set]
-        · intro k hk1 hk2
-          simp only [Array.set!_eq_setIfInBounds]
-          rw [Array.getElem_setIfInBounds (by simp [dst1] at hk1; exact hk1)]
-          simp only [dst1, Array.getElem_set]
-          split
-          · rw [Array.getElem?_eq_getElem hisrc, Option.getD_some]
-          · rfl
+        simp only [hidst, ↓reduceDIte, Array.getElem?_eq_getElem hisrc, Option.getD_some]
+        rfl
     · have hiltn_neg : ¬(i.toNat < n.toNat) := fun h => hlt (UInt32.lt_iff_toNat_lt.mpr h)
       have hieq_nat : i.toNat = n.toNat := by omega
       have hieq : i = n := UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hieq_nat)
@@ -461,19 +454,24 @@ private theorem stepStatic_copyPrefix_heap
     (hcls : cls = "com/alexvanyo/composelife/model/Life105LeanKt" ∨ cls = "com/alexvanyo/composelife/model/Life106LeanKt" ∨ cls = "com/alexvanyo/composelife/model/MacroCellLeanKt" ∨
       cls = "com/alexvanyo/composelife/model/PlaintextLeanKt" ∨ cls = "com/alexvanyo/composelife/model/RleLeanKt")
     (hsrc : jh.get? srcAddr = some (.objArray srcCls srcElems))
-    (hdst : jh.get? dstAddr = some (.objArray dstCls dstElems)) :
+    (hdst : jh.get? dstAddr = some (.objArray dstCls dstElems))
+    (hi : i.toNat ≤ n.toNat) (hns : n.toNat ≤ srcElems.size) (hnd : n.toNat ≤ dstElems.size) :
     stepInvokeStatic ⟨pc, .heapRef dstAddr :: .i32 i :: .i32 n :: .heapRef srcAddr :: inst :: rest, locs, jh, hp⟩
       cls "f_Algorithm_copyPrefix___redArg-yOCu0fQ" "(Ljava/lang/Object;[Ljava/lang/Object;II[Ljava/lang/Object;)V" =
       .inl (some ⟨pc + 1, rest, locs,
         jh.set dstAddr (.objArray dstCls (copyObjArrayPrefix srcElems dstElems n i (n.toNat + 1))),
         hp⟩) := by
+  have hcond : (decide (i.toNat ≤ n.toNat) && decide (n.toNat ≤ srcElems.size) && decide (n.toNat ≤ dstElems.size)) = true := by
+    simp [hi, hns, hnd]
   rcases hcls with rfl | rfl | rfl | rfl | rfl <;>
     (refine Eq.trans (b := match jh.get? srcAddr, jh.get? dstAddr with
       | some (.objArray _ se), some (.objArray dc de) =>
-        .inl (some ⟨pc + 1, rest, locs,
-          jh.set dstAddr (.objArray dc (copyObjArrayPrefix se de n i (n.toNat + 1))), hp⟩)
+        if i.toNat ≤ n.toNat && n.toNat ≤ se.size && n.toNat ≤ de.size then
+          .inl (some ⟨pc + 1, rest, locs,
+            jh.set dstAddr (.objArray dc (copyObjArrayPrefix se de n i (n.toNat + 1))), hp⟩)
+        else .inr none
       | _, _ => .inr none) rfl ?_
-     rw [hsrc, hdst])
+     rw [hsrc, hdst]; simp only [hcond, ↓reduceIte])
 
 private theorem jvmHeap_alloc_set_set_push (H : Jvm.JvmHeap AlgExt)
     (a0 a1 a2 : Jvm.HeapObj AlgExt) :
@@ -710,7 +708,18 @@ private theorem growBufPush_spec (cls : String)
         (by cases elem <;> simp_all [Jvm.isArrayElemCompat, Jvm.JvmVal.isRef]))]
       heap_step_blk (growBufPushProg cls)
       split_res_fuel 1
-      rw [runJvmResFast_invokestatic_step (stepStatic_copyPrefix_heap hcls hdata1 ha_filled)]
+      rw [runJvmResFast_invokestatic_step (stepStatic_copyPrefix_heap hcls hdata1 ha_filled
+        (Nat.zero_le _)
+        (Nat.le_of_eq hcap_nat)
+        (by
+          simp only [filled, Array.size_ofFn, Array.size_replicate]
+          have hcap32 : dataElems.size < 2 ^ 32 := by omega
+          have hshl : (UInt32.ofNat dataElems.size <<< 1).toNat = dataElems.size * 2 := by
+            rw [UInt32.toNat_shiftLeft, UInt32.toNat_ofNat', Nat.mod_eq_of_lt hcap32,
+              show (1 : UInt32).toNat % 32 = 1 from by decide, Nat.shiftLeft_eq, Nat.pow_one]
+            exact Nat.mod_eq_of_lt (by omega)
+          rw [hcap_nat, UInt32.toNat_add, hshl, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+          omega))]
       heap_step_blk (growBufPushProg cls)
       split_res_fuel 1; rw [runJvmResFast_anewarray_obj (by decide)]
       change runJvmResFast _ _ _ _ ⟨_, _, _, jb0, hp⟩ = _

@@ -29,6 +29,7 @@ internal data class JvmMethodSignature(
 internal data class JvmFieldSignature(val name: String, val descriptor: String, val isStatic: Boolean)
 
 internal data class ParsedClassSignatures(
+    val thisInternalName: String,
     val superInternalName: String?,
     val interfaceInternalNames: List<String>,
     val fields: List<JvmFieldSignature>,
@@ -88,6 +89,26 @@ internal fun collectClassHierarchy(
     return classes
 }
 
+internal fun findShadowedInstanceFields(
+    classLoader: ClassLoader,
+    internalClassName: String,
+    cache: MutableMap<String, ParsedClassSignatures?>,
+): List<Pair<String, List<String>>> {
+    val fieldOwners = linkedMapOf<String, MutableList<String>>()
+    var currentName: String? = internalClassName
+    val visited = mutableSetOf<String>()
+    while (currentName != null && visited.add(currentName)) {
+        val parsed = loadParsedClass(classLoader, currentName, cache) ?: break
+        for (field in parsed.fields) {
+            if (!field.isStatic) {
+                fieldOwners.getOrPut(field.name) { mutableListOf() }.add(currentName)
+            }
+        }
+        currentName = parsed.superInternalName
+    }
+    return fieldOwners.entries.filter { it.value.size > 1 }.map { it.key to it.value }
+}
+
 private fun loadParsedClass(
     classLoader: ClassLoader,
     internalClassName: String,
@@ -117,7 +138,7 @@ internal fun parseClassMethodSignatures(classBytes: ByteArray): ParsedClassSigna
     }
 
     input.readUnsignedShort() // access_flags
-    input.readUnsignedShort() // this_class
+    val thisName = resolveClass(input.readUnsignedShort()).orEmpty()
     val superName = resolveClass(input.readUnsignedShort())
 
     val ifaceCount = input.readUnsignedShort()
@@ -128,6 +149,7 @@ internal fun parseClassMethodSignatures(classBytes: ByteArray): ParsedClassSigna
     val fields = readFields(input, utf8)
     val methods = readMethods(input, utf8)
     return ParsedClassSignatures(
+        thisInternalName = thisName,
         superInternalName = superName,
         interfaceInternalNames = interfaces,
         fields = fields,

@@ -144,7 +144,11 @@ internal fun auditLeanHookSignatures(
     requireProjectClassesOnClasspath: Boolean = false,
 ) {
     val stripped = stripLeanCommentsPreservingStrings(leanSource)
+    val referencedProjectClasses = LinkedHashSet<String>()
     for (ref in extractHookedMethodRefs(stripped)) {
+        if (ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
+            referencedProjectClasses.add(ref.internalClassName)
+        }
         val hierarchy = collectClassHierarchy(classLoader, ref.internalClassName, classCache)
         if (hierarchy == null) {
             if (requireProjectClassesOnClasspath && ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
@@ -160,6 +164,9 @@ internal fun auditLeanHookSignatures(
     }
 
     for (ref in extractHookedFieldRefs(stripped)) {
+        if (ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
+            referencedProjectClasses.add(ref.internalClassName)
+        }
         val hierarchy = collectClassHierarchy(classLoader, ref.internalClassName, classCache)
         if (hierarchy == null) {
             if (requireProjectClassesOnClasspath && ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
@@ -180,6 +187,17 @@ internal fun auditLeanHookSignatures(
                 "(available static fields: ${fields.filter { it.isStatic }.map { it.name }}).",
         )
     }
+
+    auditSubtypeEdgesAndFields(
+        context = ClasspathAuditContext(
+            classLoader = classLoader,
+            sourceLabel = sourceLabel,
+            classCache = classCache,
+            requireProjectClassesOnClasspath = requireProjectClassesOnClasspath,
+        ),
+        strippedLeanSource = stripped,
+        referencedProjectClasses = referencedProjectClasses,
+    )
 }
 
 private fun auditMethodRefAgainstLiveClass(

@@ -527,8 +527,8 @@ theorem step_instanceof_inst {a : Nat} {cls ocls : String} {fields : List (Strin
     (hg : jh.get? a = some (.instance ocls fields)) (hsub : algKotlinIsSubtypeOf ocls cls = true) :
     Jvm.stepInstr (algKotlinHooksWith ip) (.instanceof cls) ⟨pc, .heapRef a :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, .i32 1 :: stk, locs, jh, hp⟩) := by
-  have hc : Jvm.evalInstanceOf (algKotlinHooksWith ip) jh cls (.heapRef a) = true := by
-    simp only [Jvm.evalInstanceOf, Jvm.JvmHeap.checkInstanceOf, hg, Jvm.HeapObj.matchesType]
+  have hc : Jvm.evalInstanceOf? (algKotlinHooksWith ip) jh cls (.heapRef a) = some true := by
+    simp only [Jvm.evalInstanceOf?, hg, Option.map_some, Jvm.HeapObj.matchesType]
     have : (algKotlinHooksWith ip).isSubtypeOf = algKotlinIsSubtypeOf := rfl
     rw [this, hsub]; simp
   unfold Jvm.stepInstr

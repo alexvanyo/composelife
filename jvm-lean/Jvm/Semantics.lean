@@ -419,6 +419,9 @@ def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
   | "java/util/ArrayList", "java/util/List" => true
   | "java/util/ArrayList", "java/util/Collection" => true
   | "java/util/ArrayList", "java/lang/Iterable" => true
+  | "java/util/ArrayList", "java/io/Serializable" => true
+  | "java/util/ArrayList", "java/lang/Cloneable" => true
+  | "java/util/ArrayList", "java/util/RandomAccess" => true
   | "java/util/List", "java/util/Collection" => true
   | "java/util/List", "java/lang/Iterable" => true
   | "java/util/Set", "java/util/Collection" => true
@@ -581,6 +584,17 @@ def evalInstanceOf {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
   | .null => false
   | .heapRef addr => jh.checkInstanceOf cls addr hooks.isSubtypeOf
   | _ => hooks.checkInstanceOf cls v
+
+/-- Fail-closed `instanceof` evaluation: returns `none` on dangling `.heapRef` addresses or
+non-reference primitive values (per JVMS §6.5), `some false` on `.null`, and otherwise
+delegates to `HeapObj.matchesType` or `evalInstanceOf`. -/
+def evalInstanceOf? {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (jh : JvmHeap Ext) (cls : String) (v : JvmVal Ext) : Option Bool :=
+  match v with
+  | .null => some false
+  | .heapRef addr => (jh.get? addr).map fun obj => obj.matchesType hooks.isSubtypeOf cls
+  | .i32 _ | .i64 _ | .f32 _ | .f64 _ | .bool _ | .unit => none
+  | _ => some (evalInstanceOf hooks jh cls v)
 
 def evalCheckCast {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     (jh : JvmHeap Ext) (cls : String) (v : JvmVal Ext) : Option (JvmVal Ext) :=
@@ -1928,8 +1942,9 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
   | .instanceof cls =>
     match st.stack with
     | v :: rest =>
-      let res := evalInstanceOf hooks st.jvmHeap cls v
-      .inl (some { st with pc := st.pc + 1, stack := .i32 (if res then 1 else 0) :: rest })
+      match evalInstanceOf? hooks st.jvmHeap cls v with
+      | some res => .inl (some { st with pc := st.pc + 1, stack := .i32 (if res then 1 else 0) :: rest })
+      | none => .inr none
     | _ => .inr none
   | .invokevirtual cls method desc => stepInvokeVirtualGeneric hooks st cls method desc
   | .invokespecial cls method desc => stepInvokeSpecialGeneric hooks st cls method desc

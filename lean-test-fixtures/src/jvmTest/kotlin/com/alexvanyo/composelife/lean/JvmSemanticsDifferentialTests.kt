@@ -159,6 +159,58 @@ class JvmSemanticsDifferentialTests {
             tempDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun compose_runtime_matches_updateChangedFlags_and_recomposition_lifecycle() {
+        val repoRoot = findRepoRootForDiffTest()
+        val composeLeanDir = repoRoot.resolve("compose-jvm-lean")
+        val tempDir = Files.createTempDirectory("composelife-compose-diff-")
+        try {
+            val baseLeanPath = runCommand(
+                workingDir = composeLeanDir,
+                command = listOf("lake", "env", "printenv", "LEAN_PATH"),
+            ).trim()
+            val leanEnv = mapOf(
+                "LEAN_PATH" to listOf(
+                    composeLeanDir.resolve(".lake/build/lib/lean").toString(),
+                    baseLeanPath,
+                ).filter { it.isNotEmpty() }.joinToString(":"),
+            )
+            val flagSamples = listOf(
+                0,
+                1,
+                0x12492492,
+                0x24924924,
+                0x36DB6DB6,
+                -1,
+                0x15555555,
+                0x2AAAAAAA,
+                0x00012345,
+            )
+            val runnerFile = tempDir.resolve("RunComposeDiff.lean")
+            runnerFile.writeText(buildComposeRuntimeDifferentialDriver(flagSamples))
+            val output = runCommand(
+                workingDir = composeLeanDir,
+                env = leanEnv,
+                command = listOf(
+                    "lake",
+                    "env",
+                    "lean",
+                    "-j",
+                    "2",
+                    "-M",
+                    "4096",
+                    runnerFile.toString(),
+                ),
+            )
+            assertTrue(
+                output.contains("COMPOSE_RUNTIME_DIFF_OK:${flagSamples.size}"),
+                "Expected COMPOSE_RUNTIME_DIFF_OK:${flagSamples.size}, got:\n$output",
+            )
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
 }
 
 private fun addIntegerCases(cases: MutableList<DiffCase>) {
@@ -649,6 +701,82 @@ private fun addStdlibAndStringCases(cases: MutableList<DiffCase>) {
         args = listOf(LeanVal.Str("gen"), LeanVal.I32(42)),
         expected = ExpectedOutcome.Str(diffTemplateConcat("gen", 42)),
     )
+    for (idx in listOf(0, 1)) {
+        cases += DiffCase(
+            label = "objArrayStoreLoad($idx)",
+            progName = "JvmDifferentialFixturesKt_diffObjArrayStoreLoad_prog",
+            args = listOf(LeanVal.Str("alpha"), LeanVal.Str("beta"), LeanVal.I32(idx)),
+            expected = ExpectedOutcome.Str(diffObjArrayStoreLoad("alpha", "beta", idx)),
+        )
+    }
+    for (badIdx in listOf(-1, 2)) {
+        cases += DiffCase(
+            label = "objArrayStoreLoad($badIdx) OOB fail-closed",
+            progName = "JvmDifferentialFixturesKt_diffObjArrayStoreLoad_prog",
+            args = listOf(LeanVal.Str("alpha"), LeanVal.Str("beta"), LeanVal.I32(badIdx)),
+            expected = ExpectedOutcome.FailClosed,
+        )
+    }
+    cases += DiffCase(
+        label = "objArrayStoreCompat(false)",
+        progName = "JvmDifferentialFixturesKt_diffObjArrayStoreCompat_prog",
+        args = listOf(LeanVal.I32(0)),
+        expected = ExpectedOutcome.I32(diffObjArrayStoreCompat(false)),
+    )
+    cases += DiffCase(
+        label = "objArrayStoreCompat(true) ArrayStoreException fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffObjArrayStoreCompat_prog",
+        args = listOf(LeanVal.I32(1)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    for ((a, b) in listOf("one" to "two", "same" to "same")) {
+        cases += DiffCase(
+            label = "collectionDedupAndIter($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffCollectionDedupAndIter_prog",
+            args = listOf(LeanVal.Str(a), LeanVal.Str(b)),
+            expected = ExpectedOutcome.Str(diffCollectionDedupAndIter(a, b)),
+        )
+    }
+    for (newLen in listOf(1, 2, 3)) {
+        cases += DiffCase(
+            label = "arraysCopyAndPair($newLen)",
+            progName = "JvmDifferentialFixturesKt_diffArraysCopyAndPair_prog",
+            args = listOf(LeanVal.Str("left"), LeanVal.Str("right"), LeanVal.I32(newLen)),
+            expected = ExpectedOutcome.Str(diffArraysCopyAndPair("left", "right", newLen)),
+        )
+    }
+    cases += DiffCase(
+        label = "arraysCopyAndPair(-1) negative size fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffArraysCopyAndPair_prog",
+        args = listOf(LeanVal.Str("left"), LeanVal.Str("right"), LeanVal.I32(-1)),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    for (kind in listOf(0, 1, 2)) {
+        cases += DiffCase(
+            label = "instanceOfAndCast($kind)",
+            progName = "JvmDifferentialFixturesKt_diffInstanceOfAndCast_prog",
+            args = listOf(LeanVal.I32(kind)),
+            expected = ExpectedOutcome.I32(diffInstanceOfAndCast(kind)),
+        )
+    }
+    cases += DiffCase(
+        label = "badCast fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffBadCastFailClosed_prog",
+        args = emptyList(),
+        expected = ExpectedOutcome.FailClosed,
+    )
+    cases += DiffCase(
+        label = "throwFailClosed(false)",
+        progName = "JvmDifferentialFixturesKt_diffThrowFailClosed_prog",
+        args = listOf(LeanVal.I32(0)),
+        expected = ExpectedOutcome.I32(diffThrowFailClosed(false)),
+    )
+    cases += DiffCase(
+        label = "throwFailClosed(true) athrow fail-closed",
+        progName = "JvmDifferentialFixturesKt_diffThrowFailClosed_prog",
+        args = listOf(LeanVal.I32(1)),
+        expected = ExpectedOutcome.FailClosed,
+    )
 }
 
 private fun buildDifferentialLeanDriver(cases: List<DiffCase>): String = buildString {
@@ -713,6 +841,27 @@ private fun buildDifferentialLeanDriver(cases: List<DiffCase>): String = buildSt
     appendLine("  match stepInstr diffHooks .pop { st0 with stack := [.f64 1.0] } with")
     appendLine("  | .inr none => pure ()")
     appendLine("  | _ => throw (IO.userError \"pop on cat-2 f64 must fail closed\")")
+    appendLine(
+        "  match stepInstr diffHooks (.instanceof \"java/lang/String\") " +
+            "{ st0 with stack := [.heapRef 99] } with",
+    )
+    appendLine("  | .inr none => pure ()")
+    appendLine("  | _ => throw (IO.userError \"instanceof on dangling heapRef must fail closed\")")
+    appendLine(
+        "  match stepInstr diffHooks (.instanceof \"java/lang/Object\") " +
+            "{ st0 with stack := [.i32 7] } with",
+    )
+    appendLine("  | .inr none => pure ()")
+    appendLine("  | _ => throw (IO.userError \"instanceof on primitive i32 must fail closed\")")
+    appendLine(
+        "  match stepInstr diffHooks (.instanceof \"java/lang/String\") " +
+            "{ st0 with stack := [.null] } with",
+    )
+    appendLine("  | .inl (some st') =>")
+    appendLine("    match st'.stack with")
+    appendLine("    | [.i32 0] => pure ()")
+    appendLine("    | _ => throw (IO.userError \"null instanceof must push 0\")")
+    appendLine("  | _ => throw (IO.userError \"null instanceof must succeed with 0\")")
     appendLine()
     val chunks = cases.chunked(25)
     chunks.forEachIndexed { idx, chunk ->
@@ -749,6 +898,62 @@ private fun buildDifferentialLeanDriver(cases: List<DiffCase>): String = buildSt
     appendLine("  IO.println \"DIFF_OK:${cases.size}\"")
     appendLine()
     appendLine("#eval runDiffChecks")
+}
+
+private fun buildComposeRuntimeDifferentialDriver(flagSamples: List<Int>): String = buildString {
+    appendLine("import ComposerRuntime")
+    appendLine()
+    appendLine("open ComposeJvm.Compose")
+    appendLine()
+    appendLine("private def checkComposeRuntime : IO Unit := do")
+    for (flags in flagSamples) {
+        val lowBits = flags and 0x12492492
+        val highBits = flags and 0x24924924
+        val expected = (flags and (lowBits or highBits).inv()) or (highBits ushr 1) or (lowBits shl 1)
+        val inU32 = Integer.toUnsignedString(flags)
+        val expU32 = Integer.toUnsignedString(expected)
+        appendLine("  if updateChangedFlags ($inU32 : UInt32) != ($expU32 : UInt32) then")
+        appendLine("    throw (IO.userError \"updateChangedFlags mismatch for $flags\")")
+    }
+    appendLine("  let m0 : ComposerModel UInt32 := ComposerModel.initial true")
+    appendLine("  let m1 := startRestartGroup m0 100")
+    appendLine("  let (ch1, m2) := checkChangedSlot (· == ·) m1 42")
+    appendLine("  if !ch1 then throw (IO.userError \"initial changed slot must be true\")")
+    appendLine("  let (rem1, m3) := readRememberSlot m2")
+    appendLine("  if rem1 != none then throw (IO.userError \"initial remember slot must be empty\")")
+    appendLine("  let (sid, m4) := allocMutableState m3 7")
+    appendLine("  let m5 := writeRememberSlot m4 (UInt32.ofNat sid)")
+    appendLine("  let some (sv1, m6) := readMutableState m5 sid")
+    appendLine("    | throw (IO.userError \"readMutableState failed\")")
+    appendLine("  if sv1 != 7 then throw (IO.userError \"unexpected initial MutableState value\")")
+    appendLine("  let (gk?, m7) := endRestartGroup m6")
+    appendLine("  let some gk := gk? | throw (IO.userError \"endRestartGroup must return group key\")")
+    appendLine("  let m8 := setGroupRestartClosure m7 gk 999")
+    appendLine("  if rootRestartClosure? m8 != some 999 then throw (IO.userError \"rootRestartClosure mismatch\")")
+    appendLine("  -- Recomposition pass with unchanged param and clean state should skip")
+    appendLine("  let r0 := startRestartGroup (beginRecompose m8) 100")
+    appendLine("  let (ch2, r1) := checkChangedSlot (· == ·) r0 42")
+    appendLine("  if ch2 then throw (IO.userError \"unchanged slot must return false on recompose\")")
+    appendLine("  if shouldExecute r1 false 0 then throw (IO.userError \"clean unchanged group must skip\")")
+    appendLine("  let (_, r2) := endRestartGroup (skipToGroupEnd r1)")
+    appendLine("  -- Snapshot MutableState mutation must mark reader group dirty")
+    appendLine("  let some w1 := writeMutableState (· == ·) r2 sid 8")
+    appendLine("    | throw (IO.userError \"writeMutableState failed\")")
+    appendLine("  let d0 := startRestartGroup (beginRecompose w1) 100")
+    appendLine("  let (ch3, d1) := checkChangedSlot (· == ·) d0 42")
+    appendLine("  if ch3 then throw (IO.userError \"param slot still unchanged\")")
+    appendLine("  if !shouldExecute d1 false 0 then throw (IO.userError \"dirty group must re-execute\")")
+    appendLine("  let (rem2, d2) := readRememberSlot d1")
+    appendLine("  if rem2 != some (UInt32.ofNat sid) then throw (IO.userError \"remember slot must hit on recompose\")")
+    appendLine("  let some (sv2, d3) := readMutableState d2 sid")
+    appendLine("    | throw (IO.userError \"readMutableState after write failed\")")
+    appendLine("  if sv2 != 8 then throw (IO.userError \"expected updated MutableState value 8\")")
+    appendLine("  let (_, d4) := endRestartGroup d3")
+    appendLine("  let c0 := startRestartGroup (beginRecompose d4) 100")
+    appendLine("  if shouldExecute c0 false 0 then throw (IO.userError \"endRestartGroup must clear dirty flag\")")
+    appendLine("  IO.println \"COMPOSE_RUNTIME_DIFF_OK:${flagSamples.size}\"")
+    appendLine()
+    appendLine("#eval checkComposeRuntime")
 }
 
 private fun formatSlots(args: List<LeanVal>): String {
