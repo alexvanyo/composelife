@@ -701,9 +701,8 @@ private theorem stepInstr_putfield_instance (hooks : Jvm.JvmHooks UiExt UiHeap)
     Jvm.stepInstr hooks (.putfield cls fld desc)
         ⟨pc, v :: .heapRef addr :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, stk, locs,
-        jh.set addr (.instance objCls ((fld, v) :: fields.filter (fun (f, _) => f != fld))), hp⟩) := by
-  unfold Jvm.stepInstr
-  simp [Jvm.HeapObj.setField, hget, hsub]
+        jh.set addr (.instance objCls ((fld, v) :: fields.filter (fun (f, _) => f != fld))), hp⟩) :=
+  Jvm.stepInstr_putfield_instance hooks hget hsub
 
 private theorem stepPutField_instance (resolveProg : String → Option (List JvmInstr))
     (d sf pc : Nat) (cls fld desc : String) (v : JvmVal) (addr : Nat)
