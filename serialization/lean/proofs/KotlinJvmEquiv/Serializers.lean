@@ -927,10 +927,10 @@ theorem surrogatingSerializer_init_equiv
         rw [runJvmRes_step_inl (st' := ⟨16, [.ext (.serialDescriptor serialName (some descName)), .heapRef selfAddr], locs0, jh3, hp⟩) rfl rfl stepInstr_serialDescriptor]
         rw [runJvmRes_step_inl (st' := ⟨17, [], locs0, jh4, hp⟩) rfl rfl]
         · exact runJvmRes_step_inr rfl rfl rfl
-        · dsimp only [Jvm.stepInstr]; rw [hget3]; rfl
-      · dsimp only [Jvm.stepInstr]; rw [hget2]; rfl
-    · dsimp only [Jvm.stepInstr]; rw [hget1]; rfl
-  · dsimp only [Jvm.stepInstr]; rw [hget0]; rfl
+        · exact Jvm.stepInstr_putfield_instance serBaseHooks hget3 rfl
+      · exact Jvm.stepInstr_putfield_instance serBaseHooks hget2 rfl
+    · exact Jvm.stepInstr_putfield_instance serBaseHooks hget1 rfl
+  · exact Jvm.stepInstr_putfield_instance serBaseHooks hget0 rfl
 
 theorem surrogatingSerializer_getDescriptor_equiv
     (selfAddr : Nat) (descVal : SerVal) (fields : List (String × SerVal))

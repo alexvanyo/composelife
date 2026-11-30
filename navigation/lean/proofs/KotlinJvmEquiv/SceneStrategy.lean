@@ -244,6 +244,15 @@ theorem singlePaneSceneStrategy_then_equiv (s1 s2 : Nat) (hp : SceneHeap) :
       (initSceneJvmState [(0, .ext (.strategy s1)), (1, .ext (.strategy s2))] hp {}) =
     some (.ext (.chainedStrategy s1 s2)) := rfl
 
+private theorem runJvmRes_step_invokestatic {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
+    (fuel : Nat) (prog : List JvmInstr) (st st' : Jvm.JvmState Ext Heap) (cls method desc : String)
+    (hfetch : prog[st.pc]? = some (.invokestatic cls method desc))
+    (hstep : Jvm.stepInstr hooks (.invokestatic cls method desc) st = .inl (some st')) :
+    Jvm.runJvmRes hooks (fuel + 1) prog st = Jvm.runJvmRes hooks fuel prog st' := by
+  rw [Jvm.runJvmRes, hfetch]
+  dsimp only
+  rw [hstep]
+
 theorem singlePaneSceneStrategy_calculateScene_equiv (scopeId eid ck : Nat) (xs : List (Nat × Nat))
     (hp : SceneHeap) :
     let entries := xs ++ [(eid, ck)]
@@ -256,13 +265,63 @@ theorem singlePaneSceneStrategy_calculateScene_equiv (scopeId eid ck : Nat) (xs 
       getField? endSt.jvmHeap 0 "previousEntries" = some (.ext (.entryList xs)) := by
   have hlast : (xs ++ [(eid, ck)]).getLast? = some (eid, ck) := by simp
   have hdrop : (xs ++ [(eid, ck)]).dropLast = xs := by simp
-  refine ⟨_, ?_, ?_, ?_, ?_⟩ <;>
-    simp [SinglePaneSceneStrategy_calculateScene_prog, sceneHooks, mkSceneHooks, sceneResolveProg,
-      SinglePaneScene_init_prog, sceneBaseHooks, initSceneJvmState, getField?,
-      Jvm.initJvmState, Jvm.runJvmRes, Jvm.stepInstr, Jvm.JvmVal.isCat2, Jvm.evalInstanceOf?,
-      Jvm.JvmHeap.alloc, Jvm.JvmHeap.get?,
-      Jvm.JvmHeap.set, Jvm.JvmHeap.checkCast, Jvm.JvmHeap.checkInstanceOf, Jvm.HeapObj.matchesType,
-      hlast, hdrop]
+  dsimp only
+  let st0 := initSceneJvmState [(0, .ext (.strategy 0)), (1, .ext (.scope scopeId)),
+    (2, .ext (.entryList (xs ++ [(eid, ck)])))] hp {}
+  let jh1 : Jvm.JvmHeap SceneExt :=
+    { objects := #[.instance "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene" []] }
+  let st9 : ScState :=
+    { st0 with pc := 9, stack := [.ext (.entryList (xs ++ [(eid, ck)])), .heapRef 0, .heapRef 0], jvmHeap := jh1 }
+  let st10 : ScState :=
+    { st0 with pc := 10, stack := [.ext (.navEntry eid ck), .heapRef 0, .heapRef 0], jvmHeap := jh1 }
+  let st13 : ScState :=
+    { st0 with
+      pc := 13,
+      stack := [.ext (.entryList (xs ++ [(eid, ck)])), .ext (.keyVal ck), .heapRef 0, .heapRef 0],
+      jvmHeap := jh1 }
+  let st14 : ScState :=
+    { st0 with
+      pc := 14,
+      stack := [.ext (.navEntry eid ck), .ext (.keyVal ck), .heapRef 0, .heapRef 0],
+      jvmHeap := jh1 }
+  have h1 : Jvm.runJvmRes sceneHooks 35 SinglePaneSceneStrategy_calculateScene_prog st0 =
+      Jvm.runJvmRes sceneHooks 26 SinglePaneSceneStrategy_calculateScene_prog st9 := rfl
+  have h1' : Jvm.runJvmRes sceneHooks 26 SinglePaneSceneStrategy_calculateScene_prog st9 =
+      Jvm.runJvmRes sceneHooks 25 SinglePaneSceneStrategy_calculateScene_prog st10 := by
+    refine runJvmRes_step_invokestatic sceneHooks 25 SinglePaneSceneStrategy_calculateScene_prog st9 st10
+      "kotlin/collections/CollectionsKt" "last" "(Ljava/util/List;)Ljava/lang/Object;" rfl ?_
+    change (match (xs ++ [(eid, ck)]).getLast? with
+      | some (e, c) =>
+        Sum.inl (some { st9 with pc := 10, stack := .ext (.navEntry e c) :: [.heapRef 0, .heapRef 0] })
+      | none => Sum.inr none) = Sum.inl (some st10)
+    rw [hlast]
+  have h2 : Jvm.runJvmRes sceneHooks 25 SinglePaneSceneStrategy_calculateScene_prog st10 =
+      Jvm.runJvmRes sceneHooks 22 SinglePaneSceneStrategy_calculateScene_prog st13 := rfl
+  have h2' : Jvm.runJvmRes sceneHooks 22 SinglePaneSceneStrategy_calculateScene_prog st13 =
+      Jvm.runJvmRes sceneHooks 21 SinglePaneSceneStrategy_calculateScene_prog st14 := by
+    refine runJvmRes_step_invokestatic sceneHooks 21 SinglePaneSceneStrategy_calculateScene_prog st13 st14
+      "kotlin/collections/CollectionsKt" "last" "(Ljava/util/List;)Ljava/lang/Object;" rfl ?_
+    change (match (xs ++ [(eid, ck)]).getLast? with
+      | some (e, c) =>
+        Sum.inl (some { st13 with
+          pc := 14,
+          stack := .ext (.navEntry e c) :: [.ext (.keyVal ck), .heapRef 0, .heapRef 0] })
+      | none => Sum.inr none) = Sum.inl (some st14)
+    rw [hlast]
+  have h3 : Jvm.runJvmRes sceneHooks 21 SinglePaneSceneStrategy_calculateScene_prog st14 =
+      Jvm.runJvmRes sceneHooks 17 SinglePaneSceneStrategy_calculateScene_prog
+        { st0 with
+          pc := 18,
+          stack := [.ext (.entryList (xs ++ [(eid, ck)]).dropLast), .ext (.navEntry eid ck),
+            .ext (.keyVal ck), .heapRef 0, .heapRef 0],
+          jvmHeap := jh1 } := rfl
+  change ∃ endSt, Jvm.runJvmRes sceneHooks 35 SinglePaneSceneStrategy_calculateScene_prog st0 =
+      some (.heapRef 0, endSt) ∧
+    getField? endSt.jvmHeap 0 "key" = some (.ext (.keyVal ck)) ∧
+    getField? endSt.jvmHeap 0 "entries" = some (.ext (.entryList [(eid, ck)])) ∧
+    getField? endSt.jvmHeap 0 "previousEntries" = some (.ext (.entryList xs))
+  rw [h1, h1', h2, h2', h3, hdrop]
+  exact ⟨_, rfl, rfl, rfl, rfl⟩
 
 theorem calculateSceneWithSinglePaneFallback_primary_equiv (sId scopeId scId : Nat) (xs : List (Nat × Nat))
     (hp : SceneHeap) (h1 : hp.evalStrategy sId xs = some scId) :
