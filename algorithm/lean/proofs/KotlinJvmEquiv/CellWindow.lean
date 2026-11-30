@@ -300,9 +300,8 @@ private theorem stepInstr_putfield_cw {pc a : Nat} {v : JvmVal} {stk : List JvmV
         (.putfield "com/alexvanyo/composelife/model/CellWindow" "intRect" "Landroidx/compose/ui/unit/IntRect;")
         ⟨pc, v :: .heapRef a :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, stk, locs,
-        jh.set a (.instance cellWindowClass (("intRect", v) :: fs.filter (fun (f, _) => f != "intRect"))), hp⟩) := by
-  unfold Jvm.stepInstr
-  simp [ha, Jvm.HeapObj.setField, hooks_isSubtypeOf, cellWindowClass]
+        jh.set a (.instance cellWindowClass (("intRect", v) :: fs.filter (fun (f, _) => f != "intRect"))), hp⟩) :=
+  Jvm.stepInstr_putfield_instance _ ha (by simp [cellWindowClass])
 
 /-- `instanceof CellWindow` of a boxed `CellWindow`. -/
 private theorem stepInstr_instanceof_cw {pc a : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}

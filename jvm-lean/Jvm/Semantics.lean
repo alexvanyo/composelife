@@ -226,6 +226,32 @@ def HeapObj.setField {Ext : Type} (isSubtypeOf : String → String → Bool := f
     else none
   | _ => none
 
+/-- Result of a single-pass `putfield` update on a heap object list.
+Destructuring `st.jvmHeap` once (instead of calling `get?` followed by `set`) avoids exponential
+term duplication during kernel `whnf` across consecutive `putfield` instructions. -/
+inductive PutFieldResult (α : Type) where
+  | updated (val : α)
+  | wrongOwner
+  | fallback
+
+@[simp]
+def updateInstanceFieldInList {Ext : Type} (isSubtypeOf : String → String → Bool)
+    (owner field : String) (v : JvmVal Ext) :
+    List (HeapObj Ext) → Nat → PutFieldResult (List (HeapObj Ext))
+  | [], _ => .fallback
+  | obj :: objs, 0 =>
+    match obj with
+    | .instance objCls fields =>
+      if objCls == owner || isSubtypeOf objCls owner then
+        .updated (.instance objCls ((field, v) :: fields.filter (fun (f, _) => f != field)) :: objs)
+      else .wrongOwner
+    | _ => .fallback
+  | obj :: objs, n + 1 =>
+    match updateInstanceFieldInList isSubtypeOf owner field v objs n with
+    | .updated objs' => .updated (obj :: objs')
+    | .wrongOwner => .wrongOwner
+    | .fallback => .fallback
+
 /-- Generic simulated JVM heap storing allocated objects/arrays and class static fields. -/
 structure JvmHeap (Ext : Type) where
   objects : Array (HeapObj Ext) := #[]
@@ -1971,14 +1997,13 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
   | .putfield cls field desc =>
     match st.stack with
     | v :: .heapRef addr :: rest =>
-      match st.jvmHeap.get? addr with
-      | some obj@(.instance _objCls _) =>
-        match obj.setField hooks.isSubtypeOf cls field v with
-        | some obj' =>
-          let h' := st.jvmHeap.set addr obj'
-          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
-        | none => .inr none
-      | _ => hooks.stepPutField st cls field desc
+      match st.jvmHeap with
+      | ⟨⟨objs⟩, statics⟩ =>
+        match updateInstanceFieldInList hooks.isSubtypeOf cls field v objs addr with
+        | .updated objs' =>
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := ⟨⟨objs'⟩, statics⟩ })
+        | .wrongOwner => .inr none
+        | .fallback => hooks.stepPutField st cls field desc
     | _ => hooks.stepPutField st cls field desc
   | .getstatic cls field desc =>
     match st.jvmHeap.getStatic? cls field with
