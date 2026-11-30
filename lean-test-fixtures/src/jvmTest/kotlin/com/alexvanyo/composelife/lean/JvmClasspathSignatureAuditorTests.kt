@@ -158,6 +158,74 @@ class JvmClasspathSignatureAuditorTests {
     }
 
     @Test
+    fun audits_subtype_edges_and_instance_fields_against_live_classpath() {
+        val validSource = """
+            |def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
+            |  match subCls, supCls with
+            |  | "java/util/ArrayList", "java/util/List" => true
+            |def mySupertypes : String -> List String
+            |  | "java/util/LinkedHashSet" => ["java/util/HashSet", "java/util/Set"]
+            |  stepGetField := fun st cls field desc =>
+            |    match cls, field with
+            |    | "com/alexvanyo/composelife/lean/JvmClasspathSignatureAuditorTests${'$'}FieldHolder", "count" => .inr none
+        """.trimMargin()
+
+        auditLeanHookSignatures(
+            classLoader = javaClass.classLoader,
+            leanSource = validSource,
+            sourceLabel = "ValidSubtypeAndField.lean",
+            requireProjectClassesOnClasspath = true,
+        )
+
+        val invalidSubtypeSource = """
+            |def isSubtypeOf (subCls supCls : String) : Bool :=
+            |  match subCls, supCls with
+            |  | "java/lang/String", "java/util/List" => true
+        """.trimMargin()
+
+        assertFailsWith<AssertionError> {
+            auditLeanHookSignatures(
+                classLoader = javaClass.classLoader,
+                leanSource = invalidSubtypeSource,
+                sourceLabel = "InvalidSubtype.lean",
+            )
+        }
+
+        val invalidInstanceFieldSource = """
+            |  stepGetField := fun st cls field desc =>
+            |    match cls, field with
+            |    | "com/alexvanyo/composelife/lean/JvmClasspathSignatureAuditorTests${'$'}FieldHolder", "missing" => .inr none
+        """.trimMargin()
+
+        assertFailsWith<AssertionError> {
+            auditLeanHookSignatures(
+                classLoader = javaClass.classLoader,
+                leanSource = invalidInstanceFieldSource,
+                sourceLabel = "InvalidInstanceField.lean",
+                requireProjectClassesOnClasspath = true,
+            )
+        }
+    }
+
+    @Test
+    fun rejects_shadowed_superclass_instance_field_on_project_class() {
+        val shadowedSource = """
+            |  stepGetField := fun st cls field desc =>
+            |    match cls, field with
+            |    | "com/alexvanyo/composelife/lean/JvmClasspathSignatureAuditorTests${'$'}ShadowingSub", "x" => .inr none
+        """.trimMargin()
+
+        assertFailsWith<AssertionError> {
+            auditLeanHookSignatures(
+                classLoader = javaClass.classLoader,
+                leanSource = shadowedSource,
+                sourceLabel = "ShadowedField.lean",
+                requireProjectClassesOnClasspath = true,
+            )
+        }
+    }
+
+    @Test
     fun audits_shared_jvm_lean_semantics_against_live_classpath() {
         var current: Path? = Path.of(System.getProperty("user.dir")).toAbsolutePath()
         var semanticsPath: Path? = null
@@ -175,5 +243,18 @@ class JvmClasspathSignatureAuditorTests {
             leanSource = file.readText(),
             sourceLabel = "jvm-lean/Jvm/Semantics.lean",
         )
+    }
+
+    internal open class FieldHolder {
+        @JvmField
+        val count: Int = 0
+    }
+
+    internal open class ShadowingBase {
+        open val x: Int = 1
+    }
+
+    internal class ShadowingSub : ShadowingBase() {
+        override val x: Int = 2
     }
 }

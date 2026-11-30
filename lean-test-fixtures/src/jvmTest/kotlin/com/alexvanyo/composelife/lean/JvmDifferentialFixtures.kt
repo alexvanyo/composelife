@@ -242,3 +242,62 @@ internal fun diffCharArrayConcat(c0: Int, c1: Int): String {
 }
 
 internal fun diffTemplateConcat(name: String, count: Int): String = "[$name=$count]"
+
+internal fun diffObjArrayStoreLoad(a: String, b: String, idx: Int): String {
+    val arr = arrayOfNulls<String>(2)
+    arr[0] = a
+    arr[1] = b
+    return arr[idx] ?: "null"
+}
+
+@Suppress("UNCHECKED_CAST")
+internal fun diffObjArrayStoreCompat(storeBad: Boolean): Int {
+    val arr: Array<Any?> = arrayOfNulls<String>(1) as Array<Any?>
+    arr[0] = if (storeBad) Integer.valueOf(7) else "ok"
+    return arr.size
+}
+
+internal fun diffCollectionDedupAndIter(a: String, b: String): String {
+    val dedup: Iterable<String> = listOf(a, b, a).map { "[$it]" }.toSet()
+    val sb = StringBuilder()
+    for (item in dedup) {
+        if (sb.toString() != "") sb.append(',')
+        sb.append(item)
+    }
+    return sb.toString()
+}
+
+internal fun diffArraysCopyAndPair(a: String, b: String, newLen: Int): String {
+    val arr = arrayOf(a, b)
+    val copied = java.util.Arrays.copyOf(arr, newLen)
+    val pair = Pair(copied[0] ?: "null", copied[newLen - 1] ?: "null")
+    return "${pair.first}:${pair.second}:${pair.first == pair.second}"
+}
+
+internal fun diffInstanceOfAndCast(kind: Int): Int {
+    val obj: Any? = when (kind) {
+        0 -> null
+        1 -> "hello"
+        else -> ArrayList<String>()
+    }
+    var mask = 0
+    if (obj is CharSequence) mask = mask or 1
+    if (obj is List<*>) mask = mask or 2
+    if (obj is ArrayList<*>) mask = mask or 4
+    if (obj is String) {
+        val s = obj
+        if (s == "hello") mask = mask or 8
+    }
+    return mask
+}
+
+internal fun diffBadCastFailClosed(): Int {
+    val obj: Any = ArrayList<String>()
+    val s = obj as String
+    return if (s == "x") 1 else 0
+}
+
+internal fun diffThrowFailClosed(shouldThrow: Boolean): Int {
+    require(!shouldThrow) { "boom" }
+    return 42
+}

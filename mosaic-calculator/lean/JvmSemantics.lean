@@ -15,11 +15,13 @@
  -/
 
 import Jvm
-import ComposeSemantics
+import ComposerRuntime
 import MosaicSemantics
 import models.CalculatorModel
 
 namespace MosaicCalculator.JvmVerification
+
+open ComposeJvm
 
 export Jvm (JvmInstr setLocal initJvmState)
 

@@ -259,7 +259,8 @@ theorem singlePaneSceneStrategy_calculateScene_equiv (scopeId eid ck : Nat) (xs 
   refine ⟨_, ?_, ?_, ?_, ?_⟩ <;>
     simp [SinglePaneSceneStrategy_calculateScene_prog, sceneHooks, mkSceneHooks, sceneResolveProg,
       SinglePaneScene_init_prog, sceneBaseHooks, initSceneJvmState, getField?,
-      Jvm.initJvmState, Jvm.runJvmRes, Jvm.stepInstr, Jvm.JvmHeap.alloc, Jvm.JvmHeap.get?,
+      Jvm.initJvmState, Jvm.runJvmRes, Jvm.stepInstr, Jvm.JvmVal.isCat2, Jvm.evalInstanceOf?,
+      Jvm.JvmHeap.alloc, Jvm.JvmHeap.get?,
       Jvm.JvmHeap.set, Jvm.JvmHeap.checkCast, Jvm.JvmHeap.checkInstanceOf, Jvm.HeapObj.matchesType,
       hlast, hdrop]
 

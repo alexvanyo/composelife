@@ -58,11 +58,12 @@ class CalculatorVerificationTests {
         ),
         defaultImports = listOf(
             "models.CalculatorModel",
-            "ComposeSemantics",
+            "ComposerRuntime",
             "MosaicSemantics",
             "proofs.KotlinJvmEquiv.CalculatorComposeUi",
         ),
         defaultOpens = listOf(
+            "ComposeJvm",
             "MosaicCalculator",
             "MosaicCalculator.Model",
             "MosaicCalculator.JvmVerification",

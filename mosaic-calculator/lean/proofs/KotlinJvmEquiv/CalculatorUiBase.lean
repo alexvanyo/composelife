@@ -23,6 +23,7 @@ import models.CalculatorModel
 
 namespace MosaicCalculator.KotlinJvmVerification
 
+open ComposeJvm
 open MosaicCalculator.JvmVerification
 open MosaicCalculator.KotlinJvmBytecode
 open MosaicCalculator.Model

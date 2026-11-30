@@ -312,7 +312,7 @@ private theorem stepInstr_instanceof_cw {pc a : Nat} {stk : List JvmVal} {locs :
         ⟨pc, .heapRef a :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, .i32 1 :: stk, locs, jh, hp⟩) := by
   unfold Jvm.stepInstr
-  simp [Jvm.evalInstanceOf, Jvm.JvmHeap.checkInstanceOf, ha, boxedCellWindowObj, cellWindowClass,
+  simp [Jvm.evalInstanceOf?, ha, boxedCellWindowObj, cellWindowClass,
     Jvm.HeapObj.matchesType]
 
 /-- `checkcast` of a reference to an instance whose class is a subtype of the target. -/
@@ -762,12 +762,12 @@ private theorem run_equalsImpl_boxed (hR : ResolvesCellWindowProgs rp) {w w' : C
 
 /-- `equals-impl` with an object that is not a `CellWindow`. -/
 private theorem run_equalsImpl_other {other : JvmVal} (h1 : locs 1 = other)
-    (hni : Jvm.evalInstanceOf (mkAlgKotlinHooks rp d sf) jh cellWindowClass other = false) :
+    (hni : Jvm.evalInstanceOf? (mkAlgKotlinHooks rp d sf) jh cellWindowClass other = some false) :
     ∃ p, Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 5) CellWindow_equals_impl_prog ⟨0, [], locs, jh, hp⟩ = some p ∧
       p.1 = .i32 0 ∧ p.2.jvmHeap = jh ∧ p.2.heap = hp := by
   simp only [cellWindowClass] at hni
-  cw_step [h1]; cw_step
-  simp only [hni, Bool.false_eq_true, ↓reduceIte]
+  cw_step [h1]
+  refine run_step rfl rfl (by unfold Jvm.stepInstr; dsimp only; rw [hni]) ?_
   cw_ifne
   cases d <;> (cw_step; exact run_ret rfl rfl rfl ⟨rfl, rfl, rfl⟩)
 
@@ -786,7 +786,7 @@ theorem cellWindow_equalsImpl_boxed_equiv (rp : String → Option (List JvmInstr
 /-- `equals-impl` with an object that is not a `CellWindow` (for example `null` or another class): `false`. -/
 theorem cellWindow_equalsImpl_other_equiv (rp : String → Option (List JvmInstr)) (d sf k : Nat)
     (w : CellWindowModel) (jh : Jvm.JvmHeap AlgExt) (other : JvmVal)
-    (hni : Jvm.evalInstanceOf (mkAlgKotlinHooks rp d sf) jh cellWindowClass other = false) :
+    (hni : Jvm.evalInstanceOf? (mkAlgKotlinHooks rp d sf) jh cellWindowClass other = some false) :
     (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 5) CellWindow_equals_impl_prog
         (initKotlinJvmState [(0, cellWindowIntRect w), (1, other)] jh)).map cellWindowRunOut =
       some (.i32 0, jh) := by
@@ -818,7 +818,7 @@ theorem cellWindow_equals_boxed_equiv (rp : String → Option (List JvmInstr)) (
 theorem cellWindow_equals_other_equiv (rp : String → Option (List JvmInstr)) (hR : ResolvesCellWindowProgs rp)
     (d sf k : Nat) (w : CellWindowModel) (jh : Jvm.JvmHeap AlgExt) (a : Nat) (other : JvmVal)
     (ha : jh.get? a = some (boxedCellWindowObj w))
-    (hni : Jvm.evalInstanceOf (mkAlgKotlinHooks rp d (sf + 5)) jh cellWindowClass other = false) :
+    (hni : Jvm.evalInstanceOf? (mkAlgKotlinHooks rp d (sf + 5)) jh cellWindowClass other = some false) :
     (Jvm.runJvmRes (mkAlgKotlinHooks rp (d + 1) (sf + 5)) (k + 5) CellWindow_equals_prog
         (initKotlinJvmState [(0, .heapRef a), (1, other)] jh)).map cellWindowRunOut =
       some (.i32 0, jh) := by

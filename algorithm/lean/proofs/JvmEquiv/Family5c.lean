@@ -430,22 +430,7 @@ private theorem stepStatic_parseMCNodeLine_none {pc : Nat} {addr : Nat}
         let (resAddr, h') := jh.alloc (.objArray "java/lang/Object" #[.boxedInt 0])
         Sum.inl (some (⟨pc + 1, Jvm.JvmVal.heapRef resAddr :: rest, locs, h', hp⟩ : JvmState))
       | some nl =>
-        let inner : Array JvmVal := (Array.replicate 50 Jvm.JvmVal.null)
-          |>.set! 0 (Jvm.JvmVal.boxedInt 0)
-          |>.set! 1 (Jvm.JvmVal.boxedUInt nl.level)
-          |>.set! 5 (Jvm.JvmVal.boxedUInt nl.nw)
-          |>.set! 9 (Jvm.JvmVal.boxedUInt nl.nwStart)
-          |>.set! 13 (Jvm.JvmVal.boxedUInt nl.nwEnd)
-          |>.set! 17 (Jvm.JvmVal.boxedUInt nl.ne)
-          |>.set! 21 (Jvm.JvmVal.boxedUInt nl.neStart)
-          |>.set! 25 (Jvm.JvmVal.boxedUInt nl.neEnd)
-          |>.set! 29 (Jvm.JvmVal.boxedUInt nl.sw)
-          |>.set! 33 (Jvm.JvmVal.boxedUInt nl.swStart)
-          |>.set! 37 (Jvm.JvmVal.boxedUInt nl.swEnd)
-          |>.set! 41 (Jvm.JvmVal.boxedUInt nl.se)
-          |>.set! 45 (Jvm.JvmVal.boxedUInt nl.seStart)
-          |>.set! 49 (Jvm.JvmVal.boxedUInt nl.seEnd)
-        let (inAddr, h1) := jh.alloc (.objArray "java/lang/Object" inner)
+        let (inAddr, h1) := jh.alloc (.objArray "java/lang/Object" (encodeMCNodeLineInner nl))
         let (outAddr, h2) := h1.alloc (.objArray "java/lang/Object" #[.boxedInt 1, .heapRef inAddr])
         Sum.inl (some (⟨pc + 1, Jvm.JvmVal.heapRef outAddr :: rest, locs, h2, hp⟩ : JvmState))
     | none => Sum.inr none) = _
@@ -1991,21 +1976,7 @@ private theorem stepStatic_parseMCNodeLine_some {pc : Nat} {addr : Nat}
     {rest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     (hget : jh.get? addr = some (.byteArray bytes.data))
     (hsome : Algorithm.parseMCNodeLine bytes = some nl) :
-    let inner : Array JvmVal := (Array.replicate 50 .null)
-      |>.set! 0 (.boxedInt 0)
-      |>.set! 1 (.boxedUInt nl.level)
-      |>.set! 5 (.boxedUInt nl.nw)
-      |>.set! 9 (.boxedUInt nl.nwStart)
-      |>.set! 13 (.boxedUInt nl.nwEnd)
-      |>.set! 17 (.boxedUInt nl.ne)
-      |>.set! 21 (.boxedUInt nl.neStart)
-      |>.set! 25 (.boxedUInt nl.neEnd)
-      |>.set! 29 (.boxedUInt nl.sw)
-      |>.set! 33 (.boxedUInt nl.swStart)
-      |>.set! 37 (.boxedUInt nl.swEnd)
-      |>.set! 41 (.boxedUInt nl.se)
-      |>.set! 45 (.boxedUInt nl.seStart)
-      |>.set! 49 (.boxedUInt nl.seEnd)
+    let inner : Array JvmVal := encodeMCNodeLineInner nl
     let (inAddr, h1) := jh.alloc (.objArray "java/lang/Object" inner)
     let (outAddr, h2) := h1.alloc (.objArray "java/lang/Object" #[.boxedInt 1, .heapRef inAddr])
     stepInvokeStatic ⟨pc, .heapRef addr :: rest, locs, jh, hp⟩
@@ -2018,22 +1989,7 @@ private theorem stepStatic_parseMCNodeLine_some {pc : Nat} {addr : Nat}
         let (resAddr, h') := jh.alloc (.objArray "java/lang/Object" #[.boxedInt 0])
         Sum.inl (some (⟨pc + 1, Jvm.JvmVal.heapRef resAddr :: rest, locs, h', hp⟩ : JvmState))
       | some nl =>
-        let inner : Array JvmVal := (Array.replicate 50 Jvm.JvmVal.null)
-          |>.set! 0 (Jvm.JvmVal.boxedInt 0)
-          |>.set! 1 (Jvm.JvmVal.boxedUInt nl.level)
-          |>.set! 5 (Jvm.JvmVal.boxedUInt nl.nw)
-          |>.set! 9 (Jvm.JvmVal.boxedUInt nl.nwStart)
-          |>.set! 13 (Jvm.JvmVal.boxedUInt nl.nwEnd)
-          |>.set! 17 (Jvm.JvmVal.boxedUInt nl.ne)
-          |>.set! 21 (Jvm.JvmVal.boxedUInt nl.neStart)
-          |>.set! 25 (Jvm.JvmVal.boxedUInt nl.neEnd)
-          |>.set! 29 (Jvm.JvmVal.boxedUInt nl.sw)
-          |>.set! 33 (Jvm.JvmVal.boxedUInt nl.swStart)
-          |>.set! 37 (Jvm.JvmVal.boxedUInt nl.swEnd)
-          |>.set! 41 (Jvm.JvmVal.boxedUInt nl.se)
-          |>.set! 45 (Jvm.JvmVal.boxedUInt nl.seStart)
-          |>.set! 49 (Jvm.JvmVal.boxedUInt nl.seEnd)
-        let (inAddr, h1) := jh.alloc (.objArray "java/lang/Object" inner)
+        let (inAddr, h1) := jh.alloc (.objArray "java/lang/Object" (encodeMCNodeLineInner nl))
         let (outAddr, h2) := h1.alloc (.objArray "java/lang/Object" #[.boxedInt 1, .heapRef inAddr])
         Sum.inl (some (⟨pc + 1, Jvm.JvmVal.heapRef outAddr :: rest, locs, h2, hp⟩ : JvmState))
     | none => Sum.inr none) = _
@@ -3407,22 +3363,7 @@ private theorem step_deserLoop_unboxULong {pc srcLoc : Nat} {v : UInt64}
 private theorem step_deserLoop_unboxAll13 {innerAddr : Nat}
     {nl : Algorithm.MCNodeLine} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     (h22 : locs 22 = .heapRef innerAddr)
-    (harr : jh.get? innerAddr = some (Jvm.HeapObj.objArray "java/lang/Object"
-      ((((((((((((((Array.replicate 50 JvmVal.null
-        |>.set! 0 (.boxedInt 0))
-        |>.set! 1 (.boxedUInt nl.level))
-        |>.set! 5 (.boxedUInt nl.nw))
-        |>.set! 9 (.boxedUInt nl.nwStart))
-        |>.set! 13 (.boxedUInt nl.nwEnd))
-        |>.set! 17 (.boxedUInt nl.ne))
-        |>.set! 21 (.boxedUInt nl.neStart))
-        |>.set! 25 (.boxedUInt nl.neEnd))
-        |>.set! 29 (.boxedUInt nl.sw))
-        |>.set! 33 (.boxedUInt nl.swStart))
-        |>.set! 37 (.boxedUInt nl.swEnd))
-        |>.set! 41 (.boxedUInt nl.se))
-        |>.set! 45 (.boxedUInt nl.seStart))
-        |>.set! 49 (.boxedUInt nl.seEnd)))) :
+    (harr : jh.get? innerAddr = some (Jvm.HeapObj.objArray "java/lang/Object" (encodeMCNodeLineInner nl))) :
     ∃ locs',
       (∀ s, s < 23 → locs' s = locs s) ∧
       locs' 23 = .i32 nl.level ∧ locs' 24 = .i32 nl.nw ∧
@@ -4257,21 +4198,7 @@ theorem step_deserLoop_parseNode_some {locs : Nat → JvmVal}
     (hsome : Algorithm.parseMCNodeLine lines[i.toNat].toByteArray = some nl) :
     let line := lines[i.toNat]
     let lineLen := line.toByteArray.size.toUInt32
-    let inner : Array JvmVal := (Array.replicate 50 .null)
-      |>.set! 0 (.boxedInt 0)
-      |>.set! 1 (.boxedUInt nl.level)
-      |>.set! 5 (.boxedUInt nl.nw)
-      |>.set! 9 (.boxedUInt nl.nwStart)
-      |>.set! 13 (.boxedUInt nl.nwEnd)
-      |>.set! 17 (.boxedUInt nl.ne)
-      |>.set! 21 (.boxedUInt nl.neStart)
-      |>.set! 25 (.boxedUInt nl.neEnd)
-      |>.set! 29 (.boxedUInt nl.sw)
-      |>.set! 33 (.boxedUInt nl.swStart)
-      |>.set! 37 (.boxedUInt nl.swEnd)
-      |>.set! 41 (.boxedUInt nl.se)
-      |>.set! 45 (.boxedUInt nl.seStart)
-      |>.set! 49 (.boxedUInt nl.seEnd)
+    let inner : Array JvmVal := encodeMCNodeLineInner nl
     let jh1 := (jh.alloc (.byteArray line.toByteArray.data)).2
     let jh2 := (jh1.alloc (.objArray "java/lang/Object" inner)).2
     let jh3 := (jh2.alloc (.objArray "java/lang/Object" #[.boxedInt 1, .heapRef jh1.objects.size])).2
