@@ -14,7 +14,7 @@
  * limitations under the License.
  -/
 
-namespace MosaicCalculator.Compose
+namespace ComposeJvm.Compose
 
 /-- Model of a Compose restart group stored in the slot table, parameterized by slot value type `Val`. -/
 structure GroupEntry (Val : Type) where
@@ -34,7 +34,7 @@ structure ActiveGroupFrame where
   skipped : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
-/-- Compose slot table + active group cursor + snapshot MutableState cell store. -/
+/-- Compose slot table + active group cursor + snapshot `MutableState` cell store. -/
 structure ComposerModel (Val : Type) where
   inserting : Bool := true
   groups : List (GroupEntry Val) := []
@@ -77,6 +77,12 @@ def currentGroup? {Val : Type} (m : ComposerModel Val) : Option (GroupEntry Val)
   match m.groupStack with
   | f :: _ => findGroup? f.key m.groups
   | [] => none
+
+/-- Whether the currently active group frame is in the defaults sub-phase. -/
+def inDefaultsPhase {Val : Type} (m : ComposerModel Val) : Bool :=
+  match m.groupStack with
+  | f :: _ => f.inDefaults
+  | [] => false
 
 /-- Compute `Composer.shouldExecute(parametersChanged, flags)`. -/
 def shouldExecute {Val : Type} (m : ComposerModel Val) (parametersChanged : Bool) (_flags : Int32) : Bool :=
@@ -223,4 +229,4 @@ def updateChangedFlags (flags : UInt32) : UInt32 :=
   let highBits := flags &&& highMask
   (flags &&& (~~~(lowBits ||| highBits))) ||| (highBits >>> 1) ||| (lowBits <<< 1)
 
-end MosaicCalculator.Compose
+end ComposeJvm.Compose

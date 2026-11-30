@@ -210,29 +210,100 @@ theorem columnAnimatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : 
   have hne : (avLambda2Sig == avLambda0Sig) = false := rfl
   simp only [avExecInnerLambda, hne, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, hinner, hinnerNodes]
 
-/-- UI Theorem 5: Recomposition skipping soundness — when `forceCompose = false` (`shouldExecute` returns false),
-    both `AnimatedVisibility` overloads call `skipToGroupEnd()` and emit zero UI nodes. -/
+private def avTopInitState (vis : Bool) (hp : AvHeap := { user := default })
+    (jh : Jvm.JvmHeap AvExt := {}) : Jvm.JvmState AvExt AvHeap :=
+  initComposeState
+    [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
+     (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
+     (4, .ext (.lambda "contentSlot" 0)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]
+    hp jh
+
+private def avColInitState (vis : Bool) (hp : AvHeap := { user := default })
+    (jh : Jvm.JvmHeap AvExt := {}) : Jvm.JvmState AvExt AvHeap :=
+  initComposeState
+    [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
+     (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
+     (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
+     (6, .ext .composer), (7, .i32 0), (8, .i32 0)]
+    hp jh
+
+private def avRunTwoPassSkip (runInner : String → Bool → List UiNode) (vis : Bool) :
+    Option (AvVal × AvVal × Bool × List UiNode × AvVal × AvVal × Bool × List UiNode) :=
+  match Jvm.runJvmResFast (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+      AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis) with
+  | none => none
+  | some (r1, st1) =>
+    match Jvm.runJvmResFast (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+        AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+    | none => none
+    | some (r2, st2) =>
+      match Jvm.runJvmResFast (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+          AnimatedVisibilityKt_AnimatedVisibility_1_prog (avColInitState vis) with
+      | none => none
+      | some (rc1, sc1) =>
+        match Jvm.runJvmResFast (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+            AnimatedVisibilityKt_AnimatedVisibility_1_prog
+            (avColInitState vis (beginRecomposeHeap sc1.heap) sc1.jvmHeap) with
+        | none => none
+        | some (rc2, sc2) =>
+          some (r1, r2, st2.heap.skipped, st2.heap.rootNodes, rc1, rc2, sc2.heap.skipped, sc2.heap.rootNodes)
+
+/-- UI Theorem 5: Slot-table recomposition skipping soundness — after an initial composition pass populates the
+    restart group's slot table, recomposing both `AnimatedVisibility` overloads with unchanged inputs via
+    `beginRecomposeHeap` hits matching slots (`changed` returns 0, `shouldExecute` returns false), calls
+    `skipToGroupEnd()`, and emits zero UI nodes. -/
 theorem animatedVisibility_skipping_soundness (runInner : String → Bool → List UiNode) (vis : Bool) :
-    (∃ endSt,
+    (∃ st1 st2,
       Jvm.runJvmRes (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog
-        (initComposeState
-          [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
-           (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-           (4, .ext (.lambda "contentSlot" 0)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]
-          { forceCompose := false, user := default }) =
-        some (.unit, endSt) ∧
-      endSt.heap.skipped = true ∧ endSt.heap.rootNodes = []) ∧
-    (∃ endSt,
+        (avTopInitState vis) = some (.unit, st1) ∧
+      Jvm.runJvmRes (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog
+        (avTopInitState vis (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
+      st2.heap.skipped = true ∧ st2.heap.rootNodes = []) ∧
+    (∃ sc1 sc2,
       Jvm.runJvmRes (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog
-        (initComposeState
-          [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
-           (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
-           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
-           (6, .ext .composer), (7, .i32 0), (8, .i32 0)]
-          { forceCompose := false, user := default }) =
-        some (.unit, endSt) ∧
-      endSt.heap.skipped = true ∧ endSt.heap.rootNodes = []) := by
-  cases vis <;> exact ⟨runComposeUi_skipping (hasUpd := true) rfl rfl, runComposeUi_skipping (hasUpd := true) rfl rfl⟩
+        (avColInitState vis) = some (.unit, sc1) ∧
+      Jvm.runJvmRes (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog
+        (avColInitState vis (beginRecomposeHeap sc1.heap) sc1.jvmHeap) = some (.unit, sc2) ∧
+      sc2.heap.skipped = true ∧ sc2.heap.rootNodes = []) := by
+  have heval : avRunTwoPassSkip runInner vis = some (.unit, .unit, true, [], .unit, .unit, true, []) := by
+    cases vis <;> rfl
+  unfold avRunTwoPassSkip at heval
+  cases h1 : Jvm.runJvmResFast (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+      AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis) with
+  | none => simp [h1] at heval
+  | some p1 =>
+    cases p1 with
+    | mk r1 st1 =>
+      simp only [h1] at heval
+      cases h2 : Jvm.runJvmResFast (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+          AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+      | none => simp [h2] at heval
+      | some p2 =>
+        cases p2 with
+        | mk r2 st2 =>
+          simp only [h2] at heval
+          cases hc1 : Jvm.runJvmResFast (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+              AnimatedVisibilityKt_AnimatedVisibility_1_prog (avColInitState vis) with
+          | none => simp [hc1] at heval
+          | some pc1 =>
+            cases pc1 with
+            | mk rc1 sc1 =>
+              simp only [hc1] at heval
+              cases hc2 : Jvm.runJvmResFast (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+                  AnimatedVisibilityKt_AnimatedVisibility_1_prog
+                  (avColInitState vis (beginRecomposeHeap sc1.heap) sc1.jvmHeap) with
+              | none => simp [hc2] at heval
+              | some pc2 =>
+                cases pc2 with
+                | mk rc2 sc2 =>
+                  simp only [hc2, Option.some.injEq, Prod.mk.injEq] at heval
+                  rcases heval with ⟨rfl, rfl, hsk2, hn2, rfl, rfl, hskc2, hnc2⟩
+                  exact ⟨⟨st1, st2,
+                    Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h1,
+                    Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h2, hsk2, hn2⟩,
+                    ⟨sc1, sc2,
+                    Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hc1,
+                    Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hc2, hskc2, hnc2⟩⟩
 
 /-- UI Theorem 6: `updateScope` recomposition lambdas (`lambda$1` and `lambda$3`) re-invoke `AnimatedVisibility`. -/
 theorem animatedVisibility_updateScope_lambdas_equiv :

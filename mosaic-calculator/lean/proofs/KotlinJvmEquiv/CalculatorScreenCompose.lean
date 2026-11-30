@@ -18,6 +18,7 @@ import proofs.KotlinJvmEquiv.CalculatorEngineScreenHelpers
 
 namespace MosaicCalculator.KotlinJvmVerification
 
+open ComposeJvm
 open MosaicCalculator.JvmVerification
 open MosaicCalculator.KotlinJvmBytecode
 open MosaicCalculator.Model

@@ -15,6 +15,7 @@
  -/
 
 import Jvm.Proofs
+import ComposerRuntime
 
 namespace ComposeJvm
 
@@ -139,7 +140,8 @@ structure UiFrame where
 /-- Extension values shared by all `@Composable` JVM bytecode verifications. -/
 inductive ComposeExt (UserExt : Type) where
   | composer
-  | scopeUpdateScope
+  | scopeUpdateScope (groupKey : Int32)
+  | stateRef (stateId : Nat)
   | modifier (mods : List ModAttr)
   | alignment (name : String)
   | arrangement (name : String)
@@ -174,15 +176,15 @@ inductive ComposeExt (UserExt : Type) where
   | user (u : UserExt)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Symbolic `Composer` heap tracking emitted UI trees, slots, semantics, recompositions, and captured lambdas. -/
+/-- Symbolic `Composer` heap backed by the shared slot-table & snapshot-state `Compose.ComposerModel`,
+    tracking emitted UI trees, restart groups, remembered slots, `MutableState` cells, semantics,
+    recompositions, and captured lambdas. -/
 structure ComposeHeap (UserExt UserHeap : Type) where
+  composer : Compose.ComposerModel (Jvm.JvmVal (ComposeExt UserExt)) := {}
   frameStack : List UiFrame := []
   rootNodes : List UiNode := []
-  slots : List (Nat × Jvm.JvmVal (ComposeExt UserExt)) := []
-  nextSlot : Nat := 0
   lambdas : List (Nat × String × List (Jvm.JvmVal (ComposeExt UserExt))) := []
   nextLambdaId : Nat := 0
-  forceCompose : Bool := true
   skipped : Bool := false
   updateScopeLambda : Option String := none
   recomposeCalls : Nat := 0
@@ -192,6 +194,16 @@ structure ComposeHeap (UserExt UserHeap : Type) where
 
 instance [Inhabited UserHeap] : Inhabited (ComposeHeap UserExt UserHeap) where
   default := { user := default }
+
+/-- Prepare `ComposeHeap` for a recomposition pass while preserving slot-table groups,
+    snapshot `MutableState` cells, captured lambdas, and module `user` state. -/
+def beginRecomposeHeap {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap) :
+    ComposeHeap UserExt UserHeap :=
+  { hp with
+    composer := Compose.beginRecompose hp.composer
+    frameStack := []
+    rootNodes := []
+    skipped := false }
 
 /-- Record a recomposition self-call on `ComposeHeap`. -/
 def recordRecompose {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap) :
@@ -410,6 +422,8 @@ def checkCastComposeExt {UserExt : Type}
     | .animationSpec, "androidx/compose/animation/core/AnimationSpec"
     | .animationSpec, "androidx/compose/animation/core/FiniteAnimationSpec" => some (.ext e)
     | .interactionSource, "androidx/compose/foundation/interaction/MutableInteractionSource" => some (.ext e)
+    | .stateRef _, "androidx/compose/runtime/State"
+    | .stateRef _, "androidx/compose/runtime/MutableState"
     | .stateVal _, "androidx/compose/runtime/State"
     | .stateVal _, "androidx/compose/ui/graphics/Color" => some (.ext e)
     | .emptyCoroutineContext, "kotlin/coroutines/CoroutineContext" => some (.ext e)
@@ -527,10 +541,13 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
         let res? : Option (Option (Jvm.JvmVal (ComposeExt UserExt)) × Jvm.JvmHeap (ComposeExt UserExt) ×
             ComposeHeap UserExt UserHeap) :=
           match cls, method, args with
-          | "androidx/compose/runtime/Composer", "startRestartGroup", _ =>
-            some (some (.ext .composer), st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/Composer", "startRestartGroup", [_, .i32 key] =>
+            let comp' := Compose.startRestartGroup st.heap.composer key.toInt32
+            some (some (.ext .composer), st.jvmHeap, { st.heap with composer := comp' })
           | "androidx/compose/runtime/Composer", "endRestartGroup", _ =>
-            some (some (.ext .scopeUpdateScope), st.jvmHeap, st.heap)
+            let (k?, comp') := Compose.endRestartGroup st.heap.composer
+            let scopeVal := match k? with | some k => .ext (.scopeUpdateScope k) | none => .null
+            some (some scopeVal, st.jvmHeap, { st.heap with composer := comp' })
           | "androidx/compose/runtime/Composer", "startReplaceGroup", _ =>
             some (none, st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "endReplaceGroup", _ =>
@@ -540,27 +557,33 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/runtime/Composer", "endMovableGroup", _ =>
             some (none, st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "startDefaults", _ =>
-            some (none, st.jvmHeap, st.heap)
+            let comp' := Compose.startDefaults st.heap.composer
+            some (none, st.jvmHeap, { st.heap with composer := comp' })
           | "androidx/compose/runtime/Composer", "endDefaults", _ =>
-            some (none, st.jvmHeap, st.heap)
+            let comp' := Compose.endDefaults st.heap.composer
+            some (none, st.jvmHeap, { st.heap with composer := comp' })
           | "androidx/compose/runtime/Composer", "getDefaultsInvalid", _ =>
-            some (some (.i32 0), st.jvmHeap, st.heap)
+            let b := Compose.getDefaultsInvalid st.heap.composer
+            some (some (.i32 (if b then 1 else 0)), st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "startReusableNode", _ =>
             some (none, st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "changed", _ =>
-            some (some (.i32 (if st.heap.forceCompose then 1 else 0)), st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "changedInstance", _ =>
-            some (some (.i32 (if st.heap.forceCompose then 1 else 0)), st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "shouldExecute", [_, .i32 paramChanged, .i32 _] =>
-            some (some (.i32 (if paramChanged != 0 || st.heap.forceCompose then 1 else 0)), st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/Composer", "changed", [_, v]
+          | "androidx/compose/runtime/Composer", "changedInstance", [_, v] =>
+            let (changed, comp') :=
+              Compose.checkChangedSlot (Jvm.JvmVal.beqVal (fun a b => a == b)) st.heap.composer v
+            some (some (.i32 (if changed then 1 else 0)), st.jvmHeap, { st.heap with composer := comp' })
+          | "androidx/compose/runtime/Composer", "shouldExecute", [_, .i32 paramChanged, .i32 flags] =>
+            let res := Compose.shouldExecute st.heap.composer (paramChanged != 0) flags.toInt32
+            some (some (.i32 (if res then 1 else 0)), st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "skipToGroupEnd", _ =>
-            some (none, st.jvmHeap, { st.heap with skipped := true })
+            let skippedBody := !Compose.inDefaultsPhase st.heap.composer
+            let comp' := Compose.skipToGroupEnd st.heap.composer
+            some (none, st.jvmHeap, { st.heap with composer := comp', skipped := st.heap.skipped || skippedBody })
           | "androidx/compose/runtime/Composer", "getInserting", _ =>
-            some (some (.i32 1), st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "createNode", _ =>
-            some (none, st.jvmHeap, pushFrame st.heap)
+            some (some (.i32 (if st.heap.composer.inserting then 1 else 0)), st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/Composer", "createNode", _
           | "androidx/compose/runtime/Composer", "useNode", _ =>
-            some (none, st.jvmHeap, st.heap)
+            some (none, st.jvmHeap, pushFrame st.heap)
           | "androidx/compose/runtime/Composer", "endNode", _ =>
             (popFrameEmitLayout st.heap).map fun hp' => (none, st.jvmHeap, hp')
           | "androidx/compose/runtime/Composer", "getApplier", _ =>
@@ -568,14 +591,25 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/runtime/Composer", "getCurrentCompositionLocalMap", _ =>
             some (some (.ext .compositionLocalMap), st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Composer", "rememberedValue", _ =>
-            some (some (.ext .composerEmpty), st.jvmHeap, st.heap)
+            let (v?, comp') := Compose.readRememberSlot st.heap.composer
+            let outVal := v?.getD (.ext .composerEmpty)
+            some (some outVal, st.jvmHeap, { st.heap with composer := comp' })
           | "androidx/compose/runtime/Composer", "updateRememberedValue", [_, v] =>
-            let id := st.heap.nextSlot
-            some (none, st.jvmHeap, { st.heap with slots := (id, v) :: st.heap.slots, nextSlot := id + 1 })
-          | "androidx/compose/runtime/ScopeUpdateScope", "updateScope", [_, lam] =>
-            some (none, st.jvmHeap, { st.heap with updateScopeLambda := extractStr? lam })
+            let comp' := Compose.writeRememberSlot st.heap.composer v
+            some (none, st.jvmHeap, { st.heap with composer := comp' })
+          | "androidx/compose/runtime/ScopeUpdateScope", "updateScope", [.ext (.scopeUpdateScope gk), lam] =>
+            let comp' := Compose.setGroupRestartClosure st.heap.composer gk lam
+            some (none, st.jvmHeap, { st.heap with composer := comp', updateScopeLambda := extractStr? lam })
           | "androidx/compose/runtime/State", "getValue", [.ext (.stateVal c)] =>
             some (some (.ext (.stateVal c)), st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/State", "getValue", [.ext (.stateRef sid)]
+          | "androidx/compose/runtime/MutableState", "getValue", [.ext (.stateRef sid)] =>
+            (Compose.readMutableState st.heap.composer sid).map fun (v, comp') =>
+              (some v, st.jvmHeap, { st.heap with composer := comp' })
+          | "androidx/compose/runtime/MutableState", "setValue", [.ext (.stateRef sid), newVal] =>
+            (Compose.writeMutableState (Jvm.JvmVal.beqVal (fun a b => a == b))
+              st.heap.composer sid newVal).map fun comp' =>
+              (none, st.jvmHeap, { st.heap with composer := comp' })
           | "androidx/compose/ui/graphics/drawscope/DrawScope", "toPx-0680j_4", [_, dpVal] =>
             some (some dpVal, st.jvmHeap, st.heap)
           | "androidx/compose/foundation/layout/BoxScope", "align", [_, modVal, .ext (.alignment al)] =>
@@ -718,8 +752,11 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             none
           | "androidx/compose/runtime/EffectsKt", "createCompositionCoroutineScope", _ =>
             some (some (.ext .coroutineScope), st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/RecomposeScopeImplKt", "updateChangedFlags", [flags] =>
-            some (some flags, st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/RecomposeScopeImplKt", "updateChangedFlags", [.i32 flags] =>
+            some (some (.i32 (Compose.updateChangedFlags flags)), st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/SnapshotStateKt", "mutableStateOf$default", [initial, _, _, _] =>
+            let (sid, comp') := Compose.allocMutableState st.heap.composer initial
+            some (some (.ext (.stateRef sid)), st.jvmHeap, { st.heap with composer := comp' })
           | "androidx/compose/runtime/Updater", "constructor-impl", [c] =>
             some (some c, st.jvmHeap, st.heap)
           | "androidx/compose/runtime/Updater", "reconcile-impl", _ =>
@@ -1060,5 +1097,50 @@ theorem runComposeUi_skipping {UserExt UserHeap : Type}
       endSt.heap.rootNodes = [] := by
   have ⟨endSt, hr, hn, hs, _⟩ := runComposeUi_some_iff hpc h
   exact ⟨endSt, hr, hs, hn⟩
+
+/-- Replay the root restart closure registered via `ScopeUpdateScope.updateScope` on `endSt.heap.composer`
+    using the real lifted restart-lambda bytecode resolved by `resolveRestartProg`. -/
+def recomposeComposeUi {UserExt UserHeap : Type} [Inhabited UserHeap]
+    (hooks : Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap))
+    (resolveRestartProg : String → Option (List Jvm.JvmInstr))
+    (fuel : Nat)
+    (st : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)) :
+    Option (Jvm.JvmVal (ComposeExt UserExt) × Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)) :=
+  let hpRecomp := beginRecomposeHeap st.heap
+  match Compose.rootRestartClosure? hpRecomp.composer with
+  | some (.ext (.lambda target capId)) =>
+    match getLambda? hpRecomp capId, resolveRestartProg target with
+    | some (_, caps), some prog =>
+      let st0 := initComposeState (argsToLocalSlots (caps ++ [.ext .composer, .i32 0])) hpRecomp st.jvmHeap
+      Jvm.runJvmResFast hooks fuel prog 0 prog st0
+    | _, _ => none
+  | _ => none
+
+/-- Bridge proving that a successful `recomposeComposeUi` step corresponds to a genuine `Jvm.runJvmRes`
+    execution of the registered `ScopeUpdateScope` restart lambda program. -/
+theorem recomposeComposeUi_sound {UserExt UserHeap : Type} [Inhabited UserHeap]
+    {hooks : Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)}
+    {resolveRestartProg : String → Option (List Jvm.JvmInstr)}
+    {fuel : Nat}
+    {st endSt : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)}
+    {ret : Jvm.JvmVal (ComposeExt UserExt)}
+    (h : recomposeComposeUi hooks resolveRestartProg fuel st = some (ret, endSt)) :
+    ∃ target capId t' caps prog,
+      Compose.rootRestartClosure? (beginRecomposeHeap st.heap).composer = some (.ext (.lambda target capId)) ∧
+      getLambda? (beginRecomposeHeap st.heap) capId = some (t', caps) ∧
+      resolveRestartProg target = some prog ∧
+      Jvm.runJvmRes hooks fuel prog
+        (initComposeState (argsToLocalSlots (caps ++ [.ext .composer, .i32 0]))
+          (beginRecomposeHeap st.heap) st.jvmHeap) = some (ret, endSt) := by
+  unfold recomposeComposeUi at h
+  dsimp only at h
+  split at h
+  · rename_i target capId hroot
+    split at h
+    · rename_i t' caps prog hlam hprog
+      refine ⟨target, capId, t', caps, prog, hroot, hlam, hprog, ?_⟩
+      exact Jvm.runJvmRes_of_runJvmResFast hooks fuel prog 0 prog _ (ret, endSt) rfl rfl h
+    · cases h
+  · cases h
 
 end ComposeJvm
