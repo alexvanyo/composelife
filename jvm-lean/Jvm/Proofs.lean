@@ -89,6 +89,42 @@ theorem jvmHeap_get?_set_ne {Ext : Type} (h : JvmHeap Ext) {a b : Nat}
   · simp [Array.getElem?_set_ne, Ne.symm hne]
   · rfl
 
+theorem updateInstanceFieldInList_of_getElem?_eq_some {Ext : Type}
+    (isSubtypeOf : String → String → Bool) (owner field : String) (v : JvmVal Ext)
+    {objs : List (HeapObj Ext)} {addr : Nat} {objCls : String} {fields : List (String × JvmVal Ext)}
+    (hget : objs[addr]? = some (.instance objCls fields))
+    (hsub : (objCls == owner || isSubtypeOf objCls owner) = true) :
+    updateInstanceFieldInList isSubtypeOf owner field v objs addr =
+      .updated (objs.set addr (.instance objCls ((field, v) :: fields.filter (fun (f, _) => f != field)))) := by
+  induction objs generalizing addr with
+  | nil => simp at hget
+  | cons o os ih =>
+    cases addr with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
+      subst hget
+      simp [updateInstanceFieldInList, hsub]
+    | succ n =>
+      simp only [List.getElem?_cons_succ] at hget
+      simp [updateInstanceFieldInList, ih hget]
+
+theorem stepInstr_putfield_instance {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    {pc addr : Nat} {cls field desc objCls : String} {v : JvmVal Ext}
+    {rest : List (JvmVal Ext)} {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap}
+    {fields : List (String × JvmVal Ext)}
+    (hget : jh.get? addr = some (.instance objCls fields))
+    (hsub : (objCls == cls || hooks.isSubtypeOf objCls cls) = true) :
+    stepInstr hooks (.putfield cls field desc) ⟨pc, v :: .heapRef addr :: rest, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, rest, locs,
+        jh.set addr (.instance objCls ((field, v) :: fields.filter (fun (f, _) => f != field))), hp⟩) := by
+  rcases jh with ⟨⟨objs⟩, statics⟩
+  have hlt : addr < objs.length := jvmHeap_get?_some_lt hget
+  have hget' : objs[addr]? = some (.instance objCls fields) := by
+    simpa [JvmHeap.get?] using hget
+  have hupd := updateInstanceFieldInList_of_getElem?_eq_some hooks.isSubtypeOf cls field v hget' hsub
+  unfold stepInstr
+  simp [hupd, JvmHeap.set, hlt, Array.set]
+
 /-- Overwriting an `.instance` with another `.instance` (a `putfield`) keeps every value's
 `JvmVal.equalsModeled` status. -/
 theorem jvmVal_equalsModeled_set_instance {Ext : Type} {h : JvmHeap Ext} {addr : Nat}
