@@ -36,4 +36,11 @@ def mappedSessionValue {α β : Type} (sv : SessionValue α) (toFn : α → β) 
 def mappedSetValueInput {α β : Type} (fromFn : β → α) (v : β) (valueId : Uuid) : α × Uuid :=
   (fromFn v, valueId)
 
+/-- Pure model of `SessionValueHolderImpl.Companion.serializer`'s `convertFromSurrogate` lambda:
+reconstructs `State` from the serialized surrogate fields in exact order
+`(upstreamSessionIdBeforeLocalSession, upstreamSessionValue, localSessionId, localSessionValue)`. -/
+def convertFromSurrogate {α : Type} (upBefore : Uuid) (upVal : SessionValue α)
+    (locId : Uuid) (locVal : Option (SessionValue α)) : State α :=
+  ⟨upBefore, upVal, locId, locVal⟩
+
 end SessionValue.HolderModel

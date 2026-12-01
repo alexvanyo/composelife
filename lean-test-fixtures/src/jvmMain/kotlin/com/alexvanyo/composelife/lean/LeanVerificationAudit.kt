@@ -24,6 +24,7 @@ private val allowedAxioms = setOf("propext", "Classical.choice", "Quot.sound")
 
 private val forbiddenLeanBodyRules = listOf(
     "bv_decide" to Regex("""\bbv_decide\b"""),
+    "native_decide" to Regex("""\bnative_decide\b"""),
     "axiom" to Regex("""\baxiom\b"""),
     "unsafe" to Regex("""\bunsafe\b"""),
     "partial" to Regex("""\bpartial\b"""),
@@ -65,14 +66,12 @@ internal fun buildKernelAxiomAuditSnippet(spec: JvmBytecodeVerificationSpec, the
     |    throwError "Expected proven theorem {thmName} in environment."
     |  unless ci matches .thmInfo _ do
     |    throwError "Declaration {thmName} must be a theorem, not an axiom or definition."
-    |  unless Jvm.isNonTrivialTheoremType ci.type do
-    |    throwError "Theorem {thmName} must have a non-trivial statement."
     |  let ns : Lean.Name := `${spec.realBytecodeNamespace}
     |  let realProgs := ci.type.getUsedConstants.filter (fun c => ns.isPrefixOf c)
-    |  unless realProgs.any (Jvm.provesExecutionOf ci.type) do
-    |    throwError "Theorem {thmName} must conclude about running (`runJvm*`) lifted real bytecode under {ns}."
+    |  unless realProgs.any (Jvm.provesExecutionOf env ci.type) do
+    |    throwError "Theorem {thmName} must conclude non-trivially about running (`runJvm*`) lifted real bytecode under {ns}."
     |  for h in Jvm.theoremBinderTypes ci.type do
-    |    if realProgs.any (Jvm.executesProg h) then
+    |    if realProgs.any (Jvm.executesProg env h) then
     |      throwError "Theorem {thmName} must not assume running real bytecode in a hypothesis."
     |  let bad ← Jvm.nonStandardAxioms thmName
     |  unless bad.isEmpty do
@@ -126,6 +125,8 @@ private fun stripLeanCommentsAndStrings(source: String): String {
                 repeat(len) { out.append(' ') }
                 i + len
             }
+
+            isRawStringStart(source, i) -> scanRawString(source, i, out, preserve = false)
 
             source[i] == '"' -> skipDoubleQuotedString(source, i, out)
 
@@ -203,6 +204,8 @@ internal fun stripLeanCommentsPreservingStrings(source: String): String {
 
             source.startsWith("/-", i) -> skipBlockComment(source, i, out)
 
+            isRawStringStart(source, i) -> scanRawString(source, i, out, preserve = true)
+
             source[i] == '"' -> copyQuotedString(source, i, out)
 
             else -> {
@@ -212,6 +215,38 @@ internal fun stripLeanCommentsPreservingStrings(source: String): String {
         }
     }
     return out.toString()
+}
+
+private fun isRawStringStart(source: String, start: Int): Boolean {
+    val precededByIdent = start > 0 && (source[start - 1].isLetterOrDigit() || source[start - 1] == '_')
+    if (source[start] != 'r' || precededByIdent) return false
+    var i = start + 1
+    while (i < source.length && source[i] == '#') {
+        i++
+    }
+    return i < source.length && source[i] == '"'
+}
+
+private fun scanRawString(source: String, start: Int, out: StringBuilder, preserve: Boolean): Int {
+    var i = start + 1
+    var hashes = 0
+    while (i < source.length && source[i] == '#') {
+        hashes++
+        i++
+    }
+    val openingEnd = i + 1
+    if (preserve) out.append(source, start, openingEnd) else repeat(hashes + 2) { out.append(' ') }
+    i = openingEnd
+    val closing = "\"" + "#".repeat(hashes)
+    while (i < source.length) {
+        if (source.startsWith(closing, i)) {
+            if (preserve) out.append(closing) else repeat(closing.length) { out.append(' ') }
+            return i + closing.length
+        }
+        out.append(if (preserve || source[i] == '\n') source[i] else ' ')
+        i++
+    }
+    return i
 }
 
 private fun copyQuotedString(source: String, start: Int, out: StringBuilder): Int {

@@ -594,6 +594,33 @@ section Boxing
 variable {rp : String → Option (List JvmInstr)} {d sf k : Nat} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt}
   {hp : AlgHeap}
 
+private theorem stepInstr_objectInit_cw {rp : String → Option (List JvmInstr)} {d sf pc : Nat}
+    {a : Nat} {fs : List (String × JvmVal)} {stkRest : List JvmVal} {locs : Nat → JvmVal}
+    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
+    (ha : jh.get? a = some (.instance cellWindowClass fs)) :
+    Jvm.stepInstr (mkAlgKotlinHooks rp d sf) (.invokespecial "java/lang/Object" "<init>" "()V")
+        ⟨pc, .heapRef a :: stkRest, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, stkRest, locs, jh, hp⟩) := by
+  have h : Jvm.stepInstr (mkAlgKotlinHooks rp d sf) (.invokespecial "java/lang/Object" "<init>" "()V")
+        ⟨pc, .heapRef a :: stkRest, locs, jh, hp⟩ =
+      match jh.get? a with
+      | some (.instance _ _) => .inl (some ⟨pc + 1, stkRest, locs, jh, hp⟩)
+      | _ => .inr none := by
+    cases d <;> rfl
+  rw [h, ha]
+
+private theorem stepInstr_areEqual_cw {rp : String → Option (List JvmInstr)} {d sf pc : Nat}
+    {w1 w2 : CellWindowModel} {stkRest : List JvmVal} {locs : Nat → JvmVal}
+    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
+    Jvm.stepInstr (mkAlgKotlinHooks rp d sf)
+        (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z")
+        ⟨pc, cellWindowIntRect w2 :: cellWindowIntRect w1 :: stkRest, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, .bool (Jvm.JvmVal.beqVal (mkAlgKotlinHooks rp d sf).beqExt
+        (cellWindowIntRect w1) (cellWindowIntRect w2)) :: stkRest, locs, jh, hp⟩) :=
+  Jvm.stepInstr_areEqual (mkAlgKotlinHooks rp d sf)
+    (by simp [cellWindowIntRect, Jvm.JvmVal.equalsModeled, hooks_beqExt, algKotlinBeqExt])
+    (by simp [cellWindowIntRect, Jvm.JvmVal.equalsModeled, hooks_beqExt, algKotlinBeqExt])
+
 private theorem run_init {a : Nat} {fs : List (String × JvmVal)} {v : JvmVal}
     (h0 : locs 0 = .heapRef a) (h1 : locs 1 = v) (ha : jh.get? a = some (.instance cellWindowClass fs)) :
     ∃ p, Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 6) CellWindow_init_prog
@@ -601,10 +628,11 @@ private theorem run_init {a : Nat} {fs : List (String × JvmVal)} {v : JvmVal}
       p.1 = .unit ∧
       p.2.jvmHeap = jh.set a (.instance cellWindowClass (("intRect", v) :: fs.filter (fun (f, _) => f != "intRect"))) ∧
       p.2.heap = hp := by
-  cases d <;>
-  · cw_step [h0]; cw_step; cw_step [h0]; cw_step [h1]
-    refine run_step rfl rfl (stepInstr_putfield_cw ha) ?_
-    exact run_ret rfl rfl rfl ⟨rfl, rfl, rfl⟩
+  cw_step [h0]
+  refine run_step rfl rfl (stepInstr_objectInit_cw ha) ?_
+  cw_step [h0]; cw_step [h1]
+  refine run_step rfl rfl (stepInstr_putfield_cw ha) ?_
+  exact run_ret rfl rfl rfl ⟨rfl, rfl, rfl⟩
 
 private theorem run_unbox {a : Nat} {w : CellWindowModel}
     (h0 : locs 0 = .heapRef a) (ha : jh.get? a = some (boxedCellWindowObj w)) :
@@ -721,7 +749,10 @@ theorem cellWindow_equalsImpl0_equiv (rp : String → Option (List JvmInstr)) (d
       some (.bool (decide (w1 = w2)), jh) := by
   rw [← cw_beq_intRect]
   apply map_out_of_ex (hp := {})
-  cases d <;> (cw_step; cw_step; cw_step; cw_ret)
+  cw_step; cw_step
+  refine run_step rfl rfl stepInstr_areEqual_cw ?_
+  rw [hooks_beqExt]
+  cases d <;> cw_ret
 
 section Equals
 
@@ -748,7 +779,8 @@ private theorem run_equalsImpl_boxed (hR : ResolvesCellWindowProgs rp) {w w' : C
   refine run_step rfl rfl (stepInstr_checkcast_inst (c := cellWindowClass) ha rfl) ?_
   refine run_step rfl rfl (stepInstr_virtual0_cellWindow hrp rfl cw_nonvoid_unbox rfl hrun) ?_
   simp only [hjh, hhp]
-  cw_step [h0]; cw_step; cw_step
+  cw_step [h0]; cw_step
+  refine run_step rfl rfl stepInstr_areEqual_cw ?_
   rw [run_ifne rfl rfl rfl, hooks_beqExt, cw_beq_intRect]
   dsimp only
   by_cases hw : w = w'
@@ -894,6 +926,30 @@ theorem cellWindow_translate_equiv (rp : String → Option (List JvmInstr)) (hR 
     cw_stepn; cw_stepn; cw_stepn
     simp only [hx, hy, Jvm.int32_toUInt32_add]
     exact run_fail rfl rfl (stepInstr_static1_cellWindow_fail hrp rfl hrun)
+
+/-- Valid-window corollary of `cellWindow_constructorImpl_equiv` with an explicit `some` result. -/
+theorem cellWindow_constructorImpl_valid_equiv (rp : String → Option (List JvmInstr)) (d sf k : Nat)
+    (l t r b : Int32) (htb : t ≤ b) (hlr : l ≤ r) (jh : Jvm.JvmHeap AlgExt) :
+    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 28) CellWindow_constructor_impl_prog
+        (initKotlinJvmState [(0, .ext (.intRect l.toUInt32 t.toUInt32 r.toUInt32 b.toUInt32))] jh)).map
+          cellWindowRunOut =
+      some (cellWindowIntRect ⟨l, t, r, b⟩, jh) := by
+  have h := cellWindow_constructorImpl_equiv rp d sf k l t r b jh
+  simp only [mkCellWindowModel, isValidCellWindow, htb, hlr, decide_true, Bool.and_self, ↓reduceIte,
+    Option.map_some] at h
+  exact h
+
+/-- Valid-window corollary of `cellWindow_translate_equiv` with an explicit `some` result. -/
+theorem cellWindow_translate_valid_equiv (rp : String → Option (List JvmInstr)) (hR : ResolvesCellWindowProgs rp)
+    (d sf k : Nat) (w : CellWindowModel) (dx dy : Int32)
+    (htb : w.top + dy ≤ w.bottom + dy) (hlr : w.left + dx ≤ w.right + dx) (jh : Jvm.JvmHeap AlgExt) :
+    (Jvm.runJvmRes (mkAlgKotlinHooks rp (d + 1) (sf + 28)) (k + 5) CellWindow_translate_prog
+        (initKotlinJvmState [(0, cellWindowIntRect w), (1, cellWindowOffset dx dy)] jh)).map cellWindowRunOut =
+      some (cellWindowIntRect ⟨w.left + dx, w.top + dy, w.right + dx, w.bottom + dy⟩, jh) := by
+  have h := cellWindow_translate_equiv rp hR d sf k w dx dy jh
+  simp only [CellWindowModel.translate, mkCellWindowModel, isValidCellWindow, htb, hlr, decide_true,
+    Bool.and_self, ↓reduceIte, Option.map_some] at h
+  exact h
 
 /-! ## `containedPoints-impl`
 
@@ -1614,7 +1670,8 @@ private theorem run_toStringImpl_none {rp : String → Option (List JvmInstr)} {
     ∀ fuel, Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel CellWindow_toString_impl_prog ⟨0, [], locs, jh, hp⟩ = none
   | 0 => rfl
   | 1 => run_step_none rfl rfl (stepInstr_aload_of h0) rfl
-  | _ + 2 => run_step_none rfl rfl (stepInstr_aload_of h0) (run_fail rfl rfl rfl)
+  | _ + 2 => by
+    cases d <;> exact run_step_none rfl rfl (stepInstr_aload_of h0) (run_fail rfl rfl rfl)
 
 /-- `toString-impl` fails closed (`jvm-lean` cannot format the `IntRect` argument of the string concatenation). -/
 theorem cellWindow_toStringImpl_halts (rp : String → Option (List JvmInstr)) (d sf fuel : Nat) (w : CellWindowModel)
@@ -1623,6 +1680,147 @@ theorem cellWindow_toStringImpl_halts (rp : String → Option (List JvmInstr)) (
       (initKotlinJvmState [(0, cellWindowIntRect w)] jh) = none := by
   rw [initKotlinJvmState_eq]
   exact run_toStringImpl_none rfl fuel
+
+/-- `IntRect.toString()` formatting extension matching Compose's `IntRect.fromLTRB($left, $top, $right, $bottom)`. -/
+def cwFormatExt : JvmVal → Option String
+  | .ext (.intRect l t r b) =>
+    some ("IntRect.fromLTRB(" ++ Jvm.i32ToDecimalString l ++ ", " ++
+      Jvm.i32ToDecimalString t ++ ", " ++ Jvm.i32ToDecimalString r ++ ", " ++
+      Jvm.i32ToDecimalString b ++ ")")
+  | _ => none
+
+/-- `mkAlgKotlinHooks` extended with `cwFormatExt` so `invokedynamic makeConcatWithConstants` formats `IntRect`. -/
+def mkCwStringHooks (resolveProg : String → Option (List JvmInstr)) : Nat → Nat → Jvm.JvmHooks AlgExt AlgHeap
+  | 0, _ =>
+    { algKotlinHooksWith (fun tag _ _ => (resolveProg tag).map fun _ => none) with
+      formatConcatArgExt := fun _ _ => cwFormatExt }
+  | d + 1, fuel =>
+    { algKotlinHooksWith (fun tag st slots =>
+        (resolveProg tag).map fun prog =>
+          let subSt : JvmState := {
+            pc := 0
+            stack := []
+            locals := slots.foldl (fun loc (i, v) => setLocal loc i v) (fun _ => .i32 0)
+            jvmHeap := st.jvmHeap
+            heap := st.heap
+          }
+          match Jvm.runJvmRes (mkCwStringHooks resolveProg d fuel) fuel prog subSt with
+          | some (res, endSt) => some (res, { st with jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+          | none => none) with
+      formatConcatArgExt := fun _ _ => cwFormatExt }
+
+/-- Expected `CellWindow.toString` output string for `w`. -/
+def cellWindowModelString (w : CellWindowModel) : String :=
+  "CellWindow(intRect=IntRect.fromLTRB(" ++
+    Jvm.i32ToDecimalString w.left.toUInt32 ++ ", " ++
+    Jvm.i32ToDecimalString w.top.toUInt32 ++ ", " ++
+    Jvm.i32ToDecimalString w.right.toUInt32 ++ ", " ++
+    Jvm.i32ToDecimalString w.bottom.toUInt32 ++ "))"
+
+private theorem cw_toString_concat (w : CellWindowModel) :
+    Jvm.evalMakeConcatWithConstants "CellWindow(intRect=\x01)" "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;"
+        [cellWindowIntRect w] cwFormatExt =
+      some (cellWindowModelString w, []) := by
+  have h1 : Jvm.evalMakeConcatWithConstants "CellWindow(intRect=\x01)"
+      "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;" [cellWindowIntRect w] cwFormatExt =
+      some ("C" ++ ("e" ++ ("l" ++ ("l" ++ ("W" ++ ("i" ++ ("n" ++ ("d" ++ ("o" ++ ("w" ++ ("(" ++ ("i" ++
+        ("n" ++ ("t" ++ ("R" ++ ("e" ++ ("c" ++ ("t" ++ ("=" ++ (
+          ("IntRect.fromLTRB(" ++ Jvm.i32ToDecimalString w.left.toUInt32 ++ ", " ++
+            Jvm.i32ToDecimalString w.top.toUInt32 ++ ", " ++
+            Jvm.i32ToDecimalString w.right.toUInt32 ++ ", " ++
+            Jvm.i32ToDecimalString w.bottom.toUInt32 ++ ")") ++
+          (")" ++ "")))))))))))))))))))), []) := rfl
+  rw [h1]
+  congr 1
+  simp only [cellWindowModelString, String.append_assoc]
+  rfl
+
+private theorem run_toStringImpl_str {rp : String → Option (List JvmInstr)} {d sf k : Nat}
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} {w : CellWindowModel}
+    (h0 : locs 0 = cellWindowIntRect w) :
+    ∃ p, Jvm.runJvmRes (mkCwStringHooks rp d sf) (k + 3) CellWindow_toString_impl_prog ⟨0, [], locs, jh, hp⟩ = some p ∧
+      p.1 = .str (cellWindowModelString w) ∧ p.2.jvmHeap = jh ∧ p.2.heap = hp := by
+  have hstep1 : Jvm.stepInstr (mkCwStringHooks rp d sf)
+      (.invokedynamic "makeConcatWithConstants" "CellWindow(intRect=\x01)"
+        "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;")
+      ⟨1, [cellWindowIntRect w], locs, jh, hp⟩ =
+      .inl (some ⟨2, [.str (cellWindowModelString w)], locs, jh, hp⟩) := by
+    have hf : (mkCwStringHooks rp d sf).formatConcatArgExt jh hp = cwFormatExt := by
+      cases d <;> rfl
+    dsimp only [Jvm.stepInstr]
+    rw [hf, cw_toString_concat]
+    rfl
+  refine run_step rfl rfl rfl ?_
+  dsimp only
+  rw [h0]
+  refine run_step rfl rfl hstep1 ?_
+  exact run_ret rfl rfl rfl ⟨rfl, rfl, rfl⟩
+
+/-- End-to-end string-formatting equivalence for `CellWindow.toString-impl` under `mkCwStringHooks`. -/
+theorem cellWindow_toStringImpl_equiv (rp : String → Option (List JvmInstr)) (d sf k : Nat)
+    (w : CellWindowModel) (jh : Jvm.JvmHeap AlgExt) :
+    (Jvm.runJvmRes (mkCwStringHooks rp d sf) (k + 3) CellWindow_toString_impl_prog
+        (initKotlinJvmState [(0, cellWindowIntRect w)] jh)).map cellWindowRunOut =
+      some (.str (cellWindowModelString w), jh) := by
+  rw [initKotlinJvmState_eq]
+  exact map_out_of_ex (run_toStringImpl_str rfl)
+
+/-- End-to-end string-formatting equivalence for boxed `CellWindow.toString` under `mkCwStringHooks`. -/
+theorem cellWindow_toString_equiv (rp : String → Option (List JvmInstr)) (hR : ResolvesCellWindowProgs rp)
+    (d sf k : Nat) (w : CellWindowModel) (jh : Jvm.JvmHeap AlgExt) (a : Nat)
+    (ha : jh.get? a = some (boxedCellWindowObj w)) :
+    (Jvm.runJvmRes (mkCwStringHooks rp (d + 1) (sf + 3)) (k + 4) CellWindow_toString_prog
+        (initKotlinJvmState [(0, .heapRef a)] jh)).map cellWindowRunOut =
+      some (.str (cellWindowModelString w), jh) := by
+  rw [initKotlinJvmState_eq]
+  apply map_out_of_ex (hp := {})
+  have hrp := hR (algKotlinTag "CellWindow" "toString-impl" "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;")
+    CellWindow_toString_impl_prog rfl
+  obtain ⟨⟨res, endSt⟩, hsub, hres, hjh, hhp⟩ := run_toStringImpl_str (rp := rp) (d := d) (sf := sf + 3) (k := sf)
+    (locs := Jvm.setLocal (fun _ => .i32 0) 0 (cellWindowIntRect w)) (jh := jh) (hp := {}) rfl
+  simp only at hres hjh hhp
+  subst hres
+  have hgf : Jvm.stepInstr (mkCwStringHooks rp (d + 1) (sf + 3))
+      (.getfield cellWindowClass "intRect" "Landroidx/compose/ui/unit/IntRect;")
+      ⟨1, [.heapRef a],
+        [(0, .heapRef a)].foldl (fun loc (i, v) => Jvm.setLocal loc i v) (fun _ => .i32 0), jh, {}⟩ =
+      .inl (some ⟨2, [cellWindowIntRect w],
+        [(0, .heapRef a)].foldl (fun loc (i, v) => Jvm.setLocal loc i v) (fun _ => .i32 0), jh, {}⟩) := by
+    dsimp only [Jvm.stepInstr]
+    rw [ha]
+    rfl
+  have hstep2 : Jvm.stepInstr (mkCwStringHooks rp (d + 1) (sf + 3))
+      (.invokestatic "com/alexvanyo/composelife/model/CellWindow" "toString-impl"
+        "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;")
+      ⟨2, [cellWindowIntRect w],
+        [(0, .heapRef a)].foldl (fun loc (i, v) => Jvm.setLocal loc i v) (fun _ => .i32 0), jh, {}⟩ =
+      .inl (some ⟨3, [.str (cellWindowModelString w)],
+        [(0, .heapRef a)].foldl (fun loc (i, v) => Jvm.setLocal loc i v) (fun _ => .i32 0), jh, {}⟩) := by
+    let st2 : JvmState := ⟨2, [cellWindowIntRect w],
+      [(0, .heapRef a)].foldl (fun loc (i, v) => Jvm.setLocal loc i v) (fun _ => .i32 0), jh, {}⟩
+    rw [show Jvm.stepInstr (mkCwStringHooks rp (d + 1) (sf + 3))
+        (.invokestatic "com/alexvanyo/composelife/model/CellWindow" "toString-impl"
+          "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;") st2 =
+      (mkCwStringHooks rp (d + 1) (sf + 3)).stepInvokeStatic st2 "CellWindow" "toString-impl"
+        "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;" from rfl]
+    have htags : Jvm.parseMethodParamTags "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;" = ['L'] := rfl
+    have hvoid : "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;".endsWith ")V" = false :=
+      cw_endsWith_V_false (by simp; decide)
+    dsimp only [mkCwStringHooks, algKotlinHooksWith, st2]
+    simp only [show isAlgKotlinLiftedClass "CellWindow" = true from rfl, htags, ↓reduceIte,
+      hrp, Option.map_some, algKotlinAfterCall, hvoid, Bool.false_eq_true]
+    dsimp only [algKotlinParamSlots, List.length_cons, List.length_nil, List.take, List.reverse,
+      List.reverseAux, List.drop, List.foldl]
+    rw [show List.foldl (fun loc (x : Nat × JvmVal) => setLocal loc x.fst x.snd) (fun _ => .i32 0)
+        (algKotlinParamSlots 0 ['L'] [cellWindowIntRect w]) =
+      setLocal (fun _ => .i32 0) 0 (cellWindowIntRect w) from rfl, hsub]
+    dsimp only
+    rw [hjh, hhp]
+    rfl
+  refine run_step rfl rfl (by rfl) ?_
+  refine run_step rfl rfl hgf ?_
+  refine run_step rfl rfl hstep2 ?_
+  exact run_ret rfl rfl rfl ⟨rfl, rfl, rfl⟩
 
 /-- `toString` of a boxed `CellWindow` fails closed: it calls `toString-impl`, which does. -/
 theorem cellWindow_toString_halts (rp : String → Option (List JvmInstr)) (hR : ResolvesCellWindowProgs rp)

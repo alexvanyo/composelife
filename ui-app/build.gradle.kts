@@ -42,7 +42,15 @@ lean {
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.class",
         "com/alexvanyo/composelife/ui/app/info/ComposableSingletons\$CellUniverseInfoItemKt.class",
         "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.class",
+        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$3\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$5\$1.class",
         "com/alexvanyo/composelife/ui/app/action/ComposableSingletons\$ActionCardNavigationBarKt.class",
+    )
+    kotlinBytecodeUnliftedMethods.addAll(
+        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$1\$1.<init>",
+        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$3\$1.<init>",
+        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$5\$1.<init>",
     )
 }
 

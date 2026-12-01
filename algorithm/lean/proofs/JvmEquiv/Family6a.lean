@@ -97,11 +97,11 @@ local elab "drop_prefix " n:num : tactic => do
     evalTactic (← `(tactic| (conv => lhs; rw [list_drop_step rfl]); try simp only [Nat.reduceAdd]))
   evalTactic (← `(tactic| try rfl))
 
-private theorem stepStatic_uintCtor_local {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+private theorem stepStatic_uintCtor_local {pc : Nat} {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena}
     {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes} :
-    stepInvokeStatic ⟨pc, stk, locs, jh, ⟨ar, u64, asc⟩⟩ "kotlin/UInt" "constructor-impl" "(I)I" =
-      .inl (some ⟨pc + 1, stk, locs, jh, ⟨ar, u64, asc⟩⟩) := rfl
+    stepInvokeStatic ⟨pc, .i32 v :: stk, locs, jh, ⟨ar, u64, asc⟩⟩ "kotlin/UInt" "constructor-impl" "(I)I" =
+      .inl (some ⟨pc + 1, .i32 v :: stk, locs, jh, ⟨ar, u64, asc⟩⟩) := rfl
 
 private def HeapExtends (h1 h2 : Jvm.JvmHeap AlgExt) : Prop :=
   ∀ i obj, h1.get? i = some obj → h2.get? i = some obj
@@ -1003,7 +1003,7 @@ theorem parseRLEOffset_equiv (bytes : ByteArray) (jh : Jvm.JvmHeap AlgExt) (hp :
               simp only [opt1, enc1, encodeOptScalarPair, hpi1, Option.map]
               step_drop 6; heap_step_nonbranch_chunks; norm_res_fuel
               simp only [jvmHeap_alloc_fst]
-              rw [runJvmResFast_checkcast_objArray (jvmHeap_get?_alloc_self _ _) (Or.inl rfl)]
+              rw [runJvmResFast_checkcast_objArray (jvmHeap_get?_alloc_self _ _) rfl]
               norm_res_fuel; step_drop 2; heap_step_nonbranch_chunks; norm_res_fuel
               rw [runJvmResFast_aaload (idx := 0) (jvmHeap_get?_alloc_self _ _) (by decide) (by simp)]
               norm_res_fuel; step_drop 4; heap_step_nonbranch_chunks; norm_res_fuel
@@ -1088,13 +1088,13 @@ theorem parseRLEOffset_equiv (bytes : ByteArray) (jh : Jvm.JvmHeap AlgExt) (hp :
                     | none => none
                     | some r => some (JvmVal.boxedInt r.val.toUInt32, JvmVal.boxedUInt r.next)) = enc1 from rfl]
               simp only [henc1_fst]
-              rw [runJvmResFast_checkcast_objArray hget_outer1 (Or.inl rfl)]; norm_res_fuel
+              rw [runJvmResFast_checkcast_objArray hget_outer1 rfl]; norm_res_fuel
               step_drop 2
               heap_step_nonbranch_chunks; norm_res_fuel
               rw [runJvmResFast_aaload (idx := 1) hget_outer1 (by decide) (by simp)]; norm_res_fuel
               step_drop 6
               heap_step_nonbranch_chunks; norm_res_fuel
-              rw [runJvmResFast_checkcast_objArray hget_inner1 (Or.inl rfl)]; norm_res_fuel
+              rw [runJvmResFast_checkcast_objArray hget_inner1 rfl]; norm_res_fuel
               step_drop 2
               heap_step_nonbranch_chunks; norm_res_fuel
               rw [runJvmResFast_aaload (idx := 1) hget_inner1 (by decide) (by simp)]; norm_res_fuel
@@ -1108,7 +1108,7 @@ theorem parseRLEOffset_equiv (bytes : ByteArray) (jh : Jvm.JvmHeap AlgExt) (hp :
               rw [runJvmResFast_checkcast_boxedInt (Or.inl rfl)]; norm_res_fuel
               step_drop 4
               heap_step_nonbranch_chunks; norm_res_fuel
-              rw [runJvmResFast_checkcast_objArray hget_inner1 (Or.inl rfl)]; norm_res_fuel
+              rw [runJvmResFast_checkcast_objArray hget_inner1 rfl]; norm_res_fuel
               step_drop 2
               heap_step_nonbranch_chunks; norm_res_fuel
               rw [runJvmResFast_aaload (idx := 5) hget_inner1 (by decide) (by simp)]; norm_res_fuel
@@ -1177,7 +1177,7 @@ theorem parseRLEOffset_equiv (bytes : ByteArray) (jh : Jvm.JvmHeap AlgExt) (hp :
                     simp only [opt2, enc2, encodeOptScalarPair, hpi2, Option.map]
                     step_drop 6; heap_step_nonbranch_chunks; norm_res_fuel
                     simp only [jvmHeap_alloc_fst]
-                    rw [runJvmResFast_checkcast_objArray (jvmHeap_get?_alloc_self _ _) (Or.inl rfl)]
+                    rw [runJvmResFast_checkcast_objArray (jvmHeap_get?_alloc_self _ _) rfl]
                     norm_res_fuel; step_drop 2; heap_step_nonbranch_chunks; norm_res_fuel
                     rw [runJvmResFast_aaload (idx := 0) (jvmHeap_get?_alloc_self _ _) (by decide) (by simp)]
                     norm_res_fuel; step_drop 4; heap_step_nonbranch_chunks; norm_res_fuel
@@ -1250,13 +1250,13 @@ theorem parseRLEOffset_equiv (bytes : ByteArray) (jh : Jvm.JvmHeap AlgExt) (hp :
                           | some r => some (JvmVal.boxedInt r.val.toUInt32, JvmVal.boxedUInt r.next)) =
                         enc2 from rfl]
                     simp only [henc2_fst]
-                    rw [runJvmResFast_checkcast_objArray hget_outer2 (Or.inl rfl)]; norm_res_fuel
+                    rw [runJvmResFast_checkcast_objArray hget_outer2 rfl]; norm_res_fuel
                     step_drop 2
                     heap_step_nonbranch_chunks; norm_res_fuel
                     rw [runJvmResFast_aaload (idx := 1) hget_outer2 (by decide) (by simp)]; norm_res_fuel
                     step_drop 6
                     heap_step_nonbranch_chunks; norm_res_fuel
-                    rw [runJvmResFast_checkcast_objArray hget_inner2 (Or.inl rfl)]; norm_res_fuel
+                    rw [runJvmResFast_checkcast_objArray hget_inner2 rfl]; norm_res_fuel
                     step_drop 2
                     heap_step_nonbranch_chunks; norm_res_fuel
                     rw [runJvmResFast_aaload (idx := 1) hget_inner2 (by decide) (by simp)]; norm_res_fuel
@@ -1270,7 +1270,7 @@ theorem parseRLEOffset_equiv (bytes : ByteArray) (jh : Jvm.JvmHeap AlgExt) (hp :
                     rw [runJvmResFast_checkcast_boxedInt (Or.inl rfl)]; norm_res_fuel
                     step_drop 4
                     heap_step_nonbranch_chunks; norm_res_fuel
-                    rw [runJvmResFast_checkcast_objArray hget_inner2 (Or.inl rfl)]; norm_res_fuel
+                    rw [runJvmResFast_checkcast_objArray hget_inner2 rfl]; norm_res_fuel
                     step_drop 2
                     heap_step_nonbranch_chunks; norm_res_fuel
                     rw [runJvmResFast_aaload (idx := 5) hget_inner2 (by decide) (by simp)]; norm_res_fuel
@@ -2290,10 +2290,10 @@ private theorem stepStatic_compareUnsigned_local {pc : Nat} {a b : UInt32}
       .inl (some ⟨pc + 1, .i32 (if a == b then 0 else if a < b then 4294967295 else 1) :: stk,
         locs, jh, hp⟩) := rfl
 
-private theorem stepStatic_ubyteCtor_local {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+private theorem stepStatic_ubyteCtor_local {pc : Nat} {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩ "kotlin/UByte" "constructor-impl" "(B)B" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+    stepInvokeStatic ⟨pc, .i32 v :: stk, locs, jh, hp⟩ "kotlin/UByte" "constructor-impl" "(B)B" =
+      .inl (some ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩) := rfl
 
 private theorem stepStatic_uintBox_local {pc : Nat} {v : UInt32} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
@@ -2303,7 +2303,8 @@ private theorem stepStatic_uintBox_local {pc : Nat} {v : UInt32} {stk : List Jvm
 private theorem stepStatic_parseRLEHeader_lam0_heap
     {pc : Nat} {ch pos limit : UInt32} {addr : Nat} {rest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} {elems : Array UInt8}
-    (hget : jh.get? addr = some (.byteArray elems)) :
+    (hget : jh.get? addr = some (.byteArray elems))
+    (hlim : limit.toNat ≤ elems.size) :
     stepInvokeStatic ⟨pc, .i32 ch :: .i32 pos :: .i32 limit :: .heapRef addr :: rest, locs, jh, hp⟩
       "com/alexvanyo/composelife/model/RleLeanKt" "f_Algorithm_parseRLEHeader___lam__0-XwsRtWc" "([BIIB)Lkotlin/UInt;" =
       let p' := Algorithm.skipSpaces ⟨elems⟩ pos limit
@@ -2318,13 +2319,24 @@ private theorem stepStatic_parseRLEHeader_lam0_heap
           (.heapRef addr) with
       | some bytes =>
         let p' := Algorithm.skipSpaces bytes pos limit
-        let res :=
-          if p' < limit && bytes.data[p'.toNat]! == ch.toUInt8 then
-            .boxedUInt (p' + 1)
-          else .null
-        .inl (some ⟨pc + 1, res :: rest, locs, jh, hp⟩)
+        if p' < limit then
+          match bytes.data[p'.toNat]? with
+          | some b =>
+            let res := if b == ch.toUInt8 then .boxedUInt (p' + 1) else .null
+            .inl (some ⟨pc + 1, res :: rest, locs, jh, hp⟩)
+          | none => .inr none
+        else .inl (some ⟨pc + 1, .null :: rest, locs, jh, hp⟩)
       | none => .inr none := rfl
   rw [hfn]; simp only [decodeBytes, hget]
+  split
+  · next hlt =>
+    have hlt_nat : (Algorithm.skipSpaces ⟨elems⟩ pos limit).toNat < elems.size := by
+      have : (Algorithm.skipSpaces ⟨elems⟩ pos limit).toNat < limit.toNat := hlt
+      omega
+    rw [Array.getElem?_eq_getElem hlt_nat, getElem!_pos elems _ hlt_nat]
+    simp [hlt]
+  · next hge =>
+    simp [hge]
 
 private theorem stepStatic_parseRLEHeader_lam1_heap
     {pc : Nat} {pos limit : UInt32} {addr : Nat} {rest : List JvmVal}
@@ -2560,7 +2572,7 @@ theorem parseRLEHeader_lam1_equiv (bytes : ByteArray) (limit pos : UInt32) (byte
       step_drop 13
       rw [hpair1]
       heap_step_nonbranch_chunks; norm_res_fuel
-      rw [runJvmResFast_checkcast_objArray hjh1_get (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray hjh1_get rfl]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
       rw [runJvmResFast_aaload hjh1_get (by decide) (by decide)]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
@@ -2600,7 +2612,7 @@ theorem parseRLEHeader_lam1_equiv (bytes : ByteArray) (limit pos : UInt32) (byte
       step_drop 13
       rw [hpair1]
       heap_step_nonbranch_chunks; norm_res_fuel
-      rw [runJvmResFast_checkcast_objArray hjh1_outer (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray hjh1_outer rfl]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
       rw [runJvmResFast_aaload (idx := 0) hjh1_outer (by decide) (by simp)]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
@@ -2610,11 +2622,11 @@ theorem parseRLEHeader_lam1_equiv (bytes : ByteArray) (limit pos : UInt32) (byte
       dsimp only [Jvm.tableswitchTarget]
       step_drop 18
       heap_step_nonbranch_chunks; norm_res_fuel
-      rw [runJvmResFast_checkcast_objArray hjh1_outer (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray hjh1_outer rfl]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
       rw [runJvmResFast_aaload (idx := 1) hjh1_outer (by decide) (by simp)]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
-      rw [runJvmResFast_checkcast_objArray hjh1_inner (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray hjh1_inner rfl]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
       rw [runJvmResFast_aaload (idx := 5) hjh1_inner (by decide) (by simp)]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
@@ -2696,7 +2708,8 @@ private theorem parseRLEHeader_stepExpectChar {f pc src t1 t2 dst : Nat} {ch : U
       .goto (pc + 20) :: .aload t1 :: .invokevirtual "kotlin/UInt" "unbox-impl" "()I" ::
       .iconst ch.toUInt32 ::
       .invokestatic "com/alexvanyo/composelife/model/RleLeanKt" "f_Algorithm_parseRLEHeader___lam__0-XwsRtWc" "([BIIB)Lkotlin/UInt;" ::
-      .astore dst :: f_Algorithm_parseRLEHeader_prog.drop (pc + 23)) :
+      .astore dst :: f_Algorithm_parseRLEHeader_prog.drop (pc + 23))
+    (hlim : limit.toNat ≤ bytes.data.size := by omega) :
     match optPos with
     | none =>
       ∃ st', runJvmResFast f f_Algorithm_parseRLEHeader_prog pc
@@ -2778,7 +2791,7 @@ private theorem parseRLEHeader_stepExpectChar {f pc src t1 t2 dst : Nat} {ch : U
       rw [h20]
       split_res_fuel 4
       rw [runJvmResFast_iconst]; norm_res_fuel
-      rw [runJvmResFast_invokestatic_step (stepStatic_parseRLEHeader_lam0_heap hbytes)]; norm_res_fuel
+      rw [runJvmResFast_invokestatic_step (stepStatic_parseRLEHeader_lam0_heap hbytes hlim)]; norm_res_fuel
       rw [runJvmResFast_astore]; norm_res_fuel
       rw [show f - 5 - 8 - 4 + 1 = f - 16 from by omega,
         show pc + 7 + 13 + 1 + 1 + 1 = pc + 23 from by omega]
@@ -3025,7 +3038,8 @@ theorem parseRLEHeader_equiv (bytes : ByteArray) (bytesAddr : Nat)
     rw [runJvmResFast_invokestatic_step stepStatic_uintCtor_local]; norm_res_fuel
     step_res_block 5
     (conv => lhs; arg 5; arg 2; simp only [setLocal])
-    rw [runJvmResFast_invokestatic_step (stepStatic_parseRLEHeader_lam0_heap hbytes)]
+    rw [runJvmResFast_invokestatic_step (stepStatic_parseRLEHeader_lam0_heap hbytes
+      (by rw [UInt32.toNat_ofNat']; exact Nat.mod_le _ _))]
     norm_res_fuel
     step_drop 2
     rw [runJvmResFast_astore]; norm_res_fuel
@@ -3330,7 +3344,7 @@ theorem parseRLEHeader_equiv (bytes : ByteArray) (bytesAddr : Nat)
                     rw [runJvmResFast_iload]; norm_res_fuel
                     simp [setLocal]
                     rw [runJvmResFast_iconst]; norm_res_fuel
-                    rw [runJvmResFast_invokestatic_step (stepStatic_parseRLEHeader_lam0_heap hbytes)]
+                    rw [runJvmResFast_invokestatic_step (stepStatic_parseRLEHeader_lam0_heap hbytes (Nat.le_of_eq hlim_eq))]
                     norm_res_fuel
                     rw [runJvmResFast_astore]; norm_res_fuel
                     dsimp only [expect]
@@ -3727,7 +3741,7 @@ theorem parseRLEHeader_equiv (bytes : ByteArray) (bytesAddr : Nat)
                                   rw [runJvmResFast_iload]; norm_res_fuel
                                   simp [setLocal]
                                   rw [runJvmResFast_iconst]; norm_res_fuel
-                                  rw [runJvmResFast_invokestatic_step (stepStatic_parseRLEHeader_lam0_heap hbytes)]
+                                  rw [runJvmResFast_invokestatic_step (stepStatic_parseRLEHeader_lam0_heap hbytes (Nat.le_of_eq hlim_eq))]
                                   norm_res_fuel
                                   rw [runJvmResFast_astore]; norm_res_fuel
                                   have hv_eq : (if (decide (skipSpaces ⟨bytes.data⟩ (r + 4) limit < limit) &&

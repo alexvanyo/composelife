@@ -51,6 +51,7 @@ structure LayHeap where
   offsetDistSq : UInt64 → Float32 := fun _ => Float32.ofBits 0
   floatCmp : Float32 → Float32 → UInt32 := fun _ _ => 0
   mapHash : List (Nat × UInt64) → UInt32 := fun _ => 0
+  mapToString : List (Nat × UInt64) → String := fun _ => "{}"
 
 abbrev LVal := Jvm.JvmVal LayExt
 abbrev LState := Jvm.JvmState LayExt LayHeap
@@ -72,13 +73,16 @@ def layBaseHooks : Jvm.JvmHooks LayExt LayHeap where
     sup == "java/lang/Object"
   checkCast cls v :=
     match cls, v with
-    | "java/util/Map", .heapRef _ => some v
     | "java/util/Map", .ext (.anchorMap _) => some v
     | "java/lang/Iterable", .ext (.entrySet _) => some v
     | "java/util/Map$Entry", .ext (.mapEntry _ _) => some v
     | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => some v
     | "androidx/compose/ui/geometry/Offset", .null => some .null
     | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
+  formatConcatArgExt _ hp v :=
+    match v with
+    | .ext (.anchorMap xs) => some (hp.mapToString xs)
+    | _ => none
   resolveStatic st cls field _desc :=
     match cls, field with
     | "androidx/compose/ui/geometry/Offset", "Companion" => some (.ext .offsetCompanion)
@@ -88,8 +92,10 @@ def layBaseHooks : Jvm.JvmHooks LayExt LayHeap where
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
   stepInvokeSpecial st cls method desc :=
     match cls, method, desc, st.stack with
-    | "java/lang/Object", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "java/lang/Object", "<init>", "()V", recv :: rest =>
+      if recv.isRef && !recv.isNull then
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
     | "java/util/LinkedHashMap", "<init>", "()V", .heapRef addr :: rest =>
       let h' := { st.jvmHeap with
         objects := Array.mk (st.jvmHeap.objects.toList.set addr
@@ -106,8 +112,10 @@ def layBaseHooks : Jvm.JvmHooks LayExt LayHeap where
         "(Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J",
         .ext (.layoutDir rtl) :: .ext (.intRect rid) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 (st.heap.intRectCorner method rid rtl) :: rest })
-    | "androidx/compose/ui/unit/IntSize", "constructor-impl", "(J)J", _ =>
-      .inl (some { st with pc := st.pc + 1 })
+    | "androidx/compose/ui/unit/IntSize", "constructor-impl", "(J)J", v :: rest =>
+      match v.asI64? with
+      | some s => .inl (some { st with pc := st.pc + 1, stack := .i64 s :: rest })
+      | none => .inr none
     | "androidx/compose/ui/layout/LayoutCoordinatesKt", "positionInParent",
         "(Landroidx/compose/ui/layout/LayoutCoordinates;)J", .ext (.layoutCoords pos _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 pos :: rest })

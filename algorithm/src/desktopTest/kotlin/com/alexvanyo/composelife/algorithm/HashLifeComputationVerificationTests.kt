@@ -211,7 +211,8 @@ class HashLifeComputationVerificationTests {
                 |theorem real_computeLevel4NextGeneration_default_implements_life
                 |    (resolveProg : String → Option (List JvmInstr))
                 |    (hr : HashLifeComputation.ExtendsAlgKotlinProgs resolveProg) (d subFuel : Nat) (hd : 6 ≤ d)
-                |    (hsf : 250 ≤ subFuel) (h : UInt32) (nw ne sw se : UInt64) (fn marker : JvmVal) (mask : UInt32)
+                |    (hsf : 250 ≤ subFuel) (h : UInt32) (nw ne sw se : UInt64) (fn marker : JvmVal)
+                |    (mask1 mask2 : UInt32) (hm1 : mask1 &&& 16 ≠ 0) (hm2 : mask2 &&& 2 ≠ 0)
                 |    (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap) (hqi : HasQuadInfoLut jh) (hng : HasNextGen4x4Lut jh)
                 |    (hinst1 : jh.getStatic? HashLifeComputation.lambdaClass1 "INSTANCE" = none ∨
                 |      jh.getStatic? HashLifeComputation.lambdaClass1 "INSTANCE" =
@@ -220,14 +221,14 @@ class HashLifeComputationVerificationTests {
                 |      jh.getStatic? HashLifeComputation.lambdaClass2 "INSTANCE" =
                 |        some (.allocRef HashLifeComputation.lambdaClass2)) :
                 |    ∃ out : UInt64,
-                |      (mask &&& 16 ≠ 0 → ∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 14
+                |      (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 14
                 |          Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_qFGr5tM_default_prog
                 |          (Jvm.initJvmState [(0, .i64 nw), (2, .i64 ne), (4, .i64 sw), (6, .i64 se), (8, fn),
-                |            (9, .i32 mask), (10, marker)] (.i32 0) hp jh) = some (.i64 out, endSt) ∧
+                |            (9, .i32 mask1), (10, marker)] (.i32 0) hp jh) = some (.i64 out, endSt) ∧
                 |        endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
-                |      (mask &&& 2 ≠ 0 → ∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 11
+                |      (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 11
                 |          Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_default_prog
-                |          (Jvm.initJvmState [(0, .ext (.mc (.level4Node h nw ne sw se))), (1, fn), (2, .i32 mask),
+                |          (Jvm.initJvmState [(0, .ext (.mc (.level4Node h nw ne sw se))), (1, fn), (2, .i32 mask2),
                 |            (3, marker)] (.i32 0) hp jh) = some (.i64 out, endSt) ∧
                 |        endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
                 |      ∀ x y : Int, 0 ≤ x ∧ x < 8 → 0 ≤ y ∧ y < 8 →
@@ -238,10 +239,10 @@ class HashLifeComputationVerificationTests {
                 |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_default_prog := rfl
                 |  rw [h1, h2]
                 |  exact ⟨_,
-                |    fun hm => computeLevel4NextGeneration_qFGr5tM_default_lambda_equiv resolveProg hr d subFuel 14
-                |      (by omega) hsf (Nat.le_refl _) nw ne sw se fn mask hm marker jh hp hqi hng hinst1,
-                |    fun hm => computeLevel4NextGeneration_default_lambda_equiv resolveProg hr d subFuel 11 hd hsf
-                |      (Nat.le_refl _) h nw ne sw se fn mask hm marker jh hp hqi hng hinst2,
+                |    computeLevel4NextGeneration_qFGr5tM_default_lambda_equiv resolveProg hr d subFuel 14
+                |      (by omega) hsf (Nat.le_refl _) nw ne sw se fn mask1 hm1 marker jh hp hqi hng hinst1,
+                |    computeLevel4NextGeneration_default_lambda_equiv resolveProg hr d subFuel 11 hd hsf
+                |      (Nat.le_refl _) h nw ne sw se fn mask2 hm2 marker jh hp hqi hng hinst2,
                 |    fun x y hx hy => computeLevel4NextGenerationModel_correct nw ne sw se x y hx hy⟩
             """.trimMargin(),
         )

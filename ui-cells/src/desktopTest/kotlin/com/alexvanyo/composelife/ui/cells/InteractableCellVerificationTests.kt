@@ -31,7 +31,7 @@ class InteractableCellVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_interactableCell_equiv",
             leanBody = """
-                |theorem real_interactableCell_equiv (drawState : CellDrawState) :
+                |theorem real_interactableCell_equiv (drawState : CellDrawState) (sizeFraction cornerFraction : Float32) :
                 |    (∃ endSt,
                 |      Jvm.runJvmRes cellUiHooks 25
                 |        UiCells.RealJvmBytecode.InteractableCellKt_InteractableCell_lambda_0_0_prog
@@ -45,7 +45,7 @@ class InteractableCellVerificationTests {
                 |        (initComposeState
                 |          [(0, .ext (.user (.drawState drawState))),
                 |           (1, .i64 cellAliveColor), (3, .i64 cellPendingAliveColor), (5, .i64 cellPendingDeadColor),
-                |           (7, .ext (.user .roundRectShape)), (8, .ext .drawScope)]) =
+                |           (7, .ext (.user (.roundRectShape sizeFraction cornerFraction))), (8, .ext .drawScope)]) =
                 |        some (.ext .unitObj, endSt) ∧
                 |      endSt.heap.user.drawnColor =
                 |        drawState.drawnColor? cellAliveColor cellPendingAliveColor cellPendingDeadColor) := by
@@ -54,7 +54,8 @@ class InteractableCellVerificationTests {
                 |  have heq2 : UiCells.RealJvmBytecode.InteractableCellKt_InteractableCell_lambda_3_0_prog =
                 |      UiCells.KotlinJvmBytecode.InteractableCellKt_InteractableCell_lambda_3_0_prog := rfl
                 |  rw [heq1, heq2]
-                |  exact ⟨interactableCell_onClick_flips_alive drawState, interactableCell_draw_lambda_equiv drawState⟩
+                |  exact ⟨interactableCell_onClick_flips_alive drawState,
+                |    interactableCell_draw_lambda_equiv drawState sizeFraction cornerFraction⟩
             """.trimMargin(),
         )
     }

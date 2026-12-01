@@ -1254,7 +1254,8 @@ private theorem runJvmResFast_areEqual_step {resolveProg : String → Option (Li
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr} {a b : JvmVal} {res : Bool}
     {stkRest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
     (hbeq : Jvm.JvmVal.beqVal beqCalcExt a b = res)
-    (ha : a.equalsModeled jh = true := by rfl) (hb : b.equalsModeled jh = true := by rfl) :
+    (ha : a.equalsModeled jh (fun e => beqCalcExt e e) = true := by simp [Jvm.JvmVal.equalsModeled, beqCalcExt])
+    (hb : b.equalsModeled jh (fun e => beqCalcExt e e) = true := by simp [Jvm.JvmVal.equalsModeled, beqCalcExt]) :
     Jvm.runJvmResFast (mkCalcHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
           "(Ljava/lang/Object;Ljava/lang/Object;)Z" :: rest)

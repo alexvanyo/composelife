@@ -15,6 +15,7 @@
  -/
 
 import Jvm
+import ComposerRuntime
 import models.SelectionAndDropModel
 
 namespace UiCells.SelectionDropJvmSemantics
@@ -22,6 +23,29 @@ namespace UiCells.SelectionDropJvmSemantics
 export Jvm (JvmInstr setLocal)
 
 open UiCells.SelectionDropModel
+open ComposeJvm
+
+/-- Exact IEEE-754 `java.lang.Float.compare(a, b)` semantics:
+    returns `-1` (`0xffffffff`), `0`, or `+1`, ordering `-0.0 < +0.0` and `NaN == NaN > +Infinity`. -/
+def ieeeFloat32Compare (a b : Float32) : UInt32 :=
+  if a.isNaN then
+    if b.isNaN then 0 else 1
+  else if b.isNaN then
+    0xffffffff
+  else if a.toBits == b.toBits then
+    0
+  else if a.toBits == 0x80000000 && b.toBits == 0x00000000 then
+    0xffffffff
+  else if a.toBits == 0x00000000 && b.toBits == 0x80000000 then
+    1
+  else if a < b then
+    0xffffffff
+  else
+    1
+
+/-- Exact `java.lang.Float.hashCode(f)` semantics: canonicalizes all NaNs to `0x7fc00000`. -/
+def ieeeFloat32HashCode (f : Float32) : UInt32 :=
+  if f.isNaN then 0x7fc00000 else f.toBits
 
 inductive SdExt where
   | viewportState (id : Nat)
@@ -37,17 +61,23 @@ inductive SdExt where
   | composerEmpty
   | companion (cls : String)
   | kSerializer
-  | lambda (target : String)
+  | lambda (target : String) (cap : Option Nat := none)
   deriving DecidableEq, Repr, Inhabited
+
+abbrev SdVal := Jvm.JvmVal SdExt
 
 structure SdHeap where
   offsetHash : UInt64 → UInt32 := fun _ => 0
-  floatHash : Float32 → UInt32 := fun _ => 0
-  floatCmp : Float32 → Float32 → UInt32 := fun a b => if a == b then 0 else 1
+  offsetToString : UInt64 → String := fun o => "Offset(" ++ toString o ++ ")"
+  floatHash : Float32 → UInt32 := ieeeFloat32HashCode
+  floatCmp : Float32 → Float32 → UInt32 := ieeeFloat32Compare
+  floatToString : Float32 → String := fun f => "Float#" ++ toString f.toBits
   cellStateHash : Nat → UInt32 := fun _ => 0
+  cellStateToString : Nat → String := fun cid => "CellState#" ++ toString cid
+  composer : Compose.ComposerModel SdVal := Compose.startRestartGroup {} 0
   rememberedHolder : Nat := 0
+  lastRememberSerializable : Option (SdVal × SdVal × SdVal × SdVal) := none
 
-abbrev SdVal := Jvm.JvmVal SdExt
 abbrev SdState := Jvm.JvmState SdExt SdHeap
 
 def initSdJvmState (slots : List (Nat × SdVal))
@@ -59,19 +89,26 @@ def getField? (jh : Jvm.JvmHeap SdExt) (addr : Nat) (field : String) : Option Sd
   | some (.instance _ fields) => fields.lookup field
   | _ => none
 
+def sdFormatConcatArg (hp : SdHeap) : SdVal → Option String
+  | .f32 f => some (hp.floatToString f)
+  | .ext (.cellState cid) => some (hp.cellStateToString cid)
+  | _ => none
+
 def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
   beqExt a b := a == b
   beqRefExt a b :=
     match a, b with
     | .composerEmpty, .composerEmpty => some true
+    | .composerEmpty, .lambda _ _ | .lambda _ _, .composerEmpty => some false
     | _, _ => none
+  formatConcatArgExt _st hp v := sdFormatConcatArg hp v
   checkCast cls v :=
     match cls, v with
     | "androidx/compose/animation/core/AnimationSpec", .ext (.animSpec _) => some v
     | "com/alexvanyo/composelife/ui/cells/SelectionStateHolder", .ext (.selectionHolder _) => some v
     | "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolder", .ext (.mutableSelectionHolder _) => some v
     | "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl", .ext (.mutableSelectionHolder _) => some v
-    | "kotlin/jvm/functions/Function0", .ext (.lambda _) => some v
+    | "kotlin/jvm/functions/Function0", .ext (.lambda _ _) => some v
     | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
   resolveStatic st cls field _desc :=
     match cls, field with
@@ -85,8 +122,13 @@ def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
   stepInvokeSpecial st cls method desc :=
     match cls, method, desc, st.stack with
-    | "java/lang/Object", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "java/lang/Object", "<init>", "()V", recv :: rest =>
+      match recv with
+      | .null => .inr none
+      | _ =>
+        if recv.isRef then
+          .inl (some { st with pc := st.pc + 1, stack := rest })
+        else .inr none
     | "com/alexvanyo/composelife/ui/cells/SelectionStateKt$SelectionStateHolder$1", "<init>",
         "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
         .ext (.selectionSessionVal svId) :: .heapRef addr :: rest =>
@@ -102,8 +144,10 @@ def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
-    | "androidx/compose/ui/geometry/Offset", "toString-impl", "(J)Ljava/lang/String;", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .str "Offset" :: rest })
+    | "androidx/compose/ui/geometry/Offset", "toString-impl", "(J)Ljava/lang/String;", v :: rest =>
+      match v.asI64? with
+      | some o => .inl (some { st with pc := st.pc + 1, stack := .str (st.heap.offsetToString o) :: rest })
+      | none => .inr none
     | "androidx/compose/ui/geometry/Offset", "hashCode-impl", "(J)I", v :: rest =>
       match v.asI64? with
       | some o => .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.offsetHash o) :: rest })
@@ -127,13 +171,13 @@ def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
         _ :: _ :: _ :: _ :: _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.animSpec 0) :: rest })
     | "androidx/compose/runtime/ComposerKt", "sourceInformationMarkerStart",
-        "(Landroidx/compose/runtime/Composer;ILjava/lang/String;)V", _ :: _ :: _ :: rest =>
+        "(Landroidx/compose/runtime/Composer;ILjava/lang/String;)V", _ :: _ :: .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/runtime/ComposerKt", "sourceInformationMarkerEnd",
-        "(Landroidx/compose/runtime/Composer;)V", _ :: rest =>
+        "(Landroidx/compose/runtime/Composer;)V", .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/runtime/ComposerKt", "isTraceInProgress", "()Z", rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .bool false :: rest })
+      .inl (some { st with pc := st.pc + 1, stack := .bool st.heap.composer.traceEnabled :: rest })
     | "androidx/compose/runtime/ComposerKt", "traceEventStart", "(IIILjava/lang/String;)V",
         _ :: _ :: _ :: _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
@@ -141,90 +185,121 @@ def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/runtime/saveable/RememberSerializableKt", "rememberSerializable",
         "([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;",
-        _ :: _ :: _ :: _ :: _ :: _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.mutableSelectionHolder st.heap.rememberedHolder) :: rest })
+        _def :: _chg :: .ext (.composer _) :: initLam :: config :: ser :: inputs :: rest =>
+      let hp' := { st.heap with lastRememberSerializable := some (inputs, ser, config, initLam) }
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.mutableSelectionHolder st.heap.rememberedHolder) :: rest, heap := hp' })
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
     | "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl$Companion", "serializer",
-        "()Lkotlinx/serialization/KSerializer;", _ :: rest =>
+        "()Lkotlinx/serialization/KSerializer;", .ext (.companion "MutableSelectionStateHolderImpl") :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext .kSerializer :: rest })
-    | "androidx/compose/runtime/Composer$Companion", "getEmpty", "()Ljava/lang/Object;", _ :: rest =>
+    | "androidx/compose/runtime/Composer$Companion", "getEmpty", "()Ljava/lang/Object;",
+        .ext (.companion "Composer") :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext .composerEmpty :: rest })
     | "com/alexvanyo/composelife/model/CellState", "hashCode", "()I", .ext (.cellState cid) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.cellStateHash cid) :: rest })
     | _, _, _, _ => .inr none
   stepInvokeInterface st cls method desc :=
     match cls, method, desc, st.stack with
-    | "androidx/compose/runtime/Composer", "changedInstance", "(Ljava/lang/Object;)Z", _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .bool true :: rest })
-    | "androidx/compose/runtime/Composer", "rememberedValue", "()Ljava/lang/Object;", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext .composerEmpty :: rest })
-    | "androidx/compose/runtime/Composer", "updateRememberedValue", "(Ljava/lang/Object;)V", _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "androidx/compose/runtime/Composer", "changedInstance", "(Ljava/lang/Object;)Z",
+        v :: .ext (.composer _) :: rest =>
+      let (changed, c') := Compose.checkChangedSlot (Jvm.JvmVal.beqVal (· == ·)) st.heap.composer v
+      .inl (some { st with pc := st.pc + 1, stack := .bool changed :: rest, heap := { st.heap with composer := c' } })
+    | "androidx/compose/runtime/Composer", "rememberedValue", "()Ljava/lang/Object;",
+        .ext (.composer _) :: rest =>
+      let (val?, c') := Compose.readRememberSlot st.heap.composer
+      let ret := match val? with | some v => v | none => .ext .composerEmpty
+      .inl (some { st with pc := st.pc + 1, stack := ret :: rest, heap := { st.heap with composer := c' } })
+    | "androidx/compose/runtime/Composer", "updateRememberedValue", "(Ljava/lang/Object;)V",
+        v :: .ext (.composer _) :: rest =>
+      let c' := Compose.writeRememberSlot st.heap.composer v
+      .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := c' } })
     | _, _, _, _ => .inr none
   stepInvokeDynamic st bsm name desc :=
     match bsm, desc, st.stack with
     | "LambdaMetafactory", "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Lkotlin/jvm/functions/Function0;",
-        _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name) :: rest })
+        .ext (.selectionSessionVal svId) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (some svId)) :: rest })
     | _, _, _ => .inr none
 
 def mkSdHooks (resolveProg : String → Option (List JvmInstr)) (subFuel : Nat) :
     Jvm.JvmHooks SdExt SdHeap :=
-  { sdBaseHooks with
-    stepInvokeSpecial := fun st cls method desc =>
+  let innerHooks : Jvm.JvmHooks SdExt SdHeap :=
+    { sdBaseHooks with
+      stepInvokeSpecial := fun st cls method desc =>
+        match cls, method, desc, st.stack with
+        | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "<init>", "(JF)V", sc :: off :: recv :: rest =>
+          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+          | some prog =>
+            match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, sc)] st.heap st.jvmHeap) with
+            | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+            | none => .inr none
+          | none => .inr none
+        | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "<init>",
+            "(JFLkotlin/jvm/internal/DefaultConstructorMarker;)V", _ :: sc :: off :: recv :: rest =>
+          match resolveProg "com/alexvanyo/composelife/ui/cells/CellWindowViewport.<init>:(JF)V" with
+          | some prog =>
+            match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, sc)] st.heap st.jvmHeap) with
+            | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+            | none => .inr none
+          | none => .inr none
+        | "com/alexvanyo/composelife/ui/cells/CellStateDropState$DropPreview", "<init>",
+            "(JLcom/alexvanyo/composelife/model/CellState;)V", cs :: off :: recv :: rest =>
+          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+          | some prog =>
+            match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, cs)] st.heap st.jvmHeap) with
+            | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+            | none => .inr none
+          | none => .inr none
+        | "com/alexvanyo/composelife/ui/cells/CellStateDropState$DropPreview", "<init>",
+            "(JLcom/alexvanyo/composelife/model/CellState;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+            _ :: cs :: off :: recv :: rest =>
+          match resolveProg "com/alexvanyo/composelife/ui/cells/CellStateDropState$DropPreview.<init>:(JLcom/alexvanyo/composelife/model/CellState;)V" with
+          | some prog =>
+            match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, cs)] st.heap st.jvmHeap) with
+            | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+            | none => .inr none
+          | none => .inr none
+        | "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig$Fixed", "<init>", _,
+            sl :: vs :: recv :: rest
+        | "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig$Navigable", "<init>", _,
+            sl :: vs :: recv :: rest =>
+          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+          | some prog =>
+            match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, vs), (2, sl)] st.heap st.jvmHeap) with
+            | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+            | none => .inr none
+          | none => .inr none
+        | "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig$Tracking", "<init>", _,
+            sl :: spec :: vs :: recv :: rest =>
+          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+          | some prog =>
+            match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, vs), (2, spec), (3, sl)] st.heap st.jvmHeap) with
+            | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+            | none => .inr none
+          | none => .inr none
+        | _, _, _, _ => sdBaseHooks.stepInvokeSpecial st cls method desc }
+  { innerHooks with
+    stepInvokeVirtual := fun st cls method desc =>
       match cls, method, desc, st.stack with
-      | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "<init>", "(JF)V", sc :: off :: recv :: rest =>
+      | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "copy-3MmeM6k",
+          "(JF)Lcom/alexvanyo/composelife/ui/cells/CellWindowViewport;", sc :: off :: recv :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
-          match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, sc)] st.heap st.jvmHeap) with
-          | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+          match Jvm.runJvmRes innerHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, sc)] st.heap st.jvmHeap) with
+          | some (res, endSt) => .inl (some { st with pc := st.pc + 1, stack := res :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
         | none => .inr none
-      | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "<init>",
-          "(JFLkotlin/jvm/internal/DefaultConstructorMarker;)V", _ :: sc :: off :: recv :: rest =>
+      | "com/alexvanyo/composelife/ui/cells/CellStateDropState$DropPreview", "copy-3MmeM6k",
+          "(JLcom/alexvanyo/composelife/model/CellState;)Lcom/alexvanyo/composelife/ui/cells/CellStateDropState$DropPreview;",
+          cs :: off :: recv :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
-          match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, sc)] st.heap st.jvmHeap) with
-          | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+          match Jvm.runJvmRes innerHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, cs)] st.heap st.jvmHeap) with
+          | some (res, endSt) => .inl (some { st with pc := st.pc + 1, stack := res :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
         | none => .inr none
-      | "com/alexvanyo/composelife/ui/cells/CellStateDropState$DropPreview", "<init>",
-          "(JLcom/alexvanyo/composelife/model/CellState;)V", cs :: off :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, cs)] st.heap st.jvmHeap) with
-          | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-          | none => .inr none
-        | none => .inr none
-      | "com/alexvanyo/composelife/ui/cells/CellStateDropState$DropPreview", "<init>",
-          "(JLcom/alexvanyo/composelife/model/CellState;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
-          _ :: cs :: off :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, off), (3, cs)] st.heap st.jvmHeap) with
-          | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-          | none => .inr none
-        | none => .inr none
-      | "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig$Fixed", "<init>", _,
-          sl :: vs :: recv :: rest
-      | "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig$Navigable", "<init>", _,
-          sl :: vs :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, vs), (2, sl)] st.heap st.jvmHeap) with
-          | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-          | none => .inr none
-        | none => .inr none
-      | "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig$Tracking", "<init>", _,
-          sl :: spec :: vs :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes sdBaseHooks subFuel prog (initSdJvmState [(0, recv), (1, vs), (2, spec), (3, sl)] st.heap st.jvmHeap) with
-          | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-          | none => .inr none
-        | none => .inr none
-      | _, _, _, _ => sdBaseHooks.stepInvokeSpecial st cls method desc }
+      | _, _, _, _ => innerHooks.stepInvokeVirtual st cls method desc }
 
 end UiCells.SelectionDropJvmSemantics

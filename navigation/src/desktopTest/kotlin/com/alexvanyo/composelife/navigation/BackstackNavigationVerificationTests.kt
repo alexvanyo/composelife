@@ -164,6 +164,16 @@ class BackstackNavigationVerificationTests {
             leanBody = """
               theorem live_popBackstack_root_trap :
                   (RealJvmBytecode.BackstackNavigationKt_popBackstack_prog = KotlinJvmBytecode.BackstackNavigationKt_popBackstack_prog) ∧
+                  (let rootEntry : BackstackEntry NavValue := .root (.str "home") 1
+                   let m0 := mapPut ([] : BackstackMap NavValue) 1 rootEntry
+                   let m1 := mapPut m0 2 (.node (.str "detail") rootEntry 2)
+                   let hp1 : NavHeap := { maps := #[m1], closures := #[], nextRandomId := 10 }
+                   ∃ endSt,
+                     Jvm.runJvmRes (mkNavHooks navProgLookup 1 45) 40
+                         RealJvmBytecode.BackstackNavigationKt_popBackstack_prog
+                         (initNavJvmState [(0, .ext (.mapRef 0)), (1, .ext (.uuid 2))] hp1 {}) =
+                       some (.ext (.uuid 1), endSt) ∧
+                     endSt.heap.maps[0]? = some m0) ∧
                   (let m0 := mapPut ([] : BackstackMap NavValue) 1 (.root (.str "home") 1)
                    let hp0 : NavHeap := { maps := #[m0], closures := #[], nextRandomId := 10 }
                    Jvm.runJvmRes (mkNavHooks navProgLookup 1 45) 40
@@ -178,7 +188,19 @@ class BackstackNavigationVerificationTests {
                      none) := by
                 have hPopProg :
                     RealJvmBytecode.BackstackNavigationKt_popBackstack_prog = KotlinJvmBytecode.BackstackNavigationKt_popBackstack_prog := rfl
-                refine ⟨hPopProg, ?_, ?_⟩
+                refine ⟨hPopProg, ?_, ?_, ?_⟩
+                · dsimp only
+                  let rootEntry : BackstackEntry NavValue := .root (.str "home") 1
+                  let m0 := mapPut ([] : BackstackMap NavValue) 1 rootEntry
+                  let m1 := mapPut m0 2 (.node (.str "detail") rootEntry 2)
+                  let hp1 : NavHeap := { maps := #[m1], closures := #[], nextRandomId := 10 }
+                  have hPop := popBackstack_equiv navProgLookup 1 45 40 (by omega) (by omega)
+                    0 m1 2 hp1 {} rfl
+                  have hOk : popBackstackModel m1 2 = .ok m0 1 := rfl
+                  rw [hOk] at hPop
+                  obtain ⟨endSt, hrun, _, hm, _, _⟩ := hPop
+                  rw [hPopProg]
+                  exact ⟨endSt, hrun, hm⟩
                 · dsimp only
                   let m0 := mapPut ([] : BackstackMap NavValue) 1 (.root (.str "home") 1)
                   let hp0 : NavHeap := { maps := #[m0], closures := #[], nextRandomId := 10 }

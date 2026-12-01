@@ -66,7 +66,7 @@ theorem listIsEmpty_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap) (addr : Nat)
     exact ⟨_, by
       apply runJvmRes_of_runJvmResFast0 _ _ _ _ rfl
       split_res_fuel 10; heap_step_blk f_List_isEmpty___redArg_prog
-      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hget rfl]
       split_res_fuel 10; heap_step_blk f_List_isEmpty___redArg_prog
       split_res_fuel 1
       rw [runJvmResFast_aaload (idx := 0) hget (by decide) hlt0, show elems[(0 : UInt32).toNat]'hlt0 = .boxedInt 0 from he0]
@@ -83,7 +83,7 @@ theorem listIsEmpty_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap) (addr : Nat)
     exact ⟨_, by
       apply runJvmRes_of_runJvmResFast0 _ _ _ _ rfl
       split_res_fuel 10; heap_step_blk f_List_isEmpty___redArg_prog
-      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hget rfl]
       split_res_fuel 10; heap_step_blk f_List_isEmpty___redArg_prog
       split_res_fuel 1
       rw [runJvmResFast_aaload (idx := 0) hget (by decide) hlt0, show elems[(0 : UInt32).toNat]'hlt0 = .boxedInt 1 from he0]
@@ -561,14 +561,14 @@ private theorem growBufPush_spec (cls : String)
     exact ⟨_, by
       apply runJvmRes_of_runJvmResFast0 _ _ _ _ rfl
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
-      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf (Or.inl rfl)]
+      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf rfl]
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
       split_res_fuel 1; rw [runJvmResFast_aaload (idx := 1) hbuf (by decide) hlt1,
         show bufElems[(1 : UInt32).toNat]'hlt1 = .heapRef dataAddr from he1]
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
-      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata (Or.inl rfl)]
+      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata rfl]
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
-      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf (Or.inl rfl)]
+      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf rfl]
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
       split_res_fuel 1; rw [runJvmResFast_aaload (idx := 2) hbuf (by decide) hlt2,
         show bufElems[(2 : UInt32).toNat]'hlt2 = .boxedUInt sz from he2]
@@ -678,14 +678,14 @@ private theorem growBufPush_spec (cls : String)
     exact ⟨_, by
       apply runJvmRes_of_runJvmResFast0 _ _ _ _ rfl
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
-      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf (Or.inl rfl)]
+      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf rfl]
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
       split_res_fuel 1; rw [runJvmResFast_aaload (idx := 1) hbuf (by decide) hlt1,
         show bufElems[(1 : UInt32).toNat]'hlt1 = .heapRef dataAddr from he1]
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
-      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata (Or.inl rfl)]
+      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata rfl]
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
-      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf (Or.inl rfl)]
+      split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf rfl]
       split_res_fuel 5; heap_step_blk (growBufPushProg cls)
       split_res_fuel 1; rw [runJvmResFast_aaload (idx := 2) hbuf (by decide) hlt2,
         show bufElems[(2 : UInt32).toNat]'hlt2 = .boxedUInt sz from he2]
@@ -860,24 +860,24 @@ theorem growBufToArray_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
   exact ⟨_, by
     apply runJvmRes_of_runJvmResFast0 _ _ _ _ rfl
     split_res_fuel 5; heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
-    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf (Or.inl rfl)]
+    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf rfl]
     split_res_fuel 5; heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_aaload (idx := 1) hbuf (by decide) hlt1,
       show bufElems[(1 : UInt32).toNat]'hlt1 = .heapRef dataAddr from he1]
     split_res_fuel 5; heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
-    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata (Or.inl rfl)]
+    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata rfl]
     split_res_fuel 5; heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
-    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf (Or.inl rfl)]
+    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf rfl]
     split_res_fuel 5; heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_aaload (idx := 1) hbuf (by decide) hlt1,
       show bufElems[(1 : UInt32).toNat]'hlt1 = .heapRef dataAddr from he1]
     split_res_fuel 5; heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
-    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata (Or.inl rfl)]
+    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata rfl]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_arraylength_obj hdata]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     rw [hc1]
-    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf (Or.inl rfl)]
+    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf rfl]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_aaload (idx := 2) hbuf (by decide) hlt2,
       show bufElems[(2 : UInt32).toNat]'hlt2 = .boxedUInt sz from he2]
@@ -888,22 +888,22 @@ theorem growBufToArray_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_checkcast_boxedUInt (Or.inl rfl)]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
-    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf (Or.inl rfl)]
+    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf rfl]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_aaload (idx := 1) hbuf (by decide) hlt1,
       show bufElems[(1 : UInt32).toNat]'hlt1 = .heapRef dataAddr from he1]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
-    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata (Or.inl rfl)]
+    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata rfl]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_arraylength_obj hdata]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     rw [hc1]
-    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf (Or.inl rfl)]
+    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hbuf rfl]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_aaload (idx := 1) hbuf (by decide) hlt1,
       show bufElems[(1 : UInt32).toNat]'hlt1 = .heapRef dataAddr from he1]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
-    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata (Or.inl rfl)]
+    split_res_fuel 1; rw [runJvmResFast_checkcast_objArray hdata rfl]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_arraylength_obj hdata]
     heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_toArray___redArg_prog

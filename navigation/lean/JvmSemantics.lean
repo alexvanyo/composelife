@@ -109,12 +109,10 @@ def normalizeNavClass : String → String
 def beqNavExt : NavExt → NavExt → Bool :=
   fun a b => decide (a = b)
 
+/-- Reference equality on `NavExt`: only singleton Kotlin `object` companions have modeled JVM
+reference identity; non-singleton reference types return `none` (fail closed). -/
 def beqRefNavExt : NavExt → NavExt → Option Bool
-  | .uuid a, .uuid b => some (a == b)
-  | .mapRef a, .mapRef b => some (a == b)
-  | .closureRef a, .closureRef b => some (a == b)
-  | .obj a, .obj b => some (a == b)
-  | .entry a, .entry b => some (a == b)
+  | .companion a, .companion b => some (a == b)
   | _, _ => none
 
 def initNavJvmState (slots : List (Nat × JvmVal))
@@ -244,7 +242,9 @@ def mkNavHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : N
         match normalizeNavClass cls, method, desc, st.stack with
         | "BackstackEntry", "<init>",
             "(Ljava/lang/Object;Lcom/alexvanyo/composelife/navigation/BackstackEntry;Lkotlin/uuid/Uuid;)V",
-            .ext (.uuid id) :: prevVal :: valJvm :: .allocRef _ :: .allocRef _ :: rest =>
+            .ext (.uuid id) :: prevVal :: valJvm ::
+              .allocRef "com/alexvanyo/composelife/navigation/BackstackEntry" ::
+              .allocRef "com/alexvanyo/composelife/navigation/BackstackEntry" :: rest =>
           let prev? : Option (Option (Model.BackstackEntry NavValue)) :=
             match prevVal with
             | .null => some none

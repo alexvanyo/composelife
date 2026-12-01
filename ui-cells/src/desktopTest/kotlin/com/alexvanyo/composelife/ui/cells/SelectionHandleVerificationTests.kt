@@ -31,17 +31,19 @@ class SelectionHandleVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_selectionHandle_equiv",
             leanBody = """
-                |theorem real_selectionHandle_equiv (isActive : Bool) :
+                |theorem real_selectionHandle_equiv (isActive useDefaultColor : Bool) (customColor : UInt64) :
+                |    let defMask : UInt32 := if useDefaultColor then 4 else 0
+                |    let resolvedColor : UInt64 := if useDefaultColor then 0xFF625B71 else customColor
                 |    ∃ endSt,
                 |      Jvm.runJvmRes selHandleHooks 460
                 |        UiCells.RealJvmBytecode.SelectionHandleKt_SelectionHandle_prog
                 |        (initComposeState
-                |          [(0, .i32 (if isActive then 1 else 0)), (1, .ext (.modifier [])), (2, .i64 0),
-                |           (4, .ext .composer), (5, .i32 0), (6, .i32 4)]) =
+                |          [(0, .i32 (if isActive then 1 else 0)), (1, .ext (.modifier [])), (2, .i64 customColor),
+                |           (4, .ext .composer), (5, .i32 0), (6, .i32 defMask)]) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        [.layout "Box" [.sizeDp (Jvm.i32ToFloat32 48).toBits]
-                |          [.custom "Surface" [("shape", "CircleShape"), ("isSecondaryColor", "true")]
+                |          [.custom "Surface" [("shape", "CircleShape"), ("color", toString resolvedColor)]
                 |            [.sizeDp (Jvm.i32ToFloat32 (if isActive then 24 else 16)).toBits,
                 |             .custom "shadowElevation" [toString (Jvm.i32ToFloat32 (if isActive then 4 else 0)).toBits]] []]] := by
                 |  have heq : UiCells.RealJvmBytecode.SelectionHandleKt_SelectionHandle_prog =
@@ -51,7 +53,7 @@ class SelectionHandleVerificationTests {
                 |      UiCells.KotlinJvmBytecode.ComposableSingletons_SelectionHandleKt_clinit_prog := rfl
                 |  have _ := heqSing
                 |  rw [heq]
-                |  have ⟨endSt, hr, hn, _⟩ := selectionHandle_ui_tree_equiv isActive
+                |  have ⟨endSt, hr, hn, _⟩ := selectionHandle_ui_tree_equiv isActive useDefaultColor customColor
                 |  exact ⟨endSt, hr, hn⟩
             """.trimMargin(),
         )

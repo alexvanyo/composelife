@@ -31,7 +31,7 @@ class ViewportMathVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_setScaleRange_bugfix_and_clamp",
             leanBody = """
-                |theorem real_setScaleRange_bugfix_and_clamp (x : Float32) :
+                |theorem real_setScaleRange_bugfix_and_clamp (x lo hi : Float32) :
                 |    (let (oldR, h0) := allocFloatRange {} (0.5 : Float32) (2.0 : Float32)
                 |     let (newR, h1) := allocFloatRange h0 (2.0 : Float32) (0.5 : Float32)
                 |     let (rDel, h2) := allocMutableState h1 (.heapRef oldR)
@@ -41,8 +41,8 @@ class ViewportMathVerificationTests {
                 |       [("_scaleRange${'$'}delegate", .heapRef rDel), ("_scale${'$'}delegate", .heapRef sDel)])
                 |     Jvm.runJvm viewportHooks 40
                 |       UiCells.RealJvmBytecode.MutableCellWindowViewportStateImpl_setScaleRange_prog
-                |       (initJvmState [(0, .heapRef selfAddr), (1, .heapRef newR)] h4) = none) ∧
-                |    (let (rAddr, h0) := allocFloatRange {} (0.5 : Float32) (2.0 : Float32)
+                |       (initVpState [(0, .heapRef selfAddr), (1, .heapRef newR)] h4) = none) ∧
+                |    (let (rAddr, h0) := allocFloatRange {} lo hi
                 |     let (rDel, h1) := allocMutableState h0 (.heapRef rAddr)
                 |     let (sDel, h2) := allocMutableFloatState h1 (1.0 : Float32)
                 |     let (selfAddr, h3) := h2.alloc (.instance
@@ -51,16 +51,16 @@ class ViewportMathVerificationTests {
                 |     ∃ endSt,
                 |       Jvm.runJvmRes viewportHooks 30
                 |         UiCells.RealJvmBytecode.MutableCellWindowViewportStateImpl_setScale_prog
-                |         (initJvmState [(0, .heapRef selfAddr), (1, .f32 x)] h3) = some (.unit, endSt) ∧
+                |         (initVpState [(0, .heapRef selfAddr), (1, .f32 x)] h3) = some (.unit, endSt) ∧
                 |       ucGetField? endSt.jvmHeap sDel "MutableFloatState" "value" =
-                |         some (.f32 (coerceInFloatRange x { lo := (0.5 : Float32), hi := (2.0 : Float32) }))) := by
+                |         some (.f32 (coerceInFloatRange x { lo := lo, hi := hi }))) := by
                 |  refine ⟨?_, ?_⟩
                 |  · rw [show UiCells.RealJvmBytecode.MutableCellWindowViewportStateImpl_setScaleRange_prog =
                 |        UiCells.KotlinJvmBytecode.MutableCellWindowViewportStateImpl_setScaleRange_prog from rfl]
                 |    exact mutableViewport_setScaleRange_bugfix_equiv.1
                 |  · rw [show UiCells.RealJvmBytecode.MutableCellWindowViewportStateImpl_setScale_prog =
                 |        UiCells.KotlinJvmBytecode.MutableCellWindowViewportStateImpl_setScale_prog from rfl]
-                |    exact mutableViewport_setScale_clamps_equiv x
+                |    exact mutableViewport_setScale_clamps_equiv x lo hi
             """.trimMargin(),
         )
     }
