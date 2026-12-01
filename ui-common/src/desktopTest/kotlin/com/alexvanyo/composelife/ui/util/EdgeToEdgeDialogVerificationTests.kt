@@ -31,27 +31,40 @@ class EdgeToEdgeDialogVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_edgeToEdgeDialog_equiv",
             leanBody = """
-                |theorem real_edgeToEdgeDialog_equiv (useDefaultProps : Bool) :
+                |theorem real_edgeToEdgeDialog_equiv
+                |    (useDefaultProps : Bool) (propsTag : String) (changed defMask : UInt32) :
                 |    let propsArg : DialogVal := if useDefaultProps then .null else .ext (.user (.dialogProps "custom"))
-                |    let defMask : UInt32 := if useDefaultProps then 2 else 0
                 |    let expectedProps : String := if useDefaultProps then "default" else "custom"
-                |    ∃ endSt,
+                |    (∃ endSt,
                 |      Jvm.runJvmRes dialogHooks 180
                 |        UiCommon.RealJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_prog
                 |        (initComposeState
                 |          [(0, .ext (.lambda "onDismiss" 0)), (1, propsArg),
                 |           (2, .ext (.lambda "dialogContent" 0)),
-                |           (3, .ext .composer), (4, .i32 0), (5, .i32 defMask)]) =
+                |           (3, .ext .composer), (4, .i32 0), (5, .i32 (if useDefaultProps then 2 else 0))]) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        [.custom "Dialog"
                 |          [("onDismissRequest", "onDismiss"), ("properties", expectedProps),
-                |           ("content", "dialogContent")] [] []] := by
+                |           ("content", "dialogContent")] [] []]) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes dialogHooks 30
+                |        UiCommon.RealJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog
+                |        (initComposeState
+                |          [(0, .ext (.lambda "onDismiss" 0)), (1, .ext (.user (.dialogProps propsTag))),
+                |           (2, .ext (.lambda "dialogContent" 0)), (3, .i32 changed), (4, .i32 defMask),
+                |           (5, .ext .composer)]) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.recomposeCalls = 1) := by
                 |  have heq : UiCommon.RealJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_prog =
                 |      UiCommon.KotlinJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_prog := rfl
-                |  rw [heq]
+                |  have heq0 :
+                |      UiCommon.RealJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog =
+                |      UiCommon.KotlinJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog := rfl
+                |  rw [heq, heq0]
                 |  have ⟨endSt, hr, hn, _⟩ := edgeToEdgeDialog_delegation_equiv useDefaultProps
-                |  exact ⟨endSt, hr, hn⟩
+                |  have ⟨sr, hrr, hcr, _⟩ := edgeToEdgeDialog_recompose_equiv propsTag changed defMask
+                |  exact ⟨⟨endSt, hr, hn⟩, ⟨sr, hrr, hcr⟩⟩
             """.trimMargin(),
         )
     }
@@ -62,7 +75,10 @@ class EdgeToEdgeDialogVerificationTests {
             classResourcePath = "com/alexvanyo/composelife/ui/util/EdgeToEdgeDialog_nonAndroidKt.class",
             realBytecodeNamespace = "UiCommon.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
-            requiredProgs = listOf("EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_prog"),
+            requiredProgs = listOf(
+                "EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_prog",
+                "EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog",
+            ),
             defaultImports = listOf(
                 "Jvm.Semantics",
                 "ComposeJvmSemantics",

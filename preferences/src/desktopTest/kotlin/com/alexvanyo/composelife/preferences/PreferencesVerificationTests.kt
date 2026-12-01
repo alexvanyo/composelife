@@ -28,8 +28,10 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
 /**
- * Standard `@Test` suite verifying preference proto codecs and [PreferencesProtoTransform] in `:preferences`
- * by lifting the live compiled `.class` bytecode into Lean 4.
+ * Standard `@Test` suite verifying preference proto codecs, `DefaultComposeLifePreferencesKt`,
+ * `LoadedComposeLifePreferencesKt`, and [PreferencesProtoTransform] in `:preferences`
+ * by lifting ALL live compiled `.class` bytecode into Lean 4 and asserting identity with
+ * `Preferences.KotlinJvmBytecode`.
  */
 class PreferencesVerificationTests {
     @Test
@@ -109,12 +111,18 @@ class PreferencesVerificationTests {
 
     @Test
     fun preferencesCodecs_and_transform_bytecode_equiv() {
+        val equalityGoals = allLiftedProgs.joinToString(" ∧\n    ") { prog ->
+            "Preferences.RealJvmBytecode.$prog = Preferences.KotlinJvmBytecode.$prog"
+        }
+        val equalityProofs = allLiftedProgs.joinToString(", ") { "rfl" }
         spec.verifyTheorem(
             ownerClass = javaClass,
             theoremName = "real_preferences_bytecode_equiv",
             leanBody = """
                 |theorem real_preferences_bytecode_equiv
-                |    (r : RoundRectangleModel) (t : ToolConfigModel) (s : String) :
+                |    (r : RoundRectangleModel) (t : ToolConfigModel) (s : String)
+                |    (hUuid : isValidUuid s = true) (p : PreferencesProtoModel) (a : AlgorithmTypeModel) :
+                |    $equalityGoals ∧
                 |    Jvm.runJvm prefBaseHooks 25 Preferences.RealJvmBytecode.CurrentShapeKt_toProto_prog
                 |      (initPrefJvmState [(0, .ext (.rr r))] {}) = some (.ext (.rrProto r)) ∧
                 |    Jvm.runJvm prefBaseHooks 25 Preferences.RealJvmBytecode.CurrentShapeKt_toResolved_prog
@@ -124,7 +132,17 @@ class PreferencesVerificationTests {
                 |    Jvm.runJvm prefBaseHooks 35 Preferences.RealJvmBytecode.DateTimePeriodExtensionsKt_toResolved_prog
                 |      (initPrefJvmState [(0, .null)] {}) = some (.ext (.period "PT24H")) ∧
                 |    Jvm.runJvm prefBaseHooks 30 Preferences.RealJvmBytecode.UUIDExtensionsKt_toResolved_prog
-                |      (initPrefJvmState [(0, .ext (.uuidProto (some s)))] {}) = some (.ext (.uuid s)) := by
+                |      (initPrefJvmState [(0, .ext (.uuidProto s))] {}) = some (.ext (.uuid s)) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes prefBaseHooks 80
+                |        Preferences.RealJvmBytecode.PreferencesProtoTransform_setAlgorithmChoice_prog
+                |        (initPrefJvmState [(0, .heapRef 0), (1, .ext (.alg a))]
+                |          { objects := #[.instance
+                |            "com/alexvanyo/composelife/preferences/PreferencesProtoTransform"
+                |            [("newPreferencesProto", .ext (.prefsProto p))]] }) =
+                |        some (.unit, endSt) ∧
+                |      getField? endSt.jvmHeap 0 "newPreferencesProto" =
+                |        some (.ext (.prefsProto { p with algorithm := a.toProto }))) := by
                 |  have h1 : Preferences.RealJvmBytecode.CurrentShapeKt_toProto_prog =
                 |      Preferences.KotlinJvmBytecode.CurrentShapeKt_toProto_prog := rfl
                 |  have h2 : Preferences.RealJvmBytecode.CurrentShapeKt_toResolved_prog =
@@ -135,15 +153,60 @@ class PreferencesVerificationTests {
                 |      Preferences.KotlinJvmBytecode.DateTimePeriodExtensionsKt_toResolved_prog := rfl
                 |  have h5 : Preferences.RealJvmBytecode.UUIDExtensionsKt_toResolved_prog =
                 |      Preferences.KotlinJvmBytecode.UUIDExtensionsKt_toResolved_prog := rfl
-                |  rw [h1, h2, h3, h4, h5]
-                |  exact ⟨currentShape_toProto_equiv r, currentShape_toResolved_equiv (some r),
+                |  have h6 : Preferences.RealJvmBytecode.PreferencesProtoTransform_setAlgorithmChoice_prog =
+                |      Preferences.KotlinJvmBytecode.PreferencesProtoTransform_setAlgorithmChoice_prog := rfl
+                |  rw [h1, h2, h3, h4, h5, h6]
+                |  exact ⟨$equalityProofs,
+                |    currentShape_toProto_equiv r, currentShape_toResolved_equiv (some r),
                 |    toolConfig_toProto_equiv t, dateTimePeriod_toResolved_null_equiv,
-                |    uuid_toResolved_some_equiv s⟩
+                |    uuid_toResolved_some_equiv s hUuid, transform_setAlgorithmChoice_equiv p a⟩
             """.trimMargin(),
         )
     }
 
     companion object {
+        private val allLiftedProgs = listOf(
+            "CurrentShapeKt_toResolved_prog",
+            "CurrentShapeKt_toProto_prog",
+            "DateTimePeriodExtensionsKt_toResolved_prog",
+            "DateTimePeriodExtensionsKt_toProto_prog",
+            "DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog",
+            "DefaultComposeLifePreferencesKt_getRoundRectangleSessionValue_prog",
+            "DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog",
+            "DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog",
+            "DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog",
+            "DefaultComposeLifePreferencesKt_access_getRoundRectangleSessionValue_prog",
+            "DefaultComposeLifePreferencesKt_access_getPatternCollectionsSynchronizationPeriodSessionValue_prog",
+            "DefaultComposeLifePreferencesKt_access_getCellStatePruningPeriodSessionValue_prog",
+            "LoadedComposeLifePreferencesKt_getCurrentShape_prog",
+            "PreferencesProtoTransform_init_prog",
+            "PreferencesProtoTransform_getNewPreferencesProto_prog",
+            "PreferencesProtoTransform_setNewPreferencesProto_prog",
+            "PreferencesProtoTransform_getPreviousLoadedComposeLifePreferences_prog",
+            "PreferencesProtoTransform_setAlgorithmChoice_prog",
+            "PreferencesProtoTransform_setCurrentShapeType_prog",
+            "PreferencesProtoTransform_setDarkThemeConfig_prog",
+            "PreferencesProtoTransform_setRoundRectangleConfig_prog",
+            "PreferencesProtoTransform_addQuickAccessSetting_prog",
+            "PreferencesProtoTransform_removeQuickAccessSetting_prog",
+            "PreferencesProtoTransform_updateQuickAccessSetting_prog",
+            "PreferencesProtoTransform_setDisabledAGSL_prog",
+            "PreferencesProtoTransform_setDisableOpenGL_prog",
+            "PreferencesProtoTransform_setDoNotKeepProcess_prog",
+            "PreferencesProtoTransform_setTouchToolConfig_prog",
+            "PreferencesProtoTransform_setStylusToolConfig_prog",
+            "PreferencesProtoTransform_setMouseToolConfig_prog",
+            "PreferencesProtoTransform_setCompletedClipboardWatchingOnboarding_prog",
+            "PreferencesProtoTransform_setEnableClipboardWatching_prog",
+            "PreferencesProtoTransform_setSynchronizePatternCollectionsOnMeteredNetwork_prog",
+            "PreferencesProtoTransform_setPatternCollectionsSynchronizationPeriod_prog",
+            "PreferencesProtoTransform_setEnableWindowShapeClipping_prog",
+            "PreferencesProtoTransform_setCellStatePruningPeriod_prog",
+            "ToolConfigKt_toProto_prog",
+            "UUIDExtensionsKt_toResolved_prog",
+            "UUIDExtensionsKt_toProto_prog",
+        )
+
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "preferences",
             classResourcePath = "com/alexvanyo/composelife/preferences/CurrentShapeKt.class",
@@ -157,13 +220,7 @@ class PreferencesVerificationTests {
             ),
             realBytecodeNamespace = "Preferences.RealJvmBytecode",
             instrType = "Preferences.JvmVerification.JvmInstr",
-            requiredProgs = listOf(
-                "CurrentShapeKt_toProto_prog",
-                "CurrentShapeKt_toResolved_prog",
-                "ToolConfigKt_toProto_prog",
-                "DateTimePeriodExtensionsKt_toResolved_prog",
-                "UUIDExtensionsKt_toResolved_prog",
-            ),
+            requiredProgs = allLiftedProgs,
             defaultImports = listOf(
                 "Jvm.Semantics",
                 "JvmSemantics",

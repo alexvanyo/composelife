@@ -301,3 +301,43 @@ internal fun diffThrowFailClosed(shouldThrow: Boolean): Int {
     require(!shouldThrow) { "boom" }
     return 42
 }
+
+internal fun diffTypedArrays(bVal: Int, sVal: Int, fBits: Int, dVal: Double): Int {
+    val bs = BooleanArray(2)
+    bs[0] = (bVal and 1) != 0
+    bs[1] = bVal > 0
+    val ss = ShortArray(2)
+    ss[0] = sVal.toShort()
+    ss[1] = (-sVal).toShort()
+    val fs = FloatArray(2)
+    fs[0] = java.lang.Float.intBitsToFloat(fBits)
+    fs[1] = fs[0] + 1.0f
+    val ds = DoubleArray(2)
+    ds[0] = dVal
+    ds[1] = dVal - 0.5
+    val boolBit = if (bs[0] || bs[1]) 1 else 0
+    return boolBit + ss[0].toInt() + ss[1].toInt() + fs[1].toInt() + ds[1].toInt()
+}
+
+internal fun diffMultiDimArrayAndJdkSubtypes(): Int {
+    val grid: Any = Array(1) { arrayOf("hi") }
+    val intGrid: Any = Array(1) { IntArray(0) }
+    val sb: Any = StringBuilder().append(1234567890123L).append(null as String?)
+    var mask = 0
+    if (grid is Array<*>) mask = mask or 1
+    if (intGrid is Array<*>) mask = mask or 2
+    if (sb is Appendable) mask = mask or 4
+    if (sb is Comparable<*>) mask = mask or 8
+    if (sb.toString() == "1234567890123null") mask = mask or 16
+    return mask
+}
+
+internal fun diffRefEqAndAreEqual(same: Boolean, a: String, b: String): Int {
+    val x = ArrayList<String>()
+    val y = if (same) x else ArrayList<String>()
+    var mask = 0
+    if (x === y) mask = mask or 1
+    if (x !== y) mask = mask or 2
+    if (a == b) mask = mask or 4
+    return mask
+}

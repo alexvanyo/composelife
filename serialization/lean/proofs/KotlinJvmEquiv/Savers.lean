@@ -45,6 +45,7 @@ theorem sealedEnumSaver_factory_equiv
     some (.ext (.saver
       "REF_invokeStatic com/alexvanyo/composelife/serialization/SealedEnumSaverKt.sealedEnumSaver$lambda$0:(Lcom/livefront/sealedenum/SealedEnum;Landroidx/compose/runtime/saveable/SaverScope;Ljava/lang/Object;)Ljava/lang/Object;"
       "REF_invokeStatic com/alexvanyo/composelife/serialization/SealedEnumSaverKt.sealedEnumSaver$lambda$1:(Lcom/livefront/sealedenum/SealedEnum;Ljava/lang/Object;)Ljava/lang/Object;"
+      [.obj seId]
       [.obj seId])) := by
   rfl
 
@@ -55,15 +56,93 @@ theorem sealedEnumSaver_save_equiv
     some (.boxedInt (hp.sealedOrdinal seId x)) := by
   rfl
 
+private theorem runJvm_step_inl {Ext Heap : Type} {hooks : Jvm.JvmHooks Ext Heap}
+    {fuel : Nat} {prog : List JvmInstr} {st st' : Jvm.JvmState Ext Heap} {instr : JvmInstr}
+    (hfetch : prog[st.pc]? = some instr)
+    (hnobr : Jvm.isBranchInstr instr = false)
+    (hstep : Jvm.stepInstr hooks instr st = .inl (some st')) :
+    Jvm.runJvm hooks (fuel + 1) prog st = Jvm.runJvm hooks fuel prog st' := by
+  cases instr <;> simp [Jvm.isBranchInstr] at hnobr <;>
+    simp [Jvm.runJvm, hfetch, hstep]
+
+private theorem runJvm_step_none {Ext Heap : Type} {hooks : Jvm.JvmHooks Ext Heap}
+    {fuel : Nat} {prog : List JvmInstr} {st : Jvm.JvmState Ext Heap} {instr : JvmInstr}
+    (hfetch : prog[st.pc]? = some instr)
+    (hnobr : Jvm.isBranchInstr instr = false)
+    (hstep : Jvm.stepInstr hooks instr st = .inr none) :
+    Jvm.runJvm hooks (fuel + 1) prog st = none := by
+  cases instr <;> simp [Jvm.isBranchInstr] at hnobr <;>
+    simp [Jvm.runJvm, hfetch, hstep]
+
 theorem sealedEnumSaver_restore_equiv
-    (seId : Nat) (ord : UInt32) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+    (seId : Nat) (ord : UInt32) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hnonneg : ord.toBitVec.slt 0#32 = false)
+    (hlt : ord.toNat < hp.sealedLen seId) :
     Jvm.runJvm serBaseHooks 15 SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog
       (initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh) =
     some (.ext (.payload (hp.sealedGet seId ord))) := by
+  have hstep :
+      Jvm.runJvm serBaseHooks 15 SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog
+        (initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh) =
+      Jvm.runJvm serBaseHooks 7 SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog
+        { initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh with
+          pc := 8, stack := [.i32 ord, .ext (.enumValuesList seId)] } := rfl
+  rw [hstep]
+  have hcond : (!ord.toBitVec.slt 0#32 && decide (ord.toNat < hp.sealedLen seId)) = true := by
+    simp [hnonneg, hlt]
+  have hget :
+      Jvm.stepInstr serBaseHooks
+        (.invokeinterface "java/util/List" "get" "(I)Ljava/lang/Object;")
+        { initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh with
+          pc := 8, stack := [.i32 ord, .ext (.enumValuesList seId)] } =
+      .inl (some { initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh with
+        pc := 9, stack := [.ext (.payload (hp.sealedGet seId ord))] }) := by
+    change (if (!ord.toBitVec.slt 0#32 && decide (ord.toNat < hp.sealedLen seId)) = true then
+        Sum.inl (some ({ initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh with
+          pc := 9, stack := [.ext (SerExt.payload (hp.sealedGet seId ord))] } : SerState))
+      else Sum.inr none) = _
+    rw [hcond]
+    rfl
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh with
+    pc := 9, stack := [.ext (.payload (hp.sealedGet seId ord))] }) rfl rfl hget]
   rfl
+
+theorem sealedEnumSaver_restore_oob_traps
+    (seId : Nat) (ord : UInt32) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hoob : ord.toBitVec.slt 0#32 = true ∨ hp.sealedLen seId ≤ ord.toNat) :
+    Jvm.runJvm serBaseHooks 15 SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog
+      (initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh) =
+    none := by
+  have hstep :
+      Jvm.runJvm serBaseHooks 15 SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog
+        (initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh) =
+      Jvm.runJvm serBaseHooks 7 SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog
+        { initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh with
+          pc := 8, stack := [.i32 ord, .ext (.enumValuesList seId)] } := rfl
+  rw [hstep]
+  have hcond : (!ord.toBitVec.slt 0#32 && decide (ord.toNat < hp.sealedLen seId)) = false := by
+    rcases hoob with hneg | hge
+    · simp [hneg]
+    · have : ¬(ord.toNat < hp.sealedLen seId) := Nat.not_lt.mpr hge
+      simp [this]
+  have htrap :
+      Jvm.stepInstr serBaseHooks
+        (.invokeinterface "java/util/List" "get" "(I)Ljava/lang/Object;")
+        { initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh with
+          pc := 8, stack := [.i32 ord, .ext (.enumValuesList seId)] } =
+      .inr none := by
+    change (if (!ord.toBitVec.slt 0#32 && decide (ord.toNat < hp.sealedLen seId)) = true then
+        Sum.inl (some ({ initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh with
+          pc := 9, stack := [.ext (SerExt.payload (hp.sealedGet seId ord))] } : SerState))
+      else Sum.inr none) = .inr none
+    rw [hcond]
+    rfl
+  exact runJvm_step_none rfl rfl htrap
 
 theorem sealedEnumSaver_bytecode_roundtrip
     (seId : Nat) (x : SerPayload) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hnonneg : (hp.sealedOrdinal seId x).toBitVec.slt 0#32 = false)
+    (hlt : (hp.sealedOrdinal seId x).toNat < hp.sealedLen seId)
     (hinv : hp.sealedGet seId (hp.sealedOrdinal seId x) = x) :
     ∃ ord,
       Jvm.runJvm serBaseHooks 15 SealedEnumSaverKt_sealedEnumSaver_lambda_0_prog
@@ -73,7 +152,7 @@ theorem sealedEnumSaver_bytecode_roundtrip
         (initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ord)] hp jh) =
         some (.ext (.payload x)) := by
   refine ⟨hp.sealedOrdinal seId x, rfl, ?_⟩
-  rw [sealedEnumSaver_restore_equiv, hinv]
+  rw [sealedEnumSaver_restore_equiv seId (hp.sealedOrdinal seId x) hp jh hnonneg hlt, hinv]
 
 /-! ### `KSerializerSaverKt` -/
 
@@ -84,6 +163,7 @@ theorem kSerializerSaver_factory_equiv
     some (.ext (.saver
       "REF_invokeStatic com/alexvanyo/composelife/serialization/KSerializerSaverKt.saver$lambda$0:(Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Landroidx/compose/runtime/saveable/SaverScope;Ljava/lang/Object;)Landroidx/savedstate/SavedState;"
       "REF_invokeStatic com/alexvanyo/composelife/serialization/KSerializerSaverKt.saver$lambda$1:(Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Landroidx/savedstate/SavedState;)Ljava/lang/Object;"
+      [.obj serId, .obj cfgId]
       [.obj serId, .obj cfgId])) := by
   rfl
 
@@ -94,6 +174,7 @@ theorem kSerializerSaver_default_equiv
     some (.ext (.saver
       "REF_invokeStatic com/alexvanyo/composelife/serialization/KSerializerSaverKt.saver$lambda$0:(Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Landroidx/compose/runtime/saveable/SaverScope;Ljava/lang/Object;)Landroidx/savedstate/SavedState;"
       "REF_invokeStatic com/alexvanyo/composelife/serialization/KSerializerSaverKt.saver$lambda$1:(Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Landroidx/savedstate/SavedState;)Ljava/lang/Object;"
+      [.obj serId, .obj (resolveSavedStateConfig 0 cfgId mask)]
       [.obj serId, .obj (resolveSavedStateConfig 0 cfgId mask)])) := by
   have hstep :
       Jvm.runJvm saversHooks 15 KSerializerSaverKt_saver_default_prog
@@ -173,6 +254,7 @@ theorem uuidSaver_clinit_equiv (hp : SerHeap) :
         some (.ext (.saver
           "REF_invokeStatic com/alexvanyo/composelife/serialization/UuidSaverKt.uuidSaver$lambda$0:(Landroidx/compose/runtime/saveable/SaverScope;Lkotlin/uuid/Uuid;)Ljava/lang/String;"
           "Uuid::parse"
+          []
           [])) := by
   exact ⟨_, rfl, rfl⟩
 

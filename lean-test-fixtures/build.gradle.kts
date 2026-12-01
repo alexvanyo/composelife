@@ -24,9 +24,15 @@ kotlin {
     jvm()
 
     sourceSets {
-        val jvmMain by getting {
+        val jvmMain = getByName("jvmMain") {
             dependencies {
                 implementation(kotlin("test"))
+            }
+        }
+        val jvmTest = getByName("jvmTest") {
+            dependencies {
+                implementation(project.dependencies.platform(libs.androidx.compose.bom))
+                implementation(libs.androidx.compose.runtime)
             }
         }
     }

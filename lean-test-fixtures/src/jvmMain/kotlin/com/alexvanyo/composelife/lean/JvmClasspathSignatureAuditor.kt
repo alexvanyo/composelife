@@ -55,12 +55,17 @@ private val auditedModules = ConcurrentHashMap.newKeySet<Pair<String, Int>>()
 
 private val sectionBoundaryPattern = Regex(
     """(?m)(?:^|\b)(?:""" +
-        """(?:private\s+|protected\s+)?(?:def|theorem|abbrev|structure|inductive|namespace|end)\b|""" +
-        """(?:[A-Za-z0-9_]*[Ss]tepInvoke|userInvoke)(Static|Virtual|Interface|Special)[A-Za-z0-9_]*\b[^:=\n]*:=|""" +
-        """(?:[A-Za-z0-9_]*[Rr]esolveStatic|userGetStatic)\b[^:=\n]*:=|""" +
-        """(?:stepInvokeDynamic|invokeComposableLambda|userInstanceOf|userCheckCast|""" +
-        """checkInstanceOf|checkCast|isSubtypeOf|stepNewClass|stepGetField|stepPutField)\b[^:=\n]*:=""" +
+        """(?:private\s+|protected\s+)?""" +
+        """(?:def|theorem|abbrev|structure|inductive|namespace|end)\s+([A-Za-z0-9_.']+)|""" +
+        """([A-Za-z0-9_]*(?:[Ss]tepInvoke(?:Static|Virtual|Interface|Special)|""" +
+        """userInvoke(?:Static|Virtual|Interface|Special)|[Rr]esolveStatic|userGetStatic|""" +
+        """stepInvokeDynamic|invokeComposableLambda|userInstanceOf|userCheckCast|""" +
+        """checkInstanceOf|checkCast|isSubtypeOf|stepNewClass|stepGetField|stepPutField))\b[^:=\n]*:=""" +
         """)""",
+)
+
+private val invokeKindNamePattern = Regex(
+    """(?:[Ss]tepInvoke|userInvoke|step[A-Za-z0-9_]*)(Static|Virtual|Interface|Special)""",
 )
 
 private val invokeArmPattern = Regex(
@@ -81,42 +86,18 @@ private val staticFieldArmPattern = Regex(
 
 private const val PROJECT_CLASS_PREFIX = "com/alexvanyo/composelife/"
 
-internal fun auditModuleHookSignatures(classLoader: ClassLoader, repoRoot: Path, moduleDirName: String) {
+internal fun auditModuleHookSignatures(
+    classLoader: ClassLoader,
+    repoRoot: Path,
+    moduleDirName: String,
+    liftedProjectClasses: Set<String> = emptySet(),
+) {
+    val classCache = mutableMapOf<String, ParsedClassSignatures?>()
+    auditLiftedProjectClassShadowing(classLoader, moduleDirName, liftedProjectClasses, classCache)
     val cacheKey = moduleDirName to System.identityHashCode(classLoader)
     if (!auditedModules.add(cacheKey)) return
 
-    val sharedFiles = buildList {
-        val jvmSemantics = repoRoot.resolve("jvm-lean/Jvm/Semantics.lean")
-        if (Files.isRegularFile(jvmSemantics)) {
-            add(jvmSemantics)
-        }
-        val composeSemantics = repoRoot.resolve("compose-jvm-lean/ComposeJvmSemantics.lean")
-        if (Files.isRegularFile(composeSemantics)) {
-            add(composeSemantics)
-        }
-    }
-
-    val moduleFiles = buildList {
-        val moduleLeanDir = repoRoot.resolve("$moduleDirName/lean")
-        if (Files.isDirectory(moduleLeanDir)) {
-            Files.list(moduleLeanDir).use { stream ->
-                stream
-                    .filter { Files.isRegularFile(it) && it.fileName.toString().endsWith("JvmSemantics.lean") }
-                    .forEach { add(it) }
-            }
-        }
-        val moduleProofsDir = repoRoot.resolve("$moduleDirName/lean/proofs/KotlinJvmEquiv")
-        if (Files.isDirectory(moduleProofsDir)) {
-            Files.list(moduleProofsDir).use { stream ->
-                stream
-                    .filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".lean") }
-                    .forEach { add(it) }
-            }
-        }
-    }
-
-    val classCache = mutableMapOf<String, ParsedClassSignatures?>()
-    for (file in sharedFiles) {
+    for (file in collectSharedLeanFiles(repoRoot)) {
         auditLeanHookSignatures(
             classLoader = classLoader,
             leanSource = file.readText(),
@@ -125,7 +106,7 @@ internal fun auditModuleHookSignatures(classLoader: ClassLoader, repoRoot: Path,
             requireProjectClassesOnClasspath = false,
         )
     }
-    for (file in moduleFiles) {
+    for (file in collectModuleLeanFiles(repoRoot, moduleDirName)) {
         auditLeanHookSignatures(
             classLoader = classLoader,
             leanSource = file.readText(),
@@ -133,6 +114,43 @@ internal fun auditModuleHookSignatures(classLoader: ClassLoader, repoRoot: Path,
             classCache = classCache,
             requireProjectClassesOnClasspath = true,
         )
+    }
+}
+
+private fun auditLiftedProjectClassShadowing(
+    classLoader: ClassLoader,
+    moduleDirName: String,
+    liftedProjectClasses: Set<String>,
+    classCache: MutableMap<String, ParsedClassSignatures?>,
+) {
+    for (projectClass in liftedProjectClasses) {
+        if (!projectClass.startsWith(PROJECT_CLASS_PREFIX)) continue
+        val shadowed = findShadowedInstanceFields(classLoader, projectClass, classCache)
+        assertTrue(
+            shadowed.isEmpty(),
+            "Lifted project class `$projectClass` in module `$moduleDirName` shadows superclass " +
+                "instance field(s) $shadowed, violating jvm-lean's unqualified instance-field model.",
+        )
+    }
+}
+
+private fun collectSharedLeanFiles(repoRoot: Path): List<Path> = listOf(
+    "jvm-lean/Jvm/Semantics.lean",
+    "compose-jvm-lean/ComposerRuntime.lean",
+    "compose-jvm-lean/ComposeJvmSemantics.lean",
+).map { repoRoot.resolve(it) }.filter { Files.isRegularFile(it) }
+
+private fun collectModuleLeanFiles(repoRoot: Path, moduleDirName: String): List<Path> {
+    val moduleLeanDir = repoRoot.resolve("$moduleDirName/lean")
+    if (!Files.isDirectory(moduleLeanDir)) return emptyList()
+    return Files.walk(moduleLeanDir).use { stream ->
+        stream
+            .filter { path ->
+                Files.isRegularFile(path) &&
+                    path.fileName.toString().endsWith(".lean") &&
+                    !path.toString().contains("/.lake/")
+            }
+            .toList()
     }
 }
 
@@ -211,20 +229,32 @@ private fun auditMethodRefAgainstLiveClass(
         "Hook in $sourceLabel references `${ref.internalClassName}.${ref.methodName}` " +
             "(${ref.kind}), which was not found on the live classpath.",
     )
+    val matchingKind = when (ref.kind) {
+        HookInvokeKind.STATIC -> matchingName.filter { it.isStatic }
+        HookInvokeKind.VIRTUAL, HookInvokeKind.INTERFACE, HookInvokeKind.SPECIAL -> matchingName
+    }
+    assertTrue(
+        matchingKind.isNotEmpty(),
+        "Static hook in $sourceLabel references `${ref.internalClassName}.${ref.methodName}`, " +
+            "but live classpath only has non-static overloads ${matchingName.map { it.descriptor }}.",
+    )
     val expectedDesc = ref.expectedDescriptor
-    if (expectedDesc != null) {
-        val descMatches = matchingName.any { sig -> sig.descriptor == expectedDesc }
-        assertTrue(
-            descMatches,
-            "Hook in $sourceLabel matches descriptor `$expectedDesc` for " +
-                "`${ref.internalClassName}.${ref.methodName}` (${ref.kind}), " +
-                "but live classpath overloads have descriptors ${matchingName.map { it.descriptor }}.",
-        )
+    val matchingDesc = if (expectedDesc != null) {
+        matchingKind.filter { sig -> sig.descriptor == expectedDesc }.also { matches ->
+            assertTrue(
+                matches.isNotEmpty(),
+                "Hook in $sourceLabel matches descriptor `$expectedDesc` for " +
+                    "`${ref.internalClassName}.${ref.methodName}` (${ref.kind}), " +
+                    "but live classpath overloads have descriptors ${matchingKind.map { it.descriptor }}.",
+            )
+        }
+    } else {
+        matchingKind
     }
     val expectedArgs = ref.expectedArgsCount
     if (expectedArgs != null) {
         val expectedParams = if (ref.kind.includesReceiver) expectedArgs - 1 else expectedArgs
-        val arityMatches = matchingName.any { sig ->
+        val arityMatches = matchingDesc.any { sig ->
             sig.paramCount == expectedParams ||
                 // Kotlin default-interface/static bridges may appear as static or virtual on the class.
                 (ref.kind.includesReceiver && sig.isStatic && sig.paramCount == expectedArgs)
@@ -234,7 +264,7 @@ private fun auditMethodRefAgainstLiveClass(
             "Hook in $sourceLabel matches `$expectedArgs` args for " +
                 "`${ref.internalClassName}.${ref.methodName}` (${ref.kind}), " +
                 "but live classpath overloads have param counts " +
-                "${matchingName.map { it.paramCount to it.descriptor }}.",
+                "${matchingDesc.map { it.paramCount to it.descriptor }}.",
         )
     }
 }
@@ -244,13 +274,22 @@ private fun findHookSections(leanSource: String): List<HookSection> {
     if (matches.isEmpty()) return emptyList()
     return matches.indices.map { index ->
         val match = matches[index]
-        val invokeGroup = match.groupValues[1]
+        val declName = match.groupValues[1].ifEmpty { match.groupValues[2] }
+        val invokeMatch = invokeKindNamePattern.find(declName)
         val kind = when {
-            invokeGroup == "Static" -> SectionKind.INVOKE_STATIC
-            invokeGroup == "Virtual" -> SectionKind.INVOKE_VIRTUAL
-            invokeGroup == "Interface" -> SectionKind.INVOKE_INTERFACE
-            invokeGroup == "Special" -> SectionKind.INVOKE_SPECIAL
-            match.value.contains("resolveStatic") || match.value.contains("userGetStatic") -> SectionKind.STATIC_FIELD
+            match.value.trimStart().startsWith("theorem ") -> SectionKind.OTHER
+
+            invokeMatch?.groupValues?.get(1) == "Static" -> SectionKind.INVOKE_STATIC
+
+            invokeMatch?.groupValues?.get(1) == "Virtual" -> SectionKind.INVOKE_VIRTUAL
+
+            invokeMatch?.groupValues?.get(1) == "Interface" -> SectionKind.INVOKE_INTERFACE
+
+            invokeMatch?.groupValues?.get(1) == "Special" -> SectionKind.INVOKE_SPECIAL
+
+            declName.contains("resolveStatic", ignoreCase = true) || declName.contains("userGetStatic") ->
+                SectionKind.STATIC_FIELD
+
             else -> SectionKind.OTHER
         }
         val start = match.range.last + 1

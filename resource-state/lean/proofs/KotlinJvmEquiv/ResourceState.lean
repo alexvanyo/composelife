@@ -93,7 +93,7 @@ private def filterBlockInstrs
   filterLoopInstrs (pc0 + 18) (pc0 + 34) s3 s4 s6 s7 tmpSlot cls
     ([.aload s4, .checkcast "java/util/List", .nop, .astore outSlot] ++ tail)
 
-private theorem runJvmResFast_filterBlock {resolveProg : String → Option (List JvmInstr)}
+private theorem runJvmResFast_filterBlock {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel fRest pc0 srcSlot s1 s2 s3 s4 s5 s6 s7 tmpSlot outSlot srcArrAddr : Nat}
     {prog : List JvmInstr} {cls : String} {pred : Model.ResourceState RsVal → Bool}
     {states : List (Model.ResourceState RsVal)} {stk : List JvmVal}
@@ -302,7 +302,7 @@ private def failureBranchInstrs
      .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState",
      .goto pcRet] ++ tailEmpty
 
-private theorem runJvmResFast_failureBranch {resolveProg : String → Option (List JvmInstr)}
+private theorem runJvmResFast_failureBranch {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel fFuel pc0 pcEmpty pcRet failSlot m1 m2 m3 m4 m5 m6 m7 m8 m9 m10 c1 c2
       failListAddr failArrAddr : Nat}
     {prog : List JvmInstr} {ts : List ThrowableModel}
@@ -661,7 +661,7 @@ private def loadingAndSuccCheckInstrs
    .invokespecial "java/lang/IllegalStateException" "<init>" "(Ljava/lang/String;)V",
    .athrow] ++ tail
 
-private theorem runJvmResFast_loadingAndSuccCheck {resolveProg : String → Option (List JvmInstr)}
+private theorem runJvmResFast_loadingAndSuccCheck {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel fFuel pcEmpty pcRet loadSlot arrSlot succSlot
       loadListAddr loadArrAddr srcArrAddr succListAddr succArrAddr : Nat}
     {prog : List JvmInstr} {states : List (Model.ResourceState RsVal)}
@@ -828,7 +828,7 @@ private def mapSuccessCoreInstrs
   mapSuccessLoopInstrs (pc0 + 17) (pc0 + 37) k6 k4 k7 k8 k9 k10
     ([.aload k4, .checkcast "java/util/List", .nop] ++ tail)
 
-private theorem runJvmResFast_mapSuccessCore {resolveProg : String → Option (List JvmInstr)}
+private theorem runJvmResFast_mapSuccessCore {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel fRest pc0 k1 k2 k3 k4 k5 k6 k7 k8 k9 k10 succListAddr succArrAddr : Nat}
     {prog : List JvmInstr} {vs : List RsVal} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1005,7 +1005,7 @@ private theorem jvmHeap_set_statics {Ext : Type} (h : Jvm.JvmHeap Ext) (addr : N
   unfold Jvm.JvmHeap.set
   split <;> rfl
 
-private theorem exists_areturn_rs {resolveProg : String → Option (List JvmInstr)}
+private theorem exists_areturn_rs {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} {P : JvmVal × JvmState → Prop}
@@ -1015,7 +1015,7 @@ private theorem exists_areturn_rs {resolveProg : String → Option (List JvmInst
   obtain ⟨k, rfl⟩ : ∃ k, f = k + 1 := ⟨f - 1, by omega⟩
   exact ⟨_, runJvmResFast_areturn_rs, hP⟩
 
-private theorem exists_nop_areturn_rs {resolveProg : String → Option (List JvmInstr)}
+private theorem exists_nop_areturn_rs {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} {P : JvmVal × JvmState → Prop}
@@ -1026,7 +1026,7 @@ private theorem exists_nop_areturn_rs {resolveProg : String → Option (List Jvm
   rw [runJvmResFast_nop]
   exact ⟨_, runJvmResFast_areturn_rs, hP⟩
 
-theorem combineMany_equiv (resolveProg : String → Option (List JvmInstr))
+theorem combineMany_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d)
     (states : List (Model.ResourceState RsVal))
     (hlen : states.length < 2 ^ 31)
@@ -1039,7 +1039,7 @@ theorem combineMany_equiv (resolveProg : String → Option (List JvmInstr))
     (hcl : hp.closures[cid]? = some (.listFn1 f)) :
     ∃ endSt,
       Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_combine_2_prog
-          (initRsJvmState [(0, .heapRef srcArrAddr), (1, .ext (.closureRef cid))] hp jh) =
+          (initRsJvmState [(0, .heapRef srcArrAddr), (1, .ext (.closureRef 1 cid))] hp jh) =
         some (.ext (.res (Model.combineMany states f)), endSt) ∧
       HasRsStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
@@ -1050,7 +1050,7 @@ theorem combineMany_equiv (resolveProg : String → Option (List JvmInstr))
     exact hclean
   have hCore : ∃ p : JvmVal × JvmState,
       Jvm.runJvmResFast (mkRsHooks resolveProg (d' + 1) subFuel) (180 + 68 * states.length) ResourceStateKt_combine_2_prog 0
-          ResourceStateKt_combine_2_prog (initRsJvmState [(0, .heapRef srcArrAddr), (1, .ext (.closureRef cid))] hp jh) =
+          ResourceStateKt_combine_2_prog (initRsJvmState [(0, .heapRef srcArrAddr), (1, .ext (.closureRef 1 cid))] hp jh) =
         some p ∧
       p.1 = .ext (.res (Model.combineMany states f)) ∧
       HasRsStaticsClean p.2.jvmHeap ∧
@@ -1126,7 +1126,7 @@ theorem combineMany_equiv (resolveProg : String → Option (List JvmInstr))
     rw [runJvmResFast_aload (v := .heapRef srcArrAddr) (by rfl)]
     rw [runJvmResFast_ldcStr]
     rw [runJvmResFast_checkNotNullParam (by rfl)]
-    rw [runJvmResFast_aload (v := .ext (.closureRef cid)) (by rfl)]
+    rw [runJvmResFast_aload (v := .ext (.closureRef 1 cid)) (by rfl)]
     rw [runJvmResFast_ldcStr]
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rw [runJvmResFast_iconst]
@@ -1207,7 +1207,7 @@ theorem combineMany_equiv (resolveProg : String → Option (List JvmInstr))
         rw [show 96 + 20 * states.length - 8 - 18 =
             (20 * vs.length + 23 + 42) + 1 + 1 + 1 + 1 + 1 by omega, hD221]
         dsimp only [List.cons_append, List.nil_append]
-        rw [runJvmResFast_aload (v := .ext (.closureRef cid)) (by
+        rw [runJvmResFast_aload (v := .ext (.closureRef 1 cid)) (by
           rw [hLocs3 1 (by decide), hLocs2 1 (by decide), hLocs1 1 (by decide)]; rfl)]
         rw [runJvmResFast_aload hSuccLoc]
         rw [runJvmResFast_checkcast_arrayList hSuccBacked (Or.inr (Or.inr rfl))]
@@ -1228,7 +1228,7 @@ theorem combineMany_equiv (resolveProg : String → Option (List JvmInstr))
              .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState",
              .areturn] := by rfl
         rw [show (42 : Nat) = 32 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD266]
-        have hEnd15 : endLocs 15 = .ext (.closureRef cid) := by
+        have hEnd15 : endLocs 15 = .ext (.closureRef 1 cid) := by
           rw [hEndLocs 15 (by decide)]
           simp [Jvm.setLocal]
         rw [runJvmResFast_aload hEnd15]
@@ -1256,13 +1256,13 @@ theorem combineMany_equiv (resolveProg : String → Option (List JvmInstr))
   rcases hCore with ⟨p, hRun, hVal, hStat, hHp⟩
   have hRun' :
       Jvm.runJvmResFast (mkRsHooks resolveProg (d' + 1) subFuel) (180 + 68 * states.length) ResourceStateKt_combine_2_prog 0
-          ResourceStateKt_combine_2_prog (initRsJvmState [(0, .heapRef srcArrAddr), (1, .ext (.closureRef cid))] hp jh) =
+          ResourceStateKt_combine_2_prog (initRsJvmState [(0, .heapRef srcArrAddr), (1, .ext (.closureRef 1 cid))] hp jh) =
         some (.ext (.res (Model.combineMany states f)), p.2) := by
     rw [hRun, ← hVal]
   exact ⟨p.2, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl (runJvmResFast_mono _ hf hRun'),
     hStat, hHp⟩
 
-theorem combine2_equiv (resolveProg : String → Option (List JvmInstr))
+theorem combine2_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 400 ≤ fuel)
     (r1 r2 : Model.ResourceState RsVal)
     (f : RsVal → RsVal → RsVal) (cid : Nat)
@@ -1274,7 +1274,7 @@ theorem combine2_equiv (resolveProg : String → Option (List JvmInstr))
       | _, _ => none)) :
     ∃ endSt,
       Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_combine_prog
-          (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.closureRef cid))] hp jh) =
+          (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.closureRef 2 cid))] hp jh) =
         some (.ext (.res (Model.combine2 r1 r2 f)), endSt) ∧
       HasRsStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
@@ -1284,7 +1284,7 @@ theorem combine2_equiv (resolveProg : String → Option (List JvmInstr))
     exact hclean
   have hCore : ∃ p : JvmVal × JvmState,
       Jvm.runJvmResFast (mkRsHooks resolveProg (d' + 1) subFuel) 400 ResourceStateKt_combine_prog 0
-          ResourceStateKt_combine_prog (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.closureRef cid))] hp jh) =
+          ResourceStateKt_combine_prog (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.closureRef 2 cid))] hp jh) =
         some p ∧
       p.1 = .ext (.res (Model.combine2 r1 r2 f)) ∧
       HasRsStaticsClean p.2.jvmHeap ∧
@@ -1364,7 +1364,7 @@ theorem combine2_equiv (resolveProg : String → Option (List JvmInstr))
     rw [runJvmResFast_aload (v := .ext (.res r2)) (by rfl)]
     rw [runJvmResFast_ldcStr]
     rw [runJvmResFast_checkNotNullParam (by rfl)]
-    rw [runJvmResFast_aload (v := .ext (.closureRef cid)) (by rfl)]
+    rw [runJvmResFast_aload (v := .ext (.closureRef 2 cid)) (by rfl)]
     rw [runJvmResFast_ldcStr]
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rw [runJvmResFast_iconst]
@@ -1510,7 +1510,7 @@ theorem combine2_equiv (resolveProg : String → Option (List JvmInstr))
         rw [show (109 : Nat) = 84 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
             1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD283]
         have hEnd2 : (Jvm.setLocal (Jvm.setLocal endLocs 20 (.heapRef (jh3.objects.size + 1))) 21 (.i32 0)) 2 =
-            .ext (.closureRef cid) := by
+            .ext (.closureRef 2 cid) := by
           simp only [Jvm.setLocal, (by decide : (2 : Nat) ≠ 21), (by decide : (2 : Nat) ≠ 20), ↓reduceIte]
           rw [hEndLocs 2 (by decide)]
           simp only [Jvm.setLocal, (by decide : (2 : Nat) ≠ 8), ↓reduceIte]
@@ -1563,13 +1563,13 @@ theorem combine2_equiv (resolveProg : String → Option (List JvmInstr))
   rcases hCore with ⟨p, hRun, hVal, hStat, hHp⟩
   have hRun' :
       Jvm.runJvmResFast (mkRsHooks resolveProg (d' + 1) subFuel) 400 ResourceStateKt_combine_prog 0
-          ResourceStateKt_combine_prog (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.closureRef cid))] hp jh) =
+          ResourceStateKt_combine_prog (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.closureRef 2 cid))] hp jh) =
         some (.ext (.res (Model.combine2 r1 r2 f)), p.2) := by
     rw [hRun, ← hVal]
   exact ⟨p.2, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl (runJvmResFast_mono _ hf hRun'),
     hStat, hHp⟩
 
-theorem combine3_equiv (resolveProg : String → Option (List JvmInstr))
+theorem combine3_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 500 ≤ fuel)
     (r1 r2 r3 : Model.ResourceState RsVal)
     (f : RsVal → RsVal → RsVal → RsVal) (cid : Nat)
@@ -1582,7 +1582,7 @@ theorem combine3_equiv (resolveProg : String → Option (List JvmInstr))
     ∃ endSt,
       Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_combine_1_prog
           (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.res r3)),
-            (3, .ext (.closureRef cid))] hp jh) =
+            (3, .ext (.closureRef 3 cid))] hp jh) =
         some (.ext (.res (Model.combine3 r1 r2 r3 f)), endSt) ∧
       HasRsStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
@@ -1593,7 +1593,7 @@ theorem combine3_equiv (resolveProg : String → Option (List JvmInstr))
   have hCore : ∃ p : JvmVal × JvmState,
       Jvm.runJvmResFast (mkRsHooks resolveProg (d' + 1) subFuel) 500 ResourceStateKt_combine_1_prog 0
           ResourceStateKt_combine_1_prog (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.res r3)),
-            (3, .ext (.closureRef cid))] hp jh) =
+            (3, .ext (.closureRef 3 cid))] hp jh) =
         some p ∧
       p.1 = .ext (.res (Model.combine3 r1 r2 r3 f)) ∧
       HasRsStaticsClean p.2.jvmHeap ∧
@@ -1679,7 +1679,7 @@ theorem combine3_equiv (resolveProg : String → Option (List JvmInstr))
     rw [runJvmResFast_aload (v := .ext (.res r3)) (by rfl)]
     rw [runJvmResFast_ldcStr]
     rw [runJvmResFast_checkNotNullParam (by rfl)]
-    rw [runJvmResFast_aload (v := .ext (.closureRef cid)) (by rfl)]
+    rw [runJvmResFast_aload (v := .ext (.closureRef 3 cid)) (by rfl)]
     rw [runJvmResFast_ldcStr]
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rw [runJvmResFast_iconst]
@@ -1840,7 +1840,7 @@ theorem combine3_equiv (resolveProg : String → Option (List JvmInstr))
              .nop, .areturn] := by rfl
         rw [show (134 : Nat) = 104 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD290]
         have hEnd3 : (Jvm.setLocal (Jvm.setLocal endLocs 21 (.heapRef (jh3.objects.size + 1))) 22 (.i32 0)) 3 =
-            .ext (.closureRef cid) := by
+            .ext (.closureRef 3 cid) := by
           simp only [Jvm.setLocal, (by decide : (3 : Nat) ≠ 22), (by decide : (3 : Nat) ≠ 21), ↓reduceIte]
           rw [hEndLocs 3 (by decide)]
           simp only [Jvm.setLocal, (by decide : (3 : Nat) ≠ 9), ↓reduceIte]
@@ -1904,7 +1904,7 @@ theorem combine3_equiv (resolveProg : String → Option (List JvmInstr))
   have hRun' :
       Jvm.runJvmResFast (mkRsHooks resolveProg (d' + 1) subFuel) 500 ResourceStateKt_combine_1_prog 0
           ResourceStateKt_combine_1_prog (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.res r3)),
-            (3, .ext (.closureRef cid))] hp jh) =
+            (3, .ext (.closureRef 3 cid))] hp jh) =
         some (.ext (.res (Model.combine3 r1 r2 r3 f)), p.2) := by
     rw [hRun, ← hVal]
   exact ⟨p.2, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl (runJvmResFast_mono _ hf hRun'),

@@ -22,6 +22,7 @@ import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class JvmClasspathSignatureAuditorTests {
     @Test
@@ -238,9 +239,24 @@ class JvmClasspathSignatureAuditorTests {
             current = current.parent
         }
         val file = requireNotNull(semanticsPath) { "Unable to locate jvm-lean/Jvm/Semantics.lean" }
+        val source = file.readText()
+        val stripped = stripLeanCommentsPreservingStrings(source)
+        val extracted = extractHookedMethodRefs(stripped)
+        assertTrue(
+            extracted.size >= 25,
+            "Expected at least 25 hooked methods extracted from jvm-lean/Jvm/Semantics.lean, " +
+                "but extracted only ${extracted.size}: $extracted",
+        )
+        val extractedKeys = extracted.map { "${it.internalClassName}.${it.methodName}" }.toSet()
+        assertTrue(
+            "kotlin/jvm/internal/Intrinsics.areEqual" in extractedKeys &&
+                "java/lang/Integer.compareUnsigned" in extractedKeys &&
+                "java/lang/StringBuilder.append" in extractedKeys,
+            "Expected core hooks to be extracted from jvm-lean/Jvm/Semantics.lean, got: $extractedKeys",
+        )
         auditLeanHookSignatures(
             classLoader = javaClass.classLoader,
-            leanSource = file.readText(),
+            leanSource = source,
             sourceLabel = "jvm-lean/Jvm/Semantics.lean",
         )
     }

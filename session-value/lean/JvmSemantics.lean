@@ -68,19 +68,7 @@ def beqVal (a b : JvmVal) : Bool :=
     Jvm.JvmVal.beqVal beqExt (.bool a) (.bool b) = (a == b) := rfl
 
 def ite (c : Bool) (t e : Option JvmVal) : Option JvmVal :=
-  match t, e with
-  | some (.ext (.st a)), some (.ext (.st b)) =>
-    some (.ext (.st ⟨
-      if c then a.upstreamSessionIdBeforeLocalSession else b.upstreamSessionIdBeforeLocalSession,
-      if c then a.upstreamSessionValue else b.upstreamSessionValue,
-      if c then a.localSessionId else b.localSessionId,
-      if c then a.localSessionValue else b.localSessionValue
-    ⟩))
-  | some (.ext (.sv a)), some (.ext (.sv b)) => some (.ext (.sv (if c then a else b)))
-  | some (.ext (.info a)), some (.ext (.info b)) => some (.ext (.info (if c then a else b)))
-  | some (.bool a), some (.bool b) => some (.bool (if c then a else b))
-  | some (.ext (.uuid a)), some (.ext (.uuid b)) => some (.ext (.uuid (if c then a else b)))
-  | _, _ => if c then t else e
+  if c then t else e
 
 end JvmVal
 
@@ -116,7 +104,16 @@ def svHooks : Jvm.JvmHooks SvExt Unit where
     | .i32 x => JvmVal.ite (!(x == 0)) jump fall
     | _ => none
   ireturnVal := fun v => .bool (JvmVal.isTruthy v)
-  stepNewClass := fun st _ => .inl (some { st with pc := st.pc + 1, stack := .uninit :: st.stack })
+  stepNewClass := fun st cls =>
+    match cls with
+    | "com/alexvanyo/composelife/sessionvalue/SessionValue"
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive"
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active"
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueState"
+    | "kotlin/Pair"
+    | "kotlin/NoWhenBranchMatchedException" =>
+      .inl (some { st with pc := st.pc + 1, stack := .allocRef cls :: st.stack })
+    | _ => .inr none
   checkInstanceOf :=
     let base := Jvm.defaultCheckInstanceOf fun cls ext =>
       match cls, ext with
@@ -135,6 +132,7 @@ def svHooks : Jvm.JvmHooks SvExt Unit where
     match cls, v with
     | _, .null => some .null
     | "java/lang/Object", .uninit => none
+    | "java/lang/Object", .allocRef _ => none
     | "java/lang/Object", _ => some v
     | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo", .ext (.info _) => some v
     | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active", .ext (.info (.active ..)) => some v
@@ -143,134 +141,120 @@ def svHooks : Jvm.JvmHooks SvExt Unit where
     | "com/alexvanyo/composelife/sessionvalue/SessionValueState", .ext (.st _) => some v
     | "kotlin/Pair", .pair _ _ => some v
     | _, _ => none
-  stepInvokeVirtual := fun st _cls method _desc =>
-    match st.stack with
-    | recv :: rest =>
-      if method == "getSessionId" then
-        match recv with
-        | .ext (.sv v) => .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid v.sessionId) :: rest })
-        | _ => .inr none
-      else if method == "getValueId" then
-        match recv with
-        | .ext (.sv v) => .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid v.valueId) :: rest })
-        | _ => .inr none
-      else if method == "getValue" then
-        match recv with
-        | .ext (.sv v) => .inl (some { st with pc := st.pc + 1, stack := .ext (.obj v.value) :: rest })
-        | _ => .inr none
-      else if method == "getCurrentLocalSessionId" then
-        match recv with
-        | .ext (.info (.active cur _ _)) => .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid cur) :: rest })
-        | _ => .inr none
-      else if method == "getPreviousUpstreamSessionId" then
-        match recv with
-        | .ext (.info (.active _ _ prev)) =>
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid prev) :: rest })
-        | _ => .inr none
-      else if method == "getNextLocalSessionId" then
-        match recv with
-        | .ext (.info (.inactive _ nxt)) => .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid nxt) :: rest })
-        | _ => .inr none
-      else if method == "getCurrentUpstreamSessionId" then
-        match recv with
-        | .ext (.info (.inactive cur _)) => .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid cur) :: rest })
-        | _ => .inr none
-      else if method == "getUpstreamSessionIdBeforeLocalSession" then
-        match recv with
-        | .ext (.st s) =>
-          .inl (some {
-            st with
-            pc := st.pc + 1
-            stack := .ext (.uuid s.upstreamSessionIdBeforeLocalSession) :: rest
-          })
-        | _ => .inr none
-      else if method == "getUpstreamSessionValue" then
-        match recv with
-        | .ext (.st s) => .inl (some { st with pc := st.pc + 1, stack := .ext (.sv s.upstreamSessionValue) :: rest })
-        | _ => .inr none
-      else if method == "getLocalSessionId" then
-        match recv with
-        | .ext (.st s) => .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid s.localSessionId) :: rest })
-        | _ => .inr none
-      else if method == "getLocalSessionValue" then
-        match recv with
-        | .ext (.st s) => .inl (some { st with pc := st.pc + 1, stack := optSvToVal s.localSessionValue :: rest })
-        | _ => .inr none
-      else
-        .inr none
-    | _ => .inr none
-  stepInvokeSpecial := fun st cls method _desc =>
-    if method != "<init>" then .inr none
-    else if cls == "com/alexvanyo/composelife/sessionvalue/SessionValue" then
-      match st.stack with
-      | .ext (.obj v) :: .ext (.uuid vid) :: .ext (.uuid sid) :: .uninit :: .uninit :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.sv ⟨sid, vid, v⟩) :: rest })
-      | _ => .inr none
-    else if cls == "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive" then
-      match st.stack with
-      | .ext (.uuid nxt) :: .ext (.uuid cur) :: .uninit :: .uninit :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.info (.inactive cur nxt)) :: rest })
-      | _ => .inr none
-    else if cls == "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active" then
-      match st.stack with
-      | .ext (.uuid prev) :: upVal :: .ext (.uuid cur) :: .uninit :: .uninit :: rest =>
-        .inl (some {
-          st with
-          pc := st.pc + 1
-          stack := .ext (.info (.active cur (JvmVal.isTruthy upVal) prev)) :: rest
-        })
-      | _ => .inr none
-    else if cls == "com/alexvanyo/composelife/sessionvalue/SessionValueState" then
-      match st.stack with
-      | lv :: .ext (.uuid lid) :: .ext (.sv uv) :: .ext (.uuid ub) :: .uninit :: .uninit :: rest =>
-        match checkOptSv lv with
-        | some optLv =>
-          let constructed : State Nat := ⟨ub, uv, lid, optLv⟩
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.st constructed) :: rest })
-        | none => .inr none
-      | _ => .inr none
-    else
-      .inr none
-  stepInvokeStatic := fun st _cls method _desc =>
-    if method == "f_SessionValue_State_sessionValue___redArg" then
-      match st.stack with
-      | .ext (.st s) :: rest => .inl (some { st with pc := st.pc + 1, stack := .ext (.sv s.sessionValue) :: rest })
-      | _ => .inr none
-    else if method == "f_SessionValue_stepSetValue___redArg" then
-      match st.stack with
-      | .ext (.uuid vid) :: .ext (.obj v) :: .ext (.st s) :: rest =>
-        let res := SessionValue.stepSetValue s v vid
-        let out := Jvm.JvmVal.pair (.ext (.st res.1)) (.pair (.ext (.sv res.2.1)) (.ext (.sv res.2.2)))
-        .inl (some { st with pc := st.pc + 1, stack := out :: rest })
-      | _ => .inr none
-    else if method == "f_SessionValue_stepSetValueFromUpstream___redArg" then
-      match st.stack with
-      | .ext (.uuid fresh) :: .ext (.sv newUpstream) :: .ext (.st s) :: rest =>
-        .inl (some {
-          st with
-          pc := st.pc + 1
-          stack := .ext (.st (SessionValue.stepSetValueFromUpstream s newUpstream fresh)) :: rest
-        })
-      | _ => .inr none
-    else if method == "f_SessionValue_LocalSessionInfo_isCurrentSessionUpdate___redArg" then
-      match st.stack with
-      | .ext (.sv newVal) :: .ext (.info i) :: rest =>
-        .inl (some {
-          st with
-          pc := st.pc + 1
-          stack := .bool (LocalSessionInfo.isCurrentSessionUpdate i newVal) :: rest
-        })
-      | _ => .inr none
-    else
-      .inr none
-  stepInvokeInterface := fun st _cls method _desc =>
-    if method == "invoke" then
-      match st.stack with
-      | .ext (.obj x) :: .ext (.fn f) :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.obj (f x)) :: rest })
-      | _ => .inr none
-    else
-      .inr none
+  stepInvokeVirtual := fun st cls method desc =>
+    match cls, method, desc, st.stack with
+    | "com/alexvanyo/composelife/sessionvalue/SessionValue", "getSessionId", "()Lkotlin/uuid/Uuid;",
+        .ext (.sv v) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid v.sessionId) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValue", "getValueId", "()Lkotlin/uuid/Uuid;",
+        .ext (.sv v) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid v.valueId) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValue", "getValue", "()Ljava/lang/Object;",
+        .ext (.sv v) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.obj v.value) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active", "getCurrentLocalSessionId",
+        "()Lkotlin/uuid/Uuid;", .ext (.info (.active cur _ _)) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid cur) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active", "getPreviousUpstreamSessionId",
+        "()Lkotlin/uuid/Uuid;", .ext (.info (.active _ _ prev)) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid prev) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive", "getNextLocalSessionId",
+        "()Lkotlin/uuid/Uuid;", .ext (.info (.inactive _ nxt)) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid nxt) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive", "getCurrentUpstreamSessionId",
+        "()Lkotlin/uuid/Uuid;", .ext (.info (.inactive cur _)) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid cur) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueState", "getUpstreamSessionIdBeforeLocalSession",
+        "()Lkotlin/uuid/Uuid;", .ext (.st s) :: rest =>
+      .inl (some {
+        st with
+        pc := st.pc + 1
+        stack := .ext (.uuid s.upstreamSessionIdBeforeLocalSession) :: rest
+      })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueState", "getUpstreamSessionValue",
+        "()Lcom/alexvanyo/composelife/sessionvalue/SessionValue;", .ext (.st s) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.sv s.upstreamSessionValue) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueState", "getLocalSessionId",
+        "()Lkotlin/uuid/Uuid;", .ext (.st s) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid s.localSessionId) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueState", "getLocalSessionValue",
+        "()Lcom/alexvanyo/composelife/sessionvalue/SessionValue;", .ext (.st s) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := optSvToVal s.localSessionValue :: rest })
+    | _, _, _, _ => .inr none
+  stepInvokeSpecial := fun st cls method desc =>
+    match cls, method, desc, st.stack with
+    | "com/alexvanyo/composelife/sessionvalue/SessionValue", "<init>",
+        "(Lkotlin/uuid/Uuid;Lkotlin/uuid/Uuid;Ljava/lang/Object;)V",
+        .ext (.obj v) :: .ext (.uuid vid) :: .ext (.uuid sid) ::
+          .allocRef "com/alexvanyo/composelife/sessionvalue/SessionValue" ::
+          .allocRef "com/alexvanyo/composelife/sessionvalue/SessionValue" :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.sv ⟨sid, vid, v⟩) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive", "<init>",
+        "(Lkotlin/uuid/Uuid;Lkotlin/uuid/Uuid;)V",
+        .ext (.uuid nxt) :: .ext (.uuid cur) ::
+          .allocRef "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive" ::
+          .allocRef "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive" :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.info (.inactive cur nxt)) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active", "<init>",
+        "(Lkotlin/uuid/Uuid;ZLkotlin/uuid/Uuid;)V",
+        .ext (.uuid prev) :: upVal :: .ext (.uuid cur) ::
+          .allocRef "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active" ::
+          .allocRef "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active" :: rest =>
+      .inl (some {
+        st with
+        pc := st.pc + 1
+        stack := .ext (.info (.active cur (JvmVal.isTruthy upVal) prev)) :: rest
+      })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueState", "<init>",
+        "(Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
+        lv :: .ext (.uuid lid) :: .ext (.sv uv) :: .ext (.uuid ub) ::
+          .allocRef "com/alexvanyo/composelife/sessionvalue/SessionValueState" ::
+          .allocRef "com/alexvanyo/composelife/sessionvalue/SessionValueState" :: rest =>
+      match checkOptSv lv with
+      | some optLv =>
+        let constructed : State Nat := ⟨ub, uv, lid, optLv⟩
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.st constructed) :: rest })
+      | none => .inr none
+    | _, _, _, _ => .inr none
+  stepInvokeStatic := fun st cls method desc =>
+    match cls, method, desc, st.stack with
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueStateLeanKt",
+        "f_SessionValue_State_sessionValue___redArg",
+        "(Lcom/alexvanyo/composelife/sessionvalue/SessionValueState;)Lcom/alexvanyo/composelife/sessionvalue/SessionValue;",
+        .ext (.st s) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.sv s.sessionValue) :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueStateLeanKt",
+        "f_SessionValue_stepSetValue___redArg",
+        "(Lcom/alexvanyo/composelife/sessionvalue/SessionValueState;Ljava/lang/Object;Lkotlin/uuid/Uuid;)Lkotlin/Pair;",
+        .ext (.uuid vid) :: .ext (.obj v) :: .ext (.st s) :: rest =>
+      let res := SessionValue.stepSetValue s v vid
+      let out := Jvm.JvmVal.pair (.ext (.st res.1)) (.pair (.ext (.sv res.2.1)) (.ext (.sv res.2.2)))
+      .inl (some { st with pc := st.pc + 1, stack := out :: rest })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueStateLeanKt",
+        "f_SessionValue_stepSetValueFromUpstream___redArg",
+        "(Lcom/alexvanyo/composelife/sessionvalue/SessionValueState;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/uuid/Uuid;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueState;",
+        .ext (.uuid fresh) :: .ext (.sv newUpstream) :: .ext (.st s) :: rest =>
+      .inl (some {
+        st with
+        pc := st.pc + 1
+        stack := .ext (.st (SessionValue.stepSetValueFromUpstream s newUpstream fresh)) :: rest
+      })
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueStateLeanKt",
+        "f_SessionValue_LocalSessionInfo_isCurrentSessionUpdate___redArg",
+        "(Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Z",
+        .ext (.sv newVal) :: .ext (.info i) :: rest =>
+      .inl (some {
+        st with
+        pc := st.pc + 1
+        stack := .bool (LocalSessionInfo.isCurrentSessionUpdate i newVal) :: rest
+      })
+    | _, _, _, _ => .inr none
+  stepInvokeInterface := fun st cls method desc =>
+    match cls, method, desc, st.stack with
+    | "kotlin/jvm/functions/Function1", "invoke", "(Ljava/lang/Object;)Ljava/lang/Object;",
+        .ext (.obj x) :: .ext (.fn f) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.obj (f x)) :: rest })
+    | _, _, _, _ => .inr none
 
 def stepInstr := Jvm.stepInstr svHooks
 def runJvm := Jvm.runJvm svHooks

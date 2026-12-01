@@ -22,11 +22,19 @@ import kotlin.test.Test
 
 /**
  * Standard `@Test` suite verifying `@Composable ActionCardNavigationBar` by lifting the live compiled
- * `.class` bytecode into Lean 4 and checking mutual-exclusion selection, icon-fill bijection, and accessibility.
+ * `.class` bytecode into Lean 4 and checking mutual-exclusion selection, icon-fill bijection,
+ * click dispatch, and accessibility.
  */
 class ActionCardNavigationBarVerificationTests {
     @Test
     fun actionCardNavBar_ui_properties_bytecode_equiv() {
+        val eqLines = allProgs.mapIndexed { idx, p ->
+            """
+                |  have heq$idx : UiApp.RealJvmBytecode.$p =
+                |      UiApp.KotlinJvmBytecode.$p := rfl
+            """.trimMargin()
+        }.joinToString("\n")
+        val keepRefs = (1 until allProgs.size).map { "heq$it" }.reduceRight { a, acc -> "And.intro $a ($acc)" }
         spec.verifyTheorem(
             ownerClass = javaClass,
             theoremName = "real_actionCardNavBar_ui_properties",
@@ -45,31 +53,53 @@ class ActionCardNavigationBarVerificationTests {
                 |      UiNode.hasIconWithDesc "Icons.Filled.Speed" "" endSt.heap.rootNodes = (tab == .speed) ∧
                 |      UiNode.hasIconWithDesc "Icons.Filled.Edit" "" endSt.heap.rootNodes = (tab == .edit) ∧
                 |      UiNode.hasIconWithDesc "Icons.Filled.Settings" "" endSt.heap.rootNodes = (tab == .settings) := by
-                |  have heq : UiApp.RealJvmBytecode.ActionCardNavigationBarKt_ActionCardNavigationBar_prog =
-                |      UiApp.KotlinJvmBytecode.ActionCardNavigationBarKt_ActionCardNavigationBar_prog := rfl
-                |  have heqSing :
-                |      UiApp.RealJvmBytecode.ComposableSingletons_ActionCardNavigationBarKt_clinit_prog =
-                |      UiApp.KotlinJvmBytecode.ComposableSingletons_ActionCardNavigationBarKt_clinit_prog := rfl
-                |  have _ := heqSing
-                |  rw [heq]
+                |$eqLines
+                |  have _ := $keepRefs
+                |  rw [heq0]
                 |  exact actionCardNavBar_ui_properties tab isElevated
             """.trimMargin(),
         )
     }
 
     companion object {
+        private val allProgs = listOf(
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_0_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_1_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_3_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_5_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_2_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_1_1_1_invoke_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_1_1_1_invoke_1_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_1_3_1_invoke_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_1_3_1_invoke_1_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_1_5_1_invoke_prog",
+            "ActionCardNavigationBarKt_ActionCardNavigationBar_1_5_1_invoke_1_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt_init_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt_getLambda_1867934115_ComposeLife_ui_app_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt_getLambda_1605994714_ComposeLife_ui_app_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt_getLambda__476556645_ComposeLife_ui_app_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt_lambda_1867934115_lambda_0_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt_lambda_1605994714_lambda_0_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt_lambda__476556645_lambda_0_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt_clinit_prog",
+        )
+
+        private const val ACTION_PKG = "com/alexvanyo/composelife/ui/app/action"
+
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "ui-app",
-            classResourcePath = "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.class",
+            classResourcePath = "$ACTION_PKG/ActionCardNavigationBarKt.class",
             extraClassResourcePaths = listOf(
-                "com/alexvanyo/composelife/ui/app/action/ComposableSingletons\$ActionCardNavigationBarKt.class",
+                "$ACTION_PKG/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$1\$1.class",
+                "$ACTION_PKG/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$3\$1.class",
+                "$ACTION_PKG/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$5\$1.class",
+                "$ACTION_PKG/ComposableSingletons\$ActionCardNavigationBarKt.class",
             ),
             realBytecodeNamespace = "UiApp.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
-            requiredProgs = listOf(
-                "ActionCardNavigationBarKt_ActionCardNavigationBar_prog",
-                "ComposableSingletons_ActionCardNavigationBarKt_clinit_prog",
-            ),
+            requiredProgs = allProgs,
             defaultImports = listOf(
                 "Jvm.Semantics",
                 "ComposeJvmSemantics",

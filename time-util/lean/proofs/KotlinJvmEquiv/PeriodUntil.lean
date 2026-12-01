@@ -17,6 +17,7 @@
 import Jvm.Proofs
 import Jvm.Tactics
 import KotlinJvmBytecode
+import theorems.PeriodUntilModelTheorems
 
 namespace TimeUtil.KotlinJvmVerification
 
@@ -783,7 +784,7 @@ theorem runFast_checkcast_arrayList {resolveProg : String → Option (List JvmIn
     {prog rest : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap TimeExt} {hp : TimeHeap}
     (hlist : jh.get? listAddr = some (.instance "java/util/ArrayList" fields))
-    (hsub : Jvm.defaultIsSubtypeOf "java/util/ArrayList" cls = true := by decide) :
+    (hsub : Jvm.defaultIsSubtypeOf "java/util/ArrayList" cls = true := by simp [Jvm.defaultIsSubtypeOf]) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (f + 1) prog pc (.checkcast cls :: rest)
         ⟨pc0, .heapRef listAddr :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) f prog (pc + 1) rest
@@ -905,7 +906,9 @@ theorem runFast_instant_untilTime {resolveProg : String → Option (List JvmInst
 
 theorem runFast_dateTimePeriodDefault {resolveProg : String → Option (List JvmInstr)}
     {d1 subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {yr mon day hr min sec mask : Int32} {ns : Int64}
+    {yr mon day hr min sec mask : Int32} {ns : Int64} {p : DateTimePeriodModel}
+    (hp_eq : applyDateTimePeriodDefault mask.toUInt32 yr.toUInt32 mon.toUInt32
+      day.toUInt32 hr.toUInt32 min.toUInt32 sec.toUInt32 ns.toUInt64 = some p)
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap TimeExt} {hp : TimeHeap} :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (f + 1) prog pc
         (.invokestatic "kotlinx/datetime/DateTimePeriodKt" "DateTimePeriod$default"
@@ -914,17 +917,19 @@ theorem runFast_dateTimePeriodDefault {resolveProg : String → Option (List Jvm
           .i32 min.toUInt32 :: .i32 hr.toUInt32 :: .i32 day.toUInt32 ::
           .i32 mon.toUInt32 :: .i32 yr.toUInt32 :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.period (applyDateTimePeriodDefault mask.toUInt32 yr.toUInt32 mon.toUInt32
-          day.toUInt32 hr.toUInt32 min.toUInt32 sec.toUInt32 ns.toUInt64)) :: stk, locs, jh, hp⟩ := by
+        ⟨pc + 1, .ext (.period p) :: stk, locs, jh, hp⟩ := by
   have hs : Jvm.stepInstr (mkTimeHooks resolveProg (d1 + 1) subFuel)
       (.invokestatic "kotlinx/datetime/DateTimePeriodKt" "DateTimePeriod$default"
         "(IIIIIIJILjava/lang/Object;)Lkotlinx/datetime/DateTimePeriod;")
       ⟨pc, .null :: .i32 mask.toUInt32 :: .i64 ns.toUInt64 :: .i32 sec.toUInt32 ::
         .i32 min.toUInt32 :: .i32 hr.toUInt32 :: .i32 day.toUInt32 ::
         .i32 mon.toUInt32 :: .i32 yr.toUInt32 :: stk, locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, .ext (.period (applyDateTimePeriodDefault mask.toUInt32 yr.toUInt32 mon.toUInt32
-        day.toUInt32 hr.toUInt32 min.toUInt32 sec.toUInt32 ns.toUInt64)) :: stk, locs, jh, hp⟩) := by
-    cases mask; cases ns; cases sec; cases min; cases hr; cases day; cases mon; cases yr; rfl
+      .inl (some ⟨pc + 1, .ext (.period p) :: stk, locs, jh, hp⟩) := by
+    change (match applyDateTimePeriodDefault mask.toUInt32 yr.toUInt32 mon.toUInt32
+      day.toUInt32 hr.toUInt32 min.toUInt32 sec.toUInt32 ns.toUInt64 with
+      | some p0 => Sum.inl (some (Jvm.JvmState.mk (pc + 1) (Jvm.JvmVal.ext (TimeExt.period p0) :: stk) locs jh hp))
+      | none => Sum.inr none) = _
+    rw [hp_eq]
   exact Jvm.runJvmResFast_step_of_stepInstr (mkTimeHooks resolveProg (d1 + 1) subFuel) rfl (by simp) hs rfl
 
 theorem runFast_tuples_to {resolveProg : String → Option (List JvmInstr)}
@@ -1030,8 +1035,12 @@ theorem runFast_collections_last {resolveProg : String → Option (List JvmInstr
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, elems[elems.size - 1] :: stk, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_invokestatic_step _ ?_
-  simp [Jvm.stepInvokeStaticGeneric, mkTimeHooks, normalizeTimeClass, Jvm.extractListArray?,
-    hlist, harr, hpos]
+  change (match Jvm.extractListArray? jh listAddr with
+    | some es =>
+      if h : 0 < es.size then Sum.inl (some (Jvm.JvmState.mk (pc + 1) (es[es.size - 1] :: stk) locs jh hp))
+      else Sum.inr none
+    | none => Sum.inr none) = _
+  simp [Jvm.extractListArray?, hlist, harr, hpos]
 
 theorem runFast_collectionSizeOrDefault {resolveProg : String → Option (List JvmInstr)}
     {d1 subFuel f pc pc0 listAddr arrAddr : Nat} {arrCls : String} {elems : Array JvmVal}
@@ -1315,8 +1324,10 @@ theorem runJvmRes_ifeq_nonzero {resolveProg : String → Option (List JvmInstr)}
       Jvm.runJvmRes (mkTimeHooks resolveProg (d1 + 1) subFuel) f prog ⟨pc + 1, stk, locs, jh, hp⟩ := by
   dsimp only [Jvm.runJvmRes]
   rw [hget]
+  dsimp only
+  rw [Jvm.HasDefaultIsZero.isZero?_eq (hooks := mkTimeHooks resolveProg (d1 + 1) subFuel)]
   have hb : (v == 0) = false := beq_false_of_ne hnz
-  simp [mkTimeHooks, Jvm.JvmVal.asI32?, hb]
+  simp [Jvm.JvmVal.asI32?, hb]
 
 theorem runJvmRes_instanceof_ext {resolveProg : String → Option (List JvmInstr)}
     {d1 subFuel f pc : Nat} {prog : List JvmInstr} {cls : String} {e : TimeExt}
@@ -1541,10 +1552,7 @@ theorem getTimeComponentDuration_equiv (resolveProg : String → Option (List Jv
 theorem getDateComponentApproximateDuration_equiv (resolveProg : String → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 40 ≤ fuel)
     (p : DateTimePeriodModel) (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt)
-    (hc : HasTimeStaticsClean jh)
-    (hNotNaN : (Duration.ofDaysFloat? ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422)).isSome = true)
-    (hPlusOk : (Duration.plus? (Duration.ofIntUnit p.days .days)
-      (Duration.ofDaysFloat ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422))).isSome = true) :
+    (hc : HasTimeStaticsClean jh) :
     ∃ endSt,
       Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) fuel PeriodUntilKt_getDateComponentApproximateDuration_prog
         (initTimeJvmState [(0, .ext (.period p))] hp jh) =
@@ -1552,12 +1560,11 @@ theorem getDateComponentApproximateDuration_equiv (resolveProg : String → Opti
       endSt.jvmHeap = jh ∧ endSt.heap = hp := by
   obtain ⟨d1, rfl⟩ := Nat.exists_eq_add_of_le' hd
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
-  obtain ⟨durF, hdurF⟩ := Option.isSome_iff_exists.mp hNotNaN
+  obtain ⟨durF, hdurF⟩ := Option.isSome_iff_exists.mp (dateComponentMonthsYears_ofDaysFloat_isSome p)
   have hdurF_eq : Duration.ofDaysFloat ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422) = durF := by
     simp [Duration.ofDaysFloat, hdurF]
-  have hSum : ∃ durS, Duration.plus? (Duration.ofIntUnit p.days .days) durF = some durS := by
-    rw [← hdurF_eq]
-    exact Option.isSome_iff_exists.mp hPlusOk
+  have hSum : ∃ durS, Duration.plus? (Duration.ofIntUnit p.days .days) durF = some durS :=
+    Option.isSome_iff_exists.mp (dateComponentDuration_plus_isSome p durF)
   obtain ⟨durS, hdurS⟩ := hSum
   have hdurS_eq : Duration.plus (Duration.ofIntUnit p.days .days)
       (Duration.ofDaysFloat ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422)) = durS := by
@@ -1648,10 +1655,7 @@ theorem runFast_call_getDateComponentApproximateDuration
     {d1 subFuel f pc pc0 : Nat} (hd1 : 1 ≤ d1) (hsf : 40 ≤ subFuel)
     {prog rest : List JvmInstr} {p : DateTimePeriodModel}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap TimeExt} {hp : TimeHeap}
-    (hc : HasTimeStaticsClean jh)
-    (hNotNaN : (Duration.ofDaysFloat? ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422)).isSome = true)
-    (hPlusOk : (Duration.plus? (Duration.ofIntUnit p.days .days)
-      (Duration.ofDaysFloat ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422))).isSome = true) :
+    (hc : HasTimeStaticsClean jh) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (f + 1) prog pc
         (.invokestatic "com/alexvanyo/composelife/timeutil/PeriodUntilKt" "getDateComponentApproximateDuration"
           "(Lkotlinx/datetime/DateTimePeriod;)J" :: rest)
@@ -1662,7 +1666,7 @@ theorem runFast_call_getDateComponentApproximateDuration
       "PeriodUntilKt.getDateComponentApproximateDuration:(Lkotlinx/datetime/DateTimePeriod;)J" =
       some PeriodUntilKt_getDateComponentApproximateDuration_prog := hext _ _ lookup_getDateComponentApproximateDuration
   obtain ⟨endSt, hrun, hjh, hhp⟩ :=
-    getDateComponentApproximateDuration_equiv resolveProg d1 subFuel subFuel hd1 hsf p hp jh hc hNotNaN hPlusOk
+    getDateComponentApproximateDuration_equiv resolveProg d1 subFuel subFuel hd1 hsf p hp jh hc
   have hstep : Jvm.stepInstr (mkTimeHooks resolveProg (d1 + 1) subFuel)
       (.invokestatic "com/alexvanyo/composelife/timeutil/PeriodUntilKt" "getDateComponentApproximateDuration"
         "(Lkotlinx/datetime/DateTimePeriod;)J")
@@ -1683,12 +1687,7 @@ theorem getApproximateDuration_equiv (resolveProg : String → Option (List JvmI
     (hext : ExtendsTimeProgs resolveProg)
     (d subFuel fuel : Nat) (hd : 3 ≤ d) (hsf : 40 ≤ subFuel) (hf : 20 ≤ fuel)
     (p : DateTimePeriodModel) (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt)
-    (hc : HasTimeStaticsClean jh)
-    (hNotNaN : (Duration.ofDaysFloat? ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422)).isSome = true)
-    (hPlusOk : (Duration.plus? (Duration.ofIntUnit p.days .days)
-      (Duration.ofDaysFloat ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422))).isSome = true)
-    (hApproxOk : (Duration.plus? (timeComponentDurationModel p)
-      (dateComponentApproximateDurationModel p)).isSome = true) :
+    (hc : HasTimeStaticsClean jh) :
     ∃ endSt,
       Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) fuel PeriodUntilKt_getApproximateDuration_prog
         (initTimeJvmState [(0, .ext (.period p))] hp jh) =
@@ -1697,7 +1696,7 @@ theorem getApproximateDuration_equiv (resolveProg : String → Option (List JvmI
   obtain ⟨d1, rfl⟩ := Nat.exists_eq_add_of_le' (by omega : 1 ≤ d)
   have hd1 : 2 ≤ d1 := by omega
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
-  obtain ⟨durA, hdurA⟩ := Option.isSome_iff_exists.mp hApproxOk
+  obtain ⟨durA, hdurA⟩ := Option.isSome_iff_exists.mp (approximateDuration_plus_isSome p)
   have hdurA_eq : approximateDurationModel p = durA := by
     simp [approximateDurationModel, Duration.plus, hdurA]
   have hrun :
@@ -1714,7 +1713,7 @@ theorem getApproximateDuration_equiv (resolveProg : String → Option (List JvmI
     time_step_blk
     rw [runFast_call_getTimeComponentDuration hext hd1 hsf hc]
     time_step_blk
-    rw [runFast_call_getDateComponentApproximateDuration hext (by omega) hsf hc hNotNaN hPlusOk]
+    rw [runFast_call_getDateComponentApproximateDuration hext (by omega) hsf hc]
     rw [runFast_duration_plus hdurA]
     rw [runFast_lreturn]
     rw [hdurA_eq]
@@ -1729,12 +1728,7 @@ theorem getApproximateDurationInMinutes_equiv (resolveProg : String → Option (
     (hext : ExtendsTimeProgs resolveProg)
     (d subFuel fuel : Nat) (hd : 4 ≤ d) (hsf : 40 ≤ subFuel) (hf : 25 ≤ fuel)
     (p : DateTimePeriodModel) (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt)
-    (hc : HasTimeStaticsClean jh)
-    (hNotNaN : (Duration.ofDaysFloat? ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422)).isSome = true)
-    (hPlusOk : (Duration.plus? (Duration.ofIntUnit p.days .days)
-      (Duration.ofDaysFloat ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422))).isSome = true)
-    (hApproxOk : (Duration.plus? (timeComponentDurationModel p)
-      (dateComponentApproximateDurationModel p)).isSome = true) :
+    (hc : HasTimeStaticsClean jh) :
     ∃ endSt,
       Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) fuel PeriodUntilKt_getApproximateDurationInMinutes_prog
         (initTimeJvmState [(0, .ext (.period p))] hp jh) =
@@ -1747,7 +1741,6 @@ theorem getApproximateDurationInMinutes_equiv (resolveProg : String → Option (
       some PeriodUntilKt_getApproximateDuration_prog := hext _ _ lookup_getApproximateDuration
   obtain ⟨endSub, hsub, hjh, hhp⟩ :=
     getApproximateDuration_equiv resolveProg hext d1 subFuel subFuel hd1 hsf (by omega) p hp jh hc
-      hNotNaN hPlusOk hApproxOk
   have hrun :
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (k + 25)
           PeriodUntilKt_getApproximateDurationInMinutes_prog 0 PeriodUntilKt_getApproximateDurationInMinutes_prog
@@ -1831,11 +1824,12 @@ theorem periodUntilWithUnit_equiv (resolveProg : String → Option (List JvmInst
       rw [runFast_checkcast_ext (by rfl)]
       rw [Jvm.runJvmResFast_invokevirtual_step _ (by rfl)]
       time_step_blk
-      rw [runFast_dateTimePeriodDefault]
+      rw [runFast_dateTimePeriodDefault (p := DateTimePeriodModel.ofNanoseconds
+        (tb.nanoseconds * hp.untilTz start other (.timeBased tb) tz)) (by simp [applyDateTimePeriodDefault, heq])]
       rw [runFast_goto]
       (conv => lhs; tactic => time_norm_run_args)
       rw [runFast_areturn]
-      simp [applyDateTimePeriodDefault, periodUntilWithUnitModel, heq]
+      rfl
     exact runFast_exists0 rfl ⟨_, hrun, rfl, rfl⟩
   | dateBased du =>
     cases du with
@@ -1883,12 +1877,13 @@ theorem periodUntilWithUnit_equiv (resolveProg : String → Option (List JvmInst
         rw [runFast_checkcast_ext (by rfl)]
         rw [Jvm.runJvmResFast_invokevirtual_step _ (by rfl)]
         time_step_blk
-        rw [runFast_dateTimePeriodDefault]
+        rw [runFast_dateTimePeriodDefault (p := DateTimePeriodModel.ofDays
+          (Int32.ofInt (Int64.ofInt daysUnit.toInt *
+            hp.untilTz start other (.dateBased (.dayBased daysUnit)) tz).toInt))
+          (by dsimp only [applyDateTimePeriodDefault]; rw [hmul]; rfl)]
         rw [runFast_goto]
         (conv => lhs; tactic => time_norm_run_args)
         rw [runFast_areturn]
-        dsimp only [applyDateTimePeriodDefault, periodUntilWithUnitModel]
-        rw [hmul]
         rfl
       exact runFast_exists0 rfl ⟨_, hrun, rfl, rfl⟩
     | monthBased monthsUnit =>
@@ -1940,12 +1935,13 @@ theorem periodUntilWithUnit_equiv (resolveProg : String → Option (List JvmInst
         rw [runFast_checkcast_ext (by rfl)]
         rw [Jvm.runJvmResFast_invokevirtual_step _ (by rfl)]
         time_step_blk
-        rw [runFast_dateTimePeriodDefault]
+        rw [runFast_dateTimePeriodDefault (p := DateTimePeriodModel.ofMonths
+          (Int32.ofInt (Int64.ofInt monthsUnit.toInt *
+            hp.untilTz start other (.dateBased (.monthBased monthsUnit)) tz).toInt))
+          (by dsimp only [applyDateTimePeriodDefault]; rw [hmul]; rfl)]
         rw [runFast_goto]
         (conv => lhs; tactic => time_norm_run_args)
         rw [runFast_areturn]
-        dsimp only [applyDateTimePeriodDefault, periodUntilWithUnitModel]
-        rw [hmul]
         rfl
       exact runFast_exists0 rfl ⟨_, hrun, rfl, rfl⟩
 
@@ -1986,9 +1982,10 @@ theorem periodUntilWithUnit_1_equiv (resolveProg : String → Option (List JvmIn
     time_step_blk
     rw [runFast_instant_untilTime]
     time_step_blk
-    rw [runFast_dateTimePeriodDefault]
+    rw [runFast_dateTimePeriodDefault (p := DateTimePeriodModel.ofNanoseconds
+      (tu.nanoseconds * hp.untilTime start other tu)) (by simp [applyDateTimePeriodDefault, heq])]
     rw [runFast_areturn]
-    simp [applyDateTimePeriodDefault, periodUntilWithUnitTimeModel, heq]
+    rfl
   exact runFast_exists0 rfl ⟨_, hrun, rfl, rfl⟩
 
 /-! ### 10–11: `periodUntilWithProgressiveUnits` (2 Overloads) Equivalence Theorems -/

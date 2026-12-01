@@ -113,7 +113,8 @@ theorem stepInstr_putfield_instance {Ext Heap : Type} (hooks : JvmHooks Ext Heap
     {rest : List (JvmVal Ext)} {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap}
     {fields : List (String × JvmVal Ext)}
     (hget : jh.get? addr = some (.instance objCls fields))
-    (hsub : (objCls == cls || hooks.isSubtypeOf objCls cls) = true) :
+    (hsub : (objCls == cls || hooks.isSubtypeOf objCls cls) = true)
+    (hvn : narrowForFieldDesc desc v = v := by rfl) :
     stepInstr hooks (.putfield cls field desc) ⟨pc, v :: .heapRef addr :: rest, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, rest, locs,
         jh.set addr (.instance objCls ((field, v) :: fields.filter (fun (f, _) => f != field))), hp⟩) := by
@@ -123,14 +124,18 @@ theorem stepInstr_putfield_instance {Ext Heap : Type} (hooks : JvmHooks Ext Heap
     simpa [JvmHeap.get?] using hget
   have hupd := updateInstanceFieldInList_of_getElem?_eq_some hooks.isSubtypeOf cls field v hget' hsub
   unfold stepInstr
-  simp [hupd, JvmHeap.set, hlt, Array.set]
+  dsimp only
+  rw [hvn, hupd]
+  simp [JvmHeap.set, hlt, Array.set]
 
 /-- Overwriting an `.instance` with another `.instance` (a `putfield`) keeps every value's
 `JvmVal.equalsModeled` status. -/
 theorem jvmVal_equalsModeled_set_instance {Ext : Type} {h : JvmHeap Ext} {addr : Nat}
     {cls cls' : String} {fs fs' : List (String × JvmVal Ext)}
+    {extModeled : Ext → Bool}
     (hget : h.get? addr = some (.instance cls fs)) :
-    ∀ v : JvmVal Ext, v.equalsModeled (h.set addr (.instance cls' fs')) = v.equalsModeled h
+    ∀ v : JvmVal Ext,
+      v.equalsModeled (h.set addr (.instance cls' fs')) extModeled = v.equalsModeled h extModeled
   | .heapRef a => by
     by_cases ha : a = addr
     · subst ha
@@ -144,8 +149,10 @@ theorem jvmVal_equalsModeled_set_instance {Ext : Type} {h : JvmHeap Ext} {addr :
   | .boxedULong _ | .strArr _ | .ext _ => rfl
 
 /-- Allocating a new object keeps every modeled value modeled (its references are all in bounds). -/
-theorem jvmVal_equalsModeled_alloc {Ext : Type} {h : JvmHeap Ext} (obj : HeapObj Ext) :
-    ∀ v : JvmVal Ext, v.equalsModeled h = true → v.equalsModeled (h.alloc obj).2 = true
+theorem jvmVal_equalsModeled_alloc {Ext : Type} {h : JvmHeap Ext} {extModeled : Ext → Bool}
+    (obj : HeapObj Ext) :
+    ∀ v : JvmVal Ext, v.equalsModeled h extModeled = true →
+      v.equalsModeled (h.alloc obj).2 extModeled = true
   | .heapRef a, hv => by
     simp only [JvmVal.equalsModeled] at hv ⊢
     cases hg : h.get? a with
@@ -157,9 +164,23 @@ theorem jvmVal_equalsModeled_alloc {Ext : Type} {h : JvmHeap Ext} (obj : HeapObj
   | .pair a b, hv => by
     simp only [JvmVal.equalsModeled, Bool.and_eq_true] at hv ⊢
     exact ⟨jvmVal_equalsModeled_alloc obj a hv.1, jvmVal_equalsModeled_alloc obj b hv.2⟩
-  | .i32 _, _ | .i64 _, _ | .f32 _, _ | .f64 _, _ | .bool _, _ | .boxedBool _, _ | .null, _ | .unit, _
-  | .uninit, _ | .str _, _ | .allocRef _, _ | .boxedByte _, _ | .boxedUByte _, _ | .boxedInt _, _
-  | .boxedUInt _, _ | .boxedLong _, _ | .boxedULong _, _ | .strArr _, _ | .ext _, _ => rfl
+  | .i32 _, hv | .i64 _, hv | .f32 _, hv | .f64 _, hv | .bool _, hv | .boxedBool _, hv
+  | .null, hv | .unit, hv | .uninit, hv | .str _, hv | .allocRef _, hv | .boxedByte _, hv
+  | .boxedUByte _, hv | .boxedInt _, hv | .boxedUInt _, hv | .boxedLong _, hv
+  | .boxedULong _, hv | .strArr _, hv | .ext _, hv => hv
+
+/-- Monotonicity of `JvmVal.equalsModeled` with respect to the extension predicate. -/
+theorem jvmVal_equalsModeled_mono {Ext : Type} {h : JvmHeap Ext} {f g : Ext → Bool}
+    (hfg : ∀ e, f e = true → g e = true) :
+    ∀ v : JvmVal Ext, v.equalsModeled h f = true → v.equalsModeled h g = true
+  | .pair a b, hv => by
+    simp only [JvmVal.equalsModeled, Bool.and_eq_true] at hv ⊢
+    exact ⟨jvmVal_equalsModeled_mono hfg a hv.1, jvmVal_equalsModeled_mono hfg b hv.2⟩
+  | .ext e, hv => hfg e hv
+  | .heapRef _, hv | .i32 _, hv | .i64 _, hv | .f32 _, hv | .f64 _, hv | .bool _, hv | .boxedBool _, hv
+  | .null, hv | .unit, hv | .uninit, hv | .str _, hv | .allocRef _, hv | .boxedByte _, hv
+  | .boxedUByte _, hv | .boxedInt _, hv | .boxedUInt _, hv | .boxedLong _, hv | .boxedULong _, hv
+  | .strArr _, hv => hv
 
 /-! ### JVM BitVec, UInt8/UInt32/Int32/UInt64, Float, and String Helpers -/
 
@@ -1033,11 +1054,11 @@ theorem stepInvokeVirtual_ulong_unbox {pc : Nat} {v : UInt64} {stkRest : List (J
         "kotlin/ULong" "unbox-impl" desc =
       .inl (some ⟨pc + 1, .i64 v :: stkRest, locs, jh, hp⟩) := rfl
 
-theorem stepInvokeStatic_uint_ctor {pc : Nat} {stk : List (JvmVal Ext)}
+theorem stepInvokeStatic_uint_ctor {pc : Nat} {v : UInt32} {stkRest : List (JvmVal Ext)}
     {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap} :
-    stepInvokeStaticGeneric hooks ⟨pc, stk, locs, jh, hp⟩
+    stepInvokeStaticGeneric hooks ⟨pc, .i32 v :: stkRest, locs, jh, hp⟩
         "kotlin/UInt" "constructor-impl" "(I)I" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .i32 v :: stkRest, locs, jh, hp⟩) := rfl
 
 theorem stepInvokeStatic_uint_box {pc : Nat} {v : UInt32} {stkRest : List (JvmVal Ext)}
     {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap} :
@@ -1045,11 +1066,11 @@ theorem stepInvokeStatic_uint_box {pc : Nat} {v : UInt32} {stkRest : List (JvmVa
         "kotlin/UInt" "box-impl" "(I)Lkotlin/UInt;" =
       .inl (some ⟨pc + 1, .boxedUInt v :: stkRest, locs, jh, hp⟩) := rfl
 
-theorem stepInvokeStatic_ulong_ctor {pc : Nat} {stk : List (JvmVal Ext)}
+theorem stepInvokeStatic_ulong_ctor {pc : Nat} {v : UInt64} {stkRest : List (JvmVal Ext)}
     {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap} :
-    stepInvokeStaticGeneric hooks ⟨pc, stk, locs, jh, hp⟩
+    stepInvokeStaticGeneric hooks ⟨pc, .i64 v :: stkRest, locs, jh, hp⟩
         "kotlin/ULong" "constructor-impl" "(J)J" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .i64 v :: stkRest, locs, jh, hp⟩) := rfl
 
 theorem stepInvokeStatic_ulong_box {pc : Nat} {v : UInt64} {stkRest : List (JvmVal Ext)}
     {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap} :
@@ -1057,11 +1078,11 @@ theorem stepInvokeStatic_ulong_box {pc : Nat} {v : UInt64} {stkRest : List (JvmV
         "kotlin/ULong" "box-impl" "(J)Lkotlin/ULong;" =
       .inl (some ⟨pc + 1, .boxedULong v :: stkRest, locs, jh, hp⟩) := rfl
 
-theorem stepInvokeStatic_ubyte_ctor {pc : Nat} {stk : List (JvmVal Ext)}
+theorem stepInvokeStatic_ubyte_ctor {pc : Nat} {v : UInt32} {stkRest : List (JvmVal Ext)}
     {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap} :
-    stepInvokeStaticGeneric hooks ⟨pc, stk, locs, jh, hp⟩
+    stepInvokeStaticGeneric hooks ⟨pc, .i32 v :: stkRest, locs, jh, hp⟩
         "kotlin/UByte" "constructor-impl" "(B)B" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .i32 v :: stkRest, locs, jh, hp⟩) := rfl
 
 theorem stepInvokeStatic_integer_valueOf {pc : Nat} {v : UInt32} {stkRest : List (JvmVal Ext)}
     {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap} :

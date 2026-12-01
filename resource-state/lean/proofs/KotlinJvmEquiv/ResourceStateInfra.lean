@@ -27,24 +27,52 @@ open ResourceState.Model
 
 /-! ### Program Lookup, Heap Invariants, and Fuel Monotonicity -/
 
-def rsProgLookup (fnTag : String) : Option (List JvmInstr) :=
-  match fnTag with
-  | "ResourceStateKt.isLoading" => some ResourceStateKt_isLoading_prog
-  | "ResourceStateKt.isSuccess" => some ResourceStateKt_isSuccess_prog
-  | "ResourceStateKt.isFailure" => some ResourceStateKt_isFailure_prog
-  | "ResourceStateKt.successes" => some ResourceStateKt_successes_prog
-  | "ResourceStateKt.firstSuccess" => some ResourceStateKt_firstSuccess_prog
-  | "ResourceStateKt.map" => some ResourceStateKt_map_prog
-  | "ResourceStateKt.flatMap" => some ResourceStateKt_flatMap_prog
-  | "ResourceStateKt.combine" => some ResourceStateKt_combine_prog
-  | "ResourceStateKt.combine_1" => some ResourceStateKt_combine_1_prog
-  | "ResourceStateKt.combine_2" => some ResourceStateKt_combine_2_prog
-  | "ResourceStateKt.asResourceState" => some ResourceStateKt_asResourceState_prog
-  | "ResourceStateKt.collectAsState" => some ResourceStateKt_collectAsState_prog
+def rsProgLookup (key : String × String × String) : Option (List JvmInstr) :=
+  match key with
+  | ("ResourceStateKt", "isLoading", "(Lcom/alexvanyo/composelife/resourcestate/ResourceState;)Z") =>
+    some ResourceStateKt_isLoading_prog
+  | ("ResourceStateKt", "isSuccess", "(Lcom/alexvanyo/composelife/resourcestate/ResourceState;)Z") =>
+    some ResourceStateKt_isSuccess_prog
+  | ("ResourceStateKt", "isFailure", "(Lcom/alexvanyo/composelife/resourcestate/ResourceState;)Z") =>
+    some ResourceStateKt_isFailure_prog
+  | ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") =>
+    some ResourceStateKt_successes_prog
+  | ("ResourceStateKt", "firstSuccess", "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") =>
+    some ResourceStateKt_firstSuccess_prog
+  | ("ResourceStateKt", "map",
+      "(Lcom/alexvanyo/composelife/resourcestate/ResourceState;Lkotlin/jvm/functions/Function1;)Lcom/alexvanyo/composelife/resourcestate/ResourceState;") =>
+    some ResourceStateKt_map_prog
+  | ("ResourceStateKt", "flatMap",
+      "(Lcom/alexvanyo/composelife/resourcestate/ResourceState;Lkotlin/jvm/functions/Function1;)Lcom/alexvanyo/composelife/resourcestate/ResourceState;") =>
+    some ResourceStateKt_flatMap_prog
+  | ("ResourceStateKt", "combine",
+      "(Lcom/alexvanyo/composelife/resourcestate/ResourceState;Lcom/alexvanyo/composelife/resourcestate/ResourceState;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/resourcestate/ResourceState;") =>
+    some ResourceStateKt_combine_prog
+  | ("ResourceStateKt", "combine",
+      "(Lcom/alexvanyo/composelife/resourcestate/ResourceState;Lcom/alexvanyo/composelife/resourcestate/ResourceState;Lcom/alexvanyo/composelife/resourcestate/ResourceState;Lkotlin/jvm/functions/Function3;)Lcom/alexvanyo/composelife/resourcestate/ResourceState;") =>
+    some ResourceStateKt_combine_1_prog
+  | ("ResourceStateKt", "combine",
+      "([Lcom/alexvanyo/composelife/resourcestate/ResourceState;Lkotlin/jvm/functions/Function1;)Lcom/alexvanyo/composelife/resourcestate/ResourceState;") =>
+    some ResourceStateKt_combine_2_prog
+  | ("ResourceStateKt", "asResourceState", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") =>
+    some ResourceStateKt_asResourceState_prog
+  | ("ResourceStateKt", "collectAsState",
+      "(Lkotlinx/coroutines/flow/Flow;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;") =>
+    some ResourceStateKt_collectAsState_prog
+  | ("CompositeException", "<init>", "(Ljava/util/List;)V") =>
+    some CompositeException_init_prog
+  | ("CompositeException", "<init>", "([Ljava/lang/Throwable;)V") =>
+    some CompositeException_init_1_prog
+  | ("CompositeException", "getExceptions", "()Ljava/util/List;") =>
+    some CompositeException_getExceptions_prog
+  | ("CompositeException", "getMessage", "()Ljava/lang/String;") =>
+    some CompositeException_getMessage_prog
+  | ("CompositeException", "getCause", "()Ljava/lang/Throwable;") =>
+    some CompositeException_getCause_prog
   | _ => none
 
-def ExtendsRsProgs (resolveProg : String → Option (List JvmInstr)) : Prop :=
-  ∀ fnTag prog, rsProgLookup fnTag = some prog → resolveProg fnTag = some prog
+def ExtendsRsProgs (resolveProg : (String × String × String) → Option (List JvmInstr)) : Prop :=
+  ∀ key prog, rsProgLookup key = some prog → resolveProg key = some prog
 
 theorem rsProgLookup_extends : ExtendsRsProgs rsProgLookup :=
   fun _ _ h => h
@@ -54,7 +82,7 @@ def HasRsStaticsClean (jh : Jvm.JvmHeap RsExt) : Prop :=
 
 theorem emptyJvmHeap_staticsClean : HasRsStaticsClean ({} : Jvm.JvmHeap RsExt) := rfl
 
-instance (resolveProg : String → Option (List JvmInstr)) (d fuel : Nat) :
+instance (resolveProg : (String × String × String) → Option (List JvmInstr)) (d fuel : Nat) :
     Jvm.HasDefaultIsZero (mkRsHooks resolveProg d fuel) where
   isZero?_eq := by cases d <;> rfl
 
@@ -261,6 +289,12 @@ def rsOpaqueConsts : NameSet :=
     |>.insert ``ResourceStateKt_combine_2_prog
     |>.insert ``ResourceStateKt_asResourceState_prog
     |>.insert ``ResourceStateKt_collectAsState_prog
+    |>.insert ``CompositeException_init_prog
+    |>.insert ``CompositeException_init_1_prog
+    |>.insert ``CompositeException_getExceptions_prog
+    |>.insert ``CompositeException_getMessage_prog
+    |>.insert ``CompositeException_getCause_prog
+    |>.insert ``CompositeException_clinit_prog
     |>.insert ``RsVal.toJvmVal
     |>.insert ``RsVal.ofJvmVal?
     |>.insert ``Model.ResourceState.isLoading
@@ -457,7 +491,7 @@ theorem runJvmResFast_of_step {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
   rw [hst, hstep]
   simp [hpc']
 
-theorem runJvmResFast_checkNotNullParam {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_checkNotNullParam {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} (hnn : v.isNull = false) {msg : String} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -477,7 +511,7 @@ theorem runJvmResFast_checkNotNullParam {resolveProg : String → Option (List J
   rw [h1, hnn]
   rfl
 
-theorem runJvmResFast_checkNotNull {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_checkNotNull {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} (hnn : v.isNull = false) {msg : String} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -497,11 +531,12 @@ theorem runJvmResFast_checkNotNull {resolveProg : String → Option (List JvmIns
   rw [h1, hnn]
   rfl
 
-theorem runJvmResFast_areEqual {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_areEqual {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {a b : JvmVal} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
-    (ha : a.equalsModeled jh = true := by rfl) (hb : b.equalsModeled jh = true := by rfl) :
+    (ha : a.equalsModeled jh (fun e => beqRsExt e e) = true := by simp [Jvm.JvmVal.equalsModeled, beqRsExt])
+    (hb : b.equalsModeled jh (fun e => beqRsExt e e) = true := by simp [Jvm.JvmVal.equalsModeled, beqRsExt]) :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
           "(Ljava/lang/Object;Ljava/lang/Object;)Z" :: rest)
@@ -510,7 +545,7 @@ theorem runJvmResFast_areEqual {resolveProg : String → Option (List JvmInstr)}
         ⟨pc + 1, .bool (Jvm.JvmVal.beqVal beqRsExt a b) :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) (Jvm.stepInstr_areEqual _ ha hb) rfl
 
-theorem runJvmResFast_getstatic_loading {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_getstatic_loading {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
     (hclean : HasRsStaticsClean jh) :
@@ -525,7 +560,7 @@ theorem runJvmResFast_getstatic_loading {resolveProg : String → Option (List J
   rw [hclean]
   rfl
 
-theorem runJvmResFast_instanceof_res {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_instanceof_res {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {cls : String} {v : JvmVal} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -541,7 +576,7 @@ theorem runJvmResFast_instanceof_res {resolveProg : String → Option (List JvmI
   dsimp only [Jvm.stepInstr]
   rw [hopt, heval]
 
-theorem runJvmResFast_checkcast_res {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_checkcast_res {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {cls : String} {v v' : JvmVal} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -554,7 +589,7 @@ theorem runJvmResFast_checkcast_res {resolveProg : String → Option (List JvmIn
   dsimp only [Jvm.stepInstr]
   rw [heval]
 
-theorem runJvmResFast_newClass_rs {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_newClass_rs {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {cls : String} (hnsb : (cls == "java/lang/StringBuilder") = false)
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -567,7 +602,7 @@ theorem runJvmResFast_newClass_rs {resolveProg : String → Option (List JvmInst
   rw [ite_eq_right (by rw [hnsb]; decide)]
   rfl
 
-theorem runJvmResFast_ireturn_rs {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_ireturn_rs {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -577,7 +612,7 @@ theorem runJvmResFast_ireturn_rs {resolveProg : String → Option (List JvmInstr
   rw [Jvm.runJvmResFast_step_nonbranch (hbr := rfl) (hno := by simp)]
   rfl
 
-theorem runJvmResFast_areturn_rs {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_areturn_rs {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -587,7 +622,7 @@ theorem runJvmResFast_areturn_rs {resolveProg : String → Option (List JvmInstr
   rw [Jvm.runJvmResFast_step_nonbranch (hbr := rfl) (hno := by simp)]
   rfl
 
-theorem runJvmResFast_success_getValue {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_success_getValue {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : RsVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -599,7 +634,7 @@ theorem runJvmResFast_success_getValue {resolveProg : String → Option (List Jv
         ⟨pc + 1, v.toJvmVal :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_failure_getThrowable {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_failure_getThrowable {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {t : ThrowableModel} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -611,14 +646,15 @@ theorem runJvmResFast_failure_getThrowable {resolveProg : String → Option (Lis
         ⟨pc + 1, .ext (.throwable t) :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_success_init {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_success_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {v : RsVal} {cls1 cls2 : String} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {v : RsVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/resourcestate/ResourceState$Success"
           "<init>" "(Ljava/lang/Object;)V" :: rest)
-        ⟨pc0, v.toJvmVal :: .allocRef cls1 :: .allocRef cls2 :: stk, locs, jh, hp⟩ =
+        ⟨pc0, v.toJvmVal :: .allocRef "com/alexvanyo/composelife/resourcestate/ResourceState$Success" ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceState$Success" :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.res (.success v)) :: stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
@@ -626,25 +662,27 @@ theorem runJvmResFast_success_init {resolveProg : String → Option (List JvmIns
       Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
         (.invokespecial "com/alexvanyo/composelife/resourcestate/ResourceState$Success"
           "<init>" "(Ljava/lang/Object;)V")
-        ⟨pc, v.toJvmVal :: .allocRef cls1 :: .allocRef cls2 :: stk, locs, jh, hp⟩ =
+        ⟨pc, v.toJvmVal :: .allocRef "com/alexvanyo/composelife/resourcestate/ResourceState$Success" ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceState$Success" :: stk, locs, jh, hp⟩ =
       (match RsVal.ofJvmVal? v.toJvmVal with
        | some pv => .inl (some ⟨pc + 1, .ext (.res (.success pv)) :: stk, locs, jh, hp⟩)
        | none => .inr none) := rfl
   rw [h1, RsVal.ofJvmVal?_toJvmVal]
 
-theorem runJvmResFast_failure_init {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_failure_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {t : ThrowableModel} {cls1 cls2 : String} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {t : ThrowableModel} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/resourcestate/ResourceState$Failure"
           "<init>" "(Ljava/lang/Throwable;)V" :: rest)
-        ⟨pc0, .ext (.throwable t) :: .allocRef cls1 :: .allocRef cls2 :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .ext (.throwable t) :: .allocRef "com/alexvanyo/composelife/resourcestate/ResourceState$Failure" ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceState$Failure" :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.res (.failure t)) :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_fn1_invoke {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_fn1_invoke {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 cid : Nat} {prog rest : List JvmInstr}
     {arg out : JvmVal} {fn : JvmVal → Option JvmVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -653,7 +691,7 @@ theorem runJvmResFast_fn1_invoke {resolveProg : String → Option (List JvmInstr
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "kotlin/jvm/functions/Function1" "invoke"
           "(Ljava/lang/Object;)Ljava/lang/Object;" :: rest)
-        ⟨pc0, arg :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ =
+        ⟨pc0, arg :: .ext (.closureRef 1 cid) :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, out :: stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
@@ -661,14 +699,14 @@ theorem runJvmResFast_fn1_invoke {resolveProg : String → Option (List JvmInstr
       Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
         (.invokeinterface "kotlin/jvm/functions/Function1" "invoke"
           "(Ljava/lang/Object;)Ljava/lang/Object;")
-        ⟨pc, arg :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ =
-      (match invokeRsClosure ⟨pc, arg :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ cid [arg] with
+        ⟨pc, arg :: .ext (.closureRef 1 cid) :: stk, locs, jh, hp⟩ =
+      (match invokeRsClosure ⟨pc, arg :: .ext (.closureRef 1 cid) :: stk, locs, jh, hp⟩ cid [arg] with
        | some res => .inl (some ⟨pc + 1, res :: stk, locs, jh, hp⟩)
        | none => .inr none) := rfl
   rw [h1]
   simp [invokeRsClosure, hcl, hout]
 
-theorem runJvmResFast_fn2_invoke {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_fn2_invoke {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 cid : Nat} {prog rest : List JvmInstr}
     {a0 a1 out : JvmVal} {fn : JvmVal → JvmVal → Option JvmVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -677,7 +715,7 @@ theorem runJvmResFast_fn2_invoke {resolveProg : String → Option (List JvmInstr
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "kotlin/jvm/functions/Function2" "invoke"
           "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" :: rest)
-        ⟨pc0, a1 :: a0 :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ =
+        ⟨pc0, a1 :: a0 :: .ext (.closureRef 2 cid) :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, out :: stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
@@ -685,14 +723,14 @@ theorem runJvmResFast_fn2_invoke {resolveProg : String → Option (List JvmInstr
       Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
         (.invokeinterface "kotlin/jvm/functions/Function2" "invoke"
           "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
-        ⟨pc, a1 :: a0 :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ =
-      (match invokeRsClosure ⟨pc, a1 :: a0 :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ cid [a0, a1] with
+        ⟨pc, a1 :: a0 :: .ext (.closureRef 2 cid) :: stk, locs, jh, hp⟩ =
+      (match invokeRsClosure ⟨pc, a1 :: a0 :: .ext (.closureRef 2 cid) :: stk, locs, jh, hp⟩ cid [a0, a1] with
        | some res => .inl (some ⟨pc + 1, res :: stk, locs, jh, hp⟩)
        | none => .inr none) := rfl
   rw [h1]
   simp [invokeRsClosure, hcl, hout]
 
-theorem runJvmResFast_fn3_invoke {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_fn3_invoke {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 cid : Nat} {prog rest : List JvmInstr}
     {a0 a1 a2 out : JvmVal} {fn : JvmVal → JvmVal → JvmVal → Option JvmVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -701,7 +739,7 @@ theorem runJvmResFast_fn3_invoke {resolveProg : String → Option (List JvmInstr
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "kotlin/jvm/functions/Function3" "invoke"
           "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" :: rest)
-        ⟨pc0, a2 :: a1 :: a0 :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ =
+        ⟨pc0, a2 :: a1 :: a0 :: .ext (.closureRef 3 cid) :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, out :: stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
@@ -709,8 +747,8 @@ theorem runJvmResFast_fn3_invoke {resolveProg : String → Option (List JvmInstr
       Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
         (.invokeinterface "kotlin/jvm/functions/Function3" "invoke"
           "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
-        ⟨pc, a2 :: a1 :: a0 :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ =
-      (match invokeRsClosure ⟨pc, a2 :: a1 :: a0 :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ cid
+        ⟨pc, a2 :: a1 :: a0 :: .ext (.closureRef 3 cid) :: stk, locs, jh, hp⟩ =
+      (match invokeRsClosure ⟨pc, a2 :: a1 :: a0 :: .ext (.closureRef 3 cid) :: stk, locs, jh, hp⟩ cid
           [a0, a1, a2] with
        | some res => .inl (some ⟨pc + 1, res :: stk, locs, jh, hp⟩)
        | none => .inr none) := rfl
@@ -719,7 +757,7 @@ theorem runJvmResFast_fn3_invoke {resolveProg : String → Option (List JvmInstr
 
 /-! ### 1-3: `isLoading`, `isSuccess`, `isFailure` Equivalence Theorems -/
 
-theorem isLoading_equiv (resolveProg : String → Option (List JvmInstr))
+theorem isLoading_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 30 ≤ fuel)
     (r : Model.ResourceState RsVal) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt)
     (hclean : HasRsStaticsClean jh) :
@@ -778,7 +816,7 @@ theorem isLoading_equiv (resolveProg : String → Option (List JvmInstr))
     rw [runJvmResFast_ireturn_rs]
     all_goals try rfl
 
-theorem isSuccess_equiv (resolveProg : String → Option (List JvmInstr))
+theorem isSuccess_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 30 ≤ fuel)
     (r : Model.ResourceState RsVal) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt)
     (hclean : HasRsStaticsClean jh) :
@@ -837,7 +875,7 @@ theorem isSuccess_equiv (resolveProg : String → Option (List JvmInstr))
     rw [runJvmResFast_ireturn_rs]
     all_goals try rfl
 
-theorem isFailure_equiv (resolveProg : String → Option (List JvmInstr))
+theorem isFailure_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 30 ≤ fuel)
     (r : Model.ResourceState RsVal) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt)
     (hclean : HasRsStaticsClean jh) :
@@ -898,7 +936,7 @@ theorem isFailure_equiv (resolveProg : String → Option (List JvmInstr))
 
 /-! ### 4-5: `map` and `flatMap` Equivalence Theorems -/
 
-theorem map_equiv (resolveProg : String → Option (List JvmInstr))
+theorem map_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 45 ≤ fuel)
     (r : Model.ResourceState RsVal) (f : RsVal → RsVal) (cid : Nat)
     (hp : RsHeap) (jh : Jvm.JvmHeap RsExt)
@@ -906,7 +944,7 @@ theorem map_equiv (resolveProg : String → Option (List JvmInstr))
     (hcl : hp.closures[cid]? = some (.fn1 (fun v => (RsVal.ofJvmVal? v).map (fun x => (f x).toJvmVal)))) :
     ∃ endSt,
       Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_map_prog
-          (initRsJvmState [(0, .ext (.res r)), (1, .ext (.closureRef cid))] hp jh) =
+          (initRsJvmState [(0, .ext (.res r)), (1, .ext (.closureRef 1 cid))] hp jh) =
         some (.ext (.res (r.map f)), endSt) ∧
       endSt.jvmHeap = jh ∧ endSt.heap = hp := by
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
@@ -983,7 +1021,7 @@ theorem map_equiv (resolveProg : String → Option (List JvmInstr))
     rw [runJvmResFast_areturn_rs]
     all_goals try rfl
 
-theorem flatMap_equiv (resolveProg : String → Option (List JvmInstr))
+theorem flatMap_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 45 ≤ fuel)
     (r : Model.ResourceState RsVal) (f : RsVal → Model.ResourceState RsVal) (cid : Nat)
     (hp : RsHeap) (jh : Jvm.JvmHeap RsExt)
@@ -991,7 +1029,7 @@ theorem flatMap_equiv (resolveProg : String → Option (List JvmInstr))
     (hcl : hp.closures[cid]? = some (.fn1 (fun v => (RsVal.ofJvmVal? v).map (fun x => .ext (.res (f x)))))) :
     ∃ endSt,
       Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_flatMap_prog
-          (initRsJvmState [(0, .ext (.res r)), (1, .ext (.closureRef cid))] hp jh) =
+          (initRsJvmState [(0, .ext (.res r)), (1, .ext (.closureRef 1 cid))] hp jh) =
         some (.ext (.res (r.flatMap f)), endSt) ∧
       endSt.jvmHeap = jh ∧ endSt.heap = hp := by
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
@@ -1065,21 +1103,35 @@ theorem flatMap_equiv (resolveProg : String → Option (List JvmInstr))
     rw [runJvmResFast_areturn_rs]
     all_goals try rfl
 
-/-! ### 6-9: Flow & Compose Helper Equivalence Theorems (`successes`, `firstSuccess`, `asResourceState`, `collectAsState`) -/
+/-! ### 6-9: Flow & Compose Helper Equivalence Theorems (`successes`, `firstSuccess`, `asResourceState`, `collectAsState`)
 
-theorem runJvmResFast_successes_init {resolveProg : String → Option (List JvmInstr)}
+**Trusted Flow/Coroutine Modeling Boundary**:
+Kotlin compiles the suspend lambdas inside `successes()` and `asResourceState()` into generated
+`SuspendLambda` / `Flow` state-machine inner classes (`ResourceStateKt$successes$$inlined$transform$1`,
+`ResourceStateKt$asResourceState$$inlined$map$1`, `ResourceStateKt$asResourceState$2`) whose coroutine
+dispatch methods use JVM exception tables and `COROUTINE_SUSPENDED` continuation state machines outside
+`jvm-lean`'s exception-free subset. Accordingly, `JvmSemantics.lean` models those 3 inner-class
+constructors and the `FlowKt.{flow, first, catch}` / `SnapshotStateKt.collectAsState` boundaries directly
+in terms of `Model.FlowTrace`, while the theorems below verify the lifted `ResourceStateKt` bytecode's
+outer wiring, null checks, casts, tracing guards, and `firstSuccess → successes` inter-method dispatch.
+-/
+
+theorem runJvmResFast_successes_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {tr : Model.FlowTrace (Model.ResourceState RsVal)} {cls1 cls2 : String}
+    {tr : Model.FlowTrace (Model.ResourceState RsVal)}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/resourcestate/ResourceStateKt$successes$$inlined$transform$1"
           "<init>" "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)V" :: rest)
-        ⟨pc0, .null :: .ext (.resFlow tr) :: .allocRef cls1 :: .allocRef cls2 :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .null :: .ext (.resFlow tr) ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$successes$$inlined$transform$1" ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$successes$$inlined$transform$1" :: stk,
+          locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.transformStub "successes" (some tr)) :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_flowkt_flow {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_flowkt_flow {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {tr : Model.FlowTrace (Model.ResourceState RsVal)}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -1091,7 +1143,7 @@ theorem runJvmResFast_flowkt_flow {resolveProg : String → Option (List JvmInst
         ⟨pc + 1, .ext (.resFlow (Model.successesFlow tr)) :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_flowkt_first {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_flowkt_first {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {tr : Model.FlowTrace (Model.ResourceState RsVal)} {headRes : Model.ResourceState RsVal}
     (hhead : tr.emissions.head? = some headRes)
@@ -1113,32 +1165,38 @@ theorem runJvmResFast_flowkt_first {resolveProg : String → Option (List JvmIns
        | none => .inr none) := rfl
   rw [h1, hhead]
 
-theorem runJvmResFast_asResourceState_map_init {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_asResourceState_map_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {tr : Model.FlowTrace RsVal} {cls1 cls2 : String}
+    {tr : Model.FlowTrace RsVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$$inlined$map$1"
           "<init>" "(Lkotlinx/coroutines/flow/Flow;)V" :: rest)
-        ⟨pc0, .ext (.flow tr) :: .allocRef cls1 :: .allocRef cls2 :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .ext (.flow tr) ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$$inlined$map$1" ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$$inlined$map$1" :: stk,
+          locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.resFlow { emissions := tr.emissions.map Model.ResourceState.success,
                                    terminalFailure? := tr.terminalFailure? }) :: stk,
          locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_asResourceState_catch_init {resolveProg : String → Option (List JvmInstr)}
-    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr} {cls1 cls2 : String}
+theorem runJvmResFast_asResourceState_catch_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
+    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$2"
           "<init>" "(Lkotlin/coroutines/Continuation;)V" :: rest)
-        ⟨pc0, .null :: .allocRef cls1 :: .allocRef cls2 :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .null ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$2" ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$2" :: stk,
+          locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.transformStub "asResourceState$catch" none) :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_flowkt_catch {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_flowkt_catch {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {tr : Model.FlowTrace RsVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -1164,7 +1222,7 @@ theorem runJvmResFast_flowkt_catch {resolveProg : String → Option (List JvmIns
     cases htf : tr.terminalFailure? <;> simp [Model.asResourceStateFlow, htf] <;> rfl
   exact h1
 
-theorem runJvmResFast_composer_markerStart {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_composer_markerStart {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {key info : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -1176,7 +1234,7 @@ theorem runJvmResFast_composer_markerStart {resolveProg : String → Option (Lis
         ⟨pc + 1, stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_composer_markerEnd {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_composer_markerEnd {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
@@ -1187,7 +1245,7 @@ theorem runJvmResFast_composer_markerEnd {resolveProg : String → Option (List 
         ⟨pc + 1, stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_composer_isTrace {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_composer_isTrace {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
@@ -1197,7 +1255,7 @@ theorem runJvmResFast_composer_isTrace {resolveProg : String → Option (List Jv
         ⟨pc + 1, .i32 (if hp.traceEnabled then 1 else 0) :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_composer_traceStart {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_composer_traceStart {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {a0 a1 a2 a3 : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -1209,7 +1267,7 @@ theorem runJvmResFast_composer_traceStart {resolveProg : String → Option (List
         ⟨pc + 1, stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_composer_traceEnd {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_composer_traceEnd {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
@@ -1219,9 +1277,10 @@ theorem runJvmResFast_composer_traceEnd {resolveProg : String → Option (List J
         ⟨pc + 1, stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_collectAsState_call {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_collectAsState_call {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {tr : Model.FlowTrace (Model.ResourceState RsVal)} {initVal : Model.ResourceState RsVal}
+    (hNoFail : tr.terminalFailure? = none)
     {a0 a1 a2 a3 : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
@@ -1231,10 +1290,21 @@ theorem runJvmResFast_collectAsState_call {resolveProg : String → Option (List
         ⟨pc0, a3 :: a2 :: .ext .composer :: a1 :: a0 :: .ext (.res initVal) :: .ext (.resFlow tr) :: stk,
          locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.composeState (tr.emissions.getLast?.getD initVal)) :: stk, locs, jh, hp⟩ :=
-  runJvmResFast_of_step _ rfl (by simp) rfl rfl
+        ⟨pc + 1, .ext (.composeState (tr.emissions.getLast?.getD initVal)) :: stk, locs, jh, hp⟩ := by
+  apply runJvmResFast_of_step _ rfl (by simp) _ rfl
+  have h1 :
+      Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
+        (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
+          "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
+        ⟨pc, a3 :: a2 :: .ext .composer :: a1 :: a0 :: .ext (.res initVal) :: .ext (.resFlow tr) :: stk,
+         locs, jh, hp⟩ =
+      (match tr.terminalFailure? with
+       | some _ => .inr none
+       | none => .inl (some ⟨pc + 1, .ext (.composeState (tr.emissions.getLast?.getD initVal)) :: stk, locs, jh, hp⟩)) :=
+    rfl
+  rw [h1, hNoFail]
 
-theorem successes_equiv (resolveProg : String → Option (List JvmInstr))
+theorem successes_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 20 ≤ fuel)
     (tr : Model.FlowTrace (Model.ResourceState RsVal))
     (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) :
@@ -1258,7 +1328,7 @@ theorem successes_equiv (resolveProg : String → Option (List JvmInstr))
   rs_step_blk
   rw [runJvmResFast_areturn_rs]
 
-theorem firstSuccess_equiv (resolveProg : String → Option (List JvmInstr))
+theorem firstSuccess_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
     (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsub : 20 ≤ subFuel) (hf : 10 ≤ fuel)
     (tr : Model.FlowTrace (Model.ResourceState RsVal))
@@ -1273,8 +1343,11 @@ theorem firstSuccess_equiv (resolveProg : String → Option (List JvmInstr))
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 2 := ⟨d - 2, by omega⟩
   obtain ⟨subSt, hSucc, hjhSub, hhpSub⟩ :=
     successes_equiv resolveProg (d' + 1) subFuel subFuel (by omega) hsub tr hp jh
-  have hLookup : resolveProg "ResourceStateKt.successes" = some ResourceStateKt_successes_prog :=
-    hext "ResourceStateKt.successes" ResourceStateKt_successes_prog rfl
+  have hLookup :
+      resolveProg ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") =
+        some ResourceStateKt_successes_prog :=
+    hext ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
+      ResourceStateKt_successes_prog rfl
   have hFirst : (Model.successesFlow tr).emissions.head? = some headRes := hhead
   apply exists_run_done _ rfl
   apply runJvmResFast_mono _ hf
@@ -1290,7 +1363,7 @@ theorem firstSuccess_equiv (resolveProg : String → Option (List JvmInstr))
           (.invokestatic "com/alexvanyo/composelife/resourcestate/ResourceStateKt" "successes" "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
           ⟨1, [.ext (.resFlow tr)], locs, jh, hp⟩ =
         (match
-          (match resolveProg "ResourceStateKt.successes" with
+          (match resolveProg ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") with
           | some prog =>
             match Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) subFuel prog
                 (initRsJvmState [(0, .ext (.resFlow tr))] hp jh) with
@@ -1315,7 +1388,95 @@ theorem firstSuccess_equiv (resolveProg : String → Option (List JvmInstr))
   rw [runJvmResFast_areturn_rs]
   all_goals try rfl
 
-theorem asResourceState_equiv (resolveProg : String → Option (List JvmInstr))
+private theorem runJvmRes_step_instr {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
+    {f : Nat} {prog : List JvmInstr} {st : Jvm.JvmState Ext Heap} {instr : JvmInstr}
+    (hinstr : prog[st.pc]? = some instr) (hbr : Jvm.isBranchInstr instr = false := by rfl) :
+    Jvm.runJvmRes hooks (f + 1) prog st =
+      match Jvm.stepInstr hooks instr st with
+      | .inl (some st') => Jvm.runJvmRes hooks f prog st'
+      | .inl none => none
+      | .inr (some v) => some (v, st)
+      | .inr none => none := by
+  cases instr <;> simp_all [Jvm.isBranchInstr, Jvm.runJvmRes] <;> rfl
+
+theorem firstSuccess_none_traps (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (hext : ExtendsRsProgs resolveProg)
+    (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsub : 20 ≤ subFuel) (hf : 10 ≤ fuel)
+    (tr : Model.FlowTrace (Model.ResourceState RsVal))
+    (hnone : Model.firstSuccessModel tr = none)
+    (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) :
+    Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_firstSuccess_prog
+        (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh) = none := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 2 := ⟨d - 2, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 4 := ⟨fuel - 4, by omega⟩
+  obtain ⟨subSt, hSucc, hjhSub, hhpSub⟩ :=
+    successes_equiv resolveProg (d' + 1) subFuel subFuel (by omega) hsub tr hp jh
+  have hLookup :
+      resolveProg ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") =
+        some ResourceStateKt_successes_prog :=
+    hext ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
+      ResourceStateKt_successes_prog rfl
+  have hNoneHead : (Model.successesFlow tr).emissions.head? = none := hnone
+  let st0 := initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh
+  have h0 :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) (f' + 4) ResourceStateKt_firstSuccess_prog st0 =
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) (f' + 3) ResourceStateKt_firstSuccess_prog
+          ⟨1, [.ext (.resFlow tr)], st0.locals, jh, hp⟩ := rfl
+  rw [h0]
+  rw [runJvmRes_step_instr _ (by rfl)]
+  have hSubStep :
+      Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
+        (.invokestatic "com/alexvanyo/composelife/resourcestate/ResourceStateKt" "successes"
+          "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
+        ⟨1, [.ext (.resFlow tr)], st0.locals, jh, hp⟩ =
+      .inl (some ⟨2, [.ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩) := by
+    have hBase :
+        Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
+          (.invokestatic "com/alexvanyo/composelife/resourcestate/ResourceStateKt" "successes"
+            "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
+          ⟨1, [.ext (.resFlow tr)], st0.locals, jh, hp⟩ =
+        (match
+          (match resolveProg ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") with
+          | some prog =>
+            match Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) subFuel prog
+                (initRsJvmState [(0, .ext (.resFlow tr))] hp jh) with
+            | some (res, endSt) =>
+              some (res, (⟨1, [.ext (.resFlow tr)], st0.locals, endSt.jvmHeap, endSt.heap⟩ : JvmState))
+            | none => none
+          | none => none) with
+        | some (res, st') => .inl (some ⟨2, [res], st'.locals, st'.jvmHeap, st'.heap⟩)
+        | none => .inr none) := rfl
+    rw [hBase, hLookup]
+    dsimp only
+    rw [hSucc]
+    dsimp only
+    rw [hjhSub, hhpSub]
+  rw [hSubStep]
+  dsimp only
+  have h2 :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) (f' + 2) ResourceStateKt_firstSuccess_prog
+          ⟨2, [.ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩ =
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) (f' + 1) ResourceStateKt_firstSuccess_prog
+          ⟨3, [.ext .continuation, .ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩ := rfl
+  rw [h2]
+  rw [runJvmRes_step_instr _ (by rfl)]
+  have hTrap :
+      Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
+        (.invokestatic "kotlinx/coroutines/flow/FlowKt" "first"
+          "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
+        ⟨3, [.ext .continuation, .ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩ = .inr none := by
+    have hB :
+        Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
+          (.invokestatic "kotlinx/coroutines/flow/FlowKt" "first"
+            "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
+          ⟨3, [.ext .continuation, .ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩ =
+        (match (Model.successesFlow tr).emissions.head? with
+         | some headRes => .inl (some ⟨4, [.ext (.res headRes)], st0.locals, jh, hp⟩)
+         | none => .inr none) := rfl
+    rw [hB, hNoneHead]
+  rw [hTrap]
+
+theorem asResourceState_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 30 ≤ fuel)
     (tr : Model.FlowTrace RsVal) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) :
     ∃ endSt,
@@ -1344,9 +1505,10 @@ theorem asResourceState_equiv (resolveProg : String → Option (List JvmInstr))
   rs_step_blk
   rw [runJvmResFast_areturn_rs]
 
-theorem collectAsState_equiv (resolveProg : String → Option (List JvmInstr))
+theorem collectAsState_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 40 ≤ fuel)
     (tr : Model.FlowTrace (Model.ResourceState RsVal))
+    (hNoFail : tr.terminalFailure? = none)
     (changed : UInt32) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt)
     (hclean : HasRsStaticsClean jh) :
     ∃ endSt,
@@ -1369,7 +1531,7 @@ theorem collectAsState_equiv (resolveProg : String → Option (List JvmInstr))
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
     rs_step_blk
-    rw [runJvmResFast_collectAsState_call]
+    rw [runJvmResFast_collectAsState_call hNoFail]
     rs_step_blk
     rw [runJvmResFast_composer_isTrace, htr]
     rs_branch
@@ -1393,7 +1555,7 @@ theorem collectAsState_equiv (resolveProg : String → Option (List JvmInstr))
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
     rs_step_blk
-    rw [runJvmResFast_collectAsState_call]
+    rw [runJvmResFast_collectAsState_call hNoFail]
     rs_step_blk
     rw [runJvmResFast_composer_isTrace, htr]
     rs_branch
@@ -1404,6 +1566,112 @@ theorem collectAsState_equiv (resolveProg : String → Option (List JvmInstr))
     rs_step_blk
     rw [runJvmResFast_areturn_rs]
     all_goals try rfl
+
+theorem collectAsState_terminalFailure_traps (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 40 ≤ fuel)
+    (tr : Model.FlowTrace (Model.ResourceState RsVal))
+    (err : Model.ThrowableModel) (hFail : tr.terminalFailure? = some err)
+    (changed : UInt32) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt)
+    (hclean : HasRsStaticsClean jh) :
+    Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_collectAsState_prog
+        (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .composer), (2, .i32 changed)] hp jh) = none := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 40 := ⟨fuel - 40, by omega⟩
+  have hStatClean : jh.getStatic? "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE" = none :=
+    hclean
+  cases hp with
+  | mk closures te =>
+    cases te with
+    | false =>
+      let st0 := initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .composer), (2, .i32 changed)] ⟨closures, false⟩ jh
+      have hStep1 :
+          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 40) ResourceStateKt_collectAsState_prog st0 =
+            Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 30) ResourceStateKt_collectAsState_prog
+              ⟨15, [.ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ := rfl
+      rw [hStep1]
+      rw [runJvmRes_step_instr _ (by rfl)]
+      have hGS :
+          Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
+            (.getstatic "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE"
+              "Lcom/alexvanyo/composelife/resourcestate/ResourceState$Loading;")
+            ⟨15, [.ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ =
+          .inl (some ⟨16, [.ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩) := by
+        dsimp only [Jvm.stepInstr]
+        rw [hStatClean]
+        rfl
+      rw [hGS]
+      dsimp only
+      have hStep2 :
+          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 29) ResourceStateKt_collectAsState_prog
+              ⟨16, [.ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ =
+            Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 20) ResourceStateKt_collectAsState_prog
+              ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
+                .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ := rfl
+      rw [hStep2]
+      rw [runJvmRes_step_instr _ (by rfl)]
+      have hTrap :
+          Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
+            (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
+              "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
+            ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
+              .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ = .inr none := by
+        have hB :
+            Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
+              (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
+                "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
+              ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
+                .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ =
+            (match tr.terminalFailure? with
+             | some _ => .inr none
+             | none => .inl (some ⟨26, [.ext (.composeState (tr.emissions.getLast?.getD .loading))],
+                 st0.locals, jh, ⟨closures, false⟩⟩)) := rfl
+        rw [hB, hFail]
+      rw [hTrap]
+    | true =>
+      let st0 := initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .composer), (2, .i32 changed)] ⟨closures, true⟩ jh
+      have hStep1 :
+          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 40) ResourceStateKt_collectAsState_prog st0 =
+            Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 25) ResourceStateKt_collectAsState_prog
+              ⟨15, [.ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ := rfl
+      rw [hStep1]
+      rw [runJvmRes_step_instr _ (by rfl)]
+      have hGS :
+          Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
+            (.getstatic "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE"
+              "Lcom/alexvanyo/composelife/resourcestate/ResourceState$Loading;")
+            ⟨15, [.ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ =
+          .inl (some ⟨16, [.ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩) := by
+        dsimp only [Jvm.stepInstr]
+        rw [hStatClean]
+        rfl
+      rw [hGS]
+      dsimp only
+      have hStep2 :
+          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 24) ResourceStateKt_collectAsState_prog
+              ⟨16, [.ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ =
+            Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 15) ResourceStateKt_collectAsState_prog
+              ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
+                .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ := rfl
+      rw [hStep2]
+      rw [runJvmRes_step_instr _ (by rfl)]
+      have hTrap :
+          Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
+            (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
+              "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
+            ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
+              .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ = .inr none := by
+        have hB :
+            Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
+              (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
+                "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
+              ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
+                .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ =
+            (match tr.terminalFailure? with
+             | some _ => .inr none
+             | none => .inl (some ⟨26, [.ext (.composeState (tr.emissions.getLast?.getD .loading))],
+                 st0.locals, jh, ⟨closures, true⟩⟩)) := rfl
+        rw [hB, hFail]
+      rw [hTrap]
 
 /-! ### 10-12: `combine` (2-arg, 3-arg, vararg) Equivalence Theorems -/
 
@@ -1532,7 +1800,7 @@ theorem IterBackedBy.preserve {jh1 jh2 : Jvm.JvmHeap RsExt} {itAddr arrAddr : Na
   rcases h with ⟨hne, hiLt, haLt, hgi, hga⟩
   exact ⟨hne, by omega, by omega, hi.trans hgi, ha.trans hga⟩
 
-theorem runJvmResFast_anewarray {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_anewarray {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr} {cls : String}
     {n : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1588,7 +1856,7 @@ theorem runJvmResFast_aaload {hooks : Jvm.JvmHooks RsExt RsHeap}
         ⟨pc + 1, elems[idx.toNat] :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_aaload (hooks := hooks) hget hs hlt
 
-theorem runJvmResFast_arraylength {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_arraylength {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 addr : Nat} {prog rest : List JvmInstr} {cls : String}
     {elems : Array JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1603,7 +1871,7 @@ theorem runJvmResFast_arraylength {resolveProg : String → Option (List JvmInst
   rw [hget]
   rfl
 
-theorem runJvmResFast_arraylist_init_void {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_arraylist_init_void {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -1616,7 +1884,7 @@ theorem runJvmResFast_arraylist_init_void {resolveProg : String → Option (List
         ⟨pc + 1, .heapRef listAlloc.1 :: stk, locs, listAlloc.2, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_arraylist_init_cap {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_arraylist_init_cap {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr} {cap : UInt32}
     {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1667,7 +1935,7 @@ theorem arraylist_init_backed {jh : Jvm.JvmHeap RsExt} :
     rw [Jvm.jvmHeap_get?_alloc_old _ _ h1]
     exact Jvm.jvmHeap_get?_alloc_old _ _ ha
 
-theorem runJvmResFast_checkcast_arrayList {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_checkcast_arrayList {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 listAddr arrAddr : Nat} {prog rest : List JvmInstr}
     {tgtCls : String} {elems : Array JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1682,7 +1950,7 @@ theorem runJvmResFast_checkcast_arrayList {resolveProg : String → Option (List
   have hgl := hb.2.2.2.1
   have hci : jh.checkInstanceOf tgtCls listAddr (mkRsHooks resolveProg (d + 1) subFuel).isSubtypeOf = true := by
     rcases hsub with rfl | rfl | rfl <;>
-      simp [Jvm.JvmHeap.checkInstanceOf, hgl, Jvm.HeapObj.matchesType, mkRsHooks, Jvm.defaultIsSubtypeOf]
+      simp [Jvm.JvmHeap.checkInstanceOf, hgl, Jvm.HeapObj.matchesType, mkRsHooks, rsIsSubtypeOf, Jvm.defaultIsSubtypeOf]
   dsimp only [Jvm.stepInstr, Jvm.evalCheckCast, Jvm.JvmHeap.checkCast]
   rw [hci]
   rfl
@@ -1732,7 +2000,7 @@ theorem listBackedBy_set_arr {jh : Jvm.JvmHeap RsExt} {listAddr arrAddr : Nat}
   · intro a hne'
     exact Jvm.jvmHeap_get?_set_ne _ _ hne'
 
-theorem runJvmResFast_collection_isEmpty {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_collection_isEmpty {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 listAddr arrAddr : Nat} {prog rest : List JvmInstr}
     {elems : Array JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1753,7 +2021,7 @@ theorem runJvmResFast_collection_isEmpty {resolveProg : String → Option (List 
        | none => .inr none) := rfl
   rw [hBase, hex]
 
-theorem runJvmResFast_list_size {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_list_size {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 listAddr arrAddr : Nat} {prog rest : List JvmInstr}
     {elems : Array JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1774,7 +2042,7 @@ theorem runJvmResFast_list_size {resolveProg : String → Option (List JvmInstr)
        | none => .inr none) := rfl
   rw [hBase, hex]
 
-theorem runJvmResFast_list_get {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_list_get {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 listAddr arrAddr : Nat} {prog rest : List JvmInstr}
     {idx : UInt32} {elems : Array JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1792,7 +2060,7 @@ theorem runJvmResFast_list_get {resolveProg : String → Option (List JvmInstr)}
   simp only [Jvm.JvmVal.asI32?_i32, hex, hs, hlt]
   rfl
 
-theorem runJvmResFast_collections_first {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_collections_first {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 listAddr arrAddr : Nat} {prog rest : List JvmInstr}
     {elems : Array JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1941,10 +2209,10 @@ theorem mapM_throwables (ts : List ThrowableModel) :
     rw [ih]
     rfl
 
-theorem runJvmResFast_compositeException_init {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_compositeException_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 listAddr arrAddr : Nat} {prog rest : List JvmInstr}
     {ts : List ThrowableModel} {elems : Array JvmVal}
-    {cls1 cls2 : String} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
     (hb : ListBackedBy jh listAddr arrAddr elems)
     (heq : elems.toList = ts.map fun t => .ext (.throwable t))
@@ -1952,7 +2220,9 @@ theorem runJvmResFast_compositeException_init {resolveProg : String → Option (
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/resourcestate/CompositeException"
           "<init>" "(Ljava/util/List;)V" :: rest)
-        ⟨pc0, .heapRef listAddr :: .allocRef cls1 :: .allocRef cls2 :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .heapRef listAddr ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/CompositeException" ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/CompositeException" :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.throwable (.composite ts)) :: stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
@@ -1964,7 +2234,9 @@ theorem runJvmResFast_compositeException_init {resolveProg : String → Option (
       Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
         (.invokespecial "com/alexvanyo/composelife/resourcestate/CompositeException"
           "<init>" "(Ljava/util/List;)V")
-        ⟨pc, .heapRef listAddr :: .allocRef cls1 :: .allocRef cls2 :: stk, locs, jh, hp⟩ =
+        ⟨pc, .heapRef listAddr ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/CompositeException" ::
+          .allocRef "com/alexvanyo/composelife/resourcestate/CompositeException" :: stk, locs, jh, hp⟩ =
       (match extractThrowableList? jh listAddr with
        | some ts =>
          if 2 ≤ ts.length then .inl (some ⟨pc + 1, .ext (.throwable (.composite ts)) :: stk, locs, jh, hp⟩)
@@ -1982,7 +2254,7 @@ theorem mapM_rsVals (xs : List RsVal) :
     rw [ih]
     rfl
 
-theorem runJvmResFast_listFn1_invoke {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_listFn1_invoke {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 cid listAddr arrAddr : Nat} {prog rest : List JvmInstr}
     {fn : List RsVal → RsVal} {xs : List RsVal} {elems : Array JvmVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -1992,7 +2264,7 @@ theorem runJvmResFast_listFn1_invoke {resolveProg : String → Option (List JvmI
     Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "kotlin/jvm/functions/Function1" "invoke"
           "(Ljava/lang/Object;)Ljava/lang/Object;" :: rest)
-        ⟨pc0, .heapRef listAddr :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .heapRef listAddr :: .ext (.closureRef 1 cid) :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, (fn xs).toJvmVal :: stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
@@ -2004,15 +2276,15 @@ theorem runJvmResFast_listFn1_invoke {resolveProg : String → Option (List JvmI
       Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
         (.invokeinterface "kotlin/jvm/functions/Function1" "invoke"
           "(Ljava/lang/Object;)Ljava/lang/Object;")
-        ⟨pc, .heapRef listAddr :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩ =
-      (match invokeRsClosure ⟨pc, .heapRef listAddr :: .ext (.closureRef cid) :: stk, locs, jh, hp⟩
+        ⟨pc, .heapRef listAddr :: .ext (.closureRef 1 cid) :: stk, locs, jh, hp⟩ =
+      (match invokeRsClosure ⟨pc, .heapRef listAddr :: .ext (.closureRef 1 cid) :: stk, locs, jh, hp⟩
           cid [.heapRef listAddr] with
        | some res => .inl (some ⟨pc + 1, res :: stk, locs, jh, hp⟩)
        | none => .inr none) := rfl
   rw [h1]
   simp [invokeRsClosure, hcl, hex]
 
-theorem runJvmResFast_iload {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_iload {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 idx : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} (hl : locs idx = v) :
@@ -2024,7 +2296,7 @@ theorem runJvmResFast_iload {resolveProg : String → Option (List JvmInstr)}
   dsimp only [Jvm.stepInstr]
   rw [hl]
 
-theorem runJvmResFast_aload {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_aload {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 idx : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} (hl : locs idx = v) :
@@ -2036,7 +2308,7 @@ theorem runJvmResFast_aload {resolveProg : String → Option (List JvmInstr)}
   dsimp only [Jvm.stepInstr]
   rw [hl]
 
-theorem runJvmResFast_astore {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_astore {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 idx : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -2046,7 +2318,7 @@ theorem runJvmResFast_astore {resolveProg : String → Option (List JvmInstr)}
         ⟨pc + 1, stk, Jvm.setLocal locs idx v, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_istore {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_istore {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 idx : Nat} {prog rest : List JvmInstr}
     {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -2056,7 +2328,7 @@ theorem runJvmResFast_istore {resolveProg : String → Option (List JvmInstr)}
         ⟨pc + 1, stk, Jvm.setLocal locs idx (.i32 v), jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_iconst {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_iconst {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -2066,7 +2338,7 @@ theorem runJvmResFast_iconst {resolveProg : String → Option (List JvmInstr)}
         ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_pop {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_pop {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -2078,7 +2350,7 @@ theorem runJvmResFast_pop {resolveProg : String → Option (List JvmInstr)}
   refine runJvmResFast_of_step _ rfl (by simp) ?_ rfl
   unfold Jvm.stepInstr; simp [hv]
 
-theorem runJvmResFast_swap {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_swap {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {a b : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} (hca : a.isCat2 = false) (hcb : b.isCat2 = false) :
@@ -2090,7 +2362,7 @@ theorem runJvmResFast_swap {resolveProg : String → Option (List JvmInstr)}
   dsimp only [Jvm.stepInstr]
   simp [hca, hcb]
 
-theorem runJvmResFast_iinc_add1 {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_iinc_add1 {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 idx : Nat} {prog rest : List JvmInstr}
     {cur : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} (hl : locs idx = .i32 cur) :
@@ -2103,7 +2375,7 @@ theorem runJvmResFast_iinc_add1 {resolveProg : String → Option (List JvmInstr)
   rw [hl]
   rfl
 
-theorem runJvmResFast_if_icmpge_branch {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_if_icmpge_branch {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc target : Nat} {prog rest : List JvmInstr}
     {a b : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -2117,7 +2389,7 @@ theorem runJvmResFast_if_icmpge_branch {resolveProg : String → Option (List Jv
   simp only [Jvm.JvmVal.asI32?_i32, h]
   rfl
 
-theorem runJvmResFast_if_icmpge_fallthrough {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_if_icmpge_fallthrough {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc target : Nat} {prog rest : List JvmInstr}
     {a b : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -2140,7 +2412,7 @@ def filterLoopInstrs (pcLoop pcDone arrSlot listSlot idxSlot lenSlot tmpSlot : N
    .invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z",
    .pop, .iinc idxSlot 1, .goto pcLoop] ++ tail
 
-theorem runJvmResFast_filter_loop {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_filter_loop {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel fRest pcLoop pcDone arrSlot listSlot idxSlot lenSlot tmpSlot srcArrAddr listAddr listArrAddr : Nat}
     {prog : List JvmInstr} {cls : String} {pred : Model.ResourceState RsVal → Bool}
     {states : List (Model.ResourceState RsVal)} {stk : List JvmVal}
@@ -2325,7 +2597,7 @@ def mapFailureLoopInstrs
    .pop,
    .goto pcLoop] ++ tail
 
-theorem runJvmResFast_mapFailure_loop {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_mapFailure_loop {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel fRest pcLoop pcDone iterSlot outListSlot tmp1 failSlot tmpOutSlot dummySlot
       itAddr srcArrAddr outListAddr outArrAddr : Nat}
     {prog : List JvmInstr} {ts : List ThrowableModel} {stk : List JvmVal}
@@ -2499,7 +2771,7 @@ def mapSuccessLoopInstrs
    .pop,
    .goto pcLoop] ++ tail
 
-theorem runJvmResFast_mapSuccess_loop {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_mapSuccess_loop {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel fRest pcLoop pcDone iterSlot outListSlot tmp1 succSlot tmpOutSlot dummySlot
       itAddr srcArrAddr outListAddr outArrAddr : Nat}
     {prog : List JvmInstr} {vs : List RsVal} {stk : List JvmVal}
@@ -2646,7 +2918,7 @@ theorem runJvmResFast_mapSuccess_loop {resolveProg : String → Option (List Jvm
       (by rw [hPackOut.2.2.1, hIterNext.2.2.1, hStat])
       hcont
 
-theorem runJvmResFast_dup {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_dup {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
@@ -2658,7 +2930,7 @@ theorem runJvmResFast_dup {resolveProg : String → Option (List JvmInstr)}
   refine runJvmResFast_of_step _ rfl (by simp) ?_ rfl
   unfold Jvm.stepInstr; simp [hv]
 
-theorem runJvmResFast_nop {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_nop {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -2673,7 +2945,7 @@ theorem get?_some_lt {Ext : Type} {jh : Jvm.JvmHeap Ext} {a : Nat} {o : Jvm.Heap
   simp only [Jvm.JvmHeap.get?] at h
   exact Nat.lt_of_not_le fun hge => by simp [Array.getElem?_eq_none hge] at h
 
-theorem runJvmResFast_ldcStr {resolveProg : String → Option (List JvmInstr)}
+theorem runJvmResFast_ldcStr {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {s : String} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
@@ -2682,5 +2954,347 @@ theorem runJvmResFast_ldcStr {resolveProg : String → Option (List JvmInstr)}
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .str s :: stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
+
+/-! ### 13: `CompositeException` Bytecode Equivalence Theorems -/
+
+private theorem ui32_slt_two_false (n : Nat) (hge : 2 ≤ n) (hlt : n < 2 ^ 31) :
+    (UInt32.ofNat n).toBitVec.slt 2#32 = false := by
+  rw [BitVec.slt_eq_ult]
+  have hm1 : (UInt32.ofNat n).toBitVec.msb = false := by
+    rw [BitVec.msb_eq_toNat]
+    have ht : (UInt32.ofNat n).toBitVec.toNat = n := Jvm.ui32_ofNat_toNat_of_lt n hlt
+    rw [ht]
+    exact decide_eq_false (by omega)
+  have hm2 : (2#32 : BitVec 32).msb = false := by decide
+  have ht : (UInt32.ofNat n).toBitVec.toNat = n := Jvm.ui32_ofNat_toNat_of_lt n hlt
+  have h2 : (2#32 : BitVec 32).toNat = 2 := rfl
+  simp [hm1, hm2, BitVec.ult, ht, h2]
+  omega
+
+private theorem i32ToDecimalString_ofNat_lt (n : Nat) (hlt : n < 2 ^ 31) :
+    Jvm.i32ToDecimalString (UInt32.ofNat n) = toString n := by
+  unfold Jvm.i32ToDecimalString
+  have htoNat : (UInt32.ofNat n).toNat = n := Jvm.ui32_ofNat_toNat_of_lt n hlt
+  have hltHex : UInt32.ofNat n < 0x80000000 := by
+    show (UInt32.ofNat n).toNat < (0x80000000 : UInt32).toNat
+    rw [htoNat]
+    exact hlt
+  simp [hltHex, htoNat]
+
+private theorem compositeException_init_run (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 40 ≤ fuel)
+    (ts : List ThrowableModel) (hge : 2 ≤ ts.length) (hlt : ts.length < 2 ^ 31)
+    (hp : RsHeap) :
+    let elems := (ts.map fun t => (.ext (.throwable t) : JvmVal)).toArray
+    let jh0 : Jvm.JvmHeap RsExt := {
+      objects := #[
+        .instance "com/alexvanyo/composelife/resourcestate/CompositeException" [],
+        .objArray "java/lang/Object" elems,
+        .instance "java/util/ArrayList" [("arr", .heapRef 1)]
+      ]
+    }
+    ∃ endSt,
+      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel CompositeException_init_prog
+          (initRsJvmState [(0, .heapRef 0), (1, .heapRef 2)] hp jh0) =
+        some (.unit, endSt) ∧
+      endSt.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+        [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef 2)]) ∧
+      endSt.heap = hp := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 40 := ⟨fuel - 40, by omega⟩
+  intro elems jh0
+  have hge32 : (UInt32.ofNat ts.length).toBitVec.slt 2#32 = false := ui32_slt_two_false ts.length hge hlt
+  have hIntStr : Jvm.i32ToDecimalString (UInt32.ofNat ts.length) = toString ts.length :=
+    i32ToDecimalString_ofNat_lt ts.length hlt
+  have hSizeEq : elems.size = ts.length := by simp [elems]
+  let st0 := initRsJvmState [(0, .heapRef 0), (1, .heapRef 2)] hp jh0
+  let jh1 : Jvm.JvmHeap RsExt := {
+    objects := #[
+      .instance "com/alexvanyo/composelife/resourcestate/CompositeException" [("exceptions", .heapRef 2)],
+      .objArray "java/lang/Object" elems,
+      .instance "java/util/ArrayList" [("arr", .heapRef 1)]
+    ]
+  }
+  have hStep1 :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 40) CompositeException_init_prog st0 =
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 27) CompositeException_init_prog
+          ⟨13, [.i32 2, .i32 (UInt32.ofNat elems.size)], st0.locals, jh1, hp⟩ := rfl
+  rw [hStep1, hSizeEq]
+  have hStep2 :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 27) CompositeException_init_prog
+          ⟨13, [.i32 2, .i32 (UInt32.ofNat ts.length)], st0.locals, jh1, hp⟩ =
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 26) CompositeException_init_prog
+          ⟨14, [], st0.locals, jh1, hp⟩ := by
+    change
+      (if (UInt32.ofNat ts.length).toBitVec.slt 2#32 then
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 26) CompositeException_init_prog
+          ⟨16, [], st0.locals, jh1, hp⟩
+       else
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 26) CompositeException_init_prog
+          ⟨14, [], st0.locals, jh1, hp⟩) = _
+    rw [hge32]
+    rfl
+  rw [hStep2]
+  have hStep3 :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 26) CompositeException_init_prog
+          ⟨14, [], st0.locals, jh1, hp⟩ =
+        some (.unit, ⟨33, [], st0.locals,
+          { objects := #[
+              .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+                [("message", .str (Jvm.i32ToDecimalString (UInt32.ofNat elems.size) ++ " exceptions occurred.")),
+                 ("exceptions", .heapRef 2)],
+              .objArray "java/lang/Object" elems,
+              .instance "java/util/ArrayList" [("arr", .heapRef 1)]
+            ] },
+          hp⟩) := rfl
+  rw [hStep3, hSizeEq, hIntStr]
+  exact ⟨_, rfl, rfl, rfl⟩
+
+theorem compositeException_init_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 40 ≤ fuel)
+    (ts : List ThrowableModel) (hge : 2 ≤ ts.length) (hlt : ts.length < 2 ^ 31)
+    (hp : RsHeap) :
+    let elems := (ts.map fun t => (.ext (.throwable t) : JvmVal)).toArray
+    let jh0 : Jvm.JvmHeap RsExt := {
+      objects := #[
+        .instance "com/alexvanyo/composelife/resourcestate/CompositeException" [],
+        .objArray "java/lang/Object" elems,
+        .instance "java/util/ArrayList" [("arr", .heapRef 1)]
+      ]
+    }
+    ∃ endSt,
+      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel CompositeException_init_prog
+          (initRsJvmState [(0, .heapRef 0), (1, .heapRef 2)] hp jh0) =
+        some (.unit, endSt) ∧
+      endSt.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+        [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef 2)]) ∧
+      endSt.heap = hp :=
+  compositeException_init_run resolveProg d subFuel fuel hd hf ts hge hlt hp
+
+theorem compositeException_init_lt2_traps (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 40 ≤ fuel)
+    (ts : List ThrowableModel) (hlt2 : ts.length < 2) (hp : RsHeap) :
+    let elems := (ts.map fun t => (.ext (.throwable t) : JvmVal)).toArray
+    let jh0 : Jvm.JvmHeap RsExt := {
+      objects := #[
+        .instance "com/alexvanyo/composelife/resourcestate/CompositeException" [],
+        .objArray "java/lang/Object" elems,
+        .instance "java/util/ArrayList" [("arr", .heapRef 1)]
+      ]
+    }
+    Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel CompositeException_init_prog
+        (initRsJvmState [(0, .heapRef 0), (1, .heapRef 2)] hp jh0) = none := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 30 := ⟨fuel - 30, by omega⟩
+  cases ts with
+  | nil => rfl
+  | cons t rest =>
+    cases rest with
+    | nil => rfl
+    | cons _ _ => simp at hlt2; omega
+
+theorem compositeException_init_vararg_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (hext : ExtendsRsProgs resolveProg)
+    (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsub : 40 ≤ subFuel) (hf : 15 ≤ fuel)
+    (ts : List ThrowableModel) (hge : 2 ≤ ts.length) (hlt : ts.length < 2 ^ 31)
+    (hp : RsHeap) :
+    let elems := (ts.map fun t => (.ext (.throwable t) : JvmVal)).toArray
+    let jh0 : Jvm.JvmHeap RsExt := {
+      objects := #[
+        .instance "com/alexvanyo/composelife/resourcestate/CompositeException" [],
+        .objArray "java/lang/Throwable" elems
+      ]
+    }
+    ∃ endSt,
+      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel CompositeException_init_1_prog
+          (initRsJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh0) =
+        some (.unit, endSt) ∧
+      endSt.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+        [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef 3)]) ∧
+      endSt.heap = hp := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 2 := ⟨d - 2, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 10 := ⟨fuel - 10, by omega⟩
+  obtain ⟨sf', rfl⟩ : ∃ sf', subFuel = sf' + 40 := ⟨subFuel - 40, by omega⟩
+  intro elems jh0
+  have hLookup :
+      resolveProg ("CompositeException", "<init>", "(Ljava/util/List;)V") =
+        some CompositeException_init_prog :=
+    hext ("CompositeException", "<init>", "(Ljava/util/List;)V") CompositeException_init_prog rfl
+  have hge32 : (UInt32.ofNat ts.length).toBitVec.slt 2#32 = false := ui32_slt_two_false ts.length hge hlt
+  have hIntStr : Jvm.i32ToDecimalString (UInt32.ofNat ts.length) = toString ts.length :=
+    i32ToDecimalString_ofNat_lt ts.length hlt
+  have hSizeEq : elems.size = ts.length := by simp [elems]
+  let jhAfterToList : Jvm.JvmHeap RsExt := {
+    objects := #[
+      .instance "com/alexvanyo/composelife/resourcestate/CompositeException" [],
+      .objArray "java/lang/Throwable" elems,
+      .objArray "java/lang/Object" elems,
+      .instance "java/util/ArrayList" [("arr", .heapRef 2)]
+    ]
+  }
+  let jhSub1 : Jvm.JvmHeap RsExt := {
+    objects := #[
+      .instance "com/alexvanyo/composelife/resourcestate/CompositeException" [("exceptions", .heapRef 3)],
+      .objArray "java/lang/Throwable" elems,
+      .objArray "java/lang/Object" elems,
+      .instance "java/util/ArrayList" [("arr", .heapRef 2)]
+    ]
+  }
+  let subSt0 := initRsJvmState [(0, .heapRef 0), (1, .heapRef 3)] hp jhAfterToList
+  have hSubRun :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 40) CompositeException_init_prog subSt0 =
+        some (.unit, ⟨33, [], subSt0.locals,
+          { objects := #[
+              .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+                [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef 3)],
+              .objArray "java/lang/Throwable" elems,
+              .objArray "java/lang/Object" elems,
+              .instance "java/util/ArrayList" [("arr", .heapRef 2)]
+            ] },
+          hp⟩) := by
+    have hs1 :
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 40) CompositeException_init_prog subSt0 =
+          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 27) CompositeException_init_prog
+            ⟨13, [.i32 2, .i32 (UInt32.ofNat elems.size)], subSt0.locals, jhSub1, hp⟩ := rfl
+    rw [hs1, hSizeEq]
+    have hs2 :
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 27) CompositeException_init_prog
+            ⟨13, [.i32 2, .i32 (UInt32.ofNat ts.length)], subSt0.locals, jhSub1, hp⟩ =
+          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 26) CompositeException_init_prog
+            ⟨14, [], subSt0.locals, jhSub1, hp⟩ := by
+      change
+        (if (UInt32.ofNat ts.length).toBitVec.slt 2#32 then
+          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 26) CompositeException_init_prog
+            ⟨16, [], subSt0.locals, jhSub1, hp⟩
+         else
+          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 26) CompositeException_init_prog
+            ⟨14, [], subSt0.locals, jhSub1, hp⟩) = _
+      rw [hge32]
+      rfl
+    rw [hs2]
+    have hs3 :
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 26) CompositeException_init_prog
+            ⟨14, [], subSt0.locals, jhSub1, hp⟩ =
+          some (.unit, ⟨33, [], subSt0.locals,
+            { objects := #[
+                .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+                  [("message", .str (Jvm.i32ToDecimalString (UInt32.ofNat elems.size) ++ " exceptions occurred.")),
+                   ("exceptions", .heapRef 3)],
+                .objArray "java/lang/Throwable" elems,
+                .objArray "java/lang/Object" elems,
+                .instance "java/util/ArrayList" [("arr", .heapRef 2)]
+              ] },
+            hp⟩) := rfl
+    rw [hs3, hSizeEq, hIntStr]
+    rfl
+  let st0 := initRsJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh0
+  have hOuter1 :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) (sf' + 40)) (f' + 10) CompositeException_init_1_prog st0 =
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) (sf' + 40)) (f' + 4) CompositeException_init_1_prog
+          ⟨6, [.heapRef 3, .heapRef 0], st0.locals, jhAfterToList, hp⟩ := rfl
+  rw [hOuter1]
+  rw [runJvmRes_step_instr _ (by rfl)]
+  have hStepCall :
+      Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) (sf' + 40))
+        (.invokespecial "com/alexvanyo/composelife/resourcestate/CompositeException" "<init>" "(Ljava/util/List;)V")
+        ⟨6, [.heapRef 3, .heapRef 0], st0.locals, jhAfterToList, hp⟩ =
+      .inl (some ⟨7, [], st0.locals,
+        { objects := #[
+            .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+              [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef 3)],
+            .objArray "java/lang/Throwable" elems,
+            .objArray "java/lang/Object" elems,
+            .instance "java/util/ArrayList" [("arr", .heapRef 2)]
+          ] },
+        hp⟩) := by
+    have hBase :
+        Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) (sf' + 40))
+          (.invokespecial "com/alexvanyo/composelife/resourcestate/CompositeException" "<init>" "(Ljava/util/List;)V")
+          ⟨6, [.heapRef 3, .heapRef 0], st0.locals, jhAfterToList, hp⟩ =
+        (match
+          (match resolveProg ("CompositeException", "<init>", "(Ljava/util/List;)V") with
+          | some prog =>
+            match Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 40) prog subSt0 with
+            | some (res, endSt) =>
+              some (res, (⟨6, [.heapRef 3, .heapRef 0], st0.locals, endSt.jvmHeap, endSt.heap⟩ : JvmState))
+            | none => none
+          | none => none) with
+        | some (.unit, st') => .inl (some { st' with pc := 7, stack := [] })
+        | _ => .inr none) := rfl
+    rw [hBase, hLookup]
+    dsimp only
+    rw [hSubRun]
+  rw [hStepCall]
+  exact ⟨_, rfl, rfl, rfl⟩
+
+theorem compositeException_getExceptions_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 10 ≤ fuel)
+    (listAddr : Nat) (msg : String) (extraObjs : List (Jvm.HeapObj RsExt)) (hp : RsHeap) :
+    let jh0 : Jvm.JvmHeap RsExt := {
+      objects := (.instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+        [("message", .str msg), ("exceptions", .heapRef listAddr)] :: extraObjs).toArray
+    }
+    ∃ endSt,
+      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel CompositeException_getExceptions_prog
+          (initRsJvmState [(0, .heapRef 0)] hp jh0) =
+        some (.heapRef listAddr, endSt) ∧
+      endSt.jvmHeap = jh0 ∧ endSt.heap = hp := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 5 := ⟨fuel - 5, by omega⟩
+  exact ⟨_, rfl, rfl, rfl⟩
+
+theorem compositeException_getMessage_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 10 ≤ fuel)
+    (ts : List ThrowableModel) (listAddr : Nat) (extraObjs : List (Jvm.HeapObj RsExt)) (hp : RsHeap) :
+    let jh0 : Jvm.JvmHeap RsExt := {
+      objects := (.instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+        [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef listAddr)] ::
+        extraObjs).toArray
+    }
+    ∃ endSt,
+      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel CompositeException_getMessage_prog
+          (initRsJvmState [(0, .heapRef 0)] hp jh0) =
+        some (.str (Model.ThrowableModel.message (.composite ts)), endSt) ∧
+      endSt.jvmHeap = jh0 ∧ endSt.heap = hp := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 5 := ⟨fuel - 5, by omega⟩
+  exact ⟨_, rfl, rfl, rfl⟩
+
+theorem compositeException_getCause_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 15 ≤ fuel)
+    (t0 : ThrowableModel) (ts' : List ThrowableModel) (hp : RsHeap) :
+    let ts := t0 :: ts'
+    let elems := (ts.map fun t => (.ext (.throwable t) : JvmVal)).toArray
+    let jh0 : Jvm.JvmHeap RsExt := {
+      objects := #[
+        .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+          [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef 2)],
+        .objArray "java/lang/Object" elems,
+        .instance "java/util/ArrayList" [("arr", .heapRef 1)]
+      ]
+    }
+    ∃ endSt,
+      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel CompositeException_getCause_prog
+          (initRsJvmState [(0, .heapRef 0)] hp jh0) =
+        some (.ext (.throwable t0), endSt) ∧
+      Model.ThrowableModel.cause? (.composite ts) = some t0 ∧
+      endSt.jvmHeap = jh0 ∧ endSt.heap = hp := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 10 := ⟨fuel - 10, by omega⟩
+  exact ⟨_, rfl, rfl, rfl, rfl⟩
+
+theorem compositeException_clinit_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 10 ≤ fuel)
+    (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) :
+    ∃ endSt,
+      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel CompositeException_clinit_prog
+          (initRsJvmState [] hp jh) =
+        some (.unit, endSt) ∧
+      endSt.jvmHeap.getStatic? "com/alexvanyo/composelife/resourcestate/CompositeException" "$stable" = some (.i32 8) ∧
+      endSt.heap = hp := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 5 := ⟨fuel - 5, by omega⟩
+  refine ⟨_, rfl, ?_, rfl⟩
+  simp [Jvm.JvmHeap.getStatic?, Jvm.JvmHeap.setStatic]
 
 end ResourceState.KotlinJvmVerification

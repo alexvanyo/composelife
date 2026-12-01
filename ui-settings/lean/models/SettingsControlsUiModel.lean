@@ -47,23 +47,38 @@ def DarkThemeChoice.optionName : DarkThemeChoice → String
   | .dark => "Dark"
   | .light => "Light"
 
+/-- Default `onValueChange` lambda signature for `AlgorithmImplementationUi`. -/
+def algorithmOnValueChangeSig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt.AlgorithmImplementationUi$lambda$2$0:(Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/ui/settings/AlgorithmImplementationDropdownOption;)Lkotlin/Unit;"
+
+/-- Default `onValueChange` lambda signature for `DarkThemeConfigUi`. -/
+def darkThemeOnValueChangeSig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt.DarkThemeConfigUi$lambda$2$0$0:(Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/ui/settings/DarkThemeConfigDropdownOption;)Lkotlin/Unit;"
+
+/-- Default `onCheckedChange` lambda signature for `EnableClipboardWatchingUi`. -/
+def clipboardOnCheckedChangeSig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt.EnableClipboardWatchingUi$lambda$2$0:(Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function2;Z)Lkotlin/Unit;"
+
 /-- Pure UI-tree specification of `AlgorithmImplementationUi`. -/
 def algorithmImplementationUiTree (choice : AlgorithmChoice) : List UiNode :=
   [ .custom "TextFieldDropdown"
-      [("label", "AlgorithmImplementation"), ("currentValue", choice.optionName), ("allValues", "AlgorithmOptions")]
+      [("label", "AlgorithmImplementation"), ("currentValue", choice.optionName),
+       ("allValues", "AlgorithmOptions"), ("onValueChange", algorithmOnValueChangeSig)]
       [] [] ]
 
 /-- Pure UI-tree specification of `DarkThemeConfigUi`. -/
 def darkThemeConfigUiTree (choice : DarkThemeChoice) : List UiNode :=
   [ .layout "Box" []
       [ .custom "TextFieldDropdown"
-          [("label", "DarkThemeConfig"), ("currentValue", choice.optionName), ("allValues", "DarkThemeOptions")]
+          [("label", "DarkThemeConfig"), ("currentValue", choice.optionName),
+           ("allValues", "DarkThemeOptions"), ("onValueChange", darkThemeOnValueChangeSig)]
           [] [] ] ]
 
 /-- Pure UI-tree specification of `EnableClipboardWatchingUi`. -/
 def enableClipboardWatchingUiTree (enabled : Bool) : List UiNode :=
   [ .custom "LabeledSwitch"
-      [("label", "EnableClipboardWatching"), ("checked", if enabled then "true" else "false")]
+      [("label", "EnableClipboardWatching"), ("checked", if enabled then "true" else "false"),
+       ("onCheckedChange", clipboardOnCheckedChangeSig)]
       [] [] ]
 
 end UiSettings.SettingsControlsUiModel

@@ -132,11 +132,11 @@ section Steps
 variable {r : String → Option (List JvmInstr)} {d sf : Nat}
 
 theorem runFast_ulongCtor {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
+    {v : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
     Jvm.runJvmResFast (mkAlgKotlinHooks r d sf) (f + 1) prog pc
-        (.invokestatic "kotlin/ULong" "constructor-impl" "(J)J" :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkAlgKotlinHooks r d sf) f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ :=
-  Jvm.runJvmResFast_invokestatic_step _ rfl
+        (.invokestatic "kotlin/ULong" "constructor-impl" "(J)J" :: rest) ⟨pc0, .i64 v :: stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast (mkAlgKotlinHooks r d sf) f prog (pc + 1) rest ⟨pc + 1, .i64 v :: stk, locs, jh, hp⟩ :=
+  Jvm.runJvmResFast_invokestatic_step _ (by cases d <;> rfl)
 
 theorem runFast_ireturn {f pc pc0 : Nat} {prog rest : List JvmInstr} {v : JvmVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
@@ -1360,6 +1360,7 @@ theorem clinit_HashLifeComputationKt_computeLevel4NextGeneration_1_equiv
     rw [runFast_lambdaInit1 hinit]
     rw [Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) (by rfl) rfl]
     rw [runFast_vreturn]
+    rfl
 
 namespace HashLifeComputation
 
@@ -1406,5 +1407,6 @@ theorem clinit_HashLifeComputationKt_computeLevel4NextGeneration_2_equiv
     rw [runFast_lambdaInit2 hinit]
     rw [Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) (by rfl) rfl]
     rw [runFast_vreturn]
+    rfl
 
 end Algorithm.KotlinJvmVerification

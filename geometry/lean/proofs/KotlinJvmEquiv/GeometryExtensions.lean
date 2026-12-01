@@ -332,7 +332,8 @@ private theorem runJvmResFast_checkcast_instance {f pc pc0 addr : Nat} {targetCl
     {fields : List (String × JvmVal)} {prog rest : List JvmInstr}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
     (hget : jh.get? addr = some (.instance objCls fields))
-    (hm : Jvm.HeapObj.matchesType geomHooks.isSubtypeOf targetCls (.instance objCls fields) = true := by rfl) :
+    (hm : Jvm.HeapObj.matchesType geomHooks.isSubtypeOf targetCls (.instance objCls fields) = true := by
+      simp [Jvm.HeapObj.matchesType, Jvm.defaultIsSubtypeOf]) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.checkcast targetCls :: rest)
         ⟨pc0, .heapRef addr :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -1066,10 +1067,10 @@ private theorem run_neighbor_epilogue {fieldName : String}
       simp [List.map_map]
     rw [hmap, dedupJvmVals_boxedLong_nodup _ (packedOffsets_nodup o offsets hnodup)]
   -- `toSet` only deduplicates by `beqVal` when every element's `equals` is modeled (boxed longs are).
-  have hmodeled : finalElems.all (·.equalsModeled jh_end) = true := by
-    rw [Array.all_eq_true_iff_forall_mem]
+  have hmodeled : finalElems.toList.all (·.equalsModeled jh_end (fun e => geomHooks.beqExt e e)) = true := by
+    rw [List.all_eq_true]
     intro v hv
-    rw [← Array.mem_toList_iff, hfin_e, List.mem_map] at hv
+    rw [hfin_e, List.mem_map] at hv
     obtain ⟨_, _, rfl⟩ := hv
     rfl
   rw [show (3 : Nat) = 2 + 1 by omega]

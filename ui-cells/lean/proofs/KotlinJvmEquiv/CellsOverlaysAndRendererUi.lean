@@ -50,11 +50,16 @@ inductive CellsOverlayUserExt where
   | implType (k : CellsRendererKind)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap tracking `SelectingBox` draw calls and `NonInteractableCells` renderer dispatch. -/
+/-- Domain heap tracking `SelectingBox` draw call parameters (color, alpha, strokeWidth, intervals, phase)
+    and `NonInteractableCells` renderer dispatch. -/
 structure CellsOverlayUserHeap where
   disableAGSL : Bool := false
   rectColor : Option UInt64 := none
+  rectAlpha : Option Float32 := none
   dashedColor : Option UInt64 := none
+  dashedStrokeWidth : Option Float32 := none
+  dashedIntervals : Option (List Float32) := none
+  dashedPhase : Option Float32 := none
   dispatchedRenderer : Option CellsRendererKind := none
   deriving DecidableEq, Repr, Inhabited
 
@@ -65,7 +70,10 @@ abbrev CellsOverlayVal := Jvm.JvmVal CellsOverlayExt
 private def selBoxLam00Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/cells/SelectingBoxKt.SelectingBox_iJQMabo$lambda$0$0:(JLandroidx/compose/ui/graphics/drawscope/DrawScope;)Lkotlin/Unit;"
 
-/-- Compose JVM hooks for `SelectingBoxKt` and `NonInteractableCells_skikoKt`. -/
+/-- Compose JVM hooks for `SelectingBoxKt` and `NonInteractableCells_skikoKt`:
+    preserves `alpha` on `drawRect`, `strokeWidth`/`intervals`/`phase` on `drawSymmetricDashedRect`,
+    renderer arguments (`scaledCellDpSize`, `pixelOffsetFromCenter`) on emitted renderer nodes,
+    and exact `recomposeArgs`. -/
 def cellsOverlayHooks
     (runComputeImpl : List CellsOverlayVal → Jvm.JvmHeap CellsOverlayExt → CellsOverlayHeap →
       Option (Option CellsOverlayVal × Jvm.JvmHeap CellsOverlayExt × CellsOverlayHeap) := fun _ _ _ => none) :
@@ -98,31 +106,63 @@ def cellsOverlayHooks
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRect-n-J9OG0$default",
-          _ :: .i64 color :: _ =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with rectColor := some color } })
+          _ :: .i64 color :: _ :: _ :: .f32 alpha :: _ =>
+        some (none, st.jvmHeap,
+          { st.heap with user := { st.heap.user with rectColor := some color, rectAlpha := some alpha } })
       | "com/alexvanyo/composelife/ui/cells/DashedDrawingKt", "drawSymmetricDashedRect-3IgeMak$default",
-          _ :: .i64 color :: _ =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with dashedColor := some color } })
+          _ :: .i64 color :: .f32 strokeW :: .heapRef arrAddr :: .f32 phase :: _ =>
+        let intervals? : Option (List Float32) :=
+          match st.jvmHeap.get? arrAddr with
+          | some (.floatArray arr) => some arr.toList
+          | _ => none
+        match intervals? with
+        | some ivs =>
+          some (none, st.jvmHeap,
+            { st.heap with
+              user := { st.heap.user with
+                dashedColor := some color
+                dashedStrokeWidth := some strokeW
+                dashedIntervals := some ivs
+                dashedPhase := some phase } })
+        | none => none
       | "com/alexvanyo/composelife/ui/cells/SelectingBoxKt", "SelectingBox-iJQMabo", _ =>
-        some (none, st.jvmHeap, recordRecompose st.heap)
+        some (none, st.jvmHeap, recordRecompose st.heap args)
       | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesKt", "getCurrentShape", _ =>
         some (some (.ext (.user .shapeObj)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/cells/NonInteractableCells_skikoKt", "computeImplementationType", args =>
         runComputeImpl args st.jvmHeap st.heap
-      | "com/alexvanyo/composelife/ui/cells/CoilNonInteractableCellsKt", "CoilNonInteractableCells-UfhJqbk", _ =>
-        some (none, st.jvmHeap,
-          emitNode { st.heap with user := { st.heap.user with dispatchedRenderer := some .coil } }
-            (.custom "CoilNonInteractableCells" [] [] []))
-      | "com/alexvanyo/composelife/ui/cells/SKSLNonInteractableCellsKt", "SKSLNonInteractableCells-LZQHP4Q", _ =>
-        some (none, st.jvmHeap,
-          emitNode { st.heap with user := { st.heap.user with dispatchedRenderer := some .sksl } }
-            (.custom "SKSLNonInteractableCells" [] [] []))
-      | "com/alexvanyo/composelife/ui/cells/CanvasNonInteractableCellsKt", "CanvasNonInteractableCells-LZQHP4Q", _ =>
-        some (none, st.jvmHeap,
-          emitNode { st.heap with user := { st.heap.user with dispatchedRenderer := some .canvas } }
-            (.custom "CanvasNonInteractableCells" [] [] []))
+      | "com/alexvanyo/composelife/ui/cells/CoilNonInteractableCellsKt", "CoilNonInteractableCells-UfhJqbk",
+          [.ext (.user .imageLoader), .ext (.user .gameState), .f32 dpSize,
+           .ext (.user .cellWindow), .ext (.user .shapeObj), .i64 pixelOff, modVal, _, _, _] =>
+        match extractMods? modVal with
+        | some ms =>
+          let props := [("scaledCellDpSize", toString dpSize.toBits), ("pixelOffset", toString pixelOff)]
+          some (none, st.jvmHeap,
+            emitNode { st.heap with user := { st.heap.user with dispatchedRenderer := some .coil } }
+              (.custom "CoilNonInteractableCells" props ms []))
+        | none => none
+      | "com/alexvanyo/composelife/ui/cells/SKSLNonInteractableCellsKt", "SKSLNonInteractableCells-LZQHP4Q",
+          [.ext (.user .gameState), .f32 dpSize, .ext (.user .cellWindow),
+           .ext (.user .shapeObj), .i64 pixelOff, modVal, _, _, _] =>
+        match extractMods? modVal with
+        | some ms =>
+          let props := [("scaledCellDpSize", toString dpSize.toBits), ("pixelOffset", toString pixelOff)]
+          some (none, st.jvmHeap,
+            emitNode { st.heap with user := { st.heap.user with dispatchedRenderer := some .sksl } }
+              (.custom "SKSLNonInteractableCells" props ms []))
+        | none => none
+      | "com/alexvanyo/composelife/ui/cells/CanvasNonInteractableCellsKt", "CanvasNonInteractableCells-LZQHP4Q",
+          [.ext (.user .gameState), .f32 dpSize, .ext (.user .cellWindow),
+           .ext (.user .shapeObj), .i64 pixelOff, modVal, _, _, _] =>
+        match extractMods? modVal with
+        | some ms =>
+          let props := [("scaledCellDpSize", toString dpSize.toBits), ("pixelOffset", toString pixelOff)]
+          some (none, st.jvmHeap,
+            emitNode { st.heap with user := { st.heap.user with dispatchedRenderer := some .canvas } }
+              (.custom "CanvasNonInteractableCells" props ms []))
+        | none => none
       | "com/alexvanyo/composelife/ui/cells/NonInteractableCells_skikoKt", "PlatformNonInteractableCells-eFsUips", _ =>
-        some (none, st.jvmHeap, recordRecompose st.heap)
+        some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)
 
 /-- Base hooks for `SelectingBox` and `computeImplementationType` leaf methods. -/
@@ -135,43 +175,43 @@ def cellsOverlayPlatformHooks : Jvm.JvmHooks CellsOverlayExt CellsOverlayHeap :=
 
 /-! ### `SelectingBoxKt` Theorems -/
 
-private def runSelectingBoxCheck (useDefaultColor : Bool) :
-    Option (Jvm.JvmVal CellsOverlayExt × List UiNode × Bool × Bool) :=
+private def runSelectingBoxCheck (useDefaultColor : Bool) (customColor : UInt64) :
+    Option (Jvm.JvmVal CellsOverlayExt × List UiNode × Bool × Option (List (Jvm.JvmVal CellsOverlayExt))) :=
   let defMask : UInt32 := if useDefaultColor then 2 else 0
-  let expectedColor : UInt64 := if useDefaultColor then 0xFF625B71 else 0xFF123456
   match Jvm.runJvmResFast cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog 0
       SelectingBoxKt_SelectingBox_prog
       (initComposeState
-        [(0, .ext (.modifier [])), (1, .i64 0xFF123456),
+        [(0, .ext (.modifier [])), (1, .i64 customColor),
          (3, .ext .composer), (4, .i32 0), (5, .i32 defMask)]) with
   | some (ret, endSt) =>
     some (ret, endSt.heap.rootNodes, endSt.heap.updateScopeLambda.isSome,
-      hasCapturedLambda endSt.heap selBoxLam00Sig [.i64 expectedColor])
+      endSt.heap.lambdas.findSome? fun (_, t, cs) => if t == selBoxLam00Sig then some cs else none)
   | none => none
 
 /-- `SelectingBox` emits a `fillMaxSize` `Canvas`, captures the resolved `selectionColor`
-    (`MaterialTheme.colorScheme.secondary` when defaulted, else the caller color) into its `onDraw` closure,
+    (`MaterialTheme.colorScheme.secondary` when defaulted, else symbolic `customColor`) into its `onDraw` closure,
     and registers an `updateScope` recomposition lambda. -/
-theorem selectingBox_ui_tree_equiv (useDefaultColor : Bool) :
+theorem selectingBox_ui_tree_equiv (useDefaultColor : Bool) (customColor : UInt64) :
     let defMask : UInt32 := if useDefaultColor then 2 else 0
-    let expectedColor : UInt64 := if useDefaultColor then 0xFF625B71 else 0xFF123456
+    let expectedColor : UInt64 := if useDefaultColor then 0xFF625B71 else customColor
     ∃ endSt,
       Jvm.runJvmRes cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog
         (initComposeState
-          [(0, .ext (.modifier [])), (1, .i64 0xFF123456),
+          [(0, .ext (.modifier [])), (1, .i64 customColor),
            (3, .ext .composer), (4, .i32 0), (5, .i32 defMask)]) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = [.canvas selBoxLam00Sig [.fillMaxSize none]] ∧
       endSt.heap.updateScopeLambda.isSome = true ∧
       hasCapturedLambda endSt.heap selBoxLam00Sig [.i64 expectedColor] = true := by
-  have hcheck : runSelectingBoxCheck useDefaultColor =
-      some (.unit, [.canvas selBoxLam00Sig [.fillMaxSize none]], true, true) := by
+  have hcheck : runSelectingBoxCheck useDefaultColor customColor =
+      some (.unit, [.canvas selBoxLam00Sig [.fillMaxSize none]], true,
+        some [.i64 (if useDefaultColor then 0xFF625B71 else customColor)]) := by
     cases useDefaultColor <;> rfl
   unfold runSelectingBoxCheck at hcheck
   cases hr : Jvm.runJvmResFast cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog 0
       SelectingBoxKt_SelectingBox_prog
       (initComposeState
-        [(0, .ext (.modifier [])), (1, .i64 0xFF123456),
+        [(0, .ext (.modifier [])), (1, .i64 customColor),
          (3, .ext .composer), (4, .i32 0), (5, .i32 (if useDefaultColor then 2 else 0))]) with
   | none => simp [hr] at hcheck
   | some p =>
@@ -179,24 +219,42 @@ theorem selectingBox_ui_tree_equiv (useDefaultColor : Bool) :
     | mk r endSt =>
       simp only [hr, Option.some.injEq, Prod.mk.injEq] at hcheck
       rcases hcheck with ⟨rfl, h1, h2, h3⟩
-      exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl hr, h1, h2, h3⟩
+      have hcap : hasCapturedLambda endSt.heap selBoxLam00Sig
+          [.i64 (if useDefaultColor then 0xFF625B71 else customColor)] = true := by
+        obtain ⟨⟨id, t, cs⟩, hmem, hfind⟩ := List.exists_of_findSome?_eq_some h3
+        split at hfind
+        · rename_i ht
+          cases hfind
+          unfold hasCapturedLambda
+          rw [List.any_eq_true]
+          exact ⟨(id, t, _), hmem, by simp [ht, ComposeJvm.beqJvmValList, Jvm.JvmVal.beqVal]⟩
+        · cases hfind
+      exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl hr, h1, h2, hcap⟩
 
-/-- `SelectingBox`'s `onDraw` lambda draws both the filled rect and the symmetric dashed rect
-    with `selectionColor`, and `lambda$1` recomposes `SelectingBox`. -/
-theorem selectingBox_draw_and_recompose_equiv (color : UInt64) :
+/-- `SelectingBox`'s `onDraw` lambda draws the filled rect with `alpha = 0.2f` (`0x3e4ccccd`) AND the
+    symmetric dashed rect with `strokeWidth = 2.dp`, `intervals = [24.dp, 24.dp]`, `phase = 12.dp`;
+    `lambda$1` forwards exact parameters + `updateChangedFlags (changed ||| 1)` + `defMask`. -/
+theorem selectingBox_draw_and_recompose_equiv (color : UInt64) (changed defMask : UInt32) :
     (∃ endSt,
       Jvm.runJvmRes cellsOverlayBaseHooks 80 SelectingBoxKt_SelectingBox_iJQMabo_lambda_0_0_prog
         (initComposeState [(0, .i64 color), (2, .ext .drawScope)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.user.rectColor = some color ∧
-      endSt.heap.user.dashedColor = some color) ∧
+      endSt.heap.user.rectAlpha = some (Float32.ofBits 1045220557) ∧
+      endSt.heap.user.dashedColor = some color ∧
+      endSt.heap.user.dashedStrokeWidth = some (Jvm.i32ToFloat32 2) ∧
+      endSt.heap.user.dashedIntervals = some [Jvm.i32ToFloat32 24, Jvm.i32ToFloat32 24] ∧
+      endSt.heap.user.dashedPhase = some (Jvm.i32ToFloat32 12)) ∧
     (∃ endSt,
       Jvm.runJvmRes cellsOverlayBaseHooks 30 SelectingBoxKt_SelectingBox_iJQMabo_lambda_1_prog
         (initComposeState
-          [(0, .ext (.modifier [])), (1, .i64 color), (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) =
+          [(0, .ext (.modifier [])), (1, .i64 color), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) :=
-  ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.modifier []), .i64 color, .ext .composer,
+          .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) :=
+  ⟨⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 /-! ### `NonInteractableCells_skikoKt` Theorems -/
 
@@ -209,19 +267,22 @@ theorem nonInteractable_computeImplType_equiv (disableAGSL isThumbnail : Bool) :
       some (.ext (.user (.implType (expectedCellsRenderer disableAGSL isThumbnail)))) := by
   cases disableAGSL <;> cases isThumbnail <;> rfl
 
-/-- `PlatformNonInteractableCells` dispatches to the exact renderer chosen by `computeImplementationType`. -/
-theorem nonInteractable_platform_dispatch_equiv (disableAGSL isThumbnail : Bool) :
+/-- `PlatformNonInteractableCells` dispatches to the exact renderer chosen by `computeImplementationType`,
+    forwarding symbolic `dpSize : Float32` and `pixelOff : UInt64`. -/
+theorem nonInteractable_platform_dispatch_equiv (disableAGSL isThumbnail : Bool)
+    (dpSize : Float32) (pixelOff : UInt64) :
+    let props := [("scaledCellDpSize", toString dpSize.toBits), ("pixelOffset", toString pixelOff)]
     let expectedNode : UiNode :=
       match expectedCellsRenderer disableAGSL isThumbnail with
-      | .coil => .custom "CoilNonInteractableCells" [] [] []
-      | .sksl => .custom "SKSLNonInteractableCells" [] [] []
-      | .canvas => .custom "CanvasNonInteractableCells" [] [] []
+      | .coil => .custom "CoilNonInteractableCells" props [] []
+      | .sksl => .custom "SKSLNonInteractableCells" props [] []
+      | .canvas => .custom "CanvasNonInteractableCells" props [] []
     ∃ endSt,
       Jvm.runJvmRes cellsOverlayPlatformHooks 450 NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
         (initComposeState
           [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-           (2, .ext (.user .gameState)), (3, .f32 (Float32.ofBits 0x41200000)),
-           (4, .ext (.user .cellWindow)), (5, .i64 0),
+           (2, .ext (.user .gameState)), (3, .f32 dpSize),
+           (4, .ext (.user .cellWindow)), (5, .i64 pixelOff),
            (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
            (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
           { user := { disableAGSL := disableAGSL } }) =
@@ -230,8 +291,10 @@ theorem nonInteractable_platform_dispatch_equiv (disableAGSL isThumbnail : Bool)
       endSt.heap.updateScopeLambda.isSome = true := by
   cases disableAGSL <;> cases isThumbnail <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
 
-/-- `isSharedElementForCellsSupported` always returns `true` on desktop/skiko, and `lambda$0` recomposes. -/
-theorem nonInteractable_sharedElement_and_recompose_equiv (isThumbnail : Bool) :
+/-- `isSharedElementForCellsSupported` always returns `true` on desktop/skiko, and `lambda$0` forwards exact
+    arguments + `updateChangedFlags (changed ||| 1)` + `defMask`. -/
+theorem nonInteractable_sharedElement_and_recompose_equiv (isThumbnail : Bool)
+    (dpSize : Float32) (pixelOff : UInt64) (inOverlay : Bool) (changed defMask : UInt32) :
     Jvm.runJvm cellsOverlayBaseHooks 40 NonInteractableCells_skikoKt_isSharedElementForCellsSupported_prog
       (initComposeState
         [(0, .ext (.user .prefsObj)), (1, .i32 (if isThumbnail then 1 else 0)), (2, .ext .composer), (3, .i32 0)]) =
@@ -240,12 +303,19 @@ theorem nonInteractable_sharedElement_and_recompose_equiv (isThumbnail : Bool) :
       Jvm.runJvmRes cellsOverlayBaseHooks 40 NonInteractableCells_skikoKt_PlatformNonInteractableCells_eFsUips_lambda_0_prog
         (initComposeState
           [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-           (2, .ext (.user .gameState)), (3, .f32 (Float32.ofBits 0x41200000)),
-           (4, .ext (.user .cellWindow)), (5, .i64 0),
-           (7, .i32 0), (8, .ext (.modifier [])), (9, .i32 0),
-           (10, .i32 0), (11, .i32 0), (12, .ext .composer)]) =
+           (2, .ext (.user .gameState)), (3, .f32 dpSize),
+           (4, .ext (.user .cellWindow)), (5, .i64 pixelOff),
+           (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
+           (9, .i32 (if inOverlay then 1 else 0)),
+           (10, .i32 changed), (11, .i32 defMask), (12, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) := by
-  cases isThumbnail <;> exact ⟨rfl, ⟨_, rfl, rfl⟩⟩
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.user .imageLoader), .ext (.user .prefsHolder), .ext (.user .gameState),
+          .f32 dpSize, .ext (.user .cellWindow), .i64 pixelOff,
+          .i32 (if isThumbnail then 1 else 0), .ext (.modifier []),
+          .i32 (if inOverlay then 1 else 0), .ext .composer,
+          .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) := by
+  cases isThumbnail <;> cases inOverlay <;> exact ⟨rfl, ⟨_, rfl, rfl, rfl⟩⟩
 
 end UiCells.KotlinJvmVerification

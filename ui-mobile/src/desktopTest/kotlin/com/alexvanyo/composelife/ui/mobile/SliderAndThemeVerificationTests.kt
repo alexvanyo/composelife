@@ -31,29 +31,52 @@ class SliderAndThemeVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_platformSlider_equiv",
             leanBody = """
-                |theorem real_platformSlider_equiv (enabled hasOnFinished : Bool) :
+                |theorem real_platformSlider_equiv
+                |    (value : Float32) (steps : UInt32) (rangeTag colorsTag : String)
+                |    (enabled hasOnFinished : Bool) (changed defMask : UInt32) :
                 |    let finArg : SliderThemeVal := if hasOnFinished then .ext (.lambda "onFinished" 0) else .null
-                |    ∃ endSt,
+                |    (∃ endSt,
                 |      Jvm.runJvmRes sliderThemeBaseHooks 400
                 |        UiMobile.RealJvmBytecode.PlatformSlider_nonAndroidKt_PlatformSlider_prog
                 |        (initComposeState
-                |          [(0, .f32 (Float32.ofBits 0x3f000000)), (1, .ext (.lambda "onValueChange" 0)),
-                |           (2, .ext (.user .valueRangeObj)), (3, .i32 0), (4, finArg),
-                |           (5, .ext .interactionSource), (6, .ext (.user .sliderColorsObj)),
+                |          [(0, .f32 value), (1, .ext (.lambda "onValueChange" 0)),
+                |           (2, .ext (.user (.valueRangeObj rangeTag))), (3, .i32 steps), (4, finArg),
+                |           (5, .ext .interactionSource), (6, .ext (.user (.sliderColorsObj colorsTag))),
                 |           (7, .ext (.modifier [])), (8, .i32 (if enabled then 1 else 0)),
                 |           (9, .ext .composer), (10, .i32 0), (11, .i32 0)]) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        [.custom "Slider"
-                |          [("onValueChange", "onValueChange"),
+                |          [("sliderInitValBits", Nat.repr value.toBits.toNat),
+                |           ("steps", Nat.repr steps.toNat),
+                |           ("valueRange", rangeTag),
+                |           ("colors", colorsTag),
+                |           ("interactionSource", "provided"),
+                |           ("onValueChange", "onValueChange"),
                 |           ("enabled", if enabled then "true" else "false"),
                 |           ("hasOnFinished", if hasOnFinished then "true" else "false")] [] []] ∧
-                |      endSt.heap.user.sliderValueSet = some 0x3f000000 := by
+                |      endSt.heap.user.sliderValueSet = some value.toBits) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes sliderThemeBaseHooks 30
+                |        UiMobile.RealJvmBytecode.PlatformSlider_nonAndroidKt_PlatformSlider_lambda_1_prog
+                |        (initComposeState
+                |          [(0, .f32 value), (1, .ext (.lambda "onValueChange" 0)),
+                |           (2, .ext (.user (.valueRangeObj rangeTag))), (3, .i32 steps), (4, .null),
+                |           (5, .ext .interactionSource), (6, .ext (.user (.sliderColorsObj colorsTag))),
+                |           (7, .ext (.modifier [])), (8, .i32 (if enabled then 1 else 0)),
+                |           (9, .i32 changed), (10, .i32 defMask), (11, .ext .composer)]) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.recomposeCalls = 1) := by
                 |  have heq : UiMobile.RealJvmBytecode.PlatformSlider_nonAndroidKt_PlatformSlider_prog =
                 |      UiMobile.KotlinJvmBytecode.PlatformSlider_nonAndroidKt_PlatformSlider_prog := rfl
-                |  rw [heq]
-                |  have ⟨endSt, hr, hn, _, hv⟩ := platformSlider_ui_equiv enabled hasOnFinished
-                |  exact ⟨endSt, hr, hn, hv⟩
+                |  have heq1 : UiMobile.RealJvmBytecode.PlatformSlider_nonAndroidKt_PlatformSlider_lambda_1_prog =
+                |      UiMobile.KotlinJvmBytecode.PlatformSlider_nonAndroidKt_PlatformSlider_lambda_1_prog := rfl
+                |  rw [heq, heq1]
+                |  have ⟨endSt, hr, hn, _, hv⟩ :=
+                |    platformSlider_ui_equiv value steps rangeTag colorsTag enabled hasOnFinished
+                |  have ⟨sr, hrr, hcr, _⟩ :=
+                |    platformSlider_recompose_equiv value steps rangeTag colorsTag enabled changed defMask
+                |  exact ⟨⟨endSt, hr, hn, hv⟩, ⟨sr, hrr, hcr⟩⟩
             """.trimMargin(),
         )
     }
@@ -64,7 +87,22 @@ class SliderAndThemeVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_theme_equiv",
             leanBody = """
-                |theorem real_theme_equiv (st : DarkThemeStateCase) (systemDark alreadyApplied darkTheme : Bool) :
+                |theorem real_theme_equiv
+                |    (st : DarkThemeStateCase) (systemDark alreadyApplied darkTheme : Bool) (changed : UInt32) :
+                |    UiMobile.RealJvmBytecode.ThemeKt_clinit_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_clinit_prog ∧
+                |    UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_prog ∧
+                |    UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_0_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_0_prog ∧
+                |    UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_1_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_1_prog ∧
+                |    UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_2_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_2_prog ∧
+                |    UiMobile.RealJvmBytecode.ThemeKt_getLocalAppliedComposeLifeTheme_annotations_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_getLocalAppliedComposeLifeTheme_annotations_prog ∧
+                |    UiMobile.RealJvmBytecode.ThemeKt_LocalAppliedComposeLifeTheme_lambda_0_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_LocalAppliedComposeLifeTheme_lambda_0_prog ∧
                 |    Jvm.runJvm sliderThemeBaseHooks 150
                 |      UiMobile.RealJvmBytecode.ThemeKt_shouldUseDarkTheme_prog
                 |      (initComposeState [(0, .ext (.user .prefsProvider)), (1, .ext .composer), (2, .i32 0)]
@@ -80,18 +118,21 @@ class SliderAndThemeVerificationTests {
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        (if alreadyApplied then
-                |          [.text "content" []]
+                |          [.text "userContent" []]
                 |        else
                 |          [.custom "CompositionLocalProvider" [("applied", "true")] []
-                |            [.custom "MaterialTheme" [("colorScheme", if darkTheme then "dark" else "light")] []
-                |              [.text "content" []]]])) := by
+                |            [.custom "MaterialTheme"
+                |              [("colorScheme", if darkTheme then "dark" else "light"),
+                |               ("typography", "default")] []
+                |              [.text "userContent" []]]])) := by
                 |  have heq1 : UiMobile.RealJvmBytecode.ThemeKt_shouldUseDarkTheme_prog =
                 |      UiMobile.KotlinJvmBytecode.ThemeKt_shouldUseDarkTheme_prog := rfl
                 |  have heq2 : UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_1_prog =
                 |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_1_prog := rfl
                 |  rw [heq1, heq2]
                 |  have ⟨endSt, hr, hn, _⟩ := theme_composeLifeTheme_idempotent_equiv alreadyApplied darkTheme
-                |  exact ⟨theme_shouldUseDarkTheme_equiv st systemDark, ⟨endSt, hr, hn⟩⟩
+                |  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+                |    theme_shouldUseDarkTheme_equiv st systemDark, ⟨endSt, hr, hn⟩⟩
             """.trimMargin(),
         )
     }
@@ -113,7 +154,10 @@ class SliderAndThemeVerificationTests {
             classResourcePath = "com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt.class",
             realBytecodeNamespace = "UiMobile.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
-            requiredProgs = listOf("PlatformSlider_nonAndroidKt_PlatformSlider_prog"),
+            requiredProgs = listOf(
+                "PlatformSlider_nonAndroidKt_PlatformSlider_prog",
+                "PlatformSlider_nonAndroidKt_PlatformSlider_lambda_1_prog",
+            ),
             defaultImports = sharedImports,
             defaultOpens = sharedOpens,
         )
@@ -124,8 +168,15 @@ class SliderAndThemeVerificationTests {
             realBytecodeNamespace = "UiMobile.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
             requiredProgs = listOf(
-                "ThemeKt_shouldUseDarkTheme_prog",
+                "ThemeKt_clinit_prog",
+                "ThemeKt_ComposeLifeTheme_prog",
                 "ThemeKt_ComposeLifeTheme_1_prog",
+                "ThemeKt_ComposeLifeTheme_lambda_0_prog",
+                "ThemeKt_ComposeLifeTheme_lambda_1_prog",
+                "ThemeKt_ComposeLifeTheme_lambda_2_prog",
+                "ThemeKt_getLocalAppliedComposeLifeTheme_annotations_prog",
+                "ThemeKt_LocalAppliedComposeLifeTheme_lambda_0_prog",
+                "ThemeKt_shouldUseDarkTheme_prog",
             ),
             defaultImports = sharedImports,
             defaultOpens = sharedOpens,

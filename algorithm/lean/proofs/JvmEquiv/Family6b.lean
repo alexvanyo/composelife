@@ -204,15 +204,15 @@ private theorem setLocal_self (locs : Nat → JvmVal) (k : Nat) (v : JvmVal) :
 private theorem setLocal_ne (locs : Nat → JvmVal) {k j : Nat} (v : JvmVal) (hne : j ≠ k) :
     setLocal locs k v j = locs j := by simp [setLocal, hne]
 
-private theorem stepStatic_uintCtor_local {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+private theorem stepStatic_uintCtor_local {pc : Nat} {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩ "kotlin/UInt" "constructor-impl" "(I)I" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+    stepInvokeStatic ⟨pc, .i32 v :: stk, locs, jh, hp⟩ "kotlin/UInt" "constructor-impl" "(I)I" =
+      .inl (some ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩) := rfl
 
-private theorem stepStatic_ubyteCtor_local {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+private theorem stepStatic_ubyteCtor_local {pc : Nat} {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩ "kotlin/UByte" "constructor-impl" "(B)B" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+    stepInvokeStatic ⟨pc, .i32 v :: stk, locs, jh, hp⟩ "kotlin/UByte" "constructor-impl" "(B)B" =
+      .inl (some ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩) := rfl
 
 private theorem stepStatic_compareUnsigned_i32 {pc : Nat} {a b : UInt32} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
@@ -1710,7 +1710,7 @@ private theorem parseRLEComments_dupOffset_branch
     obtain ⟨f', hf'⟩ : ∃ f', f = f' + 12 := ⟨f - 12, by omega⟩
     rw [h91_103, hf', show f' + 12 - 12 = f' from by omega]
     rw [runJvmResFast_aload_local]; norm_res_fuel; rw [hl9]
-    rw [runJvmResFast_checkcast_objArray houter (Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray houter rfl]; norm_res_fuel
     rw [runJvmResFast_iconst_local]; norm_res_fuel
     rw [runJvmResFast_aaload houter (by decide) (by simp)]; norm_res_fuel
     rw [show (#[.boxedInt 1, .heapRef innerAddr] : Array JvmVal)[UInt32.toNat 1] =
@@ -1776,7 +1776,7 @@ private theorem parseRLEComments_dupOffset_branch
     · obtain ⟨f', hf'⟩ : ∃ f', f = f' + 57 := ⟨f - 57, by omega⟩
       rw [h91_103, hf', show f' + 57 - 57 = f' from by omega]
       rw [runJvmResFast_aload_local]; norm_res_fuel; rw [hl9]
-      rw [runJvmResFast_checkcast_objArray houter (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray houter rfl]; norm_res_fuel
       rw [runJvmResFast_iconst_local]; norm_res_fuel
       rw [runJvmResFast_aaload houter (by decide) (by simp)]; norm_res_fuel
       rw [show (#[.boxedInt 1, .heapRef innerAddr] : Array JvmVal)[UInt32.toNat 1] =
@@ -1800,7 +1800,7 @@ private theorem parseRLEComments_dupOffset_branch
       rw [runJvmResFast_ldcStr]; norm_res_fuel
       rw [runJvmResFast_invokestatic_step (stepStatic_checkNotNull_local rfl)]; norm_res_fuel
       rw [runJvmResFast_aload_local]; norm_res_fuel; simp [setLocal]
-      rw [runJvmResFast_checkcast_objArray hinner (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray hinner rfl]; norm_res_fuel
       rw [runJvmResFast_iconst_local]; norm_res_fuel
       rw [runJvmResFast_aaload hinner (by decide) (by simp)]; norm_res_fuel
       rw [show (#[.boxedInt 0, .boxedInt c.x.toUInt32, .null, .null, .null, .boxedInt c.y.toUInt32] :
@@ -1819,7 +1819,7 @@ private theorem parseRLEComments_dupOffset_branch
       rw [runJvmResFast_checkcast_boxedInt (Or.inl rfl)]; norm_res_fuel
       rw [runJvmResFast_invokevirtual_step (stepVirtual_integer_intValue)]; norm_res_fuel
       rw [runJvmResFast_aload_local]; norm_res_fuel; simp [setLocal]
-      rw [runJvmResFast_checkcast_objArray hinner (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray hinner rfl]; norm_res_fuel
       rw [runJvmResFast_iconst_local]; norm_res_fuel
       rw [runJvmResFast_aaload hinner (by decide) (by simp)]; norm_res_fuel
       rw [show (#[.boxedInt 0, .boxedInt c.x.toUInt32, .null, .null, .null, .boxedInt c.y.toUInt32] :
@@ -1923,7 +1923,7 @@ private theorem parseRLEComments_finish_some_offset
     rw [runJvmResFast_ldcStr]; norm_res_fuel
     rw [runJvmResFast_invokestatic_step (stepStatic_checkNotNull_local rfl)]; norm_res_fuel
     rw [runJvmResFast_aload_local]; norm_res_fuel; simp [setLocal, hl11]
-    rw [runJvmResFast_checkcast_objArray hinner (Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray hinner rfl]; norm_res_fuel
     rw [runJvmResFast_iconst_local]; norm_res_fuel
     rw [runJvmResFast_aaload hinner (by decide) (by simp)]; norm_res_fuel
     rw [show (#[.boxedInt 0, .boxedInt c.x.toUInt32, .null, .null, .null, .boxedInt c.y.toUInt32] :
@@ -1943,7 +1943,7 @@ private theorem parseRLEComments_finish_some_offset
     rw [runJvmResFast_invokevirtual_step stepVirtual_integer_intValue]; norm_res_fuel
     rw [runJvmResFast_istore]; norm_res_fuel
     rw [runJvmResFast_aload_local]; norm_res_fuel; simp [setLocal, hl11]
-    rw [runJvmResFast_checkcast_objArray hinner (Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray hinner rfl]; norm_res_fuel
     rw [runJvmResFast_iconst_local]; norm_res_fuel
     rw [runJvmResFast_aaload hinner (by decide) (by simp)]; norm_res_fuel
     rw [show (#[.boxedInt 0, .boxedInt c.x.toUInt32, .null, .null, .null, .boxedInt c.y.toUInt32] :
@@ -2056,7 +2056,7 @@ private theorem parseRLEComments_none_offset
   rw [runJvmResFast_ldcStr]; norm_res_fuel
   rw [runJvmResFast_invokestatic_step (stepStatic_checkNotNull_local rfl)]; norm_res_fuel
   rw [runJvmResFast_aload_local]; norm_res_fuel; rw [setLocal_self]
-  rw [runJvmResFast_checkcast_objArray hget2 (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray hget2 rfl]; norm_res_fuel
   rw [runJvmResFast_iconst_local]; norm_res_fuel
   rw [runJvmResFast_aaload hget2 (by decide) (by decide)]; norm_res_fuel
   rw [show (#[.boxedInt 0] : Array JvmVal)[UInt32.toNat 0] = .boxedInt 0 from rfl]
@@ -2263,7 +2263,7 @@ private theorem parseRLEComments_step_some_offset
   rw [runJvmResFast_ldcStr]; norm_res_fuel
   rw [runJvmResFast_invokestatic_step (stepStatic_checkNotNull_local rfl)]; norm_res_fuel
   rw [runJvmResFast_aload_local]; norm_res_fuel; rw [setLocal_self]
-  rw [runJvmResFast_checkcast_objArray houter2 (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray houter2 rfl]; norm_res_fuel
   rw [runJvmResFast_iconst_local]; norm_res_fuel
   rw [runJvmResFast_aaload houter2 (by decide) (by simp)]; norm_res_fuel
   rw [show (#[.boxedInt 1, .heapRef innerAddr] : Array JvmVal)[UInt32.toNat 0] =
@@ -2784,10 +2784,10 @@ private theorem runJvmResFast_checkcast_pair {f pc : Nat} {prog rest : List JvmI
   rw [Jvm.runJvmResFast_step_nonbranch algHooks (hbr := rfl) (hno := by simp)]
   simp only [hstep, ↓reduceIte]
 
-private theorem stepStatic_ulongCtor_local {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+private theorem stepStatic_ulongCtor_local {pc : Nat} {v : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩ "kotlin/ULong" "constructor-impl" "(J)J" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+    stepInvokeStatic ⟨pc, .i64 v :: stk, locs, jh, hp⟩ "kotlin/ULong" "constructor-impl" "(J)J" =
+      .inl (some ⟨pc + 1, .i64 v :: stk, locs, jh, hp⟩) := rfl
 
 private theorem stepStatic_expandRuns_closed0_local {pc : Nat} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
