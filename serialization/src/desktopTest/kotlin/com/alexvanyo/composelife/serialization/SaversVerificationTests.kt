@@ -34,12 +34,16 @@ class SaversVerificationTests {
                 |theorem real_savers_roundtrip
                 |    (seId serId cfgId : Nat) (descName uuidStr : String) (x : SerPayload)
                 |    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+                |    (hSeNonneg : (hp.sealedOrdinal seId x).toBitVec.slt 0#32 = false)
+                |    (hSeLt : (hp.sealedOrdinal seId x).toNat < hp.sealedLen seId)
                 |    (hSeInv : hp.sealedGet seId (hp.sealedOrdinal seId x) = x)
                 |    (hSerInv : hp.decodeSavedState serId (hp.encodeSavedState serId x cfgId) cfgId = x) :
                 |    (∃ ord,
                 |      Jvm.runJvm serBaseHooks 15
                 |        Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_0_prog
-                |        (initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .ext .saverScope), (2, .ext (.payload x))] hp jh) =
+                |        (initSerJvmState
+                |          [(0, .ext (.sealedEnum seId)), (1, .ext .saverScope),
+                |           (2, .ext (.payload x))] hp jh) =
                 |        some (.boxedInt ord) ∧
                 |      Jvm.runJvm serBaseHooks 15
                 |        Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog
@@ -73,9 +77,115 @@ class SaversVerificationTests {
                 |  have h5 : Serialization.RealJvmBytecode.UuidSaverKt_uuidSaver_lambda_0_prog =
                 |      Serialization.KotlinJvmBytecode.UuidSaverKt_uuidSaver_lambda_0_prog := rfl
                 |  rw [h1, h2, h3, h4, h5]
-                |  exact ⟨sealedEnumSaver_bytecode_roundtrip seId x hp jh hSeInv,
+                |  exact ⟨sealedEnumSaver_bytecode_roundtrip seId x hp jh hSeNonneg hSeLt hSeInv,
                 |    kSerializerSaver_bytecode_roundtrip serId cfgId descName x hp jh hSerInv,
                 |    uuidSaver_save_equiv uuidStr hp jh⟩
+            """.trimMargin(),
+        )
+    }
+
+    @Test
+    fun savers_all_lifted_progs_and_factories_bytecode_equiv() {
+        val seSaveFn = "REF_invokeStatic com/alexvanyo/composelife/serialization/" +
+            "SealedEnumSaverKt.sealedEnumSaver\$lambda\$0:" +
+            "(Lcom/livefront/sealedenum/SealedEnum;" +
+            "Landroidx/compose/runtime/saveable/SaverScope;" +
+            "Ljava/lang/Object;)Ljava/lang/Object;"
+        val seRestoreFn = "REF_invokeStatic com/alexvanyo/composelife/serialization/" +
+            "SealedEnumSaverKt.sealedEnumSaver\$lambda\$1:" +
+            "(Lcom/livefront/sealedenum/SealedEnum;" +
+            "Ljava/lang/Object;)Ljava/lang/Object;"
+        val ksSaveFn = "REF_invokeStatic com/alexvanyo/composelife/serialization/" +
+            "KSerializerSaverKt.saver\$lambda\$0:" +
+            "(Lkotlinx/serialization/KSerializer;" +
+            "Landroidx/savedstate/serialization/SavedStateConfiguration;" +
+            "Landroidx/compose/runtime/saveable/SaverScope;" +
+            "Ljava/lang/Object;)Landroidx/savedstate/SavedState;"
+        val ksRestoreFn = "REF_invokeStatic com/alexvanyo/composelife/serialization/" +
+            "KSerializerSaverKt.saver\$lambda\$1:" +
+            "(Lkotlinx/serialization/KSerializer;" +
+            "Landroidx/savedstate/serialization/SavedStateConfiguration;" +
+            "Landroidx/savedstate/SavedState;)Ljava/lang/Object;"
+        val uuidSaveFn = "REF_invokeStatic com/alexvanyo/composelife/serialization/" +
+            "UuidSaverKt.uuidSaver\$lambda\$0:" +
+            "(Landroidx/compose/runtime/saveable/SaverScope;" +
+            "Lkotlin/uuid/Uuid;)Ljava/lang/String;"
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_savers_all_progs_equiv",
+            leanBody = """
+                |theorem real_savers_all_progs_equiv
+                |    (seId serId cfgId : Nat) (descName : String) (mask : UInt32) (sv : SerVal)
+                |    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+                |    Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_prog =
+                |      Serialization.KotlinJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_prog ∧
+                |    Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_0_prog =
+                |      Serialization.KotlinJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_0_prog ∧
+                |    Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog =
+                |      Serialization.KotlinJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog ∧
+                |    Serialization.RealJvmBytecode.KSerializerSaverKt_saver_prog =
+                |      Serialization.KotlinJvmBytecode.KSerializerSaverKt_saver_prog ∧
+                |    Serialization.RealJvmBytecode.KSerializerSaverKt_saver_default_prog =
+                |      Serialization.KotlinJvmBytecode.KSerializerSaverKt_saver_default_prog ∧
+                |    Serialization.RealJvmBytecode.KSerializerSaverKt_saver_lambda_0_prog =
+                |      Serialization.KotlinJvmBytecode.KSerializerSaverKt_saver_lambda_0_prog ∧
+                |    Serialization.RealJvmBytecode.KSerializerSaverKt_saver_lambda_1_prog =
+                |      Serialization.KotlinJvmBytecode.KSerializerSaverKt_saver_lambda_1_prog ∧
+                |    Serialization.RealJvmBytecode.UuidSaverKt_getUuidSaver_prog =
+                |      Serialization.KotlinJvmBytecode.UuidSaverKt_getUuidSaver_prog ∧
+                |    Serialization.RealJvmBytecode.UuidSaverKt_uuidSaver_lambda_0_prog =
+                |      Serialization.KotlinJvmBytecode.UuidSaverKt_uuidSaver_lambda_0_prog ∧
+                |    Serialization.RealJvmBytecode.UuidSaverKt_clinit_prog =
+                |      Serialization.KotlinJvmBytecode.UuidSaverKt_clinit_prog ∧
+                |    (Jvm.runJvm serBaseHooks 15
+                |      Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_prog
+                |      (initSerJvmState [(0, .ext (.sealedEnum seId))] hp jh) =
+                |      some (.ext (.saver "$seSaveFn" "$seRestoreFn" [.obj seId] [.obj seId]))) ∧
+                |    (Jvm.runJvm serBaseHooks 20
+                |      Serialization.RealJvmBytecode.KSerializerSaverKt_saver_prog
+                |      (initSerJvmState
+                |        [(0, .ext (.surrogateSer serId descName)),
+                |         (1, .ext (.savedStateConfig cfgId))] hp jh) =
+                |      some (.ext (.saver "$ksSaveFn" "$ksRestoreFn"
+                |        [.obj serId, .obj cfgId] [.obj serId, .obj cfgId]))) ∧
+                |    (Jvm.runJvm saversHooks 15
+                |      Serialization.RealJvmBytecode.KSerializerSaverKt_saver_default_prog
+                |      (initSerJvmState
+                |        [(0, .ext (.surrogateSer serId descName)),
+                |         (1, .ext (.savedStateConfig cfgId)), (2, .i32 mask)] hp {}) =
+                |      some (.ext (.saver "$ksSaveFn" "$ksRestoreFn"
+                |        [.obj serId, .obj (resolveSavedStateConfig 0 cfgId mask)]
+                |        [.obj serId, .obj (resolveSavedStateConfig 0 cfgId mask)]))) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes serBaseHooks 15
+                |        Serialization.RealJvmBytecode.UuidSaverKt_clinit_prog
+                |        (initSerJvmState [] hp {}) = some (.unit, endSt) ∧
+                |      endSt.jvmHeap.getStatic?
+                |        "com/alexvanyo/composelife/serialization/UuidSaverKt" "uuidSaver" =
+                |        some (.ext (.saver "$uuidSaveFn" "Uuid::parse" [] []))) ∧
+                |    (Jvm.runJvm serBaseHooks 5
+                |      Serialization.RealJvmBytecode.UuidSaverKt_getUuidSaver_prog
+                |      (initSerJvmState [] hp
+                |        { statics :=
+                |            [("com/alexvanyo/composelife/serialization/UuidSaverKt",
+                |              "uuidSaver", sv)] }) =
+                |      some sv) := by
+                |  have h1 : Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_prog =
+                |      Serialization.KotlinJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_prog := rfl
+                |  have h4 : Serialization.RealJvmBytecode.KSerializerSaverKt_saver_prog =
+                |      Serialization.KotlinJvmBytecode.KSerializerSaverKt_saver_prog := rfl
+                |  have h5 : Serialization.RealJvmBytecode.KSerializerSaverKt_saver_default_prog =
+                |      Serialization.KotlinJvmBytecode.KSerializerSaverKt_saver_default_prog := rfl
+                |  have h8 : Serialization.RealJvmBytecode.UuidSaverKt_getUuidSaver_prog =
+                |      Serialization.KotlinJvmBytecode.UuidSaverKt_getUuidSaver_prog := rfl
+                |  have h10 : Serialization.RealJvmBytecode.UuidSaverKt_clinit_prog =
+                |      Serialization.KotlinJvmBytecode.UuidSaverKt_clinit_prog := rfl
+                |  refine ⟨h1, rfl, rfl, h4, h5, rfl, rfl, h8, rfl, h10, ?_, ?_, ?_, ?_, ?_⟩
+                |  · rw [h1]; exact sealedEnumSaver_factory_equiv seId hp jh
+                |  · rw [h4]; exact kSerializerSaver_factory_equiv serId cfgId descName hp jh
+                |  · rw [h5]; exact kSerializerSaver_default_equiv serId cfgId descName mask hp
+                |  · rw [h10]; exact uuidSaver_clinit_equiv hp
+                |  · rw [h8]; exact uuidSaver_getUuidSaver_equiv sv hp
             """.trimMargin(),
         )
     }
@@ -91,11 +201,16 @@ class SaversVerificationTests {
             realBytecodeNamespace = "Serialization.RealJvmBytecode",
             instrType = "Serialization.JvmVerification.JvmInstr",
             requiredProgs = listOf(
+                "SealedEnumSaverKt_sealedEnumSaver_prog",
                 "SealedEnumSaverKt_sealedEnumSaver_lambda_0_prog",
                 "SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog",
+                "KSerializerSaverKt_saver_prog",
+                "KSerializerSaverKt_saver_default_prog",
                 "KSerializerSaverKt_saver_lambda_0_prog",
                 "KSerializerSaverKt_saver_lambda_1_prog",
+                "UuidSaverKt_getUuidSaver_prog",
                 "UuidSaverKt_uuidSaver_lambda_0_prog",
+                "UuidSaverKt_clinit_prog",
             ),
             defaultImports = listOf(
                 "Jvm.Semantics",

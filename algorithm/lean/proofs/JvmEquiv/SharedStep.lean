@@ -138,16 +138,22 @@ theorem stepStatic_ulongArrGetU64_heap
     {pc : Nat} {idx : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena}
     {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes} {arr : Array UInt64}
-    (hu : u64[id]? = some arr) :
+    (hu : u64[id]? = some arr)
+    (hslt : idx.toBitVec.slt 0#32 = false) (hlt : idx.toNat < arr.size) :
     stepInvokeStatic ⟨pc, .i32 idx :: .ext (.u64Ref id) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" =
       .inl (some ⟨pc + 1, .i64 arr[idx.toNat]! :: rest, locs, jh, ⟨ar, u64, asc⟩⟩) := by
   have h1 : stepInvokeStatic ⟨pc, .i32 idx :: .ext (.u64Ref id) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" =
       match u64[id]? with
-      | some arr => .inl (some ⟨pc + 1, .i64 arr[idx.toNat]! :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+      | some a =>
+        if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < a.size then
+            .inl (some ⟨pc + 1, .i64 a[idx.toNat] :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+          else .inr none
+        else .inr none
       | none => .inr none := rfl
-  rw [h1, hu]
+  rw [h1, hu]; simp [hslt, hlt, getElem!_pos]
 
 theorem stepStatic_u64BufEmpty_heap
     {pc : Nat} {cls : String} {rest : List JvmVal} {locs : Nat → JvmVal}

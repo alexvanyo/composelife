@@ -72,12 +72,14 @@ private theorem runJvmResFast_getstatic_some {f : Nat} {prog : List JvmInstr} {p
 private theorem runJvmResFast_setStatic {f : Nat} {prog : List JvmInstr} {pc : Nat}
     {cls fld desc : String} {rest : List JvmInstr} {pc0 : Nat} {v : JvmVal}
     {stkRest : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
+    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
+    (hn : Jvm.narrowForFieldDesc desc v = v := by rfl) :
     runJvmResFast (f + 1) prog pc (.putstatic cls fld desc :: rest)
         ⟨pc0, v :: stkRest, locs, jh, hp⟩ =
       runJvmResFast f prog (pc + 1) rest ⟨pc + 1, stkRest, locs, jh.setStatic cls fld v, hp⟩ := by
   dsimp only [runJvmResFast]
-  exact Jvm.runJvmResFast_step_of_stepInstr algHooks rfl (by simp) rfl rfl
+  exact Jvm.runJvmResFast_step_of_stepInstr algHooks rfl (by simp)
+    (by dsimp only [Jvm.stepInstr]; rw [hn]) rfl
 
 private theorem runJvmResFast_if_icmpge_branch {f1 pc target : Nat} {prog rest : List JvmInstr}
     {a b : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
@@ -182,12 +184,12 @@ private theorem runJvmResFast_ifne_fallthrough {f1 pc target : Nat} {prog rest :
     exact Jvm.runJvmResFast_ifne_fallthrough algHooks h
 
 private theorem runJvmResFast_uintCtor {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
+    {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     (hf : 1 ≤ f := by decide) :
     runJvmResFast f prog pc
         (.invokestatic "kotlin/UInt" "constructor-impl" "(I)I" :: rest)
-        ⟨pc0, stk, locs, jh, hp⟩ =
-      runJvmResFast (f - 1) prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ := by
+        ⟨pc0, .i32 v :: stk, locs, jh, hp⟩ =
+      runJvmResFast (f - 1) prog (pc + 1) rest ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩ := by
   cases f with
   | zero => simp at hf
   | succ f' =>

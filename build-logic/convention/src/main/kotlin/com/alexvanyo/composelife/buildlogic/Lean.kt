@@ -363,6 +363,8 @@ private fun stripLeanCommentsAndStringsImpl(source: String): String {
                 i + len
             }
 
+            isRawStringStart(source, i) -> skipRawString(source, i, out)
+
             source[i] == '"' -> skipDoubleQuotedString(source, i, out)
 
             else -> {
@@ -426,6 +428,38 @@ private fun skipDoubleQuotedString(source: String, start: Int, out: StringBuilde
                 break
             }
         }
+    }
+    return i
+}
+
+private fun isRawStringStart(source: String, start: Int): Boolean {
+    if (source[start] != 'r') return false
+    if (start > 0 && (source[start - 1].isLetterOrDigit() || source[start - 1] == '_')) return false
+    var i = start + 1
+    while (i < source.length && source[i] == '#') {
+        i++
+    }
+    return i < source.length && source[i] == '"'
+}
+
+private fun skipRawString(source: String, start: Int, out: StringBuilder): Int {
+    var i = start + 1
+    var hashes = 0
+    while (i < source.length && source[i] == '#') {
+        hashes++
+        i++
+    }
+    // Consume opening `r#*"`
+    repeat(hashes + 2) { out.append(' ') }
+    i++
+    val closing = "\"" + "#".repeat(hashes)
+    while (i < source.length) {
+        if (source.startsWith(closing, i)) {
+            repeat(closing.length) { out.append(' ') }
+            return i + closing.length
+        }
+        out.append(if (source[i] == '\n') '\n' else ' ')
+        i++
     }
     return i
 }
@@ -690,6 +724,10 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         val moduleFiles = jvmEquivDir.listFiles { file -> file.isFile && file.extension == "lean" }
             ?.associateBy { it.nameWithoutExtension }
             .orEmpty()
+        // Prune stale `.olean` artifacts from deleted or renamed proof submodules.
+        subOleanDir.listFiles { file -> file.isFile && file.extension == "olean" }
+            ?.filter { it.nameWithoutExtension !in moduleFiles }
+            ?.forEach { it.delete() }
         val escapedSubdir = Regex.escape(proofsSubdirName)
         val importRegex = Regex("""^\s*import\s+proofs\.$escapedSubdir\.([A-Za-z0-9_]+)""")
         val deps = moduleFiles.mapValues { (_, file) ->

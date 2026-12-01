@@ -418,7 +418,8 @@ private theorem runJvmResFast_checkNotNullParam {resolveProg : String → Option
 private theorem runJvmResFast_areEqual {resolveProg : String → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr} {a b : JvmVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap NavExt} {hp : NavHeap}
-    (ha : a.equalsModeled jh = true := by rfl) (hb : b.equalsModeled jh = true := by rfl) :
+    (ha : a.equalsModeled jh (fun e => beqNavExt e e) = true := by rfl)
+    (hb : b.equalsModeled jh (fun e => beqNavExt e e) = true := by rfl) :
     Jvm.runJvmResFast (mkNavHooks resolveProg d subFuel) (f + 1) prog pc
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
           "(Ljava/lang/Object;Ljava/lang/Object;)Z" :: rest)
@@ -575,12 +576,14 @@ private theorem runJvmResFast_mapRemove {resolveProg : String → Option (List J
 
 private theorem runJvmResFast_entryInit {resolveProg : String → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {nv : NavValue} {prev : BackstackEntry NavValue} {id : EntryId} {cls : String}
+    {nv : NavValue} {prev : BackstackEntry NavValue} {id : EntryId}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap NavExt} {hp : NavHeap} :
     Jvm.runJvmResFast (mkNavHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/navigation/BackstackEntry" "<init>"
           "(Ljava/lang/Object;Lcom/alexvanyo/composelife/navigation/BackstackEntry;Lkotlin/uuid/Uuid;)V" :: rest)
-        ⟨pc0, .ext (.uuid id) :: .ext (.entry prev) :: nv.toJvmVal :: .allocRef cls :: .allocRef cls :: stk,
+        ⟨pc0, .ext (.uuid id) :: .ext (.entry prev) :: nv.toJvmVal ::
+          .allocRef "com/alexvanyo/composelife/navigation/BackstackEntry" ::
+          .allocRef "com/alexvanyo/composelife/navigation/BackstackEntry" :: stk,
           locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkNavHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.entry (.node nv prev id)) :: stk, locs, jh, hp⟩ := by
@@ -907,7 +910,10 @@ theorem popUpTo_lambda_2_equiv (resolveProg : String → Option (List JvmInstr))
   rw [navRunJvmRes_eq_fast BackstackNavigationKt_popUpTo_lambda_2_prog (by decide)]
   dsimp only [initNavJvmState, Jvm.initJvmState, BackstackNavigationKt_popUpTo_lambda_2_prog, List.drop]
   nav_aload; rw [runJvmResFast_ldcStr, runJvmResFast_checkNotNullParam (v := .ext (.entry e)) rfl]
-  nav_aload; rw [runJvmResFast_getId]; nav_aload; rw [runJvmResFast_areEqual]
+  nav_aload; rw [runJvmResFast_getId]; nav_aload
+  rw [runJvmResFast_areEqual
+    (ha := by simp [Jvm.JvmVal.equalsModeled, beqNavExt])
+    (hb := by simp [Jvm.JvmVal.equalsModeled, beqNavExt])]
   have hbeq : Jvm.JvmVal.beqVal beqNavExt (.ext (.uuid e.id)) (.ext (.uuid targetId)) = (e.id == targetId) := by
     by_cases h : e.id = targetId <;> simp [Jvm.JvmVal.beqVal, beqNavExt, h]
   rw [hbeq, runJvmResFast_ireturn_nav]

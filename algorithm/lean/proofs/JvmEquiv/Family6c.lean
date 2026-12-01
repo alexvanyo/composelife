@@ -86,34 +86,34 @@ private theorem mapM_decodeRLEWarning_alloc {h1 : Jvm.JvmHeap AlgExt} (obj : Jvm
 
 private theorem evalConcat_i32_str (n : UInt32) (s : String) :
     @Jvm.evalMakeConcatWithConstants AlgExt "\x01\x01" "(ILjava/lang/String;)Ljava/lang/String;"
-      [.str s, .i32 n] = some (Jvm.i32ToDecimalString n ++ (s ++ ""), []) := rfl
+      [.str s, .i32 n] (fun _ => none) = some (Jvm.i32ToDecimalString n ++ (s ++ ""), []) := rfl
 
 private theorem evalConcat_str_i32 (a : String) (n : UInt32) :
     @Jvm.evalMakeConcatWithConstants AlgExt "\x01\x01" "(Ljava/lang/String;I)Ljava/lang/String;"
-      [.i32 n, .str a] = some (a ++ (Jvm.i32ToDecimalString n ++ ""), []) := rfl
+      [.i32 n, .str a] (fun _ => none) = some (a ++ (Jvm.i32ToDecimalString n ++ ""), []) := rfl
 
 private theorem evalConcat_str_str_i32 (a b : String) (n : UInt32) :
     @Jvm.evalMakeConcatWithConstants AlgExt "\x01\x01\x01"
       "(Ljava/lang/String;Ljava/lang/String;I)Ljava/lang/String;"
-      [.i32 n, .str b, .str a] = some (a ++ (b ++ (Jvm.i32ToDecimalString n ++ "")), []) := rfl
+      [.i32 n, .str b, .str a] (fun _ => none) = some (a ++ (b ++ (Jvm.i32ToDecimalString n ++ "")), []) := rfl
 
 private theorem evalConcat_str_str (a b : String) :
     @Jvm.evalMakeConcatWithConstants AlgExt "\x01\x01"
       "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
-      [.str b, .str a] = some (a ++ (b ++ ""), []) := rfl
+      [.str b, .str a] (fun _ => none) = some (a ++ (b ++ ""), []) := rfl
 
 private theorem runJvmValFast_invokedynamic_makeConcat {fuel : Nat}
     {prog rest : List JvmInstr} {pc : Nat}
     {recipe desc : String} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     {res : String} {stkRest : List JvmVal}
-    (heval : @Jvm.evalMakeConcatWithConstants AlgExt recipe desc stk = some (res, stkRest)) :
+    (heval : @Jvm.evalMakeConcatWithConstants AlgExt recipe desc stk (fun _ => none) = some (res, stkRest)) :
     runJvmValFast (fuel + 1) prog pc (.invokedynamic "makeConcatWithConstants" recipe desc :: rest)
         ⟨pc, stk, locs, jh, hp⟩ =
       runJvmValFast fuel prog (pc + 1) rest ⟨pc + 1, .str res :: stkRest, locs, jh, hp⟩ := by
   have hstep : Jvm.stepInstr algHooks (.invokedynamic "makeConcatWithConstants" recipe desc)
       ⟨pc, stk, locs, jh, hp⟩ = .inl (some ⟨pc + 1, .str res :: stkRest, locs, jh, hp⟩) := by
-    dsimp only [Jvm.stepInstr]
+    dsimp only [Jvm.stepInstr, algHooks]
     rw [ite_eq_left (by decide), heval]
   rw [runJvmValFast_step_nonbranch (hbr := rfl) (hno := by simp)]
   dsimp only [stepInstr]
@@ -126,13 +126,13 @@ private theorem runJvmResFast_invokedynamic_makeConcat {fuel : Nat}
     {recipe desc : String} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     {res : String} {stkRest : List JvmVal}
-    (heval : @Jvm.evalMakeConcatWithConstants AlgExt recipe desc stk = some (res, stkRest)) :
+    (heval : @Jvm.evalMakeConcatWithConstants AlgExt recipe desc stk (fun _ => none) = some (res, stkRest)) :
     runJvmResFast (fuel + 1) prog pc (.invokedynamic "makeConcatWithConstants" recipe desc :: rest)
         ⟨pc, stk, locs, jh, hp⟩ =
       runJvmResFast fuel prog (pc + 1) rest ⟨pc + 1, .str res :: stkRest, locs, jh, hp⟩ := by
   have hstep : Jvm.stepInstr algHooks (.invokedynamic "makeConcatWithConstants" recipe desc)
       ⟨pc, stk, locs, jh, hp⟩ = .inl (some ⟨pc + 1, .str res :: stkRest, locs, jh, hp⟩) := by
-    dsimp only [Jvm.stepInstr]
+    dsimp only [Jvm.stepInstr, algHooks]
     rw [ite_eq_left (by decide), heval]
   rw [runJvmResFast_step_nonbranch (hbr := rfl) (hno := by simp)]
   dsimp only [stepInstr]
@@ -747,11 +747,11 @@ private theorem stepStatic_compareUnsigned_i32
         locs, jh, hp⟩) := rfl
 
 private theorem stepStatic_uintCtor6c
-    {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {pc : Nat} {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩
+    stepInvokeStatic ⟨pc, .i32 v :: stk, locs, jh, hp⟩
       "kotlin/UInt" "constructor-impl" "(I)I" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩) := rfl
 
 private theorem stepStatic_checkNotNull6c
     {pc : Nat} {msg obj : JvmVal} {rest : List JvmVal} {locs : Nat → JvmVal}
@@ -1080,11 +1080,11 @@ theorem wrapRLEItems_equiv
 /-! ### gridItems equivalence -/
 
 private theorem stepStatic_ubyteCtor6c
-    {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {pc : Nat} {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩
+    stepInvokeStatic ⟨pc, .i32 v :: stk, locs, jh, hp⟩
       "kotlin/UByte" "constructor-impl" "(B)B" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩) := rfl
 
 private theorem u8_toUInt32_and_0xFF (b : UInt8) : b.toUInt32 &&& 0xFF = b.toUInt32 := by
   apply UInt32.eq_of_toBitVec_eq

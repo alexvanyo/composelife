@@ -1,0 +1,458 @@
+/-
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ -/
+
+import Jvm.Proofs
+import ComposeJvmSemantics
+import KotlinJvmBytecode
+import models.ActionCardNavigationBarUiModel
+import theorems.ActionCardNavigationBarUiModelTheorems
+
+namespace UiApp.KotlinJvmVerification
+open UiApp.KotlinJvmBytecode
+open UiApp.ActionCardNavigationBarUiModel
+open ComposeJvm
+
+set_option maxRecDepth 8000
+set_option maxHeartbeats 400000
+
+/-- Domain extension for `ActionCardNavigationBarKt` Compose UI bytecode verification. -/
+inductive NavBarUserExt where
+  | actionCardState (tab : ActionCardTab)
+  | inlineNavState (tab : ActionCardTab)
+  | backstackEntry (tab : ActionCardTab)
+  | tabDest (tab : ActionCardTab)
+  | stringsSingleton
+  | paramStr (key : String)
+  | singletonsObj
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Domain heap tracking tab click dispatch on `CellUniverseActionCardState`. -/
+structure NavBarUserHeap where
+  clickedTab : Option ActionCardTab := none
+  deriving DecidableEq, Repr, Inhabited
+
+abbrev NavBarExt := ComposeExt NavBarUserExt
+abbrev NavBarHeap := ComposeHeap NavBarUserExt NavBarUserHeap
+abbrev NavBarVal := Jvm.JvmVal NavBarExt
+
+def navLam1Sig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.ActionCardNavigationBar$lambda$1:(Lcom/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState;Landroidx/compose/foundation/layout/RowScope;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+def navLam11Sig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.ActionCardNavigationBar$lambda$1$1:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+def navLam13Sig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.ActionCardNavigationBar$lambda$1$3:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+def navLam15Sig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.ActionCardNavigationBar$lambda$1$5:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+def navSingSpeedSig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt.lambda_1867934115$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+def navSingEditSig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt.lambda_1605994714$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+def navSingSettingsSig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt.lambda__476556645$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+def speedClickCls : String :=
+  "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$1$1"
+
+def editClickCls : String :=
+  "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$3$1"
+
+def settingsClickCls : String :=
+  "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$5$1"
+
+/-- Active composer heap for standalone composable lambda invocation (inside an active parent group). -/
+def navBarLambdaInitHeap (user : NavBarUserHeap := {}) : NavBarHeap :=
+  { composer := Compose.startRestartGroup {} 0, user := user }
+
+/-- Minimal non-recursive hooks for executing the 3 tab click lambda `invoke()V` bodies. -/
+private def navClickLeafHooks : Jvm.JvmHooks NavBarExt NavBarHeap :=
+  mkComposeHooks
+    (descArity := liftedDescArity)
+    (userCheckCast := fun cls u =>
+      match u, cls with
+      | .actionCardState _, "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" =>
+        some (.ext (.user u))
+      | _, _ => none)
+    (userInvokeStatic := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onSpeedClicked$default",
+          [.ext (.user (.actionCardState _)), _, _, _] =>
+        some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .speed } })
+      | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onEditClicked$default",
+          [.ext (.user (.actionCardState _)), _, _, _] =>
+        some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .edit } })
+      | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onSettingsClicked$default",
+          [.ext (.user (.actionCardState _)), _, _, _] =>
+        some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .settings } })
+      | _, _, _ => none)
+
+/-- Compositional hooks for `ActionCardNavigationBarKt`, its 3 tab click lambdas, and `ComposableSingletons`:
+    threads `(jh, hp)` through `runChild`, captures actual `recomposeArgs`, and fails closed (`none`) on child failure. -/
+def navBarHooks
+    (runChild : String → List NavBarVal → Jvm.JvmHeap NavBarExt → NavBarHeap →
+      Option (List UiNode × Jvm.JvmHeap NavBarExt × NavBarHeap)) :
+    Jvm.JvmHooks NavBarExt NavBarHeap :=
+  mkComposeHooks
+    (isSubtypeOf := fun a b =>
+      a == b || b == "java/lang/Object" ||
+      (b == "kotlin/jvm/functions/Function0" &&
+        (a == speedClickCls || a == editClickCls || a == settingsClickCls)))
+    (userCheckCast := fun cls u =>
+      match u, cls with
+      | .backstackEntry _, "com/alexvanyo/composelife/navigation/BackstackEntry" => some (.ext (.user u))
+      | .actionCardState _, "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" =>
+        some (.ext (.user u))
+      | _, _ => none)
+    (descArity := liftedDescArity)
+    (userInstanceOf := fun u cls =>
+      match u, cls with
+      | .tabDest .speed, "com/alexvanyo/composelife/ui/app/action/InlineActionCardNavigation$Speed" => true
+      | .tabDest .edit, "com/alexvanyo/composelife/ui/app/action/InlineActionCardNavigation$Edit" => true
+      | .tabDest .settings, "com/alexvanyo/composelife/ui/app/action/InlineActionCardNavigation$Settings" => true
+      | _, _ => false)
+    (userGetStatic := fun st cls field _ =>
+      match st.jvmHeap.getStatic? cls field with
+      | some v => some v
+      | none =>
+        match cls, field with
+        | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "INSTANCE" =>
+          some (.ext (.user .singletonsObj))
+        | "com/alexvanyo/composelife/ui/app/resources/Strings", "INSTANCE" =>
+          some (.ext (.user .stringsSingleton))
+        | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString", "$stable" =>
+          some (.i32 0)
+        | _, _ => none)
+    (userInvokeInterface := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "getInlineNavigationState",
+          [.ext (.user (.actionCardState tab))] =>
+        some (some (.ext (.user (.inlineNavState tab))), st.jvmHeap, st.heap)
+      | _, _, _ => none)
+    (userInvokeVirtual := fun st cls method desc args =>
+      match cls, method, desc, args with
+      | "com/alexvanyo/composelife/navigation/BackstackEntry", "getValue", _,
+          [.ext (.user (.backstackEntry tab))] =>
+        some (some (.ext (.user (.tabDest tab))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
+          "getLambda$1867934115$ComposeLife_ui_app", _, _ =>
+        let (id, hp') := allocLambda st.heap navSingSpeedSig []
+        some (some (.ext (.composableLambda 1867934115 navSingSpeedSig id)), st.jvmHeap, hp')
+      | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
+          "getLambda$1605994714$ComposeLife_ui_app", _, _ =>
+        let (id, hp') := allocLambda st.heap navSingEditSig []
+        some (some (.ext (.composableLambda 1605994714 navSingEditSig id)), st.jvmHeap, hp')
+      | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
+          "getLambda$-476556645$ComposeLife_ui_app", _, _ =>
+        let (id, hp') := allocLambda st.heap navSingSettingsSig []
+        some (some (.ext (.composableLambda 3818410651 navSingSettingsSig id)), st.jvmHeap, hp')
+      | cls, "invoke", "()V", [selfVal] =>
+        let prog? : Option (List Jvm.JvmInstr) :=
+          if cls == speedClickCls then some ActionCardNavigationBarKt_ActionCardNavigationBar_1_1_1_invoke_prog
+          else if cls == editClickCls then some ActionCardNavigationBarKt_ActionCardNavigationBar_1_3_1_invoke_prog
+          else if cls == settingsClickCls then some ActionCardNavigationBarKt_ActionCardNavigationBar_1_5_1_invoke_prog
+          else none
+        match prog? with
+        | some prog =>
+          match Jvm.runJvmRes navClickLeafHooks 20 prog (initComposeState [(0, selfVal)] st.heap st.jvmHeap) with
+          | some (_, endSt) => some (none, endSt.jvmHeap, endSt.heap)
+          | none => none
+        | none => none
+      | _, _, _, _ => none)
+    (userInvokeSpecial := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "<init>", _ =>
+        some (none, st.jvmHeap, st.heap)
+      | cls, "<init>", [.heapRef addr, recv] =>
+        if cls == speedClickCls || cls == editClickCls || cls == settingsClickCls then
+          let jh' := st.jvmHeap.set addr (.instance cls [("receiver", recv)])
+          some (none, jh', st.heap)
+        else none
+      | cls, "<init>", [.allocRef _, _] =>
+        if cls == speedClickCls || cls == editClickCls || cls == settingsClickCls then
+          some (none, st.jvmHeap, st.heap)
+        else none
+      | _, _, _ => none)
+    (userInvokeStatic := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/navigation/NavigationStateKt", "getCurrentEntry",
+          [.ext (.user (.inlineNavState tab))] =>
+        some (some (.ext (.user (.backstackEntry tab))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/util/WindowInsetsExtensionsKt", "getZero", _ =>
+        some (some (.ext (.windowInsets "Zero")), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getSpeed", _ =>
+        some (some (.ext (.user (.paramStr "Speed"))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getEdit", _ =>
+        some (some (.ext (.user (.paramStr "Edit"))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getSettings", _ =>
+        some (some (.ext (.user (.paramStr "Settings"))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt",
+          "parameterizedStringResource", [.ext (.user (.paramStr k)), _, _] =>
+        some (some (.str k), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onSpeedClicked$default",
+          [.ext (.user (.actionCardState _)), _, _, _] =>
+        some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .speed } })
+      | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onEditClicked$default",
+          [.ext (.user (.actionCardState _)), _, _, _] =>
+        some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .edit } })
+      | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onSettingsClicked$default",
+          [.ext (.user (.actionCardState _)), _, _, _] =>
+        some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .settings } })
+      | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar$lambda$0", args =>
+        evalLiftedStatic (mkComposeHooks (descArity := liftedDescArity)) 30
+          ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_0_prog args st.jvmHeap st.heap
+      | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar", _ =>
+        some (none, st.jvmHeap, recordRecompose st.heap args)
+      | _, _, _ => none)
+    (invokeComposableLambda := fun target caps _ jh hp =>
+      match runChild target caps jh hp with
+      | some (ns, jh', hp') =>
+        let hp'' :=
+          match hp'.frameStack with
+          | f :: rest => { hp' with frameStack := { f with children := f.children ++ ns } :: rest }
+          | [] => { hp' with rootNodes := hp'.rootNodes ++ ns }
+        some (jh', hp'')
+      | none => none)
+
+/-- Base (non-recursive) hooks for icon lambdas, singleton label lambdas, click lambdas, `lambda$0`, and `lambda$2`. -/
+def navBarBaseHooks : Jvm.JvmHooks NavBarExt NavBarHeap :=
+  navBarHooks (fun _ _ _ _ => none)
+
+/-- Real lifted execution of the 3 tab icon lambdas (`lambda$1$1`, `lambda$1$3`, `lambda$1$5`)
+    and the 3 `ComposableSingletons` tab label lambdas (`Speed`, `Edit`, `Settings`),
+    dispatching on capture shape before checking exact `target` to minimize kernel string comparisons. -/
+def navBarExecIcon (target : String) (caps : List NavBarVal)
+    (jh : Jvm.JvmHeap NavBarExt) (hp : NavBarHeap) :
+    Option (List UiNode × Jvm.JvmHeap NavBarExt × NavBarHeap) :=
+  let innerHp : NavBarHeap := { hp with frameStack := [], rootNodes := [] }
+  let runProg (fuel : Nat) (prog : List Jvm.JvmInstr) (locals : List (Nat × NavBarVal)) :=
+    match Jvm.runJvmResFast navBarBaseHooks fuel prog 0 prog (initComposeState locals innerHp jh) with
+    | some (_, endSt) =>
+      let hp' : NavBarHeap :=
+        { hp with
+          composer := endSt.heap.composer
+          lambdas := endSt.heap.lambdas
+          nextLambdaId := endSt.heap.nextLambdaId
+          user := endSt.heap.user }
+      some (endSt.heap.rootNodes, endSt.jvmHeap, hp')
+    | none => none
+  match caps with
+  | [] =>
+    if target == navSingSpeedSig then
+      runProg 100 ComposableSingletons_ActionCardNavigationBarKt_lambda_1867934115_lambda_0_prog
+        [(0, .ext .composer), (1, .i32 0)]
+    else if target == navSingEditSig then
+      runProg 100 ComposableSingletons_ActionCardNavigationBarKt_lambda_1605994714_lambda_0_prog
+        [(0, .ext .composer), (1, .i32 0)]
+    else if target == navSingSettingsSig then
+      runProg 100 ComposableSingletons_ActionCardNavigationBarKt_lambda__476556645_lambda_0_prog
+        [(0, .ext .composer), (1, .i32 0)]
+    else none
+  | [selVal] =>
+    if target == navLam11Sig then
+      runProg 80 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_1_prog
+        [(0, selVal), (1, .ext .composer), (2, .i32 0)]
+    else if target == navLam13Sig then
+      runProg 80 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_3_prog
+        [(0, selVal), (1, .ext .composer), (2, .i32 0)]
+    else if target == navLam15Sig then
+      runProg 80 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_5_prog
+        [(0, selVal), (1, .ext .composer), (2, .i32 0)]
+    else none
+  | _ => none
+
+/-- Real lifted execution of the `NavigationBar` content lambda (`lambda$1`),
+    threading `(jh, hp)` and failing closed (`none`) on unknown target or child failure. -/
+def navBarExecBody (target : String) (caps : List NavBarVal)
+    (jh : Jvm.JvmHeap NavBarExt) (hp : NavBarHeap) :
+    Option (List UiNode × Jvm.JvmHeap NavBarExt × NavBarHeap) :=
+  let innerHp : NavBarHeap := { hp with frameStack := [], rootNodes := [] }
+  match caps with
+  | [stateVal] =>
+    if target == navLam1Sig then
+      match Jvm.runJvmResFast (navBarHooks navBarExecIcon) 350
+          ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_prog 0
+          ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_prog
+          (initComposeState [(0, stateVal), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)] innerHp jh) with
+      | some (_, endSt) =>
+        let hp' : NavBarHeap :=
+          { hp with
+            composer := endSt.heap.composer
+            lambdas := endSt.heap.lambdas
+            nextLambdaId := endSt.heap.nextLambdaId
+            user := endSt.heap.user }
+        some (endSt.heap.rootNodes, endSt.jvmHeap, hp')
+      | none => none
+    else none
+  | _ => none
+
+def navBarInitState (tab : ActionCardTab) (isElevated : Bool)
+    (hp : NavBarHeap := default) (jh : Jvm.JvmHeap NavBarExt := {}) : Jvm.JvmState NavBarExt NavBarHeap :=
+  initComposeState
+    [(0, .ext (.user (.actionCardState tab))), (1, .i32 (if isElevated then 1 else 0)),
+     (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+    hp jh
+
+theorem navBar_singSpeed_equiv :
+    ∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 100 ComposableSingletons_ActionCardNavigationBarKt_lambda_1867934115_lambda_0_prog
+        (initComposeState [(0, .ext .composer), (1, .i32 0)] (navBarLambdaInitHeap {})) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.rootNodes = [.text "Speed" []] :=
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+
+theorem navBar_singEdit_equiv :
+    ∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 100 ComposableSingletons_ActionCardNavigationBarKt_lambda_1605994714_lambda_0_prog
+        (initComposeState [(0, .ext .composer), (1, .i32 0)] (navBarLambdaInitHeap {})) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.rootNodes = [.text "Edit" []] :=
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+
+theorem navBar_singSettings_equiv :
+    ∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 100 ComposableSingletons_ActionCardNavigationBarKt_lambda__476556645_lambda_0_prog
+        (initComposeState [(0, .ext .composer), (1, .i32 0)] (navBarLambdaInitHeap {})) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.rootNodes = [.text "Settings" []] :=
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+
+theorem navBar_lam11_equiv (sel : Bool) :
+    ∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 80 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_1_prog
+        (initComposeState [(0, .i32 (if sel then 1 else 0)), (1, .ext .composer), (2, .i32 0)]
+          (navBarLambdaInitHeap {})) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.rootNodes = [.icon (if sel then "Icons.Filled.Speed" else "Icons.Outlined.Speed") (some "") []] := by
+  cases sel <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+
+theorem navBar_lam13_equiv (sel : Bool) :
+    ∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 80 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_3_prog
+        (initComposeState [(0, .i32 (if sel then 1 else 0)), (1, .ext .composer), (2, .i32 0)]
+          (navBarLambdaInitHeap {})) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.rootNodes = [.icon (if sel then "Icons.Filled.Edit" else "Icons.Outlined.Edit") (some "") []] := by
+  cases sel <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+
+theorem navBar_lam15_equiv (sel : Bool) :
+    ∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 80 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_5_prog
+        (initComposeState [(0, .i32 (if sel then 1 else 0)), (1, .ext .composer), (2, .i32 0)]
+          (navBarLambdaInitHeap {})) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.rootNodes = [.icon (if sel then "Icons.Filled.Settings" else "Icons.Outlined.Settings") (some "") []] := by
+  cases sel <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+
+theorem navBar_lam1_equiv (tab : ActionCardTab) :
+    let speedSel := tab == .speed
+    let editSel := tab == .edit
+    let settingsSel := tab == .settings
+    ∃ endSt,
+      Jvm.runJvmRes (navBarHooks navBarExecIcon) 350 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_prog
+        (initComposeState
+          [(0, .ext (.user (.actionCardState tab))), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)]
+          (navBarLambdaInitHeap {})) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.rootNodes =
+        [ .navigationBarItem speedSel speedClickCls
+            [.icon (if speedSel then "Icons.Filled.Speed" else "Icons.Outlined.Speed") (some "") []]
+            [.text "Speed" []] [],
+          .navigationBarItem editSel editClickCls
+            [.icon (if editSel then "Icons.Filled.Edit" else "Icons.Outlined.Edit") (some "") []]
+            [.text "Edit" []] [],
+          .navigationBarItem settingsSel settingsClickCls
+            [.icon (if settingsSel then "Icons.Filled.Settings" else "Icons.Outlined.Settings") (some "") []]
+            [.text "Settings" []] [] ] := by
+  cases tab <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+
+/-- UI Theorem 3: End-to-end tab click dispatch — invoking the lifted `$1$1$1`, `$1$3$1`, `$1$5$1`
+    `invoke()V` and `invoke()Object` methods dispatches `onSpeedClicked`, `onEditClicked`,
+    and `onSettingsClicked` on `CellUniverseActionCardState`. -/
+theorem actionCardNavBar_clickLambdas_dispatch_equiv (tab : ActionCardTab) :
+    let hSpeed := (({} : Jvm.JvmHeap NavBarExt).alloc
+      (.instance speedClickCls [("receiver", .ext (.user (.actionCardState tab)))])).2
+    let hEdit := (({} : Jvm.JvmHeap NavBarExt).alloc
+      (.instance editClickCls [("receiver", .ext (.user (.actionCardState tab)))])).2
+    let hSettings := (({} : Jvm.JvmHeap NavBarExt).alloc
+      (.instance settingsClickCls [("receiver", .ext (.user (.actionCardState tab)))])).2
+    (∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 0)] default hSpeed) = some (.unit, endSt) ∧
+      endSt.heap.user.clickedTab = some .speed) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 0)] default hSpeed) = some (.ext .unitObj, endSt) ∧
+      endSt.heap.user.clickedTab = some .speed) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_3_1_invoke_prog
+        (initComposeState [(0, .heapRef 0)] default hEdit) = some (.unit, endSt) ∧
+      endSt.heap.user.clickedTab = some .edit) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_3_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 0)] default hEdit) = some (.ext .unitObj, endSt) ∧
+      endSt.heap.user.clickedTab = some .edit) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_5_1_invoke_prog
+        (initComposeState [(0, .heapRef 0)] default hSettings) = some (.unit, endSt) ∧
+      endSt.heap.user.clickedTab = some .settings) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_5_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 0)] default hSettings) = some (.ext .unitObj, endSt) ∧
+      endSt.heap.user.clickedTab = some .settings) := by
+  cases tab <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+
+/-- UI Theorem 5: `State` delegate (`lambda$0`), `updateScope` (`lambda$2`) forwarding exact arguments +
+    `updateChangedFlags (changed ||| 1)` + `defMask`, and `ComposableSingletons` `<init>`, `<clinit>`, and getters. -/
+theorem actionCardNavBar_helpers_equiv (c : UInt64) (tab : ActionCardTab)
+    (isElevated : Bool) (changed defMask : UInt32) :
+    Jvm.runJvm navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_0_prog
+      (initComposeState [(0, .ext (.stateVal c))]) = some (.i64 c) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_2_prog
+        (initComposeState
+          [(0, .ext (.user (.actionCardState tab))), (1, .i32 (if isElevated then 1 else 0)),
+           (2, .ext (.modifier [])), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.user (.actionCardState tab)), .i32 (if isElevated then 1 else 0),
+          .ext (.modifier []), .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)),
+          .i32 defMask]]) ∧
+    Jvm.runJvm navBarBaseHooks 10 ComposableSingletons_ActionCardNavigationBarKt_init_prog
+      (initComposeState [(0, .ext (.user .singletonsObj))]) = some .unit ∧
+    (∃ endSt,
+      Jvm.runJvmRes navBarBaseHooks 60 ComposableSingletons_ActionCardNavigationBarKt_clinit_prog
+        (initComposeState []) = some (.unit, endSt) ∧
+      Jvm.runJvm navBarBaseHooks 10
+        ComposableSingletons_ActionCardNavigationBarKt_getLambda_1867934115_ComposeLife_ui_app_prog
+        (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
+        some (.ext (.composableLambda 1867934115 navSingSpeedSig 0)) ∧
+      Jvm.runJvm navBarBaseHooks 10
+        ComposableSingletons_ActionCardNavigationBarKt_getLambda_1605994714_ComposeLife_ui_app_prog
+        (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
+        some (.ext (.composableLambda 1605994714 navSingEditSig 1)) ∧
+      Jvm.runJvm navBarBaseHooks 10
+        ComposableSingletons_ActionCardNavigationBarKt_getLambda__476556645_ComposeLife_ui_app_prog
+        (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
+        some (.ext (.composableLambda 3818410651 navSingSettingsSig 2))) := by
+  cases tab <;> cases isElevated <;> exact ⟨rfl, ⟨_, rfl, rfl, rfl⟩, rfl, ⟨_, rfl, rfl, rfl, rfl⟩⟩
+
+end UiApp.KotlinJvmVerification

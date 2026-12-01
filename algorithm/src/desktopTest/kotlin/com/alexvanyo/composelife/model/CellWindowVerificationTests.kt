@@ -37,36 +37,33 @@ class CellWindowVerificationTests {
                 |theorem real_cellWindow_constructor_enforces_invariant
                 |    (rp : String → Option (List JvmInstr)) (d sf k : Nat) (l t r b : Int32)
                 |    (jh : Jvm.JvmHeap AlgExt) :
-                |    (t ≤ b ∧ l ≤ r →
+                |    match mkCellWindowModel l t r b with
+                |    | some w =>
+                |      (t ≤ b ∧ l ≤ r) ∧
                 |      (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 28)
                 |          Algorithm.RealJvmBytecode.CellWindow_constructor_impl_prog
                 |          (initKotlinJvmState [(0, .ext (.intRect l.toUInt32 t.toUInt32 r.toUInt32 b.toUInt32))]
                 |            jh)).map
                 |          cellWindowRunOut =
-                |        some (.ext (.intRect l.toUInt32 t.toUInt32 r.toUInt32 b.toUInt32), jh)) ∧
-                |    (¬(t ≤ b ∧ l ≤ r) →
+                |        some (cellWindowIntRect w, jh)
+                |    | none =>
+                |      ¬(t ≤ b ∧ l ≤ r) ∧
                 |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 28) Algorithm.RealJvmBytecode.CellWindow_constructor_impl_prog
                 |          (initKotlinJvmState [(0, .ext (.intRect l.toUInt32 t.toUInt32 r.toUInt32 b.toUInt32))] jh) =
-                |        none) := by
+                |        none := by
                 |  have hprog : Algorithm.RealJvmBytecode.CellWindow_constructor_impl_prog =
                 |      Algorithm.KotlinJvmBytecode.CellWindow_constructor_impl_prog := rfl
                 |  rw [hprog]
                 |  have h := cellWindow_constructorImpl_equiv rp d sf k l t r b jh
-                |  constructor
-                |  · intro hv
-                |    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp ((mkCellWindowModel_some_iff l t r b).mpr hv)
-                |    have hw' : w = ⟨l, t, r, b⟩ := by
-                |      simp only [mkCellWindowModel] at hw
-                |      split at hw <;> simp_all
-                |    rw [hw, hw'] at h
-                |    exact h
-                |  · intro hv
-                |    have hn : mkCellWindowModel l t r b = none := by
-                |      cases hc : mkCellWindowModel l t r b with
-                |      | none => rfl
-                |      | some w => exact absurd ((mkCellWindowModel_some_iff l t r b).mp (by simp [hc])) hv
-                |    rw [hn] at h
-                |    simpa using h
+                |  cases hc : mkCellWindowModel l t r b with
+                |  | some w =>
+                |    rw [hc] at h
+                |    exact ⟨(mkCellWindowModel_some_iff l t r b).mp (by simp [hc]), h⟩
+                |  | none =>
+                |    rw [hc] at h
+                |    refine ⟨fun hv => ?_, by simpa using h⟩
+                |    have hsome := (mkCellWindowModel_some_iff l t r b).mpr hv
+                |    simp [hc] at hsome
             """.trimMargin(),
         )
     }

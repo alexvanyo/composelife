@@ -130,17 +130,18 @@ def UiNode.allInteractiveNodesAccessible (tree : List UiNode) : Bool :=
       | _ => true)
     tree
 
-/-- Active container frame pushed on `Composer.createNode` and popped on `Composer.endNode`. -/
+/-- Active container frame pushed on `Composer.createNode` / `useNode` and popped on `Composer.endNode`. -/
 structure UiFrame where
   kind : String := "Layout"
   mods : List ModAttr := []
   children : List UiNode := []
+  reused : Bool := false
   deriving BEq, Repr, Inhabited
 
 /-- Extension values shared by all `@Composable` JVM bytecode verifications. -/
 inductive ComposeExt (UserExt : Type) where
   | composer
-  | scopeUpdateScope (groupKey : Int32)
+  | scopeUpdateScope (groupPath : Compose.GroupPath)
   | stateRef (stateId : Nat)
   | modifier (mods : List ModAttr)
   | alignment (name : String)
@@ -188,6 +189,7 @@ structure ComposeHeap (UserExt UserHeap : Type) where
   skipped : Bool := false
   updateScopeLambda : Option String := none
   recomposeCalls : Nat := 0
+  recomposeArgs : List (List (Jvm.JvmVal (ComposeExt UserExt))) := []
   contentDesc : Option String := none
   toggleState : Option String := none
   user : UserHeap
@@ -205,10 +207,13 @@ def beginRecomposeHeap {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserH
     rootNodes := []
     skipped := false }
 
-/-- Record a recomposition self-call on `ComposeHeap`. -/
-def recordRecompose {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap) :
+/-- Record a recomposition self-call on `ComposeHeap`, optionally capturing the forwarded argument list. -/
+def recordRecompose {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap)
+    (args : List (Jvm.JvmVal (ComposeExt UserExt)) := []) :
     ComposeHeap UserExt UserHeap :=
-  { hp with recomposeCalls := hp.recomposeCalls + 1 }
+  { hp with
+    recomposeCalls := hp.recomposeCalls + 1
+    recomposeArgs := hp.recomposeArgs ++ [args] }
 
 /-- Append a `UiNode` to the top frame on `frameStack`, or to `rootNodes` if the stack is empty. -/
 def emitNode {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap) (node : UiNode) :
@@ -219,8 +224,9 @@ def emitNode {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap) (node
 
 /-- Push a fresh `UiFrame` onto `frameStack`. -/
 def pushFrame {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap)
-    (kind : String := "Layout") (mods : List ModAttr := []) : ComposeHeap UserExt UserHeap :=
-  { hp with frameStack := { kind := kind, mods := mods, children := [] } :: hp.frameStack }
+    (kind : String := "Layout") (mods : List ModAttr := []) (reused : Bool := false) :
+    ComposeHeap UserExt UserHeap :=
+  { hp with frameStack := { kind := kind, mods := mods, children := [], reused := reused } :: hp.frameStack }
 
 /-- Pop the top `UiFrame` and emit it as `UiNode.layout` into the parent frame (or `rootNodes`).
     Fails closed (`none`) if `frameStack` is empty. -/
@@ -239,19 +245,27 @@ def mapTopFrame {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap)
   | f :: rest => some { hp with frameStack := fn f :: rest }
   | [] => none
 
-/-- Allocate a captured lambda entry in `ComposeHeap.lambdas`. -/
+/-- Allocate a captured lambda entry in `ComposeHeap.lambdas`.
+Non-capturing lambdas (`captures = []`) reuse their singleton ID, mirroring JVM `LambdaMetafactory` caching. -/
 def allocLambda {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap)
     (target : String) (captures : List (Jvm.JvmVal (ComposeExt UserExt))) :
     Nat × ComposeHeap UserExt UserHeap :=
-  let id := hp.nextLambdaId
-  (id, { hp with lambdas := (id, target, captures) :: hp.lambdas, nextLambdaId := id + 1 })
+  if captures.isEmpty then
+    match hp.lambdas.find? (fun p => p.2.2.isEmpty && p.2.1 == target) with
+    | some (existingId, _, _) => (existingId, hp)
+    | none =>
+      let id := hp.nextLambdaId
+      (id, { hp with lambdas := (id, target, []) :: hp.lambdas, nextLambdaId := id + 1 })
+  else
+    let id := hp.nextLambdaId
+    (id, { hp with lambdas := (id, target, captures) :: hp.lambdas, nextLambdaId := id + 1 })
 
 /-- Look up a captured lambda's target name and captured arguments by ID. -/
 def getLambda? {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap) (id : Nat) :
     Option (String × List (Jvm.JvmVal (ComposeExt UserExt))) :=
   (hp.lambdas.find? (fun p => p.1 == id)).map Prod.snd
 
-private def beqJvmValList {UserExt : Type} [DecidableEq UserExt] :
+def beqJvmValList {UserExt : Type} [DecidableEq UserExt] :
     List (Jvm.JvmVal (ComposeExt UserExt)) → List (Jvm.JvmVal (ComposeExt UserExt)) → Bool
   | [], [] => true
   | a :: as, b :: bs => Jvm.JvmVal.beqVal (fun x y => x == y) a b && beqJvmValList as bs
@@ -443,13 +457,33 @@ def checkCastComposeExt {UserExt : Type}
     | .user u, cls => userCheckCast cls u
     | _, _ => none
 
+def beqComposeStruct {UserExt : Type} [DecidableEq UserExt]
+    (jh : Jvm.JvmHeap (ComposeExt UserExt))
+    (a b : Jvm.JvmVal (ComposeExt UserExt)) : Bool :=
+  a.equalsModeled jh (fun _ => true) && b.equalsModeled jh (fun _ => true) &&
+    Jvm.JvmVal.beqVal (fun x y => x == y) a b
+
+def beqComposeRef {UserExt : Type} [DecidableEq UserExt]
+    (a b : Jvm.JvmVal (ComposeExt UserExt)) : Bool :=
+  match Jvm.JvmVal.refEq? (fun x y => some (x == y)) a b with
+  | some eq => eq
+  | none =>
+    match a, b with
+    | .i32 x, .i32 y => x == y
+    | .i64 x, .i64 y => x == y
+    | .f32 x, .f32 y => (x.isNaN && y.isNaN) || x.toBits == y.toBits
+    | .f64 x, .f64 y => (x.isNaN && y.isNaN) || x.toBits == y.toBits
+    | .bool x, .bool y => x == y
+    | .str x, .str y => x == y
+    | _, _ => false
+
 /-- Build `Jvm.JvmHooks` with full Compose runtime + Material3/Foundation UI tree semantics,
     plus pluggable module-specific callbacks for user classes, lambdas, and custom composables. -/
 def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
     (isSubtypeOf : String → String → Bool := fun a b => a == b || b == "java/lang/Object")
     (userInstanceOf : UserExt → String → Bool := fun _ _ => false)
     (userCheckCast : String → UserExt → Option (Jvm.JvmVal (ComposeExt UserExt)) := fun _ _ => none)
-    (descArity : String → String → Option Nat := fun _ _ => none)
+    (descArity : String → String → String → Option Nat := fun _ _ _ => none)
     (userGetStatic : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap) →
       String → String → String → Option (Jvm.JvmVal (ComposeExt UserExt)) := fun _ _ _ _ => none)
     (userInvokeStatic : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap) →
@@ -472,7 +506,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
       String → List (Jvm.JvmVal (ComposeExt UserExt)) → List (Jvm.JvmVal (ComposeExt UserExt)) →
       Jvm.JvmHeap (ComposeExt UserExt) → ComposeHeap UserExt UserHeap →
       Option (Jvm.JvmHeap (ComposeExt UserExt) × ComposeHeap UserExt UserHeap) :=
-      fun _ _ _ jh hp => some (jh, hp)) :
+      fun _ _ _ _ _ => none) :
     Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap) :=
   let evalComposeLambda (lamVal : Jvm.JvmVal (ComposeExt UserExt))
       (extraArgs : List (Jvm.JvmVal (ComposeExt UserExt)))
@@ -524,279 +558,323 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
         | some v => some v
         | none => st.jvmHeap.getStatic? cls field
     stepInvokeDynamic := fun st bsmKind bsmArg desc =>
-      match bsmKind with
-      | "LambdaMetafactory" =>
-        let nCaps := (descArity bsmKind desc).getD (countDescArgs desc)
-        match popArgs nCaps st.stack with
-        | none => .inr none
-        | some (caps, rest) =>
-          let (id, hp') := allocLambda st.heap bsmArg caps
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda bsmArg id) :: rest, heap := hp' })
-      | _ => .inr none
+      match st with
+      | ⟨pc, stk, locs, jh, hp⟩ =>
+        match bsmKind with
+        | "LambdaMetafactory" =>
+          let nCaps := (descArity "<invokedynamic>" bsmKind desc).getD (countDescArgs desc)
+          match popArgs nCaps stk with
+          | none => .inr none
+          | some (caps, rest) =>
+            match allocLambda hp bsmArg caps with
+            | (id, hp') =>
+              .inl (some ⟨pc + 1, .ext (.lambda bsmArg id) :: rest, locs, jh, hp'⟩)
+        | _ => .inr none
     stepInvokeInterface := fun st cls method desc =>
-      let nArgs := (descArity method desc).getD (countDescArgs desc) + 1
-      match popArgs nArgs st.stack with
+      match st with
+      | ⟨pc, stk, locs, jh, hp⟩ =>
+      let nArgs := (descArity cls method desc).getD (countDescArgs desc) + 1
+      match popArgs nArgs stk with
       | none => .inr none
       | some (args, rest) =>
         let res? : Option (Option (Jvm.JvmVal (ComposeExt UserExt)) × Jvm.JvmHeap (ComposeExt UserExt) ×
             ComposeHeap UserExt UserHeap) :=
           match cls, method, args with
-          | "androidx/compose/runtime/Composer", "startRestartGroup", [_, .i32 key] =>
-            let comp' := Compose.startRestartGroup st.heap.composer key.toInt32
-            some (some (.ext .composer), st.jvmHeap, { st.heap with composer := comp' })
-          | "androidx/compose/runtime/Composer", "endRestartGroup", _ =>
-            let (k?, comp') := Compose.endRestartGroup st.heap.composer
-            let scopeVal := match k? with | some k => .ext (.scopeUpdateScope k) | none => .null
-            some (some scopeVal, st.jvmHeap, { st.heap with composer := comp' })
-          | "androidx/compose/runtime/Composer", "startReplaceGroup", _ =>
-            some (none, st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "endReplaceGroup", _ =>
-            some (none, st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "startMovableGroup", _ =>
-            some (none, st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "endMovableGroup", _ =>
-            some (none, st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "startDefaults", _ =>
-            let comp' := Compose.startDefaults st.heap.composer
-            some (none, st.jvmHeap, { st.heap with composer := comp' })
-          | "androidx/compose/runtime/Composer", "endDefaults", _ =>
-            let comp' := Compose.endDefaults st.heap.composer
-            some (none, st.jvmHeap, { st.heap with composer := comp' })
-          | "androidx/compose/runtime/Composer", "getDefaultsInvalid", _ =>
-            let b := Compose.getDefaultsInvalid st.heap.composer
-            some (some (.i32 (if b then 1 else 0)), st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "startReusableNode", _ =>
-            some (none, st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "changed", [_, v]
-          | "androidx/compose/runtime/Composer", "changedInstance", [_, v] =>
-            let (changed, comp') :=
-              Compose.checkChangedSlot (Jvm.JvmVal.beqVal (fun a b => a == b)) st.heap.composer v
-            some (some (.i32 (if changed then 1 else 0)), st.jvmHeap, { st.heap with composer := comp' })
-          | "androidx/compose/runtime/Composer", "shouldExecute", [_, .i32 paramChanged, .i32 flags] =>
-            let res := Compose.shouldExecute st.heap.composer (paramChanged != 0) flags.toInt32
-            some (some (.i32 (if res then 1 else 0)), st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "skipToGroupEnd", _ =>
-            let skippedBody := !Compose.inDefaultsPhase st.heap.composer
-            let comp' := Compose.skipToGroupEnd st.heap.composer
-            some (none, st.jvmHeap, { st.heap with composer := comp', skipped := st.heap.skipped || skippedBody })
-          | "androidx/compose/runtime/Composer", "getInserting", _ =>
-            some (some (.i32 (if st.heap.composer.inserting then 1 else 0)), st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "createNode", _
-          | "androidx/compose/runtime/Composer", "useNode", _ =>
-            some (none, st.jvmHeap, pushFrame st.heap)
-          | "androidx/compose/runtime/Composer", "endNode", _ =>
-            (popFrameEmitLayout st.heap).map fun hp' => (none, st.jvmHeap, hp')
-          | "androidx/compose/runtime/Composer", "getApplier", _ =>
-            some (some (.ext .applier), st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "getCurrentCompositionLocalMap", _ =>
-            some (some (.ext .compositionLocalMap), st.jvmHeap, st.heap)
-          | "androidx/compose/runtime/Composer", "rememberedValue", _ =>
-            let (v?, comp') := Compose.readRememberSlot st.heap.composer
-            let outVal := v?.getD (.ext .composerEmpty)
-            some (some outVal, st.jvmHeap, { st.heap with composer := comp' })
-          | "androidx/compose/runtime/Composer", "updateRememberedValue", [_, v] =>
-            let comp' := Compose.writeRememberSlot st.heap.composer v
-            some (none, st.jvmHeap, { st.heap with composer := comp' })
-          | "androidx/compose/runtime/ScopeUpdateScope", "updateScope", [.ext (.scopeUpdateScope gk), lam] =>
-            let comp' := Compose.setGroupRestartClosure st.heap.composer gk lam
-            some (none, st.jvmHeap, { st.heap with composer := comp', updateScopeLambda := extractStr? lam })
+          | "androidx/compose/runtime/Composer", "startRestartGroup", [.ext .composer, .i32 key] =>
+            let comp' := Compose.startRestartGroup hp.composer key.toInt32
+            some (some (.ext .composer), jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "endRestartGroup", [.ext .composer] =>
+            match Compose.endRestartGroup hp.composer with
+            | (p?, comp') =>
+              let scopeVal := match p? with | some p => .ext (.scopeUpdateScope p) | none => .null
+              some (some scopeVal, jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "startReplaceGroup", [.ext .composer, .i32 key] =>
+            let comp' := Compose.startReplaceGroup (beqComposeStruct jh) hp.composer key.toInt32
+            some (none, jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "endReplaceGroup", [.ext .composer] =>
+            (Compose.endReplaceGroup hp.composer).map fun comp' =>
+              (none, jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "startMovableGroup", [.ext .composer, .i32 key, dataKey] =>
+            let comp' := Compose.startMovableGroup (beqComposeStruct jh) hp.composer key.toInt32 dataKey
+            some (none, jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "endMovableGroup", [.ext .composer] =>
+            (Compose.endMovableGroup hp.composer).map fun comp' =>
+              (none, jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "startDefaults", [.ext .composer] =>
+            let comp' := Compose.startDefaults hp.composer
+            some (none, jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "endDefaults", [.ext .composer] =>
+            let comp' := Compose.endDefaults hp.composer
+            some (none, jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "getDefaultsInvalid", [.ext .composer] =>
+            let b := Compose.getDefaultsInvalid hp.composer
+            some (some (.i32 (if b then 1 else 0)), jh, hp)
+          | "androidx/compose/runtime/Composer", "startReusableNode", [.ext .composer] =>
+            some (none, jh, hp)
+          | "androidx/compose/runtime/Composer", "changed", [.ext .composer, v] =>
+            match Compose.checkChangedSlot (beqComposeStruct jh) hp.composer v with
+            | (changed, comp') =>
+              some (some (.i32 (if changed then 1 else 0)), jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "changedInstance", [.ext .composer, v] =>
+            match Compose.checkChangedSlot beqComposeRef hp.composer v with
+            | (changed, comp') =>
+              some (some (.i32 (if changed then 1 else 0)), jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "shouldExecute", [.ext .composer, .i32 paramChanged, .i32 flags] =>
+            (Compose.shouldExecute? hp.composer (paramChanged != 0) flags.toInt32).map fun res =>
+              (some (.i32 (if res then 1 else 0)), jh, hp)
+          | "androidx/compose/runtime/Composer", "skipToGroupEnd", [.ext .composer] =>
+            let skippedBody := !Compose.inDefaultsPhase hp.composer
+            let comp' := Compose.skipToGroupEnd hp.composer
+            some (none, jh, { hp with composer := comp', skipped := hp.skipped || skippedBody })
+          | "androidx/compose/runtime/Composer", "getInserting", [.ext .composer] =>
+            some (some (.i32 (if hp.composer.inserting then 1 else 0)), jh, hp)
+          | "androidx/compose/runtime/Composer", "createNode", [.ext .composer, _] =>
+            if hp.composer.inserting then
+              some (none, jh, pushFrame hp (reused := false))
+            else none
+          | "androidx/compose/runtime/Composer", "useNode", [.ext .composer] =>
+            if !hp.composer.inserting then
+              some (none, jh, pushFrame hp (reused := true))
+            else none
+          | "androidx/compose/runtime/Composer", "endNode", [.ext .composer] =>
+            (popFrameEmitLayout hp).map fun hp' => (none, jh, hp')
+          | "androidx/compose/runtime/Composer", "getApplier", [.ext .composer] =>
+            some (some (.ext .applier), jh, hp)
+          | "androidx/compose/runtime/Composer", "getCurrentCompositionLocalMap", [.ext .composer] =>
+            some (some (.ext .compositionLocalMap), jh, hp)
+          | "androidx/compose/runtime/Composer", "rememberedValue", [.ext .composer] =>
+            match Compose.readRememberSlot hp.composer with
+            | (v?, comp') =>
+              let outVal := v?.getD (.ext .composerEmpty)
+              some (some outVal, jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/Composer", "updateRememberedValue", [.ext .composer, v] =>
+            let comp' := Compose.writeRememberSlot hp.composer v
+            some (none, jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/ScopeUpdateScope", "updateScope", [.ext (.scopeUpdateScope gp), lam] =>
+            let comp' := Compose.setGroupRestartClosure hp.composer gp lam
+            some (none, jh, { hp with composer := comp', updateScopeLambda := extractStr? lam })
           | "androidx/compose/runtime/State", "getValue", [.ext (.stateVal c)] =>
-            some (some (.ext (.stateVal c)), st.jvmHeap, st.heap)
+            some (some (.ext (.stateVal c)), jh, hp)
           | "androidx/compose/runtime/State", "getValue", [.ext (.stateRef sid)]
           | "androidx/compose/runtime/MutableState", "getValue", [.ext (.stateRef sid)] =>
-            (Compose.readMutableState st.heap.composer sid).map fun (v, comp') =>
-              (some v, st.jvmHeap, { st.heap with composer := comp' })
+            (Compose.readMutableState hp.composer sid).map fun (v, comp') =>
+              (some v, jh, { hp with composer := comp' })
           | "androidx/compose/runtime/MutableState", "setValue", [.ext (.stateRef sid), newVal] =>
             (Compose.writeMutableState (Jvm.JvmVal.beqVal (fun a b => a == b))
-              st.heap.composer sid newVal).map fun comp' =>
-              (none, st.jvmHeap, { st.heap with composer := comp' })
+              hp.composer sid newVal).map fun comp' =>
+              (none, jh, { hp with composer := comp' })
           | "androidx/compose/ui/graphics/drawscope/DrawScope", "toPx-0680j_4", [_, dpVal] =>
-            some (some dpVal, st.jvmHeap, st.heap)
+            some (some dpVal, jh, hp)
           | "androidx/compose/foundation/layout/BoxScope", "align", [_, modVal, .ext (.alignment al)] =>
-            (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.align al]))), st.jvmHeap, st.heap)
+            (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.align al]))), jh, hp)
           | "androidx/compose/ui/Modifier", "then", [m1, m2] =>
             match extractMods? m1, extractMods? m2 with
-            | some ms1, some ms2 => some (some (.ext (.modifier (ms1 ++ ms2))), st.jvmHeap, st.heap)
+            | some ms1, some ms2 => some (some (.ext (.modifier (ms1 ++ ms2))), jh, hp)
             | _, _ => none
           | "kotlin/jvm/functions/Function2", "invoke", [fnVal@(.ext (.lambda _ _)), a1, a2]
           | "kotlin/jvm/functions/Function2", "invoke", [fnVal@(.ext (.composableLambda _ _ _)), a1, a2] =>
-            match evalComposeLambda fnVal [a1, a2] st.jvmHeap st.heap with
+            match evalComposeLambda fnVal [a1, a2] jh hp with
             | some (jh', hp') => some (some (.ext .unitObj), jh', hp')
             | none => none
           | "kotlin/jvm/functions/Function3", "invoke", [fnVal@(.ext (.lambda _ _)), a1, a2, a3]
           | "kotlin/jvm/functions/Function3", "invoke", [fnVal@(.ext (.composableLambda _ _ _)), a1, a2, a3] =>
-            match evalComposeLambda fnVal [a1, a2, a3] st.jvmHeap st.heap with
+            match evalComposeLambda fnVal [a1, a2, a3] jh hp with
             | some (jh', hp') => some (some (.ext .unitObj), jh', hp')
             | none => none
-          | _, _, _ => userInvokeInterface st cls method desc args
+          | _, _, _ => userInvokeInterface ⟨pc, stk, locs, jh, hp⟩ cls method desc args
         match res? with
         | some (ret?, jh', hp') =>
-          .inl (some { st with
-            pc := st.pc + 1
-            stack := match ret? with | some v => v :: rest | none => rest
-            jvmHeap := jh'
-            heap := hp' })
+          .inl (some ⟨pc + 1, match ret? with | some v => v :: rest | none => rest, locs, jh', hp'⟩)
         | none => .inr none
     stepInvokeVirtual := fun st cls method desc =>
-      let nArgs := (descArity method desc).getD (countDescArgs desc) + 1
-      match popArgs nArgs st.stack with
+      match st with
+      | ⟨pc, stk, locs, jh, hp⟩ =>
+      let nArgs := (descArity cls method desc).getD (countDescArgs desc) + 1
+      match popArgs nArgs stk with
       | none => .inr none
       | some (args, rest) =>
         let res? : Option (Option (Jvm.JvmVal (ComposeExt UserExt)) × Jvm.JvmHeap (ComposeExt UserExt) ×
             ComposeHeap UserExt UserHeap) :=
           match cls, method, args with
           | "androidx/compose/ui/Alignment$Companion", "getTopStart", _ =>
-            some (some (.ext (.alignment "TopStart")), st.jvmHeap, st.heap)
+            some (some (.ext (.alignment "TopStart")), jh, hp)
           | "androidx/compose/ui/Alignment$Companion", "getCenter", _ =>
-            some (some (.ext (.alignment "Center")), st.jvmHeap, st.heap)
+            some (some (.ext (.alignment "Center")), jh, hp)
           | "androidx/compose/ui/Alignment$Companion", "getCenterEnd", _ =>
-            some (some (.ext (.alignment "CenterEnd")), st.jvmHeap, st.heap)
+            some (some (.ext (.alignment "CenterEnd")), jh, hp)
           | "androidx/compose/ui/Alignment$Companion", "getCenterVertically", _ =>
-            some (some (.ext (.alignment "CenterVertically")), st.jvmHeap, st.heap)
+            some (some (.ext (.alignment "CenterVertically")), jh, hp)
           | "androidx/compose/foundation/layout/Arrangement", "getStart", _ =>
-            some (some (.ext (.arrangement "Start")), st.jvmHeap, st.heap)
+            some (some (.ext (.arrangement "Start")), jh, hp)
           | "androidx/compose/foundation/layout/Arrangement", "spacedBy-0680j_4", _ =>
-            some (some (.ext (.arrangement "spacedBy")), st.jvmHeap, st.heap)
+            some (some (.ext (.arrangement "spacedBy")), jh, hp)
           | "androidx/compose/runtime/Composer$Companion", "getEmpty", _ =>
-            some (some (.ext .composerEmpty), st.jvmHeap, st.heap)
+            some (some (.ext .composerEmpty), jh, hp)
           | "androidx/compose/ui/node/ComposeUiNode$Companion", "getConstructor", _ =>
-            some (some (.ext .composeUiNodeConstructor), st.jvmHeap, st.heap)
+            some (some (.ext .composeUiNodeConstructor), jh, hp)
           | "androidx/compose/ui/node/ComposeUiNode$Companion", "getSetMeasurePolicy", _ =>
-            some (some (.ext (.composeUiNodeSetter "measurePolicy")), st.jvmHeap, st.heap)
+            some (some (.ext (.composeUiNodeSetter "measurePolicy")), jh, hp)
           | "androidx/compose/ui/node/ComposeUiNode$Companion", "getSetModifier", _ =>
-            some (some (.ext (.composeUiNodeSetter "modifier")), st.jvmHeap, st.heap)
+            some (some (.ext (.composeUiNodeSetter "modifier")), jh, hp)
           | "androidx/compose/ui/node/ComposeUiNode$Companion", "getSetResolvedCompositionLocals", _ =>
-            some (some (.ext (.composeUiNodeSetter "locals")), st.jvmHeap, st.heap)
+            some (some (.ext (.composeUiNodeSetter "locals")), jh, hp)
           | "androidx/compose/ui/node/ComposeUiNode$Companion", "getSetCompositeKeyHash", _ =>
-            some (some (.ext (.composeUiNodeSetter "keyHash")), st.jvmHeap, st.heap)
+            some (some (.ext (.composeUiNodeSetter "keyHash")), jh, hp)
           | "androidx/compose/ui/node/ComposeUiNode$Companion", "getApplyOnDeactivatedNodeAssertion", _ =>
-            some (some (.ext (.composeUiNodeSetter "deactivated")), st.jvmHeap, st.heap)
+            some (some (.ext (.composeUiNodeSetter "deactivated")), jh, hp)
           | "androidx/compose/ui/semantics/Role$Companion", "getCheckbox-o7Vup1c", _ =>
-            some (some (.i32 1), st.jvmHeap, st.heap)
+            some (some (.i32 1), jh, hp)
           | "androidx/compose/ui/semantics/Role$Companion", "getSwitch-o7Vup1c", _ =>
-            some (some (.i32 2), st.jvmHeap, st.heap)
+            some (some (.i32 2), jh, hp)
           | "androidx/compose/ui/graphics/Color$Companion", "getUnspecified-0d7_KjU", _ =>
-            some (some (.i64 16), st.jvmHeap, st.heap)
+            some (some (.i64 16), jh, hp)
           | "androidx/compose/ui/graphics/Color", "unbox-impl", [.ext (.stateVal c)]
           | "androidx/compose/ui/graphics/Color", "unbox-impl", [.i64 c] =>
-            some (some (.i64 c), st.jvmHeap, st.heap)
+            some (some (.i64 c), jh, hp)
           | "androidx/compose/material3/MaterialTheme", "getColorScheme", _ =>
-            some (some (.ext .colorScheme), st.jvmHeap, st.heap)
+            some (some (.ext .colorScheme), jh, hp)
           | "androidx/compose/material3/ColorScheme", "getOutline-0d7_KjU", _ =>
-            some (some (.i64 0), st.jvmHeap, st.heap)
+            some (some (.i64 0), jh, hp)
           | "androidx/compose/material3/ColorScheme", "getSecondary-0d7_KjU", _ =>
-            some (some (.i64 0xFF625B71), st.jvmHeap, st.heap)
+            some (some (.i64 0xFF625B71), jh, hp)
           | "androidx/compose/material3/ColorScheme", "getSurfaceContainerHigh-0d7_KjU", _ =>
-            some (some (.i64 0xFF202020), st.jvmHeap, st.heap)
+            some (some (.i64 0xFF202020), jh, hp)
           | "androidx/compose/material3/ColorScheme", "getSurfaceContainerLow-0d7_KjU", _ =>
-            some (some (.i64 0xFF101010), st.jvmHeap, st.heap)
+            some (some (.i64 0xFF101010), jh, hp)
           | "androidx/compose/material3/TooltipAnchorPosition$Companion", "getAbove-lOKsHw4", _ =>
-            some (some (.i32 0), st.jvmHeap, st.heap)
+            some (some (.i32 0), jh, hp)
           | "androidx/compose/material3/TooltipDefaults", "rememberTooltipPositionProvider-Hu5FAss", _ =>
-            some (some (.ext .tooltipPosProvider), st.jvmHeap, st.heap)
+            some (some (.ext .tooltipPosProvider), jh, hp)
           | "androidx/compose/material/icons/Icons", "getDefault", _ =>
-            some (some (.ext (.iconVector "Icons.Filled")), st.jvmHeap, st.heap)
-          | _, _, _ => userInvokeVirtual st cls method desc args
+            some (some (.ext (.iconVector "Icons.Filled")), jh, hp)
+          | _, _, _ => userInvokeVirtual ⟨pc, stk, locs, jh, hp⟩ cls method desc args
         match res? with
         | some (ret?, jh', hp') =>
-          .inl (some { st with
-            pc := st.pc + 1
-            stack := match ret? with | some v => v :: rest | none => rest
-            jvmHeap := jh'
-            heap := hp' })
+          .inl (some ⟨pc + 1, match ret? with | some v => v :: rest | none => rest, locs, jh', hp'⟩)
         | none => .inr none
     stepInvokeSpecial := fun st cls method desc =>
-      let nArgs := (descArity method desc).getD (countDescArgs desc) + 1
-      match popArgs nArgs st.stack with
+      match st with
+      | ⟨pc, stk, locs, jh, hp⟩ =>
+      let nArgs := (descArity cls method desc).getD (countDescArgs desc) + 1
+      match popArgs nArgs stk with
       | none => .inr none
       | some (args, rest) =>
-        match userInvokeSpecial st cls method desc args with
+        match userInvokeSpecial ⟨pc, stk, locs, jh, hp⟩ cls method desc args with
         | some (ret?, jh', hp') =>
-          let stk' :=
+          let stk'? : Option (List (Jvm.JvmVal (ComposeExt UserExt))) :=
             match ret?, rest with
-            | some v, .allocRef _ :: rest' => v :: rest'
-            | some v, _ => v :: rest
-            | none, _ => rest
-          .inl (some { st with
-            pc := st.pc + 1
-            stack := stk'
-            jvmHeap := jh'
-            heap := hp' })
+            | some v, .allocRef allocCls :: rest' =>
+              if method == "<init>" then
+                if allocCls == cls then some (v :: rest') else none
+              else some (v :: .allocRef allocCls :: rest')
+            | some v, _ =>
+              if method == "<init>" then none else some (v :: rest)
+            | none, _ => some rest
+          match stk'? with
+          | some stk' => .inl (some ⟨pc + 1, stk', locs, jh', hp'⟩)
+          | none => .inr none
         | none =>
-          if cls == "java/lang/Object" && method == "<init>" then
-            .inl (some { st with pc := st.pc + 1, stack := rest })
+          if cls == "java/lang/Object" && method == "<init>" && desc == "()V" then
+            match args with
+            | [recv] =>
+              if recv.isRef then .inl (some ⟨pc + 1, rest, locs, jh, hp⟩)
+              else .inr none
+            | _ => .inr none
           else .inr none
     stepInvokeStatic := fun st cls method desc =>
-      let nArgs := (descArity method desc).getD (countDescArgs desc)
-      match popArgs nArgs st.stack with
+      match st with
+      | ⟨pc, stk, locs, jh, hp⟩ =>
+      let nArgs := (descArity cls method desc).getD (countDescArgs desc)
+      match popArgs nArgs stk with
       | none => .inr none
       | some (args, rest) =>
         let res? : Option (Option (Jvm.JvmVal (ComposeExt UserExt)) × Jvm.JvmHeap (ComposeExt UserExt) ×
             ComposeHeap UserExt UserHeap) :=
           match cls, method, args with
-          | "androidx/compose/runtime/ComposerKt", "isTraceInProgress", _ =>
-            some (some (.i32 0), st.jvmHeap, st.heap)
+          | "androidx/compose/runtime/ComposerKt", "isTraceInProgress", [] =>
+            some (some (.i32 (if hp.composer.traceEnabled then 1 else 0)), jh, hp)
           | "androidx/compose/runtime/ComposerKt", "traceEventStart", _ =>
-            some (none, st.jvmHeap, st.heap)
+            some (none, jh, hp)
           | "androidx/compose/runtime/ComposerKt", "traceEventEnd", _ =>
-            some (none, st.jvmHeap, st.heap)
+            some (none, jh, hp)
           | "androidx/compose/runtime/ComposerKt", "sourceInformation", _ =>
-            some (none, st.jvmHeap, st.heap)
+            some (none, jh, hp)
           | "androidx/compose/runtime/ComposerKt", "sourceInformationMarkerStart", _ =>
-            some (none, st.jvmHeap, st.heap)
+            some (none, jh, hp)
           | "androidx/compose/runtime/ComposerKt", "sourceInformationMarkerEnd", _ =>
-            some (none, st.jvmHeap, st.heap)
+            some (none, jh, hp)
           | "androidx/compose/runtime/ComposablesKt", "getCurrentCompositeKeyHashCode", _ =>
-            some (some (.i64 0), st.jvmHeap, st.heap)
+            some (some (.i64 0), jh, hp)
           | "androidx/compose/runtime/ComposablesKt", "invalidApplier", _ =>
             none
           | "androidx/compose/runtime/EffectsKt", "createCompositionCoroutineScope", _ =>
-            some (some (.ext .coroutineScope), st.jvmHeap, st.heap)
+            some (some (.ext .coroutineScope), jh, hp)
           | "androidx/compose/runtime/RecomposeScopeImplKt", "updateChangedFlags", [.i32 flags] =>
-            some (some (.i32 (Compose.updateChangedFlags flags)), st.jvmHeap, st.heap)
+            some (some (.i32 (Compose.updateChangedFlags flags)), jh, hp)
           | "androidx/compose/runtime/SnapshotStateKt", "mutableStateOf$default", [initial, _, _, _] =>
-            let (sid, comp') := Compose.allocMutableState st.heap.composer initial
-            some (some (.ext (.stateRef sid)), st.jvmHeap, { st.heap with composer := comp' })
+            match Compose.allocMutableState hp.composer initial with
+            | (sid, comp') => some (some (.ext (.stateRef sid)), jh, { hp with composer := comp' })
           | "androidx/compose/runtime/Updater", "constructor-impl", [c] =>
-            some (some c, st.jvmHeap, st.heap)
+            some (some c, jh, hp)
           | "androidx/compose/runtime/Updater", "reconcile-impl", _ =>
-            some (none, st.jvmHeap, st.heap)
+            some (none, jh, hp)
           | "androidx/compose/runtime/Updater", "set-impl", [_, val, .ext (.composeUiNodeSetter setter)] =>
             let hp'? :=
               match setter, val with
               | "measurePolicy", .ext (.measurePolicy kind) =>
-                mapTopFrame st.heap (fun f => { f with kind := kind })
+                mapTopFrame hp (fun f => { f with kind := kind })
               | "modifier", .ext (.modifier ms) =>
-                mapTopFrame st.heap (fun f => { f with mods := ms })
-              | _, _ => some st.heap
-            hp'?.map fun hp' => (none, st.jvmHeap, hp')
+                mapTopFrame hp (fun f => { f with mods := ms })
+              | "locals", _ | "keyHash", _ | "deactivated", _ =>
+                mapTopFrame hp id
+              | _, _ => none
+            hp'?.map fun hp' => (none, jh, hp')
           | "androidx/compose/runtime/internal/ComposableLambdaKt", "rememberComposableLambda",
               [.i32 key, _, .ext (.lambda target capId), _, _] =>
-            some (some (.ext (.composableLambda key target capId)), st.jvmHeap, st.heap)
+            some (some (.ext (.composableLambda key target capId)), jh, hp)
           | "androidx/compose/runtime/internal/ComposableLambdaKt", "composableLambdaInstance",
               [.i32 key, _, .ext (.lambda target capId)] =>
-            some (some (.ext (.composableLambda key target capId)), st.jvmHeap, st.heap)
+            some (some (.ext (.composableLambda key target capId)), jh, hp)
           | "androidx/compose/ui/ComposedModifierKt", "materializeModifier", [_, modVal] =>
-            some (some modVal, st.jvmHeap, st.heap)
+            some (some modVal, jh, hp)
           | "androidx/compose/ui/unit/Dp", "constructor-impl", [v] =>
-            some (some v, st.jvmHeap, st.heap)
+            some (some v, jh, hp)
           | "androidx/compose/ui/geometry/Offset", "constructor-impl", [v] =>
-            some (some v, st.jvmHeap, st.heap)
+            some (some v, jh, hp)
           | "androidx/compose/ui/geometry/CornerRadius", "constructor-impl", [v] =>
-            some (some v, st.jvmHeap, st.heap)
-          | "androidx/compose/ui/geometry/Size", "times-7Ah8Wj8", [.i64 sz, .f32 _] =>
-            some (some (.i64 sz), st.jvmHeap, st.heap)
+            some (some v, jh, hp)
+          | "androidx/compose/ui/geometry/Size", "times-7Ah8Wj8", [.i64 sz, .f32 factor] =>
+            let w := Float32.ofBits (sz >>> 32).toUInt32
+            let h := Float32.ofBits sz.toUInt32
+            let sz' : UInt64 := ((w * factor).toBits.toUInt64 <<< 32) ||| (h * factor).toBits.toUInt64
+            some (some (.i64 sz'), jh, hp)
           | "androidx/compose/ui/graphics/Color", "copy-wmQWz5c$default",
-              [.i64 color, .f32 _, .f32 _, .f32 _, .f32 _, .i32 _, _] =>
-            some (some (.i64 color), st.jvmHeap, st.heap)
+              [.i64 color, .f32 alpha, .f32 red, .f32 green, .f32 blue, .i32 mask, handler] =>
+            if !handler.isNull then none
+            else if (mask &&& 15) == 15 then
+              some (some (.i64 color), jh, hp)
+            else if (color &&& 0x3F) == 0 then
+              let f2b (f : Float32) : Option UInt64 :=
+                if f.isNaN || f < 0.0 || f > 1.0 then none
+                else some (UInt64.ofNat ((f * 255.0 + 0.5).toUInt32.toNat &&& 0xFF))
+              let a? := if (mask &&& 1) != 0 then some ((color >>> 56) &&& 0xFF) else f2b alpha
+              let r? := if (mask &&& 2) != 0 then some ((color >>> 48) &&& 0xFF) else f2b red
+              let g? := if (mask &&& 4) != 0 then some ((color >>> 40) &&& 0xFF) else f2b green
+              let b? := if (mask &&& 8) != 0 then some ((color >>> 32) &&& 0xFF) else f2b blue
+              match a?, r?, g?, b? with
+              | some a, some r, some g, some b =>
+                let c' : UInt64 := (a <<< 56) ||| (r <<< 48) ||| (g <<< 40) ||| (b <<< 32)
+                some (some (.i64 c'), jh, hp)
+              | _, _, _, _ => none
+            else none
           | "androidx/compose/animation/core/AnimationSpecKt", "spring$default", _ =>
-            some (some (.ext .animationSpec), st.jvmHeap, st.heap)
+            some (some (.ext .animationSpec), jh, hp)
           | "androidx/compose/animation/SingleValueAnimationKt", "animateColorAsState-euL9pac",
               .i64 targetColor :: _ =>
-            some (some (.ext (.stateVal targetColor)), st.jvmHeap, st.heap)
+            some (some (.ext (.stateVal targetColor)), jh, hp)
           | "androidx/compose/foundation/CanvasKt", "Canvas", [modVal, onDrawVal, _, _] =>
             match extractMods? modVal, extractStr? onDrawVal with
-            | some ms, some drawNm => some (none, st.jvmHeap, emitNode st.heap (.canvas drawNm ms))
+            | some ms, some drawNm => some (none, jh, emitNode hp (.canvas drawNm ms))
             | _, _ => none
           | "androidx/compose/foundation/ClickableKt", "combinedClickable-hoGz1lA$default",
               [modVal, _, _, roleVal, _, onLongClickVal, _, _, _, onClickVal, _, _] =>
@@ -805,47 +883,47 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               let roleNm := match roleVal with | .ext (.role r) => some r | _ => none
               let longClickOpt := match onLongClickVal with | .null => none | v => extractStr? v
               let attr := ModAttr.combinedClickable roleNm clickNm longClickOpt
-              some (some (.ext (.modifier (ms ++ [attr]))), st.jvmHeap, st.heap)
+              some (some (.ext (.modifier (ms ++ [attr]))), jh, hp)
             | _, _ => none
           | "androidx/compose/foundation/interaction/InteractionSourceKt", "MutableInteractionSource", _ =>
-            some (some (.ext .interactionSource), st.jvmHeap, st.heap)
+            some (some (.ext .interactionSource), jh, hp)
           | "androidx/compose/foundation/layout/RowKt", "rowMeasurePolicy", _ =>
-            some (some (.ext (.measurePolicy "Row")), st.jvmHeap, st.heap)
+            some (some (.ext (.measurePolicy "Row")), jh, hp)
           | "androidx/compose/foundation/layout/RowScope", "weight$default", [_, modVal, .f32 w, _, _, _] =>
-            (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.weight w.toBits]))), st.jvmHeap, st.heap)
+            (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.weight w.toBits]))), jh, hp)
           | "androidx/compose/foundation/layout/BoxKt", "maybeCachedBoxMeasurePolicy", _ =>
-            some (some (.ext (.measurePolicy "Box")), st.jvmHeap, st.heap)
+            some (some (.ext (.measurePolicy "Box")), jh, hp)
           | "androidx/compose/foundation/layout/SizeKt", "fillMaxWidth$default", [modVal, .f32 frac, .i32 mask, _] =>
             (extractMods? modVal).map fun ms =>
               let fOpt := if (mask &&& 1) == 0 then some frac.toBits else none
-              (some (.ext (.modifier (ms ++ [.fillMaxWidth fOpt]))), st.jvmHeap, st.heap)
+              (some (.ext (.modifier (ms ++ [.fillMaxWidth fOpt]))), jh, hp)
           | "androidx/compose/foundation/layout/SizeKt", "fillMaxSize$default", [modVal, .f32 frac, .i32 mask, _] =>
             (extractMods? modVal).map fun ms =>
               let fOpt := if (mask &&& 1) == 0 then some frac.toBits else none
-              (some (.ext (.modifier (ms ++ [.fillMaxSize fOpt]))), st.jvmHeap, st.heap)
+              (some (.ext (.modifier (ms ++ [.fillMaxSize fOpt]))), jh, hp)
           | "androidx/compose/foundation/layout/SizeKt", "width-3ABfNKs", [modVal, .f32 dp] =>
-            (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.widthDp dp.toBits]))), st.jvmHeap, st.heap)
+            (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.widthDp dp.toBits]))), jh, hp)
           | "androidx/compose/foundation/layout/SizeKt", "size-3ABfNKs", [modVal, .f32 dp] =>
-            (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.sizeDp dp.toBits]))), st.jvmHeap, st.heap)
+            (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.sizeDp dp.toBits]))), jh, hp)
           | "androidx/compose/foundation/layout/PaddingKt", "padding-VpY3zN4$default",
               [modVal, .f32 h, .f32 _, .i32 mask, _] =>
             (extractMods? modVal).map fun ms =>
               let hBits := if (mask &&& 1) == 0 then h.toBits else (Jvm.i32ToFloat32 0).toBits
-              (some (.ext (.modifier (ms ++ [.paddingHorizontalDp hBits]))), st.jvmHeap, st.heap)
+              (some (.ext (.modifier (ms ++ [.paddingHorizontalDp hBits]))), jh, hp)
           | "androidx/compose/ui/state/ToggleableStateKt", "ToggleableState", [b] =>
             (extractBool? b).map fun bv =>
               let nm := if bv then "On" else "Off"
-              (some (.ext (.toggleableState nm)), st.jvmHeap, st.heap)
+              (some (.ext (.toggleableState nm)), jh, hp)
           | "androidx/compose/ui/semantics/Role", "box-impl", [.i32 code] =>
             let nm := if code == 1 then "Checkbox" else if code == 2 then "Switch" else "Role"
-            some (some (.ext (.role nm)), st.jvmHeap, st.heap)
+            some (some (.ext (.role nm)), jh, hp)
           | "androidx/compose/foundation/selection/ToggleableKt", "toggleable-O2vRcR0",
               [modVal, valBool, _, _, enBool, roleVal, onValChange] =>
             match extractMods? modVal, extractBool? valBool, extractBool? enBool, extractStr? onValChange with
             | some ms, some vb, some eb, some cbNm =>
               let roleNm := match roleVal with | .ext (.role r) => some r | _ => none
               let attr := ModAttr.toggleable vb eb roleNm cbNm
-              some (some (.ext (.modifier (ms ++ [attr]))), st.jvmHeap, st.heap)
+              some (some (.ext (.modifier (ms ++ [attr]))), jh, hp)
             | _, _, _, _ => none
           | "androidx/compose/foundation/selection/ToggleableKt", "triStateToggleable-oSLSa3U$default",
               [modVal, .ext (.toggleableState stNm), enVal, roleVal, _, onClickVal, .i32 mask, _] =>
@@ -856,47 +934,47 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
                   match roleVal with | .ext (.role r) => some r | _ => none
                 else none
               let attr := ModAttr.triStateToggleable stNm enabled roleNm clickNm
-              some (some (.ext (.modifier (ms ++ [attr]))), st.jvmHeap, st.heap)
+              some (some (.ext (.modifier (ms ++ [attr]))), jh, hp)
             | _, _, _ => none
           | "androidx/compose/ui/semantics/SemanticsModifierKt", "semantics", [modVal, mergeVal, _] =>
             match extractMods? modVal, extractBool? mergeVal with
             | some ms, some mb =>
-              some (some (.ext (.modifier (ms ++ [.semantics mb]))), st.jvmHeap, st.heap)
+              some (some (.ext (.modifier (ms ++ [.semantics mb]))), jh, hp)
             | _, _ => none
           | "androidx/compose/ui/semantics/SemanticsModifierKt", "semantics$default",
               [modVal, mergeVal, lamVal, .i32 mask, _] =>
             match extractMods? modVal, extractBool? mergeVal, extractStr? lamVal with
             | some ms, some mb, some lamNm =>
               let merge := if (mask &&& 1) == 0 then mb else false
-              some (some (.ext (.modifier (ms ++ [.semanticsLambda merge lamNm]))), st.jvmHeap, st.heap)
+              some (some (.ext (.modifier (ms ++ [.semanticsLambda merge lamNm]))), jh, hp)
             | _, _, _ => none
           | "androidx/compose/ui/semantics/SemanticsModifierKt", "clearAndSetSemantics", [modVal, lamVal] =>
             match extractMods? modVal, extractStr? lamVal with
             | some ms, some lamNm =>
-              some (some (.ext (.modifier (ms ++ [.clearAndSetSemantics lamNm]))), st.jvmHeap, st.heap)
+              some (some (.ext (.modifier (ms ++ [.clearAndSetSemantics lamNm]))), jh, hp)
             | _, _ => none
           | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setContentDescription", [_, .str desc] =>
-            some (none, st.jvmHeap, { st.heap with contentDesc := some desc })
+            some (none, jh, { hp with contentDesc := some desc })
           | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setToggleableState",
               [_, .ext (.toggleableState s)] =>
-            some (none, st.jvmHeap, { st.heap with toggleState := some s })
+            some (none, jh, { hp with toggleState := some s })
           | "androidx/compose/foundation/layout/SpacerKt", "Spacer", [modVal, _, _] =>
-            (extractMods? modVal).map fun ms => (none, st.jvmHeap, emitNode st.heap (.spacer ms))
+            (extractMods? modVal).map fun ms => (none, jh, emitNode hp (.spacer ms))
           | "androidx/compose/material3/DividerKt", "HorizontalDivider-9IZ8Weo", modVal :: _ =>
-            (extractMods? modVal).map fun ms => (none, st.jvmHeap, emitNode st.heap (.divider ms))
+            (extractMods? modVal).map fun ms => (none, jh, emitNode hp (.divider ms))
           | "androidx/compose/material3/TextKt", "Text-Nvy7gAk", textVal :: modVal :: _ =>
             match extractStr? textVal, extractMods? modVal with
-            | some s, some ms => some (none, st.jvmHeap, emitNode st.heap (.text s ms))
+            | some s, some ms => some (none, jh, emitNode hp (.text s ms))
             | _, _ => none
           | "androidx/compose/material3/IconKt", "Icon-ww6aTOc",
               .ext (.iconVector vec) :: descVal :: modVal :: _ =>
-            (extractMods? modVal).map fun ms => (none, st.jvmHeap, emitNode st.heap (.icon vec (extractStr? descVal) ms))
+            (extractMods? modVal).map fun ms => (none, jh, emitNode hp (.icon vec (extractStr? descVal) ms))
           | "androidx/compose/material3/IconButtonKt", "IconButton",
               [onClickVal, modVal, _, _, _, _, contentVal, _, _, _] =>
             match extractMods? modVal, extractStr? onClickVal with
             | some ms, some clickNm =>
-              let hp0 := pushFrame st.heap "IconButton" ms
-              match evalComposeLambda contentVal [.ext .composer, .i32 0] st.jvmHeap hp0 with
+              let hp0 := pushFrame hp "IconButton" ms
+              match evalComposeLambda contentVal [.ext .composer, .i32 0] jh hp0 with
               | some (jh1, hp1) =>
                 match hp1.frameStack with
                 | f :: frest =>
@@ -909,8 +987,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               [checkedVal, onChangeVal, modVal, _, _, _, _, contentVal, _, _, _] =>
             match extractBool? checkedVal, extractMods? modVal, extractStr? onChangeVal with
             | some cb, some ms, some cbNm =>
-              let hp0 := pushFrame st.heap "IconToggleButton" ms
-              match evalComposeLambda contentVal [.ext .composer, .i32 0] st.jvmHeap hp0 with
+              let hp0 := pushFrame hp "IconToggleButton" ms
+              match evalComposeLambda contentVal [.ext .composer, .i32 0] jh hp0 with
               | some (jh1, hp1) =>
                 match hp1.frameStack with
                 | f :: frest =>
@@ -924,23 +1002,23 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             match extractBool? checkedVal, extractMods? modVal with
             | some cb, some ms =>
               let cbOpt := match onChangeVal with | .null => none | v => extractStr? v
-              some (none, st.jvmHeap, emitNode st.heap (.checkbox cb cbOpt ms))
+              some (none, jh, emitNode hp (.checkbox cb cbOpt ms))
             | _, _ => none
           | "androidx/compose/material3/SwitchKt", "Switch",
               [checkedVal, onChangeVal, modVal, _, enVal, _, _, _, _, _] =>
             match extractBool? checkedVal, extractBool? enVal, extractMods? modVal with
             | some cb, some eb, some ms =>
               let cbOpt := match onChangeVal with | .null => none | v => extractStr? v
-              some (none, st.jvmHeap, emitNode st.heap (.switch cb eb cbOpt ms))
+              some (none, jh, emitNode hp (.switch cb eb cbOpt ms))
             | _, _, _ => none
           | "androidx/compose/material3/TooltipKt", "rememberTooltipState", _ =>
-            some (some (.ext .tooltipState), st.jvmHeap, st.heap)
+            some (some (.ext .tooltipState), jh, hp)
           | "androidx/compose/material3/TooltipKt", "PlainTooltip-gv3ox5I",
               [_, modVal, _, _, _, _, _, _, _, contentVal, _, _, _] =>
             match extractMods? modVal with
             | some ms =>
-              let hp0 := pushFrame st.heap "PlainTooltip" ms
-              match evalComposeLambda contentVal [.ext .composer, .i32 0] st.jvmHeap hp0 with
+              let hp0 := pushFrame hp "PlainTooltip" ms
+              match evalComposeLambda contentVal [.ext .composer, .i32 0] jh hp0 with
               | some (jh1, hp1) =>
                 match hp1.frameStack with
                 | f :: frest =>
@@ -952,8 +1030,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               [_, tipVal, _, modVal, _, _, _, _, contentVal, _, _, _] =>
             match extractMods? modVal with
             | some ms =>
-              let hpTip0 := pushFrame st.heap "Tooltip" []
-              match evalComposeLambda tipVal [.ext .tooltipScope, .ext .composer, .i32 0] st.jvmHeap hpTip0 with
+              let hpTip0 := pushFrame hp "Tooltip" []
+              match evalComposeLambda tipVal [.ext .tooltipScope, .ext .composer, .i32 0] jh hpTip0 with
               | some (jh1, hpTip1) =>
                 match hpTip1.frameStack with
                 | fTip :: frest1 =>
@@ -973,8 +1051,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               [modVal, .i64 containerColor, _, _, _, contentVal, _, _, _] =>
             match extractMods? modVal with
             | some ms =>
-              let hp0 := pushFrame st.heap "NavigationBar" ms
-              match evalComposeLambda contentVal [.ext .rowScope, .ext .composer, .i32 0] st.jvmHeap hp0 with
+              let hp0 := pushFrame hp "NavigationBar" ms
+              match evalComposeLambda contentVal [.ext .rowScope, .ext .composer, .i32 0] jh hp0 with
               | some (jh1, hp1) =>
                 match hp1.frameStack with
                 | f :: frest =>
@@ -987,8 +1065,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               [_, selVal, onClickVal, iconVal, modVal, _, labelVal, _, _, _, _, _, _] =>
             match extractBool? selVal, extractMods? modVal, extractStr? onClickVal with
             | some sb, some ms, some clickNm =>
-              let hpIc0 := pushFrame st.heap "NavIcon" []
-              match evalComposeLambda iconVal [.ext .composer, .i32 0] st.jvmHeap hpIc0 with
+              let hpIc0 := pushFrame hp "NavIcon" []
+              match evalComposeLambda iconVal [.ext .composer, .i32 0] jh hpIc0 with
               | some (jh1, hpIc1) =>
                 match hpIc1.frameStack with
                 | fIc :: frest1 =>
@@ -1005,21 +1083,17 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               | none => none
             | _, _, _ => none
           | "kotlinx/collections/immutable/ExtensionsKt", "toImmutableList", [xs] =>
-            some (some xs, st.jvmHeap, st.heap)
+            some (some xs, jh, hp)
           | _, _, _ =>
-            match userInvokeStatic st cls method desc args with
+            match userInvokeStatic ⟨pc, stk, locs, jh, hp⟩ cls method desc args with
             | some r => some r
             | none =>
               match materialIconName? cls method with
-              | some iconNm => some (some (.ext (.iconVector iconNm)), st.jvmHeap, st.heap)
+              | some iconNm => some (some (.ext (.iconVector iconNm)), jh, hp)
               | none => none
         match res? with
         | some (ret?, jh', hp') =>
-          .inl (some { st with
-            pc := st.pc + 1
-            stack := match ret? with | some v => v :: rest | none => rest
-            jvmHeap := jh'
-            heap := hp' })
+          .inl (some ⟨pc + 1, match ret? with | some v => v :: rest | none => rest, locs, jh', hp'⟩)
         | none => .inr none }
 
 /-- Run a `@Composable` JVM program once via `Jvm.runJvmResFast` (O(1) sequential stepping) and

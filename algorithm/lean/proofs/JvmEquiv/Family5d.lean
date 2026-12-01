@@ -524,4 +524,67 @@ decreasing_by
       | (have := hnext.1; omega)
       | (have h1 := UInt32.lt_iff_toNat_lt.mp hi; have := UInt32.toNat_lt limit; omega)
 
+/-- End-to-end entry-to-exit equivalence for `deserializeMacrocell.loop` at PC 0 when the loop terminates
+    (`¬ i < numLines`) with heap-encoded `nodes` buffer and `warns` GrowBuf. -/
+theorem deserializeMacrocell_loop_exit_equiv (f : Nat) {locs : Nat → JvmVal}
+    {lines : Array String} {numLines i : UInt32} {bytesAddr nodesAddr nodesDataAddr : Nat}
+    {nodes : Algorithm.GrowBuf Algorithm.MacroCell}
+    {warns : Algorithm.GrowBuf Algorithm.MacrocellWarning}
+    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
+    (hl0 : locs 0 = .strArr lines) (hl1 : locs 1 = .i32 numLines) (hl2 : locs 2 = .i32 i)
+    (hl4 : locs 4 = .heapRef bytesAddr) (hl12 : locs 12 = .heapRef nodesAddr)
+    (hl15 : locs 15 = .ext (.mcWarnGrowBuf warns))
+    (hnodes : jh.get? nodesAddr = some (.objArray "java/lang/Object"
+      #[.boxedInt 0, .heapRef nodesDataAddr, .boxedInt nodes.size]))
+    (hnodesData : jh.get? nodesDataAddr = some (.objArray "java/lang/Object"
+      (nodes.data.map (fun m => JvmVal.ext (AlgExt.mc m)))))
+    (hstat : jh.statics = [])
+    (hge : ¬ i < numLines) :
+    let mcRes := if nodes.size == 0 then Algorithm.emptyLevel4 else Algorithm.macroCellAt nodes.data (nodes.size - 1)
+    let enc := encodeMacrocellResult jh ⟨.ok, warns.toArray, mcRes⟩
+    ∃ pc' locs',
+      runJvmRes (f + (if nodes.size == 0 then 53 else 54) + 6) f_Algorithm_deserializeMacrocell_loop_prog
+        ⟨0, [], locs, jh, hp⟩ =
+        some (enc.1, ⟨pc', [enc.1], locs', enc.2, hp⟩) := by
+  intro mcRes enc
+  obtain ⟨pc', locs', hexit⟩ := step_deserLoop_exit_some (f := f) (_lines := lines) (hp := hp)
+    hl1 hl2 hl12 hl15 hnodes hnodesData hstat hge
+  exact ⟨pc', locs', Jvm.runJvmRes_of_runJvmResFast algHooks _ _ 0 _ _ _ rfl rfl
+    ((step_deserLoop_prelude hl0 hl4).trans hexit)⟩
+
+/-- End-to-end entry-to-error equivalence for `deserializeMacrocell.loop` at PC 0 for arbitrary inputs
+    whose specification returns a non-`.ok` `MacrocellResult`. -/
+theorem deserializeMacrocell_loop_err_equiv
+    {lines : Array String} {numLines i : UInt32} {inLeaf : Bool}
+    {bytesAddr : Nat} {bytes : ByteArray} {limit p col x y : UInt32} {leaf : UInt64}
+    {nodes : Algorithm.GrowBuf Algorithm.MacroCell} {leaves : Algorithm.GrowBuf UInt64}
+    {isLeaf : Algorithm.GrowBuf Bool} {warns : Algorithm.GrowBuf Algorithm.MacrocellWarning}
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
+    (hlocs : DeserLoopLocs locs lines numLines i inLeaf bytesAddr limit p col x y leaf
+      nodes leaves isLeaf warns)
+    (hwarn15 : locs 15 = .ext (.mcWarnGrowBuf warns))
+    (hstat : jh.statics = [])
+    (hnumLe : numLines.toNat ≤ lines.size)
+    (hlinesLt : lines.size < 2 ^ 31)
+    (hbytesLen : ∀ j, j < lines.size → lines[j]!.toByteArray.data.size < 2 ^ 31)
+    (hbytes : inLeaf = true →
+      jh.get? bytesAddr = some (.byteArray bytes.data) ∧
+      limit = bytes.size.toUInt32 ∧
+      bytes.data.size < 2 ^ 31 ∧
+      p.toNat ≤ limit.toNat)
+    (herr : (Algorithm.deserializeMacrocell.loop lines numLines i inLeaf bytes limit p col x y leaf
+      nodes leaves isLeaf warns).status ≠ .ok) :
+    ∃ f pc' enc locs' jh',
+      decodeMacrocellResult ⟨pc', [enc], locs', jh', hp⟩ enc =
+        some (Algorithm.deserializeMacrocell.loop lines numLines i inLeaf bytes limit p col x y leaf
+          nodes leaves isLeaf warns) ∧
+      runJvmRes (f + 6) f_Algorithm_deserializeMacrocell_loop_prog ⟨0, [], locs, jh, hp⟩ =
+        some (enc, ⟨pc', [enc], locs', jh', hp⟩) := by
+  rcases deserializeMacrocell_loop_step_or_err hlocs hwarn15 hstat hnumLe hlinesLt hbytesLen hbytes with
+    ⟨_, f, pc', enc, locs', jh', hdec, hrun⟩ |
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hok, _⟩
+  · exact ⟨f, pc', enc, locs', jh', hdec, Jvm.runJvmRes_of_runJvmResFast algHooks _ _ 0 _ _ _ rfl rfl
+      ((step_deserLoop_prelude hlocs.h0 hlocs.h4).trans (by simpa using hrun 0))⟩
+  · exfalso; rw [hok] at herr; exact herr rfl
+
 end Algorithm.JvmVerification

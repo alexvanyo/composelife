@@ -117,8 +117,8 @@ def mkRectLerpHooks
       | some va, some vb, some vf =>
         .inl (some { st with pc := st.pc + 1, stack := .i32 (lerpInt va.toInt32 vb.toInt32 vf).toUInt32 :: rest })
       | _, _, _ => .inr none
-    | "androidx/compose/ui/unit/IntSize", "constructor-impl", "(J)J", _ =>
-      .inl (some { st with pc := st.pc + 1 })
+    | "androidx/compose/ui/unit/IntSize", "constructor-impl", "(J)J", .i64 p :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i64 p :: rest })
     | _, _, _, _ => .inr none
 
 /-! ### RectExtensionsKt: times & div -/

@@ -27,19 +27,19 @@ import kotlin.test.Test
 class BooleanSettingsVerificationTests {
     @Test
     fun disableAGSLUi_bytecode_equiv() {
-        verifyToggleSpec("DisableAGSLUiKt", "DisableAGSLUi_1_prog", "DisableAGSL", "disableAGSLUi_all_equiv")
+        verifyToggleSpec("DisableAGSLUiKt", "DisableAGSLUi", "DisableAGSL", "disableAGSLUi_all_equiv")
     }
 
     @Test
     fun disableOpenGLUi_bytecode_equiv() {
-        verifyToggleSpec("DisableOpenGLUiKt", "DisableOpenGLUi_1_prog", "DisableOpenGL", "disableOpenGLUi_all_equiv")
+        verifyToggleSpec("DisableOpenGLUiKt", "DisableOpenGLUi", "DisableOpenGL", "disableOpenGLUi_all_equiv")
     }
 
     @Test
     fun doNotKeepProcessUi_bytecode_equiv() {
         verifyToggleSpec(
             "DoNotKeepProcessUiKt",
-            "DoNotKeepProcessUi_1_prog",
+            "DoNotKeepProcessUi",
             "DoNotKeepProcess",
             "doNotKeepProcessUi_all_equiv",
         )
@@ -49,7 +49,7 @@ class BooleanSettingsVerificationTests {
     fun enableWindowShapeClippingUi_bytecode_equiv() {
         verifyToggleSpec(
             "EnableWindowShapeClippingUiKt",
-            "EnableWindowShapeClippingUi_1_prog",
+            "EnableWindowShapeClippingUi",
             "EnableWindowShapeClipping",
             "enableWindowShapeClippingUi_all_equiv",
         )
@@ -59,20 +59,31 @@ class BooleanSettingsVerificationTests {
     fun clipboardWatchingOnboardingCompletedUi_bytecode_equiv() {
         verifyToggleSpec(
             "ClipboardWatchingOnboardingCompletedUiKt",
-            "ClipboardWatchingOnboardingCompletedUi_1_prog",
+            "ClipboardWatchingOnboardingCompletedUi",
             "ClipboardWatchingOnboardingCompleted",
             "clipboardOnboardingUi_all_equiv",
         )
     }
 
-    private fun verifyToggleSpec(className: String, methodSuffix: String, label: String, equivTheorem: String) {
-        val progName = "${className}_$methodSuffix"
+    private fun verifyToggleSpec(className: String, methodBase: String, label: String, equivTheorem: String) {
+        val progMain = "${className}_${methodBase}_prog"
+        val prog1 = "${className}_${methodBase}_1_prog"
+        val progLam1 = "${className}_${methodBase}_lambda_1_prog"
+        val progLam20 = "${className}_${methodBase}_lambda_2_0_prog"
+        val progLam3 = "${className}_${methodBase}_lambda_3_prog"
+        val allProgs = listOf(progMain, prog1, progLam1, progLam20, progLam3)
+        val eqLines = allProgs.mapIndexed { idx, p ->
+            """
+                |  have heq$idx : UiSettings.RealJvmBytecode.$p =
+                |      UiSettings.KotlinJvmBytecode.$p := rfl
+            """.trimMargin()
+        }.joinToString("\n")
         val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "ui-settings",
             classResourcePath = "com/alexvanyo/composelife/ui/settings/$className.class",
             realBytecodeNamespace = "UiSettings.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
-            requiredProgs = listOf(progName),
+            requiredProgs = allProgs,
             defaultImports = listOf(
                 "Jvm.Semantics",
                 "ComposeJvmSemantics",
@@ -90,17 +101,19 @@ class BooleanSettingsVerificationTests {
             leanBody = """
                 |theorem real_$equivTheorem (v : Bool) :
                 |    ∃ endSt,
-                |      Jvm.runJvmRes boolSettingHooks 320 UiSettings.RealJvmBytecode.$progName
+                |      Jvm.runJvmRes boolSettingHooks 320 UiSettings.RealJvmBytecode.$prog1
                 |        (initComposeState
                 |          [(0, .i32 (if v then 1 else 0)), (1, .ext (.lambda "set" 0)),
                 |           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
-                |        [.custom "LabeledSwitch" [("label", "$label"), ("checked", if v then "true" else "false")] [] []] := by
-                |  have heq : UiSettings.RealJvmBytecode.$progName =
-                |      UiSettings.KotlinJvmBytecode.$progName := rfl
-                |  rw [heq]
-                |  have ⟨endSt, hr, hn, _⟩ := ($equivTheorem v).1
+                |        [.custom "LabeledSwitch"
+                |          [("label", "$label"), ("checked", if v then "true" else "false"),
+                |           ("onCheckedChange", "set")] [] []] := by
+                |$eqLines
+                |  have _ := And.intro heq0 (And.intro heq2 (And.intro heq3 heq4))
+                |  rw [heq1]
+                |  have ⟨endSt, hr, hn, _⟩ := ($equivTheorem v 0 0).1
                 |  exact ⟨endSt, hr, hn⟩
             """.trimMargin(),
         )

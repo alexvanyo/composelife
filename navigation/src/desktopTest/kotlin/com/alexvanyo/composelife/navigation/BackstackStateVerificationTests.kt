@@ -29,15 +29,14 @@ class BackstackStateVerificationTests {
     private val entryVerificationSpec = JvmBytecodeVerificationSpec(
         moduleDirName = "navigation",
         classResourcePath = "com/alexvanyo/composelife/navigation/BackstackEntry.class",
+        extraClassResourcePaths = listOf(
+            "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.class",
+            "com/alexvanyo/composelife/navigation/BackstackStateKt.class",
+        ),
         semanticsImport = "JvmSemantics",
         realBytecodeNamespace = "Navigation.RealJvmBytecode",
         instrType = "Navigation.JvmVerification.JvmInstr",
-        requiredProgs = listOf(
-            "BackstackEntry_init_prog",
-            "BackstackEntry_getValue_prog",
-            "BackstackEntry_getPrevious_prog",
-            "BackstackEntry_getId_prog",
-        ),
+        requiredProgs = allBackstackStateProgs,
         defaultImports = listOf(
             "models.BackstackStateModel",
             "theorems.BackstackStateModelTheorems",
@@ -52,20 +51,25 @@ class BackstackStateVerificationTests {
 
     @Test
     fun verifyBackstackStateModelAgainstLiveBytecode() {
+        val equalityGoals = allBackstackStateProgs.joinToString(" ∧\n    ") { prog ->
+            "RealJvmBytecode.$prog = KotlinJvmBytecode.$prog"
+        }
+        val equalityProofs = allBackstackStateProgs.joinToString(", ") { "rfl" }
         entryVerificationSpec.verifyTheorem(
             ownerClass = BackstackStateVerificationTests::class.java,
             theoremName = "live_backstackEntry_verified",
             leanBody = """
-                theorem live_backstackEntry_verified (val prev : Jvm.JvmVal Empty) (id : String) :
-                    let (addr, h0) := ({} : Jvm.JvmHeap Empty).alloc
-                      (.instance "com/alexvanyo/composelife/navigation/BackstackEntry"
-                        [("value", val), ("previous", prev), ("id", .str id)])
-                    Jvm.runJvm bsHooks 10 RealJvmBytecode.BackstackEntry_getId_prog
-                      (Jvm.initJvmState [(0, .heapRef addr)] (.i32 0) () h0) = some (.str id) := by
-                  rw [show RealJvmBytecode.BackstackEntry_getId_prog =
-                    KotlinJvmBytecode.BackstackEntry_getId_prog from rfl]
-                  exact backstackEntry_getId_equiv val prev id
-            """.trimIndent(),
+                |theorem live_backstackEntry_verified (val prev : BsVal) (id : String) :
+                |    $equalityGoals ∧
+                |    (let (addr, h0) := ({} : Jvm.JvmHeap BsExt).alloc
+                |      (.instance "com/alexvanyo/composelife/navigation/BackstackEntry"
+                |        [("value", val), ("previous", prev), ("id", .ext (.uuid id))])
+                |     Jvm.runJvm bsHooks 10 RealJvmBytecode.BackstackEntry_getId_prog
+                |       (initBsSt [(0, .heapRef addr)] h0) = some (.ext (.uuid id))) := by
+                |  rw [show RealJvmBytecode.BackstackEntry_getId_prog =
+                |    KotlinJvmBytecode.BackstackEntry_getId_prog from rfl]
+                |  exact ⟨$equalityProofs, backstackEntry_getId_equiv val prev id⟩
+            """.trimMargin(),
         )
     }
 
@@ -94,5 +98,51 @@ class BackstackStateVerificationTests {
         assertFalse(controller.canNavigateBack)
         assertNull(controller.previousEntryId)
         assertNull(controller.previousEntry)
+    }
+
+    companion object {
+        private val allBackstackStateProgs = listOf(
+            "BackstackEntry_init_prog",
+            "BackstackEntry_init_1_prog",
+            "BackstackEntry_getValue_prog",
+            "BackstackEntry_getPrevious_prog",
+            "BackstackEntry_getId_prog",
+            "BackstackEntry_iterator_prog",
+            "BackstackEntry_toString_prog",
+            "BackstackEntry_clinit_prog",
+            "BackstackStateKt_getPreviousEntryId_prog",
+            "BackstackStateKt_getPreviousEntry_prog",
+            "BackstackStateKt_rememberBackstackMap_prog",
+            "BackstackStateKt_rememberBackstackMap_1_prog",
+            "BackstackStateKt_BackstackMapSerializer_prog",
+            "BackstackStateKt_BackstackMapSerializer_1_prog",
+            "BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog",
+            "BackstackStateKt_rememberBackstackMap_lambda_1_0_prog",
+            "BackstackStateKt_BackstackMapSerializer_lambda_0_prog",
+            "BackstackStateKt_BackstackMapSerializer_lambda_1_prog",
+            "MutableBackstackNavigationControllerKt_getCanNavigateBack_prog",
+            "MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_prog",
+            "MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog",
+            "MutableBackstackNavigationControllerKt_withExpectedActor_prog",
+            "MutableBackstackNavigationControllerKt_popUpTo_prog",
+            "MutableBackstackNavigationControllerKt_popUpTo_default_prog",
+            "MutableBackstackNavigationControllerKt_popUpTo_1_prog",
+            "MutableBackstackNavigationControllerKt_popUpTo_default_1_prog",
+            "MutableBackstackNavigationControllerKt_popUpToValue_prog",
+            "MutableBackstackNavigationControllerKt_popUpToValue_default_prog",
+            "MutableBackstackNavigationControllerKt_navigate_prog",
+            "MutableBackstackNavigationControllerKt_navigate_default_prog",
+            "MutableBackstackNavigationControllerKt_navigate_1_prog",
+            "MutableBackstackNavigationControllerKt_navigate_default_1_prog",
+            "MutableBackstackNavigationControllerKt_popBackstack_prog",
+            "MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_lambda_2_prog",
+            "MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_lambda_3_prog",
+            "MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_lambda_1_0_prog",
+            "MutableBackstackNavigationControllerKt_popUpTo_lambda_0_prog",
+            "MutableBackstackNavigationControllerKt_popUpTo_lambda_1_prog",
+            "MutableBackstackNavigationControllerKt_navigate_lambda_0_prog",
+            "MutableBackstackNavigationControllerKt_access_rememberMutableBackstackNavigationController_lambda_2_prog",
+            "MutableBackstackNavigationControllerKt_access_rememberMutableBackstackNavigationController_lambda_3_prog",
+        )
     }
 }

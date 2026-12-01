@@ -34,6 +34,7 @@ lean {
     target = "ResourceState:static"
     packageName = "com.alexvanyo.composelife.resourcestate"
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceStateKt.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/CompositeException.class")
 }
 
 kotlin {

@@ -44,6 +44,7 @@ inductive SceneExt where
 structure SceneHeap where
   evalStrategy : Nat → List (Nat × Nat) → Option Nat := fun _ _ => none
   hashOf : SceneExt → UInt32 := fun _ => 0
+  toStringOf : SceneExt → String := fun _ => ""
   shouldExecute : Bool := true
   contentRendered : Option Nat := none
   skippedToGroupEnd : Bool := false
@@ -60,16 +61,35 @@ def getField? (jh : Jvm.JvmHeap SceneExt) (addr : Nat) (field : String) : Option
   | some (.instance _ fields) => fields.lookup field
   | _ => none
 
+def sceneIsSubtypeOf (a b : String) : Bool :=
+  match a, b with
+  | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "androidx/navigation3/scene/Scene" => true
+  | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene",
+      "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene" => true
+  | "com/alexvanyo/composelife/navigation3/scene/SceneState",
+      "com/alexvanyo/composelife/navigation3/scene/SceneState" => true
+  | "com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope",
+      "com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope" => true
+  | "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy",
+      "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy" => true
+  | "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy",
+      "com/alexvanyo/composelife/navigation3/scene/SceneStrategy" => true
+  | _, _ => Jvm.defaultIsSubtypeOf a b
+
+def sceneBeqExt : SceneExt → SceneExt → Bool := fun a b => a == b
+
 def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
-  beqExt a b := a == b
+  beqExt := sceneBeqExt
   beqRefExt a b :=
     match a, b with
     | .clsTag c1, .clsTag c2 => some (c1 == c2)
+    | .unitObj, .unitObj => some true
     | _, _ => none
-  isSubtypeOf a b :=
-    a == b ||
-    (a == "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene" &&
-     b == "androidx/navigation3/scene/Scene")
+  isSubtypeOf := sceneIsSubtypeOf
+  formatConcatArgExt _jh hp v :=
+    match v with
+    | .ext e => some (hp.toStringOf e)
+    | _ => none
   checkCast cls v :=
     match cls, v with
     | "androidx/navigation3/runtime/NavEntry", .ext (.navEntry _ _) => some v
@@ -85,10 +105,15 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
   stepInvokeSpecial st cls method desc :=
     match cls, method, desc, st.stack with
-    | "java/lang/Object", "<init>", "()V", _ :: rest =>
+    | "java/lang/Object", "<init>", "()V", .heapRef _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
-    | "androidx/navigation3/scene/Scene", "getMetadata", "()Ljava/util/Map;", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext .metadataMap :: rest })
+    | "androidx/navigation3/scene/Scene", "getMetadata", "()Ljava/util/Map;", .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance cname _) =>
+        if sceneIsSubtypeOf cname "androidx/navigation3/scene/Scene" then
+          .inl (some { st with pc := st.pc + 1, stack := .ext .metadataMap :: rest })
+        else .inr none
+      | _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
@@ -107,16 +132,23 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
       | _ => .inr none
     | "androidx/compose/runtime/internal/ComposableLambdaKt", "composableLambdaInstance",
         "(IZLjava/lang/Object;)Landroidx/compose/runtime/internal/ComposableLambda;",
-        .ext (.composableLambda tag) :: _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.composableLambda tag) :: rest })
+        .ext (.composableLambda tag) :: vTracked :: vKey :: rest =>
+      match vKey.asI32?, vTracked.asI32? with
+      | some _, some _ =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.composableLambda tag) :: rest })
+      | _, _ => .inr none
     | "androidx/compose/runtime/ComposerKt", "sourceInformation",
-        "(Landroidx/compose/runtime/Composer;Ljava/lang/String;)V", _ :: _ :: rest =>
+        "(Landroidx/compose/runtime/Composer;Ljava/lang/String;)V",
+        .str _ :: .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/runtime/ComposerKt", "isTraceInProgress", "()Z", rest =>
       .inl (some { st with pc := st.pc + 1, stack := .bool false :: rest })
     | "androidx/compose/runtime/ComposerKt", "traceEventStart", "(IIILjava/lang/String;)V",
-        _ :: _ :: _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+        .str _ :: vDirty2 :: vDirty1 :: vKey :: rest =>
+      match vKey.asI32?, vDirty1.asI32?, vDirty2.asI32? with
+      | some _, some _, some _ =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _, _, _ => .inr none
     | "androidx/compose/runtime/ComposerKt", "traceEventEnd", "()V", rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | _, _, _, _ => .inr none
@@ -128,66 +160,88 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
       | _ => .inr none
     | "java/lang/Object", "hashCode", "()I", .ext e :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.hashOf e) :: rest })
-    | "androidx/navigation3/runtime/NavEntry", "hashCode", "()I", .ext e :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.hashOf e) :: rest })
+    | "androidx/navigation3/runtime/NavEntry", "hashCode", "()I",
+        .ext (.navEntry eid ck) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.hashOf (.navEntry eid ck)) :: rest })
     | "androidx/navigation3/runtime/NavEntry", "getContentKey", "()Ljava/lang/Object;",
         .ext (.navEntry _ ck) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.keyVal ck) :: rest })
     | "androidx/navigation3/runtime/NavEntry", "Content", "(Landroidx/compose/runtime/Composer;I)V",
-        _ :: _ :: .ext (.navEntry eid _) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with contentRendered := some eid } })
+        vChanged :: .ext (.composer _) :: .ext (.navEntry eid _) :: rest =>
+      match vChanged.asI32? with
+      | some _ =>
+        .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with contentRendered := some eid } })
+      | none => .inr none
     | _, _, _, _ => .inr none
   stepInvokeInterface st cls method desc :=
     match cls, method, desc, st.stack with
     | "com/alexvanyo/composelife/navigation3/scene/SceneStrategy", "calculateScene",
         "(Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategyScope;Ljava/util/List;)Landroidx/navigation3/scene/Scene;",
-        .ext (.entryList xs) :: _ :: .ext (.strategy sid) :: rest =>
+        .ext (.entryList xs) :: .ext (.scope _) :: .ext (.strategy sid) :: rest =>
       let res : ScVal := match st.heap.evalStrategy sid xs with
         | some scId => .ext (.scene scId)
         | none => .null
       .inl (some { st with pc := st.pc + 1, stack := res :: rest })
-    | "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z", _ :: _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .bool st.heap.shouldExecute :: rest })
-    | "androidx/compose/runtime/Composer", "skipToGroupEnd", "()V", _ :: rest =>
+    | "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z",
+        vFlags :: vParam :: .ext (.composer _) :: rest =>
+      match vParam.asI32?, vFlags.asI32? with
+      | some _, some _ =>
+        .inl (some { st with pc := st.pc + 1, stack := .bool st.heap.shouldExecute :: rest })
+      | _, _ => .inr none
+    | "androidx/compose/runtime/Composer", "skipToGroupEnd", "()V", .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with skippedToGroupEnd := true } })
     | _, _, _, _ => .inr none
-  stepInvokeDynamic st bsm name desc :=
-    match bsm, desc, st.stack with
+  stepInvokeDynamic st bsm bsmArg desc :=
+    match bsm, bsmArg, desc, st.stack with
     | "LambdaMetafactory",
+        "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/SceneStrategy.then$lambda$0:(Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy;Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy;Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategyScope;Ljava/util/List;)Landroidx/navigation3/scene/Scene;",
         "(Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy;Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy;)Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy;",
         .ext (.strategy s2) :: .ext (.strategy s1) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.chainedStrategy s1 s2) :: rest })
-    | "LambdaMetafactory", "()Lkotlin/jvm/functions/Function0;", rest =>
+    | "LambdaMetafactory",
+        "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope._init_$lambda$0:()Lkotlin/Unit;",
+        "()Lkotlin/jvm/functions/Function0;",
+        rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.onBackFn 0) :: rest })
     | "LambdaMetafactory",
+        "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/SinglePaneScene.content$lambda$0:(Lcom/alexvanyo/composelife/navigation3/scene/SinglePaneScene;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;",
         "(Lcom/alexvanyo/composelife/navigation3/scene/SinglePaneScene;)Lkotlin/jvm/functions/Function2;",
-        _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.composableLambda name) :: rest })
-    | _, _, _ => .inr none
+        .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene" _) =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.composableLambda bsmArg) :: rest })
+      | _ => .inr none
+    | _, _, _, _ => .inr none
 
 def mkSceneHooks (resolveProg : String → Option (List JvmInstr)) (subFuel : Nat) :
     Jvm.JvmHooks SceneExt SceneHeap :=
   { sceneBaseHooks with
     stepInvokeSpecial := fun st cls method desc =>
       match cls, method, desc, st.stack with
-      | "com/alexvanyo/composelife/navigation3/scene/SceneStrategy", "then", _, s2 :: s1 :: rest =>
+      | "com/alexvanyo/composelife/navigation3/scene/SceneStrategy", "then",
+          "(Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy;)Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy;",
+          s2 :: s1 :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
           match Jvm.runJvmRes sceneBaseHooks subFuel prog (initSceneJvmState [(0, s1), (1, s2)] st.heap st.jvmHeap) with
           | some (rv, endSt) => .inl (some { st with pc := st.pc + 1, stack := rv :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
         | none => .inr none
-      | "com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope", "<init>", "(Lkotlin/jvm/functions/Function0;)V", fn :: recv :: rest =>
+      | "com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope", "<init>",
+          "(Lkotlin/jvm/functions/Function0;)V", fn :: recv :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
           match Jvm.runJvmRes sceneBaseHooks subFuel prog (initSceneJvmState [(0, recv), (1, fn)] st.heap st.jvmHeap) with
           | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
         | none => .inr none
-      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "<init>", "(Ljava/lang/Object;Landroidx/navigation3/runtime/NavEntry;Ljava/util/List;)V", prev :: entry :: key :: recv :: rest =>
+      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "<init>",
+          "(Ljava/lang/Object;Landroidx/navigation3/runtime/NavEntry;Ljava/util/List;)V",
+          prev :: entry :: key :: recv :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
-          match Jvm.runJvmRes sceneBaseHooks subFuel prog (initSceneJvmState [(0, recv), (1, key), (2, entry), (3, prev)] st.heap st.jvmHeap) with
+          match Jvm.runJvmRes sceneBaseHooks subFuel prog
+            (initSceneJvmState [(0, recv), (1, key), (2, entry), (3, prev)] st.heap st.jvmHeap) with
           | some (_, endSt) => .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
         | none => .inr none
@@ -201,16 +255,18 @@ def mkSceneHooks (resolveProg : String → Option (List JvmInstr)) (subFuel : Na
       | _, _, _, _ => sceneBaseHooks.stepInvokeSpecial st cls method desc
     stepInvokeVirtual := fun st cls method desc =>
       match cls, method, desc, st.stack with
-      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "getKey", _, recv :: rest
-      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "getPreviousEntries", _, recv :: rest
-      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "getEntries", _, recv :: rest =>
+      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "getKey", "()Ljava/lang/Object;", recv :: rest
+      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "getPreviousEntries", "()Ljava/util/List;", recv :: rest
+      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "getEntries", "()Ljava/util/List;", recv :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
           match Jvm.runJvmRes sceneBaseHooks subFuel prog (initSceneJvmState [(0, recv)] st.heap st.jvmHeap) with
           | some (rv, endSt) => .inl (some { st with pc := st.pc + 1, stack := rv :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
         | none => .inr none
-      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "copy", _, prev :: entry :: key :: recv :: rest =>
+      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "copy",
+          "(Ljava/lang/Object;Landroidx/navigation3/runtime/NavEntry;Ljava/util/List;)Lcom/alexvanyo/composelife/navigation3/scene/SinglePaneScene;",
+          prev :: entry :: key :: recv :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
           match Jvm.runJvmRes sceneBaseHooks subFuel prog
@@ -218,7 +274,9 @@ def mkSceneHooks (resolveProg : String → Option (List JvmInstr)) (subFuel : Na
           | some (rv, endSt) => .inl (some { st with pc := st.pc + 1, stack := rv :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
         | none => .inr none
-      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy", "calculateScene", _, entries :: scope :: recv :: rest =>
+      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy", "calculateScene",
+          "(Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategyScope;Ljava/util/List;)Landroidx/navigation3/scene/Scene;",
+          entries :: scope :: recv :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
           match Jvm.runJvmRes sceneBaseHooks subFuel prog
@@ -234,7 +292,9 @@ def mkSceneHooks2 (resolveProg : String → Option (List JvmInstr)) (subFuel : N
   { h1 with
     stepInvokeVirtual := fun st cls method desc =>
       match cls, method, desc, st.stack with
-      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "copy", _, prev :: entry :: key :: recv :: rest =>
+      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene", "copy",
+          "(Ljava/lang/Object;Landroidx/navigation3/runtime/NavEntry;Ljava/util/List;)Lcom/alexvanyo/composelife/navigation3/scene/SinglePaneScene;",
+          prev :: entry :: key :: recv :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
           match Jvm.runJvmRes h1 subFuel prog
@@ -242,7 +302,9 @@ def mkSceneHooks2 (resolveProg : String → Option (List JvmInstr)) (subFuel : N
           | some (rv, endSt) => .inl (some { st with pc := st.pc + 1, stack := rv :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
         | none => .inr none
-      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy", "calculateScene", _, entries :: scope :: recv :: rest =>
+      | "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy", "calculateScene",
+          "(Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategyScope;Ljava/util/List;)Landroidx/navigation3/scene/Scene;",
+          entries :: scope :: recv :: rest =>
         match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
         | some prog =>
           match Jvm.runJvmRes h1 subFuel prog

@@ -31,30 +31,32 @@ class LineSegmentWrapperVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_lineSegment_guards_and_singleton",
             leanBody = """
-                |theorem real_lineSegment_guards_and_singleton :
+                |theorem real_lineSegment_guards_and_singleton
+                |    (floorFn : UInt64 → UInt64) (segOracle : UInt64 → UInt64 → Array UInt64) (p : UInt64) :
+                |    let hooks := mkLineSegHooks (floorFn := floorFn) (segOracle := segOracle)
                 |    (let (listAddr, h) := allocCollection {} "java/util/List" #[]
-                |     Jvm.runJvm lineSegHooks 40 Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_prog
+                |     Jvm.runJvm hooks 40 Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_prog
                 |       (initJvmState [(0, .heapRef listAddr)] h) = none) ∧
                 |    (let (listAddr, h0) := allocCollection {} "java/util/List" #[]
                 |     let (selfAddr, h1) := h0.alloc (.instance "com/alexvanyo/composelife/geometry/LineSegmentPath" [])
                 |     Jvm.runJvm lineSegHooks 40 Geometry.RealJvmBytecode.LineSegmentPath_init_prog
                 |       (initJvmState [(0, .heapRef selfAddr), (1, .heapRef listAddr)] h1) = none) ∧
-                |    (let (listAddr, h) := allocCollection {} "java/util/List" #[.boxedLong 0]
+                |    (let (listAddr, h) := allocCollection {} "java/util/List" #[.boxedLong p]
                 |     ∃ setAddr endSt,
-                |       Jvm.runJvmRes lineSegHooks 80 Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_prog
+                |       Jvm.runJvmRes hooks 59 Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_prog
                 |         (initJvmState [(0, .heapRef listAddr)] h) = some (.heapRef setAddr, endSt) ∧
                 |       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
-                |         some #[.boxedLong (floorModel 0)]) := by
+                |         some #[.boxedLong (floorFn p)]) := by
                 |  refine ⟨?_, ?_, ?_⟩
                 |  · rw [show Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_prog =
                 |        Geometry.KotlinJvmBytecode.LineSegmentKt_cellIntersections_prog from rfl]
-                |    exact lineSegment_cellIntersections_empty_throws
+                |    exact lineSegment_cellIntersections_empty_throws floorFn segOracle
                 |  · rw [show Geometry.RealJvmBytecode.LineSegmentPath_init_prog =
                 |        Geometry.KotlinJvmBytecode.LineSegmentPath_init_prog from rfl]
                 |    exact lineSegmentPath_init_empty_throws
                 |  · rw [show Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_prog =
                 |        Geometry.KotlinJvmBytecode.LineSegmentKt_cellIntersections_prog from rfl]
-                |    exact lineSegment_cellIntersections_singleton_equiv
+                |    exact lineSegment_cellIntersections_singleton_equiv floorFn segOracle p
             """.trimMargin(),
         )
     }

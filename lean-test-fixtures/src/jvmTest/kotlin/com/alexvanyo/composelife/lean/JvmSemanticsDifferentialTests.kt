@@ -777,6 +777,73 @@ private fun addStdlibAndStringCases(cases: MutableList<DiffCase>) {
         args = listOf(LeanVal.I32(1)),
         expected = ExpectedOutcome.FailClosed,
     )
+    addExtendedJvmCases(cases)
+}
+
+private data class TypedArraySample(val bVal: Int, val sVal: Int, val fBits: Int, val dVal: Double)
+
+private fun addExtendedJvmCases(cases: MutableList<DiffCase>) {
+    for (sample in listOf(
+        TypedArraySample(0, 1234, (2.5f).toRawBits(), 3.75),
+        TypedArraySample(3, -32768, (-1.25f).toRawBits(), -0.5),
+    )) {
+        cases += DiffCase(
+            label = "typedArrays(${sample.bVal},${sample.sVal},${sample.fBits},${sample.dVal})",
+            progName = "JvmDifferentialFixturesKt_diffTypedArrays_prog",
+            args = listOf(
+                LeanVal.I32(sample.bVal),
+                LeanVal.I32(sample.sVal),
+                LeanVal.I32(sample.fBits),
+                LeanVal.F64(sample.dVal),
+            ),
+            expected = ExpectedOutcome.I32(diffTypedArrays(sample.bVal, sample.sVal, sample.fBits, sample.dVal)),
+        )
+    }
+    cases += DiffCase(
+        label = "multiDimArrayAndJdkSubtypes",
+        progName = "JvmDifferentialFixturesKt_diffMultiDimArrayAndJdkSubtypes_prog",
+        args = emptyList(),
+        expected = ExpectedOutcome.I32(diffMultiDimArrayAndJdkSubtypes()),
+    )
+    for ((same, a, b) in listOf(
+        Triple(true, "abc", "abc"),
+        Triple(false, "abc", "def"),
+    )) {
+        cases += DiffCase(
+            label = "refEqAndAreEqual($same,$a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffRefEqAndAreEqual_prog",
+            args = listOf(LeanVal.I32(if (same) 1 else 0), LeanVal.Str(a), LeanVal.Str(b)),
+            expected = ExpectedOutcome.I32(diffRefEqAndAreEqual(same, a, b)),
+        )
+    }
+    for (d in listOf(-0.5, -1.9, 2147483647.9, -2147483648.0, 9223372036854775808.0)) {
+        cases += DiffCase(
+            label = "f64ToIntBoundary($d)",
+            progName = "JvmDifferentialFixturesKt_diffF64ToInt_prog",
+            args = listOf(LeanVal.F64(d)),
+            expected = ExpectedOutcome.I32(diffF64ToInt(d)),
+        )
+        cases += DiffCase(
+            label = "f64ToLongBoundary($d)",
+            progName = "JvmDifferentialFixturesKt_diffF64ToLong_prog",
+            args = listOf(LeanVal.F64(d)),
+            expected = ExpectedOutcome.I64(diffF64ToLong(d)),
+        )
+    }
+    for (f in listOf(-0.5f, -1.9f, -2147483648.0f, 2147483648.0f)) {
+        cases += DiffCase(
+            label = "f32ToIntBoundary($f)",
+            progName = "JvmDifferentialFixturesKt_diffF32ToInt_prog",
+            args = listOf(LeanVal.I32(f.toRawBits())),
+            expected = ExpectedOutcome.I32(diffF32ToInt(f.toRawBits())),
+        )
+        cases += DiffCase(
+            label = "f32ToLongBoundary($f)",
+            progName = "JvmDifferentialFixturesKt_diffF32ToLong_prog",
+            args = listOf(LeanVal.I32(f.toRawBits())),
+            expected = ExpectedOutcome.I64(diffF32ToLong(f.toRawBits())),
+        )
+    }
 }
 
 private fun buildDifferentialLeanDriver(cases: List<DiffCase>): String = buildString {
@@ -906,10 +973,12 @@ private fun buildComposeRuntimeDifferentialDriver(flagSamples: List<Int>): Strin
     appendLine("open ComposeJvm.Compose")
     appendLine()
     appendLine("private def checkComposeRuntime : IO Unit := do")
+    val updateChangedFlagsMethod = Class.forName("androidx.compose.runtime.RecomposeScopeImplKt")
+        .getMethod("updateChangedFlags", Int::class.javaPrimitiveType)
     for (flags in flagSamples) {
-        val lowBits = flags and 0x12492492
-        val highBits = flags and 0x24924924
-        val expected = (flags and (lowBits or highBits).inv()) or (highBits ushr 1) or (lowBits shl 1)
+        // Compare Lean's `ComposeJvm.Compose.updateChangedFlags` directly against the REAL compiled
+        // `androidx.compose.runtime.RecomposeScopeImplKt.updateChangedFlags` executing on HotSpot.
+        val expected = updateChangedFlagsMethod.invoke(null, flags) as Int
         val inU32 = Integer.toUnsignedString(flags)
         val expU32 = Integer.toUnsignedString(expected)
         appendLine("  if updateChangedFlags ($inU32 : UInt32) != ($expU32 : UInt32) then")
@@ -926,15 +995,30 @@ private fun buildComposeRuntimeDifferentialDriver(flagSamples: List<Int>): Strin
     appendLine("  let some (sv1, m6) := readMutableState m5 sid")
     appendLine("    | throw (IO.userError \"readMutableState failed\")")
     appendLine("  if sv1 != 7 then throw (IO.userError \"unexpected initial MutableState value\")")
-    appendLine("  let (gk?, m7) := endRestartGroup m6")
-    appendLine("  let some gk := gk? | throw (IO.userError \"endRestartGroup must return group key\")")
-    appendLine("  let m8 := setGroupRestartClosure m7 gk 999")
+    appendLine("  -- Sibling restart groups with identical key 200 must not collide")
+    appendLine("  let s1a := startRestartGroup m6 200")
+    appendLine("  let (_, s1b) := checkChangedSlot (· == ·) s1a 11")
+    appendLine("  let (_, s1c) := endRestartGroup s1b")
+    appendLine("  let s2a := startRestartGroup s1c 200")
+    appendLine("  let (_, s2b) := checkChangedSlot (· == ·) s2a 22")
+    appendLine("  let (_, s2c) := endRestartGroup s2b")
+    appendLine("  -- Replace group branch switch must reset slots")
+    appendLine("  let repA := startReplaceGroup (· == ·) s2c 301")
+    appendLine("  let (_, repA1) := readRememberSlot repA")
+    appendLine("  let repA2 := writeRememberSlot repA1 77")
+    appendLine("  let some repAEnd := endReplaceGroup repA2 | throw (IO.userError \"endReplaceGroup failed\")")
+    appendLine("  let (gp?, m7) := endRestartGroup repAEnd")
+    appendLine("  let some gp := gp? | throw (IO.userError \"endRestartGroup must return group path\")")
+    appendLine("  let m8 := setGroupRestartClosure m7 gp 999")
     appendLine("  if rootRestartClosure? m8 != some 999 then throw (IO.userError \"rootRestartClosure mismatch\")")
-    appendLine("  -- Recomposition pass with unchanged param and clean state should skip")
+    appendLine("  -- Recomposition pass with unchanged param and clean state should skip (unless force bit set)")
     appendLine("  let r0 := startRestartGroup (beginRecompose m8) 100")
     appendLine("  let (ch2, r1) := checkChangedSlot (· == ·) r0 42")
     appendLine("  if ch2 then throw (IO.userError \"unchanged slot must return false on recompose\")")
-    appendLine("  if shouldExecute r1 false 0 then throw (IO.userError \"clean unchanged group must skip\")")
+    appendLine(
+        "  if shouldExecute? r1 false 0 != some false then throw (IO.userError \"clean unchanged group must skip\")",
+    )
+    appendLine("  if shouldExecute? r1 false 1 != some true then throw (IO.userError \"force bit must execute\")")
     appendLine("  let (_, r2) := endRestartGroup (skipToGroupEnd r1)")
     appendLine("  -- Snapshot MutableState mutation must mark reader group dirty")
     appendLine("  let some w1 := writeMutableState (· == ·) r2 sid 8")
@@ -942,15 +1026,31 @@ private fun buildComposeRuntimeDifferentialDriver(flagSamples: List<Int>): Strin
     appendLine("  let d0 := startRestartGroup (beginRecompose w1) 100")
     appendLine("  let (ch3, d1) := checkChangedSlot (· == ·) d0 42")
     appendLine("  if ch3 then throw (IO.userError \"param slot still unchanged\")")
-    appendLine("  if !shouldExecute d1 false 0 then throw (IO.userError \"dirty group must re-execute\")")
+    appendLine("  if shouldExecute? d1 false 0 != some true then throw (IO.userError \"dirty group must re-execute\")")
     appendLine("  let (rem2, d2) := readRememberSlot d1")
     appendLine("  if rem2 != some (UInt32.ofNat sid) then throw (IO.userError \"remember slot must hit on recompose\")")
     appendLine("  let some (sv2, d3) := readMutableState d2 sid")
     appendLine("    | throw (IO.userError \"readMutableState after write failed\")")
     appendLine("  if sv2 != 8 then throw (IO.userError \"expected updated MutableState value 8\")")
-    appendLine("  let (_, d4) := endRestartGroup d3")
+    appendLine("  -- Verify sibling groups retained independent slots (11 vs 22)")
+    appendLine("  let rs1 := startRestartGroup d3 200")
+    appendLine("  let (rs1Ch, rs1b) := checkChangedSlot (· == ·) rs1 11")
+    appendLine("  if rs1Ch then throw (IO.userError \"sibling 1 slot corrupted\")")
+    appendLine("  let (_, rs1c) := endRestartGroup rs1b")
+    appendLine("  let rs2 := startRestartGroup rs1c 200")
+    appendLine("  let (rs2Ch, rs2b) := checkChangedSlot (· == ·) rs2 22")
+    appendLine("  if rs2Ch then throw (IO.userError \"sibling 2 slot corrupted\")")
+    appendLine("  let (_, rs2c) := endRestartGroup rs2b")
+    appendLine("  -- Verify replace group key switch clears branch A slot (77)")
+    appendLine("  let repB := startReplaceGroup (· == ·) rs2c 302")
+    appendLine("  let (repBVal, repB1) := readRememberSlot repB")
+    appendLine("  if repBVal != none then throw (IO.userError \"replace group switch leaked branch A slot\")")
+    appendLine("  let some repBEnd := endReplaceGroup repB1 | throw (IO.userError \"endReplaceGroup B failed\")")
+    appendLine("  let (_, d4) := endRestartGroup repBEnd")
     appendLine("  let c0 := startRestartGroup (beginRecompose d4) 100")
-    appendLine("  if shouldExecute c0 false 0 then throw (IO.userError \"endRestartGroup must clear dirty flag\")")
+    appendLine(
+        "  if shouldExecute? c0 false 0 != some false then throw (IO.userError \"endRestartGroup must clear dirty\")",
+    )
     appendLine("  IO.println \"COMPOSE_RUNTIME_DIFF_OK:${flagSamples.size}\"")
     appendLine()
     appendLine("#eval checkComposeRuntime")

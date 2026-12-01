@@ -31,30 +31,37 @@ class DeserializationResultVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_deser_and_format_semantics",
             leanBody = """
-                |theorem real_deser_and_format_semantics (a b : DeserResultModel) :
-                |    (let (addr, h) := allocDeserResult {} a
+                |theorem real_deser_and_format_semantics
+                |    (x : DeserResultModel) (xs : List DeserResultModel) (hsz : xs.length + 1 < 4294967296)
+                |    (s : String) :
+                |    (let (addr, h) := allocDeserResult {} x
                 |     Jvm.runJvm deserHooks 30 Algorithm.RealJvmBytecode.DeserializationResultKt_isSuccessful_prog
                 |       (Jvm.initJvmState [(0, .heapRef addr)] (.i32 0) () h) =
-                |       some (.i32 (if a.isSuccessful then 1 else 0))) ∧
-                |    (let (a0, h0) := allocDeserResult {} a
-                |     let (a1, h1) := allocDeserResult h0 b
-                |     let (listAddr, h2) := h1.alloc (.objArray "java/lang/Iterable" #[.heapRef a0, .heapRef a1])
-                |     Jvm.runJvm deserHooks 120 Algorithm.RealJvmBytecode.DeserializationResultKt_reduceToSuccessful_prog
-                |       (Jvm.initJvmState [(0, .heapRef listAddr)] (.i32 0) () h2) =
-                |       some (.heapRef (if reduceToSuccessfulPicksFirst a b then a0 else a1))) ∧
+                |       some (.i32 (if x.isSuccessful then 1 else 0))) ∧
+                |    (let (ps, h0) := allocDeserResults {} (x :: xs)
+                |     let (listAddr, h1) :=
+                |       h0.alloc (.objArray "java/lang/Iterable" (Array.mk (ps.map (fun p => .heapRef p.1))))
+                |     match ps with
+                |     | p0 :: prest =>
+                |       let res := prest.foldl reduceToSuccessfulAddrStep p0
+                |       res.2 = xs.foldl reduceToSuccessfulStep x ∧
+                |       Jvm.runJvm deserHooks (45 * xs.length + 30)
+                |         Algorithm.RealJvmBytecode.DeserializationResultKt_reduceToSuccessful_prog
+                |         (Jvm.initJvmState [(0, .heapRef listAddr)] (.i32 0) () h1) = some (.heapRef res.1)
+                |     | [] => False) ∧
                 |    Jvm.runJvm deserHooks 40 Algorithm.RealJvmBytecode.CellStateFormatKt_fromFileExtension_prog
-                |      (Jvm.initJvmState [(0, .allocRef "Companion"), (1, .str "rle")] (.i32 0) () {}) =
-                |      some (formatVal .runLengthEncoding) := by
+                |      (Jvm.initJvmState [(0, .allocRef "Companion"), (1, .str s)] (.i32 0) () {}) =
+                |      some (formatVal (fromFileExtensionModel (some s))) := by
                 |  refine ⟨?_, ?_, ?_⟩
                 |  · rw [show Algorithm.RealJvmBytecode.DeserializationResultKt_isSuccessful_prog =
                 |        Algorithm.KotlinJvmBytecode.DeserializationResultKt_isSuccessful_prog from rfl]
-                |    exact deserializationResult_isSuccessful_equiv a
+                |    exact deserializationResult_isSuccessful_equiv x
                 |  · rw [show Algorithm.RealJvmBytecode.DeserializationResultKt_reduceToSuccessful_prog =
                 |        Algorithm.KotlinJvmBytecode.DeserializationResultKt_reduceToSuccessful_prog from rfl]
-                |    exact deserializationResult_reduceToSuccessful_pair_equiv a b
+                |    exact deserializationResult_reduceToSuccessful_equiv x xs hsz
                 |  · rw [show Algorithm.RealJvmBytecode.CellStateFormatKt_fromFileExtension_prog =
                 |        Algorithm.KotlinJvmBytecode.CellStateFormatKt_fromFileExtension_prog from rfl]
-                |    exact cellStateFormat_fromFileExtension_known_equiv.2.2.2.1
+                |    exact cellStateFormat_fromFileExtension_equiv s
             """.trimMargin(),
         )
     }

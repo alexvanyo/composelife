@@ -32,6 +32,14 @@ class ColorComponentVerificationTests {
             theoremName = "real_colorComponent_lens",
             leanBody = """
                 |theorem real_colorComponent_lens (argb v : UInt32) (c : RgbComponent) :
+                |    UiCommon.RealJvmBytecode.ColorComponentKt_getAlpha_prog =
+                |      UiCommon.KotlinJvmBytecode.ColorComponentKt_getAlpha_prog ∧
+                |    UiCommon.RealJvmBytecode.ColorComponentKt_getRed_prog =
+                |      UiCommon.KotlinJvmBytecode.ColorComponentKt_getRed_prog ∧
+                |    UiCommon.RealJvmBytecode.ColorComponentKt_getGreen_prog =
+                |      UiCommon.KotlinJvmBytecode.ColorComponentKt_getGreen_prog ∧
+                |    UiCommon.RealJvmBytecode.ColorComponentKt_getBlue_prog =
+                |      UiCommon.KotlinJvmBytecode.ColorComponentKt_getBlue_prog ∧
                 |    Jvm.runJvm colorCompHooks 40 UiCommon.RealJvmBytecode.ColorComponentKt_get_prog
                 |      (Jvm.initJvmState [(0, .i64 argb.toUInt64), (2, rgbCompVal c)] (.i32 0) () {}) =
                 |      some (.i32 (getColorComponent argb c)) ∧
@@ -40,7 +48,7 @@ class ColorComponentVerificationTests {
                 |      some (.i64 (withColorComponent argb c v).toUInt64) ∧
                 |    getColorComponent (withColorComponent argb c v) c = v &&& 255 ∧
                 |    argbAlpha (withColorComponent argb c v) = argbAlpha argb := by
-                |  refine ⟨?_, ?_, withColorComponent_get_same argb c v,
+                |  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, withColorComponent_get_same argb c v,
                 |    withColorComponent_preserves_alpha argb c v⟩
                 |  · rw [show UiCommon.RealJvmBytecode.ColorComponentKt_get_prog =
                 |        UiCommon.KotlinJvmBytecode.ColorComponentKt_get_prog from rfl]

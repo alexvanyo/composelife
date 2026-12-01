@@ -46,8 +46,9 @@ def infoItemBoxUi (isEditing isChecked : Bool) (labelText : String) : List UiNod
   [ .layout "Box" boxMods [.layout "Row" [] rowChildren, trailing] ]
 
 /-- Pure UI-tree specification of top-level `InfoItem`: wraps `infoItemBoxUi` in
-    `AnimatedVisibility(visible = isEditing || isChecked)`. -/
+    `AnimatedVisibility(visible = isEditing || isChecked)`, emitting children iff visible. -/
 def infoItemUi (isEditing isChecked : Bool) (labelText : String) : List UiNode :=
-  [ .animatedVisibility (isEditing || isChecked) [] (infoItemBoxUi isEditing isChecked labelText) ]
+  [ .animatedVisibility (isEditing || isChecked) []
+      (if isEditing || isChecked then infoItemBoxUi isEditing isChecked labelText else []) ]
 
 end UiApp.InfoItemUiModel
