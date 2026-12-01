@@ -130,7 +130,7 @@ junit5 = "6.2.0-M1"
 #leakCanary
 leakCanary = "3.0-alpha-8"
 #metro
-metro = "1.5.0"
+metro = "1.6.0"
 #molecule
 molecule = "2.2.0"
 #okio
@@ -138,9 +138,9 @@ okio = "3.18.2"
 #proguard
 proguard = "7.8.0"
 #robolectric
-robolectric = "4.18.1"
+robolectric = "4.19-beta-1"
 #roborazzi
-roborazzi = "1.79.0"
+roborazzi = "1.80.0"
 #slf4j
 slf4j = "2.1.0-alpha1"
 #showkase
