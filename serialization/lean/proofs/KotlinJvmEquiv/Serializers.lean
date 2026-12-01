@@ -73,6 +73,15 @@ private theorem runJvmRes_step_inr {Ext Heap : Type} {hooks : Jvm.JvmHooks Ext H
   cases instr <;> simp [Jvm.isBranchInstr] at hnobr <;>
     simp [Jvm.runJvmRes, hfetch, hstep]
 
+private theorem runJvmRes_step_none {Ext Heap : Type} {hooks : Jvm.JvmHooks Ext Heap}
+    {fuel : Nat} {prog : List JvmInstr} {st : Jvm.JvmState Ext Heap} {instr : JvmInstr}
+    (hfetch : prog[st.pc]? = some instr)
+    (hnobr : Jvm.isBranchInstr instr = false)
+    (hstep : Jvm.stepInstr hooks instr st = .inr none) :
+    Jvm.runJvmRes hooks (fuel + 1) prog st = none := by
+  cases instr <;> simp [Jvm.isBranchInstr] at hnobr <;>
+    simp [Jvm.runJvmRes, hfetch, hstep]
+
 private theorem runJvm_step_inl {Ext Heap : Type} {hooks : Jvm.JvmHooks Ext Heap}
     {fuel : Nat} {prog : List JvmInstr} {st st' : Jvm.JvmState Ext Heap} {instr : JvmInstr}
     (hfetch : prog[st.pc]? = some instr)
@@ -242,14 +251,48 @@ private theorem stepInstr_floatArraySerialize
     | _ => Sum.inr none) = _
   rw [hget]
 
+private theorem stepInstr_faload_oob
+    {pc : Nat} {arrAddr : Nat} {idx : UInt32} {elems : Array Float32} {rest : List SerVal}
+    {locs : Nat → SerVal} {jh : Jvm.JvmHeap SerExt} {hp : SerHeap}
+    (hget : jh.get? arrAddr = some (.floatArray elems))
+    (hnonneg : idx.toBitVec.slt 0#32 = false)
+    (hoob : ¬(idx.toNat < elems.size)) :
+    Jvm.stepInstr serBaseHooks .faload
+      ⟨pc, .i32 idx :: .heapRef arrAddr :: rest, locs, jh, hp⟩ = .inr none := by
+  conv => lhs; whnf
+  rw [hnonneg]
+  conv => lhs; whnf
+  dsimp only
+  rw [hget]
+  simp [hoob]
+
+private theorem stepInstr_object_init
+    {pc : Nat} {selfAddr : Nat} {cls : String} {fields : List (String × SerVal)}
+    {rest : List SerVal} {locs : Nat → SerVal} {jh : Jvm.JvmHeap SerExt} {hp : SerHeap}
+    (hget : jh.get? selfAddr = some (.instance cls fields)) :
+    Jvm.stepInstr serBaseHooks (.invokespecial "java/lang/Object" "<init>" "()V")
+      ⟨pc, .heapRef selfAddr :: rest, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, rest, locs, jh, hp⟩) := by
+  change (match jh.get? selfAddr with
+    | some (.instance _ _) => Sum.inl (some (⟨pc + 1, rest, locs, jh, hp⟩ : SerState))
+    | _ => Sum.inr none) = _
+  rw [hget]
+
 /-! ### ClosedFloatRangeSerializer -/
 
-theorem closedFloatRangeSerializer_init_equiv (self : SerVal) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+theorem closedFloatRangeSerializer_init_equiv
+    (selfAddr : Nat) (fields : List (String × SerVal)) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" fields)) :
     ∃ endSt,
       Jvm.runJvmRes serBaseHooks 10 ClosedFloatRangeSerializer_init_prog
-        (initSerJvmState [(0, self)] hp jh) = some (.unit, endSt) ∧
+        (initSerJvmState [(0, .heapRef selfAddr)] hp jh) = some (.unit, endSt) ∧
       endSt.heap = hp ∧ endSt.jvmHeap = jh := by
-  exact ⟨_, rfl, rfl, rfl⟩
+  let locs0 := (initSerJvmState [(0, .heapRef selfAddr)] hp jh).locals
+  refine ⟨⟨2, [], locs0, jh, hp⟩, ?_, rfl, rfl⟩
+  rw [runJvmRes_step_inl (st' := ⟨1, [.heapRef selfAddr], locs0, jh, hp⟩) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := ⟨2, [], locs0, jh, hp⟩) rfl rfl (stepInstr_object_init hself)]
+  exact runJvmRes_step_inr rfl rfl rfl
 
 theorem closedFloatRangeSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
     (hclean : HasPrimitiveKindLongClean jh) :
@@ -259,6 +302,9 @@ theorem closedFloatRangeSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap
       endSt.jvmHeap.getStatic? "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" "descriptor" =
         some (.ext (.serialDescriptor "kotlin.ranges.ClosedFloatRange" (some "LONG"))) := by
   let jh1 := (jh.alloc (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" [])).2
+  have hget1 : jh1.get? jh.objects.size =
+      some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" []) :=
+    jvmHeap_get_alloc jh _
   let jh2 := jh1.setStatic "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" "INSTANCE" (.heapRef jh.objects.size)
   let jh3 := jh2.setStatic "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" "descriptor"
     (.ext (.serialDescriptor "kotlin.ranges.ClosedFloatRange" (some "LONG")))
@@ -268,15 +314,20 @@ theorem closedFloatRangeSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap
   refine ⟨{ initSerJvmState [] hp jh with pc := 9, jvmHeap := jh3 }, ?_, jvmHeap_getStatic_setStatic_same _ _ _ _⟩
   rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 1, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
   rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 2, stack := [.heapRef jh.objects.size, .heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 4, stack := [], jvmHeap := jh2 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 5, stack := [.str "kotlin.ranges.ClosedFloatRange"], jvmHeap := jh2 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 6, stack := [.ext .primitiveKindLong, .str "kotlin.ranges.ClosedFloatRange"], jvmHeap := jh2 }) rfl rfl]
-  · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 7, stack := [.ext .primitiveKindLong, .str "kotlin.ranges.ClosedFloatRange"], jvmHeap := jh2 }) rfl rfl rfl]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 8, stack := [.ext (.serialDescriptor "kotlin.ranges.ClosedFloatRange" (some "LONG"))], jvmHeap := jh2 }) rfl rfl stepInstr_primitiveSerialDescriptor]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 9, stack := [], jvmHeap := jh3 }) rfl rfl rfl]
-    exact runJvmRes_step_inr rfl rfl rfl
-  · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hpk]; rfl
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl]
+  · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 4, stack := [], jvmHeap := jh2 }) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 5, stack := [.str "kotlin.ranges.ClosedFloatRange"], jvmHeap := jh2 }) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 6, stack := [.ext .primitiveKindLong, .str "kotlin.ranges.ClosedFloatRange"], jvmHeap := jh2 }) rfl rfl]
+    · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 7, stack := [.ext .primitiveKindLong, .str "kotlin.ranges.ClosedFloatRange"], jvmHeap := jh2 }) rfl rfl rfl]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 8, stack := [.ext (.serialDescriptor "kotlin.ranges.ClosedFloatRange" (some "LONG"))], jvmHeap := jh2 }) rfl rfl stepInstr_primitiveSerialDescriptor]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 9, stack := [], jvmHeap := jh3 }) rfl rfl rfl]
+      exact runJvmRes_step_inr rfl rfl rfl
+    · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hpk]; rfl
+  · change (match jh1.get? jh.objects.size with
+      | some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" _) =>
+        Sum.inl (some { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 })
+      | _ => Sum.inr none) = _
+    rw [hget1]; rfl
 
 theorem closedFloatRangeSerializer_getDescriptor_equiv
     (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) (d : SerVal)
@@ -318,55 +369,72 @@ theorem closedFloatRangeSerializer_serialize_equiv
   rfl
 
 theorem closedFloatRangeSerializer_deserialize_1_equiv
-    (self : SerVal) (decId : Nat) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+    (selfAddr : Nat) (fields : List (String × SerVal)) (decId : Nat) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" fields)) :
     Jvm.runJvm serHooks 20 ClosedFloatRangeSerializer_deserialize_1_prog
-      (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh) =
+      (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh) =
       some (.ext (.closedFloatRange (deserializeClosedFloatRange hp.decodedLong))) := by
-  rcases closedFloatRangeSerializer_deserialize_equiv self decId hp jh with ⟨subEnd, hsubRun, _, _⟩
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 1, stack := [self] }) rfl rfl rfl]
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 2, stack := [.ext (.decoder decId), self] }) rfl rfl rfl]
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 3, stack := [.ext (.closedFloatRange (deserializeClosedFloatRange hp.decodedLong))], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
+  rcases closedFloatRangeSerializer_deserialize_equiv (.heapRef selfAddr) decId hp jh with ⟨subEnd, hsubRun, _, _⟩
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 1, stack := [.heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 2, stack := [.ext (.decoder decId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 3, stack := [.ext (.closedFloatRange (deserializeClosedFloatRange hp.decodedLong))], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
   · exact runJvm_step_inr rfl rfl rfl
   · refine stepInstr_serHooks_virt_ret ?_ (by simp [Jvm.stepInvokeVirtualGeneric])
-    change (match Jvm.runJvmRes serBaseHooks 80 ClosedFloatRangeSerializer_deserialize_prog
-        (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh) with
-      | some (retVal, endSt) =>
-        Sum.inl (some { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 2 + 1, stack := [retVal], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-      | none => Sum.inr none) = _
-    rw [hsubRun]
+    change (match jh.get? selfAddr, some ClosedFloatRangeSerializer_deserialize_prog with
+      | some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" _), some prog =>
+        match Jvm.runJvmRes serBaseHooks 80 prog
+            (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh) with
+        | some (retVal, endSt) =>
+          Sum.inl (some { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 2 + 1, stack := [retVal], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+        | none => Sum.inr none
+      | _, _ => Sum.inr none) = _
+    rw [hself]; simp [hsubRun]
 
 theorem closedFloatRangeSerializer_serialize_1_equiv
-    (self : SerVal) (encId : Nat) (r : ClosedFloatRangeModel)
-    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+    (selfAddr : Nat) (fields : List (String × SerVal)) (encId : Nat) (r : ClosedFloatRangeModel)
+    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" fields)) :
     ∃ endSt,
       Jvm.runJvmRes serHooks 20 ClosedFloatRangeSerializer_serialize_1_prog
-        (initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh) =
+        (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh) =
         some (.unit, endSt) ∧
       endSt.heap.encodedLong = some (serializeClosedFloatRange r) := by
-  rcases closedFloatRangeSerializer_serialize_equiv self encId r hp jh with ⟨subEnd, hsubRun, henc⟩
-  refine ⟨{ initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 5, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }, ?_, henc⟩
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 1, stack := [self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 2, stack := [.ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 3, stack := [.ext (.closedFloatRange r), .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 4, stack := [.ext (.closedFloatRange r), .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 5, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
+  rcases closedFloatRangeSerializer_serialize_equiv (.heapRef selfAddr) encId r hp jh with ⟨subEnd, hsubRun, henc⟩
+  refine ⟨{ initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 5, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }, ?_, henc⟩
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 1, stack := [.heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 2, stack := [.ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 3, stack := [.ext (.closedFloatRange r), .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 4, stack := [.ext (.closedFloatRange r), .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 5, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
   · exact runJvmRes_step_inr rfl rfl rfl
   · refine stepInstr_serHooks_virt_void ?_ (by simp [Jvm.stepInvokeVirtualGeneric])
-    change (match Jvm.runJvmRes serBaseHooks 80 ClosedFloatRangeSerializer_serialize_prog
-        (initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh) with
-      | some (_, endSt) =>
-        Sum.inl (some { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 4 + 1, stack := [], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-      | none => Sum.inr none) = _
-    rw [hsubRun]
+    change (match jh.get? selfAddr, some ClosedFloatRangeSerializer_serialize_prog with
+      | some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" _), some prog =>
+        match Jvm.runJvmRes serBaseHooks 80 prog
+            (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh) with
+        | some (_, endSt) =>
+          Sum.inl (some { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.closedFloatRange r))] hp jh with pc := 4 + 1, stack := [], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+        | none => Sum.inr none
+      | _, _ => Sum.inr none) = _
+    rw [hself]; simp [hsubRun]
 
 /-! ### IntOffsetSerializer -/
 
-theorem intOffsetSerializer_init_equiv (self : SerVal) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+theorem intOffsetSerializer_init_equiv
+    (selfAddr : Nat) (fields : List (String × SerVal)) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" fields)) :
     ∃ endSt,
       Jvm.runJvmRes serBaseHooks 10 IntOffsetSerializer_init_prog
-        (initSerJvmState [(0, self)] hp jh) = some (.unit, endSt) ∧
+        (initSerJvmState [(0, .heapRef selfAddr)] hp jh) = some (.unit, endSt) ∧
       endSt.heap = hp ∧ endSt.jvmHeap = jh := by
-  exact ⟨_, rfl, rfl, rfl⟩
+  let locs0 := (initSerJvmState [(0, .heapRef selfAddr)] hp jh).locals
+  refine ⟨⟨2, [], locs0, jh, hp⟩, ?_, rfl, rfl⟩
+  rw [runJvmRes_step_inl (st' := ⟨1, [.heapRef selfAddr], locs0, jh, hp⟩) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := ⟨2, [], locs0, jh, hp⟩) rfl rfl (stepInstr_object_init hself)]
+  exact runJvmRes_step_inr rfl rfl rfl
 
 theorem intOffsetSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
     (hclean : HasPrimitiveKindLongClean jh) :
@@ -376,6 +444,9 @@ theorem intOffsetSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt
       endSt.jvmHeap.getStatic? "com/alexvanyo/composelife/serialization/IntOffsetSerializer" "descriptor" =
         some (.ext (.serialDescriptor "androidx.compose.ui.unit.IntOffset" (some "LONG"))) := by
   let jh1 := (jh.alloc (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" [])).2
+  have hget1 : jh1.get? jh.objects.size =
+      some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" []) :=
+    jvmHeap_get_alloc jh _
   let jh2 := jh1.setStatic "com/alexvanyo/composelife/serialization/IntOffsetSerializer" "INSTANCE" (.heapRef jh.objects.size)
   let jh3 := jh2.setStatic "com/alexvanyo/composelife/serialization/IntOffsetSerializer" "descriptor"
     (.ext (.serialDescriptor "androidx.compose.ui.unit.IntOffset" (some "LONG")))
@@ -385,15 +456,20 @@ theorem intOffsetSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt
   refine ⟨{ initSerJvmState [] hp jh with pc := 9, jvmHeap := jh3 }, ?_, jvmHeap_getStatic_setStatic_same _ _ _ _⟩
   rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 1, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
   rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 2, stack := [.heapRef jh.objects.size, .heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 4, stack := [], jvmHeap := jh2 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 5, stack := [.str "androidx.compose.ui.unit.IntOffset"], jvmHeap := jh2 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 6, stack := [.ext .primitiveKindLong, .str "androidx.compose.ui.unit.IntOffset"], jvmHeap := jh2 }) rfl rfl]
-  · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 7, stack := [.ext .primitiveKindLong, .str "androidx.compose.ui.unit.IntOffset"], jvmHeap := jh2 }) rfl rfl rfl]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 8, stack := [.ext (.serialDescriptor "androidx.compose.ui.unit.IntOffset" (some "LONG"))], jvmHeap := jh2 }) rfl rfl stepInstr_primitiveSerialDescriptor]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 9, stack := [], jvmHeap := jh3 }) rfl rfl rfl]
-    exact runJvmRes_step_inr rfl rfl rfl
-  · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hpk]; rfl
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl]
+  · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 4, stack := [], jvmHeap := jh2 }) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 5, stack := [.str "androidx.compose.ui.unit.IntOffset"], jvmHeap := jh2 }) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 6, stack := [.ext .primitiveKindLong, .str "androidx.compose.ui.unit.IntOffset"], jvmHeap := jh2 }) rfl rfl]
+    · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 7, stack := [.ext .primitiveKindLong, .str "androidx.compose.ui.unit.IntOffset"], jvmHeap := jh2 }) rfl rfl rfl]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 8, stack := [.ext (.serialDescriptor "androidx.compose.ui.unit.IntOffset" (some "LONG"))], jvmHeap := jh2 }) rfl rfl stepInstr_primitiveSerialDescriptor]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 9, stack := [], jvmHeap := jh3 }) rfl rfl rfl]
+      exact runJvmRes_step_inr rfl rfl rfl
+    · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hpk]; rfl
+  · change (match jh1.get? jh.objects.size with
+      | some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" _) =>
+        Sum.inl (some { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 })
+      | _ => Sum.inr none) = _
+    rw [hget1]; rfl
 
 theorem intOffsetSerializer_getDescriptor_equiv
     (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) (d : SerVal)
@@ -437,57 +513,74 @@ theorem intOffsetSerializer_serialize_equiv
   rw [jvm_i2l_pack_eq_packInts, unpack_packInts_roundtrip v]
 
 theorem intOffsetSerializer_deserialize_1_equiv
-    (self : SerVal) (decId : Nat) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+    (selfAddr : Nat) (fields : List (String × SerVal)) (decId : Nat) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" fields)) :
     Jvm.runJvm serHooks 20 IntOffsetSerializer_deserialize_1_prog
-      (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh) =
+      (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh) =
       some (.ext (.boxedIntOffset hp.decodedLong)) := by
-  rcases intOffsetSerializer_deserialize_equiv self decId hp jh with ⟨subEnd, hsubRun, _, _⟩
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 1, stack := [self] }) rfl rfl rfl]
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 2, stack := [.ext (.decoder decId), self] }) rfl rfl rfl]
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 3, stack := [.i64 hp.decodedLong], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
-  · rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 4, stack := [.ext (.boxedIntOffset hp.decodedLong)], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl rfl]
+  rcases intOffsetSerializer_deserialize_equiv (.heapRef selfAddr) decId hp jh with ⟨subEnd, hsubRun, _, _⟩
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 1, stack := [.heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 2, stack := [.ext (.decoder decId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 3, stack := [.i64 hp.decodedLong], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
+  · rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 4, stack := [.ext (.boxedIntOffset hp.decodedLong)], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl rfl]
     exact runJvm_step_inr rfl rfl rfl
   · refine stepInstr_serHooks_virt_ret ?_ (by simp [Jvm.stepInvokeVirtualGeneric])
-    change (match Jvm.runJvmRes serBaseHooks 80 IntOffsetSerializer_deserialize_prog
-        (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh) with
-      | some (retVal, endSt) =>
-        Sum.inl (some { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 2 + 1, stack := [retVal], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-      | none => Sum.inr none) = _
-    rw [hsubRun]
+    change (match jh.get? selfAddr, some IntOffsetSerializer_deserialize_prog with
+      | some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" _), some prog =>
+        match Jvm.runJvmRes serBaseHooks 80 prog
+            (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh) with
+        | some (retVal, endSt) =>
+          Sum.inl (some { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 2 + 1, stack := [retVal], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+        | none => Sum.inr none
+      | _, _ => Sum.inr none) = _
+    rw [hself]; simp [hsubRun]
 
 theorem intOffsetSerializer_serialize_1_equiv
-    (self : SerVal) (encId : Nat) (v : UInt64)
-    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+    (selfAddr : Nat) (fields : List (String × SerVal)) (encId : Nat) (v : UInt64)
+    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" fields)) :
     ∃ endSt,
       Jvm.runJvmRes serHooks 20 IntOffsetSerializer_serialize_1_prog
-        (initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh) =
+        (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh) =
         some (.unit, endSt) ∧
       endSt.heap.encodedLong = some v := by
-  rcases intOffsetSerializer_serialize_equiv self encId v hp jh with ⟨subEnd, hsubRun, henc⟩
-  refine ⟨{ initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 6, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }, ?_, henc⟩
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 1, stack := [self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 2, stack := [.ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 3, stack := [.ext (.boxedIntOffset v), .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 4, stack := [.ext (.boxedIntOffset v), .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 5, stack := [.i64 v, .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 6, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
+  rcases intOffsetSerializer_serialize_equiv (.heapRef selfAddr) encId v hp jh with ⟨subEnd, hsubRun, henc⟩
+  refine ⟨{ initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 6, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }, ?_, henc⟩
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 1, stack := [.heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 2, stack := [.ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 3, stack := [.ext (.boxedIntOffset v), .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 4, stack := [.ext (.boxedIntOffset v), .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 5, stack := [.i64 v, .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 6, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
   · exact runJvmRes_step_inr rfl rfl rfl
   · refine stepInstr_serHooks_virt_void ?_ (by simp [Jvm.stepInvokeVirtualGeneric])
-    change (match Jvm.runJvmRes serBaseHooks 80 IntOffsetSerializer_serialize_prog
-        (initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .i64 v)] hp jh) with
-      | some (_, endSt) =>
-        Sum.inl (some { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 5 + 1, stack := [], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-      | none => Sum.inr none) = _
-    rw [hsubRun]
+    change (match jh.get? selfAddr, some IntOffsetSerializer_serialize_prog with
+      | some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" _), some prog =>
+        match Jvm.runJvmRes serBaseHooks 80 prog
+            (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .i64 v)] hp jh) with
+        | some (_, endSt) =>
+          Sum.inl (some { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedIntOffset v))] hp jh with pc := 5 + 1, stack := [], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+        | none => Sum.inr none
+      | _, _ => Sum.inr none) = _
+    rw [hself]; simp [hsubRun]
 
 /-! ### OffsetSerializer -/
 
-theorem offsetSerializer_init_equiv (self : SerVal) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+theorem offsetSerializer_init_equiv
+    (selfAddr : Nat) (fields : List (String × SerVal)) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" fields)) :
     ∃ endSt,
       Jvm.runJvmRes serBaseHooks 10 OffsetSerializer_init_prog
-        (initSerJvmState [(0, self)] hp jh) = some (.unit, endSt) ∧
+        (initSerJvmState [(0, .heapRef selfAddr)] hp jh) = some (.unit, endSt) ∧
       endSt.heap = hp ∧ endSt.jvmHeap = jh := by
-  exact ⟨_, rfl, rfl, rfl⟩
+  let locs0 := (initSerJvmState [(0, .heapRef selfAddr)] hp jh).locals
+  refine ⟨⟨2, [], locs0, jh, hp⟩, ?_, rfl, rfl⟩
+  rw [runJvmRes_step_inl (st' := ⟨1, [.heapRef selfAddr], locs0, jh, hp⟩) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := ⟨2, [], locs0, jh, hp⟩) rfl rfl (stepInstr_object_init hself)]
+  exact runJvmRes_step_inr rfl rfl rfl
 
 theorem offsetSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
     (hclean : HasPrimitiveKindLongClean jh) :
@@ -497,6 +590,9 @@ theorem offsetSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
       endSt.jvmHeap.getStatic? "com/alexvanyo/composelife/serialization/OffsetSerializer" "descriptor" =
         some (.ext (.serialDescriptor "androidx.compose.ui.unit.Offset" (some "LONG"))) := by
   let jh1 := (jh.alloc (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" [])).2
+  have hget1 : jh1.get? jh.objects.size =
+      some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" []) :=
+    jvmHeap_get_alloc jh _
   let jh2 := jh1.setStatic "com/alexvanyo/composelife/serialization/OffsetSerializer" "INSTANCE" (.heapRef jh.objects.size)
   let jh3 := jh2.setStatic "com/alexvanyo/composelife/serialization/OffsetSerializer" "descriptor"
     (.ext (.serialDescriptor "androidx.compose.ui.unit.Offset" (some "LONG")))
@@ -506,15 +602,20 @@ theorem offsetSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
   refine ⟨{ initSerJvmState [] hp jh with pc := 9, jvmHeap := jh3 }, ?_, jvmHeap_getStatic_setStatic_same _ _ _ _⟩
   rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 1, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
   rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 2, stack := [.heapRef jh.objects.size, .heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 4, stack := [], jvmHeap := jh2 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 5, stack := [.str "androidx.compose.ui.unit.Offset"], jvmHeap := jh2 }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 6, stack := [.ext .primitiveKindLong, .str "androidx.compose.ui.unit.Offset"], jvmHeap := jh2 }) rfl rfl]
-  · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 7, stack := [.ext .primitiveKindLong, .str "androidx.compose.ui.unit.Offset"], jvmHeap := jh2 }) rfl rfl rfl]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 8, stack := [.ext (.serialDescriptor "androidx.compose.ui.unit.Offset" (some "LONG"))], jvmHeap := jh2 }) rfl rfl stepInstr_primitiveSerialDescriptor]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 9, stack := [], jvmHeap := jh3 }) rfl rfl rfl]
-    exact runJvmRes_step_inr rfl rfl rfl
-  · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hpk]; rfl
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl]
+  · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 4, stack := [], jvmHeap := jh2 }) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 5, stack := [.str "androidx.compose.ui.unit.Offset"], jvmHeap := jh2 }) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 6, stack := [.ext .primitiveKindLong, .str "androidx.compose.ui.unit.Offset"], jvmHeap := jh2 }) rfl rfl]
+    · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 7, stack := [.ext .primitiveKindLong, .str "androidx.compose.ui.unit.Offset"], jvmHeap := jh2 }) rfl rfl rfl]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 8, stack := [.ext (.serialDescriptor "androidx.compose.ui.unit.Offset" (some "LONG"))], jvmHeap := jh2 }) rfl rfl stepInstr_primitiveSerialDescriptor]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 9, stack := [], jvmHeap := jh3 }) rfl rfl rfl]
+      exact runJvmRes_step_inr rfl rfl rfl
+    · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hpk]; rfl
+  · change (match jh1.get? jh.objects.size with
+      | some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" _) =>
+        Sum.inl (some { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 })
+      | _ => Sum.inr none) = _
+    rw [hget1]; rfl
 
 theorem offsetSerializer_getDescriptor_equiv
     (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) (d : SerVal)
@@ -566,49 +667,60 @@ theorem offsetSerializer_serialize_equiv
   rw [hrt.1, hrt.2]
 
 theorem offsetSerializer_deserialize_1_equiv
-    (self : SerVal) (decId : Nat) (x y : Float32) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (selfAddr : Nat) (fields : List (String × SerVal)) (decId : Nat) (x y : Float32)
+    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" fields))
     (hdec : hp.decodedLong = packFloats x y) :
     Jvm.runJvm serHooks 20 OffsetSerializer_deserialize_1_prog
-      (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh) =
+      (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh) =
       some (.ext (.boxedOffset (packFloats x y))) := by
-  rcases offsetSerializer_deserialize_equiv self decId x y hp jh hdec with ⟨subEnd, hsubRun, _, _⟩
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 1, stack := [self] }) rfl rfl rfl]
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 2, stack := [.ext (.decoder decId), self] }) rfl rfl rfl]
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 3, stack := [.i64 (packFloats x y)], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
-  · rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 4, stack := [.ext (.boxedOffset (packFloats x y))], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl rfl]
+  rcases offsetSerializer_deserialize_equiv (.heapRef selfAddr) decId x y hp jh hdec with ⟨subEnd, hsubRun, _, _⟩
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 1, stack := [.heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 2, stack := [.ext (.decoder decId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 3, stack := [.i64 (packFloats x y)], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
+  · rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 4, stack := [.ext (.boxedOffset (packFloats x y))], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl rfl]
     exact runJvm_step_inr rfl rfl rfl
   · refine stepInstr_serHooks_virt_ret ?_ (by simp [Jvm.stepInvokeVirtualGeneric])
-    change (match Jvm.runJvmRes serBaseHooks 80 OffsetSerializer_deserialize_prog
-        (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh) with
-      | some (retVal, endSt) =>
-        Sum.inl (some { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 2 + 1, stack := [retVal], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-      | none => Sum.inr none) = _
-    rw [hsubRun]
+    change (match jh.get? selfAddr, some OffsetSerializer_deserialize_prog with
+      | some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" _), some prog =>
+        match Jvm.runJvmRes serBaseHooks 80 prog
+            (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh) with
+        | some (retVal, endSt) =>
+          Sum.inl (some { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 2 + 1, stack := [retVal], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+        | none => Sum.inr none
+      | _, _ => Sum.inr none) = _
+    rw [hself]; simp [hsubRun]
 
 theorem offsetSerializer_serialize_1_equiv
-    (self : SerVal) (encId : Nat) (x y : Float32)
-    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+    (selfAddr : Nat) (fields : List (String × SerVal)) (encId : Nat) (x y : Float32)
+    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" fields)) :
     ∃ endSt,
       Jvm.runJvmRes serHooks 20 OffsetSerializer_serialize_1_prog
-        (initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh) =
+        (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh) =
         some (.unit, endSt) ∧
       endSt.heap.encodedLong = some (packFloats x y) := by
-  rcases offsetSerializer_serialize_equiv self encId x y hp jh with ⟨subEnd, hsubRun, henc⟩
-  refine ⟨{ initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 6, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }, ?_, henc⟩
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 1, stack := [self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 2, stack := [.ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 3, stack := [.ext (.boxedOffset (packFloats x y)), .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 4, stack := [.ext (.boxedOffset (packFloats x y)), .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 5, stack := [.i64 (packFloats x y), .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 6, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
+  rcases offsetSerializer_serialize_equiv (.heapRef selfAddr) encId x y hp jh with ⟨subEnd, hsubRun, henc⟩
+  refine ⟨{ initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 6, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }, ?_, henc⟩
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 1, stack := [.heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 2, stack := [.ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 3, stack := [.ext (.boxedOffset (packFloats x y)), .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 4, stack := [.ext (.boxedOffset (packFloats x y)), .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 5, stack := [.i64 (packFloats x y), .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 6, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
   · exact runJvmRes_step_inr rfl rfl rfl
   · refine stepInstr_serHooks_virt_void ?_ (by simp [Jvm.stepInvokeVirtualGeneric])
-    change (match Jvm.runJvmRes serBaseHooks 80 OffsetSerializer_serialize_prog
-        (initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .i64 (packFloats x y))] hp jh) with
-      | some (_, endSt) =>
-        Sum.inl (some { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 5 + 1, stack := [], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-      | none => Sum.inr none) = _
-    rw [hsubRun]
+    change (match jh.get? selfAddr, some OffsetSerializer_serialize_prog with
+      | some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" _), some prog =>
+        match Jvm.runJvmRes serBaseHooks 80 prog
+            (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .i64 (packFloats x y))] hp jh) with
+        | some (_, endSt) =>
+          Sum.inl (some { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.boxedOffset (packFloats x y)))] hp jh with pc := 5 + 1, stack := [], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+        | none => Sum.inr none
+      | _, _ => Sum.inr none) = _
+    rw [hself]; simp [hsubRun]
 
 /-! ### RectSerializer -/
 
@@ -618,12 +730,19 @@ def HasRectSerializerStatics (jh : Jvm.JvmHeap SerExt) : Prop :=
   jh.getStatic? "com/alexvanyo/composelife/serialization/RectSerializer" "descriptor" =
     some (.ext (.serialDescriptor "androidx.compose.ui.geometry.Rect" (some "kotlin.FloatArray")))
 
-theorem rectSerializer_init_equiv (self : SerVal) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
+theorem rectSerializer_init_equiv
+    (selfAddr : Nat) (fields : List (String × SerVal)) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" fields)) :
     ∃ endSt,
       Jvm.runJvmRes serBaseHooks 10 RectSerializer_init_prog
-        (initSerJvmState [(0, self)] hp jh) = some (.unit, endSt) ∧
+        (initSerJvmState [(0, .heapRef selfAddr)] hp jh) = some (.unit, endSt) ∧
       endSt.heap = hp ∧ endSt.jvmHeap = jh := by
-  exact ⟨_, rfl, rfl, rfl⟩
+  let locs0 := (initSerJvmState [(0, .heapRef selfAddr)] hp jh).locals
+  refine ⟨⟨2, [], locs0, jh, hp⟩, ?_, rfl, rfl⟩
+  rw [runJvmRes_step_inl (st' := ⟨1, [.heapRef selfAddr], locs0, jh, hp⟩) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := ⟨2, [], locs0, jh, hp⟩) rfl rfl (stepInstr_object_init hself)]
+  exact runJvmRes_step_inr rfl rfl rfl
 
 theorem rectSerializer_getDescriptor_annotations_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
     Jvm.runJvm serBaseHooks 5 RectSerializer_getDescriptor_annotations_prog
@@ -636,6 +755,9 @@ theorem rectSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
         (initSerJvmState [] hp jh) = some (.unit, endSt) ∧
       HasRectSerializerStatics endSt.jvmHeap := by
   let jh1 := (jh.alloc (.instance "com/alexvanyo/composelife/serialization/RectSerializer" [])).2
+  have hget1 : jh1.get? jh.objects.size =
+      some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" []) :=
+    jvmHeap_get_alloc jh _
   let jh2 := jh1.setStatic "com/alexvanyo/composelife/serialization/RectSerializer" "INSTANCE" (.heapRef jh.objects.size)
   let jh3 := jh2.setStatic "com/alexvanyo/composelife/serialization/RectSerializer" "delegateSerializer" (.ext .floatArraySerializer)
   let jh4 := jh3.setStatic "com/alexvanyo/composelife/serialization/RectSerializer" "descriptor"
@@ -646,17 +768,22 @@ theorem rectSerializer_clinit_equiv (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
   refine ⟨{ initSerJvmState [] hp jh with pc := 11, jvmHeap := jh4 }, ?_, ?_, ?_⟩
   · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 1, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
     rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 2, stack := [.heapRef jh.objects.size, .heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl rfl]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 4, stack := [], jvmHeap := jh2 }) rfl rfl rfl]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 5, stack := [.ext .floatArraySerializer], jvmHeap := jh2 }) rfl rfl rfl]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 6, stack := [], jvmHeap := jh3 }) rfl rfl rfl]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 7, stack := [.str "androidx.compose.ui.geometry.Rect"], jvmHeap := jh3 }) rfl rfl rfl]
-    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 8, stack := [.ext .floatArraySerializer, .str "androidx.compose.ui.geometry.Rect"], jvmHeap := jh3 }) rfl rfl]
-    · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 9, stack := [.ext (.serialDescriptor "kotlin.FloatArray" none), .str "androidx.compose.ui.geometry.Rect"], jvmHeap := jh3 }) rfl rfl rfl]
-      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 10, stack := [.ext (.serialDescriptor "androidx.compose.ui.geometry.Rect" (some "kotlin.FloatArray"))], jvmHeap := jh3 }) rfl rfl stepInstr_serialDescriptor]
-      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 11, stack := [], jvmHeap := jh4 }) rfl rfl rfl]
-      exact runJvmRes_step_inr rfl rfl rfl
-    · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hdel]
+    rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 }) rfl rfl]
+    · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 4, stack := [], jvmHeap := jh2 }) rfl rfl rfl]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 5, stack := [.ext .floatArraySerializer], jvmHeap := jh2 }) rfl rfl rfl]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 6, stack := [], jvmHeap := jh3 }) rfl rfl rfl]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 7, stack := [.str "androidx.compose.ui.geometry.Rect"], jvmHeap := jh3 }) rfl rfl rfl]
+      rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 8, stack := [.ext .floatArraySerializer, .str "androidx.compose.ui.geometry.Rect"], jvmHeap := jh3 }) rfl rfl]
+      · rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 9, stack := [.ext (.serialDescriptor "kotlin.FloatArray" none), .str "androidx.compose.ui.geometry.Rect"], jvmHeap := jh3 }) rfl rfl rfl]
+        rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 10, stack := [.ext (.serialDescriptor "androidx.compose.ui.geometry.Rect" (some "kotlin.FloatArray"))], jvmHeap := jh3 }) rfl rfl stepInstr_serialDescriptor]
+        rw [runJvmRes_step_inl (st' := { initSerJvmState [] hp jh with pc := 11, stack := [], jvmHeap := jh4 }) rfl rfl rfl]
+        exact runJvmRes_step_inr rfl rfl rfl
+      · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hdel]
+    · change (match jh1.get? jh.objects.size with
+        | some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" _) =>
+          Sum.inl (some { initSerJvmState [] hp jh with pc := 3, stack := [.heapRef jh.objects.size], jvmHeap := jh1 })
+        | _ => Sum.inr none) = _
+      rw [hget1]; rfl
   · rw [jvmHeap_getStatic_setStatic_ne (hne := by decide)]
     exact hdel
   · exact jvmHeap_getStatic_setStatic_same _ _ _ _
@@ -687,6 +814,8 @@ theorem rectSerializer_deserialize_equiv
     rw [← harr]; exact jvmHeap_get_alloc jh (.floatArray hp.decodedFloatArray)
   let rectAddr := jh1.objects.size
   let jh2 := (jh1.alloc (.instance "androidx/compose/ui/geometry/Rect" [])).2
+  have hrect : jh2.get? rectAddr = some (.instance "androidx/compose/ui/geometry/Rect" []) :=
+    jvmHeap_get_alloc jh1 _
   have hget2 : jh2.get? arrAddr = some (.floatArray #[l, t, r, b]) := by
     have hlt : arrAddr < jh1.objects.size := jvmHeap_size_alloc jh (.floatArray hp.decodedFloatArray)
     have hne : arrAddr ≠ jh1.objects.size := Nat.ne_of_lt hlt
@@ -719,7 +848,63 @@ theorem rectSerializer_deserialize_equiv
     rw [runJvmRes_step_inl (st' := ⟨22, [.f32 b, .f32 r, .f32 t, .f32 l, .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl (Jvm.stepInstr_faload serBaseHooks hget2 rfl (by simp))]
     rw [runJvmRes_step_inl (st' := ⟨23, [.ext (.rect { left := l, top := t, right := r, bottom := b })], locs1, jh2, hp⟩) rfl rfl]
     · exact runJvmRes_step_inr rfl rfl rfl
-    · dsimp only [Jvm.stepInstr, Jvm.stepInvokeSpecialGeneric, serBaseHooks, Jvm.JvmVal.asF32?]; simp
+    · conv => lhs; whnf
+      dsimp only
+      rw [hrect]
+      simp
+  · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hdel]
+
+theorem rectSerializer_deserialize_short_array_traps
+    (self : SerVal) (decId : Nat)
+    (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hstat : HasRectSerializerStatics jh)
+    (hshort : hp.decodedFloatArray.size < 4) :
+    Jvm.runJvmRes serBaseHooks 80 RectSerializer_deserialize_prog
+      (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh) = none := by
+  rcases hstat with ⟨hdel, _⟩
+  let arrAddr := jh.objects.size
+  let jh1 := (jh.alloc (.floatArray hp.decodedFloatArray)).2
+  have hget1 : jh1.get? arrAddr = some (.floatArray hp.decodedFloatArray) :=
+    jvmHeap_get_alloc jh (.floatArray hp.decodedFloatArray)
+  let rectAddr := jh1.objects.size
+  let jh2 := (jh1.alloc (.instance "androidx/compose/ui/geometry/Rect" [])).2
+  have hget2 : jh2.get? arrAddr = some (.floatArray hp.decodedFloatArray) := by
+    have hlt : arrAddr < jh1.objects.size := jvmHeap_size_alloc jh (.floatArray hp.decodedFloatArray)
+    have hne : arrAddr ≠ jh1.objects.size := Nat.ne_of_lt hlt
+    simp only [jh2, Jvm.JvmHeap.alloc, Jvm.JvmHeap.get?, Array.getElem?_push, hne, ↓reduceIte]
+    exact hget1
+  let locs0 := (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh).locals
+  let locs1 := Jvm.setLocal locs0 2 (.heapRef arrAddr)
+  rw [runJvmRes_step_inl (st' := ⟨1, [.ext (.decoder decId)], locs0, jh, hp⟩) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := ⟨2, [.str "decoder", .ext (.decoder decId)], locs0, jh, hp⟩) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := ⟨3, [], locs0, jh, hp⟩) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := ⟨4, [.ext .floatArraySerializer], locs0, jh, hp⟩) rfl rfl]
+  · rw [runJvmRes_step_inl (st' := ⟨5, [.ext (.decoder decId), .ext .floatArraySerializer], locs0, jh, hp⟩) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := ⟨6, [.heapRef arrAddr], locs0, jh1, hp⟩) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := ⟨7, [.heapRef arrAddr], locs0, jh1, hp⟩) rfl rfl (stepInstr_checkcast_floatArray hget1)]
+    rw [runJvmRes_step_inl (st' := ⟨8, [], locs1, jh1, hp⟩) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := ⟨9, [.heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := ⟨10, [.heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := ⟨11, [.heapRef arrAddr, .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+    rw [runJvmRes_step_inl (st' := ⟨12, [.i32 0, .heapRef arrAddr, .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+    by_cases h0 : (0 : UInt32).toNat < hp.decodedFloatArray.size
+    · rw [runJvmRes_step_inl (st' := ⟨13, [.f32 hp.decodedFloatArray[0], .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl (Jvm.stepInstr_faload serBaseHooks hget2 rfl h0)]
+      rw [runJvmRes_step_inl (st' := ⟨14, [.heapRef arrAddr, .f32 hp.decodedFloatArray[0], .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+      rw [runJvmRes_step_inl (st' := ⟨15, [.i32 1, .heapRef arrAddr, .f32 hp.decodedFloatArray[0], .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+      by_cases h1 : (1 : UInt32).toNat < hp.decodedFloatArray.size
+      · rw [runJvmRes_step_inl (st' := ⟨16, [.f32 hp.decodedFloatArray[1], .f32 hp.decodedFloatArray[0], .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl (Jvm.stepInstr_faload serBaseHooks hget2 rfl h1)]
+        rw [runJvmRes_step_inl (st' := ⟨17, [.heapRef arrAddr, .f32 hp.decodedFloatArray[1], .f32 hp.decodedFloatArray[0], .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+        rw [runJvmRes_step_inl (st' := ⟨18, [.i32 2, .heapRef arrAddr, .f32 hp.decodedFloatArray[1], .f32 hp.decodedFloatArray[0], .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+        by_cases h2 : (2 : UInt32).toNat < hp.decodedFloatArray.size
+        · rw [runJvmRes_step_inl (st' := ⟨19, [.f32 hp.decodedFloatArray[2], .f32 hp.decodedFloatArray[1], .f32 hp.decodedFloatArray[0], .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl (Jvm.stepInstr_faload serBaseHooks hget2 rfl h2)]
+          rw [runJvmRes_step_inl (st' := ⟨20, [.heapRef arrAddr, .f32 hp.decodedFloatArray[2], .f32 hp.decodedFloatArray[1], .f32 hp.decodedFloatArray[0], .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+          rw [runJvmRes_step_inl (st' := ⟨21, [.i32 3, .heapRef arrAddr, .f32 hp.decodedFloatArray[2], .f32 hp.decodedFloatArray[1], .f32 hp.decodedFloatArray[0], .heapRef rectAddr, .heapRef rectAddr], locs1, jh2, hp⟩) rfl rfl rfl]
+          have h3 : ¬((3 : UInt32).toNat < hp.decodedFloatArray.size) := by
+            change ¬(3 < hp.decodedFloatArray.size); omega
+          exact runJvmRes_step_none rfl rfl (stepInstr_faload_oob hget2 rfl h3)
+        · exact runJvmRes_step_none rfl rfl (stepInstr_faload_oob hget2 rfl h2)
+      · exact runJvmRes_step_none rfl rfl (stepInstr_faload_oob hget2 rfl h1)
+    · exact runJvmRes_step_none rfl rfl (stepInstr_faload_oob hget2 rfl h0)
   · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hdel]
 
 theorem rectSerializer_serialize_equiv
@@ -816,50 +1001,60 @@ theorem rectSerializer_serialize_equiv
   · dsimp only [Jvm.stepInstr, serBaseHooks]; rw [hdel]
 
 theorem rectSerializer_deserialize_1_equiv
-    (self : SerVal) (decId : Nat) (l t r b : Float32)
+    (selfAddr : Nat) (fields : List (String × SerVal)) (decId : Nat) (l t r b : Float32)
     (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" fields))
     (hstat : HasRectSerializerStatics jh)
     (harr : hp.decodedFloatArray = #[l, t, r, b]) :
     Jvm.runJvm serHooks 20 RectSerializer_deserialize_1_prog
-      (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh) =
+      (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh) =
       some (.ext (.rect { left := l, top := t, right := r, bottom := b })) := by
-  rcases rectSerializer_deserialize_equiv self decId l t r b hp jh hstat harr with ⟨subEnd, hsubRun⟩
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 1, stack := [self] }) rfl rfl rfl]
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 2, stack := [.ext (.decoder decId), self] }) rfl rfl rfl]
-  rw [runJvm_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 3, stack := [.ext (.rect { left := l, top := t, right := r, bottom := b })], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
+  rcases rectSerializer_deserialize_equiv (.heapRef selfAddr) decId l t r b hp jh hstat harr with ⟨subEnd, hsubRun⟩
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 1, stack := [.heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 2, stack := [.ext (.decoder decId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvm_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 3, stack := [.ext (.rect { left := l, top := t, right := r, bottom := b })], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
   · exact runJvm_step_inr rfl rfl rfl
   · refine stepInstr_serHooks_virt_ret ?_ (by simp [Jvm.stepInvokeVirtualGeneric])
-    change (match Jvm.runJvmRes serBaseHooks 80 RectSerializer_deserialize_prog
-        (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh) with
-      | some (retVal, endSt) =>
-        Sum.inl (some { initSerJvmState [(0, self), (1, .ext (.decoder decId))] hp jh with pc := 2 + 1, stack := [retVal], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-      | none => Sum.inr none) = _
-    rw [hsubRun]
+    change (match jh.get? selfAddr, some RectSerializer_deserialize_prog with
+      | some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" _), some prog =>
+        match Jvm.runJvmRes serBaseHooks 80 prog
+            (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh) with
+        | some (retVal, endSt) =>
+          Sum.inl (some { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.decoder decId))] hp jh with pc := 2 + 1, stack := [retVal], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+        | none => Sum.inr none
+      | _, _ => Sum.inr none) = _
+    rw [hself]; simp [hsubRun]
 
 theorem rectSerializer_serialize_1_equiv
-    (self : SerVal) (encId : Nat) (r : RectModel)
+    (selfAddr : Nat) (fields : List (String × SerVal)) (encId : Nat) (r : RectModel)
     (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+    (hself : jh.get? selfAddr =
+      some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" fields))
     (hstat : HasRectSerializerStatics jh) :
     ∃ endSt,
       Jvm.runJvmRes serHooks 20 RectSerializer_serialize_1_prog
-        (initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh) =
+        (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh) =
         some (.unit, endSt) ∧
       endSt.heap.encodedFloatArray = some (serializeRect r) := by
-  rcases rectSerializer_serialize_equiv self encId r hp jh hstat with ⟨subEnd, hsubRun, henc⟩
-  refine ⟨{ initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 5, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }, ?_, henc⟩
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 1, stack := [self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 2, stack := [.ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 3, stack := [.ext (.rect r), .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 4, stack := [.ext (.rect r), .ext (.encoder encId), self] }) rfl rfl rfl]
-  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 5, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
+  rcases rectSerializer_serialize_equiv (.heapRef selfAddr) encId r hp jh hstat with ⟨subEnd, hsubRun, henc⟩
+  refine ⟨{ initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 5, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }, ?_, henc⟩
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 1, stack := [.heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 2, stack := [.ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 3, stack := [.ext (.rect r), .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 4, stack := [.ext (.rect r), .ext (.encoder encId), .heapRef selfAddr] }) rfl rfl rfl]
+  rw [runJvmRes_step_inl (st' := { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 5, stack := [], heap := subEnd.heap, jvmHeap := subEnd.jvmHeap }) rfl rfl]
   · exact runJvmRes_step_inr rfl rfl rfl
   · refine stepInstr_serHooks_virt_void ?_ (by simp [Jvm.stepInvokeVirtualGeneric])
-    change (match Jvm.runJvmRes serBaseHooks 80 RectSerializer_serialize_prog
-        (initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh) with
-      | some (_, endSt) =>
-        Sum.inl (some { initSerJvmState [(0, self), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 4 + 1, stack := [], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-      | none => Sum.inr none) = _
-    rw [hsubRun]
+    change (match jh.get? selfAddr, some RectSerializer_serialize_prog with
+      | some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" _), some prog =>
+        match Jvm.runJvmRes serBaseHooks 80 prog
+            (initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh) with
+        | some (_, endSt) =>
+          Sum.inl (some { initSerJvmState [(0, .heapRef selfAddr), (1, .ext (.encoder encId)), (2, .ext (.rect r))] hp jh with pc := 4 + 1, stack := [], heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+        | none => Sum.inr none
+      | _, _ => Sum.inr none) = _
+    rw [hself]; simp [hsubRun]
 
 /-! ### SurrogatingSerializerKt$SurrogatingSerializer$1 -/
 
@@ -869,7 +1064,8 @@ private def surrCls : String :=
 theorem surrogatingSerializer_init_equiv
     (serialName descName : String) (surrId fromId toId : Nat)
     (hp : SerHeap) (jh : Jvm.JvmHeap SerExt) :
-    let (selfAddr, jh0) := jh.alloc (.instance surrCls [])
+    let selfAddr := jh.objects.size
+    let jh0 := (jh.alloc (.instance surrCls [])).2
     ∃ endSt,
       Jvm.runJvmRes serBaseHooks 30 SurrogatingSerializerKt_SurrogatingSerializer_1_init_prog
         (initSerJvmState
@@ -919,7 +1115,7 @@ theorem surrogatingSerializer_init_equiv
       rw [runJvmRes_step_inl (st' := ⟨8, [.ext (.fn1 toId), .heapRef selfAddr], locs0, jh2, hp⟩) rfl rfl rfl]
       rw [runJvmRes_step_inl (st' := ⟨9, [], locs0, jh3, hp⟩) rfl rfl]
       · rw [runJvmRes_step_inl (st' := ⟨10, [.heapRef selfAddr], locs0, jh3, hp⟩) rfl rfl rfl]
-        rw [runJvmRes_step_inl (st' := ⟨11, [], locs0, jh3, hp⟩) rfl rfl rfl]
+        rw [runJvmRes_step_inl (st' := ⟨11, [], locs0, jh3, hp⟩) rfl rfl (stepInstr_object_init hget3)]
         rw [runJvmRes_step_inl (st' := ⟨12, [.heapRef selfAddr], locs0, jh3, hp⟩) rfl rfl rfl]
         rw [runJvmRes_step_inl (st' := ⟨13, [.str serialName, .heapRef selfAddr], locs0, jh3, hp⟩) rfl rfl rfl]
         rw [runJvmRes_step_inl (st' := ⟨14, [.ext (.surrogateSer surrId descName), .str serialName, .heapRef selfAddr], locs0, jh3, hp⟩) rfl rfl rfl]

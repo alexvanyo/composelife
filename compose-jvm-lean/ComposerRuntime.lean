@@ -16,19 +16,37 @@
 
 namespace ComposeJvm.Compose
 
-/-- Model of a Compose restart group stored in the slot table, parameterized by slot value type `Val`. -/
+/-- Hierarchical slot-table group identifier: list of `(childOrdinal, groupKey)` from innermost to outermost.
+Keying groups by full path prevents sibling calls to the same `@Composable` (same `Int32` key) from colliding. -/
+abbrev GroupPath := List (Nat × Int32)
+
+/-- Kind of active Compose group frame on the runtime group stack. -/
+inductive GroupKind where
+  | restart
+  | replace
+  | movable
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Model of a Compose group stored in the slot table, parameterized by slot value type `Val`. -/
 structure GroupEntry (Val : Type) where
+  path : GroupPath
   key : Int32
+  dataKey? : Option Val := none
   slots : List Val := []
   dirty : Bool := false
+  defaultsDirty : Bool := false
   reads : List Nat := []
+  defaultsReads : List Nat := []
   restartClosure? : Option Val := none
   deriving Repr, Inhabited
 
-/-- Active restart-group frame maintained while executing a `@Composable` function body. -/
+/-- Active group frame maintained while executing a `@Composable` function body. -/
 structure ActiveGroupFrame where
+  path : GroupPath
   key : Int32
+  kind : GroupKind := .restart
   cursor : Nat := 0
+  nextChildOrdinal : Nat := 0
   lastReadIdx? : Option Nat := none
   inDefaults : Bool := false
   skipped : Bool := false
@@ -39,6 +57,7 @@ structure ComposerModel (Val : Type) where
   inserting : Bool := true
   groups : List (GroupEntry Val) := []
   groupStack : List ActiveGroupFrame := []
+  topChildOrdinal : Nat := 0
   stateCells : List (Nat × Val) := []
   nextStateId : Nat := 0
   traceEnabled : Bool := false
@@ -53,29 +72,106 @@ private def listSetAt {α : Type} : List α → Nat → α → List α
   | _ :: xs, 0, v => v :: xs
   | x :: xs, n + 1, v => x :: listSetAt xs n v
 
-private def upsertGroup {Val : Type} (k : Int32) : List (GroupEntry Val) → List (GroupEntry Val)
-  | [] => [{ key := k }]
-  | g :: gs => if g.key == k then g :: gs else g :: upsertGroup k gs
+private def beqInt32 (a b : Int32) : Bool :=
+  Nat.beq a.toBitVec.toNat b.toBitVec.toNat
 
-private def updateGroup {Val : Type} (k : Int32) (f : GroupEntry Val → GroupEntry Val) :
+private def beqGroupPath : GroupPath → GroupPath → Bool
+  | [], [] => true
+  | (o1, k1) :: r1, (o2, k2) :: r2 =>
+    Nat.beq o1 o2 && beqInt32 k1 k2 && beqGroupPath r1 r2
+  | _, _ => false
+
+private def upsertGroup {Val : Type} (p : GroupPath) (k : Int32) (dataKey? : Option Val := none) :
+    List (GroupEntry Val) → List (GroupEntry Val)
+  | [] => [{ path := p, key := k, dataKey? := dataKey? }]
+  | g :: gs => if beqGroupPath g.path p then g :: gs else g :: upsertGroup p k dataKey? gs
+
+private def replaceGroupAtSlot {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
+    (beqVal : Val → Val → Bool) (dataKey? : Option Val) :
+    List (GroupEntry Val) → List (GroupEntry Val)
+  | [] => [{ path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? }]
+  | g :: gs =>
+    match g.path with
+    | (o, oldK) :: rest =>
+      if Nat.beq o ord && beqGroupPath rest parentPath then
+        let sameKey := beqInt32 oldK k
+        let sameData :=
+          match g.dataKey?, dataKey? with
+          | none, none => true
+          | some a, some b => beqVal a b
+          | _, _ => false
+        if sameKey && sameData then g :: gs
+        else { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } :: gs
+      else g :: replaceGroupAtSlot ord parentPath k beqVal dataKey? gs
+    | [] => g :: replaceGroupAtSlot ord parentPath k beqVal dataKey? gs
+
+private def updateGroup {Val : Type} (p : GroupPath) (f : GroupEntry Val → GroupEntry Val) :
     List (GroupEntry Val) → List (GroupEntry Val)
   | [] => []
-  | g :: gs => if g.key == k then f g :: gs else g :: updateGroup k f gs
+  | g :: gs => if beqGroupPath g.path p then f g :: gs else g :: updateGroup p f gs
 
-private def findGroup? {Val : Type} (k : Int32) : List (GroupEntry Val) → Option (GroupEntry Val)
+private def findGroup? {Val : Type} (p : GroupPath) : List (GroupEntry Val) → Option (GroupEntry Val)
   | [] => none
-  | g :: gs => if g.key == k then some g else findGroup? k gs
+  | g :: gs => if beqGroupPath g.path p then some g else findGroup? p gs
+
+private def allocChildPath {Val : Type} (m : ComposerModel Val) (key : Int32) :
+    Nat × GroupPath × GroupPath × ComposerModel Val :=
+  match m.groupStack with
+  | parent :: rest =>
+    let ord := parent.nextChildOrdinal
+    let parent' := { parent with nextChildOrdinal := ord + 1 }
+    let childPath := (ord, key) :: parent.path
+    (ord, parent.path, childPath, { m with groupStack := parent' :: rest })
+  | [] =>
+    let ord := m.topChildOrdinal
+    let childPath := [(ord, key)]
+    (ord, [], childPath, { m with topChildOrdinal := ord + 1 })
 
 /-- Enter a restart group (`Composer.startRestartGroup`). -/
 def startRestartGroup {Val : Type} (m : ComposerModel Val) (key : Int32) : ComposerModel Val :=
-  let groups' := upsertGroup key m.groups
-  let frame : ActiveGroupFrame := { key := key, cursor := 0 }
-  { m with groups := groups', groupStack := frame :: m.groupStack }
+  let (_, _, childPath, m1) := allocChildPath m key
+  let groups' := upsertGroup childPath key none m1.groups
+  let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .restart, cursor := 0 }
+  { m1 with groups := groups', groupStack := frame :: m1.groupStack }
+
+/-- Enter a replace group (`Composer.startReplaceGroup`).
+If a different branch key occupied this slot ordinal on a prior pass, its remembered slots are cleared. -/
+def startReplaceGroup {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val) (key : Int32) :
+    ComposerModel Val :=
+  let (ord, parentPath, childPath, m1) := allocChildPath m key
+  let groups' := replaceGroupAtSlot ord parentPath key beqVal none m1.groups
+  let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .replace, cursor := 0 }
+  { m1 with groups := groups', groupStack := frame :: m1.groupStack }
+
+/-- Exit a replace group (`Composer.endReplaceGroup`). Fails closed (`none`) if unbalanced. -/
+def endReplaceGroup {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
+  match m.groupStack with
+  | f :: rest =>
+    if f.kind == .replace then some { m with groupStack := rest }
+    else none
+  | [] => none
+
+/-- Enter a movable group (`Composer.startMovableGroup`).
+If either the key or `dataKey` changed since the prior pass, its remembered slots are cleared. -/
+def startMovableGroup {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val)
+    (key : Int32) (dataKey : Val) : ComposerModel Val :=
+  let (ord, parentPath, childPath, m1) := allocChildPath m key
+  let groups' := replaceGroupAtSlot ord parentPath key beqVal (some dataKey) m1.groups
+  let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .movable, cursor := 0 }
+  { m1 with groups := groups', groupStack := frame :: m1.groupStack }
+
+/-- Exit a movable group (`Composer.endMovableGroup`). Fails closed (`none`) if unbalanced. -/
+def endMovableGroup {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
+  match m.groupStack with
+  | f :: rest =>
+    if f.kind == .movable then some { m with groupStack := rest }
+    else none
+  | [] => none
 
 /-- Current group entry on top of the active stack, if any. -/
 def currentGroup? {Val : Type} (m : ComposerModel Val) : Option (GroupEntry Val) :=
   match m.groupStack with
-  | f :: _ => findGroup? f.key m.groups
+  | f :: _ => findGroup? f.path m.groups
   | [] => none
 
 /-- Whether the currently active group frame is in the defaults sub-phase. -/
@@ -84,13 +180,14 @@ def inDefaultsPhase {Val : Type} (m : ComposerModel Val) : Bool :=
   | f :: _ => f.inDefaults
   | [] => false
 
-/-- Compute `Composer.shouldExecute(parametersChanged, flags)`. -/
-def shouldExecute {Val : Type} (m : ComposerModel Val) (parametersChanged : Bool) (_flags : Int32) : Bool :=
-  if m.inserting || parametersChanged then true
-  else
-    match currentGroup? m with
-    | some g => g.dirty
-    | none => false
+/-- Compute `Composer.shouldExecute(parametersChanged, flags)`.
+Fails closed (`none`) when called outside an active group; honors `inserting`, `parametersChanged`,
+the force bit `(flags & 1) != 0`, and snapshot invalidation `g.dirty`. -/
+def shouldExecute? {Val : Type} (m : ComposerModel Val) (parametersChanged : Bool) (flags : Int32) :
+    Option Bool :=
+  match currentGroup? m with
+  | some g => some (m.inserting || parametersChanged || ((flags.toUInt32 &&& 1) != 0) || g.dirty)
+  | none => none
 
 /-- Enter defaults sub-phase (`Composer.startDefaults`). -/
 def startDefaults {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
@@ -98,14 +195,16 @@ def startDefaults {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
   | f :: rest => { m with groupStack := { f with inDefaults := true } :: rest }
   | [] => m
 
-/-- Query `Composer.getDefaultsInvalid`. -/
+/-- Query `Composer.getDefaultsInvalid`. True on initial insert or when a state read during defaults changed. -/
 def getDefaultsInvalid {Val : Type} (m : ComposerModel Val) : Bool :=
-  m.inserting
+  m.inserting || ((currentGroup? m).map (·.defaultsDirty)).getD false
 
-/-- Leave defaults sub-phase (`Composer.endDefaults`). -/
+/-- Leave defaults sub-phase (`Composer.endDefaults`), clearing `defaultsDirty` on the active group. -/
 def endDefaults {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
   match m.groupStack with
-  | f :: rest => { m with groupStack := { f with inDefaults := false } :: rest }
+  | f :: rest =>
+    let groups' := updateGroup f.path (fun g => { g with defaultsDirty := false }) m.groups
+    { m with groups := groups', groupStack := { f with inDefaults := false } :: rest }
   | [] => m
 
 /-- Skip remaining composition in defaults or body (`Composer.skipToGroupEnd`). -/
@@ -116,46 +215,62 @@ def skipToGroupEnd {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
     else { m with groupStack := { f with skipped := true } :: rest }
   | [] => m
 
-/-- Exit current restart group (`Composer.endRestartGroup`) and return `(groupKey?, updatedComposer)`. -/
-def endRestartGroup {Val : Type} (m : ComposerModel Val) : Option Int32 × ComposerModel Val :=
+/-- Exit current restart group (`Composer.endRestartGroup`) and return `(groupPath?, updatedComposer)`. -/
+def endRestartGroup {Val : Type} (m : ComposerModel Val) : Option GroupPath × ComposerModel Val :=
   match m.groupStack with
   | f :: rest =>
-    let groups' := updateGroup f.key (fun g => { g with dirty := false }) m.groups
-    (some f.key, { m with groups := groups', groupStack := rest })
+    if f.kind == .restart then
+      let groups' := updateGroup f.path (fun g => { g with dirty := false }) m.groups
+      (some f.path, { m with groups := groups', groupStack := rest })
+    else (none, m)
   | [] => (none, m)
 
 /-- Attach restart closure to a group (`ScopeUpdateScope.updateScope`). -/
-def setGroupRestartClosure {Val : Type} (m : ComposerModel Val) (key : Int32) (closure : Val) :
+def setGroupRestartClosure {Val : Type} (m : ComposerModel Val) (path : GroupPath) (closure : Val) :
     ComposerModel Val :=
-  { m with groups := updateGroup key (fun g => { g with restartClosure? := some closure }) m.groups }
+  { m with groups := updateGroup path (fun g => { g with restartClosure? := some closure }) m.groups }
+
+private def updateSlotChanged {Val : Type} (beqVal : Val → Val → Bool)
+    (newVal : Val) : List Val → Nat → Bool × List Val
+  | [], _ => (true, [newVal])
+  | oldVal :: rest, 0 => (!(beqVal oldVal newVal), newVal :: rest)
+  | x :: rest, n + 1 =>
+    match updateSlotChanged beqVal newVal rest n with
+    | (ch, rest') => (ch, x :: rest')
+
+private def setOrAppendSlot {Val : Type} (val : Val) : List Val → Nat → List Val
+  | [], _ => [val]
+  | _ :: rest, 0 => val :: rest
+  | x :: rest, n + 1 => x :: setOrAppendSlot val rest n
+
+private def checkChangedSlotInGroups {Val : Type} (beqVal : Val → Val → Bool)
+    (p : GroupPath) (cursor : Nat) (newVal : Val) :
+    List (GroupEntry Val) → Bool × List (GroupEntry Val)
+  | [] => (true, [])
+  | g :: gs =>
+    if beqGroupPath g.path p then
+      match updateSlotChanged beqVal newVal g.slots cursor with
+      | (changed, slots') => (changed, { g with slots := slots' } :: gs)
+    else
+      match checkChangedSlotInGroups beqVal p cursor newVal gs with
+      | (ch, gs') => (ch, g :: gs')
 
 /-- Check and update a `changed`/`changedInstance` slot; returns `(hasChanged, updatedComposer)`. -/
 def checkChangedSlot {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool)
     (m : ComposerModel Val) (newVal : Val) : Bool × ComposerModel Val :=
   match m.groupStack with
   | f :: rest =>
-    match findGroup? f.key m.groups with
-    | some g =>
-      match g.slots[f.cursor]? with
-      | some oldVal =>
-        let changed := !(beqVal oldVal newVal)
-        let slots' := listSetAt g.slots f.cursor newVal
-        let groups' := updateGroup f.key (fun g0 => { g0 with slots := slots' }) m.groups
-        let f' := { f with cursor := f.cursor + 1 }
-        (changed, { m with groups := groups', groupStack := f' :: rest })
-      | none =>
-        let slots' := g.slots ++ [newVal]
-        let groups' := updateGroup f.key (fun g0 => { g0 with slots := slots' }) m.groups
-        let f' := { f with cursor := f.cursor + 1 }
-        (true, { m with groups := groups', groupStack := f' :: rest })
-    | none => (true, m)
+    match checkChangedSlotInGroups beqVal f.path f.cursor newVal m.groups with
+    | (changed, groups') =>
+      let f' := { f with cursor := f.cursor + 1 }
+      (changed, { m with groups := groups', groupStack := f' :: rest })
   | [] => (true, m)
 
 /-- Read current remember slot (`Composer.rememberedValue`), returning `none` when uninitialized (`Composer.Empty`). -/
 def readRememberSlot {Val : Type} (m : ComposerModel Val) : Option Val × ComposerModel Val :=
   match m.groupStack with
   | f :: rest =>
-    match findGroup? f.key m.groups with
+    match findGroup? f.path m.groups with
     | some g =>
       let idx := f.cursor
       let val? := g.slots[idx]?
@@ -168,14 +283,13 @@ def readRememberSlot {Val : Type} (m : ComposerModel Val) : Option Val × Compos
 def writeRememberSlot {Val : Type} (m : ComposerModel Val) (val : Val) : ComposerModel Val :=
   match m.groupStack with
   | f :: rest =>
-    match f.lastReadIdx?, findGroup? f.key m.groups with
-    | some idx, some g =>
-      let slots' :=
-        if idx < g.slots.length then listSetAt g.slots idx val
-        else g.slots ++ [val]
-      let groups' := updateGroup f.key (fun g0 => { g0 with slots := slots' }) m.groups
+    match f.lastReadIdx? with
+    | some idx =>
+      let groups' := updateGroup f.path
+        (fun g => { g with slots := setOrAppendSlot val g.slots idx })
+        m.groups
       { m with groups := groups', groupStack := { f with lastReadIdx? := none } :: rest }
-    | _, _ => m
+    | none => m
   | [] => m
 
 /-- Allocate a new snapshot `MutableState` cell (`SnapshotStateKt.mutableStateOf$default`). -/
@@ -188,8 +302,13 @@ private def recordReadInActiveGroups {Val : Type} (stateId : Nat) :
     List ActiveGroupFrame → List (GroupEntry Val) → List (GroupEntry Val)
   | [], gs => gs
   | f :: fs, gs =>
-    let gs' := updateGroup f.key
-      (fun g => if stateId ∈ g.reads then g else { g with reads := stateId :: g.reads }) gs
+    let gs' := updateGroup f.path
+      (fun g =>
+        let reads' := if stateId ∈ g.reads then g.reads else stateId :: g.reads
+        let defReads' :=
+          if f.inDefaults && !(stateId ∈ g.defaultsReads) then stateId :: g.defaultsReads
+          else g.defaultsReads
+        { g with reads := reads', defaultsReads := defReads' }) gs
     recordReadInActiveGroups stateId fs gs'
 
 /-- Read `MutableState.getValue`, recording a snapshot read dependency in active groups. -/
@@ -201,7 +320,8 @@ def readMutableState {Val : Type} (m : ComposerModel Val) (stateId : Nat) :
     some (v, { m with groups := groups' })
   | none => none
 
-/-- Write `MutableState.setValue`, marking reader groups dirty when structurally changed. -/
+/-- Write `MutableState.setValue`, marking reader groups dirty (and defaultsDirty if read in defaults)
+when structurally changed. -/
 def writeMutableState {Val : Type} (beqVal : Val → Val → Bool)
     (m : ComposerModel Val) (stateId : Nat) (newVal : Val) : Option (ComposerModel Val) :=
   match m.stateCells.find? (fun (id, _) => id == stateId) with
@@ -209,24 +329,29 @@ def writeMutableState {Val : Type} (beqVal : Val → Val → Bool)
     if beqVal oldVal newVal then some m
     else
       let cells' := m.stateCells.map fun (id, v) => if id == stateId then (id, newVal) else (id, v)
-      let groups' := m.groups.map fun g => if stateId ∈ g.reads then { g with dirty := true } else g
+      let groups' := m.groups.map fun g =>
+        let dirty' := g.dirty || (stateId ∈ g.reads)
+        let defDirty' := g.defaultsDirty || (stateId ∈ g.defaultsReads)
+        { g with dirty := dirty', defaultsDirty := defDirty' }
       some { m with stateCells := cells', groups := groups' }
   | none => none
 
-/-- Prepare the composer for a recomposition pass (`inserting := false`, reset stack). -/
+/-- Prepare the composer for a recomposition pass (`inserting := false`, reset stack & root child ordinal). -/
 def beginRecompose {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
-  { m with inserting := false, groupStack := [] }
+  { m with inserting := false, groupStack := [], topChildOrdinal := 0 }
 
 /-- Replay the root restart closure after invalidation, if registered. -/
 def rootRestartClosure? {Val : Type} (m : ComposerModel Val) : Option Val :=
   m.groups.findSome? (·.restartClosure?)
 
-/-- Mirror Compose `RecomposeScopeImplKt.updateChangedFlags` bit scrambling. -/
+/-- Mirror AndroidX Compose `RecomposeScopeImplKt.updateChangedFlags`:
+maps each 2-bit `(high, low)` parameter slot as `00 -> 00`, `01 -> 01`, `10 -> 01`, `11 -> 11`
+while preserving all other bits (including the force-recompose bit 0 and static bits). -/
 def updateChangedFlags (flags : UInt32) : UInt32 :=
   let lowMask : UInt32 := 0x12492492
   let highMask : UInt32 := 0x24924924
   let lowBits := flags &&& lowMask
   let highBits := flags &&& highMask
-  (flags &&& (~~~(lowBits ||| highBits))) ||| (highBits >>> 1) ||| (lowBits <<< 1)
+  (flags &&& (~~~(lowMask ||| highMask))) ||| lowBits ||| (highBits >>> 1) ||| ((lowBits <<< 1) &&& highBits)
 
 end ComposeJvm.Compose

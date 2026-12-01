@@ -269,14 +269,15 @@ theorem stepNGenerationsWith_equiv (step : UInt32) (st : Algorithm.HashLifeStepS
   exact stepNGenerationsWith_aux step.toNat 0 step st stepOneGen (by omega) _
 
 private theorem copyU64_aux (m : Nat) :
-    ∀ (k : Nat) (src : Array UInt64) (n i : UInt32) (dst : Array UInt64)
-      (_hn : n.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
+    ∀ (k : Nat) (src : Array UInt64) (n i : UInt32) (dst : Array UInt64),
+      n.toNat ≤ src.size → n.toNat ≤ dst.size → n.toNat < 2147483648 →
+      n.toNat - i.toNat ≤ m → ∀ (base : Nat → JvmVal),
     (runJvmResFast (k + (m + 1) * 40) Life105LeanKt_f_Algorithm_copyU64_prog 0 Life105LeanKt_f_Algorithm_copyU64_prog
       ⟨0, [], setLocal (setLocal (setLocal (setLocal base 0 ((.ext (.u64Ref 0)))) 1 (.i32 n)) 2 (.i32 i)) 3 ((.ext (.u64Ref 1))), {}, ⟨[], [src, dst], []⟩⟩).map (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (.unit, [src, Algorithm.copyU64 src n i dst]) := by
   induction m with
   | zero =>
-    intro k src n i dst _hn base
+    intro k src n i dst _ _ _ _hn base
     have hge : ¬ (i < n) := by
       intro hlt; have : i.toNat < n.toNat := hlt; omega
     rw [show k + (0 + 1) * 40 = k + 40 by omega]
@@ -288,12 +289,13 @@ private theorem copyU64_aux (m : Nat) :
     rw [Algorithm.copyU64]
     simp [hge]
   | succ m ih =>
-    intro k src n i dst _hn base
+    intro k src n i dst hn_src hn_dst hn_pos _hn base
     rw [show k + (m + 1 + 1) * 40 = (k + (m + 1) * 40) + 40 by omega]
     flat_step_blk Life105LeanKt_f_Algorithm_copyU64_prog
     rw [compareUnsigned_slt']
     by_cases hlt : i < n
     · simp only [hlt, decide_true, ↓reduceIte]
+      have hltNat : i.toNat < n.toNat := hlt
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_blk Life105LeanKt_f_Algorithm_copyU64_prog
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
@@ -303,49 +305,55 @@ private theorem copyU64_aux (m : Nat) :
       simp only [hlt, ↓reduceDIte]
       have hnext : n.toNat - (i + 1).toNat ≤ m := by
         have := ui32_add1_toNat hlt; omega
-      exact ih _ src n (i + 1) (dst.set! i.toNat src[i.toNat]!) hnext _
+      have hdst' : n.toNat ≤ (dst.set! i.toNat src[i.toNat]!).size := by simpa using hn_dst
+      exact ih _ src n (i + 1) (dst.set! i.toNat src[i.toNat]!) hn_src hdst' hn_pos hnext _
     · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_blk Life105LeanKt_f_Algorithm_copyU64_prog
       rw [Algorithm.copyU64]
       simp [hlt]
 
-theorem copyU64_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64) :
+theorem copyU64_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64)
+    (hn_src : n.toNat ≤ src.size) (hn_dst : n.toNat ≤ dst.size) (hn_pos : n.toNat < 2147483648) :
     (runJvmRes ((n.toNat - i.toNat + 1) * 40) Life105LeanKt_f_Algorithm_copyU64_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 n), (2, .i32 i), (3, (.ext (.u64Ref 1)))] [] [src, dst])).map
         (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (.unit, [src, Algorithm.copyU64 src n i dst]) := by
   apply runJvmRes_map_of_runJvmResFast0 _ _ _ _ _ rfl
   rw [← Nat.zero_add ((n.toNat - i.toNat + 1) * 40)]
-  exact copyU64_aux (n.toNat - i.toNat) 0 src n i dst (by omega) _
+  exact copyU64_aux (n.toNat - i.toNat) 0 src n i dst hn_src hn_dst hn_pos (by omega) _
 
-theorem copyU64_1_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64) :
+theorem copyU64_1_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64)
+    (hn_src : n.toNat ≤ src.size) (hn_dst : n.toNat ≤ dst.size) (hn_pos : n.toNat < 2147483648) :
     (runJvmRes ((n.toNat - i.toNat + 1) * 40) Life106LeanKt_f_Algorithm_copyU64_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 n), (2, .i32 i), (3, (.ext (.u64Ref 1)))] [] [src, dst])).map
         (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (.unit, [src, Algorithm.copyU64 src n i dst]) :=
-  copyU64_equiv src n i dst
+  copyU64_equiv src n i dst hn_src hn_dst hn_pos
 
-theorem copyU64_2_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64) :
+theorem copyU64_2_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64)
+    (hn_src : n.toNat ≤ src.size) (hn_dst : n.toNat ≤ dst.size) (hn_pos : n.toNat < 2147483648) :
     (runJvmRes ((n.toNat - i.toNat + 1) * 40) MacroCellLeanKt_f_Algorithm_copyU64_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 n), (2, .i32 i), (3, (.ext (.u64Ref 1)))] [] [src, dst])).map
         (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (.unit, [src, Algorithm.copyU64 src n i dst]) :=
-  copyU64_equiv src n i dst
+  copyU64_equiv src n i dst hn_src hn_dst hn_pos
 
-theorem copyU64_3_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64) :
+theorem copyU64_3_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64)
+    (hn_src : n.toNat ≤ src.size) (hn_dst : n.toNat ≤ dst.size) (hn_pos : n.toNat < 2147483648) :
     (runJvmRes ((n.toNat - i.toNat + 1) * 40) PlaintextLeanKt_f_Algorithm_copyU64_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 n), (2, .i32 i), (3, (.ext (.u64Ref 1)))] [] [src, dst])).map
         (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (.unit, [src, Algorithm.copyU64 src n i dst]) :=
-  copyU64_equiv src n i dst
+  copyU64_equiv src n i dst hn_src hn_dst hn_pos
 
-theorem copyU64_4_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64) :
+theorem copyU64_4_equiv (src : Array UInt64) (n i : UInt32) (dst : Array UInt64)
+    (hn_src : n.toNat ≤ src.size) (hn_dst : n.toNat ≤ dst.size) (hn_pos : n.toNat < 2147483648) :
     (runJvmRes ((n.toNat - i.toNat + 1) * 40) RleLeanKt_f_Algorithm_copyU64_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 n), (2, .i32 i), (3, (.ext (.u64Ref 1)))] [] [src, dst])).map
         (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (.unit, [src, Algorithm.copyU64 src n i dst]) :=
-  copyU64_equiv src n i dst
+  copyU64_equiv src n i dst hn_src hn_dst hn_pos
 
 private theorem gridRows_aux (m : Nat) :
     ∀ (k : Nat) (g : Algorithm.AsciiBytes) (width height r : UInt32) (acc : Algorithm.GrowBuf String)
@@ -452,15 +460,16 @@ theorem gridRows_1_equiv (g : Algorithm.AsciiBytes) (width height r : UInt32) (a
   exact gridRows_1_aux (height.toNat - r.toNat) 0 g width height r acc (by omega) _
 
 private theorem serializeLife106_loop_aux (m : Nat) :
-    ∀ (k : Nat) (cells : Array UInt64) (i limit : UInt32) (acc : Algorithm.GrowBuf String)
-      (_hn : limit.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
+    ∀ (k : Nat) (cells : Array UInt64) (i limit : UInt32) (acc : Algorithm.GrowBuf String),
+      limit.toNat ≤ cells.size → limit.toNat < 2147483648 →
+      limit.toNat - i.toNat ≤ m → ∀ (base : Nat → JvmVal),
     runJvmValFast (k + (m + 1) * 60) f_Algorithm_serializeLife106_loop_prog 3
       (f_Algorithm_serializeLife106_loop_prog.drop 3)
       ⟨3, [], setLocal (setLocal (setLocal (setLocal base 0 ((.ext (.u64Ref 0)))) 1 (.i32 i)) 2 (.i32 limit)) 3 ((.ext (.strGrowBuf acc))), {}, ⟨[], [cells], []⟩⟩ =
       some ((.ext (.strGrowBuf (Algorithm.serializeLife106.loop cells i limit acc)))) := by
   induction m with
   | zero =>
-    intro k cells i limit acc _hn base
+    intro k cells i limit acc _ _ _hn base
     have hge : ¬ (i < limit) := by
       intro hlt; have : i.toNat < limit.toNat := hlt; omega
     rw [show k + (0 + 1) * 60 = k + 60 by omega]
@@ -472,12 +481,13 @@ private theorem serializeLife106_loop_aux (m : Nat) :
     rw [Algorithm.serializeLife106.loop]
     simp [hge]
   | succ m ih =>
-    intro k cells i limit acc _hn base
+    intro k cells i limit acc hlim hlim_pos _hn base
     rw [show k + (m + 1 + 1) * 60 = (k + (m + 1) * 60) + 60 by omega]
     flat_step_blk f_Algorithm_serializeLife106_loop_prog
     rw [compareUnsigned_slt']
     by_cases hlt : i < limit
     · simp only [hlt, decide_true, ↓reduceIte]
+      have hltNat : i.toNat < limit.toNat := hlt
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_blk f_Algorithm_serializeLife106_loop_prog
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
@@ -489,14 +499,15 @@ private theorem serializeLife106_loop_aux (m : Nat) :
         have := ui32_add1_toNat hlt; omega
       exact ih _ cells (i + 1) limit
         (acc.push (Algorithm.formatCoordLine (Algorithm.cellKeyX cells[i.toNat]!) (Algorithm.cellKeyY cells[i.toNat]!)))
-        hnext _
+        hlim hlim_pos hnext _
     · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_blk f_Algorithm_serializeLife106_loop_prog
       rw [Algorithm.serializeLife106.loop]
       simp [hlt]
 
-theorem serializeLife106_loop_equiv (cells : Array UInt64) (i limit : UInt32) (acc : Algorithm.GrowBuf String) :
+theorem serializeLife106_loop_equiv (cells : Array UInt64) (i limit : UInt32) (acc : Algorithm.GrowBuf String)
+    (hlim : limit.toNat ≤ cells.size) (hlim_pos : limit.toNat < 2147483648) :
     runJvm ((limit.toNat - i.toNat + 1) * 60 + 3) f_Algorithm_serializeLife106_loop_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 i), (2, .i32 limit), (3, (.ext (.strGrowBuf acc)))] [] [cells]) =
       some ((.ext (.strGrowBuf (Algorithm.serializeLife106.loop cells i limit acc)))) := by
@@ -504,7 +515,7 @@ theorem serializeLife106_loop_equiv (cells : Array UInt64) (i limit : UInt32) (a
   flat_step_one_chunk
   rw [runJvmValFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 60)]
-  exact serializeLife106_loop_aux (limit.toNat - i.toNat) 0 cells i limit acc (by omega) _
+  exact serializeLife106_loop_aux (limit.toNat - i.toNat) 0 cells i limit acc hlim hlim_pos (by omega) _
 
 theorem fuel_split {C : Nat} (k F r : Nat) (h : C ≤ r) :
     k + r + F = k + (r - C) + F + C := by omega
@@ -540,7 +551,7 @@ private theorem cellBounds_slt (a b : UInt32) :
     (a.toBitVec.slt b.toBitVec) = decide (a.toInt32 < b.toInt32) := rfl
 
 local macro "prove_fillGrid_zero" prog:ident : tactic => `(tactic| (
-  intro k cells minX minY width height alive halive i limit g _hn base
+  intro k cells minX minY width height alive halive i limit g _ _ _hn base
   have hge : ¬ (i < limit) := by
     intro hlt; have : i.toNat < limit.toNat := hlt; omega
   rw [show k + (0 + 1) * 90 = k + 90 by omega]
@@ -553,7 +564,7 @@ local macro "prove_fillGrid_zero" prog:ident : tactic => `(tactic| (
   simp [hge]))
 
 local macro "prove_fillGrid_succ" m:ident prog:ident setThm:ident ih:ident : tactic => `(tactic| (
-  intro k cells minX minY width height alive halive i limit g _hn base
+  intro k cells minX minY width height alive halive i limit g hlim hlim_pos _hn base
   rw [show k + ($m + 1 + 1) * 90 = (k + ($m + 1) * 90) + 90 by omega]
   flat_step_blk $prog
   rw [compareUnsigned_slt']
@@ -577,7 +588,7 @@ local macro "prove_fillGrid_succ" m:ident prog:ident setThm:ident ih:ident : tac
       unfold Algorithm.fillGrid
       simp only [hlt, ↓reduceDIte, cellKeyX_sub_minX, hnot, decide_false, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte]
-      exact $ih _ cells minX minY width height alive halive (i + 1) limit g hnext _
+      exact $ih _ cells minX minY width height alive halive (i + 1) limit g hlim hlim_pos hnext _
     · simp only [hx, decide_false, Bool.false_eq_true, ↓reduceIte]
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_blk $prog
@@ -596,7 +607,7 @@ local macro "prove_fillGrid_succ" m:ident prog:ident setThm:ident ih:ident : tac
         unfold Algorithm.fillGrid
         simp only [hlt, ↓reduceDIte, cellKeyX_sub_minX, cellKeyY_sub_minY, hokx, hnot,
           decide_true, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-        exact $ih _ cells minX minY width height alive halive (i + 1) limit g hnext _
+        exact $ih _ cells minX minY width height alive halive (i + 1) limit g hlim hlim_pos hnext _
       · simp only [hy, decide_false, Bool.false_eq_true, ↓reduceIte]
         (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
         flat_step_nonbranch_chunks
@@ -613,7 +624,7 @@ local macro "prove_fillGrid_succ" m:ident prog:ident setThm:ident ih:ident : tac
         unfold Algorithm.fillGrid
         simp only [hlt, ↓reduceDIte, cellKeyX_sub_minX, cellKeyY_sub_minY, hokx, hoky,
           decide_true, Bool.and_self, ↓reduceIte, u8_toUInt32_toUInt8]
-        exact $ih _ cells minX minY width height alive halive (i + 1) limit _ hnext _
+        exact $ih _ cells minX minY width height alive halive (i + 1) limit _ hlim hlim_pos hnext _
   · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
     (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
     flat_step_blk $prog
@@ -622,8 +633,9 @@ local macro "prove_fillGrid_succ" m:ident prog:ident setThm:ident ih:ident : tac
 
 private theorem fillGrid_0_step (m : Nat) :
     ∀ (k : Nat) (cells : Array UInt64) (minX minY : Int32) (width height : UInt32)
-      (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes)
-      (_hn : limit.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
+      (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes),
+      limit.toNat ≤ cells.size → limit.toNat < 2147483648 →
+      limit.toNat - i.toNat ≤ m → ∀ (base : Nat → JvmVal),
     (runJvmResFast (k + (m + 1) * 90) Life105LeanKt_f_Algorithm_fillGrid___redArg_prog 0 Life105LeanKt_f_Algorithm_fillGrid___redArg_prog
       ⟨0, [], setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal base
         0 ((.ext (.u64Ref 0)))) 1 (.i32 minX.toUInt32)) 2 (.i32 minY.toUInt32)) 3 (.i32 width))
@@ -635,8 +647,9 @@ private theorem fillGrid_0_step (m : Nat) :
 
 private theorem fillGrid_1_step (m : Nat) :
     ∀ (k : Nat) (cells : Array UInt64) (minX minY : Int32) (width height : UInt32)
-      (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes)
-      (_hn : limit.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
+      (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes),
+      limit.toNat ≤ cells.size → limit.toNat < 2147483648 →
+      limit.toNat - i.toNat ≤ m → ∀ (base : Nat → JvmVal),
     (runJvmResFast (k + (m + 1) * 90) PlaintextLeanKt_f_Algorithm_fillGrid___redArg_prog 0 PlaintextLeanKt_f_Algorithm_fillGrid___redArg_prog
       ⟨0, [], setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal base
         0 ((.ext (.u64Ref 0)))) 1 (.i32 minX.toUInt32)) 2 (.i32 minY.toUInt32)) 3 (.i32 width))
@@ -648,8 +661,9 @@ private theorem fillGrid_1_step (m : Nat) :
 
 private theorem fillGrid_2_step (m : Nat) :
     ∀ (k : Nat) (cells : Array UInt64) (minX minY : Int32) (width height : UInt32)
-      (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes)
-      (_hn : limit.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
+      (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes),
+      limit.toNat ≤ cells.size → limit.toNat < 2147483648 →
+      limit.toNat - i.toNat ≤ m → ∀ (base : Nat → JvmVal),
     (runJvmResFast (k + (m + 1) * 90) RleLeanKt_f_Algorithm_fillGrid___redArg_prog 0 RleLeanKt_f_Algorithm_fillGrid___redArg_prog
       ⟨0, [], setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal base
         0 ((.ext (.u64Ref 0)))) 1 (.i32 minX.toUInt32)) 2 (.i32 minY.toUInt32)) 3 (.i32 width))
@@ -660,7 +674,8 @@ private theorem fillGrid_2_step (m : Nat) :
   | succ m ih => prove_fillGrid_succ m RleLeanKt_f_Algorithm_fillGrid___redArg_prog stepStatic_asciiSet_rle ih
 
 theorem fillGrid_equiv (cells : Array UInt64) (minX minY : Int32) (width height : UInt32)
-    (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes) :
+    (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes)
+    (hlim : limit.toNat ≤ cells.size) (hlim_pos : limit.toNat < 2147483648) :
     (runJvmRes ((limit.toNat - i.toNat + 1) * 90) Life105LeanKt_f_Algorithm_fillGrid___redArg_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 minX.toUInt32), (2, .i32 minY.toUInt32),
         (3, .i32 width), (4, .i32 height), (5, .i32 alive.toUInt32), (6, .i32 i),
@@ -669,10 +684,11 @@ theorem fillGrid_equiv (cells : Array UInt64) (minX minY : Int32) (width height 
       some (.unit, [Algorithm.fillGrid cells minX minY width height alive halive i limit g]) := by
   apply runJvmRes_map_of_runJvmResFast0 _ _ _ _ _ rfl
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 90)]
-  exact fillGrid_0_step (limit.toNat - i.toNat) 0 cells minX minY width height alive halive i limit g (by omega) _
+  exact fillGrid_0_step (limit.toNat - i.toNat) 0 cells minX minY width height alive halive i limit g hlim hlim_pos (by omega) _
 
 theorem fillGrid_1_equiv (cells : Array UInt64) (minX minY : Int32) (width height : UInt32)
-    (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes) :
+    (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes)
+    (hlim : limit.toNat ≤ cells.size) (hlim_pos : limit.toNat < 2147483648) :
     (runJvmRes ((limit.toNat - i.toNat + 1) * 90) PlaintextLeanKt_f_Algorithm_fillGrid___redArg_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 minX.toUInt32), (2, .i32 minY.toUInt32),
         (3, .i32 width), (4, .i32 height), (5, .i32 alive.toUInt32), (6, .i32 i),
@@ -681,10 +697,11 @@ theorem fillGrid_1_equiv (cells : Array UInt64) (minX minY : Int32) (width heigh
       some (.unit, [Algorithm.fillGrid cells minX minY width height alive halive i limit g]) := by
   apply runJvmRes_map_of_runJvmResFast0 _ _ _ _ _ rfl
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 90)]
-  exact fillGrid_1_step (limit.toNat - i.toNat) 0 cells minX minY width height alive halive i limit g (by omega) _
+  exact fillGrid_1_step (limit.toNat - i.toNat) 0 cells minX minY width height alive halive i limit g hlim hlim_pos (by omega) _
 
 theorem fillGrid_2_equiv (cells : Array UInt64) (minX minY : Int32) (width height : UInt32)
-    (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes) :
+    (alive : UInt8) (halive : alive < 128) (i limit : UInt32) (g : Algorithm.AsciiBytes)
+    (hlim : limit.toNat ≤ cells.size) (hlim_pos : limit.toNat < 2147483648) :
     (runJvmRes ((limit.toNat - i.toNat + 1) * 90) RleLeanKt_f_Algorithm_fillGrid___redArg_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 minX.toUInt32), (2, .i32 minY.toUInt32),
         (3, .i32 width), (4, .i32 height), (5, .i32 alive.toUInt32), (6, .i32 i),
@@ -693,11 +710,12 @@ theorem fillGrid_2_equiv (cells : Array UInt64) (minX minY : Int32) (width heigh
       some (.unit, [Algorithm.fillGrid cells minX minY width height alive halive i limit g]) := by
   apply runJvmRes_map_of_runJvmResFast0 _ _ _ _ _ rfl
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 90)]
-  exact fillGrid_2_step (limit.toNat - i.toNat) 0 cells minX minY width height alive halive i limit g (by omega) _
+  exact fillGrid_2_step (limit.toNat - i.toNat) 0 cells minX minY width height alive halive i limit g hlim hlim_pos (by omega) _
 
 private theorem cellBounds_aux (m : Nat) :
-    ∀ (k : Nat) (cells : Array UInt64) (i limit : UInt32) (minX maxX minY maxY : Int32)
-      (_hn : limit.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
+    ∀ (k : Nat) (cells : Array UInt64) (i limit : UInt32) (minX maxX minY maxY : Int32),
+      limit.toNat ≤ cells.size → limit.toNat < 2147483648 →
+      limit.toNat - i.toNat ≤ m → ∀ (base : Nat → JvmVal),
     runJvmValFast (k + (m + 1) * 160) PlaintextLeanKt_f_Algorithm_cellBounds_prog 0 PlaintextLeanKt_f_Algorithm_cellBounds_prog
       ⟨0, [], setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal base
         0 ((.ext (.u64Ref 0)))) 1 (.i32 i)) 2 (.i32 limit)) 3 (.i32 minX.toUInt32)) 4 (.i32 maxX.toUInt32))
@@ -705,7 +723,7 @@ private theorem cellBounds_aux (m : Nat) :
       some (boxCellBox (Algorithm.cellBounds cells i limit minX maxX minY maxY)) := by
   induction m with
   | zero =>
-    intro k cells i limit minX maxX minY maxY _hn base
+    intro k cells i limit minX maxX minY maxY _ _ _hn base
     have hge : ¬ (i < limit) := by
       intro hlt; have : i.toNat < limit.toNat := hlt; omega
     rw [show k + (0 + 1) * 160 = k + 160 by omega]
@@ -717,7 +735,7 @@ private theorem cellBounds_aux (m : Nat) :
     unfold Algorithm.cellBounds
     simp [hge, boxCellBox]
   | succ m ih =>
-    intro k cells i limit minX maxX minY maxY _hn base
+    intro k cells i limit minX maxX minY maxY hlim hlim_pos _hn base
     rw [show k + (m + 1 + 1) * 160 = (k + (m + 1) * 160) + 160 by omega]
     flat_step_blk PlaintextLeanKt_f_Algorithm_cellBounds_prog
     rw [compareUnsigned_slt']
@@ -762,7 +780,7 @@ private theorem cellBounds_aux (m : Nat) :
           rw [Nat.add_left_comm k3 ((m + 1) * 160), Nat.add_comm ((m + 1) * 160)]
           have hy2' : maxY < cells[i.toNat]!.toUInt32.toInt32 := hy2
           (conv => rhs; simp only [hy2', ↓reduceIte])
-          exact ih _ cells (i + 1) limit minX' maxX' minY' y hnext _
+          exact ih _ cells (i + 1) limit minX' maxX' minY' y hlim hlim_pos hnext _
         · simp only [hy2, decide_false, Bool.false_eq_true, ↓reduceIte]
           flat_step_blk PlaintextLeanKt_f_Algorithm_cellBounds_prog
           (conv => lhs; simp only [h0, h2, h6, h10, h11, h12, h13, h14]; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
@@ -772,7 +790,7 @@ private theorem cellBounds_aux (m : Nat) :
           rw [Nat.add_left_comm k3 ((m + 1) * 160), Nat.add_comm ((m + 1) * 160)]
           have hy2' : ¬ (maxY < cells[i.toNat]!.toUInt32.toInt32) := hy2
           (conv => rhs; simp only [hy2', ↓reduceIte])
-          exact ih _ cells (i + 1) limit minX' maxX' minY' maxY hnext _
+          exact ih _ cells (i + 1) limit minX' maxX' minY' maxY hlim hlim_pos hnext _
       have hjoin2 : ∀ k2 (locs : Nat → JvmVal),
           locs 0 = (.ext (.u64Ref 0)) → locs 2 = .i32 limit → locs 5 = .i32 minY.toUInt32 →
           locs 6 = .i32 maxY.toUInt32 → locs 10 = .i32 y.toUInt32 → locs 11 = .i32 (i + 1) →
@@ -903,7 +921,8 @@ private theorem cellBounds_aux (m : Nat) :
       unfold Algorithm.cellBounds
       simp [hlt, boxCellBox]
 
-theorem cellBounds_equiv (cells : Array UInt64) (i limit : UInt32) (minX maxX minY maxY : Int32) :
+theorem cellBounds_equiv (cells : Array UInt64) (i limit : UInt32) (minX maxX minY maxY : Int32)
+    (hlim : limit.toNat ≤ cells.size) (hlim_pos : limit.toNat < 2147483648) :
     runJvm ((limit.toNat - i.toNat + 1) * 160) PlaintextLeanKt_f_Algorithm_cellBounds_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 i), (2, .i32 limit),
         (3, .i32 minX.toUInt32), (4, .i32 maxX.toUInt32),
@@ -911,15 +930,16 @@ theorem cellBounds_equiv (cells : Array UInt64) (i limit : UInt32) (minX maxX mi
       some (boxCellBox (Algorithm.cellBounds cells i limit minX maxX minY maxY)) := by
   apply runJvm_of_runJvmValFast0 _ _ _ _ rfl
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 160)]
-  exact cellBounds_aux (limit.toNat - i.toNat) 0 cells i limit minX maxX minY maxY (by omega) _
+  exact cellBounds_aux (limit.toNat - i.toNat) 0 cells i limit minX maxX minY maxY hlim hlim_pos (by omega) _
 
-theorem cellBounds_1_equiv (cells : Array UInt64) (i limit : UInt32) (minX maxX minY maxY : Int32) :
+theorem cellBounds_1_equiv (cells : Array UInt64) (i limit : UInt32) (minX maxX minY maxY : Int32)
+    (hlim : limit.toNat ≤ cells.size) (hlim_pos : limit.toNat < 2147483648) :
     runJvm ((limit.toNat - i.toNat + 1) * 160) RleLeanKt_f_Algorithm_cellBounds_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 i), (2, .i32 limit),
         (3, .i32 minX.toUInt32), (4, .i32 maxX.toUInt32),
         (5, .i32 minY.toUInt32), (6, .i32 maxY.toUInt32)] [] [cells]) =
       some (boxCellBox (Algorithm.cellBounds cells i limit minX maxX minY maxY)) :=
-  cellBounds_equiv cells i limit minX maxX minY maxY
+  cellBounds_equiv cells i limit minX maxX minY maxY hlim hlim_pos
 
 private theorem initRemapL4Loop_aux (m : Nat) :
     ∀ (k : Nat) (arena : Algorithm.FlatHashLifeArena) (i limit : UInt32)
@@ -1061,8 +1081,9 @@ theorem initRemapCellLoop_equiv (arena : Algorithm.FlatHashLifeArena) (i limit :
   exact initRemapCellLoop_aux (limit.toNat - i.toNat) 0 arena i limit (by omega) _
 
 private theorem life105Bounds_aux (m : Nat) :
-    ∀ (k : Nat) (cells : Array UInt64) (i limit : UInt32) (minX minY maxY : Int32)
-      (_hn : limit.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
+    ∀ (k : Nat) (cells : Array UInt64) (i limit : UInt32) (minX minY maxY : Int32),
+      limit.toNat ≤ cells.size → limit.toNat < 2147483648 →
+      limit.toNat - i.toNat ≤ m → ∀ (base : Nat → JvmVal),
     runJvmValFast (k + (m + 1) * 140) f_Algorithm_life105Bounds_prog 3
       (f_Algorithm_life105Bounds_prog.drop 3)
       ⟨3, [], setLocal (setLocal (setLocal (setLocal (setLocal (setLocal base
@@ -1072,7 +1093,7 @@ private theorem life105Bounds_aux (m : Nat) :
             .pair (.boxedInt b.1.toUInt32) (.pair (.boxedInt b.2.1.toUInt32) (.boxedInt b.2.2.toUInt32))) := by
   induction m with
   | zero =>
-    intro k cells i limit minX minY maxY _hn base
+    intro k cells i limit minX minY maxY _ _ _hn base
     have hge : ¬ (i < limit) := by
       intro hlt; have : i.toNat < limit.toNat := hlt; omega
     rw [show k + (0 + 1) * 140 = k + 140 by omega]
@@ -1084,7 +1105,7 @@ private theorem life105Bounds_aux (m : Nat) :
     unfold Algorithm.life105Bounds
     simp [hge]
   | succ m ih =>
-    intro k cells i limit minX minY maxY _hn base
+    intro k cells i limit minX minY maxY hlim hlim_pos _hn base
     rw [show k + (m + 1 + 1) * 140 = (k + (m + 1) * 140) + 140 by omega]
     flat_step_blk f_Algorithm_life105Bounds_prog
     rw [compareUnsigned_slt']
@@ -1128,7 +1149,7 @@ private theorem life105Bounds_aux (m : Nat) :
           rw [Nat.add_left_comm k2 ((m + 1) * 140), Nat.add_comm ((m + 1) * 140)]
           have hy2' : maxY < cells[i.toNat]!.toUInt32.toInt32 := hy2
           (conv => rhs; simp only [hy2', ↓reduceIte])
-          exact ih _ cells (i + 1) limit minX' minY' y hnext _
+          exact ih _ cells (i + 1) limit minX' minY' y hlim hlim_pos hnext _
         · simp only [hy2, decide_false, Bool.false_eq_true, ↓reduceIte]
           flat_step_blk f_Algorithm_life105Bounds_prog
           (conv => lhs; simp only [h0, h2, h5, h9, h10, h11, h12]; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
@@ -1138,7 +1159,7 @@ private theorem life105Bounds_aux (m : Nat) :
           rw [Nat.add_left_comm k2 ((m + 1) * 140), Nat.add_comm ((m + 1) * 140)]
           have hy2' : ¬ (maxY < cells[i.toNat]!.toUInt32.toInt32) := hy2
           (conv => rhs; simp only [hy2', ↓reduceIte])
-          exact ih _ cells (i + 1) limit minX' minY' maxY hnext _
+          exact ih _ cells (i + 1) limit minX' minY' maxY hlim hlim_pos hnext _
       have hjoin1 : ∀ k1 (locs : Nat → JvmVal),
           locs 0 = (.ext (.u64Ref 0)) → locs 2 = .i32 limit → locs 4 = .i32 minY.toUInt32 →
           locs 5 = .i32 maxY.toUInt32 → locs 9 = .i32 y.toUInt32 → locs 10 = .i32 (i + 1) →
@@ -1218,7 +1239,8 @@ private theorem life105Bounds_aux (m : Nat) :
       unfold Algorithm.life105Bounds
       simp [hlt]
 
-theorem life105Bounds_equiv (cells : Array UInt64) (i limit : UInt32) (minX minY maxY : Int32) :
+theorem life105Bounds_equiv (cells : Array UInt64) (i limit : UInt32) (minX minY maxY : Int32)
+    (hlim : limit.toNat ≤ cells.size) (hlim_pos : limit.toNat < 2147483648) :
     runJvm ((limit.toNat - i.toNat + 1) * 140 + 3) f_Algorithm_life105Bounds_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 i), (2, .i32 limit),
         (3, .i32 minX.toUInt32), (4, .i32 minY.toUInt32), (5, .i32 maxY.toUInt32)] [] [cells]) =
@@ -1228,7 +1250,7 @@ theorem life105Bounds_equiv (cells : Array UInt64) (i limit : UInt32) (minX minY
   flat_step_one_chunk
   rw [runJvmValFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 140)]
-  exact life105Bounds_aux (limit.toNat - i.toNat) 0 cells i limit minX minY maxY (by omega) _
+  exact life105Bounds_aux (limit.toNat - i.toNat) 0 cells i limit minX minY maxY hlim hlim_pos (by omega) _
 
 private def getU64Res (p : JvmVal × JvmState) : Option (Array UInt64) :=
   match p.1 with | (.ext (.u64Ref id)) => p.2.heap.u64Arrays[id]? | _ => none
@@ -1237,7 +1259,8 @@ private theorem life105Rest_aux (m : Nat) :
     ∀ (k : Nat) (cells acc : Array UInt64) (minX : Int32) (i limit : UInt32)
       (u64 : List (Array UInt64)) (cellsId accId : Nat),
       u64[cellsId]? = some cells → u64[accId]? = some acc →
-      (_hn : limit.toNat - i.toNat ≤ m) → ∀ (base : Nat → JvmVal),
+      limit.toNat ≤ cells.size → limit.toNat < 2147483648 →
+      limit.toNat - i.toNat ≤ m → ∀ (base : Nat → JvmVal),
     (runJvmResFast (k + (m + 1) * 90) f_Algorithm_life105Rest_prog 6
       (f_Algorithm_life105Rest_prog.drop 6)
       ⟨6, [], setLocal (setLocal (setLocal (setLocal (setLocal base
@@ -1245,7 +1268,7 @@ private theorem life105Rest_aux (m : Nat) :
       some (some (Algorithm.life105Rest cells minX i limit acc)) := by
   induction m with
   | zero =>
-    intro k cells acc minX i limit u64 cellsId accId _hcells hacc _hn base
+    intro k cells acc minX i limit u64 cellsId accId _hcells hacc _ _ _hn base
     have hge : ¬ (i < limit) := by
       intro hlt; have : i.toNat < limit.toNat := hlt; omega
     rw [show k + (0 + 1) * 90 = k + 90 by omega]
@@ -1257,7 +1280,7 @@ private theorem life105Rest_aux (m : Nat) :
     unfold Algorithm.life105Rest
     simp [getU64Res, hge, hacc]
   | succ m ih =>
-    intro k cells acc minX i limit u64 cellsId accId hcells hacc _hn base
+    intro k cells acc minX i limit u64 cellsId accId hcells hacc hlim hlim_pos _hn base
     rw [show k + (m + 1 + 1) * 90 = (k + (m + 1) * 90) + 90 by omega]
     flat_step_blk f_Algorithm_life105Rest_prog
     rw [compareUnsigned_slt']
@@ -1268,7 +1291,8 @@ private theorem life105Rest_aux (m : Nat) :
         rw [ui32_add1_toNat hlt]; omega
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_nonbranch_chunks
-      (conv => lhs; arg 2; rw [runJvmResFast_invokestatic_step (stepStatic_ulongArrGetU64 hcells)])
+      (conv => lhs; arg 2; rw [runJvmResFast_invokestatic_step (stepStatic_ulongArrGetU64 hcells
+        (by rw [Bool.eq_false_iff]; intro h; rw [BitVec.slt_iff_toInt_lt] at h; simp [BitVec.toInt] at h; omega) (by omega))])
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_blk f_Algorithm_life105Rest_prog
       rw [compareUnsigned_slt', shift_32_and_63]
@@ -1281,7 +1305,7 @@ private theorem life105Rest_aux (m : Nat) :
         rw [Nat.add_left_comm k ((m + 1) * 90), Nat.add_comm ((m + 1) * 90)]
         unfold Algorithm.life105Rest
         simp only [hlt, ↓reduceDIte, Algorithm.inLife105Block, cellKeyX_sub_minX, hin, decide_true, ↓reduceIte]
-        exact ih _ cells acc minX (i + 1) limit u64 cellsId accId hcells hacc hnext _
+        exact ih _ cells acc minX (i + 1) limit u64 cellsId accId hcells hacc hlim hlim_pos hnext _
       · simp only [hin, decide_false, Bool.false_eq_true, ↓reduceIte]
         (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
         flat_step_nonbranch_chunks
@@ -1299,14 +1323,15 @@ private theorem life105Rest_aux (m : Nat) :
         have hacc' : (u64 ++ [Algorithm.U64Buf.push acc cells[i.toNat]!])[u64.length]? =
             some (Algorithm.U64Buf.push acc cells[i.toNat]!) := by simp
         exact ih _ cells (Algorithm.U64Buf.push acc cells[i.toNat]!) minX (i + 1) limit
-          (u64 ++ [Algorithm.U64Buf.push acc cells[i.toNat]!]) cellsId u64.length hcells' hacc' hnext _
+          (u64 ++ [Algorithm.U64Buf.push acc cells[i.toNat]!]) cellsId u64.length hcells' hacc' hlim hlim_pos hnext _
     · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_blk f_Algorithm_life105Rest_prog
       unfold Algorithm.life105Rest
       simp [getU64Res, hlt, hacc]
 
-theorem life105Rest_equiv (cells acc : Array UInt64) (minX : Int32) (i limit : UInt32) :
+theorem life105Rest_equiv (cells acc : Array UInt64) (minX : Int32) (i limit : UInt32)
+    (hlim : limit.toNat ≤ cells.size) (hlim_pos : limit.toNat < 2147483648) :
     (runJvmRes ((limit.toNat - i.toNat + 1) * 90 + 6) f_Algorithm_life105Rest_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 minX.toUInt32), (2, .i32 i),
         (3, .i32 limit), (4, (.ext (.u64Ref 1)))] [] [cells, acc])).map
@@ -1319,11 +1344,12 @@ theorem life105Rest_equiv (cells acc : Array UInt64) (minX : Int32) (i limit : U
   (conv => lhs; arg 2; rw [runJvmResFast_stepResFlatChunk 10]; arg 1; jvm_whnf_blk)
   rw [afterResBlockChunk_cont, runJvmResFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 90)]
-  exact life105Rest_aux (limit.toNat - i.toNat) 0 cells acc minX i limit [cells, acc] 0 1 rfl rfl (by omega) _
+  exact life105Rest_aux (limit.toNat - i.toNat) 0 cells acc minX i limit [cells, acc] 0 1 rfl rfl hlim hlim_pos (by omega) _
 
 private theorem cellBoundsLoop_aux (m : Nat) :
-    ∀ (k : Nat) (cells : Array UInt64) (i limit : UInt32) (minX minY maxX maxY : UInt64)
-      (_hn : limit.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
+    ∀ (k : Nat) (cells : Array UInt64) (i limit : UInt32) (minX minY maxX maxY : UInt64),
+      limit.toNat ≤ cells.size → limit.toNat < 2147483648 →
+      limit.toNat - i.toNat ≤ m → ∀ (base : Nat → JvmVal),
     runJvmValFast (k + (m + 1) * 180) f_Algorithm_cellBoundsLoop_prog 3
       (f_Algorithm_cellBoundsLoop_prog.drop 3)
       ⟨3, [], setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal base
@@ -1333,7 +1359,7 @@ private theorem cellBoundsLoop_aux (m : Nat) :
             .pair (.boxedULong b.1) (.pair (.boxedULong b.2.1) (.pair (.boxedULong b.2.2.1) (.boxedULong b.2.2.2)))) := by
   induction m with
   | zero =>
-    intro k cells i limit minX minY maxX maxY _hn base
+    intro k cells i limit minX minY maxX maxY _ _ _hn base
     have hge : ¬ (i < limit) := by
       intro hlt; have : i.toNat < limit.toNat := hlt; omega
     rw [show k + (0 + 1) * 180 = k + 180 by omega]
@@ -1345,7 +1371,7 @@ private theorem cellBoundsLoop_aux (m : Nat) :
     rw [Algorithm.cellBoundsLoop]
     simp [hge]
   | succ m ih =>
-    intro k cells i limit minX minY maxX maxY _hn base
+    intro k cells i limit minX minY maxX maxY hlim hlim_pos _hn base
     rw [show k + (m + 1 + 1) * 180 = (k + (m + 1) * 180) + 180 by omega]
     flat_step_blk f_Algorithm_cellBoundsLoop_prog
     rw [compareUnsigned_slt']
@@ -1393,7 +1419,7 @@ private theorem cellBoundsLoop_aux (m : Nat) :
               show min minY (kv &&& 4294967295) = minY' from rfl,
               show max maxX (kv >>> 32) = maxX' from rfl,
               show max maxY (kv &&& 4294967295) = y from hmaxY]
-          exact ih _ cells (i + 1) limit minX' minY' maxX' y hnext _
+          exact ih _ cells (i + 1) limit minX' minY' maxX' y hlim hlim_pos hnext _
         · simp only [hy2, decide_false, Bool.false_eq_true, ↓reduceIte]
           flat_step_blk f_Algorithm_cellBoundsLoop_prog
           (conv => lhs; simp only [h0, h2, h9, h13, h14, h16, h18, h20]; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
@@ -1406,7 +1432,7 @@ private theorem cellBoundsLoop_aux (m : Nat) :
               show min minY (kv &&& 4294967295) = minY' from rfl,
               show max maxX (kv >>> 32) = maxX' from rfl,
               show max maxY (kv &&& 4294967295) = maxY from hmaxY]
-          exact ih _ cells (i + 1) limit minX' minY' maxX' maxY hnext _
+          exact ih _ cells (i + 1) limit minX' minY' maxX' maxY hlim hlim_pos hnext _
       have hjoin2 : ∀ k2 (locs : Nat → JvmVal),
           locs 0 = (.ext (.u64Ref 0)) → locs 2 = .i32 limit → locs 7 = .i64 maxX →
           locs 9 = .i64 maxY → locs 13 = .i32 (i + 1) → locs 22 = .i64 x →
@@ -1551,7 +1577,8 @@ private theorem cellBoundsLoop_aux (m : Nat) :
       rw [Algorithm.cellBoundsLoop]
       simp [hlt]
 
-theorem cellBoundsLoop_equiv (cells : Array UInt64) (i limit : UInt32) (minX minY maxX maxY : UInt64) :
+theorem cellBoundsLoop_equiv (cells : Array UInt64) (i limit : UInt32) (minX minY maxX maxY : UInt64)
+    (hlim : limit.toNat ≤ cells.size) (hlim_pos : limit.toNat < 2147483648) :
     runJvm ((limit.toNat - i.toNat + 1) * 180 + 3) f_Algorithm_cellBoundsLoop_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 i), (2, .i32 limit),
         (3, .i64 minX), (5, .i64 minY), (7, .i64 maxX), (9, .i64 maxY)] [] [cells]) =
@@ -1561,7 +1588,7 @@ theorem cellBoundsLoop_equiv (cells : Array UInt64) (i limit : UInt32) (minX min
   flat_step_one_chunk
   rw [runJvmValFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 180)]
-  exact cellBoundsLoop_aux (limit.toNat - i.toNat) 0 cells i limit minX minY maxX maxY (by omega) _
+  exact cellBoundsLoop_aux (limit.toNat - i.toNat) 0 cells i limit minX minY maxX maxY hlim hlim_pos (by omega) _
 
 
 

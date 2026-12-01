@@ -77,16 +77,30 @@ class EasingPiecewiseVerificationTests {
                 |    (hp : UiHeap) (jh : Jvm.JvmHeap UiExt) (hlen : keys.length < 2 ^ 30)
                 |    (hes : ∀ e ∈ es, ∃ eid, e = .const eid ∧ eid < hp.easings.size)
                 |    (hsf : 21 * keys.length + 20 ≤ sf) (hf : 60 ≤ fuel) :
-                |    (Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
+                |    match evalPiecewiseEasing (constEasingTransform hp) keys es t with
+                |    | some v =>
+                |      (Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
+                |          UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_lambda_3_prog
+                |          (initUiJvmState [(0, .ext (.floatList keys)), (1, .ext (.easingList es)), (2, .f32 t)]
+                |            hp jh)).map
+                |        (fun r => (r.1, r.2.jvmHeap, r.2.heap)) =
+                |        some (.f32 v, jh, hp)
+                |    | none =>
+                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
                 |        UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_lambda_3_prog
                 |        (initUiJvmState [(0, .ext (.floatList keys)), (1, .ext (.easingList es)), (2, .f32 t)]
-                |          hp jh)).map
-                |      (fun r => (r.1, r.2.jvmHeap, r.2.heap)) =
-                |      (evalPiecewiseEasing (constEasingTransform hp) keys es t).map (fun v => (.f32 v, jh, hp)) := by
+                |          hp jh) = none := by
                 |  have hL : UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_lambda_3_prog =
                 |      UiCommon.KotlinJvmBytecode.EasingPiecewiseKt_Easing_lambda_3_prog := rfl
                 |  rw [hL]
-                |  exact Easing_lambda_3_equiv resolveProg d sf fuel hext keys es t hp jh hlen hes hsf hf
+                |  have hEq := Easing_lambda_3_equiv resolveProg d sf fuel hext keys es t hp jh hlen hes hsf hf
+                |  cases hev : evalPiecewiseEasing (constEasingTransform hp) keys es t with
+                |  | some v =>
+                |    rw [hev] at hEq
+                |    exact hEq
+                |  | none =>
+                |    rw [hev, Option.map_none] at hEq
+                |    exact Option.map_eq_none_iff.mp hEq
             """.trimMargin(),
         )
     }
@@ -103,27 +117,38 @@ class EasingPiecewiseVerificationTests {
                 |    (hp : UiHeap) (jh : Jvm.JvmHeap UiExt)
                 |    (hget : jh.get? arrAddr = some (.objArray cls (ps.map encodeEasingPair).toArray))
                 |    (hlen : ps.length < 2 ^ 30) (hf : 90 ≤ fuel) :
-                |    (Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
-                |        (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh)).map
-                |      (fun r => (r.1, r.2.jvmHeap, r.2.heap)) =
-                |      (validateEasingKeyframes e0 ps).map (fun ke =>
-                |        (.ext (.easing (.piecewise hp.closures.size)), jh,
-                |          { hp with
-                |            maps := hp.maps.push (buildKeyframeMap e0 ps)
-                |            closures := hp.closures.push
-                |              ("EasingPiecewiseKt.Easing${'$'}lambda${'$'}3",
-                |                [.ext (.floatList ke.1), .ext (.easingList ke.2)]) })) ∧
+                |    (match validateEasingKeyframes e0 ps with
+                |     | some ke =>
+                |       (Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
+                |           (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh)).map
+                |         (fun r => (r.1, r.2.jvmHeap, r.2.heap)) =
+                |         some (.ext (.easing (.piecewise hp.closures.size)), jh,
+                |           { hp with
+                |             maps := hp.maps.push (buildKeyframeMap e0 ps)
+                |             closures := hp.closures.push
+                |               ("EasingPiecewiseKt.Easing${'$'}lambda${'$'}3",
+                |                 [.ext (.floatList ke.1), .ext (.easingList ke.2)]) })
+                |     | none =>
+                |       Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
+                |         (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh) = none) ∧
                 |    (isSortedByKeyframe ps = false →
                 |      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
                 |        (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh) = none) := by
                 |  have hE : UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog = UiCommon.KotlinJvmBytecode.EasingPiecewiseKt_Easing_prog := rfl
                 |  rw [hE]
                 |  have hEq := Easing_equiv resolveProg d sf fuel e0 ps arrAddr cls hp jh hget hlen hf
-                |  refine ⟨hEq, fun hunsorted => ?_⟩
-                |  have hnone : validateEasingKeyframes e0 ps = none := by
-                |    simp [validateEasingKeyframes, hunsorted]
-                |  rw [hnone, Option.map_none] at hEq
-                |  exact Option.map_eq_none_iff.mp hEq
+                |  refine ⟨?_, fun hunsorted => ?_⟩
+                |  · cases hval : validateEasingKeyframes e0 ps with
+                |    | some ke =>
+                |      rw [hval] at hEq
+                |      exact hEq
+                |    | none =>
+                |      rw [hval, Option.map_none] at hEq
+                |      exact Option.map_eq_none_iff.mp hEq
+                |  · have hnone : validateEasingKeyframes e0 ps = none := by
+                |      simp [validateEasingKeyframes, hunsorted]
+                |    rw [hnone, Option.map_none] at hEq
+                |    exact Option.map_eq_none_iff.mp hEq
             """.trimMargin(),
         )
     }

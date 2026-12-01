@@ -225,31 +225,31 @@ theorem windowInsetsLerp_lerp_equiv (frac : Float32) :
   ⟨0, _, rfl, rfl⟩
 
 theorem windowInsetsLerp_1_init_equiv (frac : Float32) :
-    let (addr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance wiLerpCls [])
+    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance wiLerpCls [])
     ∃ endSt,
       Jvm.runJvmRes uiUtilHooks 20 WindowInsetsLerpKt_lerp_1_init_prog
-        (initUtilState [(0, .heapRef addr), (1, .allocRef "start"), (2, .allocRef "stop"), (3, .f32 frac)] h) =
+        (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "start"), (2, .allocRef "stop"), (3, .f32 frac)] alloc.2) =
         some (.unit, endSt) ∧
-      utilGetField? endSt.jvmHeap addr wiLerpCls "$fraction" = some (.f32 frac) :=
+      utilGetField? endSt.jvmHeap alloc.1 wiLerpCls "$fraction" = some (.f32 frac) :=
   ⟨_, rfl, rfl⟩
 
 theorem windowInsetsLerp_1_sides_equiv
     (s t : UInt32 × UInt32 × UInt32 × UInt32)
     (lerpInt : UInt32 → UInt32 → Float32 → UInt32) (frac : Float32) :
-    let (addr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance wiLerpCls
+    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance wiLerpCls
       [("$start", .allocRef "start"), ("$stop", .allocRef "stop"), ("$fraction", .f32 frac)])
     let hooks := mkUiUtilHooks (insetsStart := s) (insetsStop := t) (lerpInt := lerpInt)
     Jvm.runJvm hooks 25 WindowInsetsLerpKt_lerp_1_getLeft_prog
-      (initUtilState [(0, .heapRef addr), (1, .allocRef "D"), (2, .allocRef "LD")] h) =
+      (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "D"), (2, .allocRef "LD")] alloc.2) =
       some (.i32 (lerpInt s.1 t.1 frac)) ∧
     Jvm.runJvm hooks 25 WindowInsetsLerpKt_lerp_1_getTop_prog
-      (initUtilState [(0, .heapRef addr), (1, .allocRef "D")] h) =
+      (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "D")] alloc.2) =
       some (.i32 (lerpInt s.2.1 t.2.1 frac)) ∧
     Jvm.runJvm hooks 25 WindowInsetsLerpKt_lerp_1_getRight_prog
-      (initUtilState [(0, .heapRef addr), (1, .allocRef "D"), (2, .allocRef "LD")] h) =
+      (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "D"), (2, .allocRef "LD")] alloc.2) =
       some (.i32 (lerpInt s.2.2.1 t.2.2.1 frac)) ∧
     Jvm.runJvm hooks 25 WindowInsetsLerpKt_lerp_1_getBottom_prog
-      (initUtilState [(0, .heapRef addr), (1, .allocRef "D")] h) =
+      (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "D")] alloc.2) =
       some (.i32 (lerpInt s.2.2.2 t.2.2.2 frac)) :=
   ⟨rfl, rfl, rfl, rfl⟩
 
@@ -263,26 +263,26 @@ theorem paddingValues_plus_equiv :
   ⟨0, _, rfl, rfl⟩
 
 theorem paddingValues_plus_1_init_equiv :
-    let (addr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance padPlusCls [])
+    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance padPlusCls [])
     ∃ endSt,
       Jvm.runJvmRes uiUtilHooks 20 PaddingValuesExtensionsKt_plus_1_init_prog
-        (initUtilState [(0, .heapRef addr), (1, .allocRef "a"), (2, .allocRef "b")] h) =
+        (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "a"), (2, .allocRef "b")] alloc.2) =
         some (.unit, endSt) ∧
-      utilGetField? endSt.jvmHeap addr padPlusCls "$other" = some (.allocRef "b") :=
+      utilGetField? endSt.jvmHeap alloc.1 padPlusCls "$other" = some (.allocRef "b") :=
   ⟨_, rfl, rfl⟩
 
 theorem paddingValues_plus_1_sides_equiv (a b : Float32 × Float32 × Float32 × Float32) :
-    let (addr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance padPlusCls
+    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance padPlusCls
       [("$this_plus", .allocRef "a"), ("$other", .allocRef "b")])
     let hooks := mkUiUtilHooks (padA := a) (padB := b)
     Jvm.runJvm hooks 30 PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog
-      (initUtilState [(0, .heapRef addr), (1, .allocRef "LD")] h) = some (.f32 (a.1 + b.1 + (0.0 : Float32))) ∧
+      (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "LD")] alloc.2) = some (.f32 (a.1 + b.1 + (0.0 : Float32))) ∧
     Jvm.runJvm hooks 30 PaddingValuesExtensionsKt_plus_1_calculateTopPadding_prog
-      (initUtilState [(0, .heapRef addr)] h) = some (.f32 (a.2.1 + b.2.1 + (0.0 : Float32))) ∧
+      (initUtilState [(0, .heapRef alloc.1)] alloc.2) = some (.f32 (a.2.1 + b.2.1 + (0.0 : Float32))) ∧
     Jvm.runJvm hooks 30 PaddingValuesExtensionsKt_plus_1_calculateRightPadding_prog
-      (initUtilState [(0, .heapRef addr), (1, .allocRef "LD")] h) = some (.f32 (a.2.2.1 + b.2.2.1 + (0.0 : Float32))) ∧
+      (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "LD")] alloc.2) = some (.f32 (a.2.2.1 + b.2.2.1 + (0.0 : Float32))) ∧
     Jvm.runJvm hooks 30 PaddingValuesExtensionsKt_plus_1_calculateBottomPadding_prog
-      (initUtilState [(0, .heapRef addr)] h) = some (.f32 (a.2.2.2 + b.2.2.2 + (0.0 : Float32))) :=
+      (initUtilState [(0, .heapRef alloc.1)] alloc.2) = some (.f32 (a.2.2.2 + b.2.2.2 + (0.0 : Float32))) :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 /-! ### NonNegativeLong & NonNegativeDouble -/
@@ -293,13 +293,70 @@ theorem nonNegativeLong_basics_equiv :
       (initUtilState [(0, .allocRef nnLongCls), (1, .allocRef "S")]) = some .unit ∧
     (∃ endSt,
       Jvm.runJvmRes uiUtilHooks 30 NonNegativeLong_clinit_prog (initUtilState []) = some (.unit, endSt) ∧
-      endSt.jvmHeap.getStatic? nnLongCls "keyboardOptions" = some (.heapRef 1)) ∧
+      endSt.jvmHeap.getStatic? nnLongCls "keyboardOptions" = some (.heapRef 1) ∧
+      utilGetField? endSt.jvmHeap 1 "androidx/compose/foundation/text/KeyboardOptions" "keyboardType" =
+        some (.i32 3)) ∧
     (let h := ({} : Jvm.JvmHeap Empty).setStatic nnLongCls "keyboardOptions" (.allocRef "KO")
      Jvm.runJvm uiUtilHooks 10 NonNegativeLong_getKeyboardOptions_prog (initUtilState [] h) = some (.allocRef "KO")) ∧
     Jvm.runJvm uiUtilHooks 15 NonNegativeLongKt_nonNegativeLong_prog
       (initUtilState [(0, .allocRef "T")]) =
       some (.pair (.pair (.str "trim") (.allocRef "T")) (.allocRef nnLongCls)) :=
-  ⟨rfl, rfl, ⟨_, rfl, rfl⟩, rfl, rfl⟩
+  ⟨rfl, rfl, ⟨_, rfl, rfl, rfl⟩, rfl, rfl⟩
+
+/-- Symbolic + boundary verification of `NonNegativeLong.transformInput`:
+    accepts empty string, accepts any non-negative `UInt64` (including `0L` and `Long.MAX_VALUE`),
+    and reverts on unparseable strings or negative signed `Int64` values (including `-1L` and `Long.MIN_VALUE`). -/
+theorem nonNegativeLong_transformInput_symbolic (v : UInt64) :
+    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "x"), ("reverted", .i32 0)])
+    ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some v)) 40 NonNegativeLong_transformInput_prog
+      (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef alloc.1)] alloc.2) = some (.unit, endSt) ∧
+      utilGetField? endSt.jvmHeap alloc.1 "TextFieldBuffer" "reverted" =
+        some (.i32 (if v.toBitVec.slt 0#64 then 1 else 0)) := by
+  dsimp only
+  let hooks := mkUiUtilHooks (parseLong := fun _ => some v)
+  let h0 := (({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "x"), ("reverted", .i32 0)])).2
+  let locs : Nat → Jvm.JvmVal Empty :=
+    Jvm.setLocal (Jvm.setLocal (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef 0)] h0).locals 2 (.str "x")) 3 (.boxedLong v)
+  have hprefix :
+      Jvm.runJvmRes hooks 40 NonNegativeLong_transformInput_prog
+        (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef 0)] h0) =
+      Jvm.runJvmRes hooks 19 NonNegativeLong_transformInput_prog
+        ⟨22, [.i64 0, .i64 v], locs, h0, ()⟩ := rfl
+  change ∃ endSt, Jvm.runJvmRes hooks 40 NonNegativeLong_transformInput_prog
+      (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef 0)] h0) = some (.unit, endSt) ∧
+      utilGetField? endSt.jvmHeap 0 "TextFieldBuffer" "reverted" =
+        some (.i32 (if v.toBitVec.slt 0#64 then 1 else 0))
+  rw [hprefix]
+  have h22 : NonNegativeLong_transformInput_prog[22]? = some .lcmp := rfl
+  have hlcmp : ∀ (a b : UInt64),
+      Jvm.stepInstr hooks .lcmp ⟨22, [.i64 b, .i64 a], locs, h0, ()⟩ =
+      .inl (some ⟨23, [.i32 (if a == b then 0 else if a.toBitVec.slt b.toBitVec then 4294967295 else 1)], locs, h0, ()⟩) :=
+    fun _ _ => rfl
+  have h0bv : (0 : UInt64).toBitVec = 0#64 := rfl
+  by_cases hzero : v = 0
+  · subst hzero
+    exact ⟨_, rfl, rfl⟩
+  · have hbeq0 : (v == 0) = false := beq_eq_false_iff_ne.mpr hzero
+    by_cases hneg : v.toBitVec.slt 0#64 = true
+    · simp only [hneg, ↓reduceIte]
+      have hstep :
+          Jvm.runJvmRes hooks 19 NonNegativeLong_transformInput_prog ⟨22, [.i64 0, .i64 v], locs, h0, ()⟩ =
+          Jvm.runJvmRes hooks 18 NonNegativeLong_transformInput_prog ⟨23, [.i32 4294967295], locs, h0, ()⟩ := by
+        conv => lhs; unfold Jvm.runJvmRes
+        rw [h22]; dsimp only; rw [hlcmp v 0]
+        simp only [hbeq0, h0bv, hneg, Bool.false_eq_true, ↓reduceIte]
+      rw [hstep]
+      exact ⟨_, rfl, rfl⟩
+    · have hge : v.toBitVec.slt 0#64 = false := Bool.eq_false_iff.mpr hneg
+      simp only [hge, Bool.false_eq_true, ↓reduceIte]
+      have hstep :
+          Jvm.runJvmRes hooks 19 NonNegativeLong_transformInput_prog ⟨22, [.i64 0, .i64 v], locs, h0, ()⟩ =
+          Jvm.runJvmRes hooks 18 NonNegativeLong_transformInput_prog ⟨23, [.i32 1], locs, h0, ()⟩ := by
+        conv => lhs; unfold Jvm.runJvmRes
+        rw [h22]; dsimp only; rw [hlcmp v 0]
+        simp only [hbeq0, h0bv, hge, Bool.false_eq_true, ↓reduceIte]
+      rw [hstep]
+      exact ⟨_, rfl, rfl⟩
 
 theorem nonNegativeLong_transformInput_equiv :
     (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str ""), ("reverted", .i32 0)])
@@ -314,11 +371,19 @@ theorem nonNegativeLong_transformInput_equiv :
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some ((-1 : Int64).toUInt64))) 40 NonNegativeLong_transformInput_prog
        (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
+    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "-9223372036854775808"), ("reverted", .i32 0)])
+     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some 0x8000000000000000)) 40 NonNegativeLong_transformInput_prog
+       (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
+       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
+    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "0"), ("reverted", .i32 0)])
+     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some 0)) 40 NonNegativeLong_transformInput_prog
+       (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
+       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
     (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "42"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some 42)) 40 NonNegativeLong_transformInput_prog
        (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) :=
-  ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+  ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
 theorem nonNegativeDouble_basics_equiv :
     Jvm.runJvm uiUtilHooks 10 NonNegativeDouble_init_prog (initUtilState [(0, .allocRef nnDoubleCls)]) = some .unit ∧
@@ -326,19 +391,27 @@ theorem nonNegativeDouble_basics_equiv :
       (initUtilState [(0, .allocRef nnDoubleCls), (1, .allocRef "S")]) = some .unit ∧
     (∃ endSt,
       Jvm.runJvmRes uiUtilHooks 30 NonNegativeDouble_clinit_prog (initUtilState []) = some (.unit, endSt) ∧
-      endSt.jvmHeap.getStatic? nnDoubleCls "keyboardOptions" = some (.heapRef 1)) ∧
+      endSt.jvmHeap.getStatic? nnDoubleCls "keyboardOptions" = some (.heapRef 1) ∧
+      utilGetField? endSt.jvmHeap 1 "androidx/compose/foundation/text/KeyboardOptions" "keyboardType" =
+        some (.i32 8)) ∧
     (let h := ({} : Jvm.JvmHeap Empty).setStatic nnDoubleCls "keyboardOptions" (.allocRef "KO")
      Jvm.runJvm uiUtilHooks 10 NonNegativeDouble_getKeyboardOptions_prog (initUtilState [] h) = some (.allocRef "KO")) ∧
     Jvm.runJvm uiUtilHooks 15 NonNegativeDoubleKt_nonNegativeDouble_prog
       (initUtilState [(0, .allocRef "T")]) =
       some (.pair (.pair (.str "trim") (.allocRef "T")) (.allocRef nnDoubleCls)) :=
-  ⟨rfl, rfl, ⟨_, rfl, rfl⟩, rfl, rfl⟩
+  ⟨rfl, rfl, ⟨_, rfl, rfl, rfl⟩, rfl, rfl⟩
 
+/-- Boundary verification of `NonNegativeDouble.transformInput` including empty string, unparseable string,
+    `NaN`, `-1.5`, `-0.0`, `+Infinity`, `-Infinity`, `0.0`, and `3.5`. -/
 theorem nonNegativeDouble_transformInput_equiv :
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str ""), ("reverted", .i32 0)])
+    (let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str ""), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes uiUtilHooks 40 NonNegativeDouble_transformInput_prog
+       (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef alloc.1)] alloc.2) = some (.unit, endSt) ∧
+       utilGetField? endSt.jvmHeap alloc.1 "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
+    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "bad"), ("reverted", .i32 0)])
+     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => none)) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
-       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
+       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
     (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "NaN"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (0.0 / 0.0))) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
@@ -347,10 +420,22 @@ theorem nonNegativeDouble_transformInput_equiv :
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (-1.5))) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
+    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "-Infinity"), ("reverted", .i32 0)])
+     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (-1.0 / 0.0))) 50 NonNegativeDouble_transformInput_prog
+       (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
+       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
+    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "-0.0"), ("reverted", .i32 0)])
+     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (Float.ofBits 0x8000000000000000))) 50 NonNegativeDouble_transformInput_prog
+       (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
+       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
+    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "Infinity"), ("reverted", .i32 0)])
+     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (1.0 / 0.0))) 50 NonNegativeDouble_transformInput_prog
+       (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
+       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
     (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "3.5"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some 3.5)) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) :=
-  ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+  ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
 end UiCommon.KotlinJvmVerification

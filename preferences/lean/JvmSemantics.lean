@@ -97,10 +97,10 @@ inductive PrefExt where
   | qaModelSet (xs : List QuickAccessSettingModel)
   | qaProtoIter (xs : List QuickAccessSettingProtoModel)
   | period (s : String)
-  | periodProto (s : Option String)
+  | periodProto (s : String)
   | periodCompanion
   | uuid (s : String)
-  | uuidProto (s : Option String)
+  | uuidProto (s : String)
   | uuidCompanion
   | svRR (sv : PrefSessionValue RoundRectangleModel)
   | svPeriod (sv : PrefSessionValue String)
@@ -114,7 +114,111 @@ abbrev PState := Jvm.JvmState PrefExt Unit
 def initPrefJvmState (slots : List (Nat × PVal)) (jh : Jvm.JvmHeap PrefExt := {}) : PState :=
   Jvm.initJvmState slots (.i32 0) () jh
 
-def prefBeqExt : PrefExt → PrefExt → Bool := fun a b => a == b
+def prefBeqExt : PrefExt → PrefExt → Bool
+  | .rr a, .rr b => a == b
+  | .rrProto a, .rrProto b => a == b
+  | .tool a, .tool b => a == b
+  | .toolProto a, .toolProto b => a == b
+  | .alg a, .alg b => a == b
+  | .algProto a, .algProto b => a == b
+  | .shapeType a, .shapeType b => a == b
+  | .shapeTypeProto a, .shapeTypeProto b => a == b
+  | .dark a, .dark b => a == b
+  | .darkProto a, .darkProto b => a == b
+  | .qa a, .qa b => a == b
+  | .qaProto a, .qaProto b => a == b
+  | .qaList a, .qaList b => a == b
+  | .qaSet a, .qaSet b => a == b
+  | .qaModelSet a, .qaModelSet b => a == b
+  | .qaProtoIter a, .qaProtoIter b => a == b
+  | .period a, .period b => a == b
+  | .periodProto a, .periodProto b => a == b
+  | .periodCompanion, .periodCompanion => true
+  | .uuid a, .uuid b => a == b
+  | .uuidProto a, .uuidProto b => a == b
+  | .uuidCompanion, .uuidCompanion => true
+  | .svRR a, .svRR b => a == b
+  | .svPeriod a, .svPeriod b => a == b
+  | .prefsProto a, .prefsProto b => a == b
+  | .loadedPrefs a, .loadedPrefs b => a == b
+  | _, _ => false
+
+theorem prefBeqExt_eq_beq (a b : PrefExt) : prefBeqExt a b = (a == b) := by
+  apply Bool.eq_iff_iff.mpr
+  cases a <;> cases b <;> simp [prefBeqExt, beq_iff_eq]
+
+theorem prefBeqExt_self (e : PrefExt) : prefBeqExt e e = true := by
+  rw [prefBeqExt_eq_beq]; exact beq_self_eq_true e
+
+def prefIsSubtypeOf (subCls supCls : String) : Bool :=
+  match subCls, supCls with
+  | "java/util/ArrayList", "java/util/List" => true
+  | "java/util/ArrayList", "java/util/Collection" => true
+  | "java/util/ArrayList", "java/lang/Iterable" => true
+  | "java/util/ArrayList", "java/lang/Object" => true
+  | "com/alexvanyo/composelife/preferences/PreferencesProtoTransform", "java/lang/Object" => true
+  | _, _ => Jvm.defaultIsSubtypeOf subCls supCls
+
+/-- Validity predicate for ISO-8601 duration/period strings accepted by `DateTimePeriod.parse`
+(rejects `""` and malformed inputs). -/
+def isValidIsoPeriod (s : String) : Bool :=
+  let cs := s.toList
+  let body := match cs with
+    | '-' :: 'P' :: rest => some rest
+    | '+' :: 'P' :: rest => some rest
+    | 'P' :: rest => some rest
+    | _ => none
+  match body with
+  | none => false
+  | some [] => false
+  | some ['T'] => false
+  | some rest =>
+    rest.all fun c =>
+      c.isDigit || c == 'Y' || c == 'M' || c == 'D' || c == 'W' ||
+      c == 'T' || c == 'H' || c == 'S' || c == '.' || c == ',' || c == '+' || c == '-'
+
+/-- Validity predicate for UUID strings accepted by `Uuid.parse`
+(rejects `""` and non-UUID inputs; accepts 36-char hyphenated hex or 32-char hex). -/
+def isHexDigitChar (c : Char) : Bool :=
+  ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f') || ('A' ≤ c && c ≤ 'F')
+
+def isValidUuidChars : Nat → List Char → Bool
+  | _, [] => true
+  | i, c :: rest =>
+    (if i == 8 || i == 13 || i == 18 || i == 23 then c == '-' else isHexDigitChar c) &&
+    isValidUuidChars (i + 1) rest
+
+def isValidUuid (s : String) : Bool :=
+  let cs := s.toList
+  if cs.length == 36 then
+    isValidUuidChars 0 cs
+  else if cs.length == 32 then
+    cs.all isHexDigitChar
+  else
+    false
+
+/-- Format a 7-field `DateTimePeriod` (non-negative components) as an ISO-8601 period string. -/
+def formatIsoDateTimePeriod (y mo d h mi s : UInt32) (ns : UInt64) : Option String :=
+  if y >= 0x80000000 || mo >= 0x80000000 || d >= 0x80000000 ||
+     h >= 0x80000000 || mi >= 0x80000000 || s >= 0x80000000 ||
+     ns >= 0x8000000000000000 then
+    none
+  else if y == 0 && mo == 0 && d == 0 && h == 0 && mi == 0 && s == 0 && ns == 0 then
+    some "PT0S"
+  else
+    let datePart :=
+      (if y != 0 then s!"{y.toNat}Y" else "") ++
+      (if mo != 0 then s!"{mo.toNat}M" else "") ++
+      (if d != 0 then s!"{d.toNat}D" else "")
+    let secPart :=
+      if ns != 0 then s!"{s.toNat}.{ns.toNat}S"
+      else if s != 0 then s!"{s.toNat}S"
+      else ""
+    let timePart :=
+      (if h != 0 then s!"{h.toNat}H" else "") ++
+      (if mi != 0 then s!"{mi.toNat}M" else "") ++
+      secPart
+    some ("P" ++ datePart ++ (if timePart.isEmpty then "" else "T" ++ timePart))
 
 def optRRToVal : Option RoundRectangleModel → PVal
   | none => .null
@@ -122,11 +226,11 @@ def optRRToVal : Option RoundRectangleModel → PVal
 
 def optPeriodToVal : Option String → PVal
   | none => .null
-  | some s => .ext (.periodProto (some s))
+  | some s => .ext (.periodProto s)
 
 def optUuidToVal : Option String → PVal
   | none => .null
-  | some s => .ext (.uuidProto (some s))
+  | some s => .ext (.uuidProto s)
 
 def optSvRRToVal : Option (PrefSessionValue RoundRectangleModel) → PVal
   | none => .null
@@ -200,41 +304,106 @@ def prefWhenMappingsHeap : Jvm.JvmHeap PrefExt :=
 def bitClear (mask : UInt32) (bit : UInt32) : Bool :=
   (mask &&& ((1 : UInt32) <<< bit)) == 0
 
+/-- Fail-closed model of `PreferencesProto.copy$default`: returns `none` on any null non-nullable
+parameter, type mismatch when `bitClear mask i = true`, or unmodeled `unknownFields` (bit 23). -/
 def applyPrefsCopyDefault (p : PreferencesProtoModel)
     (vAlg vShape vRR vRRSess vRRVal vDark vQA vDisAgsl vDisGl vNoKeep
      vTouch vStylus vMouse vOnb vClip vSyncMet vSyncP vSyncSess vSyncVal
-     vWinClip vPruneP vPruneSess vPruneVal : PVal) (mask : UInt32) : PreferencesProtoModel :=
-  { algorithm := if bitClear mask 0 then match vAlg with | .ext (.algProto a) => a | _ => p.algorithm else p.algorithm
-    currentShapeType := if bitClear mask 1 then match vShape with | .ext (.shapeTypeProto c) => c | _ => p.currentShapeType else p.currentShapeType
-    roundRectangle := if bitClear mask 2 then match vRR with | .ext (.rrProto r) => some r | _ => none else p.roundRectangle
-    roundRectangleSessionId := if bitClear mask 3 then match vRRSess with | .ext (.uuidProto s) => s | _ => none else p.roundRectangleSessionId
-    roundRectangleValueId := if bitClear mask 4 then match vRRVal with | .ext (.uuidProto s) => s | _ => none else p.roundRectangleValueId
-    darkThemeConfig := if bitClear mask 5 then match vDark with | .ext (.darkProto d) => d | _ => p.darkThemeConfig else p.darkThemeConfig
-    quickAccessSettings := if bitClear mask 6 then match vQA with | .ext (.qaList xs) => xs | _ => p.quickAccessSettings else p.quickAccessSettings
-    disableAGSL := if bitClear mask 7 then match vDisAgsl.asI32? with | some b => b != 0 | none => p.disableAGSL else p.disableAGSL
-    disableOpenGL := if bitClear mask 8 then match vDisGl.asI32? with | some b => b != 0 | none => p.disableOpenGL else p.disableOpenGL
-    doNotKeepProcess := if bitClear mask 9 then match vNoKeep.asI32? with | some b => b != 0 | none => p.doNotKeepProcess else p.doNotKeepProcess
-    touchToolConfig := if bitClear mask 10 then match vTouch with | .ext (.toolProto t) => t | _ => p.touchToolConfig else p.touchToolConfig
-    stylusToolConfig := if bitClear mask 11 then match vStylus with | .ext (.toolProto t) => t | _ => p.stylusToolConfig else p.stylusToolConfig
-    mouseToolConfig := if bitClear mask 12 then match vMouse with | .ext (.toolProto t) => t | _ => p.mouseToolConfig else p.mouseToolConfig
-    completedClipboardWatchingOnboarding := if bitClear mask 13 then match vOnb.asI32? with | some b => b != 0 | none => p.completedClipboardWatchingOnboarding else p.completedClipboardWatchingOnboarding
-    enableClipboardWatching := if bitClear mask 14 then match vClip.asI32? with | some b => b != 0 | none => p.enableClipboardWatching else p.enableClipboardWatching
-    synchronizePatternCollectionsOnMeteredNetwork := if bitClear mask 15 then match vSyncMet.asI32? with | some b => b != 0 | none => p.synchronizePatternCollectionsOnMeteredNetwork else p.synchronizePatternCollectionsOnMeteredNetwork
-    syncPeriod := if bitClear mask 16 then match vSyncP with | .ext (.periodProto s) => s | _ => none else p.syncPeriod
-    syncPeriodSessionId := if bitClear mask 17 then match vSyncSess with | .ext (.uuidProto s) => s | _ => none else p.syncPeriodSessionId
-    syncPeriodValueId := if bitClear mask 18 then match vSyncVal with | .ext (.uuidProto s) => s | _ => none else p.syncPeriodValueId
-    enableWindowShapeClipping := if bitClear mask 19 then match vWinClip.asI32? with | some b => b != 0 | none => p.enableWindowShapeClipping else p.enableWindowShapeClipping
-    pruningPeriod := if bitClear mask 20 then match vPruneP with | .ext (.periodProto s) => s | _ => none else p.pruningPeriod
-    pruningPeriodSessionId := if bitClear mask 21 then match vPruneSess with | .ext (.uuidProto s) => s | _ => none else p.pruningPeriodSessionId
-    pruningPeriodValueId := if bitClear mask 22 then match vPruneVal with | .ext (.uuidProto s) => s | _ => none else p.pruningPeriodValueId }
+     vWinClip vPruneP vPruneSess vPruneVal _vUnknown : PVal) (mask : UInt32) :
+    Option PreferencesProtoModel :=
+  let m0 := mask.toNat
+  let b0 := m0 % 2 == 0; let m1 := m0 / 2
+  let b1 := m1 % 2 == 0; let m2 := m1 / 2
+  let b2 := m2 % 2 == 0; let m3 := m2 / 2
+  let b3 := m3 % 2 == 0; let m4 := m3 / 2
+  let b4 := m4 % 2 == 0; let m5 := m4 / 2
+  let b5 := m5 % 2 == 0; let m6 := m5 / 2
+  let b6 := m6 % 2 == 0; let m7 := m6 / 2
+  let b7 := m7 % 2 == 0; let m8 := m7 / 2
+  let b8 := m8 % 2 == 0; let m9 := m8 / 2
+  let b9 := m9 % 2 == 0; let m10 := m9 / 2
+  let b10 := m10 % 2 == 0; let m11 := m10 / 2
+  let b11 := m11 % 2 == 0; let m12 := m11 / 2
+  let b12 := m12 % 2 == 0; let m13 := m12 / 2
+  let b13 := m13 % 2 == 0; let m14 := m13 / 2
+  let b14 := m14 % 2 == 0; let m15 := m14 / 2
+  let b15 := m15 % 2 == 0; let m16 := m15 / 2
+  let b16 := m16 % 2 == 0; let m17 := m16 / 2
+  let b17 := m17 % 2 == 0; let m18 := m17 / 2
+  let b18 := m18 % 2 == 0; let m19 := m18 / 2
+  let b19 := m19 % 2 == 0; let m20 := m19 / 2
+  let b20 := m20 % 2 == 0; let m21 := m20 / 2
+  let b21 := m21 % 2 == 0; let m22 := m21 / 2
+  let b22 := m22 % 2 == 0; let m23 := m22 / 2
+  let b23 := m23 % 2 == 0
+  let ok : Bool :=
+    (!b0 || match vAlg with | .ext (.algProto _) => true | _ => false) &&
+    (!b1 || match vShape with | .ext (.shapeTypeProto _) => true | _ => false) &&
+    (!b2 || match vRR with | .null | .ext (.rrProto _) => true | _ => false) &&
+    (!b3 || match vRRSess with | .null | .ext (.uuidProto _) => true | _ => false) &&
+    (!b4 || match vRRVal with | .null | .ext (.uuidProto _) => true | _ => false) &&
+    (!b5 || match vDark with | .ext (.darkProto _) => true | _ => false) &&
+    (!b6 || match vQA with | .ext (.qaList _) => true | _ => false) &&
+    (!b7 || vDisAgsl.asI32?.isSome) &&
+    (!b8 || vDisGl.asI32?.isSome) &&
+    (!b9 || vNoKeep.asI32?.isSome) &&
+    (!b10 || match vTouch with | .ext (.toolProto _) => true | _ => false) &&
+    (!b11 || match vStylus with | .ext (.toolProto _) => true | _ => false) &&
+    (!b12 || match vMouse with | .ext (.toolProto _) => true | _ => false) &&
+    (!b13 || vOnb.asI32?.isSome) &&
+    (!b14 || vClip.asI32?.isSome) &&
+    (!b15 || vSyncMet.asI32?.isSome) &&
+    (!b16 || match vSyncP with | .null | .ext (.periodProto _) => true | _ => false) &&
+    (!b17 || match vSyncSess with | .null | .ext (.uuidProto _) => true | _ => false) &&
+    (!b18 || match vSyncVal with | .null | .ext (.uuidProto _) => true | _ => false) &&
+    (!b19 || vWinClip.asI32?.isSome) &&
+    (!b20 || match vPruneP with | .null | .ext (.periodProto _) => true | _ => false) &&
+    (!b21 || match vPruneSess with | .null | .ext (.uuidProto _) => true | _ => false) &&
+    (!b22 || match vPruneVal with | .null | .ext (.uuidProto _) => true | _ => false) &&
+    (!b23)
+  if !ok then
+    none
+  else
+    some {
+      algorithm := if b0 then match vAlg with | .ext (.algProto a) => a | _ => p.algorithm else p.algorithm
+      currentShapeType := if b1 then match vShape with | .ext (.shapeTypeProto c) => c | _ => p.currentShapeType else p.currentShapeType
+      roundRectangle := if b2 then match vRR with | .ext (.rrProto r) => some r | _ => none else p.roundRectangle
+      roundRectangleSessionId := if b3 then match vRRSess with | .ext (.uuidProto s) => some s | _ => none else p.roundRectangleSessionId
+      roundRectangleValueId := if b4 then match vRRVal with | .ext (.uuidProto s) => some s | _ => none else p.roundRectangleValueId
+      darkThemeConfig := if b5 then match vDark with | .ext (.darkProto d) => d | _ => p.darkThemeConfig else p.darkThemeConfig
+      quickAccessSettings := if b6 then match vQA with | .ext (.qaList xs) => xs | _ => p.quickAccessSettings else p.quickAccessSettings
+      disableAGSL := if b7 then match vDisAgsl.asI32? with | some b => b != 0 | none => p.disableAGSL else p.disableAGSL
+      disableOpenGL := if b8 then match vDisGl.asI32? with | some b => b != 0 | none => p.disableOpenGL else p.disableOpenGL
+      doNotKeepProcess := if b9 then match vNoKeep.asI32? with | some b => b != 0 | none => p.doNotKeepProcess else p.doNotKeepProcess
+      touchToolConfig := if b10 then match vTouch with | .ext (.toolProto t) => t | _ => p.touchToolConfig else p.touchToolConfig
+      stylusToolConfig := if b11 then match vStylus with | .ext (.toolProto t) => t | _ => p.stylusToolConfig else p.stylusToolConfig
+      mouseToolConfig := if b12 then match vMouse with | .ext (.toolProto t) => t | _ => p.mouseToolConfig else p.mouseToolConfig
+      completedClipboardWatchingOnboarding := if b13 then match vOnb.asI32? with | some b => b != 0 | none => p.completedClipboardWatchingOnboarding else p.completedClipboardWatchingOnboarding
+      enableClipboardWatching := if b14 then match vClip.asI32? with | some b => b != 0 | none => p.enableClipboardWatching else p.enableClipboardWatching
+      synchronizePatternCollectionsOnMeteredNetwork := if b15 then match vSyncMet.asI32? with | some b => b != 0 | none => p.synchronizePatternCollectionsOnMeteredNetwork else p.synchronizePatternCollectionsOnMeteredNetwork
+      syncPeriod := if b16 then match vSyncP with | .ext (.periodProto s) => some s | _ => none else p.syncPeriod
+      syncPeriodSessionId := if b17 then match vSyncSess with | .ext (.uuidProto s) => some s | _ => none else p.syncPeriodSessionId
+      syncPeriodValueId := if b18 then match vSyncVal with | .ext (.uuidProto s) => some s | _ => none else p.syncPeriodValueId
+      enableWindowShapeClipping := if b19 then match vWinClip.asI32? with | some b => b != 0 | none => p.enableWindowShapeClipping else p.enableWindowShapeClipping
+      pruningPeriod := if b20 then match vPruneP with | .ext (.periodProto s) => some s | _ => none else p.pruningPeriod
+      pruningPeriodSessionId := if b21 then match vPruneSess with | .ext (.uuidProto s) => some s | _ => none else p.pruningPeriodSessionId
+      pruningPeriodValueId := if b22 then match vPruneVal with | .ext (.uuidProto s) => some s | _ => none else p.pruningPeriodValueId
+    }
 
 def getField? (jh : Jvm.JvmHeap PrefExt) (addr : Nat) (field : String) : Option PVal :=
   match jh.get? addr with
   | some (.instance _ fields) => fields.lookup field
   | _ => none
 
+def loadedPrefsInitDesc : String :=
+  "(Ljava/util/Set;Lcom/alexvanyo/composelife/preferences/AlgorithmType;Lcom/alexvanyo/composelife/preferences/CurrentShapeType;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/preferences/DarkThemeConfig;ZZZLcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ToolConfig;ZZZLcom/alexvanyo/composelife/sessionvalue/SessionValue;ZLcom/alexvanyo/composelife/sessionvalue/SessionValue;)V"
+
+def prefsCopyDefaultDesc : String :=
+  "(Lcom/alexvanyo/composelife/preferences/proto/PreferencesProto;Lcom/alexvanyo/composelife/preferences/proto/AlgorithmProto;Lcom/alexvanyo/composelife/preferences/proto/CurrentShapeTypeProto;Lcom/alexvanyo/composelife/preferences/proto/RoundRectangleProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lcom/alexvanyo/composelife/preferences/proto/DarkThemeConfigProto;Ljava/util/List;ZZZLcom/alexvanyo/composelife/preferences/proto/ToolConfigProto;Lcom/alexvanyo/composelife/preferences/proto/ToolConfigProto;Lcom/alexvanyo/composelife/preferences/proto/ToolConfigProto;ZZZLcom/alexvanyo/composelife/preferences/proto/DateTimePeriodProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;ZLcom/alexvanyo/composelife/preferences/proto/DateTimePeriodProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lokio/ByteString;ILjava/lang/Object;)Lcom/alexvanyo/composelife/preferences/proto/PreferencesProto;"
+
 def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
   beqExt := prefBeqExt
+  isSubtypeOf := prefIsSubtypeOf
   checkCast cls v :=
     match cls, v with
     | "com/alexvanyo/composelife/preferences/CurrentShape", .ext (.rr _) => some v
@@ -249,9 +418,6 @@ def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
     | "java/lang/Iterable", .ext (.qaList _) => some v
     | "java/lang/Iterable", .ext (.qaSet _) => some v
     | "java/lang/Iterable", .ext (.qaModelSet _) => some v
-    | "java/lang/Iterable", .heapRef _ => some v
-    | "java/util/Collection", .heapRef _ => some v
-    | "java/util/List", .heapRef _ => some v
     | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
   resolveStatic st cls field _desc :=
     match cls, field with
@@ -329,25 +495,63 @@ def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
       | _, _ => .inr none
     | "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto", "<init>",
         "(FFLokio/ByteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
-        _ :: _ :: _ :: cf :: sf :: .heapRef addr :: rest =>
-      match sf.asF32?, cf.asF32? with
-      | some vsf, some vcf =>
-        let v : PVal := .ext (.rrProto { sizeFraction := vsf, cornerFraction := vcf })
-        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-        .inl (some { st with pc := st.pc + 1, stack := stack' })
-      | _, _ => .inr none
+        .null :: vMask :: vUnknown :: cf :: sf :: .heapRef addr :: rest =>
+      match vMask.asI32? with
+      | some mask =>
+        -- Bit 2 is `unknownFields : ByteString`; fail closed if bit 2 is clear.
+        if bitClear mask 2 then
+          let _ := vUnknown
+          .inr none
+        else
+          let osf := if bitClear mask 0 then sf.asF32? else some (Float32.ofBits 0)
+          let ocf := if bitClear mask 1 then cf.asF32? else some (Float32.ofBits 0)
+          match osf, ocf with
+          | some vsf, some vcf =>
+            let v : PVal := .ext (.rrProto { sizeFraction := vsf, cornerFraction := vcf })
+            let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+            .inl (some { st with pc := st.pc + 1, stack := stack' })
+          | _, _ => .inr none
+      | none => .inr none
     | "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto", "<init>",
         "(Ljava/lang/String;Lokio/ByteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
-        _ :: _ :: _ :: .str s :: .heapRef addr :: rest =>
-      let v : PVal := .ext (.periodProto (some s))
-      let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-      .inl (some { st with pc := st.pc + 1, stack := stack' })
+        .null :: vMask :: vUnknown :: vStr :: .heapRef addr :: rest =>
+      match vMask.asI32? with
+      | some mask =>
+        -- Bit 1 is `unknownFields : ByteString`; fail closed if bit 1 is clear.
+        if bitClear mask 1 then
+          let _ := vUnknown
+          .inr none
+        else
+          let os := if bitClear mask 0 then
+            match vStr with | .str s => some s | _ => none
+          else some ""
+          match os with
+          | some s =>
+            let v : PVal := .ext (.periodProto s)
+            let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+            .inl (some { st with pc := st.pc + 1, stack := stack' })
+          | none => .inr none
+      | none => .inr none
     | "com/alexvanyo/composelife/preferences/proto/UUIDProto", "<init>",
         "(Ljava/lang/String;Lokio/ByteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
-        _ :: _ :: _ :: .str s :: .heapRef addr :: rest =>
-      let v : PVal := .ext (.uuidProto (some s))
-      let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-      .inl (some { st with pc := st.pc + 1, stack := stack' })
+        .null :: vMask :: vUnknown :: vStr :: .heapRef addr :: rest =>
+      match vMask.asI32? with
+      | some mask =>
+        -- Bit 1 is `unknownFields : ByteString`; fail closed if bit 1 is clear.
+        if bitClear mask 1 then
+          let _ := vUnknown
+          .inr none
+        else
+          let os := if bitClear mask 0 then
+            match vStr with | .str s => some s | _ => none
+          else some ""
+          match os with
+          | some s =>
+            let v : PVal := .ext (.uuidProto s)
+            let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+            .inl (some { st with pc := st.pc + 1, stack := stack' })
+          | none => .inr none
+      | none => .inr none
     | "com/alexvanyo/composelife/sessionvalue/SessionValue", "<init>",
         "(Lkotlin/uuid/Uuid;Lkotlin/uuid/Uuid;Ljava/lang/Object;)V",
         val :: .ext (.uuid vid) :: .ext (.uuid sid) :: .heapRef addr :: rest =>
@@ -361,37 +565,52 @@ def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
         let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
         .inl (some { st with pc := st.pc + 1, stack := stack' })
       | _ => .inr none
-    | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "<init>",
-        "(Ljava/util/Set;Lcom/alexvanyo/composelife/preferences/AlgorithmType;Lcom/alexvanyo/composelife/preferences/CurrentShapeType;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/preferences/DarkThemeConfig;ZZZLcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ToolConfig;ZZZLcom/alexvanyo/composelife/sessionvalue/SessionValue;ZLcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
+    | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "<init>", desc,
         .ext (.svPeriod pruneSv) :: vWinClip :: .ext (.svPeriod syncSv) :: vSyncMet :: vClip :: vOnb ::
         .ext (.tool mouse) :: .ext (.tool stylus) :: .ext (.tool touch) ::
         vNoKeep :: vDisGl :: vDisAgsl :: .ext (.dark darkCfg) :: .ext (.svRR rrSv) ::
         .ext (.shapeType stype) :: .ext (.alg alg) :: .ext (.qaModelSet qaSet) :: .heapRef addr :: rest =>
-      match vDisAgsl.asI32?, vDisGl.asI32?, vNoKeep.asI32?, vOnb.asI32?, vClip.asI32?, vSyncMet.asI32?, vWinClip.asI32? with
-      | some b1, some b2, some b3, some b4, some b5, some b6, some b7 =>
-        let lp : LoadedPrefsModel := {
-          quickAccessSettings := qaSet, algorithmChoice := alg, currentShapeType := stype,
-          roundRectangleSessionValue := rrSv, darkThemeConfig := darkCfg,
-          disableAGSL := b1 != 0, disableOpenGL := b2 != 0, doNotKeepProcess := b3 != 0,
-          touchToolConfig := touch, stylusToolConfig := stylus, mouseToolConfig := mouse,
-          completedClipboardWatchingOnboarding := b4 != 0, enableClipboardWatching := b5 != 0,
-          synchronizePatternCollectionsOnMeteredNetwork := b6 != 0,
-          syncPeriodSessionValue := syncSv, enableWindowShapeClipping := b7 != 0,
-          pruningPeriodSessionValue := pruneSv
-        }
-        let v : PVal := .ext (.loadedPrefs lp)
-        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-        .inl (some { st with pc := st.pc + 1, stack := stack' })
-      | _, _, _, _, _, _, _ => .inr none
+      if desc == loadedPrefsInitDesc then
+        match vDisAgsl.asI32?, vDisGl.asI32?, vNoKeep.asI32?, vOnb.asI32?, vClip.asI32?, vSyncMet.asI32?, vWinClip.asI32? with
+        | some b1, some b2, some b3, some b4, some b5, some b6, some b7 =>
+          let lp : LoadedPrefsModel := {
+            quickAccessSettings := qaSet, algorithmChoice := alg, currentShapeType := stype,
+            roundRectangleSessionValue := rrSv, darkThemeConfig := darkCfg,
+            disableAGSL := b1 != 0, disableOpenGL := b2 != 0, doNotKeepProcess := b3 != 0,
+            touchToolConfig := touch, stylusToolConfig := stylus, mouseToolConfig := mouse,
+            completedClipboardWatchingOnboarding := b4 != 0, enableClipboardWatching := b5 != 0,
+            synchronizePatternCollectionsOnMeteredNetwork := b6 != 0,
+            syncPeriodSessionValue := syncSv, enableWindowShapeClipping := b7 != 0,
+            pruningPeriodSessionValue := pruneSv
+          }
+          let v : PVal := .ext (.loadedPrefs lp)
+          let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+          .inl (some { st with pc := st.pc + 1, stack := stack' })
+        | _, _, _, _, _, _, _ => .inr none
+      else .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
     | "kotlinx/datetime/DateTimePeriodKt", "DateTimePeriod$default",
         "(IIIIIIJILjava/lang/Object;)Lkotlinx/datetime/DateTimePeriod;",
-        _ :: _ :: _ :: _ :: _ :: h :: _ :: _ :: _ :: rest =>
-      match h.asI32? with
-      | some 24 => .inl (some { st with pc := st.pc + 1, stack := .ext (.period "PT24H") :: rest })
-      | _ => .inr none
+        .null :: vMask :: vNanos :: vSecs :: vMins :: vHours :: vDays :: vMonths :: vYears :: rest =>
+      match vMask.asI32? with
+      | some mask =>
+        let oy := if bitClear mask 0 then vYears.asI32? else some 0
+        let omo := if bitClear mask 1 then vMonths.asI32? else some 0
+        let od := if bitClear mask 2 then vDays.asI32? else some 0
+        let oh := if bitClear mask 3 then vHours.asI32? else some 0
+        let omi := if bitClear mask 4 then vMins.asI32? else some 0
+        let os := if bitClear mask 5 then vSecs.asI32? else some 0
+        let ons := if bitClear mask 6 then vNanos.asI64? else some 0
+        match oy, omo, od, oh, omi, os, ons with
+        | some y, some mo, some d, some h, some mi, some s, some ns =>
+          match formatIsoDateTimePeriod y mo d h mi s ns with
+          | some iso =>
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.period iso) :: rest })
+          | none => .inr none
+        | _, _, _, _, _, _, _ => .inr none
+      | none => .inr none
     | "kotlin/collections/CollectionsKt", "toSet", "(Ljava/lang/Iterable;)Ljava/util/Set;",
         .ext (.qaList xs) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.qaSet xs.eraseDups) :: rest })
@@ -411,17 +630,21 @@ def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
     | "kotlin/collections/CollectionsKt", "toList", "(Ljava/lang/Iterable;)Ljava/util/List;",
         .ext (.qaSet xs) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.qaList xs) :: rest })
-    | "com/alexvanyo/composelife/preferences/proto/PreferencesProto", "copy$default", _,
-        _ :: vMask :: _ :: vPruneVal :: vPruneSess :: vPruneP :: vWinClip :: vSyncVal :: vSyncSess ::
+    | "com/alexvanyo/composelife/preferences/proto/PreferencesProto", "copy$default", desc,
+        .null :: vMask :: vUnknown :: vPruneVal :: vPruneSess :: vPruneP :: vWinClip :: vSyncVal :: vSyncSess ::
         vSyncP :: vSyncMet :: vClip :: vOnb :: vMouse :: vStylus :: vTouch :: vNoKeep :: vDisGl ::
         vDisAgsl :: vQA :: vDark :: vRRVal :: vRRSess :: vRR :: vShape :: vAlg :: .ext (.prefsProto p) :: rest =>
-      match vMask.asI32? with
-      | some mask =>
-        let p' := applyPrefsCopyDefault p vAlg vShape vRR vRRSess vRRVal vDark vQA vDisAgsl vDisGl
-          vNoKeep vTouch vStylus vMouse vOnb vClip vSyncMet vSyncP vSyncSess vSyncVal vWinClip
-          vPruneP vPruneSess vPruneVal mask
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.prefsProto p') :: rest })
-      | none => .inr none
+      if desc == prefsCopyDefaultDesc then
+        match vMask.asI32? with
+        | some mask =>
+          match applyPrefsCopyDefault p vAlg vShape vRR vRRSess vRRVal vDark vQA vDisAgsl vDisGl
+            vNoKeep vTouch vStylus vMouse vOnb vClip vSyncMet vSyncP vSyncSess vSyncVal vWinClip
+            vPruneP vPruneSess vPruneVal vUnknown mask with
+          | some p' =>
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.prefsProto p') :: rest })
+          | none => .inr none
+        | none => .inr none
+      else .inr none
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
@@ -438,21 +661,25 @@ def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
         .ext (.rr r) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .f32 r.cornerFraction :: rest })
     | "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto", "getValue_", "()Ljava/lang/String;",
-        .ext (.periodProto os) :: rest =>
-      let v : PVal := match os with | some s => .str s | none => .null
-      .inl (some { st with pc := st.pc + 1, stack := v :: rest })
+        .ext (.periodProto s) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "kotlinx/datetime/DateTimePeriod$Companion", "parse", "(Ljava/lang/String;)Lkotlinx/datetime/DateTimePeriod;",
         .str s :: .ext .periodCompanion :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.period s) :: rest })
+      if isValidIsoPeriod s then
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.period s) :: rest })
+      else
+        .inr none
     | "kotlinx/datetime/DateTimePeriod", "toString", "()Ljava/lang/String;", .ext (.period s) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "com/alexvanyo/composelife/preferences/proto/UUIDProto", "getValue_", "()Ljava/lang/String;",
-        .ext (.uuidProto os) :: rest =>
-      let v : PVal := match os with | some s => .str s | none => .null
-      .inl (some { st with pc := st.pc + 1, stack := v :: rest })
+        .ext (.uuidProto s) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "kotlin/uuid/Uuid$Companion", "parse", "(Ljava/lang/String;)Lkotlin/uuid/Uuid;",
         .str s :: .ext .uuidCompanion :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid s) :: rest })
+      if isValidUuid s then
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid s) :: rest })
+      else
+        .inr none
     | "kotlin/uuid/Uuid", "toString", "()Ljava/lang/String;", .ext (.uuid s) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getCurrentShapeType",

@@ -752,7 +752,7 @@ private theorem setLocal_ne {locs : Nat → JvmVal} {k j : Nat} {v : JvmVal} (hn
 private theorem stepInstr_makeConcat {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
     {pc : Nat} {recipe desc : String} {stk stkRest : List (Jvm.JvmVal Ext)}
     {locs : Nat → Jvm.JvmVal Ext} {jh : Jvm.JvmHeap Ext} {hp : Heap} {res : String}
-    (heval : @Jvm.evalMakeConcatWithConstants Ext recipe desc stk = some (res, stkRest)) :
+    (heval : @Jvm.evalMakeConcatWithConstants Ext recipe desc stk (hooks.formatConcatArgExt jh hp) = some (res, stkRest)) :
     Jvm.stepInstr hooks (.invokedynamic "makeConcatWithConstants" recipe desc) ⟨pc, stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, .str res :: stkRest, locs, jh, hp⟩) := by
   unfold Jvm.stepInstr
@@ -770,11 +770,13 @@ theorem formatBlockHeader_equiv (x y : Int32) :
       some (.str (Algorithm.formatBlockHeader x y)) := by
   apply runJvm_of_runJvmValFast0 25 _ _ _ rfl
   have hconcat1 : @Jvm.evalMakeConcatWithConstants AlgExt "\x01\x01"
-      "(Ljava/lang/String;I)Ljava/lang/String;" [.i32 x.toUInt32, .str "#P "] =
+      "(Ljava/lang/String;I)Ljava/lang/String;" [.i32 x.toUInt32, .str "#P "]
+      (algHooks.formatConcatArgExt {} {}) =
       some ("#P " ++ (Jvm.i32ToDecimalString x.toUInt32 ++ ""), []) := rfl
   have hconcat2 : @Jvm.evalMakeConcatWithConstants AlgExt "\x01\x01\x01"
       "(Ljava/lang/String;Ljava/lang/String;I)Ljava/lang/String;"
-      [.i32 y.toUInt32, .str " ", .str ("#P " ++ (Jvm.i32ToDecimalString x.toUInt32 ++ ""))] =
+      [.i32 y.toUInt32, .str " ", .str ("#P " ++ (Jvm.i32ToDecimalString x.toUInt32 ++ ""))]
+      (algHooks.formatConcatArgExt {} {}) =
       some (("#P " ++ (Jvm.i32ToDecimalString x.toUInt32 ++ "")) ++
         (" " ++ (Jvm.i32ToDecimalString y.toUInt32 ++ "")), []) := rfl
   let l0 : Nat → JvmVal := setLocal (setLocal (fun _ => .i32 0) 0 (.i32 x.toUInt32)) 1 (.i32 y.toUInt32)
@@ -1063,19 +1065,19 @@ private theorem runJvmResFast_iload {f pc pc0 idx : Nat} {prog rest : List JvmIn
   simp only [stepInstr, hstep, ↓reduceIte]
 
 private theorem runJvmResFast_uintCtor {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
+    {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
     runJvmResFast (f + 1) prog pc
         (.invokestatic "kotlin/UInt" "constructor-impl" "(I)I" :: rest)
-        ⟨pc0, stk, locs, jh, hp⟩ =
-      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ := by
+        ⟨pc0, .i32 v :: stk, locs, jh, hp⟩ =
+      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩ := by
   rw [runJvmResFast_invokestatic_step (hs := rfl)]
 
 private theorem runJvmResFast_ubyteCtor {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
+    {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
     runJvmResFast (f + 1) prog pc
         (.invokestatic "kotlin/UByte" "constructor-impl" "(B)B" :: rest)
-        ⟨pc0, stk, locs, jh, hp⟩ =
-      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ := by
+        ⟨pc0, .i32 v :: stk, locs, jh, hp⟩ =
+      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩ := by
   rw [runJvmResFast_invokestatic_step (hs := rfl)]
 
 private theorem runJvmResFast_compareUnsigned {f pc pc0 : Nat} {prog rest : List JvmInstr}
@@ -2043,11 +2045,11 @@ private theorem runJvmResFast_isub {f pc pc0 : Nat} {prog rest : List JvmInstr} 
   simp only [stepInstr, hstep, ↓reduceIte]
 
 private theorem runJvmResFast_ulongCtor {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
+    {v : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
     runJvmResFast (f + 1) prog pc
         (.invokestatic "kotlin/ULong" "constructor-impl" "(J)J" :: rest)
-        ⟨pc0, stk, locs, jh, hp⟩ =
-      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ := by
+        ⟨pc0, .i64 v :: stk, locs, jh, hp⟩ =
+      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, .i64 v :: stk, locs, jh, hp⟩ := by
   rw [runJvmResFast_invokestatic_step (hs := rfl)]
 
 private theorem parseBlockHeader_retNone
@@ -2193,7 +2195,7 @@ private theorem parseBlockHeader_unpack_pair
     rw [runJvmResFast_ldcStr]; norm_res_fuel
     rw [runJvmResFast_invokestatic_step (hs := stepStatic_checkNotNull_heap rfl)]; norm_res_fuel
     rw [runJvmResFast_aload, setLocal_self]; norm_res_fuel
-    rw [runJvmResFast_checkcast_objArray (hget := hget) (hcls := Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray (hget := hget) (hcls := rfl)]; norm_res_fuel
     rw [runJvmResFast_iconst]; norm_res_fuel
     rw [runJvmResFast_aaload (idx := 0) (hget := hget) (hslt := by decide) (hlt := hsz)]
     simp only [UInt32.toNat_zero, h0]; norm_res_fuel
@@ -2255,7 +2257,7 @@ private theorem parseBlockHeader_unpack_pair
       rw [show f - 14 = (f - 55) + 41 by omega]
       split_res_fuel 18
       rw [runJvmResFast_aload, setLocal_self, henc1]; norm_res_fuel
-      rw [runJvmResFast_checkcast_objArray (hget := hget_outer) (hcls := Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray (hget := hget_outer) (hcls := rfl)]; norm_res_fuel
       rw [runJvmResFast_iconst]; norm_res_fuel
       rw [runJvmResFast_aaload (idx := 1) (hget := hget_outer) (hslt := by decide)
         (hlt := by simp [outerArr])]
@@ -2265,7 +2267,7 @@ private theorem parseBlockHeader_unpack_pair
       rw [runJvmResFast_ldcStr]; norm_res_fuel
       rw [runJvmResFast_invokestatic_step (hs := stepStatic_checkNotNull_heap rfl)]; norm_res_fuel
       rw [runJvmResFast_aload, setLocal_self]; norm_res_fuel
-      rw [runJvmResFast_checkcast_objArray (hget := hget_inner) (hcls := Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray (hget := hget_inner) (hcls := rfl)]; norm_res_fuel
       rw [runJvmResFast_iconst]; norm_res_fuel
       rw [runJvmResFast_aaload (idx := 1) (hget := hget_inner) (hslt := by decide)
         (hlt := by simp [innerArr])]
@@ -2287,7 +2289,7 @@ private theorem parseBlockHeader_unpack_pair
       rw [runJvmResFast_istore]; norm_res_fuel
       rw [runJvmResFast_aload, setLocal_ne (by omega), setLocal_ne (by omega),
         setLocal_ne (by omega), setLocal_self]; norm_res_fuel
-      rw [runJvmResFast_checkcast_objArray (hget := hget_inner) (hcls := Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray (hget := hget_inner) (hcls := rfl)]; norm_res_fuel
       rw [runJvmResFast_iconst]; norm_res_fuel
       rw [runJvmResFast_aaload (idx := 5) (hget := hget_inner) (hslt := by decide)
         (hlt := by simp [innerArr])]
@@ -3387,7 +3389,7 @@ private theorem serializeLife105_loop_from6 (fuelN : Nat) :
       step_drop 22
       rw [runJvmResFast_aload, setLocal_ne (by decide), h1']; norm_res_fuel
       rw [runJvmResFast_iconst]; norm_res_fuel
-      rw [runJvmResFast_invokestatic_step (hs := stepStatic_ulongArrGetU64_heap hcells)]
+      rw [runJvmResFast_invokestatic_step (hs := stepStatic_ulongArrGetU64_heap (idx := 0) hcells (by decide) hcells_pos)]
       rw [show (0 : UInt32).toNat = 0 from rfl]
       norm_res_fuel
       rw [runJvmResFast_lstore]; norm_res_fuel
@@ -4017,7 +4019,7 @@ private theorem parseBlocks_header_some
     split_res_fuel 84
     step_drop 29
     rw [runJvmResFast_aload, hl17]; norm_res_fuel
-    rw [runJvmResFast_checkcast_objArray (hget := ho) (hcls := Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray (hget := ho) (hcls := rfl)]; norm_res_fuel
     rw [runJvmResFast_iconst]; norm_res_fuel
     rw [runJvmResFast_aaload (hget := ho) (hslt := by decide) (hlt := by simp)]; norm_res_fuel
     rw [show (#[JvmVal.boxedInt 1, .heapRef innerAddr][(1 : UInt32).toNat] : JvmVal) =
@@ -4042,7 +4044,7 @@ private theorem parseBlocks_header_some
     rw [runJvmResFast_invokestatic_step (hs := stepStatic_checkNotNull_heap rfl)]; norm_res_fuel
     rw [runJvmResFast_aload, setLocal_ne (by decide), setLocal_ne (by decide),
       setLocal_ne (by decide), setLocal_ne (by decide), setLocal_self]; norm_res_fuel
-    rw [runJvmResFast_checkcast_objArray (hget := hi) (hcls := Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray (hget := hi) (hcls := rfl)]; norm_res_fuel
     rw [runJvmResFast_iconst]; norm_res_fuel
     rw [runJvmResFast_aaload (hget := hi) (hslt := by decide) (hlt := by simp)]; norm_res_fuel
     rw [show (#[JvmVal.boxedInt 0, .boxedInt c.x.toUInt32, .null, .null, .null,
@@ -4062,7 +4064,7 @@ private theorem parseBlocks_header_some
     rw [runJvmResFast_invokevirtual_step (hs := stepVirtual_integer_intValue)]; norm_res_fuel
     rw [runJvmResFast_istore]; norm_res_fuel
     rw [runJvmResFast_aload]; (repeat rw [setLocal_ne (by decide)]); rw [setLocal_self]; norm_res_fuel
-    rw [runJvmResFast_checkcast_objArray (hget := hi) (hcls := Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray (hget := hi) (hcls := rfl)]; norm_res_fuel
     rw [runJvmResFast_iconst]; norm_res_fuel
     rw [runJvmResFast_aaload (hget := hi) (hslt := by decide) (hlt := by simp)]; norm_res_fuel
     rw [show (#[JvmVal.boxedInt 0, .boxedInt c.x.toUInt32, .null, .null, .null,
@@ -5118,7 +5120,7 @@ private theorem parseBlocks_loop (rem : Nat) :
             rw [runJvmResFast_invokestatic_step (hs := stepStatic_checkNotNull_heap rfl)]
             norm_res_fuel
             rw [runJvmResFast_aload, setLocal_self]; norm_res_fuel
-            rw [runJvmResFast_checkcast_objArray (hget := hout) (hcls := Or.inl rfl)]; norm_res_fuel
+            rw [runJvmResFast_checkcast_objArray (hget := hout) (hcls := rfl)]; norm_res_fuel
             rw [runJvmResFast_iconst]; norm_res_fuel
             rw [runJvmResFast_aaload (hget := hout) (hslt := by decide) (hlt := by simp)]
             norm_res_fuel
@@ -5197,7 +5199,7 @@ private theorem parseBlocks_loop (rem : Nat) :
             rw [runJvmResFast_invokestatic_step (hs := stepStatic_checkNotNull_heap rfl)]
             norm_res_fuel
             rw [runJvmResFast_aload, setLocal_self]; norm_res_fuel
-            rw [runJvmResFast_checkcast_objArray (hget := hout) (hcls := Or.inl rfl)]; norm_res_fuel
+            rw [runJvmResFast_checkcast_objArray (hget := hout) (hcls := rfl)]; norm_res_fuel
             rw [runJvmResFast_iconst]; norm_res_fuel
             rw [runJvmResFast_aaload (hget := hout) (hslt := by decide) (hlt := by simp)]
             norm_res_fuel

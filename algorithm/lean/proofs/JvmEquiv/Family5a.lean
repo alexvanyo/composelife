@@ -284,17 +284,17 @@ local macro "step_isLeaf_cmp " hisLeaf:ident hisLeafData:ident : tactic =>
   `(tactic| (
   heap_step_nonbranch_chunks; norm_res_fuel
   split_res_fuel 1
-  rw [runJvmResFast_checkcast_objArray $hisLeaf (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray $hisLeaf rfl]; norm_res_fuel
   heap_step_nonbranch_chunks; norm_res_fuel
   split_res_fuel 1
   rw [runJvmResFast_aaload $hisLeaf (by decide) (by simp)]; norm_res_fuel
   rw [arr3_get1]
   heap_step_nonbranch_chunks; norm_res_fuel
   split_res_fuel 1
-  rw [runJvmResFast_checkcast_objArray $hisLeafData (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray $hisLeafData rfl]; norm_res_fuel
   heap_step_nonbranch_chunks; norm_res_fuel
   split_res_fuel 1
-  rw [runJvmResFast_checkcast_objArray $hisLeaf (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray $hisLeaf rfl]; norm_res_fuel
   heap_step_nonbranch_chunks; norm_res_fuel
   split_res_fuel 1
   rw [runJvmResFast_aaload $hisLeaf (by decide) (by simp)]; norm_res_fuel
@@ -421,14 +421,14 @@ theorem macrocellLeafChild_equiv (leaves : Algorithm.GrowBuf UInt64) (isLeaf : A
         rw [runJvmResFast_ifne_branch (v := 1) (by decide)]; norm_drop; norm_res_fuel
         heap_step_nonbranch_chunks; norm_res_fuel
         split_res_fuel 1
-        rw [runJvmResFast_checkcast_objArray hleaves (Or.inl rfl)]; norm_res_fuel
+        rw [runJvmResFast_checkcast_objArray hleaves rfl]; norm_res_fuel
         heap_step_nonbranch_chunks; norm_res_fuel
         split_res_fuel 1
         rw [runJvmResFast_aaload hleaves (by decide) (by simp)]; norm_res_fuel
         rw [arr3_get1]
         heap_step_nonbranch_chunks; norm_res_fuel
         split_res_fuel 1
-        rw [runJvmResFast_checkcast_objArray hleavesData (Or.inl rfl)]; norm_res_fuel
+        rw [runJvmResFast_checkcast_objArray hleavesData rfl]; norm_res_fuel
         heap_step_nonbranch_chunks; norm_res_fuel
         split_res_fuel 1
         rw [runJvmResFast_aaload hleavesData hslt_sub hlt_leavesMap]; norm_res_fuel
@@ -482,14 +482,14 @@ local macro "step_cc_tail" hnodes:ident hnodesData:ident : tactic => `(tactic| (
   rw [runJvmResFast_ifne_fallthrough]; norm_res_fuel
   heap_step_nonbranch_chunks; norm_res_fuel
   split_res_fuel 1
-  rw [runJvmResFast_checkcast_objArray $hnodes (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray $hnodes rfl]; norm_res_fuel
   heap_step_nonbranch_chunks; norm_res_fuel
   split_res_fuel 1
   rw [runJvmResFast_aaload $hnodes (by decide) (by simp)]; norm_res_fuel
   rw [arr3_get1]
   heap_step_nonbranch_chunks; norm_res_fuel
   split_res_fuel 1
-  rw [runJvmResFast_checkcast_objArray $hnodesData (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray $hnodesData rfl]; norm_res_fuel
   heap_step_nonbranch_chunks; norm_res_fuel
   step_op (step_invokestatic_macroCellAt $hnodesData)
   heap_step_nonbranch_chunks; norm_res_fuel
@@ -3605,7 +3605,7 @@ private theorem step_parseMC_unbox_uint {f pc : Nat} {arrLoc : Nat} {idx : UInt3
           setLocal (setLocal locs tmp1 (.boxedUInt u)) tmp2 (.i32 0), jh, hp⟩ := by
   step1
   rw [hl]
-  rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+  rw [runJvmResFast_checkcast_objArray hget rfl]
   step1
   rw [runJvmResFast_aaload hget hslt hlt, helem]
   step1; step1; step1; step1
@@ -3654,7 +3654,7 @@ private theorem step_parseMC_dispatch_none {f pc : Nat} {resLoc noneT someT defT
   step1; rw [hl]; step1
   rw [runJvmResFast_checkNotNull_nonnull (by intro h; cases h)]
   step1; rw [hl]
-  rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+  rw [runJvmResFast_checkcast_objArray hget rfl]
   step1
   rw [runJvmResFast_aaload hget (by decide) (by decide),
     show (#[JvmVal.boxedInt 0])[(0 : UInt32).toNat] = .boxedInt 0 from rfl]
@@ -3696,7 +3696,7 @@ private theorem step_parseMC_dispatch_some {f pc : Nat} {resLoc noneT someT defT
   step1; rw [hl]; step1
   rw [runJvmResFast_checkNotNull_nonnull (by intro h; cases h)]
   step1; rw [hl]
-  rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+  rw [runJvmResFast_checkcast_objArray hget rfl]
   step1
   rw [runJvmResFast_aaload hget (by decide) (by simp),
     show (#[JvmVal.boxedInt 1, .heapRef innerAddr])[(0 : UInt32).toNat] = .boxedInt 1 from rfl]
@@ -3709,7 +3709,7 @@ private theorem step_parseMC_dispatch_some {f pc : Nat} {resLoc noneT someT defT
   dsimp only
   rw [hdrop]
   step1; rw [hl]
-  rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+  rw [runJvmResFast_checkcast_objArray hget rfl]
   step1
   rw [runJvmResFast_aaload hget (by decide) (by simp),
     show (#[JvmVal.boxedInt 1, .heapRef innerAddr])[(1 : UInt32).toNat] = .heapRef innerAddr from rfl]

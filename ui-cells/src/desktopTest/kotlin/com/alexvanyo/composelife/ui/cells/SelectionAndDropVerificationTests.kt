@@ -39,7 +39,7 @@ class SelectionAndDropVerificationTests {
                 |            [("offset", .i64 off), ("scale", .f32 sc)]] }) =
                 |      some (.i32 (viewportHashCode hp.offsetHash hp.floatHash ⟨off, sc⟩)) ∧
                 |    Jvm.runJvm sdBaseHooks 20 UiCells.RealJvmBytecode.SelectionStateKt_SelectionStateHolder_prog
-                |      (initSdJvmState [(0, .ext (.selectionSessionVal svId))] hp {}) =
+                |      (initSdJvmState [(0, .ext (.selectionSessionVal svId))] { rememberedHolder := svId } {}) =
                 |      some (.ext (.selectionHolder svId)) ∧
                 |    Jvm.runJvm sdBaseHooks 25 UiCells.RealJvmBytecode.CellStateDropState_DropPreview_hashCode_prog
                 |      (initSdJvmState [(0, .heapRef 0)] hp
@@ -53,9 +53,9 @@ class SelectionAndDropVerificationTests {
                 |  have h3 : UiCells.RealJvmBytecode.CellStateDropState_DropPreview_hashCode_prog =
                 |      UiCells.KotlinJvmBytecode.CellStateDropState_DropPreview_hashCode_prog := rfl
                 |  rw [h1, h2, h3]
-                |  exact ⟨(viewport_equals_hashCode_toString_equiv off sc hp).2.1,
-                |    (selectionState_factories_equiv svId 0 hp).1,
-                |    (dropPreview_equals_hashCode_toString_equiv off csId hp).2.1⟩
+                |  exact ⟨(viewport_equals_hashCode_toString_equiv off sc hp).2.2.2.1,
+                |    (selectionState_factories_equiv svId 0).1,
+                |    (dropPreview_equals_hashCode_toString_equiv off csId hp).2.2.2.1⟩
             """.trimMargin(),
         )
     }

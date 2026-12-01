@@ -108,13 +108,17 @@ object JvmBytecodeLeanVerifier {
     ) {
         validateLeanBody(theoremName = theoremName, leanBody = leanBody)
         val repoRoot = findRepoRoot(spec.moduleDirName)
+        val allResourcePaths = listOf(spec.classResourcePath) + spec.extraClassResourcePaths
+        val liftedProjectClasses = allResourcePaths
+            .map { it.removeSuffix(".class") }
+            .toSet()
         auditModuleHookSignatures(
             classLoader = classLoader,
             repoRoot = repoRoot,
             moduleDirName = spec.moduleDirName,
+            liftedProjectClasses = liftedProjectClasses,
         )
         val leanDir = repoRoot.resolve("${spec.moduleDirName}/lean").toAbsolutePath().normalize()
-        val allResourcePaths = listOf(spec.classResourcePath) + spec.extraClassResourcePaths
         val classEntries = allResourcePaths.map { path ->
             path to readCompiledClassBytes(
                 classLoader = classLoader,

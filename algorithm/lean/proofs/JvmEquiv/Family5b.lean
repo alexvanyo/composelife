@@ -189,7 +189,7 @@ private theorem i32_slt_eq_toString (v : UInt32) (hv : v.toNat < 2 ^ 31) :
 
 private theorem evalConcat_str_str {a b : String} :
     @Jvm.evalMakeConcatWithConstants AlgExt "\x01\x01"
-      "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" [.str b, .str a] =
+      "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" [.str b, .str a] (fun _ => none) =
       some (a ++ (b ++ ""), []) := rfl
 
 private theorem runJvmResFast_invokedynamic_concat2 {f pc : Nat} {prog rest : List JvmInstr}
@@ -324,7 +324,7 @@ theorem formatMacrocellNode_equiv (lvl nw ne sw se : UInt32)
   have hconcat : @Jvm.evalMakeConcatWithConstants AlgExt
       "\x01\x01\x01\x01\x01\x01\x01\x01\x01" fmConcatDesc
       [.i32 se, .str " ", .i32 sw, .str " ", .i32 ne, .str " ", .i32 nw, .str " ",
-        .str (Jvm.i32ToDecimalString lvl)] =
+        .str (Jvm.i32ToDecimalString lvl)] (fun _ => none) =
       some (Jvm.i32ToDecimalString lvl ++ (" " ++ (Jvm.i32ToDecimalString nw ++
         (" " ++ (Jvm.i32ToDecimalString ne ++ (" " ++ (Jvm.i32ToDecimalString sw ++
           (" " ++ (Jvm.i32ToDecimalString se ++ "")))))))), []) := rfl
@@ -1133,10 +1133,10 @@ local elab "step_drop_at " n:num : tactic => do
 /-! ### List_lookup (addLeaf & addNode) -/
 
 private def LeafBucketListRep (jh : Jvm.JvmHeap AlgExt) : List (UInt64 × UInt32) → JvmVal → Prop
-  | [], .heapRef addr => ∃ cls elems,
-    jh.get? addr = some (.objArray cls elems) ∧ elems[0]? = some (.boxedInt 0)
-  | (k, v) :: tl, .heapRef addr => ∃ cls elems tlVal,
-    jh.get? addr = some (.objArray cls elems) ∧
+  | [], .heapRef addr => ∃ elems,
+    jh.get? addr = some (.objArray "java/lang/Object" elems) ∧ elems[0]? = some (.boxedInt 0)
+  | (k, v) :: tl, .heapRef addr => ∃ elems tlVal,
+    jh.get? addr = some (.objArray "java/lang/Object" elems) ∧
     elems[0]? = some (.boxedInt 1) ∧
     elems[1]? = some (.pair (.boxedULong k) (.boxedUInt v)) ∧
     elems[2]? = some tlVal ∧
@@ -1157,16 +1157,16 @@ private theorem LeafBucketListRep.mono_alloc {jh : Jvm.JvmHeap AlgExt} {obj : Jv
   | nil =>
     cases v with
     | heapRef addr =>
-      rcases hrep with ⟨cls, elems, hget, h0⟩
-      exact ⟨cls, elems,
+      rcases hrep with ⟨elems, hget, h0⟩
+      exact ⟨elems,
         by rw [jvmHeap_get?_alloc_lt jh obj (jvmHeap_addr_lt_of_get? hget)]; exact hget, h0⟩
     | _ => exact hrep
   | cons hd tl ih =>
     rcases hd with ⟨k, val⟩
     cases v with
     | heapRef addr =>
-      rcases hrep with ⟨cls, elems, tlVal, hget, h0, h1, h2, htl⟩
-      exact ⟨cls, elems, tlVal,
+      rcases hrep with ⟨elems, tlVal, hget, h0, h1, h2, htl⟩
+      exact ⟨elems, tlVal,
         by rw [jvmHeap_get?_alloc_lt jh obj (jvmHeap_addr_lt_of_get? hget)]; exact hget,
         h0, h1, h2, ih htl⟩
     | _ => exact hrep
@@ -1175,19 +1175,18 @@ private theorem encodeLeafBucketList_rep (jh : Jvm.JvmHeap AlgExt) (xs : List (U
     LeafBucketListRep (encodeLeafBucketList jh xs).2 xs (encodeLeafBucketList jh xs).1 := by
   induction xs generalizing jh with
   | nil =>
-    refine ⟨"java/lang/Object", #[.boxedInt 0], jvmHeap_get?_alloc_self _ _, rfl⟩
+    refine ⟨#[.boxedInt 0], jvmHeap_get?_alloc_self _ _, rfl⟩
   | cons hd tl ih =>
     rcases hd with ⟨k, v⟩
     dsimp only [encodeLeafBucketList]
-    refine ⟨"java/lang/Object",
-      #[.boxedInt 1, .pair (.boxedULong k) (.boxedUInt v), (encodeLeafBucketList jh tl).1],
+    refine ⟨#[.boxedInt 1, .pair (.boxedULong k) (.boxedUInt v), (encodeLeafBucketList jh tl).1],
       (encodeLeafBucketList jh tl).1, jvmHeap_get?_alloc_self _ _, rfl, rfl, rfl,
       LeafBucketListRep.mono_alloc (ih jh)⟩
 
 private theorem runJvmResFast_checkcast_objArray_any {f pc pc0 addr : Nat}
-    {prog rest : List JvmInstr} {cls : String} {elems : Array JvmVal} {stkRest : List JvmVal}
+    {prog rest : List JvmInstr} {elems : Array JvmVal} {stkRest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
-    (hget : jh.get? addr = some (.objArray cls elems)) :
+    (hget : jh.get? addr = some (.objArray "java/lang/Object" elems)) :
     runJvmResFast (f + 1) prog pc (.checkcast "[Ljava/lang/Object;" :: rest)
         ⟨pc0, .heapRef addr :: stkRest, locs, jh, hp⟩ =
       runJvmResFast f prog (pc + 1) rest ⟨pc + 1, .heapRef addr :: stkRest, locs, jh, hp⟩ := by
@@ -1195,7 +1194,7 @@ private theorem runJvmResFast_checkcast_objArray_any {f pc pc0 addr : Nat}
   unfold Jvm.stepInstr Jvm.evalCheckCast Jvm.JvmHeap.checkCast Jvm.JvmHeap.checkInstanceOf
   dsimp only
   rw [hget]
-  simp [Jvm.HeapObj.matchesType]
+  simp [Jvm.HeapObj.matchesType, Jvm.isArraySubtypeOf, Jvm.jvmArrayTypeName]
 
 private theorem runJvmResFast_aaload_elem {f pc pc0 addr : Nat} {idx : UInt32}
     {prog rest : List JvmInstr} {cls : String} {elems : Array JvmVal} {val : JvmVal}
@@ -1280,7 +1279,7 @@ private theorem list_lookup_addLeaf_aux (xs : List (UInt64 × UInt32))
   | nil =>
     cases listVal
     case heapRef addr =>
-      rcases hrep with ⟨cls, elems, hget, h0⟩
+      rcases hrep with ⟨elems, hget, h0⟩
       suffices hsuff : ∃ locs',
           runJvmResFast 25
             f_List_lookup___at___00Algorithm_MacrocellWriterState_addLeaf_spec__0___redArg_prog
@@ -1331,7 +1330,7 @@ private theorem list_lookup_addLeaf_aux (xs : List (UInt64 × UInt32))
     rcases hd with ⟨hk, hv⟩
     cases listVal
     case heapRef addr =>
-      rcases hrep with ⟨cls, elems, tlVal, hget, h0, h1, h2, htl⟩
+      rcases hrep with ⟨elems, tlVal, hget, h0, h1, h2, htl⟩
       by_cases heq : k == hk
       · have hke : k = hk := LawfulBEq.eq_of_beq heq
         subst hke
@@ -1545,10 +1544,10 @@ theorem list_lookup_addLeaf_equiv (xs : List (UInt64 × UInt32)) (k : UInt64) (l
 private def NodeBucketListRep (jh : Jvm.JvmHeap AlgExt) :
     List ((UInt32 × UInt32 × UInt32 × UInt32 × UInt32) × UInt32) → JvmVal → Prop
   | [], .heapRef addr =>
-    ∃ cls elems, jh.get? addr = some (.objArray cls elems) ∧
+    ∃ elems, jh.get? addr = some (.objArray "java/lang/Object" elems) ∧
       elems[0]? = some (.boxedInt 0)
   | (hk, hv) :: tl, .heapRef addr =>
-    ∃ cls elems tlVal, jh.get? addr = some (.objArray cls elems) ∧
+    ∃ elems tlVal, jh.get? addr = some (.objArray "java/lang/Object" elems) ∧
       elems[0]? = some (.boxedInt 1) ∧
       elems[1]? = some (.pair (encodeNodeKey hk) (.boxedUInt hv)) ∧
       elems[2]? = some tlVal ∧
@@ -1562,15 +1561,15 @@ private theorem NodeBucketListRep.mono_alloc {jh : Jvm.JvmHeap AlgExt} {obj : Jv
   | nil =>
     cases v <;> simp only [NodeBucketListRep] at hrep ⊢
     case heapRef addr =>
-      rcases hrep with ⟨cls, elems, hget, h0⟩
-      exact ⟨cls, elems,
+      rcases hrep with ⟨elems, hget, h0⟩
+      exact ⟨elems,
         by rw [jvmHeap_get?_alloc_lt jh obj (jvmHeap_addr_lt_of_get? hget)]; exact hget, h0⟩
   | cons hd tl ih =>
     rcases hd with ⟨hk, hv⟩
     cases v <;> simp only [NodeBucketListRep] at hrep ⊢
     case heapRef addr =>
-      rcases hrep with ⟨cls, elems, tlVal, hget, h0, h1, h2, htl⟩
-      exact ⟨cls, elems, tlVal,
+      rcases hrep with ⟨elems, tlVal, hget, h0, h1, h2, htl⟩
+      exact ⟨elems, tlVal,
         by rw [jvmHeap_get?_alloc_lt jh obj (jvmHeap_addr_lt_of_get? hget)]; exact hget,
         h0, h1, h2, ih htl⟩
 
@@ -1581,12 +1580,11 @@ private theorem encodeNodeBucketList_rep (jh : Jvm.JvmHeap AlgExt)
   induction xs with
   | nil =>
     dsimp only [encodeNodeBucketList, NodeBucketListRep]
-    exact ⟨"java/lang/Object", #[.boxedInt 0], jvmHeap_get?_alloc_self _ _, rfl⟩
+    exact ⟨#[.boxedInt 0], jvmHeap_get?_alloc_self _ _, rfl⟩
   | cons hd tl ih =>
     rcases hd with ⟨k, v⟩
     dsimp only [encodeNodeBucketList, NodeBucketListRep]
-    exact ⟨"java/lang/Object",
-      #[.boxedInt 1, .pair (encodeNodeKey k) (.boxedUInt v),
+    exact ⟨#[.boxedInt 1, .pair (encodeNodeKey k) (.boxedUInt v),
         (encodeNodeBucketList jh tl).1],
       (encodeNodeBucketList jh tl).1, jvmHeap_get?_alloc_self _ _, rfl, rfl, rfl,
       NodeBucketListRep.mono_alloc ih⟩
@@ -1595,9 +1593,9 @@ private abbrev progAN : List JvmInstr :=
   f_List_lookup___at___00Algorithm_MacrocellWriterState_addNode_spec__0___redArg_prog
 
 private theorem addNode_stage0_nil (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
-    (addr : Nat) (cls : String) (elems : Array JvmVal)
+    (addr : Nat) (elems : Array JvmVal)
     (hl1 : locs 1 = .heapRef addr)
-    (hget : jh.get? addr = some (.objArray cls elems))
+    (hget : jh.get? addr = some (.objArray "java/lang/Object" elems))
     (h0 : elems[0]? = some (.boxedInt 0)) :
     ∃ locs',
       runJvmResFast 25 progAN 3 (progAN.drop 3) ⟨3, [], locs, jh, hp⟩ =
@@ -1636,9 +1634,9 @@ private theorem addNode_stage0_nil (locs : Nat → JvmVal) (jh : Jvm.JvmHeap Alg
     exact runJvmResFast_areturn
 
 private theorem addNode_stage0_cons {f : Nat} (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt)
-    (hp : AlgHeap) (addr : Nat) (cls : String) (elems : Array JvmVal)
+    (hp : AlgHeap) (addr : Nat) (elems : Array JvmVal)
     (hl1 : locs 1 = .heapRef addr)
-    (hget : jh.get? addr = some (.objArray cls elems))
+    (hget : jh.get? addr = some (.objArray "java/lang/Object" elems))
     (h0 : elems[0]? = some (.boxedInt 1)) :
     runJvmResFast (f + 13) progAN 3 (progAN.drop 3) ⟨3, [], locs, jh, hp⟩ =
       runJvmResFast f progAN 28 (progAN.drop 28) ⟨28, [], locs, jh, hp⟩ := by
@@ -1659,10 +1657,10 @@ private theorem addNode_stage0_cons {f : Nat} (locs : Nat → JvmVal) (jh : Jvm.
 
 private theorem addNode_stage1_eq {k hk : UInt32 × UInt32 × UInt32 × UInt32 × UInt32}
     {hv : UInt32} {tlVal : JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
-    {addr : Nat} {cls : String} {elems : Array JvmVal}
+    {addr : Nat} {elems : Array JvmVal}
     {retVal : JvmVal} {pcRet : Nat} {jh' : Jvm.JvmHeap AlgExt}
     (hl0 : locs 0 = encodeNodeKey k) (hl1 : locs 1 = .heapRef addr)
-    (hget : jh.get? addr = some (.objArray cls elems))
+    (hget : jh.get? addr = some (.objArray "java/lang/Object" elems))
     (h1 : elems[1]? = some (.pair (encodeNodeKey hk) (.boxedUInt hv)))
     (h2 : elems[2]? = some tlVal)
     (heq : k.1 = hk.1)
@@ -1763,10 +1761,10 @@ private theorem addNode_stage1_eq {k hk : UInt32 × UInt32 × UInt32 × UInt32 �
 
 private theorem addNode_stage1_ne {k hk : UInt32 × UInt32 × UInt32 × UInt32 × UInt32}
     {hv : UInt32} {tlVal : JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
-    {addr : Nat} {cls : String} {elems : Array JvmVal}
+    {addr : Nat} {elems : Array JvmVal}
     {retVal : JvmVal} {pcRet : Nat} {jh' : Jvm.JvmHeap AlgExt}
     (hl0 : locs 0 = encodeNodeKey k) (hl1 : locs 1 = .heapRef addr)
-    (hget : jh.get? addr = some (.objArray cls elems))
+    (hget : jh.get? addr = some (.objArray "java/lang/Object" elems))
     (h1 : elems[1]? = some (.pair (encodeNodeKey hk) (.boxedUInt hv)))
     (h2 : elems[2]? = some tlVal)
     (hne : (k.1 == hk.1) = false)
@@ -2452,15 +2450,15 @@ private theorem list_lookup_addNode_aux
   | nil =>
     cases listVal
     case heapRef addr =>
-      rcases hrep with ⟨cls, elems, hget, h0⟩
-      obtain ⟨locs', hs⟩ := addNode_stage0_nil locs jh hp addr cls elems hl1 hget h0
+      rcases hrep with ⟨elems, hget, h0⟩
+      obtain ⟨locs', hs⟩ := addNode_stage0_nil locs jh hp addr elems hl1 hget h0
       exact ⟨25, locs', hs⟩
     all_goals exact False.elim hrep
   | cons hd tl ih =>
     rcases hd with ⟨hk, hv⟩
     cases listVal
     case heapRef addr =>
-      rcases hrep with ⟨cls, elems, tlVal, hget, h0, h1, h2, htl⟩
+      rcases hrep with ⟨elems, tlVal, hget, h0, h1, h2, htl⟩
       by_cases heq : k == hk
       · have hke : k.1 = hk.1 ∧ k.2.1 = hk.2.1 ∧ k.2.2.1 = hk.2.2.1 ∧
             k.2.2.2.1 = hk.2.2.2.1 ∧ k.2.2.2.2 = hk.2.2.2.2 :=
@@ -2474,7 +2472,7 @@ private theorem list_lookup_addNode_aux
                   addNode_stage5_eq h45 h415 h416 he5
         refine ⟨f + 13, locs', ?_⟩
         simp only [List.lookup, heq]
-        rw [addNode_stage0_cons locs jh hp addr cls elems hl1 hget h0]
+        rw [addNode_stage0_cons locs jh hp addr elems hl1 hget h0]
         exact hsuf
       · have hne : (k == hk) = false := Bool.eq_false_of_ne_true heq
         have hrec := fun l h0r h1r => ih tlVal l h0r h1r htl
@@ -2516,7 +2514,7 @@ private theorem list_lookup_addNode_aux
           · exact addNode_stage1_ne hl0 hl1 hget h1 h2 (Bool.eq_false_of_ne_true h1eq) hrec
         obtain ⟨f, locs', hrun⟩ := hsuf
         refine ⟨f + 13, locs', ?_⟩
-        rw [addNode_stage0_cons locs jh hp addr cls elems hl1 hget h0]
+        rw [addNode_stage0_cons locs jh hp addr elems hl1 hget h0]
         exact hrun
     all_goals exact False.elim hrep
 
@@ -2628,13 +2626,13 @@ private theorem foldlM_array_map_push {α β : Type} (f : α → Option β) (xs 
 
 private theorem decodeDagWriter_unpack {jh : Jvm.JvmHeap AlgExt} {wAddr : Nat}
     {w : Algorithm.DagWriter} (hdec : decodeDagWriter jh (.heapRef wAddr) = some w) :
-    ∃ wCls wElems lAddr lCls lBuckets nAddr nCls nBuckets,
-      jh.get? wAddr = some (.objArray wCls wElems) ∧
+    ∃ wElems lAddr lBuckets nAddr nBuckets,
+      jh.get? wAddr = some (.objArray "java/lang/Object" wElems) ∧
       wElems[1]? = some (.ext (.strGrowBuf w.lines)) ∧
       wElems[2]? = some (.heapRef lAddr) ∧
       wElems[3]? = some (.heapRef nAddr) ∧
-      jh.get? lAddr = some (.objArray lCls lBuckets) ∧
-      jh.get? nAddr = some (.objArray nCls nBuckets) ∧
+      jh.get? lAddr = some (.objArray "java/lang/Object" lBuckets) ∧
+      jh.get? nAddr = some (.objArray "java/lang/Object" nBuckets) ∧
       lBuckets.size = w.leafT.size ∧
       nBuckets.size = w.nodeT.size ∧
       (∀ (i : Nat) (hi : i < lBuckets.size),
@@ -2647,8 +2645,13 @@ private theorem decodeDagWriter_unpack {jh : Jvm.JvmHeap AlgExt} {wAddr : Nat}
   obtain ⟨wObj, hgw⟩ : ∃ wObj, jh.get? wAddr = some wObj := by
     cases h : jh.get? wAddr <;> simp_all
   simp only [hgw] at hdec
-  obtain ⟨wCls, wElems, rfl⟩ : ∃ c e, wObj = .objArray c e := by
-    cases wObj <;> simp_all
+  obtain ⟨wElems, rfl⟩ : ∃ e, wObj = .objArray "java/lang/Object" e := by
+    cases wObj with
+    | objArray c e =>
+      by_cases hc : c = "java/lang/Object"
+      · subst hc; exact ⟨e, rfl⟩
+      · simp_all
+    | _ => simp_all
   obtain ⟨v1, he1⟩ : ∃ v1, wElems[1]? = some v1 := by
     cases h : wElems[1]? <;> simp_all
   obtain ⟨v2, he2⟩ : ∃ v2, wElems[2]? = some v2 := by
@@ -2667,12 +2670,22 @@ private theorem decodeDagWriter_unpack {jh : Jvm.JvmHeap AlgExt} {wAddr : Nat}
   dsimp only at hdec
   obtain ⟨lObj, hgl⟩ : ∃ lObj, jh.get? lAddr = some lObj := by
     cases h : jh.get? lAddr <;> simp_all
-  obtain ⟨lCls, lBuckets, rfl⟩ : ∃ c e, lObj = .objArray c e := by
-    cases lObj <;> simp_all
+  obtain ⟨lBuckets, rfl⟩ : ∃ e, lObj = .objArray "java/lang/Object" e := by
+    cases lObj with
+    | objArray c e =>
+      by_cases hc : c = "java/lang/Object"
+      · subst hc; exact ⟨e, rfl⟩
+      · simp_all
+    | _ => simp_all
   obtain ⟨nObj, hgn⟩ : ∃ nObj, jh.get? nAddr = some nObj := by
     cases h : jh.get? nAddr <;> simp_all
-  obtain ⟨nCls, nBuckets, rfl⟩ : ∃ c e, nObj = .objArray c e := by
-    cases nObj <;> simp_all
+  obtain ⟨nBuckets, rfl⟩ : ∃ e, nObj = .objArray "java/lang/Object" e := by
+    cases nObj with
+    | objArray c e =>
+      by_cases hc : c = "java/lang/Object"
+      · subst hc; exact ⟨e, rfl⟩
+      · simp_all
+    | _ => simp_all
   simp only [hgl, hgn] at hdec
   obtain ⟨leafT, hlbt⟩ : ∃ leafT,
       lBuckets.foldlM
@@ -2695,7 +2708,7 @@ private theorem decodeDagWriter_unpack {jh : Jvm.JvmHeap AlgExt} {wAddr : Nat}
     (fun v => decodeLeafBucketList jh (jh.objects.size + 2) v) lBuckets leafT hlbt
   obtain ⟨hnSz, hnGet⟩ := foldlM_array_map_push
     (fun v => decodeNodeBucketList jh (jh.objects.size + 2) v) nBuckets nodeT hnbt
-  exact ⟨wCls, wElems, lAddr, lCls, lBuckets, nAddr, nCls, nBuckets,
+  exact ⟨wElems, lAddr, lBuckets, nAddr, nBuckets,
     hgw, he1, he2, he3, hgl, hgn, hlSz.symm, hnSz.symm, hlGet, hnGet⟩
 
 private theorem stepStatic_listLookup_addLeaf
@@ -2833,7 +2846,7 @@ theorem dagWriter_addLeafAt_hit_equiv
       w.addLeafAt leaf s = (id, w) ∧
       st'.jvmHeap = (jh.alloc (.objArray "java/lang/Object" #[.boxedInt 1, .boxedUInt id])).2 ∧
       st'.heap = hp := by
-  obtain ⟨wCls, wElems, lAddr, lCls, lBuckets, nAddr, nCls, nBuckets,
+  obtain ⟨wElems, lAddr, lBuckets, nAddr, nBuckets,
     hgw, he1, he2, he3, hgl, hgn, hlSz, _, hlGet, _⟩ := decodeDagWriter_unpack hdec
   have hadd : w.addLeafAt leaf s = (id, w) := by
     simp [Algorithm.DagWriter.addLeafAt, Algorithm.ChainTable.get, hs, hhit]
@@ -3111,9 +3124,9 @@ private theorem allFuelNoneAt_checkNotNull {prog rest : List JvmInstr} {pc : Nat
     exact Jvm.stepInvokeStatic_intrinsics_checkNotNull algHooks his) hnext
 
 private theorem allFuelNoneAt_checkcast_objArray {prog rest : List JvmInstr} {pc addr : Nat}
-    {cls : String} {elems : Array JvmVal} {stkRest : List JvmVal} {locs : Nat → JvmVal}
+    {elems : Array JvmVal} {stkRest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
-    (hget : jh.get? addr = some (.objArray cls elems))
+    (hget : jh.get? addr = some (.objArray "java/lang/Object" elems))
     (hnext : AllFuelNoneAt prog (pc + 1) rest ⟨pc + 1, .heapRef addr :: stkRest, locs, jh, hp⟩) :
     AllFuelNoneAt prog pc (.checkcast "[Ljava/lang/Object;" :: rest)
       ⟨pc, .heapRef addr :: stkRest, locs, jh, hp⟩ :=
@@ -3121,7 +3134,7 @@ private theorem allFuelNoneAt_checkcast_objArray {prog rest : List JvmInstr} {pc
     unfold stepInstr Jvm.stepInstr Jvm.evalCheckCast Jvm.JvmHeap.checkCast Jvm.JvmHeap.checkInstanceOf
     dsimp only
     rw [hget]
-    simp [Jvm.HeapObj.matchesType]) hnext
+    simp [Jvm.HeapObj.matchesType, Jvm.isArraySubtypeOf, Jvm.jvmArrayTypeName]) hnext
 
 private theorem allFuelNoneAt_aaload {prog rest : List JvmInstr} {pc addr : Nat}
     {cls : String} {elems : Array JvmVal} {idx : UInt32} {stkRest : List JvmVal}
@@ -3149,7 +3162,7 @@ private theorem dagWriter_addLeafAt_miss_blocked
         ⟨0, [], setLocal (setLocal (setLocal (fun _ => .null) 0 (.heapRef wAddr))
           1 (.i64 leaf)) 3 (.i32 s), jh, hp⟩ = none := by
   revert f
-  obtain ⟨wCls, wElems, lAddr, lCls, lBuckets, nAddr, nCls, nBuckets,
+  obtain ⟨wElems, lAddr, lBuckets, nAddr, nBuckets,
     hgw, he1, he2, he3, hgl, hgn, hlSz, _, hlGet, _⟩ := decodeDagWriter_unpack hdec
   let locs0 : Nat → JvmVal := setLocal (setLocal (setLocal (fun _ => .null)
     0 (.heapRef wAddr)) 1 (.i64 leaf)) 3 (.i32 s)
@@ -3242,7 +3255,7 @@ theorem dagWriter_addNodeAt_hit_equiv
       w.addNodeAt k s = (id, w) ∧
       st'.jvmHeap = (jh.alloc (.objArray "java/lang/Object" #[.boxedInt 1, .boxedUInt id])).2 ∧
       st'.heap = hp := by
-  obtain ⟨wCls, wElems, lAddr, lCls, lBuckets, nAddr, nCls, nBuckets,
+  obtain ⟨wElems, lAddr, lBuckets, nAddr, nBuckets,
     hgw, he1, he2, he3, hgl, hgn, _, hnSz, _, hnGet⟩ := decodeDagWriter_unpack hdec
   have hadd : w.addNodeAt k s = (id, w) := by
     simp [Algorithm.DagWriter.addNodeAt, Algorithm.ChainTable.get, hs, hhit]
@@ -3360,7 +3373,7 @@ private theorem dagWriter_addNodeAt_miss_blocked
         ⟨0, [], setLocal (setLocal (setLocal (fun _ => .null) 0 (.heapRef wAddr))
           1 (encodeNodeKey k)) 2 (.i32 s), jh, hp⟩ = none := by
   revert f
-  obtain ⟨wCls, wElems, lAddr, lCls, lBuckets, nAddr, nCls, nBuckets,
+  obtain ⟨wElems, lAddr, lBuckets, nAddr, nBuckets,
     hgw, he1, he2, he3, hgl, hgn, _, hnSz, _, hnGet⟩ := decodeDagWriter_unpack hdec
   let kVal := encodeNodeKey k
   let locs0 : Nat → JvmVal := setLocal (setLocal (setLocal (fun _ => .null)
@@ -3831,13 +3844,7 @@ private theorem decodeDagWriter_encode (jh : Jvm.JvmHeap AlgExt) (w : Algorithm.
       some (Jvm.JvmVal.heapRef h3.objects.size) := rfl
   change decodeDagWriter h5 (.heapRef h4.objects.size) = some w
   unfold decodeDagWriter
-  dsimp only
-  rw [hget5]
-  dsimp only
-  rw [hae1, hae2, hae3]
-  dsimp only
-  rw [hgetL5, hgetN5]
-  simp only [hlFoldM, hnFoldM]
+  simp only [hget5, hae1, hae2, hae3, hgetL5, hgetN5, hlFoldM, hnFoldM]
   rfl
 
 private theorem runJvmResFast_i2l_mask32 {f pc pc0 : Nat} {prog rest : List JvmInstr}
@@ -3849,17 +3856,17 @@ private theorem runJvmResFast_i2l_mask32 {f pc pc0 : Nat} {prog rest : List JvmI
   conv => lhs; dsimp only [runJvmResFast]; rw [Jvm.runJvmResFast.eq_def]
   simp [runJvmResFast]
 
-private theorem stepStatic_ulongCtor5b {pc : Nat} {v : JvmVal} {rest : List JvmVal}
+private theorem stepStatic_ulongCtor5b {pc : Nat} {v : UInt64} {rest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, v :: rest, locs, jh, hp⟩
+    stepInvokeStatic ⟨pc, .i64 v :: rest, locs, jh, hp⟩
       "kotlin/ULong" "constructor-impl" "(J)J" =
-      .inl (some ⟨pc + 1, v :: rest, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .i64 v :: rest, locs, jh, hp⟩) := rfl
 
-private theorem stepStatic_uintCtor5b {pc : Nat} {v : JvmVal} {rest : List JvmVal}
+private theorem stepStatic_uintCtor5b {pc : Nat} {v : UInt32} {rest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, v :: rest, locs, jh, hp⟩
+    stepInvokeStatic ⟨pc, .i32 v :: rest, locs, jh, hp⟩
       "kotlin/UInt" "constructor-impl" "(I)I" =
-      .inl (some ⟨pc + 1, v :: rest, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .i32 v :: rest, locs, jh, hp⟩) := rfl
 
 private theorem dagWriter_pair_finish
     (f pc : Nat) (prog : List JvmInstr) (st0 : JvmState)
@@ -3967,7 +3974,7 @@ theorem dagWriter_addLeaf_equiv
     step1_load 0 (.heapRef wAddr), (by simp [locs0, setLocal])
     rw [runJvmResFast_invokespecial_pair_init]
     exact runJvmResFast_areturn
-  · obtain ⟨_, _, lAddr, _, lBuckets, _, _, _,
+  · obtain ⟨_, lAddr, lBuckets, _, _,
       hgw, _, he2, _, hgl, _, hlSz, _, _, _⟩ := decodeDagWriter_unpack hdec
     have hne : (leaf == 0) = false := beq_false_of_ne hzero
     have hadd : w.addLeaf leaf =
@@ -4042,7 +4049,7 @@ theorem dagWriter_addNode_equiv
         some (.pair (.boxedUInt (w.addNode level nw ne sw se).1) w', st') ∧
       decodeDagWriter st'.jvmHeap w' = some (w.addNode level nw ne sw se).2 ∧
       st'.heap = hp := by
-  obtain ⟨_, _, _, _, _, nAddr, _, nBuckets,
+  obtain ⟨_, _, _, nAddr, nBuckets,
     hgw, _, _, he3, _, hgn, _, hnSz, _, _⟩ := decodeDagWriter_unpack hdec
   let locs0 : Nat → JvmVal := setLocal (setLocal (setLocal (setLocal (setLocal
     (setLocal (fun _ => .null) 0 (.heapRef wAddr)) 1 (.i32 level)) 2 (.i32 nw))
@@ -4217,7 +4224,8 @@ private theorem u64Buf_push_inv (b : Array UInt64) (x : UInt64) (k : UInt32)
     (hkLt : k.toNat < 2 ^ 29) (hb1 : 0 < b.size) (hb2 : b.size < 2 ^ 31)
     (hb0 : b[0]!.toUInt32 = k) (hbk : k.toNat < b.size) :
     let b' := Algorithm.U64Buf.push b x
-    0 < b'.size ∧ b'.size < 2 ^ 31 ∧ b'[0]!.toUInt32 = k + 1 ∧ (k + 1).toNat < b'.size := by
+    0 < b'.size ∧ b'.size < 2 ^ 31 ∧ b'[0]!.toUInt32 = k + 1 ∧ (k + 1).toNat < b'.size ∧
+      b.size ≤ b'.size := by
   dsimp only [Algorithm.U64Buf.push]
   rw [hb0]
   have hk1 : (k + 1).toNat = k.toNat + 1 := by
@@ -4239,7 +4247,7 @@ private theorem u64Buf_push_inv (b : Array UInt64) (x : UInt64) (k : UInt32)
       have h0lt : 0 < (b.set! (k + 1).toNat x).size := by simp [Array.size_setIfInBounds, hb1]
       rw [getElem!_pos _ _ (by simp [Array.size_setIfInBounds, hb1])]
       simp [Array.set!_eq_setIfInBounds]
-    refine ⟨by omega, by omega, ?_, by omega⟩
+    refine ⟨by omega, by omega, ?_, by omega, by omega⟩
     rw [h0', hcast]
   · simp only [hlt, ↓reduceIte]
     have hbSzLe : b.size ≤ k.toNat + 1 :=
@@ -4263,7 +4271,8 @@ private theorem u64Buf_push_inv (b : Array UInt64) (x : UInt64) (k : UInt32)
           (k + 1).toNat x).size := by omega
       rw [getElem!_pos _ _ (by omega)]
       simp [Array.set!_eq_setIfInBounds]
-    refine ⟨by rw [hszFinal]; omega, by rw [hszFinal]; omega, ?_, by rw [hszFinal]; omega⟩
+    refine ⟨by rw [hszFinal]; omega, by rw [hszFinal]; omega, ?_, by rw [hszFinal]; omega,
+      by rw [hszFinal]; omega⟩
     rw [h0', hcast]
 
 private theorem encodeDagWriter_heapExtends (jh : Jvm.JvmHeap AlgExt) (w : Algorithm.DagWriter) :
@@ -4376,13 +4385,7 @@ private theorem decodeDagWriter_init (jh : Jvm.JvmHeap AlgExt)
       Jvm.JvmVal.heapRef lAddr, Jvm.JvmVal.heapRef nAddr])[3]? =
       some (Jvm.JvmVal.heapRef nAddr) := rfl
   unfold decodeDagWriter
-  dsimp only
-  rw [hgetW]
-  dsimp only
-  rw [hae1, hae2, hae3]
-  dsimp only
-  rw [hgetL, hgetN]
-  simp only [hlFoldM, hnFoldM]
+  simp only [hgetW, hae1, hae2, hae3, hgetL, hgetN, hlFoldM, hnFoldM]
   rfl
 
 private theorem decodeStrArray_objArray2 (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
@@ -4404,7 +4407,8 @@ private theorem stepStatic_uintArrayGet {pc addr : Nat} {elems : Array UInt32} {
 
 private theorem stepStatic_u64BufGet {pc id : Nat} {arr : Array UInt64} {idx : UInt32}
     {rest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
-    (hget : hp.u64Arrays[id]? = some arr) :
+    (hget : hp.u64Arrays[id]? = some arr)
+    (hslt : idx.toBitVec.slt 0#32 = false) (hlt : idx.toNat < arr.size) :
     stepInvokeStatic ⟨pc, .i32 idx :: .ext (.u64Ref id) :: rest, locs, jh, hp⟩
       "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" =
       .inl (some ⟨pc + 1, .i64 arr[idx.toNat]! :: rest, locs, jh, hp⟩) := by
@@ -4412,9 +4416,13 @@ private theorem stepStatic_u64BufGet {pc id : Nat} {arr : Array UInt64} {idx : U
       "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" =
       match hp.u64Arrays[id]? with
       | some arr =>
-        .inl (some ⟨pc + 1, .i64 (arr[idx.toNat]!) :: rest, locs, jh, hp⟩)
+        if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < arr.size then
+            .inl (some ⟨pc + 1, .i64 arr[idx.toNat] :: rest, locs, jh, hp⟩)
+          else .inr none
+        else .inr none
       | none => .inr none := rfl
-  rw [h0, hget]
+  rw [h0, hget]; simp [hslt, hlt, getElem!_pos]
 
 private theorem stepStatic_u64BufEmpty_5b {pc : Nat}
     {rest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
@@ -4614,13 +4622,14 @@ private theorem stepStatic_arraysFillAll_5b {pc : Nat} {handler elem : JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     {cls : String} {elems : Array JvmVal} {desc : String}
     (hget : jh.get? addr = some (.objArray cls elems))
-    (hcompat : Jvm.isArrayElemCompat algHooks jh cls elem = true := by first | rfl | simp [Jvm.isArrayElemCompat]) :
+    (hcompat : Jvm.isArrayElemCompat algHooks jh cls elem = true := by first | rfl | simp [Jvm.isArrayElemCompat])
+    (hhandler : handler.isNull = true := by rfl) :
     stepInvokeStatic ⟨pc, handler :: .i32 6 :: .i32 0 :: .i32 0 :: elem :: .heapRef addr :: stkRest,
         locs, jh, hp⟩
       "kotlin/collections/ArraysKt" "fill$default" desc =
       .inl (some (⟨pc + 1, stkRest, locs,
         jh.set addr (.objArray cls (Array.ofFn (n := elems.size) fun _ => elem)), hp⟩)) :=
-  Jvm.stepInvokeStatic_arraysFillAll_obj algHooks (desc := desc) hcompat hget
+  Jvm.stepInvokeStatic_arraysFillAll_obj algHooks (desc := desc) hcompat hget hhandler
 
 private theorem writeDag_child_step {f pc : Nat} {rest : List JvmInstr}
     {kidsAddr idsId : Nat} {base off : UInt32}
@@ -4633,7 +4642,9 @@ private theorem writeDag_child_step {f pc : Nat} {rest : List JvmInstr}
     (hKids : jh.get? kidsAddr = some (.intArray kids))
     (hIds : hp.u64Arrays[idsId]? = some ids)
     (hSlt : (base + off).toBitVec.slt 0#32 = false)
-    (hLt : (base + off).toNat < kids.size) :
+    (hLt : (base + off).toNat < kids.size)
+    (hIdSlt : (kids[(base + off).toNat] + 1).toBitVec.slt 0#32 = false)
+    (hIdLt : (kids[(base + off).toNat] + 1).toNat < ids.size) :
     let c := (ids[(kids[(base + off).toNat]! + 1).toNat]!).toUInt32
     runJvmResFast (f + 13) progWD pc
       (.aload 4 :: .aload 1 :: .iload 6 :: .iconst off :: .iadd ::
@@ -4662,7 +4673,7 @@ private theorem writeDag_child_step {f pc : Nat} {rest : List JvmInstr}
   rw [show f + 4 = (f + 3) + 1 from by omega]
   rw [runJvmResFast_invokestatic_step stepStatic_u32_constructor]
   rw [show f + 3 = (f + 2) + 1 from by omega]
-  rw [runJvmResFast_invokestatic_step (stepStatic_u64BufGet hIds)]
+  rw [runJvmResFast_invokestatic_step (stepStatic_u64BufGet hIds hIdSlt hIdLt)]
   rw [show f + 2 = (f + 1) + 1 from by omega]; step1
   rw [runJvmResFast_invokestatic_step stepStatic_u32_constructor]
   rw [← getElem!_pos kids (base + off).toNat hLt]
@@ -4682,7 +4693,10 @@ private theorem writeDag_body_step
     (hIds : hp.u64Arrays[idsId]? = some ids)
     (hw : decodeDagWriter jh (.heapRef wAddr) = some w)
     (hkn : k < n) (hnBound : n.toNat < 2 ^ 29) (hnEnt : n.toNat ≤ entries.size)
-    (hnKids : 4 * n.toNat ≤ kids.size) :
+    (hnKids : 4 * n.toNat ≤ kids.size)
+    (hIds2 : ids.size < 2 ^ 31)
+    (hKidsBound : ∀ (off : Nat) (hoff : off < 4),
+      (kids[4 * k.toNat + off]'(by have := UInt32.lt_iff_toNat_lt.mp hkn; omega)).toNat + 1 < ids.size) :
     let m := entries[k.toNat]!
     let c1 := (ids[(kids[(4 * k).toNat]! + 1).toNat]!).toUInt32
     let c2 := (ids[(kids[(4 * k + 1).toNat]! + 1).toNat]!).toUInt32
@@ -4724,6 +4738,26 @@ private theorem writeDag_body_step
     rw [UInt32.toNat_add, show (2 : UInt32).toNat = 2 from rfl, hBaseNat, Nat.mod_eq_of_lt (by omega)]; omega
   have hLt3 : (4 * k + 3).toNat < kids.size := by
     rw [UInt32.toNat_add, show (3 : UInt32).toNat = 3 from rfl, hBaseNat, Nat.mod_eq_of_lt (by omega)]; omega
+  have hKidIdBound : ∀ (off : UInt32) (hoff : off.toNat < 4) (hLt : (4 * k + off).toNat < kids.size),
+      (kids[(4 * k + off).toNat] + 1).toBitVec.slt 0#32 = false ∧
+      (kids[(4 * k + off).toNat] + 1).toNat < ids.size := by
+    intro off hoff hLt
+    have hidx : (4 * k + off).toNat = 4 * k.toNat + off.toNat := by
+      rw [UInt32.toNat_add, hBaseNat, Nat.mod_eq_of_lt (by omega)]
+    have hklt := hKidsBound off.toNat hoff
+    have hkeq : kids[(4 * k + off).toNat]'hLt = kids[4 * k.toNat + off.toNat]'(by omega) := by
+      simp [hidx]
+    rw [hkeq]
+    have hadd : (kids[4 * k.toNat + off.toNat]'(by omega) + 1).toNat =
+        (kids[4 * k.toNat + off.toNat]'(by omega)).toNat + 1 := by
+      rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+    exact ⟨u32_slt_zero_of_lt_2_31 (by omega), by omega⟩
+  have hId0 := hKidIdBound 0 (by decide) (by simpa using hLt0)
+  have hId1 := hKidIdBound 1 (by decide) hLt1
+  have hId2 := hKidIdBound 2 (by decide) hLt2
+  have hId3 := hKidIdBound 3 (by decide) hLt3
+  have hId0Slt : (kids[(4 * k).toNat] + 1).toBitVec.slt 0#32 = false := by simpa using hId0.1
+  have hId0Lt : (kids[(4 * k).toNat] + 1).toNat < ids.size := by simpa using hId0.2
   have hbr : (if k == n then (0 : UInt32) else if k < n then 4294967295 else 1).toBitVec.slt 0#32 =
       true := by
     rw [compareUnsigned_slt_zero]; exact decide_eq_true hkn
@@ -4776,7 +4810,7 @@ private theorem writeDag_body_step
     rw [show fNext + 83 = (fNext + 82) + 1 from by omega]
     rw [runJvmResFast_invokestatic_step stepStatic_u32_constructor]
     rw [show fNext + 82 = (fNext + 81) + 1 from by omega]
-    rw [runJvmResFast_invokestatic_step (stepStatic_u64BufGet hIds)]
+    rw [runJvmResFast_invokestatic_step (stepStatic_u64BufGet hIds hId0Slt hId0Lt)]
     rw [show fNext + 81 = (fNext + 80) + 1 from by omega]; step1
     rw [show fNext + 80 = (fNext + 79) + 1 from by omega]
     rw [runJvmResFast_invokestatic_step stepStatic_u32_constructor]
@@ -4784,15 +4818,15 @@ private theorem writeDag_body_step
     step_drop_at 13
     rw [show fNext + 79 = (fNext + 66) + 13 from by omega]
     rw [writeDag_child_step (off := 1) (by simp [setLocal, hl1])
-      (by simp [setLocal, hl4]) (by simp [setLocal]) hKids hIds hSlt1 hLt1]
+      (by simp [setLocal, hl4]) (by simp [setLocal]) hKids hIds hSlt1 hLt1 hId1.1 hId1.2]
     step_drop_at 13
     rw [show fNext + 66 = (fNext + 53) + 13 from by omega]
     rw [writeDag_child_step (off := 2) (by simp [setLocal, hl1])
-      (by simp [setLocal, hl4]) (by simp [setLocal]) hKids hIds hSlt2 hLt2]
+      (by simp [setLocal, hl4]) (by simp [setLocal]) hKids hIds hSlt2 hLt2 hId2.1 hId2.2]
     step_drop_at 13
     rw [show fNext + 53 = (fNext + 40) + 13 from by omega]
     rw [writeDag_child_step (off := 3) (by simp [setLocal, hl1])
-      (by simp [setLocal, hl4]) (by simp [setLocal]) hKids hIds hSlt3 hLt3]
+      (by simp [setLocal, hl4]) (by simp [setLocal]) hKids hIds hSlt3 hLt3 hId3.1 hId3.2]
     step_drop_at 10
     rw [show fNext + 40 = (fNext + 39) + 1 from by omega]
     rw [← getElem!_pos entries k.toNat hkEnt]
@@ -4896,11 +4930,14 @@ private theorem runJvmResFast_writeDag_loop (m : Nat) :
       decodeDagWriter jh (.heapRef wAddr) = some w →
       n.toNat < 2 ^ 29 →
       n.toNat ≤ entries.size →
-      4 * n.toNat ≤ kids.size →
+      ∀ (hnKids : 4 * n.toNat ≤ kids.size),
       0 < ids.size →
       ids.size < 2 ^ 31 →
       ids[0]!.toUInt32 = k →
       k.toNat < ids.size →
+      (∀ (j : Nat) (hj : j < n.toNat) (off : Nat) (hoff : off < 4),
+        (kids[4 * j + off]'(by omega)).toNat < j ∨
+        (kids[4 * j + off]'(by omega)).toNat + 1 < ids.size) →
       ∃ f' wVal' locs' jh' hp',
         runJvmResFast f' progWD 9 (progWD.drop 9) ⟨9, [], locs, jh, hp⟩ =
           some (wVal', ⟨14, [wVal'], locs', jh', hp'⟩) ∧
@@ -4909,7 +4946,7 @@ private theorem runJvmResFast_writeDag_loop (m : Nat) :
   induction m with
   | zero =>
     intro entriesAddr kidsAddr idsId wAddr k n clsE eElems entries kids ids w locs jh hp
-      hm hl0 hl1 hl2 hl3 hl4 hl5 _ _ _ _ _ hw _ _ _ _ _ _ _
+      hm hl0 hl1 hl2 hl3 hl4 hl5 _ _ _ _ _ hw _ _ _ _ _ _ _ _
     have hge : ¬ (k < n) := by
       intro hlt; have := UInt32.lt_iff_toNat_lt.mp hlt; omega
     have hbr : (if k == n then (0 : UInt32) else if k < n then 4294967295 else 1).toBitVec.slt 0#32 =
@@ -4929,7 +4966,7 @@ private theorem runJvmResFast_writeDag_loop (m : Nat) :
   | succ m ih =>
     intro entriesAddr kidsAddr idsId wAddr k n clsE eElems entries kids ids w locs jh hp
       hm hl0 hl1 hl2 hl3 hl4 hl5 hEnt hESz hEElem hKids hIds hw hnBound hnEnt hnKids
-      hIds1 hIds2 hIds0 hIdsK
+      hIds1 hIds2 hIds0 hIdsK hKidsOrder
     by_cases hkn : k < n
     · have hkLtN : k.toNat < n.toNat := UInt32.lt_iff_toNat_lt.mp hkn
       have hk29 : k.toNat < 2 ^ 29 := Nat.lt_trans hkLtN hnBound
@@ -4956,14 +4993,25 @@ private theorem runJvmResFast_writeDag_loop (m : Nat) :
       obtain ⟨nextWAddr, _, hEncFst, _⟩ := encodeDagWriter_fst_spec jh r.2
       have hPushInv := u64Buf_push_inv ids r.1.toUInt64 k hk29 hIds1 hIds2 hIds0 hIdsK
       have hm1 : n.toNat - (k + 1).toNat = m := by omega
+      have hKidsBound : ∀ (off : Nat) (hoff : off < 4),
+          (kids[4 * k.toNat + off]'(by omega)).toNat + 1 < ids.size := by
+        intro off hoff
+        rcases hKidsOrder k.toNat hkLtN off hoff with hlt | hlt <;> omega
+      have hKidsOrder' : ∀ (j : Nat) (hj : j < n.toNat) (off : Nat) (hoff : off < 4),
+          (kids[4 * j + off]'(by omega)).toNat < j ∨
+          (kids[4 * j + off]'(by omega)).toNat + 1 < newIds.size := by
+        intro j hj off hoff
+        rcases hKidsOrder j hj off hoff with hlt | hlt
+        · exact Or.inl hlt
+        · exact Or.inr (Nat.lt_of_lt_of_le hlt hPushInv.2.2.2.2)
       obtain ⟨locs', hstep, hl0', hl1', hl2', hl3', hl4', hl5'⟩ :=
         writeDag_body_step hl0 hl1 hl2 hl3 hl4 hl5 hEnt hESz hEElem
-          hKids hIds hw hkn hnBound hnEnt hnKids
+          hKids hIds hw hkn hnBound hnEnt hnKids hIds2 hKidsBound
       rw [hEncFst] at hl5'
       rw [hEncFst] at hw1
       obtain ⟨fNext, wVal', locs'', jh', hp'', hrun, hext2, hdec'⟩ :=
         ih hm1 hl0' hl1' hl2' hl3' hl4' hl5' hEnt1 hESz hEElem hKids1 hIds1' hw1
-          hnBound hnEnt hnKids hPushInv.1 hPushInv.2.1 hPushInv.2.2.1 hPushInv.2.2.2
+          hnBound hnEnt hnKids hPushInv.1 hPushInv.2.1 hPushInv.2.2.1 hPushInv.2.2.2.1 hKidsOrder'
       refine ⟨fNext + 106, wVal', locs'', jh', hp'', ?_, HeapExtends_trans hext1 hext2, ?_⟩
       · change runJvmResFast (fNext + 106) progWD 9 (progWD.drop 9) ⟨9, [], locs, jh, hp⟩ = _
         rw [hstep fNext]
@@ -5002,6 +5050,9 @@ theorem writeDag_equiv
     (hnKids : 4 * n.toNat ≤ kids.size)
     (hIds1 : 0 < ids.size) (hIds2 : ids.size < 2 ^ 31)
     (hIds0 : ids[0]!.toUInt32 = k) (hIdsK : k.toNat < ids.size)
+    (hKidsOrder : ∀ (j : Nat) (hj : j < n.toNat) (off : Nat) (hoff : off < 4),
+      (kids[4 * j + off]'(by omega)).toNat < j ∨
+      (kids[4 * j + off]'(by omega)).toNat + 1 < ids.size)
     (hl0 : locs 0 = .heapRef entriesAddr) (hl1 : locs 1 = .heapRef kidsAddr)
     (hl2 : locs 2 = .i32 k) (hl3 : locs 3 = .i32 n)
     (hl4 : locs 4 = .ext (.u64Ref idsId)) (hl5 : locs 5 = .heapRef wAddr) :
@@ -5011,7 +5062,7 @@ theorem writeDag_equiv
       decodeDagWriter st'.jvmHeap wVal' = some (Algorithm.writeDag entries kids k n ids w) := by
   obtain ⟨fLoop, wVal', locs', jh', hp', hLoop, hext, hdec⟩ :=
     runJvmResFast_writeDag_loop (n.toNat - k.toNat) rfl hl0 hl1 hl2 hl3 hl4 hl5
-      hEnt hESz hEElem hKids hIds hw hnBound hnEnt hnKids hIds1 hIds2 hIds0 hIdsK
+      hEnt hESz hEElem hKids hIds hw hnBound hnEnt hnKids hIds1 hIds2 hIds0 hIdsK hKidsOrder
   refine ⟨fLoop + 9, wVal', ⟨14, [wVal'], locs', jh', hp'⟩, ?_, hext, hdec⟩
   apply runJvmRes_of_runJvmResFast0 (fLoop + 9) progWD _ _ rfl
   change runJvmResFast (fLoop + 9) progWD 0 (progWD.drop 0) ⟨0, [], locs, jh, hp⟩ = _

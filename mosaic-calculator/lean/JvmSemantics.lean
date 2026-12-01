@@ -35,7 +35,7 @@ inductive CalcExt where
   | keyEvent (key : String)
   | composerEmpty
   | composer
-  | scopeUpdateScope (groupKey : Int32)
+  | scopeUpdateScope (groupPath : Compose.GroupPath)
   | stateRef (stateId : Nat)
   | modifier (onKeyHandlerId? : Option Nat)
   | closureRef (closureId : Nat)
@@ -292,8 +292,9 @@ private def stepComposerInterface (st : JvmState) (method _desc : String) :
   | "shouldExecute", flagsVal :: paramsVal :: .ext .composer :: rest =>
     match paramsVal.asI32?, flagsVal.asI32? with
     | some p, some f =>
-      let res := Compose.shouldExecute st.heap.composer (p != 0) f.toInt32
-      .inl (some { st with pc := st.pc + 1, stack := .i32 (if res then 1 else 0) :: rest })
+      match Compose.shouldExecute? st.heap.composer (p != 0) f.toInt32 with
+      | some res => .inl (some { st with pc := st.pc + 1, stack := .i32 (if res then 1 else 0) :: rest })
+      | none => .inr none
     | _, _ => .inr none
   | "startDefaults", .ext .composer :: rest =>
     let comp' := Compose.startDefaults st.heap.composer
@@ -458,12 +459,7 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
           let fnTag := "ComposableSingletons$CalculatorScreenKt." ++ method
           match invokeProg st fnTag "()Lkotlin/jvm/functions/Function3;" [] with
           | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
-          | none =>
-            match singletonLambdaFnTag? method with
-            | some targetTag =>
-              let (cid, heap') := allocClosure st.heap targetTag []
-              .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := heap' })
-            | none => .inr none
+          | none => .inr none
         | _, _, _, _ => .inr none
       stepInvokeStatic := fun st cls method desc =>
         match normalizeCalcClass cls, method, desc, st.stack with

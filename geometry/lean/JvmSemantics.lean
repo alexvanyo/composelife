@@ -54,8 +54,8 @@ def decodeCoordArray (elems : Array JvmVal) : Option (Array (Int32 × Int32)) :=
 def stepIntOffsetStatic (st : JvmState) (cls method desc : String) :
     Option JvmState ⊕ Option JvmVal :=
   match cls, method, desc, st.stack with
-  | "androidx/compose/ui/unit/IntOffset", "constructor-impl", "(J)J", _ =>
-    .inl (some { st with pc := st.pc + 1 })
+  | "androidx/compose/ui/unit/IntOffset", "constructor-impl", "(J)J", .i64 p :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .i64 p :: rest })
   | "androidx/compose/ui/unit/IntOffset", "getX-impl", "(J)I", v :: rest =>
     match v.asI64? with
     | some p => .inl (some { st with pc := st.pc + 1, stack := .i32 (unpackIntOffsetX p).toUInt32 :: rest })
@@ -90,8 +90,8 @@ def stepIntOffsetStatic (st : JvmState) (cls method desc : String) :
     match v.asI64? with
     | some p => .inl (some { st with pc := st.pc + 1, stack := .f32 (Float32.ofBits p.toUInt32) :: rest })
     | none => .inr none
-  | "androidx/compose/ui/geometry/Offset", "constructor-impl", "(J)J", _ =>
-    .inl (some { st with pc := st.pc + 1 })
+  | "androidx/compose/ui/geometry/Offset", "constructor-impl", "(J)J", .i64 p :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .i64 p :: rest })
   | _, _, _, _ => .inr none
 
 @[reducible] def mkGeomHooks

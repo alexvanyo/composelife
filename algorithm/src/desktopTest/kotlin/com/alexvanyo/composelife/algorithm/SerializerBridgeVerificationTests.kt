@@ -33,20 +33,21 @@ class SerializerBridgeVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_serializerBridge_bytecode_equiv",
             leanBody = """
-                |theorem real_serializerBridge_bytecode_equiv (cp : UInt32) (off key : UInt64) :
-                |    Jvm.runJvm sbHooks 20 Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_codePointToChar_prog
+                |theorem real_serializerBridge_bytecode_equiv (env : SerBridgeEnv) (cp : UInt32) (off key : UInt64) :
+                |    Jvm.runJvm (sbHooks env) 20 Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_codePointToChar_prog
                 |      (initSBState [(0, .i32 cp)]) = some (.i32 (codePointToCharModel cp)) ∧
-                |    (∃ endSt,
-                |      Jvm.runJvmRes sbHooks 120 Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_toLeanCells_prog
+                |    (∃ arrAddr endSt,
+                |      Jvm.runJvmRes (sbHooks env) 120 Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_toLeanCells_prog
                 |        (initSBState [(0, .ext (.offsetSet [off]))]) =
-                |        some (.ext (.uLongArr []), endSt) ∧
-                |      endSt.heap.uLongArrStored = [(0, leanCellKeyFromOffset off)]) ∧
-                |    (∃ addr endSt,
-                |      Jvm.runJvmRes sbHooks 120
+                |        some (.heapRef arrAddr, endSt) ∧
+                |      endSt.jvmHeap.get? arrAddr = some (.longArray #[leanCellKeyFromOffset off])) ∧
+                |    (let (arrAddr, jh0) := ({} : Jvm.JvmHeap SerBridgeExt).alloc (.longArray #[key])
+                |     ∃ setAddr endSt,
+                |      Jvm.runJvmRes (sbHooks env) 120
                 |        Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog
-                |        (initSBState [(0, .ext (.uLongArr [key]))]) =
-                |        some (.heapRef addr, endSt) ∧
-                |      endSt.heap.hashSetItems = [offsetFromLeanCellKey key]) := by
+                |        (initSBState [(0, .heapRef arrAddr)] {} jh0) =
+                |        some (.heapRef setAddr, endSt) ∧
+                |      sbGetHashSet? endSt.heap setAddr = some [offsetFromLeanCellKey key]) := by
                 |  have h1 : Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_codePointToChar_prog =
                 |      Algorithm.KotlinJvmBytecode.FixedFormatCellStateSerializerKt_codePointToChar_prog := rfl
                 |  have h2 : Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_toLeanCells_prog =
@@ -54,9 +55,9 @@ class SerializerBridgeVerificationTests {
                 |  have h3 : Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog =
                 |      Algorithm.KotlinJvmBytecode.FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog := rfl
                 |  rw [h1, h2, h3]
-                |  exact ⟨serializer_codePointToChar_equiv cp,
-                |    serializer_toLeanCells_single_equiv off,
-                |    serializer_leanCellsToOffsets_single_equiv key⟩
+                |  exact ⟨serializer_codePointToChar_equiv env cp,
+                |    serializer_toLeanCells_single_equiv env off,
+                |    serializer_leanCellsToOffsets_single_equiv env key⟩
             """.trimMargin(),
         )
     }

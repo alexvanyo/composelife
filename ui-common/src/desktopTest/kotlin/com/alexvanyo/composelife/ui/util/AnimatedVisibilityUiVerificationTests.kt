@@ -31,7 +31,8 @@ class AnimatedVisibilityUiVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_animatedVisibility_ui_bytecode_equiv",
             leanBody = """
-                |theorem real_animatedVisibility_ui_bytecode_equiv (vis : Bool) (contentNodes : List UiNode) :
+                |theorem real_animatedVisibility_ui_bytecode_equiv
+                |    (vis : Bool) (contentNodes : List UiNode) (changed defMask : UInt32) :
                 |    (∃ endSt,
                 |      Jvm.runJvmRes (avOuterHooks (avExecInnerLambda contentNodes)) 250
                 |        UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_prog
@@ -54,14 +55,65 @@ class AnimatedVisibilityUiVerificationTests {
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        [.animatedVisibility vis [] (columnAnimatedVisibilityInnerUi vis contentNodes)] ∧
-                |      endSt.heap.updateScopeLambda.isSome = true) := by
+                |      endSt.heap.updateScopeLambda.isSome = true) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes avLeafHooks 100
+                |        UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_0_prog
+                |        (initComposeState
+                |          [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if vis then 1 else 0)),
+                |           (2, .ext .composer), (3, .i32 0)]
+                |          (avLambdaInitHeap contentNodes)) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.rootNodes = animatedVisibilityInnerUi vis contentNodes) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes avLeafHooks 100
+                |        UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_2_prog
+                |        (initComposeState
+                |          [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if vis then 1 else 0)),
+                |           (2, .ext .composer), (3, .i32 0)]
+                |          (avLambdaInitHeap contentNodes)) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.rootNodes = columnAnimatedVisibilityInnerUi vis contentNodes) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes avLeafHooks 30
+                |        UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_1_prog
+                |        (initComposeState
+                |          [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
+                |           (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
+                |           (4, .ext (.lambda "contentSlot" 0)), (5, .i32 changed), (6, .i32 defMask),
+                |           (7, .ext .composer)]) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.recomposeCalls = 1) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes avLeafHooks 30
+                |        UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_3_prog
+                |        (initComposeState
+                |          [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
+                |           (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
+                |           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
+                |           (6, .i32 changed), (7, .i32 defMask), (8, .ext .composer)]) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.recomposeCalls = 1) := by
                 |  have heq1 : UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_prog =
                 |      UiCommon.KotlinJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_prog := rfl
                 |  have heq2 : UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_1_prog =
                 |      UiCommon.KotlinJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_1_prog := rfl
-                |  rw [heq1, heq2]
+                |  have heq3 : UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_0_prog =
+                |      UiCommon.KotlinJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_0_prog := rfl
+                |  have heq4 : UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_1_prog =
+                |      UiCommon.KotlinJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_1_prog := rfl
+                |  have heq5 : UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_2_prog =
+                |      UiCommon.KotlinJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_2_prog := rfl
+                |  have heq6 : UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_3_prog =
+                |      UiCommon.KotlinJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_3_prog := rfl
+                |  rw [heq1, heq2, heq3, heq4, heq5, heq6]
+                |  have ⟨⟨s1, hr1, hc1, _⟩, ⟨s3, hr3, hc3, _⟩⟩ :=
+                |    animatedVisibility_updateScope_lambdas_equiv vis changed defMask
                 |  exact ⟨animatedVisibility_endToEnd_ui_equiv vis contentNodes,
-                |    columnAnimatedVisibility_endToEnd_ui_equiv vis contentNodes⟩
+                |    columnAnimatedVisibility_endToEnd_ui_equiv vis contentNodes,
+                |    animatedVisibility_lambda0_ui_equiv vis contentNodes,
+                |    columnAnimatedVisibility_lambda2_ui_equiv vis contentNodes,
+                |    ⟨s1, hr1, hc1⟩, ⟨s3, hr3, hc3⟩⟩
             """.trimMargin(),
         )
     }
@@ -75,6 +127,10 @@ class AnimatedVisibilityUiVerificationTests {
             requiredProgs = listOf(
                 "AnimatedVisibilityKt_AnimatedVisibility_prog",
                 "AnimatedVisibilityKt_AnimatedVisibility_1_prog",
+                "AnimatedVisibilityKt_AnimatedVisibility_lambda_0_prog",
+                "AnimatedVisibilityKt_AnimatedVisibility_lambda_1_prog",
+                "AnimatedVisibilityKt_AnimatedVisibility_lambda_2_prog",
+                "AnimatedVisibilityKt_AnimatedVisibility_lambda_3_prog",
             ),
             defaultImports = listOf(
                 "Jvm.Semantics",

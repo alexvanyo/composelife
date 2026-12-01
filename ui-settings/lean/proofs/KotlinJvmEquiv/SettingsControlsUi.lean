@@ -59,11 +59,13 @@ abbrev SettingsCtrlExt := ComposeExt SettingsCtrlUserExt
 abbrev SettingsCtrlHeap := ComposeHeap SettingsCtrlUserExt SettingsCtrlUserHeap
 abbrev SettingsCtrlVal := Jvm.JvmVal SettingsCtrlExt
 
-/-- Shared Compose JVM hooks for all 3 settings control composables. -/
+/-- Shared Compose JVM hooks for all 3 settings control composables.
+    Records `onValueChange` / `onCheckedChange` callback targets in emitted `UiNode`s,
+    distinguishes each preference setter reference, and captures exact `recordRecompose` arguments. -/
 def settingsCtrlHooksWith
     (runInner : String → List SettingsCtrlVal → Jvm.JvmHeap SettingsCtrlExt → SettingsCtrlHeap →
       Option (Option SettingsCtrlVal × Jvm.JvmHeap SettingsCtrlExt × SettingsCtrlHeap) :=
-      fun _ _ jh hp => some (none, jh, recordRecompose hp)) :
+      fun _ args jh hp => some (none, jh, recordRecompose hp args)) :
     Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
   mkComposeHooks
     (userCheckCast := fun cls u =>
@@ -137,10 +139,12 @@ def settingsCtrlHooksWith
       | _, _ => none)
     (userInvokeSpecial := fun st cls method _ args =>
       match cls, method, args with
-      | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1", "<init>", _
-      | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$1$1", "<init>", _
+      | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1", "<init>", _ =>
+        some (some (.ext (.lambda "setAlgorithmChoice" 0)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$1$1", "<init>", _ =>
+        some (some (.ext (.lambda "setDarkThemeConfig" 0)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$1$1", "<init>", _ =>
-        some (some (.ext (.lambda "setPrefRef" 0)), st.jvmHeap, st.heap)
+        some (some (.ext (.lambda "setEnableClipboardWatching" 0)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$3$1$1", "<init>",
           [_, _, .ext (.user (.algOption c)), _] =>
         some (some (.ext (.user (.suspendBlock c.optionName))), st.jvmHeap, st.heap)
@@ -149,7 +153,8 @@ def settingsCtrlHooksWith
         some (some (.ext (.user (.suspendBlock c.optionName))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$3$1$1", "<init>",
           [_, _, bVal, _] =>
-        some (some (.ext (.user (.suspendBlock (if extractBool bVal then "true" else "false")))), st.jvmHeap, st.heap)
+        (extractBool? bVal).map fun b =>
+          (some (.ext (.user (.suspendBlock (if b then "true" else "false")))), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
@@ -167,27 +172,33 @@ def settingsCtrlHooksWith
       | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUi_desktopKt", "get_values", _ =>
         some (some (.ext (.user .darkOptionsList)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/mobile/component/TextFieldDropdownKt", "TextFieldDropdown",
-          [labelVal, curVal, allVals, _, modVal, _, _, _] =>
-        let lbl := (extractStr? labelVal).getD ""
-        let curStr :=
+          [labelVal, curVal, allVals, cbVal, modVal, _, _, _] =>
+        let curStr? : Option String :=
           match curVal with
-          | .ext (.user (.algOption c)) => c.optionName
-          | .ext (.user (.darkOption c)) => c.optionName
-          | _ => ""
-        let allStr :=
+          | .ext (.user (.algOption c)) => some c.optionName
+          | .ext (.user (.darkOption c)) => some c.optionName
+          | _ => none
+        let allStr? : Option String :=
           match allVals with
-          | .ext (.user .algOptionsList) => "AlgorithmOptions"
-          | .ext (.user .darkOptionsList) => "DarkThemeOptions"
-          | _ => ""
-        let node := UiNode.custom "TextFieldDropdown" [("label", lbl), ("currentValue", curStr), ("allValues", allStr)]
-          (extractMods modVal) []
-        some (none, st.jvmHeap, emitNode st.heap node)
+          | .ext (.user .algOptionsList) => some "AlgorithmOptions"
+          | .ext (.user .darkOptionsList) => some "DarkThemeOptions"
+          | _ => none
+        match extractStr? labelVal, curStr?, allStr?, extractStr? cbVal, extractMods? modVal with
+        | some lbl, some curStr, some allStr, some cbStr, some ms =>
+          let node := UiNode.custom "TextFieldDropdown"
+            [("label", lbl), ("currentValue", curStr), ("allValues", allStr), ("onValueChange", cbStr)]
+            ms []
+          some (none, st.jvmHeap, emitNode st.heap node)
+        | _, _, _, _, _ => none
       | "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt", "LabeledSwitch",
-          [labelVal, checkedVal, _, modVal, _, _, _, _, _] =>
-        let lbl := (extractStr? labelVal).getD ""
-        let chkStr := if extractBool checkedVal then "true" else "false"
-        let node := UiNode.custom "LabeledSwitch" [("label", lbl), ("checked", chkStr)] (extractMods modVal) []
-        some (none, st.jvmHeap, emitNode st.heap node)
+          [labelVal, checkedVal, cbVal, modVal, _, _, _, _, _] =>
+        match extractStr? labelVal, extractBool? checkedVal, extractStr? cbVal, extractMods? modVal with
+        | some lbl, some chk, some cbStr, some ms =>
+          let chkStr := if chk then "true" else "false"
+          let node := UiNode.custom "LabeledSwitch"
+            [("label", lbl), ("checked", chkStr), ("onCheckedChange", cbStr)] ms []
+          some (none, st.jvmHeap, emitNode st.heap node)
+        | _, _, _, _ => none
       | "kotlinx/coroutines/BuildersKt", "launch$default", [_, _, _, .ext (.user (.suspendBlock arg)), _, _] =>
         some (some (.ext (.user .jobObj)), st.jvmHeap,
           { st.heap with user := { st.heap.user with launchedArg := some arg } })
@@ -195,17 +206,17 @@ def settingsCtrlHooksWith
           [a@(.ext (.user (.algType _))), b, c, d, e, f] =>
         runInner cls [a, b, c, d, e, f] st.jvmHeap st.heap
       | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt", "AlgorithmImplementationUi", _ =>
-        some (none, st.jvmHeap, recordRecompose st.heap)
+        some (none, st.jvmHeap, recordRecompose st.heap args)
       | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt", "DarkThemeConfigUi",
           [a@(.ext (.user (.darkType _))), b, c, d, e, f] =>
         runInner cls [a, b, c, d, e, f] st.jvmHeap st.heap
       | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt", "DarkThemeConfigUi", _ =>
-        some (none, st.jvmHeap, recordRecompose st.heap)
+        some (none, st.jvmHeap, recordRecompose st.heap args)
       | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt", "EnableClipboardWatchingUi",
           [a@(.i32 _), b, c, d, e, f] =>
         runInner cls [a, b, c, d, e, f] st.jvmHeap st.heap
       | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt", "EnableClipboardWatchingUi", _ =>
-        some (none, st.jvmHeap, recordRecompose st.heap)
+        some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)
 
 /-- Base hooks for stateless settings control UIs and recomposition lambdas. -/
@@ -248,8 +259,9 @@ theorem algorithmImplementationUi_setValue_launches (choice : AlgorithmChoice) :
       endSt.heap.user.launchedArg = some choice.optionName := by
   cases choice <;> exact ⟨_, rfl, rfl⟩
 
-/-- Context-receiver wrapper overload executes lifted `AlgorithmImplementationUi_1_prog` end-to-end, and both `updateScope` lambdas recompose. -/
-theorem algorithmImplementationUi_wrapper_and_recompose (choice : AlgorithmChoice) :
+/-- Context-receiver wrapper overload executes lifted `AlgorithmImplementationUi_1_prog` end-to-end,
+    and both `updateScope` lambdas forward exact parameters, `updateChangedFlags`, and `$default`. -/
+theorem algorithmImplementationUi_wrapper_and_recompose (choice : AlgorithmChoice) (changed defMask : UInt32) :
     (∃ endSt,
       Jvm.runJvmRes settingsCtrlWrapperHooks 220 AlgorithmImplementationUiKt_AlgorithmImplementationUi_prog
         (initComposeState
@@ -262,17 +274,23 @@ theorem algorithmImplementationUi_wrapper_and_recompose (choice : AlgorithmChoic
       Jvm.runJvmRes settingsCtrlHooks 30 AlgorithmImplementationUiKt_AlgorithmImplementationUi_lambda_1_prog
         (initComposeState
           [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)),
-           (2, .ext (.modifier [])), (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) =
+           (2, .ext (.modifier [])), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) ∧
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.user .prefsHolder), .ext (.user .composeLifePrefs), .ext (.modifier []),
+          .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) ∧
     (∃ endSt,
       Jvm.runJvmRes settingsCtrlHooks 30 AlgorithmImplementationUiKt_AlgorithmImplementationUi_lambda_3_prog
         (initComposeState
-          [(0, .ext (.user (.algType .hashLife))), (1, .ext (.lambda "setAlg" 0)),
-           (2, .ext (.modifier [])), (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) =
+          [(0, .ext (.user (.algType choice))), (1, .ext (.lambda "setAlg" 0)),
+           (2, .ext (.modifier [])), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) := by
-  cases choice <;> exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.user (.algType choice)), .ext (.lambda "setAlg" 0), .ext (.modifier []),
+          .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) := by
+  cases choice <;> exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 /-! ### Area 3: `DarkThemeConfigUiKt` -/
 
@@ -334,8 +352,9 @@ theorem darkThemeConfigUi_setValue_launches (choice : DarkThemeChoice) :
       endSt.heap.user.launchedArg = some choice.optionName := by
   cases choice <;> exact ⟨_, rfl, rfl⟩
 
-/-- Context-receiver wrapper overload executes lifted `DarkThemeConfigUi_1_prog` end-to-end, and both `updateScope` lambdas recompose. -/
-theorem darkThemeConfigUi_wrapper_and_recompose (choice : DarkThemeChoice) :
+/-- Context-receiver wrapper overload executes lifted `DarkThemeConfigUi_1_prog` end-to-end,
+    and both `updateScope` lambdas forward exact parameters, `updateChangedFlags`, and `$default`. -/
+theorem darkThemeConfigUi_wrapper_and_recompose (choice : DarkThemeChoice) (changed defMask : UInt32) :
     (∃ endSt,
       Jvm.runJvmRes settingsCtrlWrapperHooks 220 DarkThemeConfigUiKt_DarkThemeConfigUi_prog
         (initComposeState
@@ -348,17 +367,23 @@ theorem darkThemeConfigUi_wrapper_and_recompose (choice : DarkThemeChoice) :
       Jvm.runJvmRes settingsCtrlHooks 30 DarkThemeConfigUiKt_DarkThemeConfigUi_lambda_1_prog
         (initComposeState
           [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)),
-           (2, .ext (.modifier [])), (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) =
+           (2, .ext (.modifier [])), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) ∧
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.user .prefsHolder), .ext (.user .composeLifePrefs), .ext (.modifier []),
+          .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) ∧
     (∃ endSt,
       Jvm.runJvmRes settingsCtrlHooks 30 DarkThemeConfigUiKt_DarkThemeConfigUi_lambda_3_prog
         (initComposeState
-          [(0, .ext (.user (.darkType .followSystem))), (1, .ext (.lambda "setDark" 0)),
-           (2, .ext (.modifier [])), (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) =
+          [(0, .ext (.user (.darkType choice))), (1, .ext (.lambda "setDark" 0)),
+           (2, .ext (.modifier [])), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) := by
-  cases choice <;> exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.user (.darkType choice)), .ext (.lambda "setDark" 0), .ext (.modifier []),
+          .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) := by
+  cases choice <;> exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 /-! ### Area 4: `EnableClipboardWatchingUiKt` -/
 
@@ -384,8 +409,9 @@ theorem enableClipboardWatchingUi_onCheckedChange_launches (newVal : Bool) :
       endSt.heap.user.launchedArg = some (if newVal then "true" else "false") := by
   cases newVal <;> exact ⟨_, rfl, rfl⟩
 
-/-- Context-receiver wrapper overload executes lifted `EnableClipboardWatchingUi_1_prog` end-to-end, and both `updateScope` lambdas recompose. -/
-theorem enableClipboardWatchingUi_wrapper_and_recompose (enabled : Bool) :
+/-- Context-receiver wrapper overload executes lifted `EnableClipboardWatchingUi_1_prog` end-to-end,
+    and both `updateScope` lambdas forward exact parameters, `updateChangedFlags`, and `$default`. -/
+theorem enableClipboardWatchingUi_wrapper_and_recompose (enabled : Bool) (changed defMask : UInt32) :
     (∃ endSt,
       Jvm.runJvmRes settingsCtrlWrapperHooks 220 EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_prog
         (initComposeState
@@ -398,16 +424,22 @@ theorem enableClipboardWatchingUi_wrapper_and_recompose (enabled : Bool) :
       Jvm.runJvmRes settingsCtrlHooks 30 EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_lambda_1_prog
         (initComposeState
           [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)),
-           (2, .ext (.modifier [])), (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) =
+           (2, .ext (.modifier [])), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) ∧
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.user .prefsHolder), .ext (.user .composeLifePrefs), .ext (.modifier []),
+          .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) ∧
     (∃ endSt,
       Jvm.runJvmRes settingsCtrlHooks 30 EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_lambda_3_prog
         (initComposeState
-          [(0, .i32 1), (1, .ext (.lambda "setClip" 0)),
-           (2, .ext (.modifier [])), (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) =
+          [(0, .i32 (if enabled then 1 else 0)), (1, .ext (.lambda "setClip" 0)),
+           (2, .ext (.modifier [])), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) := by
-  cases enabled <;> exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.i32 (if enabled then 1 else 0), .ext (.lambda "setClip" 0), .ext (.modifier []),
+          .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) := by
+  cases enabled <;> exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 end UiSettings.KotlinJvmVerification

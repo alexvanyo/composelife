@@ -60,15 +60,32 @@ def toRingIndexModel (x y : Int32) : Option Int32 :=
     else
       none
 
+/-- Pure mathematical inverse of `toRingIndexMath` for non-negative ring indices `n ≥ 0`. -/
+def toRingOffsetMath (n : Int) : Int × Int :=
+  if n ≤ 0 then (0, 0)
+  else
+    let r : Int := (Nat.sqrt n.toNat + 1) / 2
+    let ringMin := (2 * (r - 1) + 1) * (2 * (r - 1) + 1)
+    let ringQ := 2 * r
+    let ringQ1 := ringMin + ringQ
+    let ringQ2 := ringQ1 + ringQ
+    let ringQ3 := ringQ2 + ringQ
+    if n < ringQ1 then (-r + n - ringMin, -r)
+    else if n < ringQ2 then (r, -r + n - ringQ1)
+    else if n < ringQ3 then (r - n + ringQ2, r)
+    else (-r, r - n + ringQ3)
+
+/-- Floating-point shell expression `floor((-4 + sqrt(16 - 16 * (1 - idx))) / 8)` in `Int.toRingOffset`. -/
+def toRingOffsetRingD (idx : Int32) : Float :=
+  let radInt : Int32 := (16 : Int32) - (16 : Int32) * ((1 : Int32) - idx)
+  Float.floor ((((-4 : Int32).toFloat) + Float.sqrt radInt.toFloat) / ((8 : Int32).toFloat))
+
 /-- Signed 32-bit JVM-faithful inverse `toRingOffset` model parameterized by float-to-int rounding. -/
 def toRingOffsetModel (d2i : Float → Int32) (idx : Int32) : Option UInt64 :=
   if idx == 0 then
     some 0
   else
-    let radInt : Int32 := (16 : Int32) - (16 : Int32) * ((1 : Int32) - idx)
-    let ringD : Float :=
-      Float.floor ((((-4 : Int32).toFloat) + Float.sqrt radInt.toFloat) / ((8 : Int32).toFloat))
-    let ring : Int32 := d2i ringD + 1
+    let ring : Int32 := d2i (toRingOffsetRingD idx) + 1
     let ringMin : Int32 := (2 * (ring - 1) + 1) * (2 * (ring - 1) + 1)
     let ringMax : Int32 := (2 * ring + 1) * (2 * ring + 1)
     let ringQ : Int32 := Int32.ofBitVec ((ringMax - ringMin).toBitVec.sdiv 4#32)

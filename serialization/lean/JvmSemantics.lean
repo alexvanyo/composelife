@@ -54,7 +54,7 @@ inductive SerExt where
   | uuidCompanion
   | uuidParseRef
   | lambda (target : String) (caps : List SerPayload)
-  | saver (saveFn restoreFn : String) (caps : List SerPayload)
+  | saver (saveFn restoreFn : String) (saveCaps restoreCaps : List SerPayload)
   deriving DecidableEq, Repr, Inhabited
 
 /-- Module heap tracking encoded outputs and decoder/lambda/serializer oracles. -/
@@ -67,6 +67,7 @@ structure SerHeap where
   decodedSurrogate : SerPayload := .obj 0
   fn1Eval : Nat → SerPayload → SerPayload := fun _ x => x
   sealedOrdinal : Nat → SerPayload → UInt32 := fun _ _ => 0
+  sealedLen : Nat → Nat := fun _ => 0
   sealedGet : Nat → UInt32 → SerPayload := fun _ _ => .obj 0
   encodeSavedState : Nat → SerPayload → Nat → Nat := fun _ _ _ => 0
   decodeSavedState : Nat → Nat → Nat → SerPayload := fun _ _ _ => .obj 0
@@ -92,8 +93,7 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => true
     | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => true
     | "androidx/compose/ui/geometry/Rect", .ext (.rect _) => true
-    | "[F", .heapRef _ => true
-    | _, _ => false
+    | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
   checkCast cls v :=
     match cls, v with
     | "kotlin/ranges/ClosedRange", .ext (.closedFloatRange _) => some v
@@ -102,7 +102,6 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => some v
     | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => some v
     | "androidx/compose/ui/geometry/Rect", .ext (.rect _) => some v
-    | "[F", .heapRef _ => some v
     | "java/lang/Integer", .ext (.boxedInt _) => some v
     | "kotlinx/serialization/SerializationStrategy", .ext (.surrogateSer _ _) => some v
     | "kotlinx/serialization/DeserializationStrategy", .ext (.surrogateSer _ _) => some v
@@ -122,29 +121,47 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
   stepInvokeSpecial st cls method desc :=
     match cls, method, desc, st.stack with
-    | "java/lang/Object", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
-    | "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
-    | "com/alexvanyo/composelife/serialization/IntOffsetSerializer", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
-    | "com/alexvanyo/composelife/serialization/OffsetSerializer", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
-    | "com/alexvanyo/composelife/serialization/RectSerializer", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "java/lang/Object", "<init>", "()V", .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance _ _) =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _ => .inr none
+    | "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer", "<init>", "()V", .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" _) =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _ => .inr none
+    | "com/alexvanyo/composelife/serialization/IntOffsetSerializer", "<init>", "()V", .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" _) =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _ => .inr none
+    | "com/alexvanyo/composelife/serialization/OffsetSerializer", "<init>", "()V", .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" _) =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _ => .inr none
+    | "com/alexvanyo/composelife/serialization/RectSerializer", "<init>", "()V", .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" _) =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _ => .inr none
     | "com/alexvanyo/composelife/serialization/UuidSaverKt$uuidSaver$2", "<init>", "(Ljava/lang/Object;)V",
         .ext .uuidCompanion :: .heapRef addr :: rest =>
-      let refVal : SerVal := .ext .uuidParseRef
-      let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then refVal else x | _ => x
-      .inl (some { st with pc := st.pc + 1, stack := stack' })
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/alexvanyo/composelife/serialization/UuidSaverKt$uuidSaver$2" _) =>
+        let refVal : SerVal := .ext .uuidParseRef
+        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then refVal else x | _ => x
+        .inl (some { st with pc := st.pc + 1, stack := stack' })
+      | _ => .inr none
     | "androidx/compose/ui/geometry/Rect", "<init>", "(FFFF)V",
         b :: r :: t :: l :: .heapRef addr :: rest =>
-      match l.asF32?, t.asF32?, r.asF32?, b.asF32? with
-      | some vl, some vt, some vr, some vb =>
+      match st.jvmHeap.get? addr, l.asF32?, t.asF32?, r.asF32?, b.asF32? with
+      | some (.instance "androidx/compose/ui/geometry/Rect" _), some vl, some vt, some vr, some vb =>
         let rectVal : SerVal := .ext (.rect { left := vl, top := vt, right := vr, bottom := vb })
         let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then rectVal else x | _ => x
         .inl (some { st with pc := st.pc + 1, stack := stack' })
-      | _, _, _, _ => .inr none
+      | _, _, _, _, _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
@@ -165,8 +182,10 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     | "kotlinx/serialization/builtins/BuiltinSerializersKt", "FloatArraySerializer",
         "()Lkotlinx/serialization/KSerializer;", rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext .floatArraySerializer :: rest })
-    | "androidx/compose/ui/unit/IntOffset", "constructor-impl", "(J)J", _ =>
-      .inl (some { st with pc := st.pc + 1 })
+    | "androidx/compose/ui/unit/IntOffset", "constructor-impl", "(J)J", v :: rest =>
+      match v.asI64? with
+      | some p => .inl (some { st with pc := st.pc + 1, stack := .i64 p :: rest })
+      | none => .inr none
     | "androidx/compose/ui/unit/IntOffset", "getX-impl", "(J)I", v :: rest =>
       match v.asI64? with
       | some p => .inl (some { st with pc := st.pc + 1, stack := .i32 (unpackIntOffsetX p).toUInt32 :: rest })
@@ -179,8 +198,10 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
       match v.asI64? with
       | some p => .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedIntOffset p) :: rest })
       | none => .inr none
-    | "androidx/compose/ui/geometry/Offset", "constructor-impl", "(J)J", _ =>
-      .inl (some { st with pc := st.pc + 1 })
+    | "androidx/compose/ui/geometry/Offset", "constructor-impl", "(J)J", v :: rest =>
+      match v.asI64? with
+      | some p => .inl (some { st with pc := st.pc + 1, stack := .i64 p :: rest })
+      | none => .inr none
     | "androidx/compose/ui/geometry/Offset", "box-impl", "(J)Landroidx/compose/ui/geometry/Offset;", v :: rest =>
       match v.asI64? with
       | some p => .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedOffset p) :: rest })
@@ -191,12 +212,12 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
       | none => .inr none
     | "androidx/compose/runtime/saveable/SaverKt", "Saver",
         "(Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Landroidx/compose/runtime/saveable/Saver;",
-        restoreVal :: .ext (.lambda saveTarget caps) :: rest =>
+        restoreVal :: .ext (.lambda saveTarget saveCaps) :: rest =>
       match restoreVal with
-      | .ext (.lambda rt _) =>
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.saver saveTarget rt caps) :: rest })
+      | .ext (.lambda rt restoreCaps) =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.saver saveTarget rt saveCaps restoreCaps) :: rest })
       | .ext .uuidParseRef =>
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.saver saveTarget "Uuid::parse" caps) :: rest })
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.saver saveTarget "Uuid::parse" saveCaps []) :: rest })
       | _ => .inr none
     | "androidx/savedstate/serialization/SavedStateEncoderKt", "encodeToSavedStateNullable",
         "(Lkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;Landroidx/savedstate/serialization/SavedStateConfiguration;)Landroidx/savedstate/SavedState;",
@@ -275,7 +296,10 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     | "java/util/List", "get", "(I)Ljava/lang/Object;",
         idx :: .ext (.enumValuesList seId) :: rest =>
       match idx.asI32? with
-      | some n => .inl (some { st with pc := st.pc + 1, stack := .ext (.payload (st.heap.sealedGet seId n)) :: rest })
+      | some n =>
+        if !n.toBitVec.slt 0#32 && n.toNat < st.heap.sealedLen seId then
+          .inl (some { st with pc := st.pc + 1, stack := .ext (.payload (st.heap.sealedGet seId n)) :: rest })
+        else .inr none
       | none => .inr none
     | _, _, _, _ => .inr none
   stepInvokeDynamic st bsm name desc :=
@@ -320,84 +344,92 @@ def mkSerHooks (resolveProg : String → Option (List JvmInstr)) (subFuel : Nat)
       match cls, method, desc, st.stack with
       | "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer", "deserialize",
           "(Lkotlinx/serialization/encoding/Decoder;)Lkotlin/ranges/ClosedRange;",
-          dec :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes serBaseHooks subFuel prog (initSerJvmState [(0, recv), (1, dec)] st.heap st.jvmHeap) with
+          dec :: .heapRef recvAddr :: rest =>
+        match st.jvmHeap.get? recvAddr, resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" _), some prog =>
+          match Jvm.runJvmRes serBaseHooks subFuel prog
+              (initSerJvmState [(0, .heapRef recvAddr), (1, dec)] st.heap st.jvmHeap) with
           | some (retVal, endSt) =>
             .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
-        | none => .inr none
+        | _, _ => .inr none
       | "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer", "serialize",
           "(Lkotlinx/serialization/encoding/Encoder;Lkotlin/ranges/ClosedRange;)V",
-          val :: enc :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes serBaseHooks subFuel prog (initSerJvmState [(0, recv), (1, enc), (2, val)] st.heap st.jvmHeap) with
+          val :: enc :: .heapRef recvAddr :: rest =>
+        match st.jvmHeap.get? recvAddr, resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some (.instance "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer" _), some prog =>
+          match Jvm.runJvmRes serBaseHooks subFuel prog
+              (initSerJvmState [(0, .heapRef recvAddr), (1, enc), (2, val)] st.heap st.jvmHeap) with
           | some (_, endSt) =>
             .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
-        | none => .inr none
+        | _, _ => .inr none
       | "com/alexvanyo/composelife/serialization/IntOffsetSerializer", "deserialize-Bjo55l4",
           "(Lkotlinx/serialization/encoding/Decoder;)J",
-          dec :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes serBaseHooks subFuel prog (initSerJvmState [(0, recv), (1, dec)] st.heap st.jvmHeap) with
+          dec :: .heapRef recvAddr :: rest =>
+        match st.jvmHeap.get? recvAddr, resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" _), some prog =>
+          match Jvm.runJvmRes serBaseHooks subFuel prog
+              (initSerJvmState [(0, .heapRef recvAddr), (1, dec)] st.heap st.jvmHeap) with
           | some (retVal, endSt) =>
             .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
-        | none => .inr none
+        | _, _ => .inr none
       | "com/alexvanyo/composelife/serialization/IntOffsetSerializer", "serialize-I_oMVgE",
           "(Lkotlinx/serialization/encoding/Encoder;J)V",
-          val :: enc :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes serBaseHooks subFuel prog (initSerJvmState [(0, recv), (1, enc), (2, val)] st.heap st.jvmHeap) with
+          val :: enc :: .heapRef recvAddr :: rest =>
+        match st.jvmHeap.get? recvAddr, resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some (.instance "com/alexvanyo/composelife/serialization/IntOffsetSerializer" _), some prog =>
+          match Jvm.runJvmRes serBaseHooks subFuel prog
+              (initSerJvmState [(0, .heapRef recvAddr), (1, enc), (2, val)] st.heap st.jvmHeap) with
           | some (_, endSt) =>
             .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
-        | none => .inr none
+        | _, _ => .inr none
       | "com/alexvanyo/composelife/serialization/OffsetSerializer", "deserialize-tuRUvjQ",
           "(Lkotlinx/serialization/encoding/Decoder;)J",
-          dec :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes serBaseHooks subFuel prog (initSerJvmState [(0, recv), (1, dec)] st.heap st.jvmHeap) with
+          dec :: .heapRef recvAddr :: rest =>
+        match st.jvmHeap.get? recvAddr, resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" _), some prog =>
+          match Jvm.runJvmRes serBaseHooks subFuel prog
+              (initSerJvmState [(0, .heapRef recvAddr), (1, dec)] st.heap st.jvmHeap) with
           | some (retVal, endSt) =>
             .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
-        | none => .inr none
+        | _, _ => .inr none
       | "com/alexvanyo/composelife/serialization/OffsetSerializer", "serialize-Uv8p0NA",
           "(Lkotlinx/serialization/encoding/Encoder;J)V",
-          val :: enc :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes serBaseHooks subFuel prog (initSerJvmState [(0, recv), (1, enc), (2, val)] st.heap st.jvmHeap) with
+          val :: enc :: .heapRef recvAddr :: rest =>
+        match st.jvmHeap.get? recvAddr, resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some (.instance "com/alexvanyo/composelife/serialization/OffsetSerializer" _), some prog =>
+          match Jvm.runJvmRes serBaseHooks subFuel prog
+              (initSerJvmState [(0, .heapRef recvAddr), (1, enc), (2, val)] st.heap st.jvmHeap) with
           | some (_, endSt) =>
             .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
-        | none => .inr none
+        | _, _ => .inr none
       | "com/alexvanyo/composelife/serialization/RectSerializer", "deserialize",
           "(Lkotlinx/serialization/encoding/Decoder;)Landroidx/compose/ui/geometry/Rect;",
-          dec :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes serBaseHooks subFuel prog (initSerJvmState [(0, recv), (1, dec)] st.heap st.jvmHeap) with
+          dec :: .heapRef recvAddr :: rest =>
+        match st.jvmHeap.get? recvAddr, resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" _), some prog =>
+          match Jvm.runJvmRes serBaseHooks subFuel prog
+              (initSerJvmState [(0, .heapRef recvAddr), (1, dec)] st.heap st.jvmHeap) with
           | some (retVal, endSt) =>
             .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
-        | none => .inr none
+        | _, _ => .inr none
       | "com/alexvanyo/composelife/serialization/RectSerializer", "serialize",
           "(Lkotlinx/serialization/encoding/Encoder;Landroidx/compose/ui/geometry/Rect;)V",
-          val :: enc :: recv :: rest =>
-        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-        | some prog =>
-          match Jvm.runJvmRes serBaseHooks subFuel prog (initSerJvmState [(0, recv), (1, enc), (2, val)] st.heap st.jvmHeap) with
+          val :: enc :: .heapRef recvAddr :: rest =>
+        match st.jvmHeap.get? recvAddr, resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some (.instance "com/alexvanyo/composelife/serialization/RectSerializer" _), some prog =>
+          match Jvm.runJvmRes serBaseHooks subFuel prog
+              (initSerJvmState [(0, .heapRef recvAddr), (1, enc), (2, val)] st.heap st.jvmHeap) with
           | some (_, endSt) =>
             .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
           | none => .inr none
-        | none => .inr none
+        | _, _ => .inr none
       | _, _, _, _ => serBaseHooks.stepInvokeVirtual st cls method desc }
 
 end Serialization.JvmVerification

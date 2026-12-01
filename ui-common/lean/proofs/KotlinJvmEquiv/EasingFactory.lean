@@ -97,16 +97,34 @@ theorem runFast_arraysToList {addr : Nat} {cls : String} {elems : Array JvmVal}
   dsimp only
   rw [hdec]
 
+theorem beqUiExt_pairList_refl {jh : Jvm.JvmHeap UiExt} (ps : List (Float32 × UiEasing)) :
+    (Jvm.JvmVal.ext (.pairList ps)).equalsModeled jh (fun e => beqUiExt e e) = true := by
+  simp only [Jvm.JvmVal.equalsModeled, beqUiExt, beq_self_eq_true, Bool.true_and, List.all_eq_true]
+  intro p hp
+  induction ps with
+  | nil => simp at hp
+  | cons hd tl ih =>
+    simp only [List.zip_cons_cons, List.mem_cons] at hp
+    rcases hp with rfl | hp'
+    · simp [Model.floatKeyEq]
+    · exact ih hp'
+
 theorem runFast_areEqual {a b : JvmVal}
-    (ha : a.equalsModeled jh = true := by rfl) (hb : b.equalsModeled jh = true := by rfl) :
+    (ha : a.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hb : b.equalsModeled jh (fun e => beqUiExt e e) = true) :
     Jvm.runJvmResFast (mkUiCommonHooks r d sf) (f + 1) prog pc
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z" :: rest)
         ⟨pc0, b :: a :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkUiCommonHooks r d sf) f prog (pc + 1) rest
         ⟨pc + 1, .bool (Jvm.JvmVal.beqVal beqUiExt a b) :: stk, locs, jh, hp⟩ := by
+  have hbeq : (mkUiCommonHooks r d sf).beqExt = beqUiExt := mkUiCommonHooks_beqExt r d sf
+  have ha' : a.equalsModeled jh (fun e => (mkUiCommonHooks r d sf).beqExt e e) = true := by
+    rw [hbeq]; exact ha
+  have hb' : b.equalsModeled jh (fun e => (mkUiCommonHooks r d sf).beqExt e e) = true := by
+    rw [hbeq]; exact hb
   have hs := Jvm.stepInstr_areEqual (mkUiCommonHooks r d sf) (pc := pc) (stkRest := stk) (locs := locs)
-    (hp := hp) ha hb
-  rw [mkUiCommonHooks_beqExt] at hs
+    (hp := hp) ha' hb'
+  rw [hbeq] at hs
   exact Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) hs rfl
 
 theorem runFast_mapPut {fs : Array (JvmVal → Option JvmVal)} {es : Array (Float32 → Float32)}
@@ -332,7 +350,7 @@ macro "easing_prefix " d:ident hget:ident hdec:ident : tactic => `(tactic| (
   ui_drfl_step $d
   rw [runFast_sortedWith $hget $hdec]
   ui_step_blk
-  rw [runFast_arraysToList $hget $hdec, runFast_areEqual]))
+  rw [runFast_arraysToList $hget $hdec, runFast_areEqual (beqUiExt_pairList_refl _) (beqUiExt_pairList_refl _)]))
 
 /-- Steps the sorted branch of `Easing` from `createMapBuilder` up to the `if_icmpne` size check. -/
 macro "easing_build " d:ident hget:ident hdec:ident hm1:ident hm2:ident hm3:ident : tactic => `(tactic| (
@@ -441,5 +459,31 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
     ui_step_blk
     rw [Jvm.runJvmResFast_ifne_fallthrough _ rfl]
     easing_throw d
+
+theorem Easing_some_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fuel : Nat)
+    (e0 : UiEasing) (ps : List (Float32 × UiEasing)) (arrAddr : Nat) (cls : String)
+    (hp : UiHeap) (jh : Jvm.JvmHeap UiExt)
+    (hget : jh.get? arrAddr = some (.objArray cls (ps.map encodeEasingPair).toArray))
+    (hlen : ps.length < 2 ^ 30) (hf : 90 ≤ fuel)
+    (ke : List Float32 × List UiEasing) (hval : validateEasingKeyframes e0 ps = some ke) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel EasingPiecewiseKt_Easing_prog
+        (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh) =
+        some (.ext (.easing (.piecewise hp.closures.size)), st') ∧
+      st'.jvmHeap = jh ∧
+      st'.heap = { hp with
+        maps := hp.maps.push (buildKeyframeMap e0 ps)
+        closures := hp.closures.push
+          ("EasingPiecewiseKt.Easing$lambda$3", [.ext (.floatList ke.1), .ext (.easingList ke.2)]) } := by
+  have h := Easing_equiv resolveProg d sf fuel e0 ps arrAddr cls hp jh hget hlen hf
+  rw [hval] at h
+  cases hres : Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel EasingPiecewiseKt_Easing_prog
+      (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh) with
+  | none => simp [hres] at h
+  | some p =>
+    rcases p with ⟨v, st'⟩
+    simp [hres] at h
+    rcases h with ⟨rfl, hjh, hhp⟩
+    exact ⟨st', rfl, hjh, hhp⟩
 
 end UiCommon.KotlinJvmVerification

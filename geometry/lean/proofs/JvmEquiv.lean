@@ -371,11 +371,11 @@ private theorem step_integer_valueOf {pc : Nat} {v : UInt32} {rest : List JvmVal
                    locals := locs, jvmHeap := jh, heap := hp }) :=
   Jvm.stepInvokeStatic_integer_valueOf geomHooks
 
-private theorem step_uint_ctor {pc : Nat} {v : JvmVal} {rest : List JvmVal}
+private theorem step_uint_ctor {pc : Nat} {v : UInt32} {rest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
     Jvm.stepInstr geomHooks (.invokestatic "kotlin/UInt" "constructor-impl" "(I)I")
-        { pc := pc, stack := v :: rest, locals := locs, jvmHeap := jh, heap := hp } =
-      .inl (some { pc := pc + 1, stack := v :: rest, locals := locs, jvmHeap := jh, heap := hp }) :=
+        { pc := pc, stack := .i32 v :: rest, locals := locs, jvmHeap := jh, heap := hp } =
+      .inl (some { pc := pc + 1, stack := .i32 v :: rest, locals := locs, jvmHeap := jh, heap := hp }) :=
   Jvm.stepInvokeStatic_uint_ctor geomHooks
 
 private theorem step_intrinsics_checkNotNull {pc addr : Nat} {msg : JvmVal} {rest : List JvmVal}
@@ -430,12 +430,14 @@ private theorem step_arraylength {pc addr : Nat} {rest : List JvmVal}
 private theorem step_checkcast_objArray {pc addr : Nat} {rest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
     {elemCls : String} {elems : Array JvmVal}
-    (hheap : jh.get? addr = some (.objArray elemCls elems)) :
+    (hheap : jh.get? addr = some (.objArray elemCls elems))
+    (hmatch : Jvm.isArraySubtypeOf Jvm.defaultIsSubtypeOf
+      (Jvm.jvmArrayTypeName elemCls) "[Ljava/lang/Object;" = true := by decide) :
     Jvm.stepInstr geomHooks (.checkcast "[Ljava/lang/Object;")
         { pc := pc, stack := .heapRef addr :: rest, locals := locs, jvmHeap := jh, heap := hp } =
       .inl (some { pc := pc + 1, stack := .heapRef addr :: rest,
                    locals := locs, jvmHeap := jh, heap := hp }) :=
-  Jvm.stepInstr_checkcast_objArray geomHooks hheap (by simp [Jvm.HeapObj.matchesType])
+  Jvm.stepInstr_checkcast_objArray geomHooks hheap (by simpa [Jvm.HeapObj.matchesType] using hmatch)
 
 private theorem step_aastore {pc addr : Nat} {val : JvmVal} {idx : UInt32} {rest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}

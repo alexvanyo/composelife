@@ -214,12 +214,17 @@ private theorem runFast_invokespecial_singletonInit {d f pc fuel : Nat} {prog re
 
 private theorem runFast_putstatic {d f pc fuel : Nat} {prog rest : List JvmInstr}
     {cls fld desc : String} {v : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    (hnarrow : Jvm.narrowForFieldDesc desc v = v := by rfl) :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.putstatic cls fld desc :: rest) ⟨pc, v :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, stack, locs, jh.setStatic cls fld v, hp⟩ :=
-  Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) rfl rfl
+        ⟨pc + 1, stack, locs, jh.setStatic cls fld v, hp⟩ := by
+  refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f) (.putstatic cls fld desc)
+      ⟨pc, v :: stack, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, stack, locs, jh.setStatic cls fld (Jvm.narrowForFieldDesc desc v), hp⟩) := rfl
+  rw [hs, hnarrow]
 
 private theorem runFast_checkcast_fn3 {d f pc fuel : Nat} {prog rest : List JvmInstr}
     {cid : Nat} {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
@@ -453,17 +458,26 @@ theorem runFast_sourceInfo {d f pc fuel : Nat} {prog rest : List JvmInstr}
   rfl
 
 theorem runFast_shouldExecute {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {flagsVal pVal : UInt32} {stack : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {flagsVal pVal : UInt32} {res : Bool} {stack : List JvmVal} {locs : Nat → JvmVal}
+    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    (hse : Compose.shouldExecute? hp.composer (pVal != 0) flagsVal.toInt32 = some res) :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "shouldExecute" "(ZI)Z" :: rest)
         ⟨pc, .i32 flagsVal :: .i32 pVal :: .ext .composer :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, .i32 (if Compose.shouldExecute hp.composer (pVal != 0) flagsVal.toInt32 then 1 else 0) :: stack,
-          locs, jh, hp⟩ := by
+        ⟨pc + 1, .i32 (if res then 1 else 0) :: stack, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
-  dsimp only [Jvm.stepInstr, Jvm.stepInvokeInterfaceGeneric, mkCalcHooks]
-  rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
+      (.invokeinterface "androidx/compose/runtime/Composer" "shouldExecute" "(ZI)Z")
+      ⟨pc, .i32 flagsVal :: .i32 pVal :: .ext .composer :: stack, locs, jh, hp⟩ =
+      match (match Compose.shouldExecute? hp.composer (pVal != 0) flagsVal.toInt32 with
+        | some r => (.inl (some ⟨pc + 1, .i32 (if r then 1 else 0) :: stack, locs, jh, hp⟩) : Option JvmState ⊕ Option JvmVal)
+        | none => .inr none) with
+      | .inl (some st') => .inl (some st')
+      | .inl none => .inr none
+      | .inr (some res) => .inr (some res)
+      | .inr none => .inr none := rfl
+  rw [hs, hse]
 
 theorem runFast_isTraceInProgress {d f pc fuel : Nat} {prog rest : List JvmInstr}
     {stack : List JvmVal} {locs : Nat → JvmVal}
@@ -531,7 +545,8 @@ private def mkRowLambdaProg (info : String) (traceKey : UInt32) (traceInfo rowTe
 private theorem rowLambda_exec (d f : Nat) (info : String) (traceKey : UInt32) (traceInfo rowText : String)
     (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (htrace : hp.composer.traceEnabled = false)
-    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
+    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
+    (hgrp : (Compose.currentGroup? hp.composer).isSome = true) :
     let hooks := mkCalcHooks calcProgLookup (d + 1) f
     let prog := mkRowLambdaProg info traceKey traceInfo rowText
     ∃ st',
@@ -565,10 +580,12 @@ private theorem rowLambda_exec (d f : Nat) (info : String) (traceKey : UInt32) (
   rw [runFast_iconst]
   rw [Jvm.runJvmResFast_at_branch_cons hooks (hbr := rfl), Jvm.evalResBranchInstrCons_goto]
   dsimp only [List.drop]
-  rw [runFast_iload, hl2, runFast_iconst, runFast_iand, runFast_shouldExecute]
-  have hse : Compose.shouldExecute hp.composer (((1 : UInt32) != 0)) ((6 &&& 1 : UInt32).toInt32) = true := by
-    simp [Compose.shouldExecute]
-  rw [hse]
+  have hse : Compose.shouldExecute? hp.composer (((1 : UInt32) != 0)) ((6 &&& 1 : UInt32).toInt32) = some true := by
+    unfold Compose.shouldExecute?
+    cases hc : Compose.currentGroup? hp.composer with
+    | none => simp [hc] at hgrp
+    | some g => simp
+  rw [runFast_iload, hl2, runFast_iconst, runFast_iand, runFast_shouldExecute hse]
   rw [ite_eq_left (by decide)]
   rw [Jvm.runJvmResFast_at_branch_cons hooks (hbr := rfl), Jvm.evalResBranchInstrCons_ifeq]
   rw [ite_eq_right (by decide)]
@@ -596,7 +613,8 @@ private theorem rowLambda_exec (d f : Nat) (info : String) (traceKey : UInt32) (
 
 theorem lambda_125313259_lambda_0_equiv (d f : Nat) (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (htrace : hp.composer.traceEnabled = false)
-    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
+    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
+    (hgrp : (Compose.currentGroup? hp.composer).isSome = true) :
     ∃ st',
       Jvm.runJvmRes (mkCalcHooks calcProgLookup (d + 1) f) 40 ComposableSingletons_CalculatorScreenKt_lambda_125313259_lambda_0_prog
         (initCalcJvmState [(0, .ext .unit), (1, .ext .composer), (2, .i32 6)] hp jh) =
@@ -605,11 +623,12 @@ theorem lambda_125313259_lambda_0_equiv (d f : Nat) (hp : CalcHeap) (jh : Jvm.Jv
       st'.heap = emitMosaicNode hp (.text "[7] [8] [9] [/]") :=
   rowLambda_exec d f "C63@2157L23:CalculatorScreen.kt#b0tpbg" 125313259
     "com.alexvanyo.composelife.mosaiccalculator.ComposableSingletons$CalculatorScreenKt.lambda$125313259.<anonymous> (CalculatorScreen.kt:63)"
-    "[7] [8] [9] [/]" hp jh htrace hunit
+    "[7] [8] [9] [/]" hp jh htrace hunit hgrp
 
 theorem lambda_9509460_lambda_0_equiv (d f : Nat) (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (htrace : hp.composer.traceEnabled = false)
-    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
+    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
+    (hgrp : (Compose.currentGroup? hp.composer).isSome = true) :
     ∃ st',
       Jvm.runJvmRes (mkCalcHooks calcProgLookup (d + 1) f) 40 ComposableSingletons_CalculatorScreenKt_lambda_9509460_lambda_0_prog
         (initCalcJvmState [(0, .ext .unit), (1, .ext .composer), (2, .i32 6)] hp jh) =
@@ -618,11 +637,12 @@ theorem lambda_9509460_lambda_0_equiv (d f : Nat) (hp : CalcHeap) (jh : Jvm.JvmH
       st'.heap = emitMosaicNode hp (.text "[4] [5] [6] [*]") :=
   rowLambda_exec d f "C66@2217L23:CalculatorScreen.kt#b0tpbg" 9509460
     "com.alexvanyo.composelife.mosaiccalculator.ComposableSingletons$CalculatorScreenKt.lambda$9509460.<anonymous> (CalculatorScreen.kt:66)"
-    "[4] [5] [6] [*]" hp jh htrace hunit
+    "[4] [5] [6] [*]" hp jh htrace hunit hgrp
 
 theorem lambda_2033009011_lambda_0_equiv (d f : Nat) (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (htrace : hp.composer.traceEnabled = false)
-    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
+    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
+    (hgrp : (Compose.currentGroup? hp.composer).isSome = true) :
     ∃ st',
       Jvm.runJvmRes (mkCalcHooks calcProgLookup (d + 1) f) 40 ComposableSingletons_CalculatorScreenKt_lambda_2033009011_lambda_0_prog
         (initCalcJvmState [(0, .ext .unit), (1, .ext .composer), (2, .i32 6)] hp jh) =
@@ -631,11 +651,12 @@ theorem lambda_2033009011_lambda_0_equiv (d f : Nat) (hp : CalcHeap) (jh : Jvm.J
       st'.heap = emitMosaicNode hp (.text "[1] [2] [3] [-]") :=
   rowLambda_exec d f "C69@2277L23:CalculatorScreen.kt#b0tpbg" 2033009011
     "com.alexvanyo.composelife.mosaiccalculator.ComposableSingletons$CalculatorScreenKt.lambda$2033009011.<anonymous> (CalculatorScreen.kt:69)"
-    "[1] [2] [3] [-]" hp jh htrace hunit
+    "[1] [2] [3] [-]" hp jh htrace hunit hgrp
 
 theorem lambda__238458734_lambda_0_equiv (d f : Nat) (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (htrace : hp.composer.traceEnabled = false)
-    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
+    (hunit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
+    (hgrp : (Compose.currentGroup? hp.composer).isSome = true) :
     ∃ st',
       Jvm.runJvmRes (mkCalcHooks calcProgLookup (d + 1) f) 40 ComposableSingletons_CalculatorScreenKt_lambda__238458734_lambda_0_prog
         (initCalcJvmState [(0, .ext .unit), (1, .ext .composer), (2, .i32 6)] hp jh) =
@@ -644,7 +665,7 @@ theorem lambda__238458734_lambda_0_equiv (d f : Nat) (hp : CalcHeap) (jh : Jvm.J
       st'.heap = emitMosaicNode hp (.text "[0] [C] [=] [+]") :=
   rowLambda_exec d f "C72@2337L23:CalculatorScreen.kt#b0tpbg" 4056508562
     "com.alexvanyo.composelife.mosaiccalculator.ComposableSingletons$CalculatorScreenKt.lambda$-238458734.<anonymous> (CalculatorScreen.kt:72)"
-    "[0] [C] [=] [+]" hp jh htrace hunit
+    "[0] [C] [=] [+]" hp jh htrace hunit hgrp
 
 theorem CalculatorApp_lambda_1_equiv (d f : Nat) (sid : Nat) (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (cSt : CalculatorState) (comp' : Compose.ComposerModel JvmVal)
@@ -972,7 +993,7 @@ theorem runFast_updateRememberedValue {d f pc fuel : Nat} {prog rest : List JvmI
   rfl
 
 theorem runFast_updateScope {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {closureVal : JvmVal} {gk : Int32} {stack : List JvmVal} {locs : Nat → JvmVal}
+    {closureVal : JvmVal} {gk : Compose.GroupPath} {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/ScopeUpdateScope" "updateScope"
@@ -1061,7 +1082,7 @@ theorem runFast_makeConcat_gt {d f pc fuel : Nat} {prog rest : List JvmInstr}
       | some s' => some (s', stack) | none => none) = _
     dsimp only
     rw [← heq]
-  dsimp [Jvm.stepInstr]
+  dsimp [Jvm.stepInstr, mkCalcHooks]
   rw [hmc]
 
 end MosaicCalculator.KotlinJvmVerification

@@ -426,10 +426,14 @@ private theorem stepInstr_aconstNull (hooks : Jvm.JvmHooks UiExt UiHeap)
 
 private theorem stepInstr_putstatic (r : String → Option (List JvmInstr)) (d sf : Nat)
     (pc : Nat) (cls fld desc : String) (v : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
-    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
+    (hvn : Jvm.narrowForFieldDesc desc v = v) :
     Jvm.stepInstr (mkUiCommonHooks r d sf) (.putstatic cls fld desc) ⟨pc, v :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, stk, locs, jh.setStatic cls fld v, hp⟩) := by
-  cases d <;> rfl
+  have h : Jvm.stepInstr (mkUiCommonHooks r d sf) (.putstatic cls fld desc) ⟨pc, v :: stk, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, stk, locs, jh.setStatic cls fld (Jvm.narrowForFieldDesc desc v), hp⟩) := by
+    cases d <;> rfl
+  rw [h, hvn]
 
 private theorem stepInstr_aload (hooks : Jvm.JvmHooks UiExt UiHeap)
     (pc idx : Nat) (stk : List JvmVal) (locs : Nat → JvmVal)
@@ -527,7 +531,7 @@ theorem clinit_TargetState_InProgress_equiv (resolveProg : String → Option (Li
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "com/alexvanyo/composelife/ui/util/TargetState$InProgress$Companion" "<init>" "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V") (by rfl) rfl]
     rw [stepInstr_invokespecial_companion]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.putstatic "com/alexvanyo/composelife/ui/util/TargetState$InProgress" "Companion" "Lcom/alexvanyo/composelife/ui/util/TargetState$InProgress$Companion;") (by rfl) rfl]
-    rw [stepInstr_putstatic]; dsimp only
+    rw [stepInstr_putstatic _ _ _ _ _ _ _ _ _ _ _ _ rfl]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .vreturn (by rfl) rfl]
     rw [stepInstr_vreturn]
   · simp [Jvm.JvmHeap.setStatic, Jvm.JvmHeap.getStatic?]
@@ -697,25 +701,27 @@ private theorem stepInstr_putfield_instance (hooks : Jvm.JvmHooks UiExt UiHeap)
     (stk : List JvmVal) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
     (objCls : String) (fields : List (String × JvmVal))
     (hget : jh.get? addr = some (.instance objCls fields))
-    (hsub : (objCls == cls || hooks.isSubtypeOf objCls cls) = true) :
+    (hsub : (objCls == cls || hooks.isSubtypeOf objCls cls) = true)
+    (hvn : Jvm.narrowForFieldDesc desc v = v := by rfl) :
     Jvm.stepInstr hooks (.putfield cls fld desc)
         ⟨pc, v :: .heapRef addr :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, stk, locs,
         jh.set addr (.instance objCls ((fld, v) :: fields.filter (fun (f, _) => f != fld))), hp⟩) :=
-  Jvm.stepInstr_putfield_instance hooks hget hsub
+  Jvm.stepInstr_putfield_instance hooks hget hsub hvn
 
 private theorem stepPutField_instance (resolveProg : String → Option (List JvmInstr))
     (d sf pc : Nat) (cls fld desc : String) (v : JvmVal) (addr : Nat)
     (stk : List JvmVal) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
     (objCls : String) (fields : List (String × JvmVal))
     (hget : jh.get? addr = some (.instance objCls fields))
-    (hsub : (objCls == cls || isUiCommonSubtypeOf objCls cls) = true) :
+    (hsub : (objCls == cls || isUiCommonSubtypeOf objCls cls) = true)
+    (hvn : Jvm.narrowForFieldDesc desc v = v := by rfl) :
     Jvm.stepInstr (mkUiCommonHooks resolveProg d sf) (.putfield cls fld desc)
         ⟨pc, v :: .heapRef addr :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, stk, locs,
         jh.set addr (.instance objCls ((fld, v) :: fields.filter (fun (f, _) => f != fld))), hp⟩) :=
   stepInstr_putfield_instance (mkUiCommonHooks resolveProg d sf) pc cls fld desc v addr stk locs jh hp
-    objCls fields hget (by rw [mkUiCommonHooks_isSubtypeOf]; exact hsub)
+    objCls fields hget (by rw [mkUiCommonHooks_isSubtypeOf]; exact hsub) hvn
 
 private theorem stepInstr_invokespecial_objInit_heapRef (resolveProg : String → Option (List JvmInstr))
     (d sf pc : Nat) (addr : Nat) (stk : List JvmVal) (locs : Nat → JvmVal)
@@ -792,7 +798,8 @@ private theorem stepInvokeVirtual_inProgress_getCurrent (resolveProg : String �
 private theorem stepAreEqual (resolveProg : String → Option (List JvmInstr))
     (d sf pc : Nat) (a b : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
-    (ha : a.equalsModeled jh = true) (hb : b.equalsModeled jh = true) :
+    (ha : a.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hb : b.equalsModeled jh (fun e => beqUiExt e e) = true) :
     Jvm.stepInvokeStaticGeneric (mkUiCommonHooks resolveProg d sf)
         ⟨pc, b :: a :: stk, locs, jh, hp⟩
         "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z" =
@@ -842,7 +849,8 @@ private theorem stepInstr_invokeVirtual_inProgress_getCurrent (resolveProg : Str
 private theorem stepInstr_areEqual (resolveProg : String → Option (List JvmInstr))
     (d sf pc : Nat) (a b : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
-    (ha : a.equalsModeled jh = true := by rfl) (hb : b.equalsModeled jh = true := by rfl) :
+    (ha : a.equalsModeled jh (fun e => beqUiExt e e) = true := by rfl)
+    (hb : b.equalsModeled jh (fun e => beqUiExt e e) = true := by rfl) :
     Jvm.stepInstr (mkUiCommonHooks resolveProg d sf)
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z")
         ⟨pc, b :: a :: stk, locs, jh, hp⟩ =
@@ -869,7 +877,8 @@ private theorem inProgress_ctor_prefix (resolveProg : String → Option (List Jv
     (hcls : cls = "com/alexvanyo/composelife/ui/util/TargetState$InProgress" ∨
       cls = "TargetState$InProgress")
     (c p : JvmVal) (pr : Float32) (m : JvmVal) (hp : UiHeap)
-    (hcm : c.equalsModeled jh = true) (hpm : p.equalsModeled jh = true) :
+    (hcm : c.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hpm : p.equalsModeled jh (fun e => beqUiExt e e) = true) :
     ∃ jhFinal locsFinal,
       Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) (k + 45)
           TargetState_InProgress_init_prog
@@ -904,7 +913,7 @@ private theorem inProgress_ctor_prefix (resolveProg : String → Option (List Jv
         fields.filter (fun (f, _) => f != "current")).filter (fun (f, _) => f != "provisional")).filter
         (fun (f, _) => f != "progress"))) :=
     Jvm.jvmHeap_get?_set_self hg2
-  have hm4 : ∀ v : JvmVal, v.equalsModeled jh4 = v.equalsModeled jh := fun v =>
+  have hm4 : ∀ v : JvmVal, v.equalsModeled jh4 (fun e => beqUiExt e e) = v.equalsModeled jh (fun e => beqUiExt e e) := fun v =>
     (Jvm.jvmVal_equalsModeled_set_instance hg3 v).trans ((Jvm.jvmVal_equalsModeled_set_instance hg2 v).trans
       ((Jvm.jvmVal_equalsModeled_set_instance hg1 v).trans (Jvm.jvmVal_equalsModeled_set_instance hget v)))
   refine ⟨jh4, (initUiJvmState [(0, .heapRef addr), (1, c), (2, p), (3, .f32 pr), (4, m)] hp jh).locals,
@@ -962,7 +971,8 @@ theorem inProgress_ctor_valid_equiv (resolveProg : String → Option (List JvmIn
       cls = "TargetState$InProgress")
     (c p : JvmVal) (pr : Float32) (m : JvmVal) (hp : UiHeap)
     (hne : Jvm.JvmVal.beqVal beqUiExt c p = false)
-    (hcm : c.equalsModeled jh = true) (hpm : p.equalsModeled jh = true) :
+    (hcm : c.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hpm : p.equalsModeled jh (fun e => beqUiExt e e) = true) :
     ∃ st',
       Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
           TargetState_InProgress_init_prog
@@ -998,7 +1008,8 @@ theorem inProgress_ctor_trap_equiv (resolveProg : String → Option (List JvmIns
       cls = "TargetState$InProgress")
     (c p : JvmVal) (pr : Float32) (m : JvmVal) (hp : UiHeap)
     (heq : Jvm.JvmVal.beqVal beqUiExt c p = true)
-    (hcm : c.equalsModeled jh = true) (hpm : p.equalsModeled jh = true) :
+    (hcm : c.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hpm : p.equalsModeled jh (fun e => beqUiExt e e) = true) :
     Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
         TargetState_InProgress_init_prog
         (initUiJvmState [(0, .heapRef addr), (1, c), (2, p), (3, .f32 pr), (4, m)] hp jh) =
@@ -1234,7 +1245,8 @@ theorem copy_valid_equiv (resolveProg : String → Option (List JvmInstr))
     (thisVal c p : JvmVal) (pr : Float32) (m : JvmVal)
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
     (hne : Jvm.JvmVal.beqVal beqUiExt c p = false)
-    (hcm : c.equalsModeled jh = true) (hpm : p.equalsModeled jh = true) :
+    (hcm : c.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hpm : p.equalsModeled jh (fun e => beqUiExt e e) = true) :
     ∃ st',
       Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel
           TargetState_InProgress_copy_prog (initUiJvmState [(0, thisVal), (1, c), (2, p), (3, .f32 pr), (4, m)] hp jh) =
@@ -1277,7 +1289,8 @@ theorem copy_trap_equiv (resolveProg : String → Option (List JvmInstr))
     (thisVal c p : JvmVal) (pr : Float32) (m : JvmVal)
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
     (heq : Jvm.JvmVal.beqVal beqUiExt c p = true)
-    (hcm : c.equalsModeled jh = true) (hpm : p.equalsModeled jh = true) :
+    (hcm : c.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hpm : p.equalsModeled jh (fun e => beqUiExt e e) = true) :
     Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel
         TargetState_InProgress_copy_prog (initUiJvmState [(0, thisVal), (1, c), (2, p), (3, .f32 pr), (4, m)] hp jh) =
       none := by
@@ -1478,8 +1491,8 @@ theorem copy_default_valid_equiv (resolveProg : String → Option (List JvmInstr
     (hne : Jvm.JvmVal.beqVal beqUiExt
       (if (mask &&& 1) == 0 then cArg else cOld)
       (if (mask &&& 2) == 0 then pArg else pOld) = false)
-    (hcm : (if (mask &&& 1) == 0 then cArg else cOld).equalsModeled jh = true)
-    (hpm : (if (mask &&& 2) == 0 then pArg else pOld).equalsModeled jh = true) :
+    (hcm : (if (mask &&& 1) == 0 then cArg else cOld).equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hpm : (if (mask &&& 2) == 0 then pArg else pOld).equalsModeled jh (fun e => beqUiExt e e) = true) :
     let cRes := if (mask &&& 1) == 0 then cArg else cOld
     let pRes := if (mask &&& 2) == 0 then pArg else pOld
     let prRes := if (mask &&& 4) == 0 then prArg else prOld
@@ -1528,8 +1541,8 @@ theorem copy_default_trap_equiv (resolveProg : String → Option (List JvmInstr)
     (heq : Jvm.JvmVal.beqVal beqUiExt
       (if (mask &&& 1) == 0 then cArg else cOld)
       (if (mask &&& 2) == 0 then pArg else pOld) = true)
-    (hcm : (if (mask &&& 1) == 0 then cArg else cOld).equalsModeled jh = true)
-    (hpm : (if (mask &&& 2) == 0 then pArg else pOld).equalsModeled jh = true) :
+    (hcm : (if (mask &&& 1) == 0 then cArg else cOld).equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hpm : (if (mask &&& 2) == 0 then pArg else pOld).equalsModeled jh (fun e => beqUiExt e e) = true) :
     Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 3) sf) fuel
         TargetState_InProgress_copy_default_prog
         (initUiJvmState [(0, .heapRef addr), (1, cArg), (2, pArg), (3, .f32 prArg),
@@ -1557,31 +1570,48 @@ theorem copy_default_trap_equiv (resolveProg : String → Option (List JvmInstr)
   rw [mkUiCommonHooks_stepInvokeVirtual_inProgress_copy, hcopyProg]; dsimp only
   rw [hcopyTrap]
 
-private theorem evalMakeConcat_inProgress_toString_none (c p m : JvmVal) (pr : Float32) :
+private theorem mkUiCommonHooks_formatConcatArgExt (resolveProg : String → Option (List JvmInstr))
+    (depth sf : Nat) :
+    (mkUiCommonHooks resolveProg depth sf).formatConcatArgExt = fun _ _ v => uiFormatConcatArg v := by
+  cases depth <;> rfl
+
+private def optStrVal : Option String → JvmVal
+  | some s => .str s
+  | none => .null
+
+private def optStrText : Option String → String
+  | some s => s
+  | none => "null"
+
+set_option maxRecDepth 4000 in
+private theorem evalMakeConcat_inProgress_toString (c p m : Option String) (pr : Float32) :
     Jvm.evalMakeConcatWithConstants
       "InProgress(current=\x01, provisional=\x01, progress=\x01, metadata=\x01)"
       "(Ljava/lang/Object;Ljava/lang/Object;FLjava/lang/Object;)Ljava/lang/String;"
-      [m, .f32 pr, p, c] = none := by
-  dsimp only [Jvm.evalMakeConcatWithConstants]
-  rw [show Jvm.parseMethodParamTags "(Ljava/lang/Object;Ljava/lang/Object;FLjava/lang/Object;)Ljava/lang/String;" =
-      ['L', 'L', 'F', 'L'] from by decide]
-  rw [show String.toList "InProgress(current=\x01, provisional=\x01, progress=\x01, metadata=\x01)" =
-      ['I','n','P','r','o','g','r','e','s','s','(','c','u','r','r','e','n','t','=','\x01',',',' ',
-       'p','r','o','v','i','s','i','o','n','a','l','=','\x01',',',' ','p','r','o','g','r','e','s','s','=',
-       '\x01',',',' ','m','e','t','a','d','a','t','a','=','\x01',')'] from by decide]
-  cases c <;> (try rfl) <;> (cases p <;> rfl)
+      [optStrVal m, .f32 pr, optStrVal p, optStrVal c] uiFormatConcatArg =
+      some ("InProgress(current=" ++ optStrText c ++ ", provisional=" ++ optStrText p ++
+        ", progress=" ++ uiFormatFloat32 pr ++ ", metadata=" ++ optStrText m ++ ")", []) := by
+  cases c <;> cases p <;> cases m <;>
+    (change some (_, []) = some (_, []); congr 2; simp only [String.append_assoc]; rfl)
 
-theorem toString_halts_equiv (resolveProg : String → Option (List JvmInstr))
-    (depth sf fuel : Nat) (hf : 10 ≤ fuel)
-    {jh : Jvm.JvmHeap UiExt} {addr : Nat} {c p : JvmVal} {pr : Float32} {m : JvmVal}
-    (hi : HasInProgressFields jh addr c p pr m) (hp : UiHeap) :
-    Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) fuel
-        TargetState_InProgress_toString_prog (initUiJvmState [(0, .heapRef addr)] hp jh) =
-      none := by
+theorem toString_equiv (resolveProg : String → Option (List JvmInstr))
+    (depth sf fuel : Nat) (hf : 11 ≤ fuel)
+    {jh : Jvm.JvmHeap UiExt} {addr : Nat} {c p m : Option String} {pr : Float32}
+    (hi : HasInProgressFields jh addr (optStrVal c) (optStrVal p) pr (optStrVal m)) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) fuel
+          TargetState_InProgress_toString_prog (initUiJvmState [(0, .heapRef addr)] hp jh) =
+        some (.str ("InProgress(current=" ++ optStrText c ++ ", provisional=" ++ optStrText p ++
+          ", progress=" ++ uiFormatFloat32 pr ++ ", metadata=" ++ optStrText m ++ ")"), st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
   dsimp only [initUiJvmState, Jvm.initJvmState]
   have h0 : ([(0, Jvm.JvmVal.heapRef addr)]).foldl (fun loc (i, v) => setLocal loc i v)
       (fun (_ : Nat) => (.i32 0 : JvmVal)) 0 = .heapRef addr := rfl
+  refine ⟨⟨9, [.str ("InProgress(current=" ++ optStrText c ++ ", provisional=" ++ optStrText p ++
+          ", progress=" ++ uiFormatFloat32 pr ++ ", metadata=" ++ optStrText m ++ ")")],
+        ([(0, Jvm.JvmVal.heapRef addr)]).foldl (fun loc (i, v) => setLocal loc i v)
+          (fun (_ : Nat) => (.i32 0 : JvmVal)), jh, hp⟩, ?_, rfl, rfl⟩
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getfield "com/alexvanyo/composelife/ui/util/TargetState$InProgress" "current" "Ljava/lang/Object;") (by rfl) rfl]
   rw [(stepGetField_inProgress resolveProg depth sf 1 hi).1]; dsimp only
@@ -1597,8 +1627,23 @@ theorem toString_halts_equiv (resolveProg : String → Option (List JvmInstr))
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokedynamic "makeConcatWithConstants"
     "InProgress(current=\x01, provisional=\x01, progress=\x01, metadata=\x01)"
     "(Ljava/lang/Object;Ljava/lang/Object;FLjava/lang/Object;)Ljava/lang/String;") (by rfl) rfl]
-  unfold Jvm.stepInstr
-  simp [evalMakeConcat_inProgress_toString_none c p m pr]
+  have hconcat :
+      Jvm.stepInstr (mkUiCommonHooks resolveProg depth sf)
+        (.invokedynamic "makeConcatWithConstants"
+          "InProgress(current=\x01, provisional=\x01, progress=\x01, metadata=\x01)"
+          "(Ljava/lang/Object;Ljava/lang/Object;FLjava/lang/Object;)Ljava/lang/String;")
+        ⟨8, [optStrVal m, .f32 pr, optStrVal p, optStrVal c], ([(0, Jvm.JvmVal.heapRef addr)]).foldl
+          (fun loc (i, v) => setLocal loc i v) (fun (_ : Nat) => (.i32 0 : JvmVal)), jh, hp⟩ =
+      .inl (some ⟨9, [.str ("InProgress(current=" ++ optStrText c ++ ", provisional=" ++ optStrText p ++
+          ", progress=" ++ uiFormatFloat32 pr ++ ", metadata=" ++ optStrText m ++ ")")],
+        ([(0, Jvm.JvmVal.heapRef addr)]).foldl
+          (fun loc (i, v) => setLocal loc i v) (fun (_ : Nat) => (.i32 0 : JvmVal)), jh, hp⟩) := by
+    unfold Jvm.stepInstr
+    simp only [beq_self_eq_true, ↓reduceIte, mkUiCommonHooks_formatConcatArgExt,
+      evalMakeConcat_inProgress_toString c p m pr]
+  rw [hconcat]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]
+  rw [stepInstr_areturn]
 
 def uiNullableHashCode (v : JvmVal) : Option UInt32 :=
   match v with
@@ -1914,7 +1959,7 @@ theorem equals_inProgress_equiv (resolveProg : String → Option (List JvmInstr)
     (hne : addr1 ≠ addr2)
     (hi1 : HasInProgressFields jh addr1 c1 p1 pr1 m1)
     (hi2 : HasInProgressFields jh addr2 c2 p2 pr2 m2) (hp : UiHeap)
-    (hmod : [c1, p1, m1, c2, p2, m2].all (·.equalsModeled jh) = true) :
+    (hmod : [c1, p1, m1, c2, p2, m2].all (fun v => v.equalsModeled jh (fun e => beqUiExt e e)) = true) :
     let eqBool :=
       Jvm.JvmVal.beqVal beqUiExt c1 c2 &&
       Jvm.JvmVal.beqVal beqUiExt p1 p2 &&
@@ -2977,7 +3022,8 @@ theorem map_inProgress_valid_equiv (resolveProg : String → Option (List JvmIns
     (hi : HasInProgressFields jh addr c p pr m) (hc : c.isCat2 = false) (hpv : p.isCat2 = false)
     (hp : UiHeap) (hfn : HasFn1Behavior hp fnVal f) (hfc : f c = some c') (hfp : f p = some p')
     (hne : Jvm.JvmVal.beqVal beqUiExt c' p' = false)
-    (hcm : c'.equalsModeled jh = true) (hpm : p'.equalsModeled jh = true) :
+    (hcm : c'.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hpm : p'.equalsModeled jh (fun e => beqUiExt e e) = true) :
     ∃ st',
       Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel
           TargetStateKt_map_prog (initUiJvmState [(0, .heapRef addr), (1, fnVal)] hp jh) =
@@ -3015,7 +3061,8 @@ theorem map_inProgress_trap_equiv (resolveProg : String → Option (List JvmInst
     (hi : HasInProgressFields jh addr c p pr m) (hc : c.isCat2 = false) (hpv : p.isCat2 = false)
     (hp : UiHeap) (hfn : HasFn1Behavior hp fnVal f) (hfc : f c = some c') (hfp : f p = some p')
     (heq : Jvm.JvmVal.beqVal beqUiExt c' p' = true)
-    (hcm : c'.equalsModeled jh = true) (hpm : p'.equalsModeled jh = true) :
+    (hcm : c'.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hpm : p'.equalsModeled jh (fun e => beqUiExt e e) = true) :
     Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel
         TargetStateKt_map_prog (initUiJvmState [(0, .heapRef addr), (1, fnVal)] hp jh) =
       none := by

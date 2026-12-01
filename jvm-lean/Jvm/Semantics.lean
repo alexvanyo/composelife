@@ -100,8 +100,8 @@ def JvmVal.beqVal {Ext : Type} (beqExt : Ext → Ext → Bool) : JvmVal Ext → 
   | .uninit, .uninit => true
   | .bool a, .bool b => a == b
   | .boxedBool a, .boxedBool b => a == b
-  | .boxedByte a, .boxedByte b => a == b
-  | .boxedUByte a, .boxedUByte b => a == b
+  | .boxedByte a, .boxedByte b => (a &&& 0xFF) == (b &&& 0xFF)
+  | .boxedUByte a, .boxedUByte b => (a &&& 0xFF) == (b &&& 0xFF)
   | .i32 a, .i32 b => a == b
   | .boxedInt a, .boxedInt b => a == b
   | .boxedUInt a, .boxedUInt b => a == b
@@ -172,12 +172,50 @@ def HeapObj.arrayLength? {Ext : Type} : HeapObj Ext → Option Nat
   | _ => none
 
 def jvmArrayTypeName (elemCls : String) : String :=
-  if elemCls.startsWith "[" then "[" ++ elemCls else "[L" ++ elemCls ++ ";"
+  match elemCls.toList with
+  | '[' :: _ => "[" ++ elemCls
+  | _ => "[L" ++ elemCls ++ ";"
 
-private def extractObjArrayElemClass? (cls : String) : Option String :=
-  if cls.startsWith "[L" && cls.endsWith ";" && cls.length ≥ 3 then
-    some ((cls.drop 2).dropEnd 1).toString
-  else none
+private def startsWithBracket (s : String) : Bool :=
+  match s.toList with
+  | '[' :: _ => true
+  | _ => false
+
+private def extractArrayElemType? (cls : String) : Option String :=
+  match cls.toList with
+  | '[' :: '[' :: rest => some (String.ofList ('[' :: rest))
+  | '[' :: 'L' :: rest =>
+    match rest.reverse with
+    | ';' :: innerRev =>
+      if innerRev.isEmpty then none else some (String.ofList innerRev.reverse)
+    | _ => none
+  | _ => none
+
+/-- Recursive JVM array subtyping (JVMS §4.10.1.2 / JLS §4.10.3):
+- Every array type is a subtype of `java/lang/Object`, `java/lang/Cloneable`, and `java/io/Serializable`.
+- Reference/multi-dimensional array types are covariant: `T[] <: U[]` iff `T <: U` (with nested array
+  types handled recursively, e.g., `String[][] <: Object[][]`, `int[][] <: Cloneable[]`). -/
+def isArraySubtypeOfAux (isSubtypeOf : String → String → Bool) : Nat → String → String → Bool
+  | 0, subArr, supCls => subArr == supCls
+  | fuel + 1, subArr, supCls =>
+    subArr == supCls || supCls == "java/lang/Object" ||
+      supCls == "java/lang/Cloneable" || supCls == "java/io/Serializable" ||
+    match extractArrayElemType? subArr, extractArrayElemType? supCls with
+    | some subElem, some supElem =>
+      if startsWithBracket subElem then
+        isArraySubtypeOfAux isSubtypeOf fuel subElem supElem
+      else if startsWithBracket supElem then
+        false
+      else
+        subElem == supElem || supElem == "java/lang/Object" || isSubtypeOf subElem supElem
+    | _, _ => false
+
+def isArraySubtypeOf (isSubtypeOf : String → String → Bool) (subArr supCls : String) : Bool :=
+  if subArr == supCls || supCls == "java/lang/Object" ||
+      supCls == "java/lang/Cloneable" || supCls == "java/io/Serializable" then
+    true
+  else
+    isArraySubtypeOfAux isSubtypeOf subArr.toList.length subArr supCls
 
 def HeapObj.matchesType {Ext : Type} (isSubtypeOf : String → String → Bool := fun a b => a == b)
     (cls : String) : HeapObj Ext → Bool
@@ -198,16 +236,12 @@ def HeapObj.matchesType {Ext : Type} (isSubtypeOf : String → String → Bool :
   | .doubleArray _ =>
     cls == "[D" || cls == "java/lang/Object" || cls == "java/lang/Cloneable" || cls == "java/io/Serializable"
   | .objArray elemCls _ =>
-    let arrCls := jvmArrayTypeName elemCls
-    let elemSub :=
-      match extractObjArrayElemClass? cls with
-      | some supElem => elemCls == supElem || isSubtypeOf elemCls supElem
-      | none => false
-    cls == arrCls || elemSub || cls == "[Ljava/lang/Object;" || cls == "java/lang/Object" ||
-      cls == "java/lang/Cloneable" || cls == "java/io/Serializable"
+    isArraySubtypeOf isSubtypeOf (jvmArrayTypeName elemCls) cls
   | .stringBuilder _ =>
-    cls == "java/lang/StringBuilder" || cls == "java/lang/CharSequence" || cls == "java/lang/Object" ||
-      isSubtypeOf "java/lang/StringBuilder" cls
+    cls == "java/lang/StringBuilder" || cls == "java/lang/AbstractStringBuilder" ||
+      cls == "java/lang/CharSequence" || cls == "java/lang/Appendable" ||
+      cls == "java/lang/Comparable" || cls == "java/io/Serializable" ||
+      cls == "java/lang/Object" || isSubtypeOf "java/lang/StringBuilder" cls
   | .instance objCls _ => cls == objCls || cls == "java/lang/Object" || isSubtypeOf objCls cls
 
 def HeapObj.getField? {Ext : Type} (isSubtypeOf : String → String → Bool := fun a b => a == b)
@@ -273,17 +307,33 @@ def JvmHeap.getStatic? {Ext : Type} (h : JvmHeap Ext) (cls field : String) : Opt
 def JvmHeap.setStatic {Ext : Type} (h : JvmHeap Ext) (cls field : String) (v : JvmVal Ext) : JvmHeap Ext :=
   { h with statics := (cls, field, v) :: h.statics.filter (fun (c, f, _) => !(c == cls && f == field)) }
 
-/-- Whether the generic model knows `v.equals(_)`: everything except references to `.instance` heap objects,
-whose `equals` may be overridden (data classes, collections), so address identity is not their `equals`, and
-dangling references. -/
-def JvmVal.equalsModeled {Ext : Type} (h : JvmHeap Ext) : JvmVal Ext → Bool
+/-- Narrow a primitive value to match a JVM field descriptor (`Z`/`B`/`S`/`C`) per JVMS §6.5.
+Reference, `I`, `J`, `F`, and `D` descriptors leave `v` unchanged. -/
+@[simp]
+def narrowForFieldDesc {Ext : Type} (desc : String) (v : JvmVal Ext) : JvmVal Ext :=
+  match desc with
+  | "Z" => match v.asI32? with | some x => .i32 (x &&& 1) | none => v
+  | "B" => match v.asI32? with | some x => .i32 (UInt32.ofBitVec ((x.toBitVec.setWidth 8).signExtend 32)) | none => v
+  | "S" => match v.asI32? with | some x => .i32 (UInt32.ofBitVec ((x.toBitVec.setWidth 16).signExtend 32)) | none => v
+  | "C" => match v.asI32? with | some x => .i32 (x &&& 0xFFFF) | none => v
+  | _ => v
+
+/-- Whether the generic model knows `v.equals(_)`: explicit whitelist of values with modeled equality.
+Rejects `.instance` heap objects (which may override `equals`), dangling `.heapRef`, `.strArr` (lacks heap
+reference identity), `.allocRef`, `.uninit`, and unmodeled `.ext` values (`extModeled e = false`). -/
+def JvmVal.equalsModeled {Ext : Type} (h : JvmHeap Ext)
+    (extModeled : Ext → Bool := fun _ => false) : JvmVal Ext → Bool
+  | .null | .unit | .bool _ | .boxedBool _ | .boxedByte _ | .boxedUByte _
+  | .i32 _ | .boxedInt _ | .boxedUInt _ | .i64 _ | .boxedLong _ | .boxedULong _
+  | .f32 _ | .f64 _ | .str _ => true
+  | .strArr _ | .allocRef _ | .uninit => false
   | .heapRef addr =>
     match h.get? addr with
     | some (.instance _ _) => false
     | some _ => true
     | none => false
-  | .pair a b => equalsModeled h a && equalsModeled h b
-  | _ => true
+  | .pair a b => equalsModeled h extModeled a && equalsModeled h extModeled b
+  | .ext e => extModeled e
 
 def JvmHeap.checkInstanceOf {Ext : Type} (h : JvmHeap Ext)
     (cls : String) (addr : Nat) (isSubtypeOf : String → String → Bool := fun a b => a == b) : Bool :=
@@ -441,7 +491,21 @@ def lookupswitchTarget (key : UInt32) (cases : List (Int32 × Nat)) (defaultTarg
 
 def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
   subCls == supCls || supCls == "java/lang/Object" ||
+  match subCls.toList with
+  | '[' :: _ =>
+    isArraySubtypeOf
+      (fun a b =>
+        a == b || b == "java/lang/Object" ||
+        match a, b with
+        | "java/lang/String", "java/lang/CharSequence" => true
+        | "java/lang/String", "java/io/Serializable" => true
+        | "java/lang/String", "java/lang/Comparable" => true
+        | _, _ => false)
+      subCls supCls
+  | _ =>
   match subCls, supCls with
+  | "java/util/ArrayList", "java/util/AbstractList" => true
+  | "java/util/ArrayList", "java/util/AbstractCollection" => true
   | "java/util/ArrayList", "java/util/List" => true
   | "java/util/ArrayList", "java/util/Collection" => true
   | "java/util/ArrayList", "java/lang/Iterable" => true
@@ -455,7 +519,10 @@ def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
   | "java/lang/String", "java/lang/CharSequence" => true
   | "java/lang/String", "java/io/Serializable" => true
   | "java/lang/String", "java/lang/Comparable" => true
+  | "java/lang/StringBuilder", "java/lang/AbstractStringBuilder" => true
   | "java/lang/StringBuilder", "java/lang/CharSequence" => true
+  | "java/lang/StringBuilder", "java/lang/Appendable" => true
+  | "java/lang/StringBuilder", "java/lang/Comparable" => true
   | "java/lang/StringBuilder", "java/io/Serializable" => true
   | "java/lang/Byte", "java/lang/Number" => true
   | "java/lang/Byte", "java/io/Serializable" => true
@@ -469,9 +536,6 @@ def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
   | "java/lang/Long", "java/io/Serializable" => true
   | "java/lang/Long", "java/lang/Comparable" => true
   | "java/lang/Number", "java/io/Serializable" => true
-  | "[Ljava/lang/String;", "[Ljava/lang/Object;" => true
-  | "[Ljava/lang/String;", "java/lang/Cloneable" => true
-  | "[Ljava/lang/String;", "java/io/Serializable" => true
   | _, _ => false
 
 def defaultCheckInstanceOf {Ext : Type} (extFn : String → Ext → Bool) (cls : String) (v : JvmVal Ext) : Bool :=
@@ -527,8 +591,9 @@ structure JvmHooks (Ext Heap : Type) where
     fun _ _ _ _ => .inr none
   stepPutField : JvmState Ext Heap → String → String → String → Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
     fun _ _ _ _ => .inr none
-  stepPutStatic : JvmState Ext Heap → String → String → String → Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
-    fun _ _ _ _ => .inr none
+  stepPutStatic : JvmState Ext Heap → String → String → String → Option (Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext)) :=
+    fun _ _ _ _ => none
+  formatConcatArgExt : JvmHeap Ext → Heap → JvmVal Ext → Option String := fun _ _ _ => none
 
 private def parseParamTagsAux (inArr inClass : Bool := false) : List Char → List Char
   | [] => []
@@ -552,13 +617,17 @@ def parseMethodParamTags (desc : String) : List Char :=
   | '(' :: rest => parseParamTagsAux false false rest
   | _ => []
 
-def formatConcatArg {Ext : Type} (tag : Char) (v : JvmVal Ext) : Option String :=
+def formatConcatArg {Ext : Type} (formatExt : JvmVal Ext → Option String := fun _ => none)
+    (tag : Char) (v : JvmVal Ext) : Option String :=
   match tag with
-  | 'I' | 'B' | 'S' => v.asI32?.map i32ToDecimalString
+  | 'I' => v.asI32?.map i32ToDecimalString
+  | 'B' => v.asI32?.map fun x => i32ToDecimalString (UInt32.ofBitVec ((x.toBitVec.setWidth 8).signExtend 32))
+  | 'S' => v.asI32?.map fun x => i32ToDecimalString (UInt32.ofBitVec ((x.toBitVec.setWidth 16).signExtend 32))
   | 'J' => v.asI64?.map i64ToDecimalString
   | 'C' => v.asI32? >>= utf16UnitToChar? |>.map String.singleton
-  | 'Z' => v.asI32?.map fun x => if x != 0 then "true" else "false"
-  | 'D' | 'F' => none
+  | 'Z' => v.asI32?.map fun x => if (x &&& 1) != 0 then "true" else "false"
+  | 'D' => match v with | .f64 _ => formatExt v | _ => none
+  | 'F' => match v with | .f32 _ => formatExt v | _ => none
   | _ =>
     match v with
     | .str s => some s
@@ -572,9 +641,10 @@ def formatConcatArg {Ext : Type} (tag : Char) (v : JvmVal Ext) : Option String :
     | .boxedBool b => some (if b then "true" else "false")
     | .i32 n => some (i32ToDecimalString n)
     | .i64 n => some (i64ToDecimalString n)
-    | _ => none
+    | _ => formatExt v
 
-private def interpConcatRecipeAux {Ext : Type} : List Char → List (Char × JvmVal Ext) → Option String
+private def interpConcatRecipeAux {Ext : Type} (formatExt : JvmVal Ext → Option String) :
+    List Char → List (Char × JvmVal Ext) → Option String
   | [], [] => some ""
   | [], _ :: _ => none
   | c :: cs, tagged =>
@@ -583,24 +653,26 @@ private def interpConcatRecipeAux {Ext : Type} : List Char → List (Char × Jvm
     else if c.toNat == 1 then
       match tagged with
       | (tag, v) :: tRest =>
-        match formatConcatArg tag v, interpConcatRecipeAux cs tRest with
+        match formatConcatArg formatExt tag v, interpConcatRecipeAux formatExt cs tRest with
         | some s1, some s2 => some (s1 ++ s2)
         | _, _ => none
       | [] => none
     else
-      match interpConcatRecipeAux cs tagged with
+      match interpConcatRecipeAux formatExt cs tagged with
       | some s2 => some (String.singleton c ++ s2)
       | none => none
 
 def evalMakeConcatWithConstants {Ext : Type} (recipe desc : String)
-    (stack : List (JvmVal Ext)) : Option (String × List (JvmVal Ext)) :=
+    (stack : List (JvmVal Ext))
+    (formatExt : JvmVal Ext → Option String := fun _ => none) :
+    Option (String × List (JvmVal Ext)) :=
   let tags := parseMethodParamTags desc
   let n := tags.length
   if stack.length < n then none
   else
     let args := (stack.take n).reverse
     let rest := stack.drop n
-    match interpConcatRecipeAux recipe.toList (tags.zip args) with
+    match interpConcatRecipeAux formatExt recipe.toList (tags.zip args) with
     | some s => some (s, rest)
     | none => none
 
@@ -611,15 +683,15 @@ def evalInstanceOf {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
   | .heapRef addr => jh.checkInstanceOf cls addr hooks.isSubtypeOf
   | _ => hooks.checkInstanceOf cls v
 
-/-- Fail-closed `instanceof` evaluation: returns `none` on dangling `.heapRef` addresses or
-non-reference primitive values (per JVMS §6.5), `some false` on `.null`, and otherwise
-delegates to `HeapObj.matchesType` or `evalInstanceOf`. -/
+/-- Fail-closed `instanceof` evaluation: returns `none` on dangling `.heapRef` addresses,
+uninitialized/opaque `.uninit`/`.allocRef`, or non-reference primitive values (per JVMS §6.5),
+`some false` on `.null`, and otherwise delegates to `HeapObj.matchesType` or `evalInstanceOf`. -/
 def evalInstanceOf? {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     (jh : JvmHeap Ext) (cls : String) (v : JvmVal Ext) : Option Bool :=
   match v with
   | .null => some false
   | .heapRef addr => (jh.get? addr).map fun obj => obj.matchesType hooks.isSubtypeOf cls
-  | .i32 _ | .i64 _ | .f32 _ | .f64 _ | .bool _ | .unit => none
+  | .i32 _ | .i64 _ | .f32 _ | .f64 _ | .bool _ | .unit | .uninit | .allocRef _ => none
   | _ => some (evalInstanceOf hooks jh cls v)
 
 def evalCheckCast {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
@@ -906,7 +978,8 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
   match cls with
   | "kotlin/UInt" =>
     match method, desc, st.stack with
-    | "constructor-impl", "(I)I", _ => .inl (some { st with pc := st.pc + 1 })
+    | "constructor-impl", "(I)I", v :: _ =>
+      if v.asI32?.isSome then .inl (some { st with pc := st.pc + 1 }) else .inr none
     | "box-impl", "(I)Lkotlin/UInt;", v :: rest =>
       match v.asI32? with
       | some x => .inl (some { st with pc := st.pc + 1, stack := .boxedUInt x :: rest })
@@ -914,7 +987,8 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "kotlin/ULong" =>
     match method, desc, st.stack with
-    | "constructor-impl", "(J)J", _ => .inl (some { st with pc := st.pc + 1 })
+    | "constructor-impl", "(J)J", v :: _ =>
+      if v.asI64?.isSome then .inl (some { st with pc := st.pc + 1 }) else .inr none
     | "box-impl", "(J)Lkotlin/ULong;", v :: rest =>
       match v.asI64? with
       | some x => .inl (some { st with pc := st.pc + 1, stack := .boxedULong x :: rest })
@@ -922,16 +996,18 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "kotlin/UByte" =>
     match method, desc, st.stack with
-    | "constructor-impl", "(B)B", _ => .inl (some { st with pc := st.pc + 1 })
+    | "constructor-impl", "(B)B", v :: _ =>
+      if v.asI32?.isSome then .inl (some { st with pc := st.pc + 1 }) else .inr none
     | "box-impl", "(B)Lkotlin/UByte;", v :: rest =>
       match v.asI32? with
       | some x => .inl (some { st with pc := st.pc + 1, stack := .boxedUByte (x &&& 0xFF) :: rest })
       | none => .inr none
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "kotlin/ULongArray" =>
-    match method, desc with
-    | "constructor-impl", "([J)[J" => .inl (some { st with pc := st.pc + 1 })
-    | _, _ => hooks.stepInvokeStatic st cls method desc
+    match method, desc, st.stack with
+    | "constructor-impl", "([J)[J", v :: _ =>
+      if v.isRef then .inl (some { st with pc := st.pc + 1 }) else .inr none
+    | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "kotlin/jvm/internal/Intrinsics" =>
     match method, desc, st.stack with
     | "compare", "(II)I", b :: a :: rest =>
@@ -941,7 +1017,8 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
         .inl (some { st with pc := st.pc + 1, stack := .i32 res :: rest })
       | _, _ => .inr none
     | "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z", b :: a :: rest =>
-      if a.equalsModeled st.jvmHeap && b.equalsModeled st.jvmHeap then
+      if a.equalsModeled st.jvmHeap (fun e => hooks.beqExt e e) &&
+          b.equalsModeled st.jvmHeap (fun e => hooks.beqExt e e) then
         .inl (some { st with pc := st.pc + 1, stack := .bool (JvmVal.beqVal hooks.beqExt a b) :: rest })
       else hooks.stepInvokeStatic st cls method desc
     | "checkNotNull", "(Ljava/lang/Object;Ljava/lang/String;)V", _msg :: obj :: rest
@@ -1184,7 +1261,9 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     | "toSet", "(Ljava/lang/Iterable;)Ljava/util/Set;", .heapRef colAddr :: rest =>
       match extractListArray? st.jvmHeap colAddr with
       | some elems =>
-        if !elems.toList.all (·.equalsModeled st.jvmHeap) then hooks.stepInvokeStatic st cls method desc else
+        if !elems.toList.all (·.equalsModeled st.jvmHeap (fun e => hooks.beqExt e e)) then
+          hooks.stepInvokeStatic st cls method desc
+        else
         let dedup := (dedupJvmVals (JvmVal.beqVal hooks.beqExt) elems.toList).toArray
         let (arrAddr, h1) := st.jvmHeap.alloc (.objArray "java/lang/Object" dedup)
         let (setAddr, h2) := h1.alloc (.instance "java/util/Set" [("arr", .heapRef arrAddr)])
@@ -1197,13 +1276,13 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
       match fromVal.asI32?, toVal.asI32? with
       | some f, some t => stepCopyOfRange st addr f.toBitVec.toInt t.toBitVec.toInt rest
       | _, _ => .inr none
-    | "fill$default", _handler :: maskVal :: toVal :: fromVal :: elem :: .heapRef addr :: rest =>
-      stepFillRange hooks st addr elem fromVal toVal maskVal rest
+    | "fill$default", handler :: maskVal :: toVal :: fromVal :: elem :: .heapRef addr :: rest =>
+      if handler.isNull then stepFillRange hooks st addr elem fromVal toVal maskVal rest else .inr none
     | _, _ => hooks.stepInvokeStatic st cls method desc
   | "kotlin/collections/unsigned/UArraysKt" =>
     match method, st.stack with
-    | "fill-WpHrYlw$default", _handler :: maskVal :: toVal :: fromVal :: elem :: .heapRef addr :: rest =>
-      stepFillRange hooks st addr elem fromVal toVal maskVal rest
+    | "fill-WpHrYlw$default", handler :: maskVal :: toVal :: fromVal :: elem :: .heapRef addr :: rest =>
+      if handler.isNull then stepFillRange hooks st addr elem fromVal toVal maskVal rest else .inr none
     | _, _ => hooks.stepInvokeStatic st cls method desc
   | "kotlin/text/StringsKt" =>
     match method, desc, st.stack with
@@ -1283,7 +1362,7 @@ def stepInvokeInterfaceGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
             .inl (some { st with pc := st.pc + 1, stack := .i32 1 :: rest, jvmHeap := h1 })
           else .inr none
         | _ => .inr none
-      | _ => .inr none
+      | _ => hooks.stepInvokeInterface st cls method desc
     | _ => hooks.stepInvokeInterface st cls method desc
   | _, _, _, _ => hooks.stepInvokeInterface st cls method desc
 
@@ -1978,12 +2057,13 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
   | .invokeinterface cls method desc => stepInvokeInterfaceGeneric hooks st cls method desc
   | .invokedynamic bsmKind bsmArg desc =>
     if bsmKind == "makeConcatWithConstants" then
-      match evalMakeConcatWithConstants bsmArg desc st.stack with
+      match evalMakeConcatWithConstants bsmArg desc st.stack (hooks.formatConcatArgExt st.jvmHeap st.heap) with
       | some (s, rest) => .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
       | none => .inr none
     else hooks.stepInvokeDynamic st bsmKind bsmArg desc
   | .getfield cls field desc =>
     match st.stack with
+    | .null :: _ => .inr none
     | .heapRef addr :: rest =>
       match st.jvmHeap.get? addr with
       | some (.instance objCls fields) =>
@@ -1996,10 +2076,12 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
     | _ => hooks.stepGetField st cls field desc
   | .putfield cls field desc =>
     match st.stack with
+    | _ :: .null :: _ => .inr none
     | v :: .heapRef addr :: rest =>
       match st.jvmHeap with
       | ⟨⟨objs⟩, statics⟩ =>
-        match updateInstanceFieldInList hooks.isSubtypeOf cls field v objs addr with
+        let nv := narrowForFieldDesc desc v
+        match updateInstanceFieldInList hooks.isSubtypeOf cls field nv objs addr with
         | .updated objs' =>
           .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := ⟨⟨objs'⟩, statics⟩ })
         | .wrongOwner => .inr none
@@ -2016,12 +2098,14 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
     match st.stack with
     | v :: rest =>
       match hooks.stepPutStatic st cls field desc with
-      | .inl (some st') => .inl (some st')
-      | .inl none => .inr none
-      | .inr (some res) => .inr (some res)
-      | .inr none =>
-        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := st.jvmHeap.setStatic cls field v })
-    | _ => hooks.stepPutStatic st cls field desc
+      | some (.inl (some st')) => .inl (some st')
+      | some (.inl none) => .inr none
+      | some (.inr (some res)) => .inr (some res)
+      | some (.inr none) => .inr none
+      | none =>
+        let nv := narrowForFieldDesc desc v
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := st.jvmHeap.setStatic cls field nv })
+    | _ => .inr none
   | .ireturn =>
     match st.stack with
     | v :: _ => .inr (some (hooks.ireturnVal v))
@@ -2037,7 +2121,8 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
 theorem stepInstr_areEqual {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     {pc : Nat} {a b : JvmVal Ext} {stkRest : List (JvmVal Ext)}
     {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap}
-    (ha : a.equalsModeled jh = true) (hb : b.equalsModeled jh = true) :
+    (ha : a.equalsModeled jh (fun e => hooks.beqExt e e) = true)
+    (hb : b.equalsModeled jh (fun e => hooks.beqExt e e) = true) :
     stepInstr hooks
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z")
         ⟨pc, b :: a :: stkRest, locs, jh, hp⟩ =
@@ -2045,7 +2130,8 @@ theorem stepInstr_areEqual {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
   have h : stepInstr hooks
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z")
         ⟨pc, b :: a :: stkRest, locs, jh, hp⟩ =
-      if (a.equalsModeled jh && b.equalsModeled jh) = true then
+      if (a.equalsModeled jh (fun e => hooks.beqExt e e) &&
+          b.equalsModeled jh (fun e => hooks.beqExt e e)) = true then
         .inl (some ⟨pc + 1, .bool (JvmVal.beqVal hooks.beqExt a b) :: stkRest, locs, jh, hp⟩)
       else hooks.stepInvokeStatic ⟨pc, b :: a :: stkRest, locs, jh, hp⟩
         "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z" := rfl
@@ -2185,13 +2271,14 @@ theorem stepInvokeStatic_arraysFillAll_obj {Ext Heap : Type} (hooks : JvmHooks E
     {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap}
     {cls : String} {elems : Array (JvmVal Ext)} {desc : String}
     (hcompat : isArrayElemCompat hooks jh cls elem = true)
-    (hget : jh.get? addr = some (.objArray cls elems)) :
+    (hget : jh.get? addr = some (.objArray cls elems))
+    (hhandler : handler.isNull = true := by rfl) :
     stepInvokeStaticGeneric hooks
         ⟨pc, handler :: .i32 6 :: .i32 0 :: .i32 0 :: elem :: .heapRef addr :: stkRest, locs, jh, hp⟩
         "kotlin/collections/ArraysKt" "fill$default" desc =
       .inl (some ⟨pc + 1, stkRest, locs,
         jh.set addr (.objArray cls (Array.ofFn (n := elems.size) fun _ => elem)), hp⟩) := by
-  simp +decide [stepInvokeStaticGeneric, stepFillRange, hcompat, hget]
+  simp +decide [stepInvokeStaticGeneric, stepFillRange, hhandler, hcompat, hget]
   have hnn : ¬((elems.size : Int) < 0) := by omega
   simp [hnn]
 
@@ -2199,13 +2286,14 @@ theorem stepInvokeStatic_uarraysFillAll_byte {Ext Heap : Type} (hooks : JvmHooks
     {pc : Nat} {handler : JvmVal Ext} {ev : UInt32} {addr : Nat} {stkRest : List (JvmVal Ext)}
     {locs : Nat → JvmVal Ext} {jh : JvmHeap Ext} {hp : Heap}
     {elems : Array UInt8} {desc : String}
-    (hget : jh.get? addr = some (.byteArray elems)) :
+    (hget : jh.get? addr = some (.byteArray elems))
+    (hhandler : handler.isNull = true := by rfl) :
     stepInvokeStaticGeneric hooks
         ⟨pc, handler :: .i32 6 :: .i32 0 :: .i32 0 :: .i32 ev :: .heapRef addr :: stkRest, locs, jh, hp⟩
         "kotlin/collections/unsigned/UArraysKt" "fill-WpHrYlw$default" desc =
       .inl (some ⟨pc + 1, stkRest, locs,
         jh.set addr (.byteArray (Array.ofFn (n := elems.size) fun _ => ev.toUInt8)), hp⟩) := by
-  simp +decide [stepInvokeStaticGeneric, stepFillRange, hget]
+  simp +decide [stepInvokeStaticGeneric, stepFillRange, hhandler, hget]
   have hnn : ¬((elems.size : Int) < 0) := by omega
   simp [hnn]
 

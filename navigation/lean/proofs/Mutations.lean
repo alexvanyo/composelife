@@ -15,11 +15,15 @@
  -/
 
 import models.BackstackNavigationModel
+import models.BackstackStateModel
+import models.SceneStrategyModel
 import proofs.BackstackNavigationModelProofs
 
 namespace Navigation.Mutations
 
 open Navigation.Model
+open Navigation.KotlinModel
+open Navigation.SceneModel
 
 /-- Non-vacuity check: a concrete two-entry backstack satisfies `WellFormedBackstack`
     and demonstrates `navigate`, `popBackstack`, and `popUpTo` behavior. -/
@@ -78,6 +82,53 @@ theorem mutantPopUpToAlwaysInclusive_violates_noninclusive_root :
     let e1 : BackstackEntry String := .root "home" 1
     let e2 : BackstackEntry String := .node "detail" e1 2
     mutantPopUpToAlwaysInclusive [(2, e2), (1, e1)] 2 1 ≠ .ok [(1, e1)] 1 := by
+  decide +kernel
+
+/-- Mutant: emitting child before parent violates `isTopologicallyOrdered` in `BackstackStateModel`. -/
+def mutantTopologicalReverse : List SurrogateEntryModel :=
+  [ { id := "child", previousId := some "root", value := "v1" },
+    { id := "root", previousId := none, value := "v0" } ]
+
+theorem mutantTopologicalReverse_violates_order :
+    isTopologicallyOrdered mutantTopologicalReverse = false := by
+  decide +kernel
+
+/-- Non-vacuity check: parent-before-child surrogate ordering satisfies `isTopologicallyOrdered`. -/
+theorem topologicalOrder_rootBeforeChild_valid :
+    isTopologicallyOrdered
+      [ { id := "root", previousId := none, value := "v0" },
+        { id := "child", previousId := some "root", value := "v1" } ] = true := by
+  decide +kernel
+
+/-- Mutant: right-biased `thenStrategy` ignores the first strategy when both produce scenes. -/
+def mutantThenStrategyRightBiased {E S : Type} (s1 s2 : List E → Option S) (entries : List E) : Option S :=
+  match s2 entries with
+  | some scene => some scene
+  | none => s1 entries
+
+theorem mutantThenStrategyRightBiased_violates_left_bias :
+    mutantThenStrategyRightBiased (fun (_ : List Nat) => some 1) (fun _ => some 2) [10] ≠
+      thenStrategy (fun (_ : List Nat) => some 1) (fun _ => some 2) [10] := by
+  decide +kernel
+
+/-- Mutant: always falling back even when the primary strategy succeeds violates `calculateWithFallback`. -/
+def mutantCalculateAlwaysFallback {E S : Type} (_s : List E → Option S) (fallback : List E → S) (entries : List E) : S :=
+  fallback entries
+
+theorem mutantCalculateAlwaysFallback_violates_primary :
+    mutantCalculateAlwaysFallback (fun (_ : List Nat) => some 1) (fun _ => 2) [10] ≠
+      calculateWithFallback (fun (_ : List Nat) => some 1) (fun _ => 2) [10] := by
+  decide +kernel
+
+/-- Mutant: `singlePaneCalculate` taking `head?` instead of `getLast?` picks the wrong active entry. -/
+def mutantSinglePaneTakeHead {K E : Type} (contentKey : E → K) (entries : List E) :
+    Option (SinglePaneSceneModel K E) :=
+  match entries with
+  | [] => none
+  | h :: t => some { key := contentKey h, entry := h, previousEntries := t }
+
+theorem mutantSinglePaneTakeHead_violates_last_entry :
+    mutantSinglePaneTakeHead id [1, 2] ≠ singlePaneCalculate id [1, 2] := by
   decide +kernel
 
 end Navigation.Mutations

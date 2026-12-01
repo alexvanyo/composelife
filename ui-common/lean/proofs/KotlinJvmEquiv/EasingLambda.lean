@@ -357,4 +357,26 @@ theorem Easing_lambda_3_equiv (resolveProg : String → Option (List JvmInstr)) 
     rw [runFast_transform_const hg, runFast_freturn, float32_ofBits_one]
     rfl
 
+theorem Easing_lambda_3_some_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fuel : Nat)
+    (hext : ExtendsUiProgs resolveProg) (keys : List Float32) (es : List UiEasing) (t out : Float32)
+    (hp : UiHeap) (jh : Jvm.JvmHeap UiExt) (hlen : keys.length < 2 ^ 30)
+    (hes : ∀ e ∈ es, ∃ eid, e = .const eid ∧ eid < hp.easings.size)
+    (hsf : 21 * keys.length + 20 ≤ sf) (hf : 60 ≤ fuel)
+    (heval : evalPiecewiseEasing (constEasingTransform hp) keys es t = some out) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel EasingPiecewiseKt_Easing_lambda_3_prog
+        (initUiJvmState [(0, .ext (.floatList keys)), (1, .ext (.easingList es)), (2, .f32 t)] hp jh) =
+        some (.f32 out, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  have h := Easing_lambda_3_equiv resolveProg d sf fuel hext keys es t hp jh hlen hes hsf hf
+  rw [heval] at h
+  cases hres : Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel EasingPiecewiseKt_Easing_lambda_3_prog
+      (initUiJvmState [(0, .ext (.floatList keys)), (1, .ext (.easingList es)), (2, .f32 t)] hp jh) with
+  | none => simp [hres] at h
+  | some p =>
+    rcases p with ⟨v, st'⟩
+    simp [hres] at h
+    rcases h with ⟨rfl, hjh, hhp⟩
+    exact ⟨st', rfl, hjh, hhp⟩
+
 end UiCommon.KotlinJvmVerification

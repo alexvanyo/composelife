@@ -439,10 +439,10 @@ private theorem stepStatic_parseMCNodeLine_none {pc : Nat} {addr : Nat}
   rw [hb, hnone]
   dsimp only [Jvm.JvmHeap.alloc]
 
-private theorem stepStatic_uintCtor5a {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+private theorem stepStatic_uintCtor5a {pc : Nat} {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩ "kotlin/UInt" "constructor-impl" "(I)I" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := by
+    stepInvokeStatic ⟨pc, .i32 v :: stk, locs, jh, hp⟩ "kotlin/UInt" "constructor-impl" "(I)I" =
+      .inl (some ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩) := by
   cases hp; rfl
 
 private theorem stepStatic_emptyMacroCellUInt32 {pc : Nat} {lvl : UInt32} {rest : List JvmVal}
@@ -1383,7 +1383,7 @@ theorem deserializeMacrocell_loop_exit_none (f : Nat) (locs : Nat → JvmVal)
     exact h0' hpc hdrop
   exact h0 rfl List.drop_zero f
 
-private theorem step_deserLoop_prelude {f : Nat} {locs : Nat → JvmVal}
+theorem step_deserLoop_prelude {f : Nat} {locs : Nat → JvmVal}
     {lines : Array String} {bytesAddr : Nat} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     (hl0 : locs 0 = .strArr lines) (hl4 : locs 4 = .heapRef bytesAddr) :
     runJvmResFast (f + 6) f_Algorithm_deserializeMacrocell_loop_prog 0
@@ -2085,7 +2085,7 @@ theorem step_deserLoop_parseNode_none {locs : Nat → JvmVal}
   rw [runJvmResFast_checkNotNull_nonnull (by intro h; cases h)]
   step1_ex
   rw [show f + 34 = (f + 33) + 1 from by omega]
-  rw [runJvmResFast_checkcast_objArray hgetP (Or.inl rfl)]
+  rw [runJvmResFast_checkcast_objArray hgetP rfl]
   step1_ex
   rw [show f + 32 = (f + 31) + 1 from by omega]
   rw [runJvmResFast_aaload hgetP (by decide) (by decide)]
@@ -2897,7 +2897,7 @@ theorem step_deserLoop_exit_some {f : Nat} {locs : Nat → JvmVal}
     rw [runJvmResFast_checkNotNull_nonnull (by intro h; cases h)]
     step1; rw [hl12]
     rw [show g + 23 = (g + 22) + 1 from by omega]
-    rw [runJvmResFast_checkcast_objArray hnodes (Or.inl rfl)]
+    rw [runJvmResFast_checkcast_objArray hnodes rfl]
     rw [deserLoop_drop_15]
     step1
     rw [show g + 21 = (g + 20) + 1 from by omega]
@@ -2907,12 +2907,12 @@ theorem step_deserLoop_exit_some {f : Nat} {locs : Nat → JvmVal}
     rw [show g + 18 = (g + 17) + 1 from by omega]
     rw [runJvmResFast_checkNotNull_nonnull (by intro h; cases h)]
     rw [show g + 17 = (g + 16) + 1 from by omega]
-    rw [runJvmResFast_checkcast_objArray hnodesData (Or.inl rfl)]
+    rw [runJvmResFast_checkcast_objArray hnodesData rfl]
     step1; step1
     (conv in (runJvmResFast _ _ _ _ _) => norm_jvm_locals)
     rw [hl12]
     rw [show g + 14 = (g + 13) + 1 from by omega]
-    rw [runJvmResFast_checkcast_objArray hnodes (Or.inl rfl)]
+    rw [runJvmResFast_checkcast_objArray hnodes rfl]
     step1
     rw [show g + 12 = (g + 11) + 1 from by omega]
     rw [runJvmResFast_aaload hnodes (by decide) (by simp)]
@@ -3037,7 +3037,7 @@ private theorem step_deserLoop_unboxUInt {pc : Nat} {idx u : UInt32} {dst tmp tm
     dsimp only [unboxUIntInstrs, List.cons_append, List.nil_append]
     step1; rw [h22]
     rw [show f + 16 = (f + 15) + 1 from by omega]
-    rw [runJvmResFast_checkcast_objArray harr (Or.inl rfl)]
+    rw [runJvmResFast_checkcast_objArray harr rfl]
     step1
     rw [show f + 14 = (f + 13) + 1 from by omega]
     rw [runJvmResFast_aaload harr hibv hidxLt]
@@ -4274,7 +4274,7 @@ theorem step_deserLoop_parseNode_some {locs : Nat → JvmVal}
     step1_ex
     dsimp only [jh3, jh2, jh1, inner, line, lineLen, Jvm.JvmHeap.alloc] at hgetOut3 hgetIn3 hs463 ⊢
     rw [show g + 238 = (g + 237) + 1 from by omega]
-    rw [runJvmResFast_checkcast_objArray hgetOut3 (Or.inl rfl)]
+    rw [runJvmResFast_checkcast_objArray hgetOut3 rfl]
     step1_ex
     rw [show g + 236 = (g + 235) + 1 from by omega]
     rw [runJvmResFast_aaload hgetOut3 (by rfl) (by simp)]
@@ -4294,7 +4294,7 @@ theorem step_deserLoop_parseNode_some {locs : Nat → JvmVal}
     rw [deserLoop_drop_169]
     step1_ex
     rw [show g + 228 = (g + 227) + 1 from by omega]
-    rw [runJvmResFast_checkcast_objArray hgetOut3 (Or.inl rfl)]
+    rw [runJvmResFast_checkcast_objArray hgetOut3 rfl]
     step1_ex
     rw [show g + 226 = (g + 225) + 1 from by omega]
     rw [runJvmResFast_aaload hgetOut3 (by rfl) (by simp)]

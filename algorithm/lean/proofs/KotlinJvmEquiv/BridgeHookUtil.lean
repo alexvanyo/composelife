@@ -38,9 +38,33 @@ def popArgs {Ext : Type} (n : Nat) (stk : List (Jvm.JvmVal Ext)) :
   if stk.length < n then none
   else some ((stk.take n).reverse, stk.drop n)
 
+/-- Kernel-reducible standard subtype relation (avoids `String.startsWith` C primitive). -/
+def bridgeStdIsSubtypeOf (subCls supCls : String) : Bool :=
+  subCls == supCls || supCls == "java/lang/Object" ||
+  match subCls, supCls with
+  | "java/lang/String", "java/lang/CharSequence"
+  | "java/lang/String", "java/io/Serializable"
+  | "java/lang/String", "java/lang/Comparable"
+  | "java/lang/Byte", "java/lang/Number"
+  | "java/lang/Byte", "java/io/Serializable"
+  | "java/lang/Byte", "java/lang/Comparable"
+  | "java/lang/Boolean", "java/io/Serializable"
+  | "java/lang/Boolean", "java/lang/Comparable"
+  | "java/lang/Integer", "java/lang/Number"
+  | "java/lang/Integer", "java/io/Serializable"
+  | "java/lang/Integer", "java/lang/Comparable"
+  | "java/lang/Long", "java/lang/Number"
+  | "java/lang/Long", "java/io/Serializable"
+  | "java/lang/Long", "java/lang/Comparable"
+  | "java/lang/Number", "java/io/Serializable"
+  | "[Ljava/lang/String;", "[Ljava/lang/Object;"
+  | "[Ljava/lang/String;", "java/lang/Cloneable"
+  | "[Ljava/lang/String;", "java/io/Serializable" => true
+  | _, _ => false
+
 /-- Build a `Jvm.JvmHooks` from high-level call-order argument dispatchers. -/
 def mkSimpleHooks {Ext Heap : Type}
-    (isSubtypeOf : String → String → Bool := Jvm.defaultIsSubtypeOf)
+    (isSubtypeOf : String → String → Bool := bridgeStdIsSubtypeOf)
     (instanceOfExt : Ext → String → Bool := fun _ _ => false)
     (checkCastExt : String → Ext → Option (Jvm.JvmVal Ext) := fun _ _ => none)
     (beqRefExt : Ext → Ext → Option Bool := fun _ _ => none)
@@ -55,19 +79,41 @@ def mkSimpleHooks {Ext Heap : Type}
     (invokeStatic : Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
       Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap) := fun _ _ _ _ _ => none)
     (invokeDynamic : Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
-      Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap) := fun _ _ _ _ _ => none) :
+      Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap) := fun _ _ _ _ _ => none)
+    (formatConcatArgExt : Jvm.JvmHeap Ext → Heap → Jvm.JvmVal Ext → Option String := fun _ _ _ => none) :
     Jvm.JvmHooks Ext Heap where
   isSubtypeOf := isSubtypeOf
   beqRefExt := beqRefExt
+  formatConcatArgExt := formatConcatArgExt
   checkInstanceOf cls v :=
     match v with
     | .ext e => instanceOfExt e cls
-    | _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
+    | .null | .unit | .uninit | .i32 _ | .i64 _ | .f32 _ | .f64 _ | .bool _ | .heapRef _ | .allocRef _ => false
+    | .boxedBool _ => bridgeStdIsSubtypeOf "java/lang/Boolean" cls
+    | .boxedByte _ => bridgeStdIsSubtypeOf "java/lang/Byte" cls
+    | .boxedInt _ => bridgeStdIsSubtypeOf "java/lang/Integer" cls
+    | .boxedLong _ => bridgeStdIsSubtypeOf "java/lang/Long" cls
+    | .boxedUByte _ => cls == "kotlin/UByte" || cls == "java/lang/Object" || cls == "java/lang/Comparable"
+    | .boxedUInt _ => cls == "kotlin/UInt" || cls == "java/lang/Object" || cls == "java/lang/Comparable"
+    | .boxedULong _ => cls == "kotlin/ULong" || cls == "java/lang/Object" || cls == "java/lang/Comparable"
+    | .pair _ _ => cls == "kotlin/Pair" || cls == "java/lang/Object" || cls == "java/io/Serializable"
+    | .str _ => bridgeStdIsSubtypeOf "java/lang/String" cls
+    | .strArr _ => bridgeStdIsSubtypeOf "[Ljava/lang/String;" cls
   checkCast cls v :=
     match v with
     | .null => some .null
     | .ext e => if cls == "java/lang/Object" then some (.ext e) else checkCastExt cls e
-    | _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
+    | .boxedBool _ => if bridgeStdIsSubtypeOf "java/lang/Boolean" cls then some v else none
+    | .boxedByte _ => if bridgeStdIsSubtypeOf "java/lang/Byte" cls then some v else none
+    | .boxedInt _ => if bridgeStdIsSubtypeOf "java/lang/Integer" cls then some v else none
+    | .boxedLong _ => if bridgeStdIsSubtypeOf "java/lang/Long" cls then some v else none
+    | .boxedUByte _ => if cls == "kotlin/UByte" || cls == "java/lang/Object" || cls == "java/lang/Comparable" then some v else none
+    | .boxedUInt _ => if cls == "kotlin/UInt" || cls == "java/lang/Object" || cls == "java/lang/Comparable" then some v else none
+    | .boxedULong _ => if cls == "kotlin/ULong" || cls == "java/lang/Object" || cls == "java/lang/Comparable" then some v else none
+    | .pair _ _ => if cls == "kotlin/Pair" || cls == "java/lang/Object" || cls == "java/io/Serializable" then some v else none
+    | .str _ => if bridgeStdIsSubtypeOf "java/lang/String" cls then some v else none
+    | .strArr _ => if bridgeStdIsSubtypeOf "[Ljava/lang/String;" cls then some v else none
+    | _ => none
   stepNewClass st cls :=
     let (addr, jh') := st.jvmHeap.alloc (.instance cls [])
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh' })
@@ -103,7 +149,15 @@ def mkSimpleHooks {Ext Heap : Type}
             (cls == "java/lang/Object" || cls == "java/lang/IllegalStateException" ||
              cls == "java/lang/IllegalArgumentException" || cls == "java/util/NoSuchElementException" ||
              cls == "java/lang/UnsupportedOperationException" || cls == "kotlin/NoWhenBranchMatchedException") then
-          .inl (some { st with pc := st.pc + 1, stack := rest })
+          match args with
+          | .heapRef addr :: _ =>
+            match st.jvmHeap.get? addr with
+            | some (.instance objCls _) =>
+              if cls == "java/lang/Object" || objCls == cls || isSubtypeOf objCls cls then
+                .inl (some { st with pc := st.pc + 1, stack := rest })
+              else .inr none
+            | _ => .inr none
+          | _ => .inr none
         else .inr none
   stepInvokeStatic st cls method desc :=
     match popArgs (countDescArgs desc) st.stack with
@@ -164,5 +218,47 @@ theorem u32_toUInt64_and_low32 (x : UInt32) :
   apply UInt64.eq_of_toBitVec_eq
   ext i hi
   simp [BitVec.getElem_and]
+
+theorem mkSimpleHooks_stepInvokeVirtual_some {Ext Heap : Type}
+    {isSubtypeOf instanceOfExt checkCastExt beqRefExt getStatic invokeVirtual
+     invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt}
+    {st : Jvm.JvmState Ext Heap} {cls method desc : String}
+    {args rest : List (Jvm.JvmVal Ext)} {ret : Jvm.JvmVal Ext}
+    {jh' : Jvm.JvmHeap Ext} {hp' : Heap}
+    (hpop : popArgs (countDescArgs desc + 1) st.stack = some (args, rest))
+    (hcall : invokeVirtual st cls method desc args = some (some ret, jh', hp')) :
+    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt getStatic
+      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic
+      formatConcatArgExt).stepInvokeVirtual st cls method desc =
+    .inl (some { st with
+      pc := st.pc + 1
+      stack := ret :: rest
+      jvmHeap := jh'
+      heap := hp' }) := by
+  dsimp only [mkSimpleHooks]
+  rw [hpop]
+  dsimp only
+  rw [hcall]
+
+theorem mkSimpleHooks_stepInvokeInterface_some {Ext Heap : Type}
+    {isSubtypeOf instanceOfExt checkCastExt beqRefExt getStatic invokeVirtual
+     invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt}
+    {st : Jvm.JvmState Ext Heap} {cls method desc : String}
+    {args rest : List (Jvm.JvmVal Ext)} {ret : Jvm.JvmVal Ext}
+    {jh' : Jvm.JvmHeap Ext} {hp' : Heap}
+    (hpop : popArgs (countDescArgs desc + 1) st.stack = some (args, rest))
+    (hcall : invokeInterface st cls method desc args = some (some ret, jh', hp')) :
+    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt getStatic
+      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic
+      formatConcatArgExt).stepInvokeInterface st cls method desc =
+    .inl (some { st with
+      pc := st.pc + 1
+      stack := ret :: rest
+      jvmHeap := jh'
+      heap := hp' }) := by
+  dsimp only [mkSimpleHooks]
+  rw [hpop]
+  dsimp only
+  rw [hcall]
 
 end Algorithm.KotlinJvmVerification

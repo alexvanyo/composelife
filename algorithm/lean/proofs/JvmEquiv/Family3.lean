@@ -460,7 +460,8 @@ private theorem relativeKeysLoop_loop (rem fuel : Nat)
         simp only [hcu, ↓reduceIte]
         split_res_fuel 4
         heap_step_blk f_Algorithm_relativeKeysLoop_prog
-        rw [runJvmResFast_invokestatic_step (hs := stepStatic_ulongArrGetU64_heap hu)]
+        rw [runJvmResFast_invokestatic_step (hs := stepStatic_ulongArrGetU64_heap hu
+          (ui32_slt_zero_false_of_lt (by omega)) (by omega))]
         dsimp only
         split_res_fuel 20
         heap_step_blk f_Algorithm_relativeKeysLoop_prog
@@ -750,7 +751,7 @@ private theorem splitKeys_loop (keys : List UInt64) :
         dsimp only [f_Algorithm_splitKeys_prog]
         heap_step_nonbranch_chunks
         norm_res_fuel
-        rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+        rw [runJvmResFast_checkcast_objArray hget rfl]
         heap_step_nonbranch_chunks
         norm_res_fuel
         rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
@@ -804,18 +805,18 @@ private theorem splitKeys_loop (keys : List UInt64) :
           rw [hlocs]
           dsimp only [f_Algorithm_splitKeys_prog, locs0]
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_checkcast_boxedInt (Or.inl rfl)]
           heap_step_blk f_Algorithm_splitKeys_prog; norm_res_fuel
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
@@ -876,18 +877,18 @@ private theorem splitKeys_loop (keys : List UInt64) :
           rw [hlocs]
           dsimp only [f_Algorithm_splitKeys_prog, locs0]
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_checkcast_boxedInt (Or.inl rfl)]
           heap_step_blk f_Algorithm_splitKeys_prog; norm_res_fuel
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
@@ -948,18 +949,18 @@ private theorem splitKeys_loop (keys : List UInt64) :
           rw [hlocs]
           dsimp only [f_Algorithm_splitKeys_prog, locs0]
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_checkcast_boxedInt (Or.inl rfl)]
           heap_step_blk f_Algorithm_splitKeys_prog; norm_res_fuel
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
@@ -1019,18 +1020,18 @@ private theorem splitKeys_loop (keys : List UInt64) :
           rw [hlocs]
           dsimp only [f_Algorithm_splitKeys_prog, locs0]
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_checkcast_boxedInt (Or.inl rfl)]
           heap_step_blk f_Algorithm_splitKeys_prog; norm_res_fuel
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
-          rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+          rw [runJvmResFast_checkcast_objArray hget rfl]
           heap_step_nonbranch_chunks; norm_res_fuel
           rw [runJvmResFast_aaload hget (by decide) (by simp [UInt32.toNat])]
           heap_step_nonbranch_chunks; norm_res_fuel
@@ -1216,7 +1217,7 @@ private theorem leafFromKeys_pre {fuel : Nat} {k x0 : UInt64} {kId : Nat} {tlVal
   rw [h0]
   rw [runJvmResFast_invokestatic_step (hs := stepStatic_checkNotNull_heap rfl)]
   heap_step_nonbranch_chunks; norm_res_fuel
-  rw [h0, runJvmResFast_checkcast_objArray hgetK (Or.inl rfl)]
+  rw [h0, runJvmResFast_checkcast_objArray hgetK rfl]
   heap_step_nonbranch_chunks; norm_res_fuel
   rw [runJvmResFast_aaload hgetK (by decide) (by simp)]
   heap_step_nonbranch_chunks; norm_res_fuel
@@ -1227,11 +1228,11 @@ private theorem leafFromKeys_pre {fuel : Nat} {k x0 : UInt64} {kId : Nat} {tlVal
   norm_res_fuel
   conv => lhs; arg 4; dsimp only [f_Algorithm_leafFromKeys_prog, List.drop]
   heap_step_nonbranch_chunks; norm_res_fuel
-  rw [h0, runJvmResFast_checkcast_objArray hgetK (Or.inl rfl)]
+  rw [h0, runJvmResFast_checkcast_objArray hgetK rfl]
   heap_step_nonbranch_chunks; norm_res_fuel
   rw [runJvmResFast_aaload hgetK (by decide) (by simp)]
   heap_step_nonbranch_chunks; norm_res_fuel
-  rw [h0, runJvmResFast_checkcast_objArray hgetK (Or.inl rfl)]
+  rw [h0, runJvmResFast_checkcast_objArray hgetK rfl]
   heap_step_nonbranch_chunks; norm_res_fuel
   rw [runJvmResFast_aaload hgetK (by decide) (by simp)]
   heap_step_nonbranch_chunks; norm_res_fuel
@@ -1357,7 +1358,7 @@ private theorem leafFromKeys_loop (keys : List UInt64) :
         rw [h0]
         rw [runJvmResFast_invokestatic_step (hs := stepStatic_checkNotNull_heap rfl)]
         heap_step_nonbranch_chunks; norm_res_fuel
-        rw [h0, runJvmResFast_checkcast_objArray hget (Or.inl rfl)]
+        rw [h0, runJvmResFast_checkcast_objArray hget rfl]
         heap_step_nonbranch_chunks; norm_res_fuel
         rw [runJvmResFast_aaload hget (by decide) (by decide)]
         heap_step_nonbranch_chunks; norm_res_fuel
@@ -1821,7 +1822,7 @@ theorem keysToMacroCell_equiv
       heap_step_nonbranch_chunks; norm_res_fuel
       rw [h0]
       split_res_fuel 1
-      rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray hget rfl]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
       split_res_fuel 1
       rw [runJvmResFast_aaload hget (by decide) (by decide)]; norm_res_fuel
@@ -1854,7 +1855,7 @@ theorem keysToMacroCell_equiv
       heap_step_nonbranch_chunks; norm_res_fuel
       rw [h0]
       split_res_fuel 1
-      rw [runJvmResFast_checkcast_objArray hget (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray hget rfl]; norm_res_fuel
       heap_step_nonbranch_chunks; norm_res_fuel
       split_res_fuel 1
       rw [runJvmResFast_aaload hget (by decide) (by simp)]; norm_res_fuel
@@ -2193,7 +2194,11 @@ private theorem cellsToMacroCell_pre71
   heap_step_nonbranch_chunks; norm_res_fuel
   simp only [h0]
   split_res_fuel 1
-  rw [runJvmResFast_invokestatic_step (stepStatic_ulongArrGetU64_heap hu)]; norm_res_fuel
+  have hpos0 : (0 : UInt32).toNat < cells.size := by
+    cases hs : cells.size with
+    | zero => simp [hs] at hne0
+    | succ _ => simp only [UInt32.toNat_zero]; omega
+  rw [runJvmResFast_invokestatic_step (stepStatic_ulongArrGetU64_heap hu (by decide) hpos0)]; norm_res_fuel
   have hz : (0 : UInt32).toNat = 0 := rfl
   have hsh : ((32 : UInt32) &&& 63).toUInt64 = 32 := rfl
   rw [hz]

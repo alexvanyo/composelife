@@ -24,50 +24,201 @@ namespace Algorithm.KotlinJvmVerification
 open Algorithm.KotlinJvmBytecode
 open Algorithm.KotlinModel
 
-set_option maxRecDepth 4000
+set_option maxRecDepth 8000
+
+/-- Structured model of `PlaintextWarning` values returned by `f_Algorithm_deserializePlaintext`. -/
+inductive PlaintextWarningVal where
+  | blankLine (lineIndex : UInt32)
+  | shortLine (lineIndex : UInt32)
+  | unexpectedChar (codePoint lineIndex columnIndex : UInt32)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Structured model of `Life106Status` values returned by `f_Algorithm_deserializeLife106`. -/
+inductive Life106StatusVal where
+  | ok
+  | emptyFile
+  | invalidHeader (line : String)
+  | invalidLine (line : String) (lineIndex : UInt32)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Structured model of `Life105Warning` values returned by `f_Algorithm_deserializeLife105`. -/
+inductive Life105WarningVal where
+  | emptyFile
+  | unexpectedInput (line : String) (lineIndex columnIndex : UInt32)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Structured model of `Life105Status` values returned by `f_Algorithm_deserializeLife105`. -/
+inductive Life105StatusVal where
+  | ok
+  | invalidHeader (line : String)
+  | ruleNotSupported
+  | unexpectedInput (line : String) (lineIndex columnIndex : UInt32)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Structured model of `RLEWarning` values returned by `f_Algorithm_deserializeRLE`. -/
+inductive RLEWarningVal where
+  | emptyFile
+  | duplicateOffset (x y : UInt32)
+  | unexpectedChar (codePoint lineIndex columnIndex : UInt32)
+  | unexpectedInput (input : String) (lineIndex columnIndex : UInt32)
+  | charAfterEnd (codePoint lineIndex columnIndex : UInt32)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Structured model of `RLEStatus` values returned by `f_Algorithm_deserializeRLE`. -/
+inductive RLEStatusVal where
+  | ok
+  | emptyFile
+  | invalidHeader (line : String)
+  | ruleNotSupported
+  | unexpectedInput (input : String) (lineIndex columnIndex : UInt32)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Structured model of `MacrocellWarning` values returned by `f_Algorithm_deserializeMacrocell`. -/
+inductive MacrocellWarningVal where
+  | emptyFile
+  | blankLine (lineIndex : UInt32)
+  | unexpectedInput (input : String) (lineIndex columnIndex : UInt32)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Structured model of `MacrocellStatus` values returned by `f_Algorithm_deserializeMacrocell`. -/
+inductive MacrocellStatusVal where
+  | ok
+  | emptyFile
+  | invalidHeader (line : String)
+  | unexpectedInput (line : String) (lineIndex : UInt32)
+  | unexpectedNodeId (lineIndex rangeStart rangeEnd : UInt32)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Structured model of `MacroCell` nodes (`Level4Node` and `CellNode`). -/
+inductive MacroCellVal where
+  | level4 (id : Nat)
+  | cellNode (id : Nat) (nw ne sw se : MacroCellVal)
+  deriving DecidableEq, Repr, Inhabited
+
+def MacroCellVal.nodeId : MacroCellVal → Nat
+  | .level4 id => id
+  | .cellNode id _ _ _ _ => id
+
+/-- Structured model of `ParameterizedString` messages created by serializer bridges. -/
+inductive ParamMsgVal where
+  | emptyFile
+  | ruleNotSupported
+  | blankLine (lineIndex : UInt32)
+  | shortLine (lineIndex : UInt32)
+  | unexpectedChar (ch lineIndex colIndex : UInt32)
+  | unexpectedInput (input : String) (lineIndex colIndex : UInt32)
+  | unexpectedHeader (line : String)
+  | duplicateTopLeft (packedOffset : UInt64)
+  | unexpectedNodeId (lineIndex rangeStart rangeEnd : UInt32)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Result structures for the 5 Lean deserializers. -/
+structure PlaintextResultVal where
+  warnings : List PlaintextWarningVal := []
+  cells : List UInt64 := []
+  deriving DecidableEq, Repr, Inhabited
+
+structure Life106ResultVal where
+  status : Life106StatusVal := .ok
+  cells : List UInt64 := []
+  deriving DecidableEq, Repr, Inhabited
+
+structure Life105ResultVal where
+  warnings : List Life105WarningVal := []
+  status : Life105StatusVal := .ok
+  cells : List UInt64 := []
+  deriving DecidableEq, Repr, Inhabited
+
+structure RLEResultVal where
+  warnings : List RLEWarningVal := []
+  status : RLEStatusVal := .ok
+  cells : List UInt64 := []
+  deriving DecidableEq, Repr, Inhabited
+
+structure MacrocellResultVal where
+  warnings : List MacrocellWarningVal := []
+  status : MacrocellStatusVal := .ok
+  macroCell : MacroCellVal := .level4 0
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Parameterized environment supplying all 10 Lean serializer/deserializer functions and
+`CellState.toHashLifeCellState` so hooks never ignore inputs or hardcode empty results. -/
+structure SerBridgeEnv where
+  deserializePlaintext : List String → PlaintextResultVal := fun _ => {}
+  serializePlaintextCells : List UInt64 → List String := fun _ => []
+  deserializeLife106 : List String → Life106ResultVal := fun _ => {}
+  serializeLife106 : List UInt64 → List String := fun _ => []
+  deserializeLife105 : List String → Life105ResultVal := fun _ => {}
+  serializeLife105 : List UInt64 → List String := fun _ => []
+  deserializeRLE : List String → RLEResultVal := fun _ => {}
+  serializeRLECells : List UInt64 → List String := fun _ => []
+  deserializeMacrocell : List String → MacrocellResultVal := fun _ => {}
+  serializeMacrocellDag : List MacroCellVal → List UInt32 → List String := fun _ _ => []
+  toHashLifeMacroCell : List UInt64 → MacroCellVal := fun _ => .level4 0
+  deriving Inhabited
+
+/-- Pure model of `RunLengthEncodedCellStateSerializer.mapRLEWarning` (partial on lone UTF-16 surrogates). -/
+def mapRLEWarningModel? : RLEWarningVal → Option ParamMsgVal
+  | .emptyFile => some .emptyFile
+  | .duplicateOffset x y => some (.duplicateTopLeft (packIntOffset x y))
+  | .unexpectedChar cp li ci => some (.unexpectedChar (codePointToCharModel cp) li ci)
+  | .unexpectedInput inp li ci => some (.unexpectedInput inp li ci)
+  | .charAfterEnd cp li ci =>
+    (Jvm.utf16UnitToChar? (codePointToCharModel cp)).map fun ch =>
+      .unexpectedInput
+        ("IndexedValue(index=" ++ Nat.repr (ci - 1).toNat ++ ", value=" ++ String.singleton ch ++ ")")
+        li ci
+
+/-- Pure model of `MacrocellCellStateSerializer.mapMacrocellWarning`. -/
+def mapMacrocellWarningModel : MacrocellWarningVal → ParamMsgVal
+  | .emptyFile => .emptyFile
+  | .blankLine li => .blankLine li
+  | .unexpectedInput inp li ci => .unexpectedInput inp li ci
 
 /-- Extension values for Fixed-Format CellState Serializer bridges and `MacrocellDag`. -/
 inductive SerBridgeExt where
   | cellState (cells : List UInt64)
   | offsetSet (cells : List UInt64)
   | boxedOffset (packed : UInt64)
-  | uLongArr (keys : List UInt64)
   | lineSeq (lines : List String)
   | lineList (lines : List String)
-  | objArr (tag : String)
+  | objSeq (elems : List (Option String))
   | formatObj (name : String)
-  | ptResult (keys : List UInt64)
-  | l106Result (status : String) (keys : List UInt64)
-  | l105Result (status : String) (keys : List UInt64)
-  | rleResult (status : String) (keys : List UInt64)
-  | mcResult (status : String) (mcId : Nat)
-  | statusObj (cls : String)
-  | warningObj (cls : String)
-  | paramStr (tag : String)
+  | serializerObj (cls : String)
+  | ptResult (res : PlaintextResultVal)
+  | ptWarning (w : PlaintextWarningVal)
+  | l106Result (res : Life106ResultVal)
+  | l106Status (s : Life106StatusVal)
+  | l105Result (res : Life105ResultVal)
+  | l105Warning (w : Life105WarningVal)
+  | l105Status (s : Life105StatusVal)
+  | rleResult (res : RLEResultVal)
+  | rleWarning (w : RLEWarningVal)
+  | rleStatus (s : RLEStatusVal)
+  | mcResult (res : MacrocellResultVal)
+  | mcWarning (w : MacrocellWarningVal)
+  | mcStatus (s : MacrocellStatusVal)
+  | paramMsg (msg : ParamMsgVal)
   | fn1 (target : String)
-  | mappedSeq (tag : String)
-  | macroCell (id : Nat)
-  | level4 (id : Nat)
-  | hashLifeState (mcId : Nat)
+  | mappedSeq (elems : List (Option String)) (target : String)
+  | macroCell (mc : MacroCellVal)
+  | hashLifeState (mc : MacroCellVal)
   | intOffsetCompanion
-  | uIntArr (len : UInt32)
   | boxedUInt (v : UInt32)
-  | emptyListVal
   | iterRef (id : Nat)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Auxiliary heap state for Serializer bridge proofs. -/
+abbrev SBVal := Jvm.JvmVal SerBridgeExt
+
+/-- Per-instance auxiliary heap state for Serializer bridge proofs, keyed by JVM heap address. -/
 structure SerBridgeHeap where
   iters : List (Nat × List UInt64) := []
   nextIterId : Nat := 0
-  hashSetItems : List UInt64 := []
-  uLongArrStored : List (Nat × UInt64) := []
-  dagEntries : List SerBridgeExt := []
-  dagMemoHit : Option UInt32 := none
-  dagAddNewRes : UInt32 := 0
+  hashSets : List (Nat × List UInt64) := []
+  lists : List (Nat × Array SBVal) := []
+  maps : List (Nat × List (SBVal × SBVal)) := []
   deriving Inhabited
 
-abbrev SBVal := Jvm.JvmVal SerBridgeExt
 abbrev SBState := Jvm.JvmState SerBridgeExt SerBridgeHeap
 
 def initSBState (slots : List (Nat × SBVal)) (hp : SerBridgeHeap := {})
@@ -75,65 +226,451 @@ def initSBState (slots : List (Nat × SBVal)) (hp : SerBridgeHeap := {})
   Jvm.initJvmState slots (.i32 0) hp jh
 
 private def dagCls : String := "com/alexvanyo/composelife/model/MacrocellDag"
+private def dagCompCls : String := "com/alexvanyo/composelife/model/MacrocellDag$Companion"
 private def dagIdKeyCls : String := "com/alexvanyo/composelife/model/MacrocellDag$IdentityKey"
 private def deserSuccCls : String := "com/alexvanyo/composelife/model/DeserializationResult$Successful"
 private def deserFailCls : String := "com/alexvanyo/composelife/model/DeserializationResult$Unsuccessful"
+private def hashLifeStateCls : String := "com/alexvanyo/composelife/model/HashLifeCellState"
+private def ptSerCls : String := "com/alexvanyo/composelife/model/PlaintextCellStateSerializer"
+private def l106SerCls : String := "com/alexvanyo/composelife/model/Life106CellStateSerializer"
+private def l105SerCls : String := "com/alexvanyo/composelife/model/Life105CellStateSerializer"
+private def rleSerCls : String := "com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer"
+private def mcSerCls : String := "com/alexvanyo/composelife/model/MacrocellCellStateSerializer"
+private def emptyListCls : String := "java/util/Collections$EmptyList"
+private def singletonListCls : String := "java/util/Collections$SingletonList"
 
 private def sbIsSubtype (sub sup : String) : Bool :=
-  sub == sup ||
-  (sub == deserSuccCls && sup == "com/alexvanyo/composelife/model/DeserializationResult") ||
-  (sub == deserFailCls && sup == "com/alexvanyo/composelife/model/DeserializationResult") ||
-  (sub == "com/alexvanyo/composelife/model/HashLifeCellState" && sup == "com/alexvanyo/composelife/model/CellState") ||
-  (sub == "java/util/HashSet" && sup == "java/util/Set") ||
-  (sub == "java/util/ArrayList" && (sup == "java/util/List" || sup == "java/util/Collection")) ||
-  (sub == "java/util/LinkedHashMap" && sup == "java/util/Map") ||
-  sup == "java/lang/Object"
+  bridgeStdIsSubtypeOf sub sup ||
+  match sub, sup with
+  | "com/alexvanyo/composelife/model/DeserializationResult$Successful",
+    "com/alexvanyo/composelife/model/DeserializationResult"
+  | "com/alexvanyo/composelife/model/DeserializationResult$Unsuccessful",
+    "com/alexvanyo/composelife/model/DeserializationResult"
+  | "com/alexvanyo/composelife/model/HashLifeCellState",
+    "com/alexvanyo/composelife/model/CellState"
+  | "java/util/HashSet", "java/util/Set"
+  | "java/util/HashSet", "java/util/Collection"
+  | "java/util/HashSet", "java/lang/Iterable"
+  | "java/util/ArrayList", "java/util/List"
+  | "java/util/ArrayList", "java/util/Collection"
+  | "java/util/ArrayList", "java/lang/Iterable"
+  | "java/util/Collections$EmptyList", "java/util/List"
+  | "java/util/Collections$EmptyList", "java/util/Collection"
+  | "java/util/Collections$EmptyList", "java/lang/Iterable"
+  | "java/util/Collections$SingletonList", "java/util/List"
+  | "java/util/Collections$SingletonList", "java/util/Collection"
+  | "java/util/Collections$SingletonList", "java/lang/Iterable"
+  | "java/util/LinkedHashMap", "java/util/Map" => true
+  | _, _ => false
+
+private def sbIsListCls (cls : String) : Bool :=
+  cls == "java/util/ArrayList" || cls == emptyListCls || cls == singletonListCls
 
 private def sbGetField? (jh : Jvm.JvmHeap SerBridgeExt) (addr : Nat) (field : String) : Option SBVal :=
   match jh.get? addr with
   | some (.instance _ fields) => (fields.find? (fun (f, _) => f == field)).map Prod.snd
   | _ => none
 
-private def sbGetIter (hp : SerBridgeHeap) (id : Nat) : List UInt64 :=
-  match hp.iters.find? (fun p => p.1 == id) with
-  | some (_, xs) => xs
-  | none => []
+private def sbGetClsField? (jh : Jvm.JvmHeap SerBridgeExt) (addr : Nat) (cls field : String) : Option SBVal :=
+  match jh.get? addr with
+  | some (.instance objCls fields) =>
+    if objCls == cls then (fields.find? (fun (f, _) => f == field)).map Prod.snd else none
+  | _ => none
+
+private def sbGetRefField? (jh : Jvm.JvmHeap SerBridgeExt) (addr : Nat) (cls field : String) : Option Nat :=
+  match sbGetClsField? jh addr cls field with
+  | some (.heapRef r) => some r
+  | _ => none
+
+private def sbSetClsField? (jh : Jvm.JvmHeap SerBridgeExt) (addr : Nat) (cls field : String) (v : SBVal) :
+    Option (Jvm.JvmHeap SerBridgeExt) :=
+  match jh.get? addr with
+  | some (.instance objCls fields) =>
+    if objCls == cls then
+      some (jh.set addr (.instance objCls ((field, v) :: fields.filter (fun (f, _) => f != field))))
+    else none
+  | _ => none
+
+private def sbGetIter? (hp : SerBridgeHeap) (id : Nat) : Option (List UInt64) :=
+  (hp.iters.find? (fun p => p.1 == id)).map Prod.snd
 
 private def sbSetIter (hp : SerBridgeHeap) (id : Nat) (xs : List UInt64) : SerBridgeHeap :=
   { hp with iters := (id, xs) :: hp.iters.filter (fun p => p.1 != id) }
 
-def sbHooks : Jvm.JvmHooks SerBridgeExt SerBridgeHeap :=
+def sbGetHashSet? (hp : SerBridgeHeap) (addr : Nat) : Option (List UInt64) :=
+  (hp.hashSets.find? (fun p => p.1 == addr)).map Prod.snd
+
+private def sbSetHashSet (hp : SerBridgeHeap) (addr : Nat) (xs : List UInt64) : SerBridgeHeap :=
+  { hp with hashSets := (addr, xs) :: hp.hashSets.filter (fun p => p.1 != addr) }
+
+def sbGetList? (hp : SerBridgeHeap) (addr : Nat) : Option (Array SBVal) :=
+  (hp.lists.find? (fun p => p.1 == addr)).map Prod.snd
+
+private def sbSetList (hp : SerBridgeHeap) (addr : Nat) (xs : Array SBVal) : SerBridgeHeap :=
+  { hp with lists := (addr, xs) :: hp.lists.filter (fun p => p.1 != addr) }
+
+def sbGetMap? (hp : SerBridgeHeap) (addr : Nat) : Option (List (SBVal × SBVal)) :=
+  (hp.maps.find? (fun p => p.1 == addr)).map Prod.snd
+
+private def sbSetMap (hp : SerBridgeHeap) (addr : Nat) (entries : List (SBVal × SBVal)) : SerBridgeHeap :=
+  { hp with maps := (addr, entries) :: hp.maps.filter (fun p => p.1 != addr) }
+
+private def sbIsListVal (jh : Jvm.JvmHeap SerBridgeExt) (hp : SerBridgeHeap) (v : SBVal) : Bool :=
+  match v with
+  | .heapRef addr =>
+    match jh.get? addr with
+    | some (.instance cls _) => sbIsListCls cls && (sbGetList? hp addr).isSome
+    | _ => false
+  | _ => false
+
+private def sbIsCellStateVal (jh : Jvm.JvmHeap SerBridgeExt) (v : SBVal) : Bool :=
+  match v with
+  | .ext (.cellState _) | .ext (.hashLifeState _) => true
+  | .heapRef addr =>
+    match jh.get? addr with
+    | some (.instance cls _) => cls == hashLifeStateCls
+    | _ => false
+  | _ => false
+
+private def sbIsFormatVal (v : SBVal) : Bool :=
+  match v with
+  | .ext (.formatObj _) => true
+  | _ => false
+
+private def sbIsSerializerVal (jh : Jvm.JvmHeap SerBridgeExt) (cls : String) (v : SBVal) : Bool :=
+  match v with
+  | .ext (.serializerObj c) => c == cls
+  | .heapRef addr =>
+    match jh.get? addr with
+    | some (.instance objCls _) => objCls == cls
+    | _ => false
+  | _ => false
+
+private def sbExtractStringsList : List SBVal → Option (List String)
+  | [] => some []
+  | .str s :: rest => (sbExtractStringsList rest).map (s :: ·)
+  | _ :: _ => none
+
+private theorem sbExtractStringsList_map_str (lines : List String) :
+    sbExtractStringsList (lines.map Jvm.JvmVal.str) = some lines := by
+  induction lines with
+  | nil => rfl
+  | cons l ls ih => simp [sbExtractStringsList, ih]
+
+private def sbExtractMacroCellsList : List SBVal → Option (List MacroCellVal)
+  | [] => some []
+  | .ext (.macroCell mc) :: rest => (sbExtractMacroCellsList rest).map (mc :: ·)
+  | _ :: _ => none
+
+private def sbToOptStrList : List SBVal → List (Option String)
+  | [] => []
+  | .str s :: rest => some s :: sbToOptStrList rest
+  | _ :: rest => none :: sbToOptStrList rest
+
+private theorem sbToOptStrList_map_str (lines : List String) :
+    sbToOptStrList (lines.map Jvm.JvmVal.str) = lines.map some := by
+  induction lines with
+  | nil => rfl
+  | cons l ls ih => simp [sbToOptStrList, ih]
+
+private def copyUInt32ListAux (src : List UInt32) : Nat → List UInt32
+  | 0 => []
+  | n + 1 =>
+    match src with
+    | [] => 0 :: copyUInt32ListAux [] n
+    | x :: xs => x :: copyUInt32ListAux xs n
+
+private def copyUInt32Array (src : Array UInt32) (n : Nat) : Array UInt32 :=
+  (copyUInt32ListAux src.toList n).toArray
+
+private def copyIntoUInt32List (src : List UInt32) (dstOff : Nat) : List UInt32 → List UInt32
+  | [] => []
+  | d :: ds =>
+    match dstOff with
+    | 0 =>
+      match src with
+      | [] => d :: ds
+      | s :: ss => s :: copyIntoUInt32List ss 0 ds
+    | k + 1 => d :: copyIntoUInt32List src k ds
+
+private def copyIntoUInt32Array (src dst : Array UInt32) (dstOff startIdx count : Nat) : Array UInt32 :=
+  let slice := (src.toList.drop startIdx).take count
+  (copyIntoUInt32List slice dstOff dst.toList).toArray
+
+private def sbBeqRefExt (a b : SerBridgeExt) : Option Bool :=
+  match a, b with
+  | .macroCell m1, .macroCell m2 => some (m1 == m2)
+  | .formatObj f1, .formatObj f2 => some (f1 == f2)
+  | .serializerObj s1, .serializerObj s2 => some (s1 == s2)
+  | _, _ => none
+
+/-- Key equality for `LinkedHashMap` modeling `IdentityKey.equals` (`other is IdentityKey && other.node === node`). -/
+private def sbMapKeyEq? (jh : Jvm.JvmHeap SerBridgeExt) (k1 k2 : SBVal) : Option Bool :=
+  match k1, k2 with
+  | .heapRef a1, .heapRef a2 =>
+    match jh.get? a1, jh.get? a2 with
+    | some (.instance c1 f1), some (.instance c2 f2) =>
+      if c1 == dagIdKeyCls && c2 == dagIdKeyCls then
+        match (f1.find? (·.1 == "node")).map Prod.snd,
+              (f2.find? (·.1 == "node")).map Prod.snd with
+        | some n1, some n2 => Jvm.JvmVal.refEq? sbBeqRefExt n1 n2
+        | _, _ => none
+      else if c1 == dagIdKeyCls || c2 == dagIdKeyCls then
+        some false
+      else
+        none
+    | _, _ => none
+  | .heapRef a1, .null =>
+    match jh.get? a1 with
+    | some (.instance c1 _) => if c1 == dagIdKeyCls then some false else none
+    | _ => none
+  | .null, .heapRef a2 =>
+    match jh.get? a2 with
+    | some (.instance c2 _) => if c2 == dagIdKeyCls then some false else none
+    | _ => none
+  | _, _ => none
+
+private def sbMapLookup? (jh : Jvm.JvmHeap SerBridgeExt) (key : SBVal) :
+    List (SBVal × SBVal) → Option (Option SBVal)
+  | [] => some none
+  | (k, v) :: rest =>
+    match sbMapKeyEq? jh k key with
+    | some true => some (some v)
+    | some false => sbMapLookup? jh key rest
+    | none => none
+
+private def sbMapInsert? (jh : Jvm.JvmHeap SerBridgeExt) (key val : SBVal) :
+    List (SBVal × SBVal) → Option (Option SBVal × List (SBVal × SBVal))
+  | [] => some (none, [(key, val)])
+  | (k, v) :: rest =>
+    match sbMapKeyEq? jh k key with
+    | some true => some (some v, (key, val) :: rest)
+    | some false =>
+      match sbMapInsert? jh key val rest with
+      | some (prev, rest') => some (prev, (k, v) :: rest')
+      | none => none
+    | none => none
+
+private def sbFindNodeInMap? (jh : Jvm.JvmHeap SerBridgeExt) (mc : MacroCellVal) :
+    List (SBVal × SBVal) → Option (Option SBVal)
+  | [] => some none
+  | (k, v) :: rest =>
+    match k with
+    | .heapRef ka =>
+      match sbGetClsField? jh ka dagIdKeyCls "node" with
+      | some (.ext (.macroCell mc')) =>
+        if mc' == mc then some (some v) else sbFindNodeInMap? jh mc rest
+      | _ => none
+    | _ => none
+
+/-- Finish inserting a node into a `MacrocellDag` instance given its 4 child IDs. -/
+private def sbDagAddFinish (jh : Jvm.JvmHeap SerBridgeExt) (hp : SerBridgeHeap)
+    (dagAddr : Nat) (mc : MacroCellVal) (c0 c1 c2 c3 : UInt32) :
+    Option (UInt32 × Jvm.JvmHeap SerBridgeExt × SerBridgeHeap) := do
+  let entriesAddr ← sbGetRefField? jh dagAddr dagCls "entries"
+  let kidsAddr ← sbGetRefField? jh dagAddr dagCls "kids"
+  let entries ← sbGetList? hp entriesAddr
+  let idNat := entries.size
+  let idU32 := UInt32.ofNat idNat
+  let entries' := entries.push (.ext (.macroCell mc))
+  let hp1 := sbSetList hp entriesAddr entries'
+  let kidsArr ← match jh.get? kidsAddr with | some (.intArray a) => some a | _ => none
+  let (kidsAddr', kidsArr', jh1) ←
+    if kidsArr.size < 4 * entries'.size then
+      let grown := copyUInt32Array kidsArr (2 * kidsArr.size)
+      let (newKidsAddr, jhTmp) := jh.alloc (.intArray grown)
+      let jhTmp2 ← sbSetClsField? jhTmp dagAddr dagCls "kids" (.heapRef newKidsAddr)
+      pure (newKidsAddr, grown, jhTmp2)
+    else
+      pure (kidsAddr, kidsArr, jh)
+  let dstOff := 4 * idNat
+  if dstOff + 4 ≤ kidsArr'.size then
+    let kidsArr'' := copyIntoUInt32Array #[c0, c1, c2, c3] kidsArr' dstOff 0 4
+    let jh2 := jh1.set kidsAddr' (.intArray kidsArr'')
+    pure (idU32, jh2, hp1)
+  else
+    none
+
+/-- Per-instance `MacrocellDag.add` operating on the DAG's actual `entries`, `kids`, and `entryIds`. -/
+private def sbDagAdd (dagAddr : Nat) :
+    MacroCellVal → Jvm.JvmHeap SerBridgeExt → SerBridgeHeap →
+    Option (UInt32 × Jvm.JvmHeap SerBridgeExt × SerBridgeHeap)
+  | .level4 id, jh, hp => do
+    let mc := MacroCellVal.level4 id
+    let entryIdsAddr ← sbGetRefField? jh dagAddr dagCls "entryIds"
+    let mapEntries ← sbGetMap? hp entryIdsAddr
+    match ← sbFindNodeInMap? jh mc mapEntries with
+    | some (.ext (.boxedUInt cached)) => pure (cached, jh, hp)
+    | some _ => none
+    | none => do
+      let (newId, jh1, hp1) ← sbDagAddFinish jh hp dagAddr mc 0 0 0 0
+      let (keyAddr, jh2) := jh1.alloc (.instance dagIdKeyCls [("node", .ext (.macroCell mc))])
+      let entryIdsAddr2 ← sbGetRefField? jh2 dagAddr dagCls "entryIds"
+      let mapEntries2 ← sbGetMap? hp1 entryIdsAddr2
+      let (_, mapEntries3) ← sbMapInsert? jh2 (.heapRef keyAddr) (.ext (.boxedUInt newId)) mapEntries2
+      let hp2 := sbSetMap hp1 entryIdsAddr2 mapEntries3
+      pure (newId, jh2, hp2)
+  | .cellNode id nw ne sw se, jh, hp => do
+    let mc := MacroCellVal.cellNode id nw ne sw se
+    let entryIdsAddr ← sbGetRefField? jh dagAddr dagCls "entryIds"
+    let mapEntries ← sbGetMap? hp entryIdsAddr
+    match ← sbFindNodeInMap? jh mc mapEntries with
+    | some (.ext (.boxedUInt cached)) => pure (cached, jh, hp)
+    | some _ => none
+    | none => do
+      let (id0, jh1, hp1) ← sbDagAdd dagAddr nw jh hp
+      let (id1, jh2, hp2) ← sbDagAdd dagAddr ne jh1 hp1
+      let (id2, jh3, hp3) ← sbDagAdd dagAddr sw jh2 hp2
+      let (id3, jh4, hp4) ← sbDagAdd dagAddr se jh3 hp3
+      let (newId, jh5, hp5) ← sbDagAddFinish jh4 hp4 dagAddr mc id0 id1 id2 id3
+      let (keyAddr, jh6) := jh5.alloc (.instance dagIdKeyCls [("node", .ext (.macroCell mc))])
+      let entryIdsAddr2 ← sbGetRefField? jh6 dagAddr dagCls "entryIds"
+      let mapEntries2 ← sbGetMap? hp5 entryIdsAddr2
+      let (_, mapEntries3) ← sbMapInsert? jh6 (.heapRef keyAddr) (.ext (.boxedUInt newId)) mapEntries2
+      let hp6 := sbSetMap hp5 entryIdsAddr2 mapEntries3
+      pure (newId, jh6, hp6)
+
+/-- Per-instance `MacrocellDag.addNew` operating on the DAG's actual `entries`, `kids`, and `entryIds`. -/
+private def sbDagAddNew (jh : Jvm.JvmHeap SerBridgeExt) (hp : SerBridgeHeap)
+    (dagAddr : Nat) (mc : MacroCellVal) :
+    Option (UInt32 × Jvm.JvmHeap SerBridgeExt × SerBridgeHeap) :=
+  match mc with
+  | .level4 _ => sbDagAddFinish jh hp dagAddr mc 0 0 0 0
+  | .cellNode _ nw ne sw se => do
+    let (id0, jh1, hp1) ← sbDagAdd dagAddr nw jh hp
+    let (id1, jh2, hp2) ← sbDagAdd dagAddr ne jh1 hp1
+    let (id2, jh3, hp3) ← sbDagAdd dagAddr sw jh2 hp2
+    let (id3, jh4, hp4) ← sbDagAdd dagAddr se jh3 hp3
+    sbDagAddFinish jh4 hp4 dagAddr mc id0 id1 id2 id3
+
+private def sbDagAddStep (dagAddr : Nat) (mc : MacroCellVal)
+    (jh : Jvm.JvmHeap SerBridgeExt) (hp : SerBridgeHeap) :
+    Option (Option SBVal × Jvm.JvmHeap SerBridgeExt × SerBridgeHeap) :=
+  match sbDagAdd dagAddr mc jh hp with
+  | some (id, jh', hp') => some (some (.i32 id), jh', hp')
+  | none => none
+
+private def sbMapLookupStep (jh : Jvm.JvmHeap SerBridgeExt) (hp : SerBridgeHeap)
+    (key : SBVal) (entries : List (SBVal × SBVal)) :
+    Option (Option SBVal × Jvm.JvmHeap SerBridgeExt × SerBridgeHeap) :=
+  match sbMapLookup? jh key entries with
+  | some (some v) => some (some v, jh, hp)
+  | some none => some (some .null, jh, hp)
+  | none => none
+
+private def sbMapGetStep (jh : Jvm.JvmHeap SerBridgeExt) (hp : SerBridgeHeap)
+    (addr : Nat) (key : SBVal) :
+    Option (Option SBVal × Jvm.JvmHeap SerBridgeExt × SerBridgeHeap) :=
+  match jh.get? addr, sbGetMap? hp addr with
+  | some (.instance "java/util/LinkedHashMap" _), some entries =>
+    sbMapLookupStep jh hp key entries
+  | _, _ => none
+
+def sbHooks (env : SerBridgeEnv := {}) : Jvm.JvmHooks SerBridgeExt SerBridgeHeap :=
   mkSimpleHooks
     (isSubtypeOf := sbIsSubtype)
     (instanceOfExt := fun e cls =>
       match e, cls with
-      | .statusObj c, target => c == target
-      | .warningObj c, target => c == target
-      | .level4 _, "com/alexvanyo/composelife/model/MacroCell$Level4Node" => true
+      | .ptWarning (.blankLine _), "com/alexvanyo/composelife/model/PlaintextWarning$BlankLine"
+      | .ptWarning (.shortLine _), "com/alexvanyo/composelife/model/PlaintextWarning$ShortLine"
+      | .ptWarning (.unexpectedChar _ _ _), "com/alexvanyo/composelife/model/PlaintextWarning$UnexpectedChar"
+      | .ptWarning _, "com/alexvanyo/composelife/model/PlaintextWarning"
+      | .l106Status .ok, "com/alexvanyo/composelife/model/Life106Status$Ok"
+      | .l106Status .emptyFile, "com/alexvanyo/composelife/model/Life106Status$EmptyFile"
+      | .l106Status (.invalidHeader _), "com/alexvanyo/composelife/model/Life106Status$InvalidHeader"
+      | .l106Status (.invalidLine _ _), "com/alexvanyo/composelife/model/Life106Status$InvalidLine"
+      | .l106Status _, "com/alexvanyo/composelife/model/Life106Status"
+      | .l105Warning .emptyFile, "com/alexvanyo/composelife/model/Life105Warning$EmptyFile"
+      | .l105Warning (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/Life105Warning$UnexpectedInput"
+      | .l105Warning _, "com/alexvanyo/composelife/model/Life105Warning"
+      | .l105Status .ok, "com/alexvanyo/composelife/model/Life105Status$Ok"
+      | .l105Status (.invalidHeader _), "com/alexvanyo/composelife/model/Life105Status$InvalidHeader"
+      | .l105Status .ruleNotSupported, "com/alexvanyo/composelife/model/Life105Status$RuleNotSupported"
+      | .l105Status (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/Life105Status$UnexpectedInput"
+      | .l105Status _, "com/alexvanyo/composelife/model/Life105Status"
+      | .rleWarning .emptyFile, "com/alexvanyo/composelife/model/RLEWarning$EmptyFile"
+      | .rleWarning (.duplicateOffset _ _), "com/alexvanyo/composelife/model/RLEWarning$DuplicateOffset"
+      | .rleWarning (.unexpectedChar _ _ _), "com/alexvanyo/composelife/model/RLEWarning$UnexpectedChar"
+      | .rleWarning (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput"
+      | .rleWarning (.charAfterEnd _ _ _), "com/alexvanyo/composelife/model/RLEWarning$CharAfterEnd"
+      | .rleWarning _, "com/alexvanyo/composelife/model/RLEWarning"
+      | .rleStatus .ok, "com/alexvanyo/composelife/model/RLEStatus$Ok"
+      | .rleStatus .emptyFile, "com/alexvanyo/composelife/model/RLEStatus$EmptyFile"
+      | .rleStatus (.invalidHeader _), "com/alexvanyo/composelife/model/RLEStatus$InvalidHeader"
+      | .rleStatus .ruleNotSupported, "com/alexvanyo/composelife/model/RLEStatus$RuleNotSupported"
+      | .rleStatus (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/RLEStatus$UnexpectedInput"
+      | .rleStatus _, "com/alexvanyo/composelife/model/RLEStatus"
+      | .mcWarning .emptyFile, "com/alexvanyo/composelife/model/MacrocellWarning$EmptyFile"
+      | .mcWarning (.blankLine _), "com/alexvanyo/composelife/model/MacrocellWarning$BlankLine"
+      | .mcWarning (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/MacrocellWarning$UnexpectedInput"
+      | .mcWarning _, "com/alexvanyo/composelife/model/MacrocellWarning"
+      | .mcStatus .ok, "com/alexvanyo/composelife/model/MacrocellStatus$Ok"
+      | .mcStatus .emptyFile, "com/alexvanyo/composelife/model/MacrocellStatus$EmptyFile"
+      | .mcStatus (.invalidHeader _), "com/alexvanyo/composelife/model/MacrocellStatus$InvalidHeader"
+      | .mcStatus (.unexpectedInput _ _), "com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedInput"
+      | .mcStatus (.unexpectedNodeId _ _ _), "com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedNodeId"
+      | .mcStatus _, "com/alexvanyo/composelife/model/MacrocellStatus"
+      | .macroCell (.level4 _), "com/alexvanyo/composelife/model/MacroCell$Level4Node"
+      | .macroCell (.cellNode _ _ _ _ _), "com/alexvanyo/composelife/model/MacroCell$CellNode"
+      | .macroCell _, "com/alexvanyo/composelife/model/MacroCell" => true
       | _, _ => false)
     (checkCastExt := fun cls e =>
       match e, cls with
-      | .statusObj c, target => if c == target then some (.ext e) else none
-      | .warningObj c, target => if c == target then some (.ext e) else none
-      | .level4 _, "com/alexvanyo/composelife/model/MacroCell$Level4Node"
-      | .level4 _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
-      | .boxedOffset _, "androidx/compose/ui/unit/IntOffset" => some (.ext e)
-      | .boxedUInt _, "kotlin/UInt" => some (.ext e)
+      | .ptWarning (.blankLine _), "com/alexvanyo/composelife/model/PlaintextWarning$BlankLine"
+      | .ptWarning (.shortLine _), "com/alexvanyo/composelife/model/PlaintextWarning$ShortLine"
+      | .ptWarning (.unexpectedChar _ _ _), "com/alexvanyo/composelife/model/PlaintextWarning$UnexpectedChar"
+      | .ptWarning _, "com/alexvanyo/composelife/model/PlaintextWarning"
+      | .l106Status .ok, "com/alexvanyo/composelife/model/Life106Status$Ok"
+      | .l106Status .emptyFile, "com/alexvanyo/composelife/model/Life106Status$EmptyFile"
+      | .l106Status (.invalidHeader _), "com/alexvanyo/composelife/model/Life106Status$InvalidHeader"
+      | .l106Status (.invalidLine _ _), "com/alexvanyo/composelife/model/Life106Status$InvalidLine"
+      | .l106Status _, "com/alexvanyo/composelife/model/Life106Status"
+      | .l105Warning .emptyFile, "com/alexvanyo/composelife/model/Life105Warning$EmptyFile"
+      | .l105Warning (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/Life105Warning$UnexpectedInput"
+      | .l105Warning _, "com/alexvanyo/composelife/model/Life105Warning"
+      | .l105Status .ok, "com/alexvanyo/composelife/model/Life105Status$Ok"
+      | .l105Status (.invalidHeader _), "com/alexvanyo/composelife/model/Life105Status$InvalidHeader"
+      | .l105Status .ruleNotSupported, "com/alexvanyo/composelife/model/Life105Status$RuleNotSupported"
+      | .l105Status (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/Life105Status$UnexpectedInput"
+      | .l105Status _, "com/alexvanyo/composelife/model/Life105Status"
+      | .rleWarning .emptyFile, "com/alexvanyo/composelife/model/RLEWarning$EmptyFile"
+      | .rleWarning (.duplicateOffset _ _), "com/alexvanyo/composelife/model/RLEWarning$DuplicateOffset"
+      | .rleWarning (.unexpectedChar _ _ _), "com/alexvanyo/composelife/model/RLEWarning$UnexpectedChar"
+      | .rleWarning (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput"
+      | .rleWarning (.charAfterEnd _ _ _), "com/alexvanyo/composelife/model/RLEWarning$CharAfterEnd"
+      | .rleWarning _, "com/alexvanyo/composelife/model/RLEWarning"
+      | .rleStatus .ok, "com/alexvanyo/composelife/model/RLEStatus$Ok"
+      | .rleStatus .emptyFile, "com/alexvanyo/composelife/model/RLEStatus$EmptyFile"
+      | .rleStatus (.invalidHeader _), "com/alexvanyo/composelife/model/RLEStatus$InvalidHeader"
+      | .rleStatus .ruleNotSupported, "com/alexvanyo/composelife/model/RLEStatus$RuleNotSupported"
+      | .rleStatus (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/RLEStatus$UnexpectedInput"
+      | .rleStatus _, "com/alexvanyo/composelife/model/RLEStatus"
+      | .mcWarning .emptyFile, "com/alexvanyo/composelife/model/MacrocellWarning$EmptyFile"
+      | .mcWarning (.blankLine _), "com/alexvanyo/composelife/model/MacrocellWarning$BlankLine"
+      | .mcWarning (.unexpectedInput _ _ _), "com/alexvanyo/composelife/model/MacrocellWarning$UnexpectedInput"
+      | .mcWarning _, "com/alexvanyo/composelife/model/MacrocellWarning"
+      | .mcStatus .ok, "com/alexvanyo/composelife/model/MacrocellStatus$Ok"
+      | .mcStatus .emptyFile, "com/alexvanyo/composelife/model/MacrocellStatus$EmptyFile"
+      | .mcStatus (.invalidHeader _), "com/alexvanyo/composelife/model/MacrocellStatus$InvalidHeader"
+      | .mcStatus (.unexpectedInput _ _), "com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedInput"
+      | .mcStatus (.unexpectedNodeId _ _ _), "com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedNodeId"
+      | .mcStatus _, "com/alexvanyo/composelife/model/MacrocellStatus"
+      | .macroCell (.level4 _), "com/alexvanyo/composelife/model/MacroCell$Level4Node"
+      | .macroCell (.cellNode _ _ _ _ _), "com/alexvanyo/composelife/model/MacroCell$CellNode"
+      | .macroCell _, "com/alexvanyo/composelife/model/MacroCell"
+      | .boxedOffset _, "androidx/compose/ui/unit/IntOffset"
+      | .boxedUInt _, "kotlin/UInt"
       | .offsetSet _, "java/lang/Iterable"
       | .offsetSet _, "java/util/Set"
-      | .offsetSet _, "java/util/Collection" => some (.ext e)
+      | .offsetSet _, "java/util/Collection"
       | .lineList _, "java/util/Collection"
-      | .lineList _, "java/util/List" => some (.ext e)
-      | .emptyListVal, "java/util/Collection"
-      | .emptyListVal, "java/util/List" => some (.ext e)
-      | .objArr _, "[Ljava/lang/String;"
-      | .objArr _, "[Ljava/lang/Object;" => some (.ext e)
+      | .lineList _, "java/util/List"
       | .formatObj _, "com/alexvanyo/composelife/model/CellStateFormat$FixedFormat"
-      | .formatObj _, "com/alexvanyo/composelife/model/CellStateFormat" => some (.ext e)
+      | .formatObj _, "com/alexvanyo/composelife/model/CellStateFormat"
       | .cellState _, "com/alexvanyo/composelife/model/CellState"
       | .hashLifeState _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
       | _, _ => none)
-    (beqRefExt := fun a b => some (a == b))
+    (beqRefExt := sbBeqRefExt)
     (getStatic := fun st cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/model/CellStateFormat$FixedFormat$Plaintext", "INSTANCE" =>
@@ -156,209 +693,794 @@ def sbHooks : Jvm.JvmHooks SerBridgeExt SerBridgeHeap :=
         some (.ext (.formatObj "RLE"))
       | "com/alexvanyo/composelife/model/MacrocellCellStateSerializer", "format" =>
         some (.ext (.formatObj "Macrocell"))
+      | "com/alexvanyo/composelife/model/PlaintextCellStateSerializer", "INSTANCE" =>
+        some (.ext (.serializerObj ptSerCls))
+      | "com/alexvanyo/composelife/model/Life106CellStateSerializer", "INSTANCE" =>
+        some (.ext (.serializerObj l106SerCls))
+      | "com/alexvanyo/composelife/model/Life105CellStateSerializer", "INSTANCE" =>
+        some (.ext (.serializerObj l105SerCls))
+      | "com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer", "INSTANCE" =>
+        some (.ext (.serializerObj rleSerCls))
+      | "com/alexvanyo/composelife/model/MacrocellCellStateSerializer", "INSTANCE" =>
+        some (.ext (.serializerObj mcSerCls))
       | "androidx/compose/ui/unit/IntOffset", "Companion" =>
         some (.ext .intOffsetCompanion)
       | _, _ => st.jvmHeap.getStatic? cls field)
-    (invokeVirtual := fun st cls method _ args =>
-      match cls, method, args with
-      | "com/alexvanyo/composelife/model/CellState", "getAliveCells", [.ext (.cellState cells)] =>
+    (invokeVirtual := fun st cls method desc args =>
+      match cls, method, desc, args with
+      | "com/alexvanyo/composelife/model/CellState", "getAliveCells", "()Ljava/util/Set;",
+          [.ext (.cellState cells)] =>
         some (some (.ext (.offsetSet cells)), st.jvmHeap, st.heap)
-      | "androidx/compose/ui/unit/IntOffset", "unbox-impl", [.ext (.boxedOffset p)] =>
+      | "androidx/compose/ui/unit/IntOffset", "unbox-impl", "()J", [.ext (.boxedOffset p)] =>
         some (some (.i64 p), st.jvmHeap, st.heap)
-      | "androidx/compose/ui/unit/IntOffset$Companion", "getZero-nOcc-ac", [.ext .intOffsetCompanion] =>
+      | "androidx/compose/ui/unit/IntOffset$Companion", "getZero-nOcc-ac", "()J",
+          [.ext .intOffsetCompanion] =>
         some (some (.i64 0), st.jvmHeap, st.heap)
-      | "java/util/HashSet", "add", [_, .ext (.boxedOffset p)] =>
-        some (some (.i32 1), st.jvmHeap, { st.heap with hashSetItems := st.heap.hashSetItems ++ [p] })
-      | "com/alexvanyo/composelife/model/PlaintextResult", "getWarnings", [_] =>
-        let (arrAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" #[])
+      | "java/util/HashSet", "add", "(Ljava/lang/Object;)Z", [.heapRef addr, .ext (.boxedOffset p)] =>
+        match st.jvmHeap.get? addr, sbGetHashSet? st.heap addr with
+        | some (.instance "java/util/HashSet" _), some items =>
+          if items.contains p then
+            some (some (.i32 0), st.jvmHeap, st.heap)
+          else
+            some (some (.i32 1), st.jvmHeap, sbSetHashSet st.heap addr (items ++ [p]))
+        | _, _ => none
+      -- PlaintextResult and PlaintextWarning getters
+      | "com/alexvanyo/composelife/model/PlaintextResult", "getWarnings", "()[Ljava/lang/Object;",
+          [.ext (.ptResult res)] =>
+        let ws : Array SBVal := (res.warnings.map (fun w => .ext (.ptWarning w))).toArray
+        let (arrAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" ws)
         some (some (.heapRef arrAddr), jh', st.heap)
-      | "com/alexvanyo/composelife/model/PlaintextResult", "getCells-Y2RjT0g", [.ext (.ptResult ks)] =>
-        some (some (.ext (.uLongArr ks)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life106Result", "getStatus", [.ext (.l106Result s _)] =>
-        some (some (.ext (.statusObj s)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life106Result", "getCells-Y2RjT0g", [.ext (.l106Result _ ks)] =>
-        some (some (.ext (.uLongArr ks)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life105Result", "getWarnings", [_] =>
-        let (arrAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" #[])
+      | "com/alexvanyo/composelife/model/PlaintextResult", "getCells-Y2RjT0g", "()[J",
+          [.ext (.ptResult res)] =>
+        let (arrAddr, jh') := st.jvmHeap.alloc (.longArray res.cells.toArray)
         some (some (.heapRef arrAddr), jh', st.heap)
-      | "com/alexvanyo/composelife/model/Life105Result", "getStatus", [.ext (.l105Result s _)] =>
-        some (some (.ext (.statusObj s)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life105Result", "getCells-Y2RjT0g", [.ext (.l105Result _ ks)] =>
-        some (some (.ext (.uLongArr ks)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/RLEResult", "getWarnings", [_] =>
-        let (arrAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" #[])
+      | "com/alexvanyo/composelife/model/PlaintextWarning$BlankLine", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.ptWarning (.blankLine li))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/PlaintextWarning$ShortLine", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.ptWarning (.shortLine li))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/PlaintextWarning$UnexpectedChar", "getCodePoint-pVg5ArA", "()I",
+          [.ext (.ptWarning (.unexpectedChar cp _ _))] =>
+        some (some (.i32 cp), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/PlaintextWarning$UnexpectedChar", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.ptWarning (.unexpectedChar _ li _))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/PlaintextWarning$UnexpectedChar", "getColumnIndex-pVg5ArA", "()I",
+          [.ext (.ptWarning (.unexpectedChar _ _ ci))] =>
+        some (some (.i32 ci), st.jvmHeap, st.heap)
+      -- Life106Result and Life106Status getters
+      | "com/alexvanyo/composelife/model/Life106Result", "getStatus",
+          "()Lcom/alexvanyo/composelife/model/Life106Status;", [.ext (.l106Result res)] =>
+        some (some (.ext (.l106Status res.status)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life106Result", "getCells-Y2RjT0g", "()[J",
+          [.ext (.l106Result res)] =>
+        let (arrAddr, jh') := st.jvmHeap.alloc (.longArray res.cells.toArray)
         some (some (.heapRef arrAddr), jh', st.heap)
-      | "com/alexvanyo/composelife/model/RLEResult", "getStatus", [.ext (.rleResult s _)] =>
-        some (some (.ext (.statusObj s)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/RLEResult", "getCells-Y2RjT0g", [.ext (.rleResult _ ks)] =>
-        some (some (.ext (.uLongArr ks)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellResult", "getWarnings", [_] =>
-        let (arrAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" #[])
+      | "com/alexvanyo/composelife/model/Life106Status$InvalidHeader", "getLine", "()Ljava/lang/String;",
+          [.ext (.l106Status (.invalidHeader line))] =>
+        some (some (.str line), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life106Status$InvalidLine", "getLine", "()Ljava/lang/String;",
+          [.ext (.l106Status (.invalidLine line _))] =>
+        some (some (.str line), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life106Status$InvalidLine", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.l106Status (.invalidLine _ li))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      -- Life105Result, Life105Warning, and Life105Status getters
+      | "com/alexvanyo/composelife/model/Life105Result", "getWarnings", "()[Ljava/lang/Object;",
+          [.ext (.l105Result res)] =>
+        let ws : Array SBVal := (res.warnings.map (fun w => .ext (.l105Warning w))).toArray
+        let (arrAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" ws)
         some (some (.heapRef arrAddr), jh', st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellResult", "getStatus", [.ext (.mcResult s _)] =>
-        some (some (.ext (.statusObj s)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellResult", "getMacroCell", [.ext (.mcResult _ id)] =>
-        some (some (.ext (.macroCell id)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/HashLifeCellState", "getMacroCell", [.ext (.hashLifeState id)] =>
-        some (some (.ext (.macroCell id)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellDag", "add-OGnWXxg", [_, _] =>
-        some (some (.i32 0), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellDag", "entries", [_] =>
-        some (some (.ext (.objArr "dagEntries")), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellDag", "kids--hP7Qyg", [_] =>
-        some (some (.ext (.uIntArr 4)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacroCell", "hashCode", [.ext (.macroCell id)] =>
-        some (some (.i32 (UInt32.ofNat id)), st.jvmHeap, st.heap)
-      | "kotlin/UInt", "unbox-impl", [.ext (.boxedUInt v)] =>
+      | "com/alexvanyo/composelife/model/Life105Result", "getStatus",
+          "()Lcom/alexvanyo/composelife/model/Life105Status;", [.ext (.l105Result res)] =>
+        some (some (.ext (.l105Status res.status)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life105Result", "getCells-Y2RjT0g", "()[J",
+          [.ext (.l105Result res)] =>
+        let (arrAddr, jh') := st.jvmHeap.alloc (.longArray res.cells.toArray)
+        some (some (.heapRef arrAddr), jh', st.heap)
+      | "com/alexvanyo/composelife/model/Life105Warning$UnexpectedInput", "getLine", "()Ljava/lang/String;",
+          [.ext (.l105Warning (.unexpectedInput line _ _))] =>
+        some (some (.str line), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life105Warning$UnexpectedInput", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.l105Warning (.unexpectedInput _ li _))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life105Warning$UnexpectedInput", "getColumnIndex-pVg5ArA", "()I",
+          [.ext (.l105Warning (.unexpectedInput _ _ ci))] =>
+        some (some (.i32 ci), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life105Status$InvalidHeader", "getLine", "()Ljava/lang/String;",
+          [.ext (.l105Status (.invalidHeader line))] =>
+        some (some (.str line), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life105Status$UnexpectedInput", "getLine", "()Ljava/lang/String;",
+          [.ext (.l105Status (.unexpectedInput line _ _))] =>
+        some (some (.str line), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life105Status$UnexpectedInput", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.l105Status (.unexpectedInput _ li _))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life105Status$UnexpectedInput", "getColumnIndex-pVg5ArA", "()I",
+          [.ext (.l105Status (.unexpectedInput _ _ ci))] =>
+        some (some (.i32 ci), st.jvmHeap, st.heap)
+      -- RLEResult, RLEWarning, and RLEStatus getters
+      | "com/alexvanyo/composelife/model/RLEResult", "getWarnings", "()[Ljava/lang/Object;",
+          [.ext (.rleResult res)] =>
+        let ws : Array SBVal := (res.warnings.map (fun w => .ext (.rleWarning w))).toArray
+        let (arrAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" ws)
+        some (some (.heapRef arrAddr), jh', st.heap)
+      | "com/alexvanyo/composelife/model/RLEResult", "getStatus",
+          "()Lcom/alexvanyo/composelife/model/RLEStatus;", [.ext (.rleResult res)] =>
+        some (some (.ext (.rleStatus res.status)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEResult", "getCells-Y2RjT0g", "()[J",
+          [.ext (.rleResult res)] =>
+        let (arrAddr, jh') := st.jvmHeap.alloc (.longArray res.cells.toArray)
+        some (some (.heapRef arrAddr), jh', st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$DuplicateOffset", "getX", "()I",
+          [.ext (.rleWarning (.duplicateOffset x _))] =>
+        some (some (.i32 x), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$DuplicateOffset", "getY", "()I",
+          [.ext (.rleWarning (.duplicateOffset _ y))] =>
+        some (some (.i32 y), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$UnexpectedChar", "getCodePoint-pVg5ArA", "()I",
+          [.ext (.rleWarning (.unexpectedChar cp _ _))] =>
+        some (some (.i32 cp), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$UnexpectedChar", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.rleWarning (.unexpectedChar _ li _))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$UnexpectedChar", "getColumnIndex-pVg5ArA", "()I",
+          [.ext (.rleWarning (.unexpectedChar _ _ ci))] =>
+        some (some (.i32 ci), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput", "getInput", "()Ljava/lang/String;",
+          [.ext (.rleWarning (.unexpectedInput inp _ _))] =>
+        some (some (.str inp), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.rleWarning (.unexpectedInput _ li _))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput", "getColumnIndex-pVg5ArA", "()I",
+          [.ext (.rleWarning (.unexpectedInput _ _ ci))] =>
+        some (some (.i32 ci), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$CharAfterEnd", "getCodePoint-pVg5ArA", "()I",
+          [.ext (.rleWarning (.charAfterEnd cp _ _))] =>
+        some (some (.i32 cp), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$CharAfterEnd", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.rleWarning (.charAfterEnd _ li _))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEWarning$CharAfterEnd", "getColumnIndex-pVg5ArA", "()I",
+          [.ext (.rleWarning (.charAfterEnd _ _ ci))] =>
+        some (some (.i32 ci), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEStatus$InvalidHeader", "getLine", "()Ljava/lang/String;",
+          [.ext (.rleStatus (.invalidHeader line))] =>
+        some (some (.str line), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEStatus$UnexpectedInput", "getInput", "()Ljava/lang/String;",
+          [.ext (.rleStatus (.unexpectedInput inp _ _))] =>
+        some (some (.str inp), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEStatus$UnexpectedInput", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.rleStatus (.unexpectedInput _ li _))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RLEStatus$UnexpectedInput", "getColumnIndex-pVg5ArA", "()I",
+          [.ext (.rleStatus (.unexpectedInput _ _ ci))] =>
+        some (some (.i32 ci), st.jvmHeap, st.heap)
+      -- MacrocellResult, MacrocellWarning, and MacrocellStatus getters
+      | "com/alexvanyo/composelife/model/MacrocellResult", "getWarnings", "()[Ljava/lang/Object;",
+          [.ext (.mcResult res)] =>
+        let ws : Array SBVal := (res.warnings.map (fun w => .ext (.mcWarning w))).toArray
+        let (arrAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" ws)
+        some (some (.heapRef arrAddr), jh', st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellResult", "getStatus",
+          "()Lcom/alexvanyo/composelife/model/MacrocellStatus;", [.ext (.mcResult res)] =>
+        some (some (.ext (.mcStatus res.status)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellResult", "getMacroCell",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.mcResult res)] =>
+        some (some (.ext (.macroCell res.macroCell)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellWarning$BlankLine", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.mcWarning (.blankLine li))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellWarning$UnexpectedInput", "getInput", "()Ljava/lang/String;",
+          [.ext (.mcWarning (.unexpectedInput inp _ _))] =>
+        some (some (.str inp), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellWarning$UnexpectedInput", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.mcWarning (.unexpectedInput _ li _))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellWarning$UnexpectedInput", "getColumnIndex-pVg5ArA", "()I",
+          [.ext (.mcWarning (.unexpectedInput _ _ ci))] =>
+        some (some (.i32 ci), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellStatus$InvalidHeader", "getLine", "()Ljava/lang/String;",
+          [.ext (.mcStatus (.invalidHeader line))] =>
+        some (some (.str line), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedInput", "getLine", "()Ljava/lang/String;",
+          [.ext (.mcStatus (.unexpectedInput line _))] =>
+        some (some (.str line), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedInput", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.mcStatus (.unexpectedInput _ li))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedNodeId", "getLineIndex-pVg5ArA", "()I",
+          [.ext (.mcStatus (.unexpectedNodeId li _ _))] =>
+        some (some (.i32 li), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedNodeId", "getRangeStart-pVg5ArA", "()I",
+          [.ext (.mcStatus (.unexpectedNodeId _ rs _))] =>
+        some (some (.i32 rs), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedNodeId", "getRangeEnd-pVg5ArA", "()I",
+          [.ext (.mcStatus (.unexpectedNodeId _ _ re))] =>
+        some (some (.i32 re), st.jvmHeap, st.heap)
+      -- HashLifeCellState, MacroCell, and MacrocellDag methods
+      | "com/alexvanyo/composelife/model/HashLifeCellState", "getMacroCell",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.hashLifeState mc)] =>
+        some (some (.ext (.macroCell mc)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/HashLifeCellState", "getMacroCell",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.heapRef addr] =>
+        match sbGetClsField? st.jvmHeap addr hashLifeStateCls "macroCell" with
+        | some (.ext (.macroCell mc)) => some (some (.ext (.macroCell mc)), st.jvmHeap, st.heap)
+        | _ => none
+      | "com/alexvanyo/composelife/model/MacroCell$CellNode", "getNw",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.macroCell (.cellNode _ nw _ _ _))] =>
+        some (some (.ext (.macroCell nw)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell$CellNode", "getNe",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.macroCell (.cellNode _ _ ne _ _))] =>
+        some (some (.ext (.macroCell ne)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell$CellNode", "getSw",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.macroCell (.cellNode _ _ _ sw _))] =>
+        some (some (.ext (.macroCell sw)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell$CellNode", "getSe",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.macroCell (.cellNode _ _ _ _ se))] =>
+        some (some (.ext (.macroCell se)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell", "hashCode", "()I", [.ext (.macroCell mc)] =>
+        some (some (.i32 (UInt32.ofNat mc.nodeId)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacrocellDag", "add-OGnWXxg",
+          "(Lcom/alexvanyo/composelife/model/MacroCell;)I", [.heapRef dagAddr, .ext (.macroCell mc)] =>
+        sbDagAddStep dagAddr mc st.jvmHeap st.heap
+      | "com/alexvanyo/composelife/model/MacrocellDag", "entries", "()[Ljava/lang/Object;",
+          [.heapRef dagAddr] =>
+        match sbGetRefField? st.jvmHeap dagAddr dagCls "entries" with
+        | some entriesAddr =>
+          match sbGetList? st.heap entriesAddr with
+          | some elems =>
+            let (arrAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" elems)
+            some (some (.heapRef arrAddr), jh', st.heap)
+          | none => none
+        | none => none
+      | "com/alexvanyo/composelife/model/MacrocellDag", "kids--hP7Qyg", "()[I", [.heapRef dagAddr] =>
+        match sbGetRefField? st.jvmHeap dagAddr dagCls "entries",
+              sbGetRefField? st.jvmHeap dagAddr dagCls "kids" with
+        | some entriesAddr, some kidsAddr =>
+          match sbGetList? st.heap entriesAddr, st.jvmHeap.get? kidsAddr with
+          | some elems, some (.intArray kidsArr) =>
+            let copied := copyUInt32Array kidsArr (4 * elems.size)
+            let (outAddr, jh') := st.jvmHeap.alloc (.intArray copied)
+            some (some (.heapRef outAddr), jh', st.heap)
+          | _, _ => none
+        | _, _ => none
+      | "kotlin/UInt", "unbox-impl", "()I", [.ext (.boxedUInt v)] =>
         some (some (.i32 v), st.jvmHeap, st.heap)
-      | _, _, _ => none)
-    (invokeInterface := fun st cls method _ args =>
-      match cls, method, args with
-      | "java/util/Collection", "size", [.ext (.offsetSet cells)] =>
+      | _, _, _, _ => none)
+    (invokeInterface := fun st cls method desc args =>
+      match cls, method, desc, args with
+      | "java/util/Collection", "size", "()I", [.ext (.offsetSet cells)] =>
         some (some (.i32 (UInt32.ofNat cells.length)), st.jvmHeap, st.heap)
-      | "java/util/Collection", "toArray", [.ext (.lineList _), _] =>
-        some (some (.ext (.objArr "lines")), st.jvmHeap, st.heap)
-      | "java/lang/Iterable", "iterator", [.ext (.offsetSet cells)] =>
+      | "java/util/Collection", "size", "()I", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance "java/util/HashSet" _) =>
+          match sbGetHashSet? st.heap addr with
+          | some items => some (some (.i32 (UInt32.ofNat items.length)), st.jvmHeap, st.heap)
+          | none => none
+        | some (.instance objCls _) =>
+          if sbIsListCls objCls then
+            match sbGetList? st.heap addr with
+            | some elems => some (some (.i32 (UInt32.ofNat elems.size)), st.jvmHeap, st.heap)
+            | none => none
+          else none
+        | _ => none
+      | "java/util/Collection", "toArray", "([Ljava/lang/Object;)[Ljava/lang/Object;",
+          [.ext (.lineList lines), .heapRef dstArrAddr] =>
+        match st.jvmHeap.get? dstArrAddr with
+        | some (.objArray "java/lang/String" _) =>
+          some (some (.strArr lines.toArray), st.jvmHeap, st.heap)
+        | _ => none
+      | "java/lang/Iterable", "iterator", "()Ljava/util/Iterator;", [.ext (.offsetSet cells)] =>
         let id := st.heap.nextIterId
         let hp' := { st.heap with iters := (id, cells) :: st.heap.iters, nextIterId := id + 1 }
         some (some (.ext (.iterRef id)), st.jvmHeap, hp')
-      | "java/util/Iterator", "hasNext", [.ext (.iterRef id)] =>
-        some (some (.i32 (if (sbGetIter st.heap id).isEmpty then 0 else 1)), st.jvmHeap, st.heap)
-      | "java/util/Iterator", "next", [.ext (.iterRef id)] =>
-        match sbGetIter st.heap id with
-        | x :: rest => some (some (.ext (.boxedOffset x)), st.jvmHeap, sbSetIter st.heap id rest)
-        | [] => none
-      | "java/util/List", "size", [_] =>
-        some (some (.i32 (UInt32.ofNat st.heap.dagEntries.length)), st.jvmHeap, st.heap)
-      | "java/util/List", "add", [_, .ext e] =>
-        some (some (.i32 1), st.jvmHeap, { st.heap with dagEntries := st.heap.dagEntries ++ [e] })
-      | "java/util/List", "get", [_, .i32 idx] =>
-        let v := match st.heap.dagEntries[idx.toNat]? with | some e => .ext e | none => .null
-        some (some v, st.jvmHeap, st.heap)
-      | "java/util/Map", "get", [_, _] =>
-        let v : SBVal := match st.heap.dagMemoHit with | some id => .ext (.boxedUInt id) | none => .null
-        some (some v, st.jvmHeap, st.heap)
-      | "java/util/Map", "put", [_, _, _] =>
-        some (some .null, st.jvmHeap, st.heap)
-      | _, _, _ => none)
-    (invokeSpecial := fun st cls method _ args =>
-      match cls, method, args with
-      | "java/util/HashSet", "<init>", [.heapRef addr, _] =>
-        let jh' := st.jvmHeap.set addr (.instance "java/util/HashSet" [])
-        some (none, jh', st.heap)
-      | "java/util/ArrayList", "<init>", [.heapRef addr, _] =>
-        let jh' := st.jvmHeap.set addr (.instance "java/util/ArrayList" [])
-        some (none, jh', st.heap)
-      | "java/util/ArrayList", "<init>", [.heapRef addr] =>
-        let jh' := st.jvmHeap.set addr (.instance "java/util/ArrayList" [])
-        some (none, jh', st.heap)
-      | "java/util/LinkedHashMap", "<init>", [.heapRef addr] =>
-        let jh' := st.jvmHeap.set addr (.instance "java/util/LinkedHashMap" [])
-        some (none, jh', st.heap)
+      | "java/lang/Iterable", "iterator", "()Ljava/util/Iterator;", [.heapRef addr] =>
+        match st.jvmHeap.get? addr, sbGetHashSet? st.heap addr with
+        | some (.instance "java/util/HashSet" _), some cells =>
+          let id := st.heap.nextIterId
+          let hp' := { st.heap with iters := (id, cells) :: st.heap.iters, nextIterId := id + 1 }
+          some (some (.ext (.iterRef id)), st.jvmHeap, hp')
+        | _, _ => none
+      | "java/util/Iterator", "hasNext", "()Z", [.ext (.iterRef id)] =>
+        match sbGetIter? st.heap id with
+        | some xs => some (some (.i32 (if xs.isEmpty then 0 else 1)), st.jvmHeap, st.heap)
+        | none => none
+      | "java/util/Iterator", "next", "()Ljava/lang/Object;", [.ext (.iterRef id)] =>
+        match sbGetIter? st.heap id with
+        | some (x :: rest) => some (some (.ext (.boxedOffset x)), st.jvmHeap, sbSetIter st.heap id rest)
+        | _ => none
+      | "java/util/List", "size", "()I", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) =>
+          if sbIsListCls objCls then
+            match sbGetList? st.heap addr with
+            | some elems => some (some (.i32 (UInt32.ofNat elems.size)), st.jvmHeap, st.heap)
+            | none => none
+          else none
+        | _ => none
+      | "java/util/List", "add", "(Ljava/lang/Object;)Z", [.heapRef addr, elem]
+      | "java/util/Collection", "add", "(Ljava/lang/Object;)Z", [.heapRef addr, elem] =>
+        match st.jvmHeap.get? addr, sbGetList? st.heap addr with
+        | some (.instance "java/util/ArrayList" _), some elems =>
+          some (some (.i32 1), st.jvmHeap, sbSetList st.heap addr (elems.push elem))
+        | _, _ => none
+      | "java/util/List", "get", "(I)Ljava/lang/Object;", [.heapRef addr, .i32 idx] =>
+        if idx.toBitVec.slt 0#32 then none
+        else
+          match st.jvmHeap.get? addr with
+          | some (.instance objCls _) =>
+            if sbIsListCls objCls then
+              match sbGetList? st.heap addr with
+              | some elems =>
+                if h : idx.toNat < elems.size then
+                  some (some elems[idx.toNat], st.jvmHeap, st.heap)
+                else none
+              | none => none
+            else none
+          | _ => none
+      | "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", [.heapRef addr, key] =>
+        sbMapGetStep st.jvmHeap st.heap addr key
+      | "java/util/Map", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+          [.heapRef addr, key, val] =>
+        match st.jvmHeap.get? addr, sbGetMap? st.heap addr with
+        | some (.instance "java/util/LinkedHashMap" _), some entries =>
+          match sbMapInsert? st.jvmHeap key val entries with
+          | some (prev?, entries') =>
+            let retVal := prev?.getD .null
+            some (some retVal, st.jvmHeap, sbSetMap st.heap addr entries')
+          | none => none
+        | _, _ => none
+      | _, _, _, _ => none)
+    (invokeSpecial := fun st cls method desc args =>
+      match cls, method, desc, args with
+      | "java/util/HashSet", "<init>", "(I)V", [.heapRef addr, .i32 cap] =>
+        if cap.toBitVec.slt 0#32 then none
+        else
+          match st.jvmHeap.get? addr with
+          | some (.instance "java/util/HashSet" _) =>
+            let jh' := st.jvmHeap.set addr (.instance "java/util/HashSet" [])
+            some (none, jh', sbSetHashSet st.heap addr [])
+          | _ => none
+      | "java/util/ArrayList", "<init>", "(I)V", [.heapRef addr, .i32 cap] =>
+        if cap.toBitVec.slt 0#32 then none
+        else
+          match st.jvmHeap.get? addr with
+          | some (.instance "java/util/ArrayList" _) =>
+            let jh' := st.jvmHeap.set addr (.instance "java/util/ArrayList" [])
+            some (none, jh', sbSetList st.heap addr #[])
+          | _ => none
+      | "java/util/ArrayList", "<init>", "()V", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance "java/util/ArrayList" _) =>
+          let jh' := st.jvmHeap.set addr (.instance "java/util/ArrayList" [])
+          some (none, jh', sbSetList st.heap addr #[])
+        | _ => none
+      | "java/util/LinkedHashMap", "<init>", "()V", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance "java/util/LinkedHashMap" _) =>
+          let jh' := st.jvmHeap.set addr (.instance "java/util/LinkedHashMap" [])
+          some (none, jh', sbSetMap st.heap addr [])
+        | _ => none
+      | "kotlin/ranges/IntRange", "<init>", "(II)V", [.heapRef addr, .i32 rStart, .i32 rEnd] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance "kotlin/ranges/IntRange" _) =>
+          let jh' := st.jvmHeap.set addr (.instance "kotlin/ranges/IntRange"
+            [("start", .i32 rStart), ("endInclusive", .i32 rEnd)])
+          some (none, jh', st.heap)
+        | _ => none
       | "com/alexvanyo/composelife/model/DeserializationResult$Successful", "<init>",
+          "(Ljava/util/List;Lcom/alexvanyo/composelife/model/CellState;Lcom/alexvanyo/composelife/model/CellStateFormat$FixedFormat;)V",
           [.heapRef addr, warns, cs, fmt] =>
-        let jh' := st.jvmHeap.set addr (.instance deserSuccCls [("warnings", warns), ("cellState", cs), ("format", fmt)])
-        some (none, jh', st.heap)
-      | "com/alexvanyo/composelife/model/HashLifeCellState", "<init>", [.heapRef addr, .i64 off, mc, _] =>
-        let jh' := st.jvmHeap.set addr (.instance "com/alexvanyo/composelife/model/HashLifeCellState"
-          [("offset", .i64 off), ("macroCell", mc)])
-        some (none, jh', st.heap)
-      | "com/alexvanyo/composelife/model/PlaintextCellStateSerializer", "<init>", [_] =>
-        some (none, st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life106CellStateSerializer", "<init>", [_] =>
-        some (none, st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life105CellStateSerializer", "<init>", [_] =>
-        some (none, st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer", "<init>", [_] =>
-        some (none, st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellCellStateSerializer", "<init>", [_] =>
-        some (none, st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellDag", "<init>", [.heapRef addr] =>
-        let jh' := st.jvmHeap.set addr (.instance dagCls [])
-        some (none, jh', st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellDag", "addNew-OGnWXxg", [_, _] =>
-        some (some (.i32 st.heap.dagAddNewRes), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellDag$Companion", "<init>", [_, _] =>
-        some (none, st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacrocellDag$IdentityKey", "<init>", [.heapRef addr, node] =>
-        let jh' := st.jvmHeap.set addr (.instance dagIdKeyCls [("node", node)])
-        some (none, jh', st.heap)
-      | _, _, _ => none)
-    (invokeStatic := fun st cls method _ args =>
-      match cls, method, args with
-      | "kotlin/UInt", "constructor-impl", [.i32 v] => some (some (.i32 v), st.jvmHeap, st.heap)
-      | "kotlin/UInt", "box-impl", [.i32 v] => some (some (.ext (.boxedUInt v)), st.jvmHeap, st.heap)
-      | "kotlin/ULong", "constructor-impl", [.i64 v] => some (some (.i64 v), st.jvmHeap, st.heap)
-      | "kotlin/ULongArray", "constructor-impl", [.i32 _] => some (some (.ext (.uLongArr [])), st.jvmHeap, st.heap)
-      | "kotlin/ULongArray", "getSize-impl", [.ext (.uLongArr ks)] =>
-        some (some (.i32 (UInt32.ofNat ks.length)), st.jvmHeap, st.heap)
-      | "kotlin/ULongArray", "get-s-VKNKU", [.ext (.uLongArr ks), .i32 idx] =>
-        some (some (.i64 (ks.getD idx.toNat 0)), st.jvmHeap, st.heap)
-      | "kotlin/ULongArray", "set-k8EXiF4", [_, .i32 idx, .i64 k] =>
-        some (none, st.jvmHeap, { st.heap with uLongArrStored := st.heap.uLongArrStored ++ [(idx.toNat, k)] })
-      | "kotlin/UIntArray", "constructor-impl", [.i32 n] => some (some (.ext (.uIntArr n)), st.jvmHeap, st.heap)
-      | "kotlin/UIntArray", "constructor-impl", [.ext (.uIntArr n)] => some (some (.ext (.uIntArr n)), st.jvmHeap, st.heap)
-      | "kotlin/UIntArray", "getSize-impl", [.ext (.uIntArr n)] => some (some (.i32 n), st.jvmHeap, st.heap)
-      | "kotlin/UIntArray", "getSize-impl", [.heapRef _] => some (some (.i32 4), st.jvmHeap, st.heap)
-      | "java/util/Arrays", "copyOf", [_, .i32 n] => some (some (.ext (.uIntArr n)), st.jvmHeap, st.heap)
-      | "kotlin/collections/ArraysKt", "copyInto", [_, dst, _, _, _] => some (some dst, st.jvmHeap, st.heap)
-      | "kotlin/collections/ArraysKt", "asSequence", [.ext (.objArr t)] =>
-        some (some (.ext (.lineSeq [t])), st.jvmHeap, st.heap)
-      | "kotlin/collections/CollectionsKt", "emptyList", [] =>
-        some (some (.ext .emptyListVal), st.jvmHeap, st.heap)
-      | "kotlin/sequences/SequencesKt", "toList", [.ext (.lineSeq ls)] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) =>
+          if objCls == deserSuccCls && sbIsListVal st.jvmHeap st.heap warns &&
+              sbIsCellStateVal st.jvmHeap cs && sbIsFormatVal fmt then
+            let jh' := st.jvmHeap.set addr
+              (.instance deserSuccCls [("warnings", warns), ("cellState", cs), ("format", fmt)])
+            some (none, jh', st.heap)
+          else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/DeserializationResult$Unsuccessful", "<init>",
+          "(Ljava/util/List;Ljava/util/List;)V", [.heapRef addr, warns, errs] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) =>
+          if objCls == deserFailCls && sbIsListVal st.jvmHeap st.heap warns &&
+              sbIsListVal st.jvmHeap st.heap errs then
+            let jh' := st.jvmHeap.set addr
+              (.instance deserFailCls [("warnings", warns), ("errors", errs)])
+            some (none, jh', st.heap)
+          else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/HashLifeCellState", "<init>",
+          "(JLcom/alexvanyo/composelife/model/MacroCell;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+          [.heapRef addr, .i64 off, .ext (.macroCell mc), .null] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) =>
+          if objCls == hashLifeStateCls then
+            let jh' := st.jvmHeap.set addr
+              (.instance hashLifeStateCls [("offset", .i64 off), ("macroCell", .ext (.macroCell mc))])
+            some (none, jh', st.heap)
+          else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/PlaintextCellStateSerializer", "<init>", "()V", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) => if objCls == ptSerCls then some (none, st.jvmHeap, st.heap) else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/Life106CellStateSerializer", "<init>", "()V", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) => if objCls == l106SerCls then some (none, st.jvmHeap, st.heap) else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/Life105CellStateSerializer", "<init>", "()V", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) => if objCls == l105SerCls then some (none, st.jvmHeap, st.heap) else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer", "<init>", "()V", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) => if objCls == rleSerCls then some (none, st.jvmHeap, st.heap) else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/MacrocellCellStateSerializer", "<init>", "()V", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) => if objCls == mcSerCls then some (none, st.jvmHeap, st.heap) else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer", "mapRLEWarning",
+          "(Lcom/alexvanyo/composelife/model/RLEWarning;)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;",
+          [recv, .ext (.rleWarning w)] =>
+        if sbIsSerializerVal st.jvmHeap rleSerCls recv then
+          match mapRLEWarningModel? w with
+          | some msg => some (some (.ext (.paramMsg msg)), st.jvmHeap, st.heap)
+          | none => none
+        else none
+      | "com/alexvanyo/composelife/model/MacrocellCellStateSerializer", "mapMacrocellWarning",
+          "(Lcom/alexvanyo/composelife/model/MacrocellWarning;)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;",
+          [recv, .ext (.mcWarning w)] =>
+        if sbIsSerializerVal st.jvmHeap mcSerCls recv then
+          some (some (.ext (.paramMsg (mapMacrocellWarningModel w))), st.jvmHeap, st.heap)
+        else none
+      | "com/alexvanyo/composelife/model/MacrocellDag", "<init>", "()V", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) =>
+          if objCls == dagCls then
+            let (entriesAddr, jh1) := st.jvmHeap.alloc (.instance "java/util/ArrayList" [])
+            let (kidsAddr, jh2) := jh1.alloc (.intArray (Array.replicate 64 0))
+            let (entryIdsAddr, jh3) := jh2.alloc (.instance "java/util/LinkedHashMap" [])
+            let jh4 := jh3.set addr (.instance dagCls
+              [("entries", .heapRef entriesAddr), ("kids", .heapRef kidsAddr), ("entryIds", .heapRef entryIdsAddr)])
+            let hp1 := sbSetList st.heap entriesAddr #[]
+            let hp2 := sbSetMap hp1 entryIdsAddr []
+            some (none, jh4, hp2)
+          else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/MacrocellDag", "addNew-OGnWXxg",
+          "(Lcom/alexvanyo/composelife/model/MacroCell;)I", [.heapRef dagAddr, .ext (.macroCell mc)] =>
+        match sbDagAddNew st.jvmHeap st.heap dagAddr mc with
+        | some (id, jh', hp') => some (some (.i32 id), jh', hp')
+        | none => none
+      | "com/alexvanyo/composelife/model/MacrocellDag$Companion", "<init>",
+          "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V", [.heapRef addr, .null] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) => if objCls == dagCompCls then some (none, st.jvmHeap, st.heap) else none
+        | _ => none
+      | "com/alexvanyo/composelife/model/MacrocellDag$IdentityKey", "<init>",
+          "(Lcom/alexvanyo/composelife/model/MacroCell;)V", [.heapRef addr, .ext (.macroCell mc)] =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) =>
+          if objCls == dagIdKeyCls then
+            let jh' := st.jvmHeap.set addr (.instance dagIdKeyCls [("node", .ext (.macroCell mc))])
+            some (none, jh', st.heap)
+          else none
+        | _ => none
+      | _, _, _, _ => none)
+    (invokeStatic := fun st cls method desc args =>
+      match cls, method, desc, args with
+      | "kotlin/UInt", "constructor-impl", "(I)I", [.i32 v] =>
+        some (some (.i32 v), st.jvmHeap, st.heap)
+      | "kotlin/UInt", "box-impl", "(I)Lkotlin/UInt;", [.i32 v] =>
+        some (some (.ext (.boxedUInt v)), st.jvmHeap, st.heap)
+      | "kotlin/UInt", "toString-impl", "(I)Ljava/lang/String;", [.i32 v] =>
+        some (some (.str (Nat.repr v.toNat)), st.jvmHeap, st.heap)
+      | "kotlin/ULong", "constructor-impl", "(J)J", [.i64 v] =>
+        some (some (.i64 v), st.jvmHeap, st.heap)
+      -- Per-instance, bounds-checked ULongArray backed by JVM HeapObj.longArray
+      | "kotlin/ULongArray", "constructor-impl", "(I)[J", [.i32 n] =>
+        if n.toBitVec.slt 0#32 then none
+        else
+          let (addr, jh') := st.jvmHeap.alloc (.longArray (Array.replicate n.toNat 0))
+          some (some (.heapRef addr), jh', st.heap)
+      | "kotlin/ULongArray", "getSize-impl", "([J)I", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.longArray elems) => some (some (.i32 (UInt32.ofNat elems.size)), st.jvmHeap, st.heap)
+        | _ => none
+      | "kotlin/ULongArray", "get-s-VKNKU", "([JI)J", [.heapRef addr, .i32 idx] =>
+        if idx.toBitVec.slt 0#32 then none
+        else
+          match st.jvmHeap.get? addr with
+          | some (.longArray elems) =>
+            if h : idx.toNat < elems.size then
+              some (some (.i64 elems[idx.toNat]), st.jvmHeap, st.heap)
+            else none
+          | _ => none
+      | "kotlin/ULongArray", "set-k8EXiF4", "([JIJ)V", [.heapRef addr, .i32 idx, .i64 k] =>
+        if idx.toBitVec.slt 0#32 then none
+        else
+          match st.jvmHeap.get? addr with
+          | some (.longArray elems) =>
+            if h : idx.toNat < elems.size then
+              let jh' := st.jvmHeap.set addr (.longArray (elems.set idx.toNat k h))
+              some (none, jh', st.heap)
+            else none
+          | _ => none
+      -- Per-instance, bounds-checked UIntArray backed by JVM HeapObj.intArray
+      | "kotlin/UIntArray", "constructor-impl", "(I)[I", [.i32 n] =>
+        if n.toBitVec.slt 0#32 then none
+        else
+          let (addr, jh') := st.jvmHeap.alloc (.intArray (Array.replicate n.toNat 0))
+          some (some (.heapRef addr), jh', st.heap)
+      | "kotlin/UIntArray", "constructor-impl", "([I)[I", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.intArray _) => some (some (.heapRef addr), st.jvmHeap, st.heap)
+        | _ => none
+      | "kotlin/UIntArray", "getSize-impl", "([I)I", [.heapRef addr] =>
+        match st.jvmHeap.get? addr with
+        | some (.intArray elems) => some (some (.i32 (UInt32.ofNat elems.size)), st.jvmHeap, st.heap)
+        | _ => none
+      | "java/util/Arrays", "copyOf", "([II)[I", [.heapRef srcAddr, .i32 newLen] =>
+        if newLen.toBitVec.slt 0#32 then none
+        else
+          match st.jvmHeap.get? srcAddr with
+          | some (.intArray srcElems) =>
+            let copied := copyUInt32Array srcElems newLen.toNat
+            let (outAddr, jh') := st.jvmHeap.alloc (.intArray copied)
+            some (some (.heapRef outAddr), jh', st.heap)
+          | _ => none
+      | "kotlin/collections/ArraysKt", "copyInto", "([I[IIII)[I",
+          [.heapRef srcAddr, .heapRef dstAddr, .i32 dstOff, .i32 startIdx, .i32 endIdx] =>
+        if dstOff.toBitVec.slt 0#32 || startIdx.toBitVec.slt 0#32 || endIdx.toBitVec.slt 0#32 then none
+        else
+          match st.jvmHeap.get? srcAddr, st.jvmHeap.get? dstAddr with
+          | some (.intArray srcArr), some (.intArray dstArr) =>
+            let sNat := startIdx.toNat
+            let eNat := endIdx.toNat
+            let dNat := dstOff.toNat
+            if sNat ≤ eNat && eNat ≤ srcArr.size && dNat + (eNat - sNat) ≤ dstArr.size then
+              let dstArr' := copyIntoUInt32Array srcArr dstArr dNat sNat (eNat - sNat)
+              let jh' := st.jvmHeap.set dstAddr (.intArray dstArr')
+              some (some (.heapRef dstAddr), jh', st.heap)
+            else none
+          | _, _ => none
+      | "kotlin/collections/ArraysKt", "asSequence", "([Ljava/lang/Object;)Lkotlin/sequences/Sequence;",
+          [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.objArray _ elems) =>
+          some (some (.ext (.objSeq (sbToOptStrList elems.toList))), st.jvmHeap, st.heap)
+        | _ => none
+      | "kotlin/collections/CollectionsKt", "emptyList", "()Ljava/util/List;", [] =>
+        let (addr, jh') := st.jvmHeap.alloc (.instance emptyListCls [])
+        some (some (.heapRef addr), jh', sbSetList st.heap addr #[])
+      | "kotlin/collections/CollectionsKt", "listOf", "(Ljava/lang/Object;)Ljava/util/List;", [elem] =>
+        let (addr, jh') := st.jvmHeap.alloc (.instance singletonListCls [])
+        some (some (.heapRef addr), jh', sbSetList st.heap addr #[elem])
+      | "kotlin/sequences/SequencesKt", "toList", "(Lkotlin/sequences/Sequence;)Ljava/util/List;",
+          [.ext (.lineSeq ls)] =>
         some (some (.ext (.lineList ls)), st.jvmHeap, st.heap)
-      | "kotlin/sequences/SequencesKt", "map", [.ext (.lineSeq _), .ext (.fn1 t)] =>
-        some (some (.ext (.mappedSeq t)), st.jvmHeap, st.heap)
-      | "androidx/compose/ui/unit/IntOffset", "constructor-impl", [.i64 v] => some (some (.i64 v), st.jvmHeap, st.heap)
-      | "androidx/compose/ui/unit/IntOffset", "box-impl", [.i64 v] => some (some (.ext (.boxedOffset v)), st.jvmHeap, st.heap)
-      | "androidx/compose/ui/unit/IntOffset", "getX-impl", [.i64 p] => some (some (.i32 (unpackIntOffsetX p)), st.jvmHeap, st.heap)
-      | "androidx/compose/ui/unit/IntOffset", "getY-impl", [.i64 p] => some (some (.i32 (unpackIntOffsetY p)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/FixedFormatCellStateSerializerKt", "toLeanCells", [.ext (.offsetSet cells)] =>
-        some (some (.ext (.uLongArr (cells.map leanCellKeyFromOffset))), st.jvmHeap, st.heap)
+      | "kotlin/sequences/SequencesKt", "map",
+          "(Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function1;)Lkotlin/sequences/Sequence;",
+          [.ext (.objSeq elems), .ext (.fn1 t)] =>
+        some (some (.ext (.mappedSeq elems t)), st.jvmHeap, st.heap)
+      | "androidx/compose/ui/unit/IntOffset", "constructor-impl", "(J)J", [.i64 v] =>
+        some (some (.i64 v), st.jvmHeap, st.heap)
+      | "androidx/compose/ui/unit/IntOffset", "box-impl", "(J)Landroidx/compose/ui/unit/IntOffset;", [.i64 v] =>
+        some (some (.ext (.boxedOffset v)), st.jvmHeap, st.heap)
+      | "androidx/compose/ui/unit/IntOffset", "getX-impl", "(J)I", [.i64 p] =>
+        some (some (.i32 (unpackIntOffsetX p)), st.jvmHeap, st.heap)
+      | "androidx/compose/ui/unit/IntOffset", "getY-impl", "(J)I", [.i64 p] =>
+        some (some (.i32 (unpackIntOffsetY p)), st.jvmHeap, st.heap)
+      -- Serializer helper bridges
+      | "com/alexvanyo/composelife/model/FixedFormatCellStateSerializerKt", "codePointToChar-WZ4Q5Ns", "(I)C",
+          [.i32 cp] =>
+        some (some (.i32 (codePointToCharModel cp)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/FixedFormatCellStateSerializerKt", "toLeanCells",
+          "(Ljava/util/Collection;)[J", [.ext (.offsetSet cells)] =>
+        let (addr, jh') := st.jvmHeap.alloc (.longArray (cells.map leanCellKeyFromOffset).toArray)
+        some (some (.heapRef addr), jh', st.heap)
       | "com/alexvanyo/composelife/model/FixedFormatCellStateSerializerKt", "leanCellsToOffsets-QwZRm1k",
-          [.ext (.uLongArr ks)] =>
-        some (some (.ext (.offsetSet (ks.map offsetFromLeanCellKey))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/CellStateKt", "CellState", [.ext (.offsetSet cells)] =>
+          "([J)Ljava/util/Set;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.longArray ks) =>
+          some (some (.ext (.offsetSet (ks.toList.map offsetFromLeanCellKey))), st.jvmHeap, st.heap)
+        | _ => none
+      | "com/alexvanyo/composelife/model/CellStateKt", "CellState",
+          "(Ljava/util/Set;)Lcom/alexvanyo/composelife/model/CellState;", [.ext (.offsetSet cells)] =>
         some (some (.ext (.cellState cells)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/PlaintextLeanKt", "f_Algorithm_deserializePlaintext", [_] =>
-        some (some (.ext (.ptResult [])), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/PlaintextLeanKt", "f_Algorithm_serializePlaintextCells-QwZRm1k", [_] =>
-        some (some (.ext (.objArr "plaintext")), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life106LeanKt", "f_Algorithm_deserializeLife106", [_] =>
-        some (some (.ext (.l106Result "com/alexvanyo/composelife/model/Life106Status$Ok" [])), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life106LeanKt", "f_Algorithm_serializeLife106-QwZRm1k", [_] =>
-        some (some (.ext (.objArr "life106")), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life105LeanKt", "f_Algorithm_deserializeLife105", [_] =>
-        some (some (.ext (.l105Result "com/alexvanyo/composelife/model/Life105Status$Ok" [])), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/Life105LeanKt", "f_Algorithm_serializeLife105-QwZRm1k", [_] =>
-        some (some (.ext (.objArr "life105")), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/RleLeanKt", "f_Algorithm_deserializeRLE", [_] =>
-        some (some (.ext (.rleResult "com/alexvanyo/composelife/model/RLEStatus$Ok" [])), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/RleLeanKt", "f_Algorithm_serializeRLECells-QwZRm1k", [_] =>
-        some (some (.ext (.objArr "rle")), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacroCellLeanKt", "f_Algorithm_deserializeMacrocell", [_] =>
-        some (some (.ext (.mcResult "com/alexvanyo/composelife/model/MacrocellStatus$Ok" 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/MacroCellLeanKt", "f_Algorithm_serializeMacrocellDag-wZx4R44", [_, _] =>
-        some (some (.ext (.objArr "macrocell")), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/model/HashLifeCellStateKt", "toHashLifeCellState", [_] =>
-        some (some (.ext (.hashLifeState 0)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/CellStateKt", "emptyCellState",
+          "()Lcom/alexvanyo/composelife/model/CellState;", [] =>
+        some (some (.ext (.cellState [])), st.jvmHeap, st.heap)
+      -- All 10 parameterized Lean serializer/deserializer hooks
+      | "com/alexvanyo/composelife/model/PlaintextLeanKt", "f_Algorithm_deserializePlaintext",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/PlaintextResult;", [.strArr xs] =>
+        some (some (.ext (.ptResult (env.deserializePlaintext xs.toList))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/PlaintextLeanKt", "f_Algorithm_deserializePlaintext",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/PlaintextResult;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.objArray "java/lang/String" elems) =>
+          match sbExtractStringsList elems.toList with
+          | some lines => some (some (.ext (.ptResult (env.deserializePlaintext lines))), st.jvmHeap, st.heap)
+          | none => none
+        | _ => none
+      | "com/alexvanyo/composelife/model/PlaintextLeanKt", "f_Algorithm_serializePlaintextCells-QwZRm1k",
+          "([J)[Ljava/lang/Object;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.longArray ks) =>
+          let outLines := env.serializePlaintextCells ks.toList
+          let (outAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" (outLines.map Jvm.JvmVal.str).toArray)
+          some (some (.heapRef outAddr), jh', st.heap)
+        | _ => none
+      | "com/alexvanyo/composelife/model/Life106LeanKt", "f_Algorithm_deserializeLife106",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/Life106Result;", [.strArr xs] =>
+        some (some (.ext (.l106Result (env.deserializeLife106 xs.toList))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life106LeanKt", "f_Algorithm_deserializeLife106",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/Life106Result;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.objArray "java/lang/String" elems) =>
+          match sbExtractStringsList elems.toList with
+          | some lines => some (some (.ext (.l106Result (env.deserializeLife106 lines))), st.jvmHeap, st.heap)
+          | none => none
+        | _ => none
+      | "com/alexvanyo/composelife/model/Life106LeanKt", "f_Algorithm_serializeLife106-QwZRm1k",
+          "([J)[Ljava/lang/Object;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.longArray ks) =>
+          let outLines := env.serializeLife106 ks.toList
+          let (outAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" (outLines.map Jvm.JvmVal.str).toArray)
+          some (some (.heapRef outAddr), jh', st.heap)
+        | _ => none
+      | "com/alexvanyo/composelife/model/Life105LeanKt", "f_Algorithm_deserializeLife105",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/Life105Result;", [.strArr xs] =>
+        some (some (.ext (.l105Result (env.deserializeLife105 xs.toList))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/Life105LeanKt", "f_Algorithm_deserializeLife105",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/Life105Result;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.objArray "java/lang/String" elems) =>
+          match sbExtractStringsList elems.toList with
+          | some lines => some (some (.ext (.l105Result (env.deserializeLife105 lines))), st.jvmHeap, st.heap)
+          | none => none
+        | _ => none
+      | "com/alexvanyo/composelife/model/Life105LeanKt", "f_Algorithm_serializeLife105-QwZRm1k",
+          "([J)[Ljava/lang/Object;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.longArray ks) =>
+          let outLines := env.serializeLife105 ks.toList
+          let (outAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" (outLines.map Jvm.JvmVal.str).toArray)
+          some (some (.heapRef outAddr), jh', st.heap)
+        | _ => none
+      | "com/alexvanyo/composelife/model/RleLeanKt", "f_Algorithm_deserializeRLE",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/RLEResult;", [.strArr xs] =>
+        some (some (.ext (.rleResult (env.deserializeRLE xs.toList))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/RleLeanKt", "f_Algorithm_deserializeRLE",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/RLEResult;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.objArray "java/lang/String" elems) =>
+          match sbExtractStringsList elems.toList with
+          | some lines => some (some (.ext (.rleResult (env.deserializeRLE lines))), st.jvmHeap, st.heap)
+          | none => none
+        | _ => none
+      | "com/alexvanyo/composelife/model/RleLeanKt", "f_Algorithm_serializeRLECells-QwZRm1k",
+          "([J)[Ljava/lang/Object;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.longArray ks) =>
+          let outLines := env.serializeRLECells ks.toList
+          let (outAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" (outLines.map Jvm.JvmVal.str).toArray)
+          some (some (.heapRef outAddr), jh', st.heap)
+        | _ => none
+      | "com/alexvanyo/composelife/model/MacroCellLeanKt", "f_Algorithm_deserializeMacrocell",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/MacrocellResult;", [.strArr xs] =>
+        some (some (.ext (.mcResult (env.deserializeMacrocell xs.toList))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCellLeanKt", "f_Algorithm_deserializeMacrocell",
+          "([Ljava/lang/String;)Lcom/alexvanyo/composelife/model/MacrocellResult;", [.heapRef arrAddr] =>
+        match st.jvmHeap.get? arrAddr with
+        | some (.objArray "java/lang/String" elems) =>
+          match sbExtractStringsList elems.toList with
+          | some lines => some (some (.ext (.mcResult (env.deserializeMacrocell lines))), st.jvmHeap, st.heap)
+          | none => none
+        | _ => none
+      | "com/alexvanyo/composelife/model/MacroCellLeanKt", "f_Algorithm_serializeMacrocellDag-wZx4R44",
+          "([Ljava/lang/Object;[I)[Ljava/lang/Object;", [.heapRef entriesAddr, .heapRef kidsAddr] =>
+        match st.jvmHeap.get? entriesAddr, st.jvmHeap.get? kidsAddr with
+        | some (.objArray _ entryVals), some (.intArray kidsArr) =>
+          match sbExtractMacroCellsList entryVals.toList with
+          | some entries =>
+            let outLines := env.serializeMacrocellDag entries kidsArr.toList
+            let (outAddr, jh') := st.jvmHeap.alloc (.objArray "java/lang/Object" (outLines.map Jvm.JvmVal.str).toArray)
+            some (some (.heapRef outAddr), jh', st.heap)
+          | none => none
+        | _, _ => none
+      | "com/alexvanyo/composelife/model/HashLifeCellStateKt", "toHashLifeCellState",
+          "(Lcom/alexvanyo/composelife/model/CellState;)Lcom/alexvanyo/composelife/model/HashLifeCellState;",
+          [.ext (.cellState cells)] =>
+        some (some (.ext (.hashLifeState (env.toHashLifeMacroCell cells))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/HashLifeCellStateKt", "toHashLifeCellState",
+          "(Lcom/alexvanyo/composelife/model/CellState;)Lcom/alexvanyo/composelife/model/HashLifeCellState;",
+          [.ext (.hashLifeState mc)] =>
+        some (some (.ext (.hashLifeState mc)), st.jvmHeap, st.heap)
+      -- Serialization message constructors
       | "com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt",
-          "getUnexpectedEmptyFileMessage", [] =>
-        some (some (.ext (.paramStr "emptyFile")), st.jvmHeap, st.heap)
-      | _, _, _ => none)
+          "getUnexpectedEmptyFileMessage",
+          "()Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;", [] =>
+        some (some (.ext (.paramMsg .emptyFile)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt",
+          "getRuleNotSupportedMessage",
+          "()Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;", [] =>
+        some (some (.ext (.paramMsg .ruleNotSupported)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt",
+          "UnexpectedBlankLineMessage",
+          "(I)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;", [.i32 li] =>
+        some (some (.ext (.paramMsg (.blankLine li))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt",
+          "UnexpectedShortLineMessage",
+          "(I)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;", [.i32 li] =>
+        some (some (.ext (.paramMsg (.shortLine li))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt",
+          "UnexpectedCharacterMessage",
+          "(CII)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;",
+          [.i32 ch, .i32 li, .i32 ci] =>
+        some (some (.ext (.paramMsg (.unexpectedChar ch li ci))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt",
+          "UnexpectedInputMessage",
+          "(Ljava/lang/String;II)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;",
+          [.str inp, .i32 li, .i32 ci] =>
+        some (some (.ext (.paramMsg (.unexpectedInput inp li ci))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt",
+          "UnexpectedHeaderMessage",
+          "(Ljava/lang/String;)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;",
+          [.str line] =>
+        some (some (.ext (.paramMsg (.unexpectedHeader line))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt",
+          "DuplicateTopLeftCoordinateMessage--gyyYBs",
+          "(J)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;", [.i64 packed] =>
+        some (some (.ext (.paramMsg (.duplicateTopLeft packed))), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt",
+          "UnexpectedNodeIdMessage",
+          "(ILkotlin/ranges/IntRange;)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;",
+          [.i32 li, .heapRef rangeAddr] =>
+        match st.jvmHeap.get? rangeAddr with
+        | some (.instance "kotlin/ranges/IntRange" fields) =>
+          match (fields.find? (·.1 == "start")).map Prod.snd,
+                (fields.find? (·.1 == "endInclusive")).map Prod.snd with
+          | some (.i32 rStart), some (.i32 rEnd) =>
+            some (some (.ext (.paramMsg (.unexpectedNodeId li rStart rEnd))), st.jvmHeap, st.heap)
+          | _, _ => none
+        | _ => none
+      | _, _, _, _ => none)
     (invokeDynamic := fun st bsmKind bsmArg _ _ =>
       match bsmKind with
       | "LambdaMetafactory" => some (some (.ext (.fn1 bsmArg)), st.jvmHeap, st.heap)
       | _ => none)
 
-theorem serializer_codePointToChar_equiv (cp : UInt32) :
-    Jvm.runJvm sbHooks 20 FixedFormatCellStateSerializerKt_codePointToChar_prog
+/-- Helper to inspect the list stored in a field (e.g. `"warnings"` or `"errors"`) of a heap object. -/
+private def sbGetListField? (endSt : SBState) (addr : Nat) (field : String) : Option (Array SBVal) :=
+  match sbGetField? endSt.jvmHeap addr field with
+  | some (.heapRef listAddr) => sbGetList? endSt.heap listAddr
+  | _ => none
+
+/-- Helper to allocate an empty initialized `MacrocellDag` with custom initial `kids` capacity. -/
+private def initEmptyDagState (kidsCap : Nat) : Nat × Nat × Nat × Nat × SerBridgeHeap × Jvm.JvmHeap SerBridgeExt :=
+  let (entriesAddr, jh1) := ({} : Jvm.JvmHeap SerBridgeExt).alloc (.instance "java/util/ArrayList" [])
+  let (kidsAddr, jh2) := jh1.alloc (.intArray (Array.replicate kidsCap 0))
+  let (entryIdsAddr, jh3) := jh2.alloc (.instance "java/util/LinkedHashMap" [])
+  let (dagAddr, jh4) := jh3.alloc (.instance dagCls
+    [("entries", .heapRef entriesAddr), ("kids", .heapRef kidsAddr), ("entryIds", .heapRef entryIdsAddr)])
+  let hp := sbSetMap (sbSetList {} entriesAddr #[]) entryIdsAddr []
+  (dagAddr, entriesAddr, kidsAddr, entryIdsAddr, hp, jh4)
+
+theorem serializer_codePointToChar_equiv (env : SerBridgeEnv) (cp : UInt32) :
+    Jvm.runJvm (sbHooks env) 20 FixedFormatCellStateSerializerKt_codePointToChar_prog
       (initSBState [(0, .i32 cp)]) = some (.i32 (codePointToCharModel cp)) := by
   have hstep :
-      Jvm.runJvm sbHooks 20 FixedFormatCellStateSerializerKt_codePointToChar_prog
+      Jvm.runJvm (sbHooks env) 20 FixedFormatCellStateSerializerKt_codePointToChar_prog
         (initSBState [(0, .i32 cp)]) =
-      Jvm.runJvm sbHooks 17 FixedFormatCellStateSerializerKt_codePointToChar_prog
+      Jvm.runJvm (sbHooks env) 17 FixedFormatCellStateSerializerKt_codePointToChar_prog
         { initSBState [(0, .i32 cp)] with
           pc := 3,
           stack := [.i32 (if cp == 65535 then 0 else if cp < 65535 then 4294967295 else 1)] } := rfl
@@ -378,160 +1500,1140 @@ theorem serializer_codePointToChar_equiv (cp : UInt32) :
       simp only [hne, hlt, hnotle, ↓reduceIte, Bool.false_eq_true]
       rfl
 
-theorem serializer_toLeanCells_single_equiv (off : UInt64) :
-    ∃ endSt,
-      Jvm.runJvmRes sbHooks 120 FixedFormatCellStateSerializerKt_toLeanCells_prog
+theorem serializer_toLeanCells_single_equiv (env : SerBridgeEnv) (off : UInt64) :
+    ∃ arrAddr endSt,
+      Jvm.runJvmRes (sbHooks env) 120 FixedFormatCellStateSerializerKt_toLeanCells_prog
         (initSBState [(0, .ext (.offsetSet [off]))]) =
-        some (.ext (.uLongArr []), endSt) ∧
-      endSt.heap.uLongArrStored = [(0, leanCellKeyFromOffset off)] := by
-  refine ⟨_, rfl, ?_⟩
-  change [(0, ((UInt64.ofBitVec ((unpackIntOffsetX off).toBitVec.signExtend 64) &&& 4294967295) <<< 32 |||
-    (UInt64.ofBitVec ((unpackIntOffsetY off).toBitVec.signExtend 64) &&& 4294967295)))] =
-    [(0, leanCellKeyFromOffset off)]
+        some (.heapRef arrAddr, endSt) ∧
+      endSt.jvmHeap.get? arrAddr = some (.longArray #[leanCellKeyFromOffset off]) := by
+  refine ⟨0, _, rfl, ?_⟩
+  change some (Jvm.HeapObj.longArray #[
+    (UInt64.ofBitVec ((unpackIntOffsetX off).toBitVec.signExtend 64) &&& 4294967295) <<< 32 |||
+    (UInt64.ofBitVec ((unpackIntOffsetY off).toBitVec.signExtend 64) &&& 4294967295)
+  ]) = some (Jvm.HeapObj.longArray #[leanCellKeyFromOffset off])
   rw [i2l_and_low32, i2l_and_low32]
   rfl
 
-theorem serializer_leanCellsToOffsets_single_equiv (key : UInt64) :
-    ∃ addr endSt,
-      Jvm.runJvmRes sbHooks 120 FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog
-        (initSBState [(0, .ext (.uLongArr [key]))]) =
-        some (.heapRef addr, endSt) ∧
-      endSt.heap.hashSetItems = [offsetFromLeanCellKey key] := by
-  refine ⟨0, _, rfl, ?_⟩
-  change [(UInt64.ofBitVec ((key >>> 32).toUInt32.toBitVec.signExtend 64) <<< 32 |||
+theorem serializer_leanCellsToOffsets_single_equiv (env : SerBridgeEnv) (key : UInt64) :
+    let (arrAddr, jh0) := ({} : Jvm.JvmHeap SerBridgeExt).alloc (.longArray #[key])
+    ∃ setAddr endSt,
+      Jvm.runJvmRes (sbHooks env) 120 FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog
+        (initSBState [(0, .heapRef arrAddr)] {} jh0) =
+        some (.heapRef setAddr, endSt) ∧
+      sbGetHashSet? endSt.heap setAddr = some [offsetFromLeanCellKey key] := by
+  refine ⟨1, _, rfl, ?_⟩
+  change some [(UInt64.ofBitVec ((key >>> 32).toUInt32.toBitVec.signExtend 64) <<< 32 |||
     (UInt64.ofBitVec (key.toUInt32.toBitVec.signExtend 64) &&& 4294967295))] =
-    [offsetFromLeanCellKey key]
+    some [offsetFromLeanCellKey key]
   unfold offsetFromLeanCellKey packIntOffset
   rw [i2l_shl32, i2l_and_low32, u32_toUInt64_and_low32]
 
-theorem serializer_plaintext_equiv (s : String) :
-    Jvm.runJvm sbHooks 10 PlaintextCellStateSerializer_init_prog (initSBState [(0, .heapRef 0)]) = some .unit ∧
-    Jvm.runJvm sbHooks 10 PlaintextCellStateSerializer_getFormat_prog (initSBState [(0, .heapRef 0)]) =
-      some (.ext (.formatObj "Plaintext")) ∧
-    (∃ addr endSt,
-      Jvm.runJvmRes sbHooks 120 PlaintextCellStateSerializer_deserializeToCellState_prog
-        (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq []))]) = some (.heapRef addr, endSt) ∧
-      sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Plaintext"))) ∧
-    Jvm.runJvm sbHooks 30 PlaintextCellStateSerializer_serializeToString_prog
-      (initSBState [(0, .heapRef 0), (1, .ext (.cellState []))]) =
-      some (.ext (.mappedSeq "REF_invokeStatic com/alexvanyo/composelife/model/PlaintextCellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;")) ∧
-    Jvm.runJvm sbHooks 15 PlaintextCellStateSerializer_serializeToString_lambda_0_prog
+/-- Helper to allocate a single serializer object at address 0. -/
+private def allocSer (cls : String) : Jvm.JvmHeap SerBridgeExt :=
+  { objects := #[.instance cls []] }
+
+theorem serializer_plaintext_equiv (env : SerBridgeEnv) (s : String) (lines : List String)
+    (cells keys : List UInt64) (li1 li2 cp ui uc : UInt32) :
+    Jvm.runJvm (sbHooks env) 10 PlaintextCellStateSerializer_init_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer ptSerCls)) = some .unit ∧
+    Jvm.runJvm (sbHooks env) 10 PlaintextCellStateSerializer_getFormat_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer ptSerCls)) = some (.ext (.formatObj "Plaintext")) ∧
+    Jvm.runJvm (sbHooks env) 30 PlaintextCellStateSerializer_serializeToString_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.cellState cells))] {} (allocSer ptSerCls)) =
+      some (.ext (.mappedSeq ((env.serializePlaintextCells (cells.map leanCellKeyFromOffset)).map some)
+        "REF_invokeStatic com/alexvanyo/composelife/model/PlaintextCellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;")) ∧
+    (let ptEnv : SerBridgeEnv := { env with
+       deserializePlaintext := fun ls =>
+         if ls == lines then
+           { warnings := [.blankLine li1, .shortLine li2, .unexpectedChar cp ui uc], cells := keys }
+         else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks ptEnv) 320 PlaintextCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer ptSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Plaintext")) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" =
+         some (.ext (.cellState (keys.map offsetFromLeanCellKey))) ∧
+       sbGetListField? endSt addr "warnings" = some #[
+         .ext (.paramMsg (.blankLine li1)),
+         .ext (.paramMsg (.shortLine li2)),
+         .ext (.paramMsg (.unexpectedChar (codePointToCharModel cp) ui uc))
+       ]) ∧
+    Jvm.runJvm (sbHooks env) 15 PlaintextCellStateSerializer_serializeToString_lambda_0_prog
       (initSBState [(0, .str s)]) = some (.str s) ∧
     (∃ endSt,
-      Jvm.runJvmRes sbHooks 20 PlaintextCellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt)) :=
-  ⟨rfl, rfl, ⟨3, _, rfl, rfl⟩, rfl, rfl, ⟨_, rfl⟩⟩
+      Jvm.runJvmRes (sbHooks env) 20 PlaintextCellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt) ∧
+      endSt.jvmHeap.getStatic? ptSerCls "format" = some (.ext (.formatObj "Plaintext"))) := by
+  refine ⟨rfl, rfl, ?_, ?_, rfl, ⟨_, rfl, rfl⟩⟩
+  · change some (Jvm.JvmVal.ext (SerBridgeExt.mappedSeq
+      (sbToOptStrList ((env.serializePlaintextCells (cells.map leanCellKeyFromOffset)).map Jvm.JvmVal.str)) _)) = _
+    rw [sbToOptStrList_map_str]
+  · dsimp only
+    have h17 : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks { env with
+          deserializePlaintext := fun ls =>
+            if ls == lines then
+              { warnings := [.blankLine li1, .shortLine li2, .unexpectedChar cp ui uc], cells := keys }
+            else {} }) (fuel + 17) PlaintextCellStateSerializer_deserializeToCellState_prog
+          (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer ptSerCls)) =
+        Jvm.runJvmRes (sbHooks { env with
+          deserializePlaintext := fun ls =>
+            if ls == lines then
+              { warnings := [.blankLine li1, .shortLine li2, .unexpectedChar cp ui uc], cells := keys }
+            else {} }) fuel PlaintextCellStateSerializer_deserializeToCellState_prog
+          { initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer ptSerCls) with
+            pc := 17
+            stack := [.ext (.ptResult (if lines == lines then
+              { warnings := [.blankLine li1, .shortLine li2, .unexpectedChar cp ui uc], cells := keys }
+            else {}))]
+            locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+              (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer ptSerCls)).locals
+              3 (.ext (.lineList lines))) 4 (.i32 0)) 5 (.ext (.lineList lines))
+            jvmHeap := { objects := #[.instance ptSerCls [], .objArray "java/lang/String" #[]] } } := fun _ => rfl
+    rw [show (320 : Nat) = 303 + 17 from rfl, h17 303]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨5, _, rfl, rfl, rfl, rfl⟩
 
-theorem serializer_life106_equiv (s : String) :
-    Jvm.runJvm sbHooks 10 Life106CellStateSerializer_init_prog (initSBState [(0, .heapRef 0)]) = some .unit ∧
-    Jvm.runJvm sbHooks 10 Life106CellStateSerializer_getFormat_prog (initSBState [(0, .heapRef 0)]) =
-      some (.ext (.formatObj "Life106")) ∧
-    (∃ addr endSt,
-      Jvm.runJvmRes sbHooks 80 Life106CellStateSerializer_deserializeToCellState_prog
-        (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq []))]) = some (.heapRef addr, endSt) ∧
-      sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Life106"))) ∧
-    Jvm.runJvm sbHooks 30 Life106CellStateSerializer_serializeToString_prog
-      (initSBState [(0, .heapRef 0), (1, .ext (.cellState []))]) =
-      some (.ext (.mappedSeq "REF_invokeStatic com/alexvanyo/composelife/model/Life106CellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;")) ∧
-    Jvm.runJvm sbHooks 15 Life106CellStateSerializer_serializeToString_lambda_0_prog
+theorem serializer_life106_equiv (env : SerBridgeEnv) (s hdrLine badLine : String)
+    (lines : List String) (cells keys : List UInt64) (lineIdx : UInt32) :
+    Jvm.runJvm (sbHooks env) 10 Life106CellStateSerializer_init_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer l106SerCls)) = some .unit ∧
+    Jvm.runJvm (sbHooks env) 10 Life106CellStateSerializer_getFormat_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer l106SerCls)) = some (.ext (.formatObj "Life106")) ∧
+    Jvm.runJvm (sbHooks env) 30 Life106CellStateSerializer_serializeToString_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.cellState cells))] {} (allocSer l106SerCls)) =
+      some (.ext (.mappedSeq ((env.serializeLife106 (cells.map leanCellKeyFromOffset)).map some)
+        "REF_invokeStatic com/alexvanyo/composelife/model/Life106CellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;")) ∧
+    -- Status.Ok -> Successful with cellState and empty warnings
+    (let okEnv : SerBridgeEnv := { env with
+       deserializeLife106 := fun ls => if ls == lines then { status := .ok, cells := keys } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks okEnv) 120 Life106CellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l106SerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Life106")) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState (keys.map offsetFromLeanCellKey))) ∧
+       sbGetListField? endSt addr "warnings" = some #[]) ∧
+    -- Status.EmptyFile -> Successful with empty cellState and emptyFile warning
+    (let empEnv : SerBridgeEnv := { env with
+       deserializeLife106 := fun ls => if ls == lines then { status := .emptyFile, cells := [] } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks empEnv) 120 Life106CellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l106SerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Life106")) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState [])) ∧
+       sbGetListField? endSt addr "warnings" = some #[.ext (.paramMsg .emptyFile)]) ∧
+    -- Status.InvalidHeader -> Unsuccessful with header error
+    (let hdrEnv : SerBridgeEnv := { env with
+       deserializeLife106 := fun ls => if ls == lines then { status := .invalidHeader hdrLine } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks hdrEnv) 120 Life106CellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l106SerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg (.unexpectedHeader hdrLine))]) ∧
+    -- Status.InvalidLine -> Unsuccessful with input error
+    (let lineEnv : SerBridgeEnv := { env with
+       deserializeLife106 := fun ls => if ls == lines then { status := .invalidLine badLine lineIdx } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks lineEnv) 120 Life106CellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l106SerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg (.unexpectedInput badLine lineIdx 0))]) ∧
+    Jvm.runJvm (sbHooks env) 15 Life106CellStateSerializer_serializeToString_lambda_0_prog
       (initSBState [(0, .str s)]) = some (.str s) ∧
     (∃ endSt,
-      Jvm.runJvmRes sbHooks 20 Life106CellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt)) :=
-  ⟨rfl, rfl, ⟨1, _, rfl, rfl⟩, rfl, rfl, ⟨_, rfl⟩⟩
+      Jvm.runJvmRes (sbHooks env) 20 Life106CellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt) ∧
+      endSt.jvmHeap.getStatic? l106SerCls "format" = some (.ext (.formatObj "Life106"))) := by
+  have stepDeser : ∀ (e : SerBridgeEnv) (fuel : Nat),
+      Jvm.runJvmRes (sbHooks e) (fuel + 17) Life106CellStateSerializer_deserializeToCellState_prog
+        (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l106SerCls)) =
+      Jvm.runJvmRes (sbHooks e) fuel Life106CellStateSerializer_deserializeToCellState_prog
+        { initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l106SerCls) with
+          pc := 17
+          stack := [.ext (.l106Result (e.deserializeLife106 lines))]
+          locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+            (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l106SerCls)).locals
+            3 (.ext (.lineList lines))) 4 (.i32 0)) 5 (.ext (.lineList lines))
+          jvmHeap := { objects := #[.instance l106SerCls [], .objArray "java/lang/String" #[]] } } := fun _ _ => rfl
+  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, ?_, rfl, ⟨_, rfl, rfl⟩⟩
+  · change some (Jvm.JvmVal.ext (SerBridgeExt.mappedSeq
+      (sbToOptStrList ((env.serializeLife106 (cells.map leanCellKeyFromOffset)).map Jvm.JvmVal.str)) _)) = _
+    rw [sbToOptStrList_map_str]
+  · dsimp only
+    rw [show (120 : Nat) = 103 + 17 from rfl, stepDeser _ 103]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨2, _, rfl, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (120 : Nat) = 103 + 17 from rfl, stepDeser _ 103]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨2, _, rfl, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (120 : Nat) = 103 + 17 from rfl, stepDeser _ 103]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨2, _, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (120 : Nat) = 103 + 17 from rfl, stepDeser _ 103]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨2, _, rfl, rfl, rfl⟩
 
-theorem serializer_life105_equiv (s : String) :
-    Jvm.runJvm sbHooks 10 Life105CellStateSerializer_init_prog (initSBState [(0, .heapRef 0)]) = some .unit ∧
-    Jvm.runJvm sbHooks 10 Life105CellStateSerializer_getFormat_prog (initSBState [(0, .heapRef 0)]) =
-      some (.ext (.formatObj "Life105")) ∧
-    (∃ addr endSt,
-      Jvm.runJvmRes sbHooks 120 Life105CellStateSerializer_deserializeToCellState_prog
-        (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq []))]) = some (.heapRef addr, endSt) ∧
-      sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Life105"))) ∧
-    Jvm.runJvm sbHooks 30 Life105CellStateSerializer_serializeToString_prog
-      (initSBState [(0, .heapRef 0), (1, .ext (.cellState []))]) =
-      some (.ext (.mappedSeq "REF_invokeStatic com/alexvanyo/composelife/model/Life105CellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;")) ∧
-    Jvm.runJvm sbHooks 15 Life105CellStateSerializer_serializeToString_lambda_0_prog
+theorem serializer_life105_equiv (env : SerBridgeEnv) (s wLine hdrLine errLine : String)
+    (lines : List String) (cells keys : List UInt64) (wLi wCi errLi errCi : UInt32) :
+    Jvm.runJvm (sbHooks env) 10 Life105CellStateSerializer_init_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer l105SerCls)) = some .unit ∧
+    Jvm.runJvm (sbHooks env) 10 Life105CellStateSerializer_getFormat_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer l105SerCls)) = some (.ext (.formatObj "Life105")) ∧
+    Jvm.runJvm (sbHooks env) 30 Life105CellStateSerializer_serializeToString_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.cellState cells))] {} (allocSer l105SerCls)) =
+      some (.ext (.mappedSeq ((env.serializeLife105 (cells.map leanCellKeyFromOffset)).map some)
+        "REF_invokeStatic com/alexvanyo/composelife/model/Life105CellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;")) ∧
+    -- Status.Ok with both Life105Warning variants -> Successful with cellState and mapped warnings
+    (let okEnv : SerBridgeEnv := { env with
+       deserializeLife105 := fun ls =>
+         if ls == lines then
+           { warnings := [.emptyFile, .unexpectedInput wLine wLi wCi], status := .ok, cells := keys }
+         else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks okEnv) 260 Life105CellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l105SerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Life105")) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState (keys.map offsetFromLeanCellKey))) ∧
+       sbGetListField? endSt addr "warnings" = some #[
+         .ext (.paramMsg .emptyFile),
+         .ext (.paramMsg (.unexpectedInput wLine wLi wCi))
+       ]) ∧
+    -- Status.InvalidHeader -> Unsuccessful propagating warnings + header error
+    (let hdrEnv : SerBridgeEnv := { env with
+       deserializeLife105 := fun ls =>
+         if ls == lines then { warnings := [.emptyFile], status := .invalidHeader hdrLine } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks hdrEnv) 200 Life105CellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l105SerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[.ext (.paramMsg .emptyFile)] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg (.unexpectedHeader hdrLine))]) ∧
+    -- Status.RuleNotSupported -> Unsuccessful with ruleNotSupported error
+    (let ruleEnv : SerBridgeEnv := { env with
+       deserializeLife105 := fun ls =>
+         if ls == lines then { warnings := [], status := .ruleNotSupported } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks ruleEnv) 160 Life105CellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l105SerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg .ruleNotSupported)]) ∧
+    -- Status.UnexpectedInput -> Unsuccessful with input error
+    (let inpEnv : SerBridgeEnv := { env with
+       deserializeLife105 := fun ls =>
+         if ls == lines then { warnings := [], status := .unexpectedInput errLine errLi errCi } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks inpEnv) 160 Life105CellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l105SerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg (.unexpectedInput errLine errLi errCi))]) ∧
+    Jvm.runJvm (sbHooks env) 15 Life105CellStateSerializer_serializeToString_lambda_0_prog
       (initSBState [(0, .str s)]) = some (.str s) ∧
     (∃ endSt,
-      Jvm.runJvmRes sbHooks 20 Life105CellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt)) :=
-  ⟨rfl, rfl, ⟨3, _, rfl, rfl⟩, rfl, rfl, ⟨_, rfl⟩⟩
+      Jvm.runJvmRes (sbHooks env) 20 Life105CellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt) ∧
+      endSt.jvmHeap.getStatic? l105SerCls "format" = some (.ext (.formatObj "Life105"))) := by
+  have stepDeser : ∀ (e : SerBridgeEnv) (fuel : Nat),
+      Jvm.runJvmRes (sbHooks e) (fuel + 17) Life105CellStateSerializer_deserializeToCellState_prog
+        (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l105SerCls)) =
+      Jvm.runJvmRes (sbHooks e) fuel Life105CellStateSerializer_deserializeToCellState_prog
+        { initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l105SerCls) with
+          pc := 17
+          stack := [.ext (.l105Result (e.deserializeLife105 lines))]
+          locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+            (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l105SerCls)).locals
+            3 (.ext (.lineList lines))) 4 (.i32 0)) 5 (.ext (.lineList lines))
+          jvmHeap := { objects := #[.instance l105SerCls [], .objArray "java/lang/String" #[]] } } := fun _ _ => rfl
+  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, ?_, rfl, ⟨_, rfl, rfl⟩⟩
+  · change some (Jvm.JvmVal.ext (SerBridgeExt.mappedSeq
+      (sbToOptStrList ((env.serializeLife105 (cells.map leanCellKeyFromOffset)).map Jvm.JvmVal.str)) _)) = _
+    rw [sbToOptStrList_map_str]
+  · dsimp only
+    rw [show (260 : Nat) = 243 + 17 from rfl, stepDeser _ 243]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (200 : Nat) = 183 + 17 from rfl, stepDeser _ 183]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (160 : Nat) = 143 + 17 from rfl, stepDeser _ 143]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (160 : Nat) = 143 + 17 from rfl, stepDeser _ 143]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl⟩
 
-theorem serializer_rle_equiv (s : String) :
-    Jvm.runJvm sbHooks 10 RunLengthEncodedCellStateSerializer_init_prog (initSBState [(0, .heapRef 0)]) = some .unit ∧
-    Jvm.runJvm sbHooks 10 RunLengthEncodedCellStateSerializer_getFormat_prog (initSBState [(0, .heapRef 0)]) =
-      some (.ext (.formatObj "RLE")) ∧
-    (∃ addr endSt,
-      Jvm.runJvmRes sbHooks 120 RunLengthEncodedCellStateSerializer_deserializeToCellState_prog
-        (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq []))]) = some (.heapRef addr, endSt) ∧
-      sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "RLE"))) ∧
-    Jvm.runJvm sbHooks 25 RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
-      (initSBState [(0, .heapRef 0), (1, .ext (.warningObj "com/alexvanyo/composelife/model/RLEWarning$EmptyFile"))]) =
-      some (.ext (.paramStr "emptyFile")) ∧
-    Jvm.runJvm sbHooks 30 RunLengthEncodedCellStateSerializer_serializeToString_prog
-      (initSBState [(0, .heapRef 0), (1, .ext (.cellState []))]) =
-      some (.ext (.mappedSeq "REF_invokeStatic com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;")) ∧
-    Jvm.runJvm sbHooks 15 RunLengthEncodedCellStateSerializer_serializeToString_lambda_0_prog
+private theorem sbHooks_iteZ (env : SerBridgeEnv) (v : SBVal) (t e : Option SBVal) :
+    (sbHooks env).iteZero? v t e =
+      match (sbHooks env).isZero? v with | some true => t | some false => e | none => none := by
+  dsimp only [sbHooks, mkSimpleHooks]
+  cases v.asI32? with
+  | none => rfl
+  | some x => cases h : (x == 0) <;> simp [h, Jvm.defaultIteVal] <;> split <;> rfl
+
+private theorem sbHooks_iteNZ (env : SerBridgeEnv) (v : SBVal) (t e : Option SBVal) :
+    (sbHooks env).iteNonZero? v t e =
+      match (sbHooks env).isZero? v with | some true => e | some false => t | none => none := by
+  dsimp only [sbHooks, mkSimpleHooks]
+  cases v.asI32? with
+  | none => rfl
+  | some x => cases h : (x == 0) <;> simp [h, Jvm.defaultIteVal] <;> split <;> rfl
+
+set_option maxHeartbeats 600000 in
+/-- `RunLengthEncodedCellStateSerializer.mapRLEWarning` matches `mapRLEWarningModel?` on all 5 warning branches. -/
+theorem serializer_mapRLEWarning_equiv (env : SerBridgeEnv)
+    (x y cp li ci : UInt32) (inp : String) (ch : Char)
+    (hch : Jvm.utf16UnitToChar? (codePointToCharModel cp) = some ch) :
+    Jvm.runJvm (sbHooks env) 25 RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning .emptyFile))] {} (allocSer rleSerCls)) =
+      some (.ext (.paramMsg .emptyFile)) ∧
+    Jvm.runJvm (sbHooks env) 45 RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.duplicateOffset x y)))] {} (allocSer rleSerCls)) =
+      some (.ext (.paramMsg (.duplicateTopLeft (packIntOffset x y)))) ∧
+    Jvm.runJvm (sbHooks env) 45 RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.unexpectedChar cp li ci)))] {} (allocSer rleSerCls)) =
+      some (.ext (.paramMsg (.unexpectedChar (codePointToCharModel cp) li ci))) ∧
+    Jvm.runJvm (sbHooks env) 45 RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.unexpectedInput inp li ci)))] {} (allocSer rleSerCls)) =
+      some (.ext (.paramMsg (.unexpectedInput inp li ci))) ∧
+    Jvm.runJvm (sbHooks env) 60 RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls)) =
+      some (.ext (.paramMsg (.unexpectedInput
+        ("IndexedValue(index=" ++ Nat.repr (ci - 1).toNat ++ ", value=" ++ String.singleton ch ++ ")") li ci))) := by
+  refine ⟨rfl, ?_, rfl, rfl, ?_⟩
+  · change some (Jvm.JvmVal.ext (SerBridgeExt.paramMsg (.duplicateTopLeft
+      (UInt64.ofBitVec (x.toBitVec.signExtend 64) <<< 32 |||
+       (UInt64.ofBitVec (y.toBitVec.signExtend 64) &&& 4294967295))))) = _
+    unfold packIntOffset
+    rw [i2l_shl32, i2l_and_low32, u32_toUInt64_and_low32]
+  · have hpre : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 28) RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
+          (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls)) =
+        Jvm.runJvmRes (sbHooks env) fuel RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
+          { initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls) with
+            pc := 81
+            stack := [.i32 (codePointToCharModel cp), .str (Nat.repr (ci - 1).toNat)]
+            locals := Jvm.setLocal
+              (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls)).locals
+              2 (.ext (.rleWarning (.charAfterEnd cp li ci))) } := fun _ => rfl
+    have hstep81 : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 1) RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
+          { initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls) with
+            pc := 81
+            stack := [.i32 (codePointToCharModel cp), .str (Nat.repr (ci - 1).toNat)]
+            locals := Jvm.setLocal
+              (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls)).locals
+              2 (.ext (.rleWarning (.charAfterEnd cp li ci))) } =
+        Jvm.runJvmRes (sbHooks env) fuel RunLengthEncodedCellStateSerializer_mapRLEWarning_prog
+          { initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls) with
+            pc := 82
+            stack := [.str ("IndexedValue(index=" ++ Nat.repr (ci - 1).toNat ++ ", value=" ++ String.singleton ch ++ ")")]
+            locals := Jvm.setLocal
+              (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls)).locals
+              2 (.ext (.rleWarning (.charAfterEnd cp li ci))) } := by
+      intro fuel
+      rw [Jvm.runJvmRes_nonbranch (sbHooks env) fuel RunLengthEncodedCellStateSerializer_mapRLEWarning_prog _ _ rfl rfl]
+      have hsi : Jvm.stepInstr (sbHooks env)
+          (.invokedynamic "makeConcatWithConstants" "IndexedValue(index=\x01, value=\x01)" "(Ljava/lang/String;C)Ljava/lang/String;")
+          { initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls) with
+            pc := 81
+            stack := [.i32 (codePointToCharModel cp), .str (Nat.repr (ci - 1).toNat)]
+            locals := Jvm.setLocal
+              (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls)).locals
+              2 (.ext (.rleWarning (.charAfterEnd cp li ci))) } =
+          .inl (some
+            { initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls) with
+              pc := 82
+              stack := [.str ("IndexedValue(index=" ++ Nat.repr (ci - 1).toNat ++ ", value=" ++ String.singleton ch ++ ")")]
+              locals := Jvm.setLocal
+                (initSBState [(0, .heapRef 0), (1, .ext (.rleWarning (.charAfterEnd cp li ci)))] {} (allocSer rleSerCls)).locals
+                2 (.ext (.rleWarning (.charAfterEnd cp li ci))) }) := by
+        have heval : ∀ (fmt : SBVal → Option String),
+            Jvm.evalMakeConcatWithConstants
+              "IndexedValue(index=\x01, value=\x01)" "(Ljava/lang/String;C)Ljava/lang/String;"
+              [.i32 (codePointToCharModel cp), .str (Nat.repr (ci - 1).toNat)] fmt =
+            some ("IndexedValue(index=" ++ Nat.repr (ci - 1).toNat ++ ", value=" ++ String.singleton ch ++ ")", []) := by
+          intro fmt
+          let concatLit : List Char → Option String → Option String :=
+            List.rec (fun o => o) (fun c _ ih o => match ih o with | some s => some (String.singleton c ++ s) | none => none)
+          have hdef : Jvm.evalMakeConcatWithConstants
+              "IndexedValue(index=\x01, value=\x01)" "(Ljava/lang/String;C)Ljava/lang/String;"
+              [.i32 (codePointToCharModel cp), .str (Nat.repr (ci - 1).toNat)] fmt =
+            match concatLit "IndexedValue(index=".toList
+              (match some (Nat.repr (ci - 1).toNat),
+                concatLit ", value=".toList
+                  (match (Jvm.utf16UnitToChar? (codePointToCharModel cp)).map String.singleton,
+                    concatLit ")".toList (some "") with
+                   | some s1, some s2 => some (s1 ++ s2)
+                   | _, _ => none) with
+               | some s1, some s2 => some (s1 ++ s2)
+               | _, _ => none) with
+            | some s => some (s, [])
+            | none => none := rfl
+          rw [hdef, hch]
+          simp only [Option.map_some, concatLit, String.append_assoc]
+          have h1 : "I" ++ ("n" ++ ("d" ++ ("e" ++ ("x" ++ ("e" ++ ("d" ++ ("V" ++ ("a" ++ ("l" ++ ("u" ++
+              ("e" ++ ("(" ++ ("i" ++ ("n" ++ ("d" ++ ("e" ++ ("x" ++ ("=" ++
+              (Nat.repr (ci - 1).toNat ++ ("," ++ (" " ++ ("v" ++ ("a" ++ ("l" ++ ("u" ++ ("e" ++ ("=" ++
+              (String.singleton ch ++ ")")))))))))))))))))))))))))))) =
+            "IndexedValue(index=" ++ (Nat.repr (ci - 1).toNat ++ (", value=" ++ (String.singleton ch ++ ")"))) := by
+            simp only [← String.append_assoc]
+            have hpre' : "I" ++ "n" ++ "d" ++ "e" ++ "x" ++ "e" ++ "d" ++ "V" ++ "a" ++ "l" ++ "u" ++
+                "e" ++ "(" ++ "i" ++ "n" ++ "d" ++ "e" ++ "x" ++ "=" = "IndexedValue(index=" := rfl
+            have hmid' : "," ++ " " ++ "v" ++ "a" ++ "l" ++ "u" ++ "e" ++ "=" = ", value=" := rfl
+            rw [hpre']
+            simp only [String.append_assoc]
+            rw [show "," ++ (" " ++ ("v" ++ ("a" ++ ("l" ++ ("u" ++ ("e" ++ ("=" ++ (String.singleton ch ++ ")")))))))) =
+                ("," ++ " " ++ "v" ++ "a" ++ "l" ++ "u" ++ "e" ++ "=") ++ (String.singleton ch ++ ")") by
+              simp only [String.append_assoc]]
+            rw [hmid']
+          exact congrArg (fun s => some (s, [])) h1
+        dsimp only [Jvm.stepInstr]
+        rw [heval]
+        rfl
+      rw [hsi]
+    rw [Jvm.runJvm_eq_runJvmRes (sbHooks env) (sbHooks_iteZ env) (sbHooks_iteNZ env)]
+    rw [show (60 : Nat) = 32 + 28 from rfl, hpre 32, show (32 : Nat) = 31 + 1 from rfl, hstep81 31]
+    rfl
+
+theorem serializer_rle_equiv (env : SerBridgeEnv) (s wInp hdrLine errInp : String)
+    (lines : List String) (cells keys : List UInt64) (wLi wCi errLi errCi : UInt32) :
+    Jvm.runJvm (sbHooks env) 10 RunLengthEncodedCellStateSerializer_init_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer rleSerCls)) = some .unit ∧
+    Jvm.runJvm (sbHooks env) 10 RunLengthEncodedCellStateSerializer_getFormat_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer rleSerCls)) = some (.ext (.formatObj "RLE")) ∧
+    Jvm.runJvm (sbHooks env) 30 RunLengthEncodedCellStateSerializer_serializeToString_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.cellState cells))] {} (allocSer rleSerCls)) =
+      some (.ext (.mappedSeq ((env.serializeRLECells (cells.map leanCellKeyFromOffset)).map some)
+        "REF_invokeStatic com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;")) ∧
+    -- Status.Ok with mapped warnings and cells
+    (let okEnv : SerBridgeEnv := { env with
+       deserializeRLE := fun ls =>
+         if ls == lines then
+           { warnings := [.emptyFile, .unexpectedInput wInp wLi wCi], status := .ok, cells := keys }
+         else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks okEnv) 240 RunLengthEncodedCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer rleSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "RLE")) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState (keys.map offsetFromLeanCellKey))) ∧
+       sbGetListField? endSt addr "warnings" = some #[
+         .ext (.paramMsg .emptyFile),
+         .ext (.paramMsg (.unexpectedInput wInp wLi wCi))
+       ]) ∧
+    -- Status.EmptyFile -> Successful with empty cellState and warnings
+    (let empEnv : SerBridgeEnv := { env with
+       deserializeRLE := fun ls =>
+         if ls == lines then { warnings := [.emptyFile], status := .emptyFile } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks empEnv) 200 RunLengthEncodedCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer rleSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "RLE")) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState [])) ∧
+       sbGetListField? endSt addr "warnings" = some #[.ext (.paramMsg .emptyFile)]) ∧
+    -- Status.InvalidHeader -> Unsuccessful
+    (let hdrEnv : SerBridgeEnv := { env with
+       deserializeRLE := fun ls =>
+         if ls == lines then { warnings := [], status := .invalidHeader hdrLine } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks hdrEnv) 180 RunLengthEncodedCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer rleSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg (.unexpectedHeader hdrLine))]) ∧
+    -- Status.RuleNotSupported -> Unsuccessful
+    (let ruleEnv : SerBridgeEnv := { env with
+       deserializeRLE := fun ls =>
+         if ls == lines then { warnings := [], status := .ruleNotSupported } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks ruleEnv) 180 RunLengthEncodedCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer rleSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg .ruleNotSupported)]) ∧
+    -- Status.UnexpectedInput -> Unsuccessful
+    (let inpEnv : SerBridgeEnv := { env with
+       deserializeRLE := fun ls =>
+         if ls == lines then { warnings := [], status := .unexpectedInput errInp errLi errCi } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks inpEnv) 180 RunLengthEncodedCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer rleSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg (.unexpectedInput errInp errLi errCi))]) ∧
+    Jvm.runJvm (sbHooks env) 15 RunLengthEncodedCellStateSerializer_serializeToString_lambda_0_prog
       (initSBState [(0, .str s)]) = some (.str s) ∧
     (∃ endSt,
-      Jvm.runJvmRes sbHooks 20 RunLengthEncodedCellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt)) :=
-  ⟨rfl, rfl, ⟨3, _, rfl, rfl⟩, rfl, rfl, rfl, ⟨_, rfl⟩⟩
+      Jvm.runJvmRes (sbHooks env) 20 RunLengthEncodedCellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt) ∧
+      endSt.jvmHeap.getStatic? rleSerCls "format" = some (.ext (.formatObj "RLE"))) := by
+  have stepDeser : ∀ (e : SerBridgeEnv) (fuel : Nat),
+      Jvm.runJvmRes (sbHooks e) (fuel + 17) RunLengthEncodedCellStateSerializer_deserializeToCellState_prog
+        (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer rleSerCls)) =
+      Jvm.runJvmRes (sbHooks e) fuel RunLengthEncodedCellStateSerializer_deserializeToCellState_prog
+        { initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer rleSerCls) with
+          pc := 17
+          stack := [.ext (.rleResult (e.deserializeRLE lines))]
+          locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+            (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer rleSerCls)).locals
+            3 (.ext (.lineList lines))) 4 (.i32 0)) 5 (.ext (.lineList lines))
+          jvmHeap := { objects := #[.instance rleSerCls [], .objArray "java/lang/String" #[]] } } := fun _ _ => rfl
+  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ⟨_, rfl, rfl⟩⟩
+  · change some (Jvm.JvmVal.ext (SerBridgeExt.mappedSeq
+      (sbToOptStrList ((env.serializeRLECells (cells.map leanCellKeyFromOffset)).map Jvm.JvmVal.str)) _)) = _
+    rw [sbToOptStrList_map_str]
+  · dsimp only
+    rw [show (240 : Nat) = 223 + 17 from rfl, stepDeser _ 223]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (200 : Nat) = 183 + 17 from rfl, stepDeser _ 183]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (180 : Nat) = 163 + 17 from rfl, stepDeser _ 163]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (180 : Nat) = 163 + 17 from rfl, stepDeser _ 163]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (180 : Nat) = 163 + 17 from rfl, stepDeser _ 163]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl⟩
 
-theorem serializer_macrocell_equiv (s : String) :
-    Jvm.runJvm sbHooks 10 MacrocellCellStateSerializer_init_prog (initSBState [(0, .heapRef 0)]) = some .unit ∧
-    Jvm.runJvm sbHooks 10 MacrocellCellStateSerializer_getFormat_prog (initSBState [(0, .heapRef 0)]) =
-      some (.ext (.formatObj "Macrocell")) ∧
-    (∃ addr endSt,
-      Jvm.runJvmRes sbHooks 120 MacrocellCellStateSerializer_deserializeToCellState_prog
-        (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq []))]) = some (.heapRef addr, endSt) ∧
-      sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Macrocell"))) ∧
-    Jvm.runJvm sbHooks 25 MacrocellCellStateSerializer_mapMacrocellWarning_prog
-      (initSBState [(0, .heapRef 0), (1, .ext (.warningObj "com/alexvanyo/composelife/model/MacrocellWarning$EmptyFile"))]) =
-      some (.ext (.paramStr "emptyFile")) ∧
-    Jvm.runJvm sbHooks 40 MacrocellCellStateSerializer_serializeToString_prog
-      (initSBState [(0, .heapRef 0), (1, .ext (.cellState []))]) =
-      some (.ext (.mappedSeq "REF_invokeStatic com/alexvanyo/composelife/model/MacrocellCellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;")) ∧
-    Jvm.runJvm sbHooks 15 MacrocellCellStateSerializer_serializeToString_lambda_0_prog
+/-- `MacrocellCellStateSerializer.mapMacrocellWarning` matches `mapMacrocellWarningModel` on all 3 branches. -/
+theorem serializer_mapMacrocellWarning_equiv (env : SerBridgeEnv)
+    (li ci : UInt32) (inp : String) :
+    Jvm.runJvm (sbHooks env) 25 MacrocellCellStateSerializer_mapMacrocellWarning_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.mcWarning .emptyFile))] {} (allocSer mcSerCls)) =
+      some (.ext (.paramMsg .emptyFile)) ∧
+    Jvm.runJvm (sbHooks env) 30 MacrocellCellStateSerializer_mapMacrocellWarning_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.mcWarning (.blankLine li)))] {} (allocSer mcSerCls)) =
+      some (.ext (.paramMsg (.blankLine li))) ∧
+    Jvm.runJvm (sbHooks env) 35 MacrocellCellStateSerializer_mapMacrocellWarning_prog
+      (initSBState [(0, .heapRef 0), (1, .ext (.mcWarning (.unexpectedInput inp li ci)))] {} (allocSer mcSerCls)) =
+      some (.ext (.paramMsg (.unexpectedInput inp li ci))) :=
+  ⟨rfl, rfl, rfl⟩
+
+set_option maxHeartbeats 1600000 in
+theorem serializer_macrocell_equiv (env : SerBridgeEnv) (s hdrLine errLine : String)
+    (lines : List String) (cells : List UInt64) (mc : MacroCellVal) (mcId : Nat)
+    (wLi errLi rStart rEnd : UInt32) :
+    Jvm.runJvm (sbHooks env) 10 MacrocellCellStateSerializer_init_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer mcSerCls)) = some .unit ∧
+    Jvm.runJvm (sbHooks env) 10 MacrocellCellStateSerializer_getFormat_prog
+      (initSBState [(0, .heapRef 0)] {} (allocSer mcSerCls)) = some (.ext (.formatObj "Macrocell")) ∧
+    (let serEnv : SerBridgeEnv := { env with toHashLifeMacroCell := fun _ => .level4 mcId }
+     Jvm.runJvm (sbHooks serEnv) 50 MacrocellCellStateSerializer_serializeToString_prog
+       (initSBState [(0, .heapRef 0), (1, .ext (.cellState cells))] {} (allocSer mcSerCls)) =
+       some (.ext (.mappedSeq ((serEnv.serializeMacrocellDag [.level4 mcId] [0, 0, 0, 0]).map some)
+         "REF_invokeStatic com/alexvanyo/composelife/model/MacrocellCellStateSerializer.serializeToString$lambda$0:(Ljava/lang/Object;)Ljava/lang/String;"))) ∧
+    -- Status.Ok -> Successful with HashLifeCellState(0, mc) and mapped warnings
+    (let okEnv : SerBridgeEnv := { env with
+       deserializeMacrocell := fun ls =>
+         if ls == lines then { warnings := [.blankLine wLi], status := .ok, macroCell := mc } else {} }
+     ∃ addr csAddr endSt,
+       Jvm.runJvmRes (sbHooks okEnv) 240 MacrocellCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer mcSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Macrocell")) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.heapRef csAddr) ∧
+       sbGetField? endSt.jvmHeap csAddr "offset" = some (.i64 0) ∧
+       sbGetField? endSt.jvmHeap csAddr "macroCell" = some (.ext (.macroCell mc)) ∧
+       sbGetListField? endSt addr "warnings" = some #[.ext (.paramMsg (.blankLine wLi))]) ∧
+    -- Status.EmptyFile -> Successful with emptyCellState and emptyFile warning
+    (let empEnv : SerBridgeEnv := { env with
+       deserializeMacrocell := fun ls =>
+         if ls == lines then { warnings := [], status := .emptyFile } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks empEnv) 180 MacrocellCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer mcSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Macrocell")) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState [])) ∧
+       sbGetListField? endSt addr "warnings" = some #[.ext (.paramMsg .emptyFile)]) ∧
+    -- Status.InvalidHeader -> Unsuccessful
+    (let hdrEnv : SerBridgeEnv := { env with
+       deserializeMacrocell := fun ls =>
+         if ls == lines then { warnings := [.blankLine wLi], status := .invalidHeader hdrLine } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks hdrEnv) 200 MacrocellCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer mcSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[.ext (.paramMsg (.blankLine wLi))] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg (.unexpectedHeader hdrLine))]) ∧
+    -- Status.UnexpectedInput -> Unsuccessful
+    (let inpEnv : SerBridgeEnv := { env with
+       deserializeMacrocell := fun ls =>
+         if ls == lines then { warnings := [], status := .unexpectedInput errLine errLi } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks inpEnv) 180 MacrocellCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer mcSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg (.unexpectedInput errLine errLi 0))]) ∧
+    -- Status.UnexpectedNodeId -> Unsuccessful with IntRange(rStart..rEnd)
+    (let nodeEnv : SerBridgeEnv := { env with
+       deserializeMacrocell := fun ls =>
+         if ls == lines then { warnings := [], status := .unexpectedNodeId errLi rStart rEnd } else {} }
+     ∃ addr endSt,
+       Jvm.runJvmRes (sbHooks nodeEnv) 200 MacrocellCellStateSerializer_deserializeToCellState_prog
+         (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer mcSerCls)) =
+         some (.heapRef addr, endSt) ∧
+       sbGetListField? endSt addr "warnings" = some #[] ∧
+       sbGetListField? endSt addr "errors" = some #[.ext (.paramMsg (.unexpectedNodeId errLi rStart rEnd))]) ∧
+    Jvm.runJvm (sbHooks env) 15 MacrocellCellStateSerializer_serializeToString_lambda_0_prog
       (initSBState [(0, .str s)]) = some (.str s) ∧
     (∃ endSt,
-      Jvm.runJvmRes sbHooks 20 MacrocellCellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt)) :=
-  ⟨rfl, rfl, ⟨3, _, rfl, rfl⟩, rfl, rfl, rfl, ⟨_, rfl⟩⟩
+      Jvm.runJvmRes (sbHooks env) 20 MacrocellCellStateSerializer_clinit_prog (initSBState []) = some (.unit, endSt) ∧
+      endSt.jvmHeap.getStatic? mcSerCls "format" = some (.ext (.formatObj "Macrocell"))) := by
+  have stepDeser : ∀ (e : SerBridgeEnv) (fuel : Nat),
+      Jvm.runJvmRes (sbHooks e) (fuel + 17) MacrocellCellStateSerializer_deserializeToCellState_prog
+        (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer mcSerCls)) =
+      Jvm.runJvmRes (sbHooks e) fuel MacrocellCellStateSerializer_deserializeToCellState_prog
+        { initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer mcSerCls) with
+          pc := 17
+          stack := [.ext (.mcResult (e.deserializeMacrocell lines))]
+          locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+            (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer mcSerCls)).locals
+            3 (.ext (.lineList lines))) 4 (.i32 0)) 5 (.ext (.lineList lines))
+          jvmHeap := { objects := #[.instance mcSerCls [], .objArray "java/lang/String" #[]] } } := fun _ _ => rfl
+  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ⟨_, rfl, rfl⟩⟩
+  · change some (Jvm.JvmVal.ext (SerBridgeExt.mappedSeq
+      (sbToOptStrList ((env.serializeMacrocellDag [.level4 mcId] [0, 0, 0, 0]).map Jvm.JvmVal.str)) _)) = _
+    rw [sbToOptStrList_map_str]
+  · dsimp only
+    rw [show (240 : Nat) = 223 + 17 from rfl, stepDeser _ 223]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, 5, _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (180 : Nat) = 163 + 17 from rfl, stepDeser _ 163]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (200 : Nat) = 183 + 17 from rfl, stepDeser _ 183]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (180 : Nat) = 163 + 17 from rfl, stepDeser _ 163]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl⟩
+  · dsimp only
+    rw [show (200 : Nat) = 183 + 17 from rfl, stepDeser _ 183]
+    simp only [beq_self_eq_true, ↓reduceIte]
+    exact ⟨4, _, rfl, rfl, rfl⟩
 
-theorem serializer_macrocellDag_equiv (cached newId : UInt32) (nId1 nId2 : Nat) :
+set_option maxHeartbeats 1200000 in
+theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nId1 nId2 : Nat)
+    (hne : nId1 ≠ nId2) :
+    -- MacrocellDag.<init> initializes per-instance entries, kids (64), and entryIds
     (let (a0, jh0) := ({} : Jvm.JvmHeap SerBridgeExt).alloc (.instance dagCls [])
+     ∃ endSt entriesAddr kidsAddr entryIdsAddr,
+       Jvm.runJvmRes (sbHooks env) 35 MacrocellDag_init_prog (initSBState [(0, .heapRef a0)] {} jh0) =
+         some (.unit, endSt) ∧
+       sbGetField? endSt.jvmHeap a0 "entries" = some (.heapRef entriesAddr) ∧
+       sbGetList? endSt.heap entriesAddr = some #[] ∧
+       sbGetField? endSt.jvmHeap a0 "kids" = some (.heapRef kidsAddr) ∧
+       endSt.jvmHeap.get? kidsAddr = some (.intArray (Array.replicate 64 0)) ∧
+       sbGetField? endSt.jvmHeap a0 "entryIds" = some (.heapRef entryIdsAddr) ∧
+       sbGetMap? endSt.heap entryIdsAddr = some []) ∧
+    -- MacrocellDag.add: memo HIT (per-instance entryIds map contains IdentityKey(level4 nId1) -> cached)
+    (let (dagAddr, _entriesAddr, _kidsAddr, entryIdsAddr, hp0, jh0) := initEmptyDagState 16
+     let (kCached, jh1) := jh0.alloc (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))])
+     let hp1 := sbSetMap hp0 entryIdsAddr [(.heapRef kCached, .ext (.boxedUInt cached))]
+     Jvm.runJvm (sbHooks env) 40 MacrocellDag_add_prog
+       (initSBState [(0, .heapRef dagAddr), (1, .ext (.macroCell (.level4 nId1)))] hp1 jh1) =
+       some (.i32 cached)) ∧
+    -- MacrocellDag.add: memo MISS -> invokes addNew, stores in entries and entryIds
+    (let (dagAddr, entriesAddr, _kidsAddr, entryIdsAddr, hp0, jh0) := initEmptyDagState 16
      ∃ endSt,
-       Jvm.runJvmRes sbHooks 35 MacrocellDag_init_prog (initSBState [(0, .heapRef a0)] {} jh0) =
-         some (.unit, endSt)) ∧
-    (let (a1, jh1) := ({} : Jvm.JvmHeap SerBridgeExt).alloc
-       (.instance dagCls [("entryIds", .heapRef 99), ("entries", .heapRef 98), ("kids", .ext (.uIntArr 64))])
-     Jvm.runJvm sbHooks 40 MacrocellDag_add_prog
-       (initSBState [(0, .heapRef a1), (1, .ext (.macroCell nId1))] { dagMemoHit := some cached } jh1) =
-       some (.i32 cached) ∧
-     Jvm.runJvm sbHooks 50 MacrocellDag_add_prog
-       (initSBState [(0, .heapRef a1), (1, .ext (.macroCell nId1))] { dagMemoHit := none, dagAddNewRes := newId } jh1) =
-       some (.i32 newId) ∧
-     Jvm.runJvm sbHooks 120 MacrocellDag_addNew_prog
-       (initSBState [(0, .heapRef a1), (1, .ext (.level4 nId1))] {} jh1) = some (.i32 0) ∧
-     (∃ arrAddr endSt,
-       Jvm.runJvmRes sbHooks 40 MacrocellDag_entries_prog
-         (initSBState [(0, .heapRef a1)] { dagEntries := [] } jh1) = some (.heapRef arrAddr, endSt)) ∧
-     Jvm.runJvm sbHooks 30 MacrocellDag_kids_prog
-       (initSBState [(0, .heapRef a1)] { dagEntries := [.macroCell nId1] } jh1) = some (.ext (.uIntArr 4))) ∧
+       Jvm.runJvmRes (sbHooks env) 60 MacrocellDag_add_prog
+         (initSBState [(0, .heapRef dagAddr), (1, .ext (.macroCell (.level4 nId1)))] hp0 jh0) =
+         some (.i32 0, endSt) ∧
+       sbGetList? endSt.heap entriesAddr = some #[.ext (.macroCell (.level4 nId1))] ∧
+       (sbGetMap? endSt.heap entryIdsAddr).map List.length = some 1) ∧
+    -- MacrocellDag.addNew on Level4Node with kids resize (initial capacity 4, 1 existing entry -> doubles to 8)
+    (let (dagAddr, entriesAddr, kidsAddr, _entryIdsAddr, hp0, jh0) := initEmptyDagState 4
+     let hp1 := sbSetList hp0 entriesAddr #[.ext (.macroCell (.level4 nId2))]
+     let jh1 := jh0.set kidsAddr (.intArray #[7, 8, 9, 10])
+     ∃ endSt newKidsAddr,
+       Jvm.runJvmRes (sbHooks env) 140 MacrocellDag_addNew_prog
+         (initSBState [(0, .heapRef dagAddr), (1, .ext (.macroCell (.level4 nId1)))] hp1 jh1) =
+         some (.i32 1, endSt) ∧
+       sbGetList? endSt.heap entriesAddr =
+         some #[.ext (.macroCell (.level4 nId2)), .ext (.macroCell (.level4 nId1))] ∧
+       sbGetField? endSt.jvmHeap dagAddr "kids" = some (.heapRef newKidsAddr) ∧
+       endSt.jvmHeap.get? newKidsAddr = some (.intArray #[7, 8, 9, 10, 0, 0, 0, 0])) ∧
+    -- MacrocellDag.addNew on CellNode with shared children (nw=sw=leafA, ne=se=leafB)
+    (let (dagAddr, entriesAddr, kidsAddr, _entryIdsAddr, hp0, jh0) := initEmptyDagState 16
+     let leafA : MacroCellVal := .level4 nId1
+     let leafB : MacroCellVal := .level4 nId2
+     let parent : MacroCellVal := .cellNode (nId1 + nId2 + 1) leafA leafB leafA leafB
+     ∃ endSt,
+       Jvm.runJvmRes (sbHooks env) 180 MacrocellDag_addNew_prog
+         (initSBState [(0, .heapRef dagAddr), (1, .ext (.macroCell parent))] hp0 jh0) =
+         some (.i32 2, endSt) ∧
+       sbGetList? endSt.heap entriesAddr =
+         some #[.ext (.macroCell leafA), .ext (.macroCell leafB), .ext (.macroCell parent)] ∧
+       endSt.jvmHeap.get? kidsAddr =
+         some (.intArray #[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0])) ∧
+    -- MacrocellDag.entries copies all entries into a fresh Object[]
+    (let (dagAddr, entriesAddr, _kidsAddr, _entryIdsAddr, hp0, jh0) := initEmptyDagState 16
+     let hp1 := sbSetList hp0 entriesAddr
+       #[.ext (.macroCell (.level4 nId1)), .ext (.macroCell (.level4 nId2))]
+     ∃ arrAddr endSt,
+       Jvm.runJvmRes (sbHooks env) 80 MacrocellDag_entries_prog
+         (initSBState [(0, .heapRef dagAddr)] hp1 jh0) = some (.heapRef arrAddr, endSt) ∧
+       endSt.jvmHeap.get? arrAddr =
+         some (.objArray "java/lang/Object" #[.ext (.macroCell (.level4 nId1)), .ext (.macroCell (.level4 nId2))])) ∧
+    -- MacrocellDag.kids returns copyOf(kids, 4 * entries.size)
+    (let (dagAddr, entriesAddr, kidsAddr, _entryIdsAddr, hp0, jh0) := initEmptyDagState 16
+     let hp1 := sbSetList hp0 entriesAddr
+       #[.ext (.macroCell (.level4 nId1)), .ext (.macroCell (.level4 nId2))]
+     let jh1 := jh0.set kidsAddr (.intArray #[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16])
+     ∃ outKidsAddr endSt,
+       Jvm.runJvmRes (sbHooks env) 40 MacrocellDag_kids_prog
+         (initSBState [(0, .heapRef dagAddr)] hp1 jh1) = some (.heapRef outKidsAddr, endSt) ∧
+       endSt.jvmHeap.get? outKidsAddr = some (.intArray #[1, 2, 3, 4, 5, 6, 7, 8])) ∧
+    -- MacrocellDag.<clinit>
     (∃ endSt,
-      Jvm.runJvmRes sbHooks 20 MacrocellDag_clinit_prog (initSBState []) = some (.unit, endSt)) ∧
+      Jvm.runJvmRes (sbHooks env) 20 MacrocellDag_clinit_prog (initSBState []) = some (.unit, endSt)) ∧
+    -- IdentityKey.<init>, getNode, hashCode, equals (equal non-null, distinct non-null, non-IdentityKey, null)
     (let (k0, jhk) := ({} : Jvm.JvmHeap SerBridgeExt).alloc (.instance dagIdKeyCls [])
      ∃ endSt,
-       Jvm.runJvmRes sbHooks 15 MacrocellDag_IdentityKey_init_prog
-         (initSBState [(0, .heapRef k0), (1, .ext (.macroCell nId1))] {} jhk) = some (.unit, endSt) ∧
-       sbGetField? endSt.jvmHeap k0 "node" = some (.ext (.macroCell nId1))) ∧
+       Jvm.runJvmRes (sbHooks env) 15 MacrocellDag_IdentityKey_init_prog
+         (initSBState [(0, .heapRef k0), (1, .ext (.macroCell (.level4 nId1)))] {} jhk) = some (.unit, endSt) ∧
+       sbGetField? endSt.jvmHeap k0 "node" = some (.ext (.macroCell (.level4 nId1)))) ∧
     (let jh := ({ objects := #[
-        .instance dagIdKeyCls [("node", .ext (.macroCell nId1))],
-        .instance dagIdKeyCls [("node", .ext (.macroCell nId2))]
+        .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))],
+        .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))],
+        .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId2)))],
+        .instance dagCls []
       ] } : Jvm.JvmHeap SerBridgeExt)
-     Jvm.runJvm sbHooks 10 MacrocellDag_IdentityKey_getNode_prog (initSBState [(0, .heapRef 0)] {} jh) =
-       some (.ext (.macroCell nId1)) ∧
-     Jvm.runJvm sbHooks 10 MacrocellDag_IdentityKey_hashCode_prog (initSBState [(0, .heapRef 0)] {} jh) =
+     Jvm.runJvm (sbHooks env) 10 MacrocellDag_IdentityKey_getNode_prog (initSBState [(0, .heapRef 0)] {} jh) =
+       some (.ext (.macroCell (.level4 nId1))) ∧
+     Jvm.runJvm (sbHooks env) 10 MacrocellDag_IdentityKey_hashCode_prog (initSBState [(0, .heapRef 0)] {} jh) =
        some (.i32 (UInt32.ofNat nId1)) ∧
-     Jvm.runJvm sbHooks 25 MacrocellDag_IdentityKey_equals_prog (initSBState [(0, .heapRef 0), (1, .null)] {} jh) =
-       some (.i32 0)) :=
-  ⟨⟨_, rfl⟩, ⟨rfl, rfl, rfl, ⟨1, _, rfl⟩, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩⟩
+     -- Equal non-null IdentityKey instances (distinct heap addrs, same node) -> 1
+     Jvm.runJvm (sbHooks env) 25 MacrocellDag_IdentityKey_equals_prog
+       (initSBState [(0, .heapRef 0), (1, .heapRef 1)] {} jh) = some (.i32 1) ∧
+     -- Distinct non-null IdentityKey instances (different nodes) -> 0
+     Jvm.runJvm (sbHooks env) 25 MacrocellDag_IdentityKey_equals_prog
+       (initSBState [(0, .heapRef 0), (1, .heapRef 2)] {} jh) = some (.i32 0) ∧
+     -- Non-IdentityKey non-null object -> 0
+     Jvm.runJvm (sbHooks env) 25 MacrocellDag_IdentityKey_equals_prog
+       (initSBState [(0, .heapRef 0), (1, .heapRef 3)] {} jh) = some (.i32 0) ∧
+     -- Null -> 0
+     Jvm.runJvm (sbHooks env) 25 MacrocellDag_IdentityKey_equals_prog
+       (initSBState [(0, .heapRef 0), (1, .null)] {} jh) = some (.i32 0)) := by
+  have hneq : (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId2) = false := by
+    apply beq_false_of_ne
+    intro h
+    exact hne (MacroCellVal.level4.inj h)
+  have hneq' : (MacroCellVal.level4 nId2 == MacroCellVal.level4 nId1) = false := by
+    apply beq_false_of_ne
+    intro h
+    exact hne (MacroCellVal.level4.inj h).symm
+  have heq : (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId1) = true := beq_self_eq_true _
+  have heq2 : (MacroCellVal.level4 nId2 == MacroCellVal.level4 nId2) = true := beq_self_eq_true _
+  refine ⟨⟨_, 1, 2, 3, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ⟨_, rfl, rfl, rfl⟩,
+    ⟨_, 5, rfl, rfl, rfl, rfl⟩, ?_, ⟨4, _, rfl, rfl⟩, ⟨4, _, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩,
+    ⟨rfl, rfl, ?_, ?_, rfl, rfl⟩⟩
+  · -- MacrocellDag.add memo HIT
+    dsimp only [initEmptyDagState]
+    let jh1 : Jvm.JvmHeap SerBridgeExt :=
+      { objects := #[
+          .instance "java/util/ArrayList" [],
+          .intArray (Array.replicate 16 0),
+          .instance "java/util/LinkedHashMap" [],
+          .instance dagCls [("entries", .heapRef 0), ("kids", .heapRef 1), ("entryIds", .heapRef 2)],
+          .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]
+        ] }
+    let hp1 : SerBridgeHeap := sbSetMap (sbSetList {} 0 #[]) 2 [(.heapRef 4, .ext (.boxedUInt cached))]
+    let st0 : SBState := initSBState [(0, .heapRef 3), (1, .ext (.macroCell (.level4 nId1)))] hp1 jh1
+    have hpre : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 11) MacrocellDag_add_prog st0 =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_add_prog
+          { st0 with
+            pc := 11
+            stack := [.heapRef 5, .heapRef 2]
+            locals := Jvm.setLocal st0.locals 2 (.heapRef 5)
+            jvmHeap := { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) } } :=
+      fun _ => rfl
+    have hget : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 1) MacrocellDag_add_prog
+          { st0 with
+            pc := 11
+            stack := [.heapRef 5, .heapRef 2]
+            locals := Jvm.setLocal st0.locals 2 (.heapRef 5)
+            jvmHeap := { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) } } =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_add_prog
+          { st0 with
+            pc := 12
+            stack := [.ext (.boxedUInt cached)]
+            locals := Jvm.setLocal st0.locals 2 (.heapRef 5)
+            jvmHeap := { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) } } := by
+      intro fuel
+      rw [Jvm.runJvmRes_nonbranch (sbHooks env) fuel MacrocellDag_add_prog _ _ rfl rfl]
+      have hsi : Jvm.stepInstr (sbHooks env)
+          (.invokeinterface "java/util/Map" "get" "(Ljava/lang/Object;)Ljava/lang/Object;")
+          { st0 with
+            pc := 11
+            stack := [.heapRef 5, .heapRef 2]
+            locals := Jvm.setLocal st0.locals 2 (.heapRef 5)
+            jvmHeap := { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) } } =
+          .inl (some
+            { st0 with
+              pc := 12
+              stack := [.ext (.boxedUInt cached)]
+              locals := Jvm.setLocal st0.locals 2 (.heapRef 5)
+              jvmHeap := { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) } }) := by
+        have hlu : sbMapLookup?
+            { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) }
+            (.heapRef 5) [(.heapRef 4, .ext (.boxedUInt cached))] =
+            some (some (.ext (.boxedUInt cached))) := by
+          have hkeq : sbMapKeyEq?
+              { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) }
+              (.heapRef 4) (.heapRef 5) = some true := by
+            change some (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId1) = some true
+            rw [heq]
+          unfold sbMapLookup?
+          rw [hkeq]
+        have h0 : Jvm.stepInstr (sbHooks env)
+            (.invokeinterface "java/util/Map" "get" "(Ljava/lang/Object;)Ljava/lang/Object;")
+            { st0 with
+              pc := 11
+              stack := [.heapRef 5, .heapRef 2]
+              locals := Jvm.setLocal st0.locals 2 (.heapRef 5)
+              jvmHeap := { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) } } =
+            (sbHooks env).stepInvokeInterface
+              { st0 with
+                pc := 11
+                stack := [.heapRef 5, .heapRef 2]
+                locals := Jvm.setLocal st0.locals 2 (.heapRef 5)
+                jvmHeap := { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) } }
+              "java/util/Map" "get" "(Ljava/lang/Object;)Ljava/lang/Object;" := rfl
+        rw [h0]; unfold sbHooks
+        apply mkSimpleHooks_stepInvokeInterface_some
+          (args := [.heapRef 2, .heapRef 5]) (rest := []) (ret := .ext (SerBridgeExt.boxedUInt cached))
+        · rfl
+        · change sbMapLookupStep
+              { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) }
+              hp1 (.heapRef 5) [(.heapRef 4, .ext (.boxedUInt cached))] = _
+          unfold sbMapLookupStep
+          rw [hlu]; rfl
+      rw [hsi]
+    rw [Jvm.runJvm_eq_runJvmRes (sbHooks env) (sbHooks_iteZ env) (sbHooks_iteNZ env)]
+    change (Jvm.runJvmRes (sbHooks env) (29 + 11) MacrocellDag_add_prog st0).map Prod.fst = _
+    rw [hpre 29, show (29 : Nat) = 28 + 1 from rfl, hget 28]
+    rfl
+  · -- MacrocellDag.addNew on CellNode with shared children
+    dsimp only [initEmptyDagState]
+    let leafA : MacroCellVal := .level4 nId1
+    let leafB : MacroCellVal := .level4 nId2
+    let parent : MacroCellVal := .cellNode (nId1 + nId2 + 1) leafA leafB leafA leafB
+    let jh0 : Jvm.JvmHeap SerBridgeExt :=
+      { objects := #[
+          .instance "java/util/ArrayList" [],
+          .intArray (Array.replicate 16 0),
+          .instance "java/util/LinkedHashMap" [],
+          .instance dagCls [("entries", .heapRef 0), ("kids", .heapRef 1), ("entryIds", .heapRef 2)]
+        ] }
+    let hp0 : SerBridgeHeap := sbSetMap (sbSetList {} 0 #[]) 2 []
+    let st0 : SBState := initSBState [(0, .heapRef 3), (1, .ext (.macroCell parent))] hp0 jh0
+    let jhA : Jvm.JvmHeap SerBridgeExt :=
+      { objects := #[
+          .instance "java/util/ArrayList" [],
+          .intArray (Array.replicate 16 0),
+          .instance "java/util/LinkedHashMap" [],
+          .instance dagCls [("entries", .heapRef 0), ("kids", .heapRef 1), ("entryIds", .heapRef 2)],
+          .intArray #[0, 0, 0, 0],
+          .instance dagIdKeyCls [("node", .ext (.macroCell leafA))]
+        ] }
+    let hpA : SerBridgeHeap :=
+      sbSetMap (sbSetList hp0 0 #[.ext (.macroCell leafA)]) 2 [(.heapRef 5, .ext (.boxedUInt 0))]
+    let locA := Jvm.setLocal (Jvm.setLocal st0.locals 3 (.ext (.macroCell parent))) 4 (.heapRef 4)
+    have h46 : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 25) MacrocellDag_addNew_prog st0 =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_addNew_prog
+          { pc := 46, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 1, .heapRef 4],
+            locals := locA, jvmHeap := jhA, heap := hpA } := fun _ => rfl
+    let jhB : Jvm.JvmHeap SerBridgeExt :=
+      { objects := jhA.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell leafB))]) }
+    let hpB : SerBridgeHeap :=
+      sbSetMap (sbSetList hpA 0 #[.ext (.macroCell leafA), .ext (.macroCell leafB)]) 2
+        [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))]
+    have hstep46 : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 1) MacrocellDag_addNew_prog
+          { pc := 46, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 1, .heapRef 4],
+            locals := locA, jvmHeap := jhA, heap := hpA } =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_addNew_prog
+          { pc := 47, stack := [.i32 1, .i32 1, .heapRef 4],
+            locals := locA, jvmHeap := jhB, heap := hpB } := by
+      intro fuel
+      rw [Jvm.runJvmRes_nonbranch (sbHooks env) fuel MacrocellDag_addNew_prog _ _ rfl rfl]
+      have hsi : Jvm.stepInstr (sbHooks env)
+          (.invokevirtual "com/alexvanyo/composelife/model/MacrocellDag" "add-OGnWXxg" "(Lcom/alexvanyo/composelife/model/MacroCell;)I")
+          { pc := 46, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 1, .heapRef 4],
+            locals := locA, jvmHeap := jhA, heap := hpA } =
+          .inl (some
+            { pc := 47, stack := [.i32 1, .i32 1, .heapRef 4],
+              locals := locA, jvmHeap := jhB, heap := hpB }) := by
+        have hdag : sbDagAdd 3 leafB jhA hpA = some (1, jhB, hpB) := by
+          have hfind : sbFindNodeInMap? jhA leafB [(.heapRef 5, .ext (.boxedUInt 0))] = some none := by
+            change (if (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId2) = true then
+                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 0))) else some none) = some none
+            rw [hneq]; rfl
+          have hins : sbMapInsert? jhB (.heapRef 6) (.ext (.boxedUInt 1))
+              [(.heapRef 5, .ext (.boxedUInt 0))] =
+              some (none, [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))]) := by
+            have hkeq : sbMapKeyEq? jhB (.heapRef 5) (.heapRef 6) = some false := by
+              change some (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId2) = some false
+              rw [hneq]
+            unfold sbMapInsert?
+            rw [hkeq]
+            rfl
+          have h1 : sbDagAdd 3 leafB jhA hpA =
+              (sbFindNodeInMap? jhA leafB [(.heapRef 5, .ext (.boxedUInt 0))]).bind (fun
+                | some (.ext (.boxedUInt cached)) => some (cached, jhA, hpA)
+                | some _ => none
+                | none =>
+                  (sbMapInsert? jhB (.heapRef 6) (.ext (.boxedUInt 1)) [(.heapRef 5, .ext (.boxedUInt 0))]).bind
+                    (fun (_, m) => some (1, jhB, sbSetMap (sbSetList hpA 0 #[.ext (.macroCell leafA), .ext (.macroCell leafB)]) 2 m))) := rfl
+          rw [h1, hfind]
+          dsimp only [Option.bind]
+          rw [hins]
+        have h0 : Jvm.stepInstr (sbHooks env)
+            (.invokevirtual "com/alexvanyo/composelife/model/MacrocellDag" "add-OGnWXxg" "(Lcom/alexvanyo/composelife/model/MacroCell;)I")
+            { pc := 46, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 1, .heapRef 4],
+              locals := locA, jvmHeap := jhA, heap := hpA } =
+            (sbHooks env).stepInvokeVirtual
+              { pc := 46, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 1, .heapRef 4],
+                locals := locA, jvmHeap := jhA, heap := hpA }
+              "com/alexvanyo/composelife/model/MacrocellDag" "add-OGnWXxg" "(Lcom/alexvanyo/composelife/model/MacroCell;)I" := rfl
+        rw [h0]; unfold sbHooks
+        apply mkSimpleHooks_stepInvokeVirtual_some
+          (args := [.heapRef 3, .ext (SerBridgeExt.macroCell leafB)]) (rest := [.i32 1, .heapRef 4]) (ret := .i32 1)
+        · rfl
+        · change sbDagAddStep 3 leafB jhA hpA = _
+          unfold sbDagAddStep
+          rw [hdag]
+      rw [hsi]
+    let jhB1 : Jvm.JvmHeap SerBridgeExt := jhB.set 4 (.intArray #[0, 1, 0, 0])
+    have h54 : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 7) MacrocellDag_addNew_prog
+          { pc := 47, stack := [.i32 1, .i32 1, .heapRef 4],
+            locals := locA, jvmHeap := jhB, heap := hpB } =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_addNew_prog
+          { pc := 54, stack := [.ext (.macroCell leafA), .heapRef 3, .i32 2, .heapRef 4],
+            locals := locA, jvmHeap := jhB1, heap := hpB } := fun _ => rfl
+    have hstep54 : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 1) MacrocellDag_addNew_prog
+          { pc := 54, stack := [.ext (.macroCell leafA), .heapRef 3, .i32 2, .heapRef 4],
+            locals := locA, jvmHeap := jhB1, heap := hpB } =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_addNew_prog
+          { pc := 55, stack := [.i32 0, .i32 2, .heapRef 4],
+            locals := locA, jvmHeap := jhB1, heap := hpB } := by
+      intro fuel
+      rw [Jvm.runJvmRes_nonbranch (sbHooks env) fuel MacrocellDag_addNew_prog _ _ rfl rfl]
+      have hsi : Jvm.stepInstr (sbHooks env)
+          (.invokevirtual "com/alexvanyo/composelife/model/MacrocellDag" "add-OGnWXxg" "(Lcom/alexvanyo/composelife/model/MacroCell;)I")
+          { pc := 54, stack := [.ext (.macroCell leafA), .heapRef 3, .i32 2, .heapRef 4],
+            locals := locA, jvmHeap := jhB1, heap := hpB } =
+          .inl (some
+            { pc := 55, stack := [.i32 0, .i32 2, .heapRef 4],
+              locals := locA, jvmHeap := jhB1, heap := hpB }) := by
+        have hdag : sbDagAdd 3 leafA jhB1 hpB = some (0, jhB1, hpB) := by
+          have hfind : sbFindNodeInMap? jhB1 leafA
+              [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))] =
+              some (some (.ext (.boxedUInt 0))) := by
+            change (if (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId1) = true then
+                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 0)))
+              else if (MacroCellVal.level4 nId2 == MacroCellVal.level4 nId1) = true then
+                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 1))) else some none) = _
+            rw [heq]; rfl
+          have h1 : sbDagAdd 3 leafA jhB1 hpB =
+              (sbFindNodeInMap? jhB1 leafA
+                [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))]).bind (fun
+                | some (.ext (.boxedUInt cached)) => some (cached, jhB1, hpB)
+                | some _ => none
+                | none =>
+                  (sbDagAddFinish jhB1 hpB 3 leafA 0 0 0 0).bind (fun (newId, jh1, hp1) =>
+                    let (keyAddr, jh2) := jh1.alloc (.instance dagIdKeyCls [("node", .ext (.macroCell leafA))])
+                    (sbGetRefField? jh2 3 dagCls "entryIds").bind (fun entryIdsAddr2 =>
+                      (sbGetMap? hp1 entryIdsAddr2).bind (fun mapEntries2 =>
+                        (sbMapInsert? jh2 (.heapRef keyAddr) (.ext (.boxedUInt newId)) mapEntries2).bind (fun (_, mapEntries3) =>
+                          some (newId, jh2, sbSetMap hp1 entryIdsAddr2 mapEntries3)))))) := rfl
+          rw [h1, hfind]; rfl
+        have h0 : Jvm.stepInstr (sbHooks env)
+            (.invokevirtual "com/alexvanyo/composelife/model/MacrocellDag" "add-OGnWXxg" "(Lcom/alexvanyo/composelife/model/MacroCell;)I")
+            { pc := 54, stack := [.ext (.macroCell leafA), .heapRef 3, .i32 2, .heapRef 4],
+              locals := locA, jvmHeap := jhB1, heap := hpB } =
+            (sbHooks env).stepInvokeVirtual
+              { pc := 54, stack := [.ext (.macroCell leafA), .heapRef 3, .i32 2, .heapRef 4],
+                locals := locA, jvmHeap := jhB1, heap := hpB }
+              "com/alexvanyo/composelife/model/MacrocellDag" "add-OGnWXxg" "(Lcom/alexvanyo/composelife/model/MacroCell;)I" := rfl
+        rw [h0]; unfold sbHooks
+        apply mkSimpleHooks_stepInvokeVirtual_some
+          (args := [.heapRef 3, .ext (SerBridgeExt.macroCell leafA)]) (rest := [.i32 2, .heapRef 4]) (ret := .i32 0)
+        · rfl
+        · change sbDagAddStep 3 leafA jhB1 hpB = _
+          unfold sbDagAddStep
+          rw [hdag]
+      rw [hsi]
+    have h62 : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 7) MacrocellDag_addNew_prog
+          { pc := 55, stack := [.i32 0, .i32 2, .heapRef 4],
+            locals := locA, jvmHeap := jhB1, heap := hpB } =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_addNew_prog
+          { pc := 62, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 3, .heapRef 4],
+            locals := locA, jvmHeap := jhB1, heap := hpB } := fun _ => rfl
+    have hstep62 : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 1) MacrocellDag_addNew_prog
+          { pc := 62, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 3, .heapRef 4],
+            locals := locA, jvmHeap := jhB1, heap := hpB } =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_addNew_prog
+          { pc := 63, stack := [.i32 1, .i32 3, .heapRef 4],
+            locals := locA, jvmHeap := jhB1, heap := hpB } := by
+      intro fuel
+      rw [Jvm.runJvmRes_nonbranch (sbHooks env) fuel MacrocellDag_addNew_prog _ _ rfl rfl]
+      have hsi : Jvm.stepInstr (sbHooks env)
+          (.invokevirtual "com/alexvanyo/composelife/model/MacrocellDag" "add-OGnWXxg" "(Lcom/alexvanyo/composelife/model/MacroCell;)I")
+          { pc := 62, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 3, .heapRef 4],
+            locals := locA, jvmHeap := jhB1, heap := hpB } =
+          .inl (some
+            { pc := 63, stack := [.i32 1, .i32 3, .heapRef 4],
+              locals := locA, jvmHeap := jhB1, heap := hpB }) := by
+        have hdag : sbDagAdd 3 leafB jhB1 hpB = some (1, jhB1, hpB) := by
+          have hfind : sbFindNodeInMap? jhB1 leafB
+              [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))] =
+              some (some (.ext (.boxedUInt 1))) := by
+            change (if (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId2) = true then
+                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 0)))
+              else if (MacroCellVal.level4 nId2 == MacroCellVal.level4 nId2) = true then
+                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 1))) else some none) = _
+            rw [hneq, heq2]; rfl
+          have h1 : sbDagAdd 3 leafB jhB1 hpB =
+              (sbFindNodeInMap? jhB1 leafB
+                [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))]).bind (fun
+                | some (.ext (.boxedUInt cached)) => some (cached, jhB1, hpB)
+                | some _ => none
+                | none =>
+                  (sbDagAddFinish jhB1 hpB 3 leafB 0 0 0 0).bind (fun (newId, jh1, hp1) =>
+                    let (keyAddr, jh2) := jh1.alloc (.instance dagIdKeyCls [("node", .ext (.macroCell leafB))])
+                    (sbGetRefField? jh2 3 dagCls "entryIds").bind (fun entryIdsAddr2 =>
+                      (sbGetMap? hp1 entryIdsAddr2).bind (fun mapEntries2 =>
+                        (sbMapInsert? jh2 (.heapRef keyAddr) (.ext (.boxedUInt newId)) mapEntries2).bind (fun (_, mapEntries3) =>
+                          some (newId, jh2, sbSetMap hp1 entryIdsAddr2 mapEntries3)))))) := rfl
+          rw [h1, hfind]; rfl
+        have h0 : Jvm.stepInstr (sbHooks env)
+            (.invokevirtual "com/alexvanyo/composelife/model/MacrocellDag" "add-OGnWXxg" "(Lcom/alexvanyo/composelife/model/MacroCell;)I")
+            { pc := 62, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 3, .heapRef 4],
+              locals := locA, jvmHeap := jhB1, heap := hpB } =
+            (sbHooks env).stepInvokeVirtual
+              { pc := 62, stack := [.ext (.macroCell leafB), .heapRef 3, .i32 3, .heapRef 4],
+                locals := locA, jvmHeap := jhB1, heap := hpB }
+              "com/alexvanyo/composelife/model/MacrocellDag" "add-OGnWXxg" "(Lcom/alexvanyo/composelife/model/MacroCell;)I" := rfl
+        rw [h0]; unfold sbHooks
+        apply mkSimpleHooks_stepInvokeVirtual_some
+          (args := [.heapRef 3, .ext (SerBridgeExt.macroCell leafB)]) (rest := [.i32 3, .heapRef 4]) (ret := .i32 1)
+        · rfl
+        · change sbDagAddStep 3 leafB jhB1 hpB = _
+          unfold sbDagAddStep
+          rw [hdag]
+      rw [hsi]
+    change ∃ endSt, Jvm.runJvmRes (sbHooks env) (155 + 25) MacrocellDag_addNew_prog st0 = some (.i32 2, endSt) ∧ _
+    rw [h46 155, show (155 : Nat) = 154 + 1 from rfl, hstep46 154,
+        show (154 : Nat) = 147 + 7 from rfl, h54 147, show (147 : Nat) = 146 + 1 from rfl, hstep54 146,
+        show (146 : Nat) = 139 + 7 from rfl, h62 139, show (139 : Nat) = 138 + 1 from rfl, hstep62 138]
+    exact ⟨_, rfl, rfl, rfl⟩
+  · -- IdentityKey.equals equal non-null
+    let jh : Jvm.JvmHeap SerBridgeExt :=
+      { objects := #[
+          .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))],
+          .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))],
+          .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId2)))],
+          .instance dagCls []
+        ] }
+    have hstep : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 8) MacrocellDag_IdentityKey_equals_prog
+          (initSBState [(0, .heapRef 0), (1, .heapRef 1)] {} jh) =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_IdentityKey_equals_prog
+          { initSBState [(0, .heapRef 0), (1, .heapRef 1)] {} jh with
+            pc := 8
+            stack := [.ext (.macroCell (.level4 nId1)), .ext (.macroCell (.level4 nId1))] } := fun _ => rfl
+    have hp8 : MacrocellDag_IdentityKey_equals_prog[8]? = some (.if_acmpne 11) := rfl
+    have href : Jvm.JvmVal.refEq? (sbHooks env).beqRefExt
+        (.ext (.macroCell (.level4 nId1))) (.ext (.macroCell (.level4 nId1))) = some true := by
+      conv => lhs; whnf
+      rw [heq]
+    have hcmp : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 1) MacrocellDag_IdentityKey_equals_prog
+          { initSBState [(0, .heapRef 0), (1, .heapRef 1)] {} jh with
+            pc := 8
+            stack := [.ext (.macroCell (.level4 nId1)), .ext (.macroCell (.level4 nId1))] } =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_IdentityKey_equals_prog
+          { initSBState [(0, .heapRef 0), (1, .heapRef 1)] {} jh with
+            pc := 9
+            stack := [] } := by
+      intro fuel
+      rw [Jvm.runJvmRes, hp8]
+      dsimp only
+      rw [href]
+    rw [Jvm.runJvm_eq_runJvmRes (sbHooks env) (sbHooks_iteZ env) (sbHooks_iteNZ env)]
+    change (Jvm.runJvmRes (sbHooks env) (17 + 8) MacrocellDag_IdentityKey_equals_prog
+      (initSBState [(0, .heapRef 0), (1, .heapRef 1)] {} jh)).map Prod.fst = _
+    rw [hstep 17, show (17 : Nat) = 16 + 1 from rfl, hcmp 16]
+    rfl
+  · -- IdentityKey.equals distinct non-null
+    let jh : Jvm.JvmHeap SerBridgeExt :=
+      { objects := #[
+          .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))],
+          .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))],
+          .instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId2)))],
+          .instance dagCls []
+        ] }
+    have hstep : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 8) MacrocellDag_IdentityKey_equals_prog
+          (initSBState [(0, .heapRef 0), (1, .heapRef 2)] {} jh) =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_IdentityKey_equals_prog
+          { initSBState [(0, .heapRef 0), (1, .heapRef 2)] {} jh with
+            pc := 8
+            stack := [.ext (.macroCell (.level4 nId1)), .ext (.macroCell (.level4 nId2))] } := fun _ => rfl
+    have hp8 : MacrocellDag_IdentityKey_equals_prog[8]? = some (.if_acmpne 11) := rfl
+    have href : Jvm.JvmVal.refEq? (sbHooks env).beqRefExt
+        (.ext (.macroCell (.level4 nId2))) (.ext (.macroCell (.level4 nId1))) = some false := by
+      conv => lhs; whnf
+      rw [hneq']
+    have hcmp : ∀ (fuel : Nat),
+        Jvm.runJvmRes (sbHooks env) (fuel + 1) MacrocellDag_IdentityKey_equals_prog
+          { initSBState [(0, .heapRef 0), (1, .heapRef 2)] {} jh with
+            pc := 8
+            stack := [.ext (.macroCell (.level4 nId1)), .ext (.macroCell (.level4 nId2))] } =
+        Jvm.runJvmRes (sbHooks env) fuel MacrocellDag_IdentityKey_equals_prog
+          { initSBState [(0, .heapRef 0), (1, .heapRef 2)] {} jh with
+            pc := 11
+            stack := [] } := by
+      intro fuel
+      rw [Jvm.runJvmRes, hp8]
+      dsimp only
+      rw [href]
+    rw [Jvm.runJvm_eq_runJvmRes (sbHooks env) (sbHooks_iteZ env) (sbHooks_iteNZ env)]
+    change (Jvm.runJvmRes (sbHooks env) (17 + 8) MacrocellDag_IdentityKey_equals_prog
+      (initSBState [(0, .heapRef 0), (1, .heapRef 2)] {} jh)).map Prod.fst = _
+    rw [hstep 17, show (17 : Nat) = 16 + 1 from rfl, hcmp 16]
+    rfl
 
 end Algorithm.KotlinJvmVerification

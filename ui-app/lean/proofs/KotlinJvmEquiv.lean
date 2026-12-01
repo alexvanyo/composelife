@@ -17,6 +17,9 @@
 import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.InfoItemUi
+import proofs.KotlinJvmEquiv.InfoItemLifecycleUi
+import proofs.KotlinJvmEquiv.ActionCardNavigationBarBaseUi
 import proofs.KotlinJvmEquiv.ActionCardNavigationBarUi
+import proofs.KotlinJvmEquiv.ActionCardNavigationBarLifecycleUi
 
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

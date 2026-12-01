@@ -90,6 +90,8 @@ class DisassembledMethod:
     const_pool: dict[int, tuple[str, str]]
     bootstrap_methods: dict[int, tuple[str, str]]
     has_exception_table: bool = False
+    jvm_descriptor: str = ""
+    is_native: bool = False
 
 
 def to_u32_lit(val: int | str) -> str:
@@ -111,10 +113,12 @@ def to_u64_lit(val_str: str) -> str:
 
 
 def lean_str_lit(s: str) -> str:
-    """Escapes a Python string as a Lean 4 string literal."""
+    """Escapes a Python string as a Lean 4 string literal. Fails closed on lone UTF-16 surrogates."""
     out: list[str] = ['"']
     for ch in s:
         code = ord(ch)
+        if 0xD800 <= code <= 0xDFFF:
+            raise ValueError(f"Unpaired UTF-16 surrogate U+{code:04X} in string constant cannot be lifted to Lean UTF-8")
         if ch == "\\":
             out.append("\\\\")
         elif ch == '"':
@@ -133,8 +137,10 @@ def lean_str_lit(s: str) -> str:
     return "".join(out)
 
 
-def read_class_const_pool(class_file: Path) -> tuple[dict[int, str], dict[int, int], dict[int, int]]:
-    """Reads exact `CONSTANT_Utf8`, `CONSTANT_Float`, and `CONSTANT_Double` entries from a `.class` file."""
+def read_class_const_pool(
+    class_file: Path,
+) -> tuple[dict[int, str], dict[int, int], dict[int, int], list[tuple[str, str, bool]]]:
+    """Reads exact constant pool entries and non-abstract method `(name, descriptor, is_native)` table from `.class`."""
     data = class_file.read_bytes()
     if len(data) < 10 or struct.unpack_from(">I", data, 0)[0] != 0xCAFEBABE:
         raise ValueError(f"Not a valid JVM class file: {class_file}")
@@ -184,7 +190,39 @@ def read_class_const_pool(class_file: Path) -> tuple[dict[int, str], dict[int, i
             idx += 1
         else:
             raise ValueError(f"Unsupported constant pool tag {tag} in {class_file} at {pos - 1}")
-    return utf8_pool, float_bits_pool, double_bits_pool
+    # Skip access_flags(2), this_class(2), super_class(2), interfaces
+    pos += 6
+    iface_count = struct.unpack_from(">H", data, pos)[0]
+    pos += 2 + iface_count * 2
+    # Skip fields
+    fields_count = struct.unpack_from(">H", data, pos)[0]
+    pos += 2
+    for _ in range(fields_count):
+        pos += 6  # access_flags, name_index, descriptor_index
+        attr_count = struct.unpack_from(">H", data, pos)[0]
+        pos += 2
+        for _ in range(attr_count):
+            attr_len = struct.unpack_from(">I", data, pos + 2)[0]
+            pos += 6 + attr_len
+    # Parse methods table
+    methods_count = struct.unpack_from(">H", data, pos)[0]
+    pos += 2
+    binary_methods: list[tuple[str, str, bool]] = []
+    for _ in range(methods_count):
+        acc, name_idx, desc_idx, attr_count = struct.unpack_from(">HHHH", data, pos)
+        pos += 8
+        has_code = False
+        for _ in range(attr_count):
+            attr_name_idx = struct.unpack_from(">H", data, pos)[0]
+            attr_len = struct.unpack_from(">I", data, pos + 2)[0]
+            if utf8_pool.get(attr_name_idx) == "Code":
+                has_code = True
+            pos += 6 + attr_len
+        is_abstract = (acc & 0x0400) != 0
+        is_native = (acc & 0x0100) != 0
+        if not is_abstract and (has_code or is_native):
+            binary_methods.append((utf8_pool[name_idx], utf8_pool[desc_idx], is_native))
+    return utf8_pool, float_bits_pool, double_bits_pool, binary_methods
 
 
 def unescape_javap_utf8(raw: str) -> str:
@@ -214,17 +252,34 @@ def unescape_javap_utf8(raw: str) -> str:
     return "".join(out)
 
 
+def _split_unquoted(s: str, sep: str) -> tuple[str, bool, str]:
+    """Splits `s` on the first occurrence of `sep` outside double-quoted strings."""
+    in_quotes = False
+    escaped = False
+    for i, ch in enumerate(s):
+        if escaped:
+            escaped = False
+        elif ch == "\\" and in_quotes:
+            escaped = True
+        elif ch == '"':
+            in_quotes = not in_quotes
+        elif ch == sep and not in_quotes:
+            return s[:i], True, s[i + 1 :]
+    return s, False, ""
+
+
 def parse_method_ref(comment: str, default_owner: str) -> tuple[str, str, str]:
     """Extracts `(owner, method_name, descriptor)` from a `javap` invoke comment."""
     m = re.search(r"//\s*(?:Interface)?Method\s+(.*)", comment)
     if not m:
         raise ValueError(f"Expected Method/InterfaceMethod comment, got: {comment!r}")
     ref = m.group(1).strip()
-    target, sep, desc = ref.partition(":")
+    target, sep, desc = _split_unquoted(ref, ":")
     if not sep:
         raise ValueError(f"Missing descriptor in method ref: {ref!r}")
-    if "." in target:
-        owner, _, member = target.partition(".")
+    owner_part, has_dot, member_part = _split_unquoted(target, ".")
+    if has_dot:
+        owner, member = owner_part, member_part
     else:
         owner, member = default_owner, target
     return owner.strip('"'), member.strip('"'), desc
@@ -236,11 +291,12 @@ def parse_field_ref(comment: str, default_owner: str) -> tuple[str, str, str]:
     if not m:
         raise ValueError(f"Expected Field comment, got: {comment!r}")
     ref = m.group(1).strip()
-    target, sep, desc = ref.partition(":")
+    target, sep, desc = _split_unquoted(ref, ":")
     if not sep:
         raise ValueError(f"Missing descriptor in field ref: {ref!r}")
-    if "." in target:
-        owner, _, member = target.partition(".")
+    owner_part, has_dot, member_part = _split_unquoted(target, ".")
+    if has_dot:
+        owner, member = owner_part, member_part
     else:
         owner, member = default_owner, target
     return owner.strip('"'), member.strip('"'), desc
@@ -331,6 +387,8 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                 bsm_arg_pos = 0
                 if "makeConcatWithConstants" in desc_part:
                     kind = "makeConcatWithConstants"
+                elif "java/lang/invoke/LambdaMetafactory.altMetafactory" in desc_part:
+                    kind = "LambdaAltMetafactory"
                 elif "java/lang/invoke/LambdaMetafactory" in desc_part:
                     kind = "LambdaMetafactory"
                 else:
@@ -355,8 +413,8 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                         in_bsm_args = False
                     bsm_arg_pos += 1
 
-    # Overlay exact `CONSTANT_Utf8`, `CONSTANT_Float`, and `CONSTANT_Double` bits from binary `.class` bytes.
-    utf8_exact, float_bits_exact, double_bits_exact = read_class_const_pool(class_file)
+    # Overlay exact `CONSTANT_Utf8`, `CONSTANT_Float`, and `CONSTANT_Double` bits + binary methods table.
+    utf8_exact, float_bits_exact, double_bits_exact, binary_methods = read_class_const_pool(class_file)
     utf8_pool.update(utf8_exact)
 
     const_pool: dict[int, tuple[str, str]] = {}
@@ -390,6 +448,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
     results: list[DisassembledMethod] = []
     cur_name: str | None = None
     cur_params = ""
+    cur_descriptor = ""
     cur_instrs: list[tuple[int, str, str]] = []
     cur_has_exc_table = False
     in_code = False
@@ -407,6 +466,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                     const_pool=const_pool,
                     bootstrap_methods=bootstrap_methods,
                     has_exception_table=cur_has_exc_table,
+                    jvm_descriptor=cur_descriptor,
                 )
             )
 
@@ -416,6 +476,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
             flush_current()
             cur_name = sig_match.group(1)
             cur_params = sig_match.group(2)
+            cur_descriptor = ""
             cur_instrs = []
             cur_has_exc_table = False
             in_code = False
@@ -426,6 +487,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
             flush_current()
             cur_name = "<clinit>"
             cur_params = ""
+            cur_descriptor = "()V"
             cur_instrs = []
             cur_has_exc_table = False
             in_code = False
@@ -435,12 +497,16 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
         if cur_name is None:
             continue
         stripped = line.strip()
+        if not in_code and not in_exc_table and stripped.startswith("descriptor:"):
+            cur_descriptor = stripped.partition(":")[2].strip()
+            continue
         if not in_code and not in_exc_table and line.startswith("  ") and not line.startswith("    ") and stripped.endswith(";"):
             # Unrecognized method/field declaration resets pending method state so a subsequent
             # unmatched method's `Code:` cannot append into `cur_instrs`.
             if not stripped.startswith("descriptor:") and not stripped.startswith("Signature:"):
                 flush_current()
                 cur_name = None
+                cur_descriptor = ""
                 cur_instrs = []
                 cur_has_exc_table = False
                 continue
@@ -485,6 +551,33 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                 cur_instrs.append((off, op, arg))
 
     flush_current()
+    # Cross-check against the binary `.class` methods table so no non-abstract method is ever silently dropped.
+    parsed_keys: set[tuple[str, str]] = set()
+    for m in results:
+        canon_name = "<init>" if m.jvm_name == owner_internal.replace("/", ".") else m.jvm_name
+        parsed_keys.add((canon_name, m.jvm_descriptor))
+    missing_non_native: list[str] = []
+    for b_name, b_desc, b_native in binary_methods:
+        if b_native:
+            results.append(
+                DisassembledMethod(
+                    owner_internal=owner_internal,
+                    jvm_name=b_name,
+                    descriptor_params="",
+                    raw_instrs=[],
+                    const_pool=const_pool,
+                    bootstrap_methods=bootstrap_methods,
+                    has_exception_table=False,
+                    jvm_descriptor=b_desc,
+                    is_native=True,
+                )
+            )
+        elif (b_name, b_desc) not in parsed_keys:
+            missing_non_native.append(f"{owner_internal}.{b_name}:{b_desc}")
+    if missing_non_native:
+        raise ValueError(
+            f"Binary .class methods not parsed from javap output in {class_file}: {missing_non_native}"
+        )
     return results
 
 
@@ -532,9 +625,11 @@ def count_desc_args(desc: str) -> int:
 
 def lift_method(
     method: DisassembledMethod,
-    collected_arities: dict[str, dict[str, int]] | None = None,
+    collected_arities: dict[tuple[str, str], dict[str, int]] | None = None,
 ) -> list[str]:
     """Translates raw `(offset, opcode, arg)` tuples into generic Lean `JvmInstr` strings."""
+    if method.is_native:
+        raise ValueError(f"Method {method.jvm_name} is native (no JVM bytecode)")
     if method.has_exception_table:
         raise ValueError(
             f"Method {method.jvm_name} has a non-empty Exception table "
@@ -658,14 +753,14 @@ def lift_method(
         elif op in ("invokestatic", "invokevirtual", "invokespecial", "invokeinterface"):
             owner, member, desc = parse_method_ref(arg, method.owner_internal)
             if collected_arities is not None:
-                descs = collected_arities.setdefault(member, {})
+                descs = collected_arities.setdefault((owner, member), {})
                 descs[desc] = descs.get(desc, 0) + 1
             lifted.append(f".{op} {lean_str_lit(owner)} {lean_str_lit(member)} {lean_str_lit(desc)}")
         elif op == "invokedynamic":
             bsm_idx, member, desc = parse_invokedynamic_ref(arg)
             bsm_kind, bsm_arg = method.bootstrap_methods.get(bsm_idx, (member, ""))
             if collected_arities is not None:
-                descs = collected_arities.setdefault(bsm_kind, {})
+                descs = collected_arities.setdefault(("<invokedynamic>", bsm_kind), {})
                 descs[desc] = descs.get(desc, 0) + 1
             lifted.append(
                 f".invokedynamic {lean_str_lit(bsm_kind)} {lean_str_lit(bsm_arg)} {lean_str_lit(desc)}"
@@ -727,15 +822,21 @@ def assign_lean_names(
         owners_by_name.setdefault(suffixed, set()).add(m.owner_internal)
 
     assigned: list[tuple[DisassembledMethod, str]] = []
-    owner_of_final: dict[str, str] = {}
+    seen_final: dict[str, str] = {}
     for m, simple, suffixed in bases:
         prefix = qualify or len(owners_by_name[suffixed]) > 1
         final_name = f"{simple}_{suffixed}_prog" if prefix else f"{suffixed}_prog"
-        other = owner_of_final.setdefault(final_name, m.owner_internal)
-        if other != m.owner_internal:
-            raise ValueError(f"Lifted name {final_name} is produced by both {other} and {m.owner_internal}")
+        full_sig = f"{m.owner_internal}.{m.jvm_name}:{m.jvm_descriptor}"
+        if final_name in seen_final:
+            raise ValueError(f"Lifted name {final_name} collides between {seen_final[final_name]} and {full_sig}")
+        seen_final[final_name] = full_sig
         assigned.append((m, final_name))
     return assigned
+
+
+def method_id_with_desc(m: DisassembledMethod) -> str:
+    """Exact `<internal class name>.<method>:<descriptor>` identifier."""
+    return f"{method_id(m)}:{m.jvm_descriptor}"
 
 
 def generate_lean_bytecode_file(
@@ -753,20 +854,25 @@ def generate_lean_bytecode_file(
     for cf in class_files:
         all_methods.extend(disassemble_class_file(cf))
 
+    overload_counts: dict[str, int] = {}
+    for m in all_methods:
+        mid = method_id(m)
+        overload_counts[mid] = overload_counts.get(mid, 0) + 1
+
     lifted_entries: list[tuple[DisassembledMethod, list[str]]] = []
-    skipped: list[tuple[str, str]] = []
-    collected_arities: dict[str, dict[str, int]] = {}
+    skipped: list[tuple[str, str, str]] = []
+    collected_arities: dict[tuple[str, str], dict[str, int]] = {}
     required_set = set(required_methods)
 
     for m in all_methods:
         matches_required = m.jvm_name in required_set or strip_kotlin_mangle(m.jvm_name) in required_set
-        method_arities: dict[str, dict[str, int]] = {}
+        method_arities: dict[tuple[str, str], dict[str, int]] = {}
         try:
             instrs = lift_method(m, method_arities)
         except ValueError as exc:
             if matches_required:
                 raise ValueError(f"Required method {m.jvm_name} failed to lift: {exc}") from exc
-            skipped.append((method_id(m), str(exc)))
+            skipped.append((method_id(m), method_id_with_desc(m), str(exc)))
             continue
         for key, descs in method_arities.items():
             bucket = collected_arities.setdefault(key, {})
@@ -776,11 +882,28 @@ def generate_lean_bytecode_file(
 
     if strict:
         allowed = set(allowed_unlifted or [])
-        unexpected = [(name, reason) for name, reason in skipped if name not in allowed]
+        used_allowed: set[str] = set()
+        unexpected: list[tuple[str, str]] = []
+        for short_id, full_id, reason in skipped:
+            if full_id in allowed:
+                used_allowed.add(full_id)
+            elif short_id in allowed:
+                if overload_counts.get(short_id, 0) > 1:
+                    unexpected.append(
+                        (
+                            full_id,
+                            f"ambiguous --allow-unlifted `{short_id}` matches multiple overloads; "
+                            f"specify exact descriptor `{full_id}` ({reason})",
+                        )
+                    )
+                else:
+                    used_allowed.add(short_id)
+            else:
+                unexpected.append((full_id, reason))
         if unexpected:
             preview = "; ".join(f"{name}: {reason}" for name, reason in unexpected)
             raise ValueError(f"--strict: {len(unexpected)} method(s) failed to lift: {preview}")
-        stale = sorted(allowed - {name for name, _ in skipped})
+        stale = sorted(allowed - used_allowed)
         if stale:
             raise ValueError(f"--strict: --allow-unlifted methods were not found or now lift: {stale}")
 
@@ -816,33 +939,72 @@ def generate_lean_bytecode_file(
 
     lines.append("")
     if collected_arities:
-        ordered_keys = sorted(
-            collected_arities.items(),
-            key=lambda kv: (-sum(kv[1].values()), kv[0]),
+        # Group by method name first (short string), then owner class (short string).
+        # For `(cls, method)` with a single observed arity across all lifted call sites:
+        # - match exact `desc` when every descriptor is <= 80 bytes (fast in Lean kernel),
+        # - otherwise match `(cls, method)` directly to avoid quadratic Lean 4.28 kernel
+        #   UTF-8 expansion on 200-450 byte Compose descriptors.
+        # For overloaded `(cls, method)` pairs with distinct arities:
+        # - for `<invokedynamic>` (`LambdaMetafactory`), match short descriptors (<= 80 bytes)
+        #   and fall back to `countDescArgs` for long ones so each long descriptor is reduced once
+        #   instead of compared against every other arm;
+        # - for regular methods, match exact `desc` ordered shortest-first.
+        by_method: dict[str, dict[str, dict[str, int]]] = {}
+        for (owner, member), descs in collected_arities.items():
+            by_method.setdefault(member, {})[owner] = descs
+
+        ordered_methods = sorted(
+            by_method.items(),
+            key=lambda kv: (-sum(sum(ds.values()) for ds in kv[1].values()), kv[0]),
         )
-        uses_desc = any(len({count_desc_args(d) for d in descs}) > 1 for _, descs in ordered_keys)
-        desc_param = "desc" if uses_desc else "_"
-        lines.append(f"def liftedDescArity (method {desc_param} : String) : Option Nat :=")
-        lines.append("  match method with")
-        for key, descs in ordered_keys:
-            arities = {count_desc_args(d) for d in descs}
-            if len(arities) == 1:
-                lines.append(f"  | {lean_str_lit(key)} => some {next(iter(arities))}")
-            else:
-                lines.append(f"  | {lean_str_lit(key)} =>")
-                lines.append("    match desc with")
-                for desc, _ in sorted(descs.items(), key=lambda kv: (-kv[1], kv[0])):
-                    lines.append(f"    | {lean_str_lit(desc)} => some {count_desc_args(desc)}")
-                lines.append("    | _ => none")
-        lines.append("  | _ => none")
+        body_lines: list[str] = []
+        uses_desc = False
+        for member, owners in ordered_methods:
+            ordered_owners = sorted(
+                owners.items(),
+                key=lambda kv: (-sum(kv[1].values()), kv[0]),
+            )
+            owner_arms: list[str] = []
+            for owner, descs in ordered_owners:
+                arities = {count_desc_args(d) for d in descs}
+                max_desc_len = max(len(d) for d in descs)
+                if len(arities) == 1 and max_desc_len > 80:
+                    owner_arms.append(f"    | {lean_str_lit(owner)} => some {next(iter(arities))}")
+                elif len(arities) == 1:
+                    uses_desc = True
+                    owner_arms.append(f"    | {lean_str_lit(owner)} =>")
+                    owner_arms.append("      match desc with")
+                    for desc, _ in sorted(descs.items(), key=lambda kv: (len(kv[0]), -kv[1], kv[0])):
+                        owner_arms.append(f"      | {lean_str_lit(desc)} => some {count_desc_args(desc)}")
+                    owner_arms.append("      | _ => none")
+                else:
+                    uses_desc = True
+                    owner_arms.append(f"    | {lean_str_lit(owner)} =>")
+                    owner_arms.append("      match desc with")
+                    for desc, _ in sorted(descs.items(), key=lambda kv: (-kv[1], len(kv[0]), kv[0])):
+                        owner_arms.append(f"      | {lean_str_lit(desc)} => some {count_desc_args(desc)}")
+                    owner_arms.append("      | _ => none")
+            if owner_arms:
+                body_lines.append(f"  | {lean_str_lit(member)} =>")
+                body_lines.append("    match cls with")
+                body_lines.extend(owner_arms)
+                body_lines.append("    | _ => none")
+        if body_lines:
+            desc_param = "desc" if uses_desc else "_"
+            lines.append(f"def liftedDescArity (cls method {desc_param} : String) : Option Nat :=")
+            lines.append("  match method with")
+            lines.extend(body_lines)
+            lines.append("  | _ => none")
+        else:
+            lines.append("def liftedDescArity (_ _ _ : String) : Option Nat := none")
     else:
-        lines.append("def liftedDescArity (_ _ : String) : Option Nat := none")
+        lines.append("def liftedDescArity (_ _ _ : String) : Option Nat := none")
 
     if skipped:
         lines.append("")
         lines.append(f"/- Not lifted ({len(skipped)} methods using out-of-subset JVM opcodes):")
-        for name, reason in skipped:
-            lines.append(f"   {name}: {reason}")
+        for _, full_id, reason in skipped:
+            lines.append(f"   {full_id}: {reason}")
         lines.append("-/")
 
     if namespace:

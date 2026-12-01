@@ -42,7 +42,8 @@ class CellsOverlaysAndRendererVerificationTests {
                 |  have heq : UiCells.RealJvmBytecode.SelectingBoxKt_SelectingBox_iJQMabo_lambda_0_0_prog =
                 |      UiCells.KotlinJvmBytecode.SelectingBoxKt_SelectingBox_iJQMabo_lambda_0_0_prog := rfl
                 |  rw [heq]
-                |  exact (selectingBox_draw_and_recompose_equiv color).1
+                |  obtain ⟨endSt, hr, hrc, _, hdc, _, _, _⟩ := (selectingBox_draw_and_recompose_equiv color 0 0).1
+                |  exact ⟨endSt, hr, hrc, hdc⟩
             """.trimMargin(),
         )
     }

@@ -339,20 +339,29 @@ def periodUntilWithUnitModel (untilVal : Int64) (unit : DateTimeUnit) : DateTime
 def periodUntilWithUnitTimeModel (untilVal : Int64) (unit : TimeBasedUnit) : DateTimePeriodModel :=
   DateTimePeriodModel.ofNanoseconds (unit.nanoseconds * untilVal)
 
+/-- Predicate checking whether a `(unit, period)` pair has a non-zero whole-unit count. -/
+def isNonZeroProgressiveEntry (entry : DateTimeUnit × DateTimePeriodModel) : Bool :=
+  match entry.1 with
+  | .timeBased tu =>
+    match timeComponentInWholeUnitsModel entry.2 tu with
+    | some v => v != 0
+    | none => false
+  | .dateBased du =>
+    match dateComponentInWholeUnitsModel entry.2 du with
+    | some v => v != 0
+    | none => false
+
+/-- Predicate checking whether a `(TimeBasedUnit, period)` pair has a non-zero whole-unit count. -/
+def isNonZeroProgressiveTimeEntry (entry : TimeBasedUnit × DateTimePeriodModel) : Bool :=
+  match timeComponentInWholeUnitsModel entry.2 entry.1 with
+  | some v => v != 0
+  | none => false
+
 /-- Standalone model of `Instant.periodUntilWithProgressiveUnits` over a list of `(unit, period)` pairs. -/
 def periodUntilWithProgressiveUnitsModel
     (periods : List (DateTimeUnit × DateTimePeriodModel)) :
     Option (DateTimeUnit × DateTimePeriodModel) :=
-  let chosen := periods.find? fun (u, p) =>
-    match u with
-    | .timeBased tu =>
-      match timeComponentInWholeUnitsModel p tu with
-      | some v => v != 0
-      | none => false
-    | .dateBased du =>
-      match dateComponentInWholeUnitsModel p du with
-      | some v => v != 0
-      | none => false
+  let chosen := periods.find? isNonZeroProgressiveEntry
   match chosen with
   | some pair => some pair
   | none => periods.getLast?
@@ -361,10 +370,7 @@ def periodUntilWithProgressiveUnitsModel
 def periodUntilWithProgressiveUnitsTimeModel
     (periods : List (TimeBasedUnit × DateTimePeriodModel)) :
     Option (TimeBasedUnit × DateTimePeriodModel) :=
-  let chosen := periods.find? fun (u, p) =>
-    match timeComponentInWholeUnitsModel p u with
-    | some v => v != 0
-    | none => false
+  let chosen := periods.find? isNonZeroProgressiveTimeEntry
   match chosen with
   | some pair => some pair
   | none => periods.getLast?

@@ -144,13 +144,7 @@ class PeriodUntilVerificationTests {
                 |    (resolveProg : String → Option (List JvmInstr)) (hext : ExtendsTimeProgs resolveProg)
                 |    (d subFuel fuel : Nat) (hd : 4 ≤ d) (hsf : 40 ≤ subFuel) (hf : 40 ≤ fuel)
                 |    (p : DateTimePeriodModel) (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt)
-                |    (hc : HasTimeStaticsClean jh)
-                |    (hNotNaN :
-                |      (Duration.ofDaysFloat? ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422)).isSome = true)
-                |    (hPlusOk : (Duration.plus? (Duration.ofIntUnit p.days .days)
-                |      (Duration.ofDaysFloat ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422))).isSome = true)
-                |    (hApproxOk : (Duration.plus? (timeComponentDurationModel p)
-                |      (dateComponentApproximateDurationModel p)).isSome = true) :
+                |    (hc : HasTimeStaticsClean jh) :
                 |    (∃ endSt,
                 |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) fuel
                 |          TimeUtil.RealJvmBytecode.PeriodUntilKt_getTimeComponentDuration_prog
@@ -188,11 +182,11 @@ class PeriodUntilVerificationTests {
                 |  exact ⟨getTimeComponentDuration_equiv resolveProg hext d subFuel fuel (by omega) hsf (by omega)
                 |      p hp jh hc,
                 |    getDateComponentApproximateDuration_equiv resolveProg d subFuel fuel (by omega) hf
-                |      p hp jh hc hNotNaN hPlusOk,
+                |      p hp jh hc,
                 |    getApproximateDuration_equiv resolveProg hext d subFuel fuel (by omega) hsf (by omega)
-                |      p hp jh hc hNotNaN hPlusOk hApproxOk,
+                |      p hp jh hc,
                 |    getApproximateDurationInMinutes_equiv resolveProg hext d subFuel fuel hd hsf (by omega)
-                |      p hp jh hc hNotNaN hPlusOk hApproxOk⟩
+                |      p hp jh hc⟩
             """.trimMargin(),
         )
     }
@@ -242,51 +236,66 @@ class PeriodUntilVerificationTests {
                 |theorem real_periodUntilWithProgressiveUnits_implements_model
                 |    (resolveProg : String → Option (List JvmInstr)) (hext : ExtendsTimeProgs resolveProg)
                 |    (d subFuel : Nat) (hd : 3 ≤ d) (hsf : 50 ≤ subFuel)
-                |    (start other : Int64) (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
-                |    (listAddr arrAddr : Nat)
-                |    (hlist : jh.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)])) :
-                |    (∀ (units : List DateTimeUnit) (tz : String),
-                |      units ≠ [] → units.length < 2 ^ 31 →
-                |      (∀ u ∈ units, periodNoAbsMin (periodUntilWithUnitModel (hp.untilTz start other u tz) u) u) →
-                |      jh.get? arrAddr = some (.objArray "kotlinx/datetime/DateTimeUnit"
-                |        (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray) →
-                |      ∃ resPair endSt,
-                |        periodUntilWithProgressiveUnitsModel
-                |          (units.map fun u => (u, periodUntilWithUnitModel (hp.untilTz start other u tz) u)) =
-                |            some resPair ∧
-                |        Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) (70 * units.length + 70)
-                |            TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_prog
-                |            (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.instant other)),
-                |              (2, .heapRef listAddr), (3, .ext (.timeZone tz))] hp jh) =
-                |          some (unitPairVal resPair.1 resPair.2, endSt) ∧
-                |        HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp) ∧
-                |    (∀ units : List TimeBasedUnit,
-                |      units ≠ [] → units.length < 2 ^ 31 →
-                |      (∀ u ∈ units,
-                |        timePeriodNoAbsMin (periodUntilWithUnitTimeModel (hp.untilTime start other u) u) u) →
-                |      jh.get? arrAddr = some (.objArray "kotlinx/datetime/DateTimeUnit${'$'}TimeBased"
-                |        (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray) →
-                |      ∃ resPair endSt,
-                |        periodUntilWithProgressiveUnitsTimeModel
-                |          (units.map fun u => (u, periodUntilWithUnitTimeModel (hp.untilTime start other u) u)) =
-                |            some resPair ∧
-                |        Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) (70 * units.length + 70)
-                |            TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_1_prog
-                |            (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.instant other)),
-                |              (2, .heapRef listAddr)] hp jh) =
-                |          some (unitTimePairVal resPair.1 resPair.2, endSt) ∧
-                |        HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp) := by
+                |    (start other : Int64) (units : List DateTimeUnit) (tz : String)
+                |    (hne : units ≠ []) (hlen : units.length < 2 ^ 31)
+                |    (hp : TimeHeap)
+                |    (hNotMin : ∀ u ∈ units, periodNoAbsMin (periodUntilWithUnitModel (hp.untilTz start other u tz) u) u)
+                |    (listAddr arrAddr : Nat) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
+                |    (hlist : jh.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]))
+                |    (harr : jh.get? arrAddr = some (.objArray "kotlinx/datetime/DateTimeUnit"
+                |      (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray)) :
+                |    ∃ resPair endSt,
+                |      periodUntilWithProgressiveUnitsModel
+                |        (units.map fun u => (u, periodUntilWithUnitModel (hp.untilTz start other u tz) u)) =
+                |          some resPair ∧
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) (70 * units.length + 70)
+                |          TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_prog
+                |          (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.instant other)),
+                |            (2, .heapRef listAddr), (3, .ext (.timeZone tz))] hp jh) =
+                |        some (unitPairVal resPair.1 resPair.2, endSt) ∧
+                |      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
                 |  have hP : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_prog =
                 |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_prog := rfl
+                |  rw [hP]
+                |  exact periodUntilWithProgressiveUnits_equiv resolveProg hext d subFuel _ hd hsf start other units tz
+                |    hne hlen (Nat.le_refl _) hp hNotMin listAddr arrAddr jh hc hlist harr
+            """.trimMargin(),
+        )
+    }
+
+    @Test
+    fun periodUntilWithProgressiveUnits_timeBased_bytecode_implements_model() {
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_periodUntilWithProgressiveUnits_timeBased_implements_model",
+            leanBody = """
+                |theorem real_periodUntilWithProgressiveUnits_timeBased_implements_model
+                |    (resolveProg : String → Option (List JvmInstr)) (hext : ExtendsTimeProgs resolveProg)
+                |    (d subFuel : Nat) (hd : 3 ≤ d) (hsf : 50 ≤ subFuel)
+                |    (start other : Int64) (units : List TimeBasedUnit)
+                |    (hne : units ≠ []) (hlen : units.length < 2 ^ 31)
+                |    (hp : TimeHeap)
+                |    (hNotMin : ∀ u ∈ units,
+                |      timePeriodNoAbsMin (periodUntilWithUnitTimeModel (hp.untilTime start other u) u) u)
+                |    (listAddr arrAddr : Nat) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
+                |    (hlist : jh.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]))
+                |    (harr : jh.get? arrAddr = some (.objArray "kotlinx/datetime/DateTimeUnit${'$'}TimeBased"
+                |      (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray)) :
+                |    ∃ resPair endSt,
+                |      periodUntilWithProgressiveUnitsTimeModel
+                |        (units.map fun u => (u, periodUntilWithUnitTimeModel (hp.untilTime start other u) u)) =
+                |          some resPair ∧
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) (70 * units.length + 70)
+                |          TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_1_prog
+                |          (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.instant other)),
+                |            (2, .heapRef listAddr)] hp jh) =
+                |        some (unitTimePairVal resPair.1 resPair.2, endSt) ∧
+                |      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
                 |  have hP1 : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_1_prog =
                 |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_1_prog := rfl
-                |  rw [hP, hP1]
-                |  exact ⟨fun units tz hne hlen hNotMin harr =>
-                |      periodUntilWithProgressiveUnits_equiv resolveProg hext d subFuel _ hd hsf start other units tz
-                |        hne hlen (Nat.le_refl _) hp hNotMin listAddr arrAddr jh hc hlist harr,
-                |    fun units hne hlen hNotMin harr =>
-                |      periodUntilWithProgressiveUnits_1_equiv resolveProg hext d subFuel _ hd hsf start other units
-                |        hne hlen (Nat.le_refl _) hp hNotMin listAddr arrAddr jh hc hlist harr⟩
+                |  rw [hP1]
+                |  exact periodUntilWithProgressiveUnits_1_equiv resolveProg hext d subFuel _ hd hsf start other units
+                |    hne hlen (Nat.le_refl _) hp hNotMin listAddr arrAddr jh hc hlist harr
             """.trimMargin(),
         )
     }
@@ -304,7 +313,8 @@ class PeriodUntilVerificationTests {
                 |    (changed : UInt32) (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
                 |    (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = []) :
                 |    (∃ endSt,
-                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200 TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200
+                |        TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog
                 |        (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.clock clockId)),
                 |          (2, .ext (.timeUnit u)), (3, .ext (.timeZone tz)), (4, .ext .composer), (5, .i32 changed)]
                 |          hp jh) =
@@ -319,7 +329,8 @@ class PeriodUntilVerificationTests {
                 |        hp.composer.stateCells ∧
                 |      endSt.heap.composer.groupStack = []) ∧
                 |    (∃ endSt,
-                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200 TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_1_prog
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200
+                |        TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_1_prog
                 |        (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.clock clockId)),
                 |          (2, .ext (.timeUnit (.timeBased tu))), (3, .ext .composer), (4, .i32 changed)] hp jh) =
                 |        some (.ext (.period (periodUntilWithUnitTimeModel
@@ -332,8 +343,8 @@ class PeriodUntilVerificationTests {
                 |          (periodUntilWithUnitTimeModel (hp.untilTime start (hp.clockNow hp.clockReads) tu) tu))) ::
                 |        hp.composer.stateCells ∧
                 |      endSt.heap.composer.groupStack = []) := by
-                |  have hC : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog = TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntil_prog :=
-                |    rfl
+                |  have hC : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog =
+                |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntil_prog := rfl
                 |  have hC1 : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_1_prog =
                 |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntil_1_prog := rfl
                 |  rw [hC, hC1]
@@ -358,7 +369,8 @@ class PeriodUntilVerificationTests {
                 |    (changed : UInt32) (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
                 |    (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = []) :
                 |    ∃ v e1 e2,
-                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200 TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200
+                |        TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog
                 |        (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.clock clockId)),
                 |          (2, .ext (.timeUnit u)), (3, .ext (.timeZone tz)), (4, .ext .composer), (5, .i32 changed)]
                 |          hp jh) = some (v, e1) ∧
@@ -368,8 +380,8 @@ class PeriodUntilVerificationTests {
                 |          (1, .ext (.instant (hp.clockNow hp.clockReads))),
                 |          (2, .ext (.timeUnit u)), (3, .ext (.timeZone tz))] hp jh) = some (v, e2) ∧
                 |      e1.heap.clockReads = hp.clockReads + 1 := by
-                |  have hC : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog = TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntil_prog :=
-                |    rfl
+                |  have hC : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog =
+                |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntil_prog := rfl
                 |  have hU : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntilWithUnit_prog =
                 |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntilWithUnit_prog := rfl
                 |  rw [hC, hU]
@@ -383,77 +395,154 @@ class PeriodUntilVerificationTests {
     }
 
     @Test
+    fun periodUntil_composables_bytecode_recomposition() {
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_periodUntil_composables_recomposition",
+            leanBody = """
+                |theorem real_periodUntil_composables_recomposition
+                |    (resolveProg : String → Option (List JvmInstr)) (hext : ExtendsTimeProgs resolveProg)
+                |    (d subFuel : Nat) (hd : 2 ≤ d) (hsf : 50 ≤ subFuel)
+                |    (start1 start2 : Int64) (clockId1 clockId2 : Nat)
+                |    (u1 u2 : DateTimeUnit) (tz1 tz2 : String) (changed1 changed2 : UInt32)
+                |    (hnotForce : ((changed1 &&& 48) == 32) = false)
+                |    (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ u1 ≠ u2 ∨ tz1 ≠ tz2)
+                |    (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
+                |    (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = []) :
+                |    let p1 := periodUntilWithUnitModel (hp.untilTz start1 (hp.clockNow hp.clockReads) u1 tz1) u1
+                |    let p2 := periodUntilWithUnitModel (hp.untilTz start2 (hp.clockNow (hp.clockReads + 1)) u2 tz2) u2
+                |    (∃ endSt1 endSt2,
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200
+                |        TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog
+                |        (initTimeJvmState [(0, .ext (.instant start1)), (1, .ext (.clock clockId1)),
+                |          (2, .ext (.timeUnit u1)), (3, .ext (.timeZone tz1)), (4, .ext .composer),
+                |          (5, .i32 changed1)] hp jh) = some (.ext (.period p1), endSt1) ∧
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200
+                |        TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog
+                |        (initTimeJvmState [(0, .ext (.instant start1)), (1, .ext (.clock clockId1)),
+                |          (2, .ext (.timeUnit u1)), (3, .ext (.timeZone tz1)), (4, .ext .composer),
+                |          (5, .i32 changed1)] endSt1.heap endSt1.jvmHeap) = some (.ext (.period p1), endSt2) ∧
+                |      endSt2.heap.clockReads = hp.clockReads + 1 ∧
+                |      endSt2.heap.closures = endSt1.heap.closures ∧
+                |      endSt2.heap.composer.stateCells = endSt1.heap.composer.stateCells ∧
+                |      endSt2.heap.composer.groupStack = []) ∧
+                |    (∃ endSt1 endSt2,
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200
+                |        TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog
+                |        (initTimeJvmState [(0, .ext (.instant start1)), (1, .ext (.clock clockId1)),
+                |          (2, .ext (.timeUnit u1)), (3, .ext (.timeZone tz1)), (4, .ext .composer),
+                |          (5, .i32 changed1)] hp jh) = some (.ext (.period p1), endSt1) ∧
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d subFuel) 200
+                |        TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog
+                |        (initTimeJvmState [(0, .ext (.instant start2)), (1, .ext (.clock clockId2)),
+                |          (2, .ext (.timeUnit u2)), (3, .ext (.timeZone tz2)), (4, .ext .composer),
+                |          (5, .i32 changed2)] endSt1.heap endSt1.jvmHeap) = some (.ext (.period p2), endSt2) ∧
+                |      endSt2.heap.clockReads = hp.clockReads + 2 ∧
+                |      endSt2.heap.composer.nextStateId = hp.composer.nextStateId + 2 ∧
+                |      endSt2.heap.composer.groupStack = []) := by
+                |  have hC : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntil_prog =
+                |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntil_prog := rfl
+                |  rw [hC]
+                |  obtain ⟨e1, e2, hr1, hr2, -, hreads, hcl, hcells, -, -, hgst⟩ :=
+                |    periodUntil_sameKey_recompose_equiv resolveProg hext d subFuel 200 hd hsf (Nat.le_refl _)
+                |      start1 clockId1 u1 tz1 changed1 hnotForce hp jh hc hgroups hstack
+                |  obtain ⟨f1, f2, gr1, gr2, -, greads, -, -, gnid, ggst⟩ :=
+                |    periodUntil_changedKey_recompose_equiv resolveProg hext d subFuel 200 hd hsf (Nat.le_refl _)
+                |      start1 start2 clockId1 clockId2 u1 u2 tz1 tz2 changed1 changed2 hKeyChanged
+                |      hp jh hc hgroups hstack
+                |  exact ⟨⟨e1, e2, hr1, hr2, hreads, hcl, hcells, hgst⟩,
+                |    ⟨f1, f2, gr1, gr2, greads, gnid, ggst⟩⟩
+            """.trimMargin(),
+        )
+    }
+
+    @Test
     fun progressivePeriodUntil_composables_bytecode_initial_composition() {
         spec.verifyTheorem(
             ownerClass = javaClass,
-            theoremName = "real_progressivePeriodUntil_composables_initial_composition",
+            theoremName = "real_progressivePeriodUntil_composable_initial_composition",
             leanBody = """
-                |theorem real_progressivePeriodUntil_composables_initial_composition
+                |theorem real_progressivePeriodUntil_composable_initial_composition
                 |    (resolveProg : String → Option (List JvmInstr)) (hext : ExtendsTimeProgs resolveProg)
-                |    (d : Nat) (hd : 4 ≤ d) (clockId : Nat) (start : Int64) (changed : UInt32)
-                |    (hp : TimeHeap) (listAddr arrAddr : Nat) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
+                |    (d : Nat) (hd : 4 ≤ d) (clockId : Nat) (start : Int64) (units : List DateTimeUnit)
+                |    (tz : String) (changed : UInt32) (hne : units ≠ []) (hlen : units.length < 2 ^ 31)
+                |    (hp : TimeHeap)
+                |    (hNotMin : ∀ u ∈ units, periodNoAbsMin
+                |      (periodUntilWithUnitModel (hp.untilTz start (hp.clockNow hp.clockReads) u tz) u) u)
+                |    (listAddr arrAddr : Nat) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
                 |    (hlist : jh.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]))
+                |    (harr : jh.get? arrAddr = some (.objArray "kotlinx/datetime/DateTimeUnit"
+                |      (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray))
                 |    (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = []) :
-                |    (∀ (units : List DateTimeUnit) (tz : String),
-                |      units ≠ [] → units.length < 2 ^ 31 →
-                |      (∀ u ∈ units, periodNoAbsMin
-                |        (periodUntilWithUnitModel (hp.untilTz start (hp.clockNow hp.clockReads) u tz) u) u) →
-                |      jh.get? arrAddr = some (.objArray "kotlinx/datetime/DateTimeUnit"
-                |        (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray) →
-                |      ∃ resPair endSt,
-                |        periodUntilWithProgressiveUnitsModel (units.map fun u =>
-                |          (u, periodUntilWithUnitModel (hp.untilTz start (hp.clockNow hp.clockReads) u tz) u)) =
-                |            some resPair ∧
-                |        Jvm.runJvmRes (mkTimeHooks resolveProg d (70 * units.length + 70)) 220
-                |            TimeUtil.RealJvmBytecode.PeriodUntilKt_progressivePeriodUntil_prog
-                |            (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.clock clockId)),
-                |              (2, .heapRef listAddr), (3, .ext (.timeZone tz)), (4, .ext .composer),
-                |              (5, .i32 changed)] hp jh) =
-                |          some (unitPairVal resPair.1 resPair.2, endSt) ∧
-                |        HasTimeStaticsClean endSt.jvmHeap ∧
-                |        endSt.heap.clockReads = hp.clockReads + 1 ∧
-                |        endSt.heap.closures = hp.closures.push
-                |          ("PeriodUntilKt${'$'}progressivePeriodUntil${'$'}2${'$'}1",
-                |            [.heapRef listAddr, .ext (.clock clockId), .ext (.instant start), .ext (.timeZone tz)]) ∧
-                |        endSt.heap.composer.stateCells =
-                |          (hp.composer.nextStateId, unitPairVal resPair.1 resPair.2) :: hp.composer.stateCells ∧
-                |        endSt.heap.composer.groupStack = []) ∧
-                |    (∀ units : List TimeBasedUnit,
-                |      units ≠ [] → units.length < 2 ^ 31 →
-                |      (∀ u ∈ units, timePeriodNoAbsMin
-                |        (periodUntilWithUnitTimeModel (hp.untilTime start (hp.clockNow hp.clockReads) u) u) u) →
-                |      jh.get? arrAddr = some (.objArray "kotlinx/datetime/DateTimeUnit${'$'}TimeBased"
-                |        (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray) →
-                |      ∃ resPair endSt,
-                |        periodUntilWithProgressiveUnitsTimeModel (units.map fun u =>
-                |          (u, periodUntilWithUnitTimeModel (hp.untilTime start (hp.clockNow hp.clockReads) u) u)) =
-                |            some resPair ∧
-                |        Jvm.runJvmRes (mkTimeHooks resolveProg d (70 * units.length + 70)) 220
-                |            TimeUtil.RealJvmBytecode.PeriodUntilKt_progressivePeriodUntil_1_prog
-                |            (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.clock clockId)),
-                |              (2, .heapRef listAddr), (3, .ext .composer), (4, .i32 changed)] hp jh) =
-                |          some (unitTimePairVal resPair.1 resPair.2, endSt) ∧
-                |        HasTimeStaticsClean endSt.jvmHeap ∧
-                |        endSt.heap.clockReads = hp.clockReads + 1 ∧
-                |        endSt.heap.closures = hp.closures.push
-                |          ("PeriodUntilKt${'$'}progressivePeriodUntil${'$'}4${'$'}1",
-                |            [.heapRef listAddr, .ext (.clock clockId), .ext (.instant start)]) ∧
-                |        endSt.heap.composer.stateCells =
-                |          (hp.composer.nextStateId, unitTimePairVal resPair.1 resPair.2) :: hp.composer.stateCells ∧
-                |        endSt.heap.composer.groupStack = []) := by
+                |    ∃ resPair endSt,
+                |      periodUntilWithProgressiveUnitsModel (units.map fun u =>
+                |        (u, periodUntilWithUnitModel (hp.untilTz start (hp.clockNow hp.clockReads) u tz) u)) =
+                |          some resPair ∧
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d (70 * units.length + 70)) 220
+                |          TimeUtil.RealJvmBytecode.PeriodUntilKt_progressivePeriodUntil_prog
+                |          (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.clock clockId)),
+                |            (2, .heapRef listAddr), (3, .ext (.timeZone tz)), (4, .ext .composer),
+                |            (5, .i32 changed)] hp jh) =
+                |        some (unitPairVal resPair.1 resPair.2, endSt) ∧
+                |      HasTimeStaticsClean endSt.jvmHeap ∧
+                |      endSt.heap.clockReads = hp.clockReads + 1 ∧
+                |      endSt.heap.closures = hp.closures.push
+                |        ("PeriodUntilKt${'$'}progressivePeriodUntil${'$'}2${'$'}1",
+                |          [.heapRef listAddr, .ext (.clock clockId), .ext (.instant start), .ext (.timeZone tz)]) ∧
+                |      endSt.heap.composer.stateCells =
+                |        (hp.composer.nextStateId, unitPairVal resPair.1 resPair.2) :: hp.composer.stateCells ∧
+                |      endSt.heap.composer.groupStack = [] := by
                 |  have hP : TimeUtil.RealJvmBytecode.PeriodUntilKt_progressivePeriodUntil_prog =
                 |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_progressivePeriodUntil_prog := rfl
+                |  rw [hP]
+                |  exact progressivePeriodUntil_initialComposition_equiv resolveProg hext d _ 220 hd (Nat.le_refl _)
+                |    start clockId units tz changed hne hlen (Nat.le_refl _) hp hNotMin listAddr arrAddr jh hc
+                |    hlist harr hgroups hstack
+            """.trimMargin(),
+        )
+    }
+
+    @Test
+    fun progressivePeriodUntil_timeBased_composable_bytecode_initial_composition() {
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_progressivePeriodUntil_timeBased_composable_initial_composition",
+            leanBody = """
+                |theorem real_progressivePeriodUntil_timeBased_composable_initial_composition
+                |    (resolveProg : String → Option (List JvmInstr)) (hext : ExtendsTimeProgs resolveProg)
+                |    (d : Nat) (hd : 4 ≤ d) (clockId : Nat) (start : Int64) (units : List TimeBasedUnit)
+                |    (changed : UInt32) (hne : units ≠ []) (hlen : units.length < 2 ^ 31)
+                |    (hp : TimeHeap)
+                |    (hNotMin : ∀ u ∈ units, timePeriodNoAbsMin
+                |      (periodUntilWithUnitTimeModel (hp.untilTime start (hp.clockNow hp.clockReads) u) u) u)
+                |    (listAddr arrAddr : Nat) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
+                |    (hlist : jh.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]))
+                |    (harr : jh.get? arrAddr = some (.objArray "kotlinx/datetime/DateTimeUnit${'$'}TimeBased"
+                |      (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray))
+                |    (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = []) :
+                |    ∃ resPair endSt,
+                |      periodUntilWithProgressiveUnitsTimeModel (units.map fun u =>
+                |        (u, periodUntilWithUnitTimeModel (hp.untilTime start (hp.clockNow hp.clockReads) u) u)) =
+                |          some resPair ∧
+                |      Jvm.runJvmRes (mkTimeHooks resolveProg d (70 * units.length + 70)) 220
+                |          TimeUtil.RealJvmBytecode.PeriodUntilKt_progressivePeriodUntil_1_prog
+                |          (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.clock clockId)),
+                |            (2, .heapRef listAddr), (3, .ext .composer), (4, .i32 changed)] hp jh) =
+                |        some (unitTimePairVal resPair.1 resPair.2, endSt) ∧
+                |      HasTimeStaticsClean endSt.jvmHeap ∧
+                |      endSt.heap.clockReads = hp.clockReads + 1 ∧
+                |      endSt.heap.closures = hp.closures.push
+                |        ("PeriodUntilKt${'$'}progressivePeriodUntil${'$'}4${'$'}1",
+                |          [.heapRef listAddr, .ext (.clock clockId), .ext (.instant start)]) ∧
+                |      endSt.heap.composer.stateCells =
+                |        (hp.composer.nextStateId, unitTimePairVal resPair.1 resPair.2) :: hp.composer.stateCells ∧
+                |      endSt.heap.composer.groupStack = [] := by
                 |  have hP1 : TimeUtil.RealJvmBytecode.PeriodUntilKt_progressivePeriodUntil_1_prog =
                 |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_progressivePeriodUntil_1_prog := rfl
-                |  rw [hP, hP1]
-                |  exact ⟨fun units tz hne hlen hNotMin harr =>
-                |      progressivePeriodUntil_initialComposition_equiv resolveProg hext d _ 220 hd (Nat.le_refl _)
-                |        start clockId units tz changed hne hlen (Nat.le_refl _) hp hNotMin listAddr arrAddr jh hc
-                |        hlist harr hgroups hstack,
-                |    fun units hne hlen hNotMin harr =>
-                |      progressivePeriodUntil_1_initialComposition_equiv resolveProg hext d _ 220 hd (Nat.le_refl _)
-                |        start clockId units changed hne hlen (Nat.le_refl _) hp hNotMin listAddr arrAddr jh hc
-                |        hlist harr hgroups hstack⟩
+                |  rw [hP1]
+                |  exact progressivePeriodUntil_1_initialComposition_equiv resolveProg hext d _ 220 hd (Nat.le_refl _)
+                |    start clockId units changed hne hlen (Nat.le_refl _) hp hNotMin listAddr arrAddr jh hc
+                |    hlist harr hgroups hstack
             """.trimMargin(),
         )
     }

@@ -31,7 +31,14 @@ inductive TimeExt where
   | durationUnit (u : Model.DurationUnit)
   | composerEmpty
   | composer
-  | composerKey (parts : List String)
+  | joinedKey (left right : TimeExt)
+  | keyHeapRef (addr : Nat)
+  | keyI32 (v : UInt32)
+  | keyI64 (v : UInt64)
+  | keyBool (b : Bool)
+  | keyStr (s : String)
+  | keyNull
+  | keyPair (fst snd : TimeExt)
   | stateRef (stateId : Nat)
   | closureRef (closureId : Nat)
   | companion (cls : String)
@@ -40,25 +47,42 @@ inductive TimeExt where
 
 abbrev JvmVal := Jvm.JvmVal TimeExt
 
+/-- Project a JVM value into a `TimeExt` key tree node for `Composer.joinKey`; fails closed (`none`) on unmodeled values. -/
+def valToKeyExt? : JvmVal → Option TimeExt
+  | .ext e => some e
+  | .heapRef addr => some (.keyHeapRef addr)
+  | .i32 v => some (.keyI32 v)
+  | .i64 v => some (.keyI64 v)
+  | .bool b => some (.keyBool b)
+  | .str s => some (.keyStr s)
+  | .null => some .keyNull
+  | .pair a b =>
+    match valToKeyExt? a, valToKeyExt? b with
+    | some ka, some kb => some (.keyPair ka kb)
+    | _, _ => none
+  | _ => none
+
 /-! ### Lightweight Compose Slot-Table Model for Movable Groups & Remember -/
 
 namespace Compose
 
 structure GroupEntry (Val : Type) where
   key : Int32
+  dataKey : Val
   slots : List Val := []
   deriving Repr, Inhabited
 
-structure ActiveGroupFrame where
+structure ActiveGroupFrame (Val : Type) where
   key : Int32
+  dataKey : Val
   cursor : Nat := 0
   lastReadIdx? : Option Nat := none
-  deriving DecidableEq, Repr, Inhabited
+  deriving Repr, Inhabited
 
 structure ComposerModel (Val : Type) where
   inserting : Bool := true
   groups : List (GroupEntry Val) := []
-  groupStack : List ActiveGroupFrame := []
+  groupStack : List (ActiveGroupFrame Val) := []
   stateCells : List (Nat × Val) := []
   nextStateId : Nat := 0
   traceEnabled : Bool := false
@@ -70,22 +94,34 @@ def listSetAt {α : Type} : List α → Nat → α → List α
   | _ :: xs, 0, v => v :: xs
   | x :: xs, n + 1, v => x :: listSetAt xs n v
 
-def upsertGroup {Val : Type} (k : Int32) : List (GroupEntry Val) → List (GroupEntry Val)
-  | [] => [{ key := k }]
-  | g :: gs => if g.key == k then g :: gs else g :: upsertGroup k gs
-
-def updateGroup {Val : Type} (k : Int32) (f : GroupEntry Val → GroupEntry Val) :
+/-- Upsert or reset a movable group keyed by `(intKey, dataKey)`:
+if a group with the same `intKey` exists and `beqVal g.dataKey dk`, preserve its remembered slots;
+if its `dataKey` changed, reset its slots to empty under the new `dataKey`. -/
+def upsertGroup {Val : Type} (beqVal : Val → Val → Bool) (k : Int32) (dk : Val) :
     List (GroupEntry Val) → List (GroupEntry Val)
+  | [] => [{ key := k, dataKey := dk }]
+  | g :: gs =>
+    if g.key == k then
+      if beqVal g.dataKey dk then g :: gs
+      else { key := k, dataKey := dk, slots := [] } :: gs
+    else g :: upsertGroup beqVal k dk gs
+
+def updateGroup {Val : Type} (beqVal : Val → Val → Bool) (k : Int32) (dk : Val)
+    (f : GroupEntry Val → GroupEntry Val) : List (GroupEntry Val) → List (GroupEntry Val)
   | [] => []
-  | g :: gs => if g.key == k then f g :: gs else g :: updateGroup k f gs
+  | g :: gs =>
+    if g.key == k && beqVal g.dataKey dk then f g :: gs
+    else g :: updateGroup beqVal k dk f gs
 
-def findGroup? {Val : Type} (k : Int32) : List (GroupEntry Val) → Option (GroupEntry Val)
+def findGroup? {Val : Type} (beqVal : Val → Val → Bool) (k : Int32) (dk : Val) :
+    List (GroupEntry Val) → Option (GroupEntry Val)
   | [] => none
-  | g :: gs => if g.key == k then some g else findGroup? k gs
+  | g :: gs => if g.key == k && beqVal g.dataKey dk then some g else findGroup? beqVal k dk gs
 
-def startMovableGroup {Val : Type} (m : ComposerModel Val) (key : Int32) : ComposerModel Val :=
-  let groups' := upsertGroup key m.groups
-  let frame : ActiveGroupFrame := { key := key, cursor := 0 }
+def startMovableGroup {Val : Type} (beqVal : Val → Val → Bool)
+    (m : ComposerModel Val) (key : Int32) (dataKey : Val) : ComposerModel Val :=
+  let groups' := upsertGroup beqVal key dataKey m.groups
+  let frame : ActiveGroupFrame Val := { key := key, dataKey := dataKey, cursor := 0 }
   { m with groups := groups', groupStack := frame :: m.groupStack }
 
 def endMovableGroup {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
@@ -97,25 +133,26 @@ def checkChangedSlot {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool
     (m : ComposerModel Val) (newVal : Val) : Bool × ComposerModel Val :=
   match m.groupStack with
   | f :: rest =>
-    match findGroup? f.key m.groups with
+    match findGroup? beqVal f.key f.dataKey m.groups with
     | some g =>
       match g.slots[f.cursor]? with
       | some oldVal =>
         let changed := !(beqVal oldVal newVal)
         let slots' := listSetAt g.slots f.cursor newVal
-        let groups' := updateGroup f.key (fun g0 => { g0 with slots := slots' }) m.groups
+        let groups' := updateGroup beqVal f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
         (changed, { m with groups := groups', groupStack := { f with cursor := f.cursor + 1 } :: rest })
       | none =>
         let slots' := g.slots ++ [newVal]
-        let groups' := updateGroup f.key (fun g0 => { g0 with slots := slots' }) m.groups
+        let groups' := updateGroup beqVal f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
         (true, { m with groups := groups', groupStack := { f with cursor := f.cursor + 1 } :: rest })
     | none => (true, m)
   | [] => (true, m)
 
-def readRememberSlot {Val : Type} (m : ComposerModel Val) : Option Val × ComposerModel Val :=
+def readRememberSlot {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val) :
+    Option Val × ComposerModel Val :=
   match m.groupStack with
   | f :: rest =>
-    match findGroup? f.key m.groups with
+    match findGroup? beqVal f.key f.dataKey m.groups with
     | some g =>
       let idx := f.cursor
       let val? := g.slots[idx]?
@@ -123,15 +160,16 @@ def readRememberSlot {Val : Type} (m : ComposerModel Val) : Option Val × Compos
     | none => (none, m)
   | [] => (none, m)
 
-def writeRememberSlot {Val : Type} (m : ComposerModel Val) (val : Val) : ComposerModel Val :=
+def writeRememberSlot {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val) (val : Val) :
+    ComposerModel Val :=
   match m.groupStack with
   | f :: rest =>
-    match f.lastReadIdx?, findGroup? f.key m.groups with
+    match f.lastReadIdx?, findGroup? beqVal f.key f.dataKey m.groups with
     | some idx, some g =>
       let slots' :=
         if idx < g.slots.length then listSetAt g.slots idx val
         else g.slots ++ [val]
-      let groups' := updateGroup f.key (fun g0 => { g0 with slots := slots' }) m.groups
+      let groups' := updateGroup beqVal f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
       { m with groups := groups', groupStack := { f with lastReadIdx? := none } :: rest }
     | _, _ => m
   | [] => m
@@ -265,14 +303,20 @@ def checkTimeCast (cls : String) (v : JvmVal) : Option JvmVal :=
   | "java/lang/Object", .ext _ => some v
   | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
 
+def fitsInt32 (x : Int) : Bool :=
+  (-2147483648 : Int) ≤ x && x ≤ 2147483647
+
+def fitsInt64 (x : Int) : Bool :=
+  (-9223372036854775808 : Int) ≤ x && x ≤ 9223372036854775807
+
 def applyDateTimePeriodDefault (mask : UInt32) (yr mon day hr min sec : UInt32)
-    (ns : UInt64) : Model.DateTimePeriodModel :=
+    (ns : UInt64) : Option Model.DateTimePeriodModel :=
   if mask == 63 then
-    Model.DateTimePeriodModel.ofNanoseconds ns.toInt64
+    some (Model.DateTimePeriodModel.ofNanoseconds ns.toInt64)
   else if mask == 123 then
-    Model.DateTimePeriodModel.ofDays day.toInt32
+    some (Model.DateTimePeriodModel.ofDays day.toInt32)
   else if mask == 125 then
-    Model.DateTimePeriodModel.ofMonths mon.toInt32
+    some (Model.DateTimePeriodModel.ofMonths mon.toInt32)
   else
     let y : Int := if (mask &&& 1) != 0 then 0 else yr.toInt32.toInt
     let mo : Int := if (mask &&& 2) != 0 then 0 else mon.toInt32.toInt
@@ -283,43 +327,57 @@ def applyDateTimePeriodDefault (mask : UInt32) (yr mon day hr min sec : UInt32)
     let n : Int := if (mask &&& 64) != 0 then 0 else ns.toInt64.toInt
     let totalMonths := y * 12 + mo
     let totalNs := n + 1000000000 * (s + 60 * mi + 3600 * h)
-    {
-      years := Int32.ofInt (totalMonths.tdiv 12)
-      months := Int32.ofInt (totalMonths.tmod 12)
-      days := Int32.ofInt d
-      hours := Int32.ofInt (totalNs.tdiv 3600000000000)
-      minutes := Int32.ofInt ((totalNs.tmod 3600000000000).tdiv 60000000000)
-      seconds := Int32.ofInt ((totalNs.tmod 60000000000).tdiv 1000000000)
-      nanoseconds := Int32.ofInt (totalNs.tmod 1000000000)
-    }
+    let yrs := totalMonths.tdiv 12
+    let mons := totalMonths.tmod 12
+    let hrs := totalNs.tdiv 3600000000000
+    let mins := (totalNs.tmod 3600000000000).tdiv 60000000000
+    let secs := (totalNs.tmod 60000000000).tdiv 1000000000
+    let nanos := totalNs.tmod 1000000000
+    if fitsInt32 totalMonths && fitsInt64 totalNs && fitsInt32 yrs && fitsInt32 mons &&
+        fitsInt32 d && fitsInt32 hrs && fitsInt32 mins && fitsInt32 secs && fitsInt32 nanos then
+      some {
+        years := Int32.ofInt yrs
+        months := Int32.ofInt mons
+        days := Int32.ofInt d
+        hours := Int32.ofInt hrs
+        minutes := Int32.ofInt mins
+        seconds := Int32.ofInt secs
+        nanoseconds := Int32.ofInt nanos
+      }
+    else
+      none
 
 def stepComposerInterface (st : JvmState) (method _desc : String) :
     Option JvmState ⊕ Option JvmVal :=
+  let beqV := Jvm.JvmVal.beqVal beqTimeExt
   match method, st.stack with
-  | "joinKey", _b :: _a :: .ext .composer :: rest =>
-    .inl (some { st with pc := st.pc + 1, stack := .ext (.composerKey []) :: rest })
-  | "startMovableGroup", _dataKey :: keyVal :: .ext .composer :: rest =>
+  | "joinKey", right :: left :: .ext .composer :: rest =>
+    match valToKeyExt? left, valToKeyExt? right with
+    | some kl, some kr =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.joinedKey kl kr) :: rest })
+    | _, _ => .inr none
+  | "startMovableGroup", dataKey :: keyVal :: .ext .composer :: rest =>
     match keyVal.asI32? with
     | some k =>
-      let comp' := Compose.startMovableGroup st.heap.composer k.toInt32
+      let comp' := Compose.startMovableGroup beqV st.heap.composer k.toInt32 dataKey
       .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
     | none => .inr none
   | "endMovableGroup", .ext .composer :: rest =>
     let comp' := Compose.endMovableGroup st.heap.composer
     .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
   | "changedInstance", v :: .ext .composer :: rest =>
-    let (changed, comp') := Compose.checkChangedSlot (Jvm.JvmVal.beqVal beqTimeExt) st.heap.composer v
+    let (changed, comp') := Compose.checkChangedSlot beqV st.heap.composer v
     .inl (some { st with
       pc := st.pc + 1
       stack := .i32 (if changed then 1 else 0) :: rest
       heap := { st.heap with composer := comp' }
     })
   | "rememberedValue", .ext .composer :: rest =>
-    let (v?, comp') := Compose.readRememberSlot st.heap.composer
+    let (v?, comp') := Compose.readRememberSlot beqV st.heap.composer
     let outVal := v?.getD (.ext .composerEmpty)
     .inl (some { st with pc := st.pc + 1, stack := outVal :: rest, heap := { st.heap with composer := comp' } })
   | "updateRememberedValue", v :: .ext .composer :: rest =>
-    let comp' := Compose.writeRememberSlot st.heap.composer v
+    let comp' := Compose.writeRememberSlot beqV st.heap.composer v
     .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
   | _, _ => .inr none
 
@@ -359,27 +417,39 @@ def mkTimeHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
       checkInstanceOf := checkTimeInstanceOf
       checkCast := checkTimeCast
       resolveStatic := resolveTimeStatic
-      stepInvokeSpecial := fun st cls method _desc =>
-        match normalizeTimeClass cls, method, st.stack with
+      stepInvokeSpecial := fun st cls method desc =>
+        match normalizeTimeClass cls, method, desc, st.stack with
         | "PeriodUntilKt$periodUntil$2$1", "<init>",
-            _cont :: clockV :: tzV :: thisV :: unitV :: .allocRef _ :: .allocRef _ :: rest =>
-          let (cid, hp') := allocClosure st.heap "PeriodUntilKt$periodUntil$2$1" [unitV, thisV, tzV, clockV]
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := hp' })
+            "(Lkotlinx/datetime/DateTimeUnit;Lkotlin/time/Instant;Lkotlinx/datetime/TimeZone;Lkotlin/time/Clock;Lkotlin/coroutines/Continuation;)V",
+            _cont :: clockV :: tzV :: thisV :: unitV :: .allocRef c1 :: .allocRef c2 :: rest =>
+          if c1 == cls && c2 == cls then
+            let (cid, hp') := allocClosure st.heap "PeriodUntilKt$periodUntil$2$1" [unitV, thisV, tzV, clockV]
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := hp' })
+          else .inr none
         | "PeriodUntilKt$periodUntil$4$1", "<init>",
-            _cont :: clockV :: unitV :: thisV :: .allocRef _ :: .allocRef _ :: rest =>
-          let (cid, hp') := allocClosure st.heap "PeriodUntilKt$periodUntil$4$1" [thisV, unitV, clockV]
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := hp' })
+            "(Lkotlin/time/Instant;Lkotlinx/datetime/DateTimeUnit$TimeBased;Lkotlin/time/Clock;Lkotlin/coroutines/Continuation;)V",
+            _cont :: clockV :: unitV :: thisV :: .allocRef c1 :: .allocRef c2 :: rest =>
+          if c1 == cls && c2 == cls then
+            let (cid, hp') := allocClosure st.heap "PeriodUntilKt$periodUntil$4$1" [thisV, unitV, clockV]
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := hp' })
+          else .inr none
         | "PeriodUntilKt$progressivePeriodUntil$2$1", "<init>",
-            _cont :: tzV :: thisV :: clockV :: listV :: .allocRef _ :: .allocRef _ :: rest =>
-          let (cid, hp') :=
-            allocClosure st.heap "PeriodUntilKt$progressivePeriodUntil$2$1" [listV, clockV, thisV, tzV]
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := hp' })
+            "(Ljava/util/List;Lkotlin/time/Clock;Lkotlin/time/Instant;Lkotlinx/datetime/TimeZone;Lkotlin/coroutines/Continuation;)V",
+            _cont :: tzV :: thisV :: clockV :: listV :: .allocRef c1 :: .allocRef c2 :: rest =>
+          if c1 == cls && c2 == cls then
+            let (cid, hp') :=
+              allocClosure st.heap "PeriodUntilKt$progressivePeriodUntil$2$1" [listV, clockV, thisV, tzV]
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := hp' })
+          else .inr none
         | "PeriodUntilKt$progressivePeriodUntil$4$1", "<init>",
-            _cont :: thisV :: clockV :: listV :: .allocRef _ :: .allocRef _ :: rest =>
-          let (cid, hp') :=
-            allocClosure st.heap "PeriodUntilKt$progressivePeriodUntil$4$1" [listV, clockV, thisV]
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := hp' })
-        | _, _, _ => .inr none
+            "(Ljava/util/List;Lkotlin/time/Clock;Lkotlin/time/Instant;Lkotlin/coroutines/Continuation;)V",
+            _cont :: thisV :: clockV :: listV :: .allocRef c1 :: .allocRef c2 :: rest =>
+          if c1 == cls && c2 == cls then
+            let (cid, hp') :=
+              allocClosure st.heap "PeriodUntilKt$progressivePeriodUntil$4$1" [listV, clockV, thisV]
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := hp' })
+          else .inr none
+        | _, _, _, _ => .inr none
       stepInvokeVirtual := fun st cls method desc =>
         match normalizeTimeClass cls, method, desc, st.stack with
         | "kotlinx/datetime/DateTimePeriod", "getYears", "()I", .ext (.period p) :: rest =>
@@ -477,8 +547,9 @@ def mkTimeHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
           match maskV.asI32?, nsV.asI64?, secV.asI32?, minV.asI32?,
               hrV.asI32?, dayV.asI32?, monV.asI32?, yrV.asI32? with
           | some mask, some ns, some sec, some min, some hr, some day, some mon, some yr =>
-            let p := applyDateTimePeriodDefault mask yr mon day hr min sec ns
-            .inl (some { st with pc := st.pc + 1, stack := .ext (.period p) :: rest })
+            match applyDateTimePeriodDefault mask yr mon day hr min sec ns with
+            | some p => .inl (some { st with pc := st.pc + 1, stack := .ext (.period p) :: rest })
+            | none => .inr none
           | _, _, _, _, _, _, _, _ => .inr none
         | "kotlin/TuplesKt", "to", _, b :: a :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .pair a b :: rest })
@@ -505,12 +576,23 @@ def mkTimeHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
           .inl (some { st with pc := st.pc + 1, stack := rest })
         | "androidx/compose/runtime/SnapshotStateKt", "produceState", _,
             _changed :: .ext .composer :: .ext (.closureRef _) :: initialVal :: rest =>
-          let (sid, comp') := Compose.allocState st.heap.composer initialVal
-          .inl (some { st with
-            pc := st.pc + 1
-            stack := .ext (.stateRef sid) :: rest
-            heap := { st.heap with composer := comp' }
-          })
+          let beqV := Jvm.JvmVal.beqVal beqTimeExt
+          let (v?, comp1) := Compose.readRememberSlot beqV st.heap.composer
+          match v? with
+          | some (.ext (.stateRef sid)) =>
+            .inl (some { st with
+              pc := st.pc + 1
+              stack := .ext (.stateRef sid) :: rest
+              heap := { st.heap with composer := comp1 }
+            })
+          | _ =>
+            let (sid, comp2) := Compose.allocState comp1 initialVal
+            let comp3 := Compose.writeRememberSlot beqV comp2 (.ext (.stateRef sid))
+            .inl (some { st with
+              pc := st.pc + 1
+              stack := .ext (.stateRef sid) :: rest
+              heap := { st.heap with composer := comp3 }
+            })
         | nCls, method, desc, stackNow =>
           let nArgs := (Jvm.parseMethodParamTags desc).length
           if stackNow.length < nArgs then .inr none

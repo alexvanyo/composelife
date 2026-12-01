@@ -48,16 +48,23 @@ private theorem u8_signExt_toUInt8 (i : UInt32) :
     (BitVec.signExtend 32 (BitVec.setWidth 8 (i + 5).toBitVec)).setWidth 8 = (i + 5).toBitVec.setWidth 8 := by
   bv_normalize
 
+/-- Bounds certifying `arena` has room for all 56 empty-node slots initialized by `initEmptyNodesLoop`. -/
+def InitEmptyBounds (arena : Algorithm.FlatHashLifeArena) : Prop :=
+  56 ≤ arena.cellNw.size ∧ 56 ≤ arena.cellNe.size ∧
+  56 ≤ arena.cellSw.size ∧ 56 ≤ arena.cellSe.size ∧
+  56 ≤ arena.cellLevel.size ∧ 56 ≤ arena.cellPop.size ∧
+  56 ≤ arena.cellStepRes.size
+
 private theorem initEmptyNodesLoop_aux (m : Nat) :
-    ∀ (k : Nat) (arena : Algorithm.FlatHashLifeArena) (fuel i : UInt32)
-      (_hn : fuel.toNat ≤ m) (base : Nat → JvmVal),
+    ∀ (k : Nat) (arena : Algorithm.FlatHashLifeArena) (fuel i : UInt32),
+      InitEmptyBounds arena → fuel.toNat ≤ m → ∀ (base : Nat → JvmVal),
     (runJvmResFast (k + (m + 1) * 100) f_Algorithm_FlatHashLifeArena_initEmptyNodesLoop_prog 3
       (f_Algorithm_FlatHashLifeArena_initEmptyNodesLoop_prog.drop 3)
       ⟨3, [], setLocal (setLocal (setLocal base 0 ((.ext (.arenaRef 0)))) 1 (.i32 fuel)) 2 (.i32 i), {}, ⟨[arena], [], []⟩⟩).map (fun p => (p.1, p.2.heap.arenas)) =
       some (.unit, [arena.initEmptyNodesLoop fuel i]) := by
   induction m with
   | zero =>
-    intro k arena fuel i _hn base
+    intro k arena fuel i _ _hn base
     have hfz : fuel = 0 := UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq
       (by change fuel.toBitVec.toNat = 0; change fuel.toNat ≤ 0 at _hn; exact Nat.eq_zero_of_le_zero _hn))
     rw [show k + (0 + 1) * 100 = k + 100 by omega]
@@ -69,7 +76,7 @@ private theorem initEmptyNodesLoop_aux (m : Nat) :
     rw [Algorithm.FlatHashLifeArena.initEmptyNodesLoop]
     simp [hfz]
   | succ m ih =>
-    intro k arena fuel i _hn base
+    intro k arena fuel i hbounds _hn base
     rw [show k + (m + 1 + 1) * 100 = (k + (m + 1) * 100) + 100 by omega]
     flat_step_blk f_Algorithm_FlatHashLifeArena_initEmptyNodesLoop_prog
     by_cases hfz : fuel = 0
@@ -92,6 +99,10 @@ private theorem initEmptyNodesLoop_aux (m : Nat) :
         rw [Algorithm.FlatHashLifeArena.initEmptyNodesLoop]
         simp [hfz, hi]
       · simp only [hge, decide_false, Bool.false_eq_true, ↓reduceIte]
+        have hi56 : i.toNat < 56 := by
+          have : ¬(56 ≤ i.toNat) := hge
+          omega
+        obtain ⟨hb1, hb2, hb3, hb4, hb5, hb6, hb7⟩ := hbounds
         (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
         flat_step_blk f_Algorithm_FlatHashLifeArena_initEmptyNodesLoop_prog
         (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
@@ -105,9 +116,12 @@ private theorem initEmptyNodesLoop_aux (m : Nat) :
         simp only [hfz, ↓reduceDIte, hnotge, ↓reduceIte]
         (conv => lhs; dsimp only [setArenaU32, getArenaU32, setArenaU64, getArenaU64, setArenaU8, getArenaU8])
         (try rw [initEmptyNodes_lvl_u8])
-        exact ih _ _ (fuel - 1) (i + 1) hnext _
+        exact ih _ _ (fuel - 1) (i + 1)
+          (by simp only [InitEmptyBounds, Array.size_set!]; exact ⟨hb1, hb2, hb3, hb4, hb5, hb6, hb7⟩)
+          hnext _
 
-theorem initEmptyNodesLoop_equiv (arena : Algorithm.FlatHashLifeArena) (fuel i : UInt32) :
+theorem initEmptyNodesLoop_equiv (arena : Algorithm.FlatHashLifeArena) (fuel i : UInt32)
+    (hbounds : InitEmptyBounds arena) :
     (runJvmRes ((fuel.toNat + 1) * 100 + 3) f_Algorithm_FlatHashLifeArena_initEmptyNodesLoop_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 fuel), (2, .i32 i)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
@@ -116,15 +130,22 @@ theorem initEmptyNodesLoop_equiv (arena : Algorithm.FlatHashLifeArena) (fuel i :
   (conv => lhs; arg 2; rw [runJvmResFast_stepResFlatChunk 10]; arg 1; jvm_whnf_blk)
   rw [afterResBlockChunk_cont, runJvmResFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((fuel.toNat + 1) * 100)]
-  exact initEmptyNodesLoop_aux (fuel.toNat) 0 arena fuel i (by omega) _
+  exact initEmptyNodesLoop_aux (fuel.toNat) 0 arena fuel i hbounds (by omega) _
 
 private theorem slt_ite_ne_zero (c : Bool) :
     ¬ (if c = true then (4294967295 : UInt32) else 1) = 0 := by
   cases c <;> decide
 
+/-- Bounds certifying all L4 arrays cover `arena.l4Count` within signed 32-bit JVM array limits. -/
+def ProbeL4Bounds (arena : Algorithm.FlatHashLifeArena) : Prop :=
+  arena.l4Count.toNat < 2147483648 ∧
+  arena.l4Count.toNat ≤ arena.l4Nw.size ∧ arena.l4Count.toNat ≤ arena.l4Ne.size ∧
+  arena.l4Count.toNat ≤ arena.l4Sw.size ∧ arena.l4Count.toNat ≤ arena.l4Se.size ∧
+  arena.l4Count.toNat ≤ arena.l4Next.size
+
 private theorem probeLevel4_aux (m : Nat) :
     ∀ (k : Nat) (arena : Algorithm.FlatHashLifeArena) (head : UInt32) (nw ne sw se : UInt64)
-      (fuel : UInt32) (_hn : fuel.toNat ≤ m) (base : Nat → JvmVal),
+      (fuel : UInt32), ProbeL4Bounds arena → fuel.toNat ≤ m → ∀ (base : Nat → JvmVal),
     runJvmValFast (k + (m + 1) * 120) f_Algorithm_probeLevel4_prog 3
       (f_Algorithm_probeLevel4_prog.drop 3)
       ⟨3, [], setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal base
@@ -133,7 +154,7 @@ private theorem probeLevel4_aux (m : Nat) :
       some (.i32 (Algorithm.probeLevel4 arena head nw ne sw se fuel)) := by
   induction m with
   | zero =>
-    intro k arena head nw ne sw se fuel _hn base
+    intro k arena head nw ne sw se fuel _ _hn base
     have hfz : fuel = 0 := UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq
       (by change fuel.toBitVec.toNat = 0; change fuel.toNat ≤ 0 at _hn; exact Nat.eq_zero_of_le_zero _hn))
     rw [show k + (0 + 1) * 120 = k + 120 by omega]
@@ -145,7 +166,7 @@ private theorem probeLevel4_aux (m : Nat) :
     rw [Algorithm.probeLevel4]
     simp [hfz, Algorithm.EMPTY_BUCKET]
   | succ m ih =>
-    intro k arena head nw ne sw se fuel _hn base
+    intro k arena head nw ne sw se fuel hbounds _hn base
     rw [show k + (m + 1 + 1) * 120 = (k + (m + 1) * 120) + 120 by omega]
     flat_step_blk f_Algorithm_probeLevel4_prog
     by_cases hfz : fuel = 0
@@ -180,6 +201,10 @@ private theorem probeLevel4_aux (m : Nat) :
           rw [Algorithm.probeLevel4]
           simp [hfz, hge, Algorithm.EMPTY_BUCKET]
         · simp only [hoob, decide_false, Bool.false_eq_true, ↓reduceIte]
+          have hhead_lt : head.toNat < arena.l4Count.toNat := by
+            have : ¬(arena.l4Count.toNat ≤ head.toNat) := hoob
+            omega
+          obtain ⟨hb0, hb1, hb2, hb3, hb4, hb5⟩ := hbounds
           (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
           flat_step_blk f_Algorithm_probeLevel4_prog
           have hnext : (fuel - 1).toNat ≤ m := by rw [ui32_sub1_toNat hfz]; omega
@@ -204,7 +229,7 @@ private theorem probeLevel4_aux (m : Nat) :
             try simp only [nat_add_eq]
             simp only [Nat.add_assoc]
             rw [Nat.add_left_comm km ((m + 1) * 120), Nat.add_comm ((m + 1) * 120)]
-            exact ih _ arena arena.l4Next[head.toNat]! nw ne sw se (fuel - 1) hnext _
+            exact ih _ arena arena.l4Next[head.toNat]! nw ne sw se (fuel - 1) ⟨hb0, hb1, hb2, hb3, hb4, hb5⟩ hnext _
           have hemp' : (head == Algorithm.EMPTY_BUCKET) = false := beq_false_of_ne hemp
           have hnotge : ¬ (head ≥ arena.l4Count) := hoob
           by_cases hnw : arena.l4Nw[head.toNat]! = nw
@@ -274,7 +299,8 @@ private theorem probeLevel4_aux (m : Nat) :
               hnwb, Bool.false_and]
             refine hmiss _ _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> rfl
 
-theorem probeLevel4_equiv (arena : Algorithm.FlatHashLifeArena) (head : UInt32) (nw ne sw se : UInt64) (fuel : UInt32) :
+theorem probeLevel4_equiv (arena : Algorithm.FlatHashLifeArena) (head : UInt32) (nw ne sw se : UInt64) (fuel : UInt32)
+    (hbounds : ProbeL4Bounds arena) :
     runJvm ((fuel.toNat + 1) * 120 + 3) f_Algorithm_probeLevel4_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 head), (2, .i64 nw), (4, .i64 ne), (6, .i64 sw),
         (8, .i64 se), (10, .i32 fuel)] [arena]) =
@@ -283,11 +309,19 @@ theorem probeLevel4_equiv (arena : Algorithm.FlatHashLifeArena) (head : UInt32) 
   flat_step_one_chunk
   rw [runJvmValFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((fuel.toNat + 1) * 120)]
-  exact probeLevel4_aux (fuel.toNat) 0 arena head nw ne sw se fuel (by omega) _
+  exact probeLevel4_aux (fuel.toNat) 0 arena head nw ne sw se fuel hbounds (by omega) _
+
+/-- Bounds certifying all Cell probe arrays cover `arena.cellCount` within signed 32-bit JVM array limits. -/
+def ProbeCellBounds (arena : Algorithm.FlatHashLifeArena) : Prop :=
+  arena.cellCount.toNat < 2147483648 ∧
+  arena.cellCount.toNat ≤ arena.cellLevel.size ∧
+  arena.cellCount.toNat ≤ arena.cellNw.size ∧ arena.cellCount.toNat ≤ arena.cellNe.size ∧
+  arena.cellCount.toNat ≤ arena.cellSw.size ∧ arena.cellCount.toNat ≤ arena.cellSe.size ∧
+  arena.cellCount.toNat ≤ arena.cellNext.size
 
 private theorem probeCellNode_aux (m : Nat) :
     ∀ (k : Nat) (arena : Algorithm.FlatHashLifeArena) (head : UInt32) (lvl : UInt8)
-      (nw ne sw se fuel : UInt32) (_hn : fuel.toNat ≤ m) (base : Nat → JvmVal),
+      (nw ne sw se fuel : UInt32), ProbeCellBounds arena → fuel.toNat ≤ m → ∀ (base : Nat → JvmVal),
     runJvmValFast (k + (m + 1) * 130) f_Algorithm_probeCellNode_prog 3
       (f_Algorithm_probeCellNode_prog.drop 3)
       ⟨3, [], setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal base
@@ -296,7 +330,7 @@ private theorem probeCellNode_aux (m : Nat) :
       some (.i32 (Algorithm.probeCellNode arena head lvl nw ne sw se fuel)) := by
   induction m with
   | zero =>
-    intro k arena head lvl nw ne sw se fuel _hn base
+    intro k arena head lvl nw ne sw se fuel _ _hn base
     have hfz : fuel = 0 := UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq
       (by change fuel.toBitVec.toNat = 0; change fuel.toNat ≤ 0 at _hn; exact Nat.eq_zero_of_le_zero _hn))
     rw [show k + (0 + 1) * 130 = k + 130 by omega]
@@ -308,7 +342,7 @@ private theorem probeCellNode_aux (m : Nat) :
     rw [Algorithm.probeCellNode]
     simp [hfz, Algorithm.EMPTY_BUCKET]
   | succ m ih =>
-    intro k arena head lvl nw ne sw se fuel _hn base
+    intro k arena head lvl nw ne sw se fuel hbounds _hn base
     rw [show k + (m + 1 + 1) * 130 = (k + (m + 1) * 130) + 130 by omega]
     flat_step_blk f_Algorithm_probeCellNode_prog
     by_cases hfz : fuel = 0
@@ -343,6 +377,10 @@ private theorem probeCellNode_aux (m : Nat) :
           rw [Algorithm.probeCellNode]
           simp [hfz, hge, Algorithm.EMPTY_BUCKET]
         · simp only [hoob, decide_false, Bool.false_eq_true, ↓reduceIte]
+          have hhead_lt : head.toNat < arena.cellCount.toNat := by
+            have : ¬(arena.cellCount.toNat ≤ head.toNat) := hoob
+            omega
+          obtain ⟨hb0, hb1, hb2, hb3, hb4, hb5, hb6⟩ := hbounds
           (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
           flat_step_blk f_Algorithm_probeCellNode_prog
           have hnext : (fuel - 1).toNat ≤ m := by rw [ui32_sub1_toNat hfz]; omega
@@ -367,7 +405,7 @@ private theorem probeCellNode_aux (m : Nat) :
             try simp only [nat_add_eq]
             simp only [Nat.add_assoc]
             rw [Nat.add_left_comm km ((m + 1) * 130), Nat.add_comm ((m + 1) * 130)]
-            exact ih _ arena arena.cellNext[head.toNat]! lvl nw ne sw se (fuel - 1) hnext _
+            exact ih _ arena arena.cellNext[head.toNat]! lvl nw ne sw se (fuel - 1) ⟨hb0, hb1, hb2, hb3, hb4, hb5, hb6⟩ hnext _
           have hemp' : (head == Algorithm.EMPTY_BUCKET) = false := beq_false_of_ne hemp
           have hnotge : ¬ (head ≥ arena.cellCount) := hoob
           by_cases hlvl : arena.cellLevel[head.toNat]! = lvl
@@ -460,7 +498,7 @@ private theorem probeCellNode_aux (m : Nat) :
             refine hmiss _ _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> rfl
 
 theorem probeCellNode_equiv (arena : Algorithm.FlatHashLifeArena) (head : UInt32) (lvl : UInt8)
-    (nw ne sw se fuel : UInt32) :
+    (nw ne sw se fuel : UInt32) (hbounds : ProbeCellBounds arena) :
     runJvm ((fuel.toNat + 1) * 130 + 3) f_Algorithm_probeCellNode_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 head), (2, .i32 lvl.toInt8.toInt32.toUInt32),
         (3, .i32 nw), (4, .i32 ne), (5, .i32 sw), (6, .i32 se), (7, .i32 fuel)] [arena]) =
@@ -469,7 +507,7 @@ theorem probeCellNode_equiv (arena : Algorithm.FlatHashLifeArena) (head : UInt32
   flat_step_one_chunk
   rw [runJvmValFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((fuel.toNat + 1) * 130)]
-  exact probeCellNode_aux (fuel.toNat) 0 arena head lvl nw ne sw se fuel (by omega) _
+  exact probeCellNode_aux (fuel.toNat) 0 arena head lvl nw ne sw se fuel hbounds (by omega) _
 
 private theorem bool_i32_ne_zero (b : Bool) :
     ((if b then (1 : UInt32) else 0) != 0) = b := by
@@ -743,11 +781,237 @@ theorem copyCellFromLoop_equiv (dst src : Algorithm.FlatHashLifeArena) (copyMemo
   rw [← Nat.zero_add ((fuel.toNat + 1) * 140)]
   exact copyCellFromLoop_aux fuel.toNat 0 dst src copyMemos stackBase sp fuel (Nat.le_refl _) _
 
+/-- Bounds certifying `arena` arrays cover `stackLimit * 5` work-stack slots and `cellMask + 1` cell slots
+    within signed 32-bit JVM array limits for `stepCellSerialLoop`. -/
+def StepSerialBounds (arena : Algorithm.FlatHashLifeArena) (stackLimit : UInt32) : Prop :=
+  stackLimit.toNat * 5 ≤ arena.remapL4.size ∧
+  stackLimit.toNat * 5 < 2147483648 ∧
+  arena.cellMask.toNat + 1 < 2147483648 ∧
+  arena.cellCount.toNat ≤ arena.cellMask.toNat + 1 ∧
+  arena.cellMask.toNat + 1 ≤ arena.cellStepRes.size ∧
+  arena.cellMask.toNat + 1 ≤ arena.cellLevel.size
+
+private theorem stepSerialBounds_setRemapL4 {a : Algorithm.FlatHashLifeArena} {sl idx v : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.setRemapL4 idx v) sl := by
+  simpa [Algorithm.FlatHashLifeArena.setRemapL4, StepSerialBounds, Array.size_set!] using h
+
+private theorem stepSerialBounds_setCellStepRes {a : Algorithm.FlatHashLifeArena} {sl idx v : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.setCellStepRes idx v) sl := by
+  simpa [Algorithm.FlatHashLifeArena.setCellStepRes, StepSerialBounds, Array.size_set!] using h
+
+private theorem stepSerialBounds_internLevel4 {a : Algorithm.FlatHashLifeArena} {sl : UInt32}
+    {nw ne sw se : UInt64} (h : StepSerialBounds a sl) :
+    StepSerialBounds (a.internLevel4 nw ne sw se).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.internLevel4
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact h
+    · split
+      · exact h
+      · split
+        · exact h
+        · exact h
+
+private theorem stepSerialBounds_stepLevel4 {a : Algorithm.FlatHashLifeArena} {sl id : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.stepLevel4 id).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.stepLevel4
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact h
+    · exact h
+
+private theorem stepSerialBounds_internCellNode {a : Algorithm.FlatHashLifeArena} {sl : UInt32}
+    {lvl : UInt8} {nw ne sw se : UInt32} (h : StepSerialBounds a sl) :
+    StepSerialBounds (a.internCellNode lvl nw ne sw se).2 sl := by
+  rcases h with ⟨h1, h2, h3, h4, h5, h6⟩
+  unfold Algorithm.FlatHashLifeArena.internCellNode
+  dsimp +zetaHave only
+  split
+  · exact ⟨h1, h2, h3, h4, h5, h6⟩
+  · split
+    · exact ⟨h1, h2, h3, h4, h5, h6⟩
+    · split
+      · exact ⟨h1, h2, h3, h4, h5, h6⟩
+      · split
+        · exact ⟨h1, h2, h3, h4, h5, h6⟩
+        · rename_i c4
+          refine ⟨h1, h2, h3, ?_, by simpa [Array.size_set!] using h5, by simpa [Array.size_set!] using h6⟩
+          dsimp only
+          have hltN : a.cellCount.toNat < (a.cellMask + 1).toNat := by
+            have : ¬((a.cellMask + 1).toNat ≤ a.cellCount.toNat) := c4
+            omega
+          have hm : (a.cellMask + 1).toNat = a.cellMask.toNat + 1 := by
+            rw [UInt32.toNat_add]; change (a.cellMask.toNat + 1) % 4294967296 = _; omega
+          rw [UInt32.toNat_add]; change (a.cellCount.toNat + 1) % 4294967296 ≤ a.cellMask.toNat + 1; omega
+
+private theorem stepSerialBounds_centeredSubnode {a : Algorithm.FlatHashLifeArena} {sl id : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.centeredSubnode id).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.centeredSubnode
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact stepSerialBounds_internLevel4 h
+    · exact stepSerialBounds_internCellNode h
+
+private theorem stepSerialBounds_centeredHorizontal {a : Algorithm.FlatHashLifeArena} {sl w e : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.centeredHorizontal w e).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.centeredHorizontal
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact stepSerialBounds_internLevel4 h
+    · exact stepSerialBounds_internCellNode h
+
+private theorem stepSerialBounds_centeredVertical {a : Algorithm.FlatHashLifeArena} {sl n s : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.centeredVertical n s).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.centeredVertical
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact stepSerialBounds_internLevel4 h
+    · exact stepSerialBounds_internCellNode h
+
+private theorem stepSerialBounds_centeredSubSubnode {a : Algorithm.FlatHashLifeArena} {sl id : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.centeredSubSubnode id).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.centeredSubSubnode
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact stepSerialBounds_internLevel4 h
+    · exact stepSerialBounds_internCellNode h
+
+private theorem stepSerialBounds_quadrantNW {a : Algorithm.FlatHashLifeArena} {sl id : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.quadrantNW id).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.quadrantNW
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact stepSerialBounds_internLevel4 h
+    · exact stepSerialBounds_internCellNode (stepSerialBounds_centeredSubSubnode
+        (stepSerialBounds_centeredVertical (stepSerialBounds_centeredHorizontal
+          (stepSerialBounds_centeredSubnode h))))
+
+private theorem stepSerialBounds_quadrantNE {a : Algorithm.FlatHashLifeArena} {sl id : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.quadrantNE id).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.quadrantNE
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact stepSerialBounds_internLevel4 h
+    · exact stepSerialBounds_internCellNode (stepSerialBounds_centeredVertical
+        (stepSerialBounds_centeredSubSubnode (stepSerialBounds_centeredSubnode
+          (stepSerialBounds_centeredHorizontal h))))
+
+private theorem stepSerialBounds_quadrantSW {a : Algorithm.FlatHashLifeArena} {sl id : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.quadrantSW id).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.quadrantSW
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact stepSerialBounds_internLevel4 h
+    · exact stepSerialBounds_internCellNode (stepSerialBounds_centeredHorizontal
+        (stepSerialBounds_centeredSubnode (stepSerialBounds_centeredSubSubnode
+          (stepSerialBounds_centeredVertical h))))
+
+private theorem stepSerialBounds_quadrantSE {a : Algorithm.FlatHashLifeArena} {sl id : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.quadrantSE id).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.quadrantSE
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact stepSerialBounds_internLevel4 h
+    · exact stepSerialBounds_internCellNode (stepSerialBounds_centeredSubnode
+        (stepSerialBounds_centeredHorizontal (stepSerialBounds_centeredVertical
+          (stepSerialBounds_centeredSubSubnode h))))
+
+private theorem stepSerialBounds_stepLevel5 {a : Algorithm.FlatHashLifeArena} {sl id : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.stepLevel5 id).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.stepLevel5
+  split
+  · exact h
+  · dsimp only
+    split
+    · exact h
+    · have h1 := stepSerialBounds_quadrantNW (id := id) h
+      generalize a.quadrantNW id = p1 at h1 ⊢; rcases p1 with ⟨q1, a1⟩
+      have h2 := stepSerialBounds_quadrantNE (id := id) h1
+      generalize a1.quadrantNE id = p2 at h2 ⊢; rcases p2 with ⟨q2, a2⟩
+      have h3 := stepSerialBounds_quadrantSW (id := id) h2
+      generalize a2.quadrantSW id = p3 at h3 ⊢; rcases p3 with ⟨q3, a3⟩
+      have h4 := stepSerialBounds_quadrantSE (id := id) h3
+      generalize a3.quadrantSE id = p4 at h4 ⊢; rcases p4 with ⟨q4, a4⟩
+      dsimp only
+      split
+      · exact h4
+      · have h5 := stepSerialBounds_stepLevel4 (id := q1) h4
+        generalize a4.stepLevel4 q1 = p5 at h5 ⊢; rcases p5 with ⟨r1, a5⟩
+        have h6 := stepSerialBounds_stepLevel4 (id := q2) h5
+        generalize a5.stepLevel4 q2 = p6 at h6 ⊢; rcases p6 with ⟨r2, a6⟩
+        have h7 := stepSerialBounds_stepLevel4 (id := q3) h6
+        generalize a6.stepLevel4 q3 = p7 at h7 ⊢; rcases p7 with ⟨r3, a7⟩
+        have h8 := stepSerialBounds_stepLevel4 (id := q4) h7
+        generalize a7.stepLevel4 q4 = p8 at h8 ⊢; rcases p8 with ⟨r4, a8⟩
+        have h9 := stepSerialBounds_internLevel4 (nw := r1) (ne := r2) (sw := r3) (se := r4) h8
+        generalize a8.internLevel4 r1 r2 r3 r4 = p9 at h9 ⊢; rcases p9 with ⟨res, a9⟩
+        dsimp only
+        split
+        · exact h9
+        · exact stepSerialBounds_setCellStepRes h9
+
+private theorem stepSerialBounds_expandFrame {a : Algorithm.FlatHashLifeArena} {sl id base : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.expandFrame id base) sl := by
+  unfold Algorithm.FlatHashLifeArena.expandFrame
+  dsimp +zetaHave only
+  split
+  · exact h
+  · split
+    · exact stepSerialBounds_internCellNode (stepSerialBounds_internCellNode (stepSerialBounds_internCellNode
+        (stepSerialBounds_internCellNode (stepSerialBounds_centeredSubnode (stepSerialBounds_centeredHorizontal
+          (stepSerialBounds_centeredSubnode (stepSerialBounds_centeredVertical
+            (stepSerialBounds_centeredSubSubnode (stepSerialBounds_centeredVertical
+              (stepSerialBounds_centeredSubnode (stepSerialBounds_centeredHorizontal
+                (stepSerialBounds_centeredSubnode h))))))))))))
+    · exact stepSerialBounds_setRemapL4 (stepSerialBounds_setRemapL4 (stepSerialBounds_setRemapL4
+        (stepSerialBounds_setRemapL4 (stepSerialBounds_internCellNode (stepSerialBounds_internCellNode
+          (stepSerialBounds_internCellNode (stepSerialBounds_internCellNode (stepSerialBounds_centeredSubnode
+            (stepSerialBounds_centeredHorizontal (stepSerialBounds_centeredSubnode
+              (stepSerialBounds_centeredVertical (stepSerialBounds_centeredSubSubnode
+                (stepSerialBounds_centeredVertical (stepSerialBounds_centeredSubnode
+                  (stepSerialBounds_centeredHorizontal (stepSerialBounds_centeredSubnode h))))))))))))))))
+
+private theorem stepSerialBounds_expandFrameIfNeeded {a : Algorithm.FlatHashLifeArena} {sl id base : UInt32}
+    (h : StepSerialBounds a sl) : StepSerialBounds (a.expandFrameIfNeeded id base) sl := by
+  unfold Algorithm.FlatHashLifeArena.expandFrameIfNeeded
+  split
+  · exact stepSerialBounds_expandFrame h
+  · exact h
+
+private theorem stepSerialBounds_combineQuadrants {a : Algorithm.FlatHashLifeArena} {sl id : UInt32}
+    {lvl : UInt8} {r1 r2 r3 r4 : UInt32} (h : StepSerialBounds a sl) :
+    StepSerialBounds (a.combineQuadrants id lvl r1 r2 r3 r4).2 sl := by
+  unfold Algorithm.FlatHashLifeArena.combineQuadrants
+  dsimp +zetaHave only
+  split
+  · exact stepSerialBounds_setCellStepRes (stepSerialBounds_internCellNode h)
+  · exact stepSerialBounds_internCellNode h
+
 set_option maxRecDepth 2048 in
 set_option maxHeartbeats 800000 in
 private theorem stepCellSerialLoop_aux (m : Nat) :
     ∀ (k : Nat) (arena : Algorithm.FlatHashLifeArena) (sp stackLimit fuel : UInt32),
-      fuel.toNat ≤ m →
+      StepSerialBounds arena stackLimit → sp.toNat ≤ stackLimit.toNat → fuel.toNat ≤ m →
       ∀ (base : Nat → JvmVal),
         (runJvmResFast (k + (m + 1) * 250) f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog 3
           (f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog.drop 3)
@@ -757,7 +1021,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
           some (.unit, [arena.stepCellSerialLoop sp stackLimit fuel]) := by
   induction m with
   | zero =>
-    intro k arena sp stackLimit fuel hn base
+    intro k arena sp stackLimit fuel _ _ hn base
     have hfz : fuel = 0 := UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq
       (by change fuel.toBitVec.toNat = 0; change fuel.toNat ≤ 0 at hn; exact Nat.eq_zero_of_le_zero hn))
     rw [show k + (0 + 1) * 250 = k + 250 by omega]
@@ -769,7 +1033,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
     rw [Algorithm.FlatHashLifeArena.stepCellSerialLoop.eq_1]; dsimp only;
     simp only [hfz, ↓reduceDIte]
   | succ m ih =>
-    intro k arena sp stackLimit fuel hn base
+    intro k arena sp stackLimit fuel hbounds hsp_le hn base
     rw [show k + (m + 1 + 1) * 250 = (k + (m + 1) * 250) + 250 by omega]
     flat_step_blk f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog
     by_cases hfz : fuel = 0
@@ -798,6 +1062,19 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
         · have hovfb : (arena.overflow != 0) = false := by simp [hovf]
           have hovfs : (arena.overflow.toInt8.toInt32.toUInt32 == 0) = true := by rw [u8_sext_beq_zero]; exact beq_iff_eq.mpr hovf
           (conv => lhs; rw [ite_eq_left (by simp only [hovfs])])
+          have hsp_pos : 0 < sp.toNat := by
+            have : sp.toNat ≠ 0 := fun h => hspz (UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq h))
+            omega
+          have hsp1_le : (sp - 1).toNat ≤ stackLimit.toNat := by rw [ui32_sub1_toNat hspz]; omega
+          have hfb_eq : ((sp - 1) * (5 : UInt32)).toNat = (sp.toNat - 1) * 5 := by
+            have ⟨_, hsl_lt, _, _, _, _⟩ := hbounds
+            rw [UInt32.toNat_mul, ui32_sub1_toNat hspz]
+            change ((sp.toNat - 1) * 5) % 4294967296 = (sp.toNat - 1) * 5
+            omega
+          have hfb_lt_sz : ((sp - 1) * (5 : UInt32)).toNat + 4 < arena.remapL4.size := by
+            have ⟨hsl_sz, _, _, _, _, _⟩ := hbounds; omega
+          have hfb_lt_31 : ((sp - 1) * (5 : UInt32)).toNat + 4 < 2147483648 := by
+            have ⟨_, hsl_lt, _, _, _, _⟩ := hbounds; omega
           (conv => lhs; arg 2; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
           flat_step_blk f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog
           have hnext : (fuel - 1).toNat ≤ m := by rw [ui32_sub1_toNat hfz]; omega
@@ -821,8 +1098,17 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                   arena.stepCellSerialLoop (sp - 1) stackLimit (fuel - 1)
                 else _)])
             rw [ite_eq_left (by dsimp only [nodeId, fbase, Algorithm.stepFrameWidth] at hoobb; exact hoobb)]
-            exact ih _ arena (sp - 1) stackLimit (fuel - 1) hnext _
+            exact ih _ arena (sp - 1) stackLimit (fuel - 1) hbounds hsp1_le hnext _
           · have hoobb : ¬ (nodeId ≥ arena.cellCount) := hoob
+            have hnode_lt_cnt : arena.remapL4[((sp - 1) * 5).toNat]!.toNat < arena.cellCount.toNat := by
+              have : ¬(arena.cellCount.toNat ≤ nodeId.toNat) := hoob
+              exact Nat.lt_of_not_ge this
+            have hnode_lt_31 : arena.remapL4[((sp - 1) * 5).toNat]!.toNat < 2147483648 := by
+              have ⟨_, _, hcm31, hcc, _, _⟩ := hbounds; omega
+            have hnode_lt_sr : arena.remapL4[((sp - 1) * 5).toNat]!.toNat < arena.cellStepRes.size := by
+              have ⟨_, _, _, hcc, hsr, _⟩ := hbounds; omega
+            have hnode_lt_lv : arena.remapL4[((sp - 1) * 5).toNat]!.toNat < arena.cellLevel.size := by
+              have ⟨_, _, _, hcc, _, hlv⟩ := hbounds; omega
             (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false (by dsimp only [nodeId, fbase, Algorithm.stepFrameWidth] at hoob; exact hoob)]; exact Bool.false_ne_true)])
             (conv => lhs; arg 2; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
             flat_step_blk f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog
@@ -851,7 +1137,8 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                   rw [Algorithm.FlatHashLifeArena.stepCellSerialLoop.eq_1]
                   dsimp only
                   simp only [hfz, ↓reduceDIte, hspzb, hovfb, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hoobb, hresb, hlvl]
-                exact ih _ (arena.stepLevel5 nodeId).2 (sp - 1) stackLimit (fuel - 1) hnext _
+                exact ih _ (arena.stepLevel5 nodeId).2 (sp - 1) stackLimit (fuel - 1)
+                  (stepSerialBounds_stepLevel5 hbounds) hsp1_le hnext _
               · have hlvls : ((if (lvl.toInt8.toInt32.toUInt32 &&& 255) == 5 then (0 : UInt32)
                     else if (lvl.toInt8.toInt32.toUInt32 &&& 255).toBitVec.slt 5#32 then 4294967295 else 1).toBitVec.sle 0#32) = false :=
                   Bool.eq_false_iff.mpr (mt (u8_band255_sle_5 lvl).mp hlvl)
@@ -859,6 +1146,14 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                 (conv => lhs; arg 2; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
                 flat_step_blk f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog
                 let a4 := arena.expandFrameIfNeeded nodeId fbase
+                have ha4_bounds : StepSerialBounds a4 stackLimit := stepSerialBounds_expandFrameIfNeeded hbounds
+                have ha4_rm_sz : ((sp - 1) * (5 : UInt32)).toNat + 4 <
+                    (arena.expandFrameIfNeeded arena.remapL4[((sp - 1) * 5).toNat]! ((sp - 1) * 5)).remapL4.size := by
+                  have ⟨hsl_sz, _, _, _, _, _⟩ := ha4_bounds; exact Nat.lt_of_lt_of_le (by omega) hsl_sz
+                have hfb1 : (((sp - 1) * (5 : UInt32)).toNat + 1) / 4294967296 = 0 := by omega
+                have hfb2 : (((sp - 1) * (5 : UInt32)).toNat + 2) / 4294967296 = 0 := by omega
+                have hfb3 : (((sp - 1) * (5 : UInt32)).toNat + 3) / 4294967296 = 0 := by omega
+                have hfb4 : (((sp - 1) * (5 : UInt32)).toNat + 4) / 4294967296 = 0 := by omega
                 by_cases hov4 : a4.overflow = 0
                 · have hov4b : (a4.overflow != 0) = false := by simp [hov4]
                   have hov4s : (a4.overflow.toInt8.toInt32.toUInt32 == 0) = true := by rw [u8_sext_beq_zero]; exact beq_iff_eq.mpr hov4
@@ -874,6 +1169,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                   let r_sw := Algorithm.getCellStepRes a4 q_sw
                   let r_se := Algorithm.getCellStepRes a4 q_se
                   have hpush : ∀ km (child : UInt32) (locs : Nat → JvmVal),
+                      sp.toNat < stackLimit.toNat →
                       locs 0 = (.ext (.arenaRef 0)) → locs 1 = .i32 sp → locs 2 = .i32 stackLimit →
                       locs 3 = .i32 fuel → locs 15 = .i32 (sp * 5) →
                       (runJvmResFast (km + (m + 1) * 250 + 50) f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog 249
@@ -882,7 +1178,10 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                         some (.unit, [((a4.setRemapL4 (sp * Algorithm.stepFrameWidth) child).setRemapL4
                           (sp * Algorithm.stepFrameWidth + 1) Algorithm.UNCOMPUTED).stepCellSerialLoop
                             (sp + 1) stackLimit (fuel - 1)]) := by
-                    intro km child locs h0 h1 h2 h3 h15
+                    intro km child locs hsp_lt h0 h1 h2 h3 h15
+                    have hsp_add1_le : (sp + 1).toNat ≤ stackLimit.toNat := by
+                      have ⟨_, hsl_lt, _, _, _, _⟩ := ha4_bounds
+                      rw [UInt32.toNat_add]; change (sp.toNat + 1) % 4294967296 ≤ _; omega
                     have hdrop249 : f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog.drop 249 =
                         [.invokestatic "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_FlatHashLifeArena_setRemapL4-BltQuoY" "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)V", .iload 15, .iconst 1, .iadd, .invokestatic "kotlin/UInt" "constructor-impl" "(I)I", .istore 16, .aload 0, .iload 16, .iconst 4294967295, .invokestatic "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_FlatHashLifeArena_setRemapL4-BltQuoY" "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)V", .iload 1, .iconst 1, .iadd, .invokestatic "kotlin/UInt" "constructor-impl" "(I)I", .istore 17, .iload 3, .iconst 1, .isub, .invokestatic "kotlin/UInt" "constructor-impl" "(I)I", .istore 18, .aload 0, .astore 19, .iload 2, .istore 20, .aload 19, .astore 0, .iload 17, .istore 1, .iload 20, .istore 2, .iload 18, .istore 3, .goto 3, .aload 0, .iload 11, .invokestatic "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_FlatHashLifeArena_stepLevel5-Qn1smSk" "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I", .istore 13, .iload 3, .iconst 1, .isub, .invokestatic "kotlin/UInt" "constructor-impl" "(I)I", .istore 14, .aload 0, .astore 15, .iload 2, .istore 16, .aload 15, .astore 0, .iload 5, .istore 1, .iload 16, .istore 2, .iload 14, .istore 3, .goto 3, .iload 3, .iconst 1, .isub, .invokestatic "kotlin/UInt" "constructor-impl" "(I)I", .istore 12, .aload 0, .astore 13, .iload 2, .istore 14, .aload 13, .astore 0, .iload 5, .istore 1, .iload 14, .istore 2, .iload 12, .istore 3, .goto 3, .vreturn, .vreturn] := by rfl
                     (conv => lhs; arg 2; rw [hdrop249])
@@ -907,7 +1206,8 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                     (conv => lhs; arg 2; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
                     (conv => lhs; arg 2; arg 1; try simp only [Nat.succ_eq_add_one]; try simp only [nat_add_eq]; simp only [Nat.add_assoc])
                     rw [Nat.add_left_comm km ((m + 1) * 250), Nat.add_comm ((m + 1) * 250)]
-                    exact ih _ _ (sp + 1) stackLimit (fuel - 1) hnext _
+                    exact ih _ _ (sp + 1) stackLimit (fuel - 1)
+                      (stepSerialBounds_setRemapL4 (stepSerialBounds_setRemapL4 ha4_bounds)) hsp_add1_le hnext _
                   have hneedchild : ∀ km (locs : Nat → JvmVal),
                       locs 0 = (.ext (.arenaRef 0)) → locs 1 = .i32 sp → locs 2 = .i32 stackLimit →
                       locs 3 = .i32 fuel → locs 16 = .i32 q_nw → locs 17 = .i32 q_ne →
@@ -944,7 +1244,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                       rw [Nat.add_left_comm km ((m + 1) * 250), Nat.add_comm ((m + 1) * 250)]
                       have hlims : sp ≥ stackLimit := hlim
                       (conv => rhs; simp only [hlims, ↓reduceIte])
-                      exact ih _ a4 0 stackLimit (fuel - 1) hnext _
+                      exact ih _ a4 0 stackLimit (fuel - 1) ha4_bounds (Nat.zero_le _) hnext _
                     · (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false hlim]; exact Bool.false_ne_true)])
                       (conv => lhs; arg 2; arg 5; simp only [h0, h1, h2, h3, h16, h17, h18, h19, h21, h22, h23])
                       (conv => lhs; arg 2; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
@@ -971,7 +1271,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                         rw [fuel_split (C := 50) km ((m + 1) * 250) _ (by omega)]
                         (conv => rhs; simp only [hrnwb, ↓reduceIte])
                         (conv => lhs; arg 2; try simp only [h0])
-                        refine hpush _ q_nw _ ?_ ?_ ?_ ?_ ?_
+                        refine hpush _ q_nw _ (by have : ¬(stackLimit.toNat ≤ sp.toNat) := hlim; omega) ?_ ?_ ?_ ?_ ?_
                         all_goals simp [setLocal, h0, h1, h2, h3]
                       · have hrnwb : (r_nw == Algorithm.UNCOMPUTED) = false := beq_false_of_ne hrnw
                         (conv => lhs; rw [ite_eq_right (by simp only [hrnw]; decide)])
@@ -999,7 +1299,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                           rw [fuel_split (C := 50) km ((m + 1) * 250) _ (by omega)]
                           (conv => rhs; simp only [hrnwb, hrneb, Bool.false_eq_true, ↓reduceIte])
                           (conv => lhs; arg 2; try simp only [h0])
-                          refine hpush _ q_ne _ ?_ ?_ ?_ ?_ ?_
+                          refine hpush _ q_ne _ (by have : ¬(stackLimit.toNat ≤ sp.toNat) := hlim; omega) ?_ ?_ ?_ ?_ ?_
                           all_goals simp [setLocal, h0, h1, h2, h3]
                         · have hrneb : (r_ne == Algorithm.UNCOMPUTED) = false := beq_false_of_ne hrne
                           have hrnes : (r_ne == 4294967295) = false := by simpa [Algorithm.UNCOMPUTED] using hrneb
@@ -1028,7 +1328,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                             rw [fuel_split (C := 50) km ((m + 1) * 250) _ (by omega)]
                             (conv => rhs; simp only [hrnwb, hrneb, hrswb, Bool.false_eq_true, ↓reduceIte])
                             (conv => lhs; arg 2; try simp only [h0])
-                            refine hpush _ q_sw _ ?_ ?_ ?_ ?_ ?_
+                            refine hpush _ q_sw _ (by have : ¬(stackLimit.toNat ≤ sp.toNat) := hlim; omega) ?_ ?_ ?_ ?_ ?_
                             all_goals simp [setLocal, h0, h1, h2, h3]
                           · have hrswb : (r_sw == Algorithm.UNCOMPUTED) = false := beq_false_of_ne hrsw
                             have hrsws : (r_sw == 4294967295) = false := by simpa [Algorithm.UNCOMPUTED] using hrswb
@@ -1047,7 +1347,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                             rw [fuel_split (C := 50) km ((m + 1) * 250) _ (by omega)]
                             (conv => rhs; simp only [hrnwb, hrneb, hrswb, Bool.false_eq_true, ↓reduceIte])
                             (conv => lhs; arg 2; try simp only [h0])
-                            refine hpush _ q_se _ ?_ ?_ ?_ ?_ ?_
+                            refine hpush _ q_se _ (by have : ¬(stackLimit.toNat ≤ sp.toNat) := hlim; omega) ?_ ?_ ?_ ?_ ?_
                             all_goals simp [setLocal, h0, h1, h2, h3]
                   by_cases hrnw : r_nw = Algorithm.UNCOMPUTED
                   · have hrnwb : (r_nw == Algorithm.UNCOMPUTED) = true := beq_iff_eq.mpr hrnw
@@ -1156,7 +1456,8 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                             simp only [hfz, ↓reduceDIte, hspzb, hovfb, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hoobb, hresb, hlvl, hov4b, hrnwb, hrneb, hrswb, hrseb, Bool.false_or]
                           (conv => lhs; arg 2; simp only [u8_sext_toUInt8_id])
                           exact ih _ (a4.combineQuadrants nodeId lvl r_nw r_ne r_sw r_se).2
-                            (sp - 1) stackLimit (fuel - 1) hnext _
+                            (sp - 1) stackLimit (fuel - 1)
+                            (stepSerialBounds_combineQuadrants ha4_bounds) hsp1_le hnext _
                 · have hov4b : (a4.overflow != 0) = true := by simp [hov4]
                   have hov4s : (a4.overflow.toInt8.toInt32.toUInt32 == 0) = false := by
                     rw [u8_sext_beq_zero]; exact beq_false_of_ne hov4
@@ -1172,7 +1473,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                     rw [Algorithm.FlatHashLifeArena.stepCellSerialLoop.eq_1]
                     dsimp only
                     simp only [hfz, ↓reduceDIte, hspzb, hovfb, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hoobb, hresb, hlvl, hov4b]
-                  exact ih _ a4 0 stackLimit (fuel - 1) hnext _
+                  exact ih _ a4 0 stackLimit (fuel - 1) ha4_bounds (Nat.zero_le _) hnext _
             · have hresb : (arena.cellStepRes[nodeId.toNat]! != Algorithm.UNCOMPUTED) = true := bne_iff_ne.mpr hres
               have hress : (arena.cellStepRes[nodeId.toNat]! == 4294967295) = false := by
                 simpa [Algorithm.UNCOMPUTED] using beq_false_of_ne hres
@@ -1188,7 +1489,7 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                 rw [Algorithm.FlatHashLifeArena.stepCellSerialLoop.eq_1]
                 dsimp only
                 simp only [hfz, ↓reduceDIte, hspzb, hovfb, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hoobb, hresb]
-              exact ih _ arena (sp - 1) stackLimit (fuel - 1) hnext _
+              exact ih _ arena (sp - 1) stackLimit (fuel - 1) hbounds hsp1_le hnext _
         · have hovfb : (arena.overflow != 0) = true := by simp [hovf]
           have hovfs : (arena.overflow.toInt8.toInt32.toUInt32 == 0) = false := by
             rw [u8_sext_beq_zero]; exact beq_false_of_ne hovf
@@ -1198,7 +1499,8 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
           rw [Algorithm.FlatHashLifeArena.stepCellSerialLoop.eq_1]; dsimp only;
           simp [hfz, hspzb, hovfb]
 
-theorem stepCellSerialLoop_equiv (arena : Algorithm.FlatHashLifeArena) (sp stackLimit fuel : UInt32) :
+theorem stepCellSerialLoop_equiv (arena : Algorithm.FlatHashLifeArena) (sp stackLimit fuel : UInt32)
+    (hbounds : StepSerialBounds arena stackLimit) (hsp_le : sp.toNat ≤ stackLimit.toNat) :
     (runJvmRes ((fuel.toNat + 1) * 250 + 3) f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 sp), (2, .i32 stackLimit), (3, .i32 fuel)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
@@ -1208,7 +1510,7 @@ theorem stepCellSerialLoop_equiv (arena : Algorithm.FlatHashLifeArena) (sp stack
   rw [afterResBlockChunk_cont, runJvmResFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   (conv => lhs; arg 2; norm_jvm_locals)
   rw [← Nat.zero_add ((fuel.toNat + 1) * 250)]
-  exact stepCellSerialLoop_aux fuel.toNat 0 arena sp stackLimit fuel (Nat.le_refl _) _
+  exact stepCellSerialLoop_aux fuel.toNat 0 arena sp stackLimit fuel hbounds hsp_le (Nat.le_refl _) _
 
 elab "flat_step_to" tgtPc:num : tactic => do
   let target := tgtPc.getNat
@@ -1377,10 +1679,20 @@ private theorem setLocal_noop {locs : Nat → JvmVal} {idx : Nat} {v : JvmVal} (
 private theorem fuel_split1 {C : Nat} (k r : Nat) (hr : C ≤ r) : k + r = (k + (r - C)) + C := by omega
 
 set_option maxRecDepth 4096 in
+/-- Bounds certifying `arena` arrays cover `cellCount` and `l4Count` within signed 32-bit JVM limits for `containsCellLoop`. -/
+def ContainsCellBounds (arena : Algorithm.FlatHashLifeArena) : Prop :=
+  arena.cellCount.toNat < 2147483648 ∧
+  arena.cellCount.toNat ≤ arena.cellLevel.size ∧
+  arena.cellCount.toNat ≤ arena.cellNw.size ∧ arena.cellCount.toNat ≤ arena.cellNe.size ∧
+  arena.cellCount.toNat ≤ arena.cellSw.size ∧ arena.cellCount.toNat ≤ arena.cellSe.size ∧
+  arena.l4Count.toNat < 2147483648 ∧
+  arena.l4Count.toNat ≤ arena.l4Nw.size ∧ arena.l4Count.toNat ≤ arena.l4Ne.size ∧
+  arena.l4Count.toNat ≤ arena.l4Sw.size ∧ arena.l4Count.toNat ≤ arena.l4Se.size
+
 set_option maxHeartbeats 3200000 in
 private theorem containsCellLoop_aux :
     ∀ (m k : Nat) (arena : Algorithm.FlatHashLifeArena) (nodeId : UInt32) (rx ry : Int64) (fuel : UInt32),
-      fuel.toNat ≤ m →
+      ContainsCellBounds arena → fuel.toNat ≤ m →
       ∀ (base : Nat → JvmVal),
         runJvmValFast (k + (m + 1) * 330) f_Algorithm_FlatHashLifeArena_containsCellLoop_prog 3
           (f_Algorithm_FlatHashLifeArena_containsCellLoop_prog.drop 3)
@@ -1391,7 +1703,7 @@ private theorem containsCellLoop_aux :
   intro m
   induction m with
   | zero =>
-    intro k arena nodeId rx ry fuel hn base
+    intro k arena nodeId rx ry fuel _ hn base
     have hfz : fuel = 0 := UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq
       (by change fuel.toBitVec.toNat = 0; change fuel.toNat ≤ 0 at hn; exact Nat.eq_zero_of_le_zero hn))
     rw [show k + (0 + 1) * 330 = k + 330 by omega]
@@ -1402,7 +1714,7 @@ private theorem containsCellLoop_aux :
     flat_step_blk f_Algorithm_FlatHashLifeArena_containsCellLoop_prog
     (conv => rhs; rw [Algorithm.FlatHashLifeArena.containsCellLoop.eq_1]; dsimp only; simp only [hfz, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte])
   | succ m ih =>
-    intro k arena nodeId rx ry fuel hn base
+    intro k arena nodeId rx ry fuel hbounds hn base
     rw [show k + (m + 1 + 1) * 330 = (k + (m + 1) * 330) + 330 by omega]
     flat_step_blk f_Algorithm_FlatHashLifeArena_containsCellLoop_prog
     by_cases hfz : fuel = 0
@@ -1451,6 +1763,10 @@ private theorem containsCellLoop_aux :
                 else if ry.toUInt64.toBitVec.slt 0#64 then 4294967295 else 1).toBitVec.slt 0#32) = false :=
               Bool.eq_false_iff.mpr (mt (lcmp_slt_zero_int64 ry 0).mp hry0)
             (conv => lhs; rw [ite_eq_right (by intro h; exact Bool.false_ne_true (hry0s.symm.trans h))])
+            have hnode_lt : nodeId.toNat < arena.cellCount.toNat := by
+              have : ¬(arena.cellCount.toNat ≤ nodeId.toNat) := hoob
+              omega
+            obtain ⟨hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hb8, hb9, hb10⟩ := hbounds
             (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
             flat_step_blk f_Algorithm_FlatHashLifeArena_containsCellLoop_prog
             let lvl := arena.cellLevel[nodeId.toNat]!.toUInt32
@@ -1465,6 +1781,7 @@ private theorem containsCellLoop_aux :
               else if east = true then arena.cellNe[nodeId.toNat]! else arena.cellNw[nodeId.toNat]!
             have hnext : (fuel - 1).toNat ≤ m := by rw [ui32_sub1_toNat hfz]; omega
             have hjoin365 : ∀ km (l26 : UInt32) (l24 l27 : UInt64) (locs : Nat → JvmVal),
+                childId.toNat < arena.l4Count.toNat →
                 locs 7 = (.ext (.arenaU64Ref 0 .l4Se)) → locs 8 = (.ext (.arenaU64Ref 0 .l4Sw)) →
                 locs 9 = (.ext (.arenaU64Ref 0 .l4Ne)) → locs 10 = (.ext (.arenaU64Ref 0 .l4Nw)) →
                 locs 21 = .i64 8 → locs 23 = .i32 childId →
@@ -1481,7 +1798,7 @@ private theorem containsCellLoop_aux :
                      else if rx' ≥ 8 then arena.l4Ne[childId.toNat]! else arena.l4Nw[childId.toNat]!)
                     (if rx' ≥ 8 then rx' - 8 else rx').toUInt64.toUInt32
                     (if ry' ≥ 8 then ry' - 8 else ry').toUInt64.toUInt32 then 1 else 0)) := by
-              intro km l26 l24 l27 locs h7 h8 h9 h10 h21 h23 h24 h26 h27 hl24 hl26 hl27
+              intro km l26 l24 l27 locs hchild_lt h7 h8 h9 h10 h21 h23 h24 h26 h27 hl24 hl26 hl27
               have h24' := h24.trans (congrArg JvmVal.i64 hl24)
               have h26' := h26.trans (congrArg JvmVal.i32 hl26)
               have h27' := h27.trans (congrArg JvmVal.i64 hl27)
@@ -1577,6 +1894,7 @@ private theorem containsCellLoop_aux :
                       (conv => lhs; arg 1; try simp only [Nat.succ_eq_add_one]; try simp only [nat_add_eq]; simp only [Nat.add_assoc])
                       rw [← Nat.add_assoc km ((m + 1) * 330), fuel_split1 (C := 45)]; rotate_left; omega
                       refine hjoin365 _ (1 : UInt32) ry'.toUInt64 (rx'.toUInt64 - 8) _
+                        (by have : ¬(arena.l4Count.toNat ≤ childId.toNat) := hcoob; omega)
                         (by simp [setLocal]) (by simp [setLocal])
                         (by simp [setLocal]) (by simp [setLocal])
                         rfl rfl rfl rfl rfl rfl ?_ ?_
@@ -1592,6 +1910,7 @@ private theorem containsCellLoop_aux :
                       (conv => lhs; arg 1; try simp only [Nat.succ_eq_add_one]; try simp only [nat_add_eq]; simp only [Nat.add_assoc])
                       rw [← Nat.add_assoc km ((m + 1) * 330), fuel_split1 (C := 45)]; rotate_left; omega
                       refine hjoin365 _ (0 : UInt32) ry'.toUInt64 rx'.toUInt64 _
+                        (by have : ¬(arena.l4Count.toNat ≤ childId.toNat) := hcoob; omega)
                         (by simp [setLocal]) (by simp [setLocal])
                         (by simp [setLocal]) (by simp [setLocal])
                         rfl rfl rfl rfl rfl rfl ?_ ?_
@@ -1605,7 +1924,7 @@ private theorem containsCellLoop_aux :
                 (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
                 (conv => lhs; arg 1; try simp only [Nat.succ_eq_add_one]; try simp only [nat_add_eq]; simp only [Nat.add_assoc])
                 rw [Nat.add_left_comm km ((m + 1) * 330), Nat.add_comm ((m + 1) * 330)]
-                exact ih _ arena childId rx' ry' (fuel - 1) hnext _
+                exact ih _ arena childId rx' ry' (fuel - 1) ⟨hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hb8, hb9, hb10⟩ hnext _
             have hjoin224 : ∀ km (l46 l49 : UInt32) (l50 : UInt64) (locs : Nat → JvmVal),
                 locs 0 = (.ext (.arenaRef 0)) → locs 1 = .i32 nodeId →
                 locs 4 = .i64 ry.toUInt64 → locs 6 = .i32 fuel →
@@ -1904,7 +2223,8 @@ private theorem containsCellLoop_aux :
               refine hjoin143 _ _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun h => absurd h h63lt)
               all_goals try rfl
 
-theorem containsCellLoop_equiv (arena : Algorithm.FlatHashLifeArena) (nodeId : UInt32) (rx ry : Int64) (fuel : UInt32) :
+theorem containsCellLoop_equiv (arena : Algorithm.FlatHashLifeArena) (nodeId : UInt32) (rx ry : Int64) (fuel : UInt32)
+    (hbounds : ContainsCellBounds arena) :
     runJvm ((fuel.toNat + 1) * 330 + 3) f_Algorithm_FlatHashLifeArena_containsCellLoop_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 nodeId), (2, .i64 rx.toUInt64), (4, .i64 ry.toUInt64),
         (6, .i32 fuel)] [arena]) =
@@ -1913,7 +2233,7 @@ theorem containsCellLoop_equiv (arena : Algorithm.FlatHashLifeArena) (nodeId : U
   flat_step_one_chunk
   rw [runJvmValFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((fuel.toNat + 1) * 330)]
-  exact containsCellLoop_aux fuel.toNat 0 arena nodeId rx ry fuel (Nat.le_refl _) _
+  exact containsCellLoop_aux fuel.toNat 0 arena nodeId rx ry fuel hbounds (Nat.le_refl _) _
 
 
 end Algorithm.JvmVerification

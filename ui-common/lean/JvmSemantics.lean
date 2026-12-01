@@ -105,6 +105,16 @@ def beqRefUiExt : UiExt → UiExt → Option Bool
 def floatHashCode (v : Float32) : UInt32 :=
   if v.isNaN then 0x7fc00000 else v.toBits
 
+/-- Deterministic `makeConcatWithConstants` formatter for `Float32` and boxed floats in `:ui-common`. -/
+def uiFormatFloat32 (v : Float32) : String :=
+  "Float(" ++ Nat.repr v.toBits.toNat ++ ")"
+
+/-- Extension value formatter for `StringConcatFactory.makeConcatWithConstants`. -/
+def uiFormatConcatArg : JvmVal → Option String
+  | .f32 f => some (uiFormatFloat32 f)
+  | .ext (.boxedFloat f) => some (uiFormatFloat32 f)
+  | _ => none
+
 /-- Minimal JVM `Object.hashCode` model for `TargetState$InProgress.hashCode` fields. -/
 def jvmValHashCode : JvmVal → Option UInt32
   | .boxedBool b => some (if b then 1231 else 1237)
@@ -277,6 +287,7 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
       stepNewClass := stepNew
       checkInstanceOf := checkUiInstanceOf
       checkCast := checkUiCast
+      formatConcatArgExt := fun _ _ v => uiFormatConcatArg v
       resolveStatic := resolveUiStatic
       stepInvokeSpecial := fun st cls method desc =>
         match normalizeUiCommonClass cls, method, desc, st.stack with

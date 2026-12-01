@@ -27,11 +27,15 @@ private const val SUBTYPE_PROJECT_CLASS_PREFIX = "com/alexvanyo/composelife/"
 
 private val subtypeSectionBoundaryPattern = Regex(
     """(?m)(?:^|\b)(?:""" +
-        """(?:private\s+|protected\s+)?(?:def|theorem|abbrev|structure|inductive|namespace|end)\b[^\n]*|""" +
+        """(?:private\s+|protected\s+)?(?:def|theorem|abbrev|structure|inductive|namespace|end)\s+[A-Za-z0-9_.']+|""" +
         """(?:[A-Za-z0-9_]*[Ii]sSubtypeOf|stepGetField|stepPutField|""" +
         """[A-Za-z0-9_]*[Ss]tepInvoke(?:Static|Virtual|Interface|Special)|""" +
         """[A-Za-z0-9_]*[Rr]esolveStatic|userGetStatic|checkInstanceOf|checkCast|stepNewClass)\b[^:=\n]*:=""" +
         """)""",
+)
+
+private val subtypeNestedEqPattern = Regex(
+    """\|\s*"([A-Za-z0-9_$/]+/[A-Za-z0-9_$]+)"\s*=>\s*([A-Za-z0-9_]+)\s*==\s*"([A-Za-z0-9_$/]+/[A-Za-z0-9_$]+)"""",
 )
 
 private val subtypePairArmPattern = Regex(
@@ -178,6 +182,14 @@ private fun extractIsSubtypeOfEdges(slice: String, edges: MutableSet<HookedSubty
         val (sub, sup) = if (reversed) rhsCls to lhsCls else lhsCls to rhsCls
         edges.add(HookedSubtypeEdge(subClassName = sub, superClassName = sup))
     }
+    for (nested in subtypeNestedEqPattern.findAll(slice)) {
+        val outerCls = nested.groupValues[1]
+        val innerVar = nested.groupValues[2]
+        val innerCls = nested.groupValues[3]
+        val reversed = innerVar.startsWith("sub")
+        val (sub, sup) = if (reversed) innerCls to outerCls else outerCls to innerCls
+        edges.add(HookedSubtypeEdge(subClassName = sub, superClassName = sup))
+    }
 }
 
 internal fun extractHookedInstanceFieldRefs(leanSource: String): List<HookedInstanceFieldRef> {
@@ -185,7 +197,9 @@ internal fun extractHookedInstanceFieldRefs(leanSource: String): List<HookedInst
     val matches = subtypeSectionBoundaryPattern.findAll(leanSource).toList()
     for (index in matches.indices) {
         val header = matches[index].value
-        if (!header.contains("stepGetField") && !header.contains("stepPutField")) continue
+        if (!header.contains("GetField", ignoreCase = true) && !header.contains("PutField", ignoreCase = true)) {
+            continue
+        }
         val start = matches[index].range.last + 1
         val end = if (index + 1 < matches.size) matches[index + 1].range.first else leanSource.length
         val slice = leanSource.substring(start, end)

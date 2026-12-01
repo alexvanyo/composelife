@@ -33,7 +33,8 @@ abbrev DialogExt := ComposeExt DialogUserExt
 abbrev DialogHeap := ComposeHeap DialogUserExt Unit
 abbrev DialogVal := Jvm.JvmVal DialogExt
 
-/-- Compose JVM hooks for `EdgeToEdgeDialog_nonAndroidKt`. -/
+/-- Compose JVM hooks for `EdgeToEdgeDialog_nonAndroidKt`, failing closed on malformed arguments
+    and capturing full `recordRecompose` arguments. -/
 def dialogHooks : Jvm.JvmHooks DialogExt DialogHeap :=
   mkComposeHooks
     (descArity := liftedDescArity)
@@ -45,15 +46,17 @@ def dialogHooks : Jvm.JvmHooks DialogExt DialogHeap :=
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/ui/window/Dialog_skikoKt", "Dialog",
-          [onDismissVal, propsVal, contentVal, _, _, _] =>
-        let propsTag := match propsVal with | .ext (.user (.dialogProps t)) => t | _ => ""
-        let props :=
-          [ ("onDismissRequest", (extractStr? onDismissVal).getD ""),
-            ("properties", propsTag),
-            ("content", (extractStr? contentVal).getD "") ]
-        some (none, st.jvmHeap, emitNode st.heap (.custom "Dialog" props [] []))
+          [onDismissVal, .ext (.user (.dialogProps propsTag)), contentVal, _, _, _] =>
+        match extractStr? onDismissVal, extractStr? contentVal with
+        | some dismissStr, some contentStr =>
+          let props :=
+            [ ("onDismissRequest", dismissStr),
+              ("properties", propsTag),
+              ("content", contentStr) ]
+          some (none, st.jvmHeap, emitNode st.heap (.custom "Dialog" props [] []))
+        | _, _ => none
       | "com/alexvanyo/composelife/ui/util/EdgeToEdgeDialog_nonAndroidKt", "PlatformEdgeToEdgeDialog", _ =>
-        some (none, st.jvmHeap, recordRecompose st.heap)
+        some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)
 
 /-- UI Theorem 1: `PlatformEdgeToEdgeDialog` delegates to `Dialog(onDismissRequest, properties, content)`
@@ -75,15 +78,20 @@ theorem edgeToEdgeDialog_delegation_equiv (useDefaultProps : Bool) :
       endSt.heap.updateScopeLambda.isSome = true := by
   cases useDefaultProps <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
 
-/-- UI Theorem 2: `updateScope` lambda (`lambda$0`) re-invokes `PlatformEdgeToEdgeDialog`. -/
-theorem edgeToEdgeDialog_recompose_equiv :
+/-- UI Theorem 2: `updateScope` lambda (`lambda$0`) re-invokes `PlatformEdgeToEdgeDialog` forwarding exact
+    parameters, `updateChangedFlags(changed ||| 1)`, and `$default`. -/
+theorem edgeToEdgeDialog_recompose_equiv (propsTag : String) (changed defMask : UInt32) :
     ∃ endSt,
       Jvm.runJvmRes dialogHooks 30 EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog
         (initComposeState
-          [(0, .ext (.lambda "onDismiss" 0)), (1, .ext (.user (.dialogProps "custom"))),
-           (2, .ext (.lambda "dialogContent" 0)), (3, .i32 0), (4, .i32 0), (5, .ext .composer)]) =
+          [(0, .ext (.lambda "onDismiss" 0)), (1, .ext (.user (.dialogProps propsTag))),
+           (2, .ext (.lambda "dialogContent" 0)), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1 :=
-  ⟨_, rfl, rfl⟩
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.lambda "onDismiss" 0), .ext (.user (.dialogProps propsTag)),
+          .ext (.lambda "dialogContent" 0), .ext .composer,
+          .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]] :=
+  ⟨_, rfl, rfl, rfl⟩
 
 end UiCommon.KotlinJvmVerification

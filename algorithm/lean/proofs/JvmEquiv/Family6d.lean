@@ -106,11 +106,11 @@ private theorem growBuf_eq_empty_of6d {α : Type} {b : Algorithm.GrowBuf α}
   rfl
 
 private theorem stepStatic_uintCtor6d
-    {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {pc : Nat} {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩
+    stepInvokeStatic ⟨pc, .i32 v :: stk, locs, jh, hp⟩
       "kotlin/UInt" "constructor-impl" "(I)I" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .i32 v :: stk, locs, jh, hp⟩) := rfl
 
 private theorem runJvmResFast_areturn6d {f pc : Nat} {prog rest : List JvmInstr} {v : JvmVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :

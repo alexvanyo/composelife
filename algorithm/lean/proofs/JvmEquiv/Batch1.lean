@@ -145,33 +145,143 @@ theorem exportComputeLeafNextGen8x8BranchUInt_equiv (w : UInt64) :
     runJvm 10 f_Algorithm_exportComputeLeafNextGen8x8BranchUInt_prog (initJvmState [(0, .i64 w)]) =
       some (.i32 (Algorithm.computeLeafNextGen8x8BranchUInt w)) := by rfl
 
-theorem flatHashLifeArena_setRemapL4_equiv (arena : Algorithm.FlatHashLifeArena) (idx val : UInt32) :
+theorem flatHashLifeArena_setRemapL4_equiv (arena : Algorithm.FlatHashLifeArena) (idx val : UInt32)
+    (hslt : idx.toBitVec.slt 0#32 = false) (hlt : idx.toNat < arena.remapL4.size) :
     runJvmRes 15 f_Algorithm_FlatHashLifeArena_setRemapL4_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]) =
       some (.unit, { (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]) with
         pc := 10, heap := { arenas := [arena.setRemapL4 idx val] },
-        locals := setLocal (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]).locals 3 ((.ext (.arenaU32Ref 0 .remapL4))) }) := by rfl
+        locals := setLocal (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]).locals 3 ((.ext (.arenaU32Ref 0 .remapL4))) }) := by
+  let st0 := initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]
+  let locs3 := setLocal st0.locals 3 (.ext (.arenaU32Ref 0 .remapL4))
+  have h1 : runJvmRes 15 f_Algorithm_FlatHashLifeArena_setRemapL4_prog st0 =
+      runJvmRes 6 f_Algorithm_FlatHashLifeArena_setRemapL4_prog
+        { st0 with pc := 9, stack := [.i32 val, .i32 idx, .ext (.arenaU32Ref 0 .remapL4)], locals := locs3 } := rfl
+  have hstep : Jvm.stepInstr algHooks (.invokestatic "kotlin/UIntArray" "set-VXSXFK8" "([III)V")
+      { st0 with pc := 9, stack := [.i32 val, .i32 idx, .ext (.arenaU32Ref 0 .remapL4)], locals := locs3 } =
+      Sum.inl (some { st0 with pc := 10, stack := [], locals := locs3, heap := { arenas := [arena.setRemapL4 idx val] } }) := by
+    have hraw : Jvm.stepInstr algHooks (.invokestatic "kotlin/UIntArray" "set-VXSXFK8" "([III)V")
+        { st0 with pc := 9, stack := [.i32 val, .i32 idx, .ext (.arenaU32Ref 0 .remapL4)], locals := locs3 } =
+        (if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < arena.remapL4.size then
+            Sum.inl (some { st0 with pc := 10, stack := [], locals := locs3, heap := { arenas := [{ arena with remapL4 := arena.remapL4.set idx.toNat val h }] } })
+          else Sum.inr none
+        else Sum.inr none) := rfl
+    rw [hraw]; simp [hslt, hlt, Algorithm.FlatHashLifeArena.setRemapL4, Array.set!, Array.setIfInBounds]
+  show runJvmRes 15 f_Algorithm_FlatHashLifeArena_setRemapL4_prog st0 = _
+  rw [h1, runJvmRes, Jvm.runJvmRes_nonbranch algHooks 5 _ _ _ rfl rfl, hstep]
+  rfl
 
-theorem flatHashLifeArena_setRemapCell_equiv (arena : Algorithm.FlatHashLifeArena) (idx val : UInt32) :
+theorem flatHashLifeArena_setRemapCell_equiv (arena : Algorithm.FlatHashLifeArena) (idx val : UInt32)
+    (hslt : idx.toBitVec.slt 0#32 = false) (hlt : idx.toNat < arena.remapCell.size) :
     runJvmRes 15 f_Algorithm_FlatHashLifeArena_setRemapCell_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]) =
       some (.unit, { (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]) with
         pc := 10, heap := { arenas := [arena.setRemapCell idx val] },
-        locals := setLocal (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]).locals 3 ((.ext (.arenaU32Ref 0 .remapCell))) }) := by rfl
+        locals := setLocal (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]).locals 3 ((.ext (.arenaU32Ref 0 .remapCell))) }) := by
+  let st0 := initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]
+  let locs3 := setLocal st0.locals 3 (.ext (.arenaU32Ref 0 .remapCell))
+  have h1 : runJvmRes 15 f_Algorithm_FlatHashLifeArena_setRemapCell_prog st0 =
+      runJvmRes 6 f_Algorithm_FlatHashLifeArena_setRemapCell_prog
+        { st0 with pc := 9, stack := [.i32 val, .i32 idx, .ext (.arenaU32Ref 0 .remapCell)], locals := locs3 } := rfl
+  have hstep : Jvm.stepInstr algHooks (.invokestatic "kotlin/UIntArray" "set-VXSXFK8" "([III)V")
+      { st0 with pc := 9, stack := [.i32 val, .i32 idx, .ext (.arenaU32Ref 0 .remapCell)], locals := locs3 } =
+      Sum.inl (some { st0 with pc := 10, stack := [], locals := locs3, heap := { arenas := [arena.setRemapCell idx val] } }) := by
+    have hraw : Jvm.stepInstr algHooks (.invokestatic "kotlin/UIntArray" "set-VXSXFK8" "([III)V")
+        { st0 with pc := 9, stack := [.i32 val, .i32 idx, .ext (.arenaU32Ref 0 .remapCell)], locals := locs3 } =
+        (if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < arena.remapCell.size then
+            Sum.inl (some { st0 with pc := 10, stack := [], locals := locs3, heap := { arenas := [{ arena with remapCell := arena.remapCell.set idx.toNat val h }] } })
+          else Sum.inr none
+        else Sum.inr none) := rfl
+    rw [hraw]; simp [hslt, hlt, Algorithm.FlatHashLifeArena.setRemapCell, Array.set!, Array.setIfInBounds]
+  show runJvmRes 15 f_Algorithm_FlatHashLifeArena_setRemapCell_prog st0 = _
+  rw [h1, runJvmRes, Jvm.runJvmRes_nonbranch algHooks 5 _ _ _ rfl rfl, hstep]
+  rfl
 
-theorem flatHashLifeArena_setCellStepRes_equiv (arena : Algorithm.FlatHashLifeArena) (idx val : UInt32) :
+theorem flatHashLifeArena_setCellStepRes_equiv (arena : Algorithm.FlatHashLifeArena) (idx val : UInt32)
+    (hslt : idx.toBitVec.slt 0#32 = false) (hlt : idx.toNat < arena.cellStepRes.size) :
     runJvmRes 15 f_Algorithm_FlatHashLifeArena_setCellStepRes_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]) =
       some (.unit, { (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]) with
         pc := 10, heap := { arenas := [arena.setCellStepRes idx val] },
-        locals := setLocal (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]).locals 3 ((.ext (.arenaU32Ref 0 .cellStepRes))) }) := by rfl
+        locals := setLocal (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]).locals 3 ((.ext (.arenaU32Ref 0 .cellStepRes))) }) := by
+  let st0 := initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i32 val)] [arena]
+  let locs3 := setLocal st0.locals 3 (.ext (.arenaU32Ref 0 .cellStepRes))
+  have h1 : runJvmRes 15 f_Algorithm_FlatHashLifeArena_setCellStepRes_prog st0 =
+      runJvmRes 6 f_Algorithm_FlatHashLifeArena_setCellStepRes_prog
+        { st0 with pc := 9, stack := [.i32 val, .i32 idx, .ext (.arenaU32Ref 0 .cellStepRes)], locals := locs3 } := rfl
+  have hstep : Jvm.stepInstr algHooks (.invokestatic "kotlin/UIntArray" "set-VXSXFK8" "([III)V")
+      { st0 with pc := 9, stack := [.i32 val, .i32 idx, .ext (.arenaU32Ref 0 .cellStepRes)], locals := locs3 } =
+      Sum.inl (some { st0 with pc := 10, stack := [], locals := locs3, heap := { arenas := [arena.setCellStepRes idx val] } }) := by
+    have hraw : Jvm.stepInstr algHooks (.invokestatic "kotlin/UIntArray" "set-VXSXFK8" "([III)V")
+        { st0 with pc := 9, stack := [.i32 val, .i32 idx, .ext (.arenaU32Ref 0 .cellStepRes)], locals := locs3 } =
+        (if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < arena.cellStepRes.size then
+            Sum.inl (some { st0 with pc := 10, stack := [], locals := locs3, heap := { arenas := [{ arena with cellStepRes := arena.cellStepRes.set idx.toNat val h }] } })
+          else Sum.inr none
+        else Sum.inr none) := rfl
+    rw [hraw]; simp [hslt, hlt, Algorithm.FlatHashLifeArena.setCellStepRes, Array.set!, Array.setIfInBounds]
+  show runJvmRes 15 f_Algorithm_FlatHashLifeArena_setCellStepRes_prog st0 = _
+  rw [h1, runJvmRes, Jvm.runJvmRes_nonbranch algHooks 5 _ _ _ rfl rfl, hstep]
+  rfl
 
-theorem flatHashLifeArena_setL4StepRes_equiv (arena : Algorithm.FlatHashLifeArena) (idx : UInt32) (val : UInt64) :
+theorem flatHashLifeArena_setL4StepRes_equiv (arena : Algorithm.FlatHashLifeArena) (idx : UInt32) (val : UInt64)
+    (hslt : idx.toBitVec.slt 0#32 = false)
+    (hlt1 : idx.toNat < arena.l4StepRes.size) (hlt2 : idx.toNat < arena.l4HasRes.size) :
     runJvmRes 25 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i64 val)] [arena]) =
       some (.unit, { (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i64 val)] [arena]) with
         pc := 17, heap := { arenas := [arena.setL4StepRes idx val] },
-        locals := setLocal (setLocal (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i64 val)] [arena]).locals 4 ((.ext (.arenaU64Ref 0 .l4StepRes)))) 5 ((.ext (.arenaU8Ref 0 .l4HasRes))) }) := by rfl
+        locals := setLocal (setLocal (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i64 val)] [arena]).locals 4 ((.ext (.arenaU64Ref 0 .l4StepRes)))) 5 ((.ext (.arenaU8Ref 0 .l4HasRes))) }) := by
+  let st0 := initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 idx), (2, .i64 val)] [arena]
+  let locs4 := setLocal st0.locals 4 (.ext (.arenaU64Ref 0 .l4StepRes))
+  let locs5 := setLocal locs4 5 (.ext (.arenaU8Ref 0 .l4HasRes))
+  let a1 := { arena with l4StepRes := arena.l4StepRes.set! idx.toNat val }
+  have h1 : runJvmRes 25 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog st0 =
+      runJvmRes 16 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog
+        { st0 with pc := 9, stack := [.i64 val, .i32 idx, .ext (.arenaU64Ref 0 .l4StepRes)], locals := locs4 } := rfl
+  have hstep1 : Jvm.stepInstr algHooks (.invokestatic "kotlin/ULongArray" "set-k8EXiF4" "([JIJ)V")
+      { st0 with pc := 9, stack := [.i64 val, .i32 idx, .ext (.arenaU64Ref 0 .l4StepRes)], locals := locs4 } =
+      Sum.inl (some { st0 with pc := 10, stack := [], locals := locs4, heap := { arenas := [a1] } }) := by
+    have hraw : Jvm.stepInstr algHooks (.invokestatic "kotlin/ULongArray" "set-k8EXiF4" "([JIJ)V")
+        { st0 with pc := 9, stack := [.i64 val, .i32 idx, .ext (.arenaU64Ref 0 .l4StepRes)], locals := locs4 } =
+        (if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < arena.l4StepRes.size then
+            Sum.inl (some { st0 with pc := 10, stack := [], locals := locs4, heap := { arenas := [{ arena with l4StepRes := arena.l4StepRes.set idx.toNat val h }] } })
+          else Sum.inr none
+        else Sum.inr none) := rfl
+    rw [hraw]; simp [a1, hslt, hlt1, Array.set!, Array.setIfInBounds]
+  have h2 : runJvmRes 15 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog
+      { st0 with pc := 10, stack := [], locals := locs4, heap := { arenas := [a1] } } =
+      runJvmRes 9 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog
+        { st0 with pc := 16, stack := [.i32 1, .i32 idx, .ext (.arenaU8Ref 0 .l4HasRes)], locals := locs5, heap := { arenas := [a1] } } := rfl
+  have hstep2 : Jvm.stepInstr algHooks (.invokestatic "kotlin/UByteArray" "set-VurrAj0" "([BIB)V")
+      { st0 with pc := 16, stack := [.i32 1, .i32 idx, .ext (.arenaU8Ref 0 .l4HasRes)], locals := locs5, heap := { arenas := [a1] } } =
+      Sum.inl (some { st0 with pc := 17, stack := [], locals := locs5, heap := { arenas := [arena.setL4StepRes idx val] } }) := by
+    have hraw : Jvm.stepInstr algHooks (.invokestatic "kotlin/UByteArray" "set-VurrAj0" "([BIB)V")
+        { st0 with pc := 16, stack := [.i32 1, .i32 idx, .ext (.arenaU8Ref 0 .l4HasRes)], locals := locs5, heap := { arenas := [a1] } } =
+        (if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < a1.l4HasRes.size then
+            Sum.inl (some { st0 with pc := 17, stack := [], locals := locs5, heap := { arenas := [{ a1 with l4HasRes := a1.l4HasRes.set idx.toNat 1 h }] } })
+          else Sum.inr none
+        else Sum.inr none) := rfl
+    have hlt2' : idx.toNat < a1.l4HasRes.size := hlt2
+    rw [hraw]; simp [a1, hslt, hlt2', Algorithm.FlatHashLifeArena.setL4StepRes, Array.set!, Array.setIfInBounds]
+  show runJvmRes 25 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog st0 = _
+  rw [h1]
+  rw [show runJvmRes 16 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog
+        { st0 with pc := 9, stack := [.i64 val, .i32 idx, .ext (.arenaU64Ref 0 .l4StepRes)], locals := locs4 } =
+      runJvmRes 15 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog
+        { st0 with pc := 10, stack := [], locals := locs4, heap := { arenas := [a1] } } by
+    rw [runJvmRes, Jvm.runJvmRes_nonbranch algHooks 15 _ _ _ rfl rfl, hstep1]]
+  rw [h2]
+  rw [show runJvmRes 9 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog
+        { st0 with pc := 16, stack := [.i32 1, .i32 idx, .ext (.arenaU8Ref 0 .l4HasRes)], locals := locs5, heap := { arenas := [a1] } } =
+      runJvmRes 8 f_Algorithm_FlatHashLifeArena_setL4StepRes_prog
+        { st0 with pc := 17, stack := [], locals := locs5, heap := { arenas := [arena.setL4StepRes idx val] } } by
+    rw [runJvmRes, Jvm.runJvmRes_nonbranch algHooks 8 _ _ _ rfl rfl, hstep2]]
+  rfl
 
 theorem flatHashLifeArena_setOverflow_equiv (arena : Algorithm.FlatHashLifeArena) :
     runJvmRes 15 f_Algorithm_FlatHashLifeArena_setOverflow_prog (initJvmState [(0, (.ext (.arenaRef 0)))] [arena]) =
@@ -288,16 +398,22 @@ private theorem stepStatic_ulongArrGetSize_u64
 private theorem stepStatic_ulongArrGet_u64
     {pc id : Nat} {idx : UInt32} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {arr : Array UInt64} (hget : u64[id]? = some arr) :
+    {arr : Array UInt64} (hget : u64[id]? = some arr)
+    (hslt : idx.toBitVec.slt 0#32 = false) (hlt : idx.toNat < arr.size) :
     stepInvokeStatic ⟨pc, .i32 idx :: (.ext (.u64Ref id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" =
       .inl (some ⟨pc + 1, .i64 (arr[idx.toNat]!) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩) := by
   have h1 : stepInvokeStatic ⟨pc, .i32 idx :: (.ext (.u64Ref id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" =
       match u64[id]? with
-      | some a => .inl (some ⟨pc + 1, .i64 (a[idx.toNat]!) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+      | some a =>
+        if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < a.size then
+            .inl (some ⟨pc + 1, .i64 a[idx.toNat] :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+          else .inr none
+        else .inr none
       | none => .inr none := rfl
-  rw [h1, hget]
+  rw [h1, hget]; simp [hslt, hlt, getElem!_pos]
 
 private theorem stepStatic_coerceIn
     {pc : Nat} {hi lo v : UInt32} {rest : List JvmVal} {locs : Nat → JvmVal}
@@ -313,11 +429,11 @@ private theorem stepStatic_coerceIn
   rw [h1, hlo]; rfl
 
 private theorem stepStatic_ulongArrCtor
-    {pc : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {pc id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} :
-    Jvm.stepInvokeStaticGeneric algHooks ⟨pc, stk, locs, jh, hp⟩
+    Jvm.stepInvokeStaticGeneric algHooks ⟨pc, .ext (.u64Ref id) :: rest, locs, jh, hp⟩
       "kotlin/ULongArray" "constructor-impl" "([J)[J" =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := rfl
+      .inl (some ⟨pc + 1, .ext (.u64Ref id) :: rest, locs, jh, hp⟩) := rfl
 
 private theorem stepStatic_arraysCopyOfRange_u64
     {pc : Nat} {id : Nat} {s e : UInt32} {rest : List JvmVal} {locs : Nat → JvmVal}
@@ -384,7 +500,7 @@ private theorem u64buf_toArray_of_prog (prog : List JvmInstr)
   rw [runJvmResFast_step_of_stepInstr' rfl (by simp) (hs := rfl) rfl]
   simp only [setLocal, ite_true]
   rw [runJvmResFast_step_of_stepInstr' rfl (by simp) (hs := rfl) rfl]
-  rw [runJvmResFast_invokestatic_step' (stepStatic_ulongArrGet_u64 rfl)]
+  rw [runJvmResFast_invokestatic_step' (stepStatic_ulongArrGet_u64 rfl (by decide) (by simp only [UInt32.toNat_zero]; omega))]
   simp only [UInt32.toNat_zero]
   rw [runJvmResFast_step_of_stepInstr' rfl (by simp) (hs := rfl) rfl]
   rw [runJvmResFast_invokestatic_generic' (Jvm.stepInvokeStatic_uint_ctor algHooks)]

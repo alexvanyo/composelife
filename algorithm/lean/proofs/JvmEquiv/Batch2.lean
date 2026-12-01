@@ -252,31 +252,37 @@ theorem cellBox_equiv (cells : Array UInt64) :
     runJvm 60 PlaintextLeanKt_f_Algorithm_cellBox_prog (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
       some (jvmBoxCellBox (Algorithm.cellBox cells)) := by
   apply runJvm_of_runJvmValFast0 60 _ _ _ rfl
-  have heval : runJvmValFast 60 PlaintextLeanKt_f_Algorithm_cellBox_prog 0 PlaintextLeanKt_f_Algorithm_cellBox_prog
-      (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
-      (if cells.size.toUInt32 == 0 then some (jvmBoxCellBox (0, 0, 0, 0))
-       else
-         let k := cells[0]!
-         let x := (k >>> 32).toUInt32.toInt32
-         let y := k.toUInt32.toInt32
-         some (jvmBoxCellBox (Algorithm.cellBounds cells 1 cells.size.toUInt32 x x y y))) := rfl
-  rw [heval]; unfold Algorithm.cellBox Algorithm.cellKeyX Algorithm.cellKeyY
-  by_cases h0 : cells.size.toUInt32 == 0 <;> simp [h0]
+  rcases cells with ⟨l⟩
+  cases l with
+  | nil => rfl
+  | cons k ks =>
+    have heval : runJvmValFast 60 PlaintextLeanKt_f_Algorithm_cellBox_prog 0 PlaintextLeanKt_f_Algorithm_cellBox_prog
+        (initJvmState [(0, (.ext (.u64Ref 0)))] [] [⟨k :: ks⟩]) =
+        (if ((k :: ks).length.toUInt32 == 0) then some (jvmBoxCellBox (0, 0, 0, 0))
+         else
+           let x := (k >>> 32).toUInt32.toInt32
+           let y := k.toUInt32.toInt32
+           some (jvmBoxCellBox (Algorithm.cellBounds ⟨k :: ks⟩ 1 (k :: ks).length.toUInt32 x x y y))) := rfl
+    rw [heval]; unfold Algorithm.cellBox Algorithm.cellKeyX Algorithm.cellKeyY
+    split <;> simp_all
 
 theorem cellBox_1_equiv (cells : Array UInt64) :
     runJvm 60 RleLeanKt_f_Algorithm_cellBox_prog (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
       some (jvmBoxCellBox (Algorithm.cellBox cells)) := by
   apply runJvm_of_runJvmValFast0 60 _ _ _ rfl
-  have heval : runJvmValFast 60 RleLeanKt_f_Algorithm_cellBox_prog 0 RleLeanKt_f_Algorithm_cellBox_prog
-      (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
-      (if cells.size.toUInt32 == 0 then some (jvmBoxCellBox (0, 0, 0, 0))
-       else
-         let k := cells[0]!
-         let x := (k >>> 32).toUInt32.toInt32
-         let y := k.toUInt32.toInt32
-         some (jvmBoxCellBox (Algorithm.cellBounds cells 1 cells.size.toUInt32 x x y y))) := rfl
-  rw [heval]; unfold Algorithm.cellBox Algorithm.cellKeyX Algorithm.cellKeyY
-  by_cases h0 : cells.size.toUInt32 == 0 <;> simp [h0]
+  rcases cells with ⟨l⟩
+  cases l with
+  | nil => rfl
+  | cons k ks =>
+    have heval : runJvmValFast 60 RleLeanKt_f_Algorithm_cellBox_prog 0 RleLeanKt_f_Algorithm_cellBox_prog
+        (initJvmState [(0, (.ext (.u64Ref 0)))] [] [⟨k :: ks⟩]) =
+        (if ((k :: ks).length.toUInt32 == 0) then some (jvmBoxCellBox (0, 0, 0, 0))
+         else
+           let x := (k >>> 32).toUInt32.toInt32
+           let y := k.toUInt32.toInt32
+           some (jvmBoxCellBox (Algorithm.cellBounds ⟨k :: ks⟩ 1 (k :: ks).length.toUInt32 x x y y))) := rfl
+    rw [heval]; unfold Algorithm.cellBox Algorithm.cellKeyX Algorithm.cellKeyY
+    split <;> simp_all
 
 theorem emptyAtHeight_equiv (h : UInt32) :
     runJvm 30 f_Algorithm_emptyAtHeight_prog (initJvmState [(0, .i32 h)]) =
@@ -712,13 +718,129 @@ private theorem runJvmResFast_ulongArrayNew (fuel : Nat) (prog : List JvmInstr) 
   dsimp only
   simp only [↓reduceIte]
 
+private theorem u32_slt_zero_false {idx : UInt32} (h : idx.toNat < 2 ^ 31) :
+    idx.toBitVec.slt 0#32 = false := by
+  rw [BitVec.slt_eq_decide]
+  have h0 : (0#32 : BitVec 32).toInt = 0 := rfl
+  have hi : idx.toBitVec.toInt = (idx.toNat : Int) := by
+    rw [BitVec.toInt_eq_toNat_cond]
+    have h2 : 2 * idx.toBitVec.toNat < 2 ^ 32 := by
+      have : idx.toBitVec.toNat = idx.toNat := rfl
+      omega
+    simp only [h2, ↓reduceIte]; rfl
+  rw [h0, hi]
+  exact decide_eq_false (by omega)
+
+private theorem runJvmResFast_ulongArrGetU64 (fuel : Nat) (prog : List JvmInstr) (pc : Nat)
+    (rest : List JvmInstr) (pc0 : Nat) (idx : UInt32) (id : Nat) (stk : List JvmVal) (locs : Nat → JvmVal)
+    (jh : Jvm.JvmHeap AlgExt) (ar : List Algorithm.FlatHashLifeArena) (u64 : List (Array UInt64))
+    (asc : List Algorithm.AsciiBytes) (arr : Array UInt64)
+    (hu : u64[id]? = some arr) (hslt : idx.toBitVec.slt 0#32 = false) (hlt : idx.toNat < arr.size) :
+    runJvmResFast (fuel + 1) prog pc
+      (.invokestatic "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" :: rest)
+      ⟨pc0, .i32 idx :: .ext (.u64Ref id) :: stk, locs, jh, ⟨ar, u64, asc⟩⟩ =
+      runJvmResFast fuel prog (pc + 1) rest
+        ⟨pc + 1, .i64 (arr[idx.toNat]!) :: stk, locs, jh, ⟨ar, u64, asc⟩⟩ := by
+  apply Jvm.runJvmResFast_invokestatic_step algHooks
+  have hraw : Jvm.stepInvokeStaticGeneric algHooks
+      ⟨pc, .i32 idx :: .ext (.u64Ref id) :: stk, locs, jh, ⟨ar, u64, asc⟩⟩
+      "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" =
+      match u64[id]? with
+      | some a =>
+        if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < a.size then
+            .inl (some ⟨pc + 1, .i64 a[idx.toNat] :: stk, locs, jh, ⟨ar, u64, asc⟩⟩)
+          else .inr none
+        else .inr none
+      | none => .inr none := rfl
+  rw [hraw, hu]; simp [hslt, hlt, getElem!_pos]
+
+private theorem runJvmResFast_ulongArrSetU64 (fuel : Nat) (prog : List JvmInstr) (pc : Nat)
+    (rest : List JvmInstr) (pc0 : Nat) (val : UInt64) (idx : UInt32) (id : Nat) (stk : List JvmVal)
+    (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt) (ar : List Algorithm.FlatHashLifeArena)
+    (u64 : List (Array UInt64)) (asc : List Algorithm.AsciiBytes) (arr : Array UInt64)
+    (hu : u64[id]? = some arr) (hslt : idx.toBitVec.slt 0#32 = false) (hlt : idx.toNat < arr.size) :
+    runJvmResFast (fuel + 1) prog pc
+      (.invokestatic "kotlin/ULongArray" "set-k8EXiF4" "([JIJ)V" :: rest)
+      ⟨pc0, .i64 val :: .i32 idx :: .ext (.u64Ref id) :: stk, locs, jh, ⟨ar, u64, asc⟩⟩ =
+      runJvmResFast fuel prog (pc + 1) rest
+        ⟨pc + 1, stk, locs, jh, ⟨ar, u64.set id (arr.set! idx.toNat val), asc⟩⟩ := by
+  apply Jvm.runJvmResFast_invokestatic_step algHooks
+  have hraw : Jvm.stepInvokeStaticGeneric algHooks
+      ⟨pc, .i64 val :: .i32 idx :: .ext (.u64Ref id) :: stk, locs, jh, ⟨ar, u64, asc⟩⟩
+      "kotlin/ULongArray" "set-k8EXiF4" "([JIJ)V" =
+      match u64[id]? with
+      | some a =>
+        if !idx.toBitVec.slt 0#32 then
+          if h : idx.toNat < a.size then
+            .inl (some ⟨pc + 1, stk, locs, jh, ⟨ar, u64.set id (a.set idx.toNat val h), asc⟩⟩)
+          else .inr none
+        else .inr none
+      | none => .inr none := rfl
+  rw [hraw, hu]; simp [hslt, hlt, Array.set!, Array.setIfInBounds]
+
+private theorem runJvmResFast_stepChunk_norm {m f pc : Nat} {prog instrs : List JvmInstr} {st : JvmState} :
+    runJvmResFast f prog pc instrs st = afterResBlockChunk (stepResBlockChunk m f pc instrs st) prog :=
+  runJvmResFast_stepBlockChunk m f prog pc instrs st
+
+private theorem u64Buf_copy_size (arr : Array UInt64) (lim i : UInt32) (n : Nat) :
+    (Algorithm.copyU64 arr lim i (Array.replicate n 0)).size = n := by
+  have hgen : ∀ (dst : Array UInt64) (i lim : UInt32),
+      (Algorithm.copyU64 arr lim i dst).size = dst.size := by
+    intro dst i lim
+    induction hk : (lim.toNat - i.toNat) generalizing dst i with
+    | zero =>
+      rw [Algorithm.copyU64]
+      split
+      · exfalso
+        have hlt : i.toNat < lim.toNat := by assumption
+        omega
+      · rfl
+    | succ k ih =>
+      rw [Algorithm.copyU64]
+      split
+      · rename_i hlt
+        have hlt_n : i.toNat < lim.toNat := hlt
+        have hlim : lim.toNat < 2 ^ 32 := lim.toBitVec.isLt
+        have hi1 : (i + 1).toNat = i.toNat + 1 := by
+          rw [UInt32.toNat_add]; simp only [UInt32.toNat_one]; exact Nat.mod_eq_of_lt (by omega)
+        rw [ih (dst.set! i.toNat arr[i.toNat]!) (i + 1) (by omega)]
+        simp
+      · rfl
+  rw [hgen]; simp
+
 macro "prove_u64Buf_push" prog:ident arr:ident hsz:ident : tactic =>
   `(tactic| (
     apply runJvmRes_map_of_runJvmResFast0 _ 65 _ _ _ rfl
-    jvm_step_blk0 $prog
-    rw [show UInt32.toNat 0 = 0 from rfl, compareUnsigned_slt']
+    -- Step pc 0..1 (aload 0, iconst 0)
+    (conv => lhs; arg 2; rw [runJvmResFast_stepBlockChunk 2]; arg 1; jvm_whnf_blk)
+    rw [afterResBlockChunk_cont]
+    (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
+    -- Step pc 2 (ULongArray.get at 0)
+    rw [runJvmResFast_ulongArrGetU64 (hu := rfl) (hslt := by decide) (hlt := by simp only [UInt32.toNat_zero]; omega)]
+    rw [show UInt32.toNat 0 = 0 from rfl]
+    (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
+    -- Step to branch at iflt 45
+    jvm_step_blk $prog
+    rw [compareUnsigned_slt']
+    have hcnt_add : (($arr)[0]!.toUInt32 + 1).toNat = ($arr)[0]!.toUInt32.toNat + 1 := by
+      rw [UInt32.toNat_add]; simp only [UInt32.toNat_one]; exact Nat.mod_eq_of_lt (by omega)
+    have hcnt_slt : (($arr)[0]!.toUInt32 + 1).toBitVec.slt 0#32 = false := u32_slt_zero_false (by omega)
     by_cases hlt : ($arr)[0]!.toUInt32 + 1 < ($arr).size.toUInt32
     · simp only [hlt, decide_true, ite_true]
+      have hcnt_lt_arr : (($arr)[0]!.toUInt32 + 1).toNat < ($arr).size := by
+        have hlt_n : (($arr)[0]!.toUInt32 + 1).toNat < ($arr).size.toUInt32.toNat := hlt
+        have hsz_eq : ($arr).size.toUInt32.toNat = ($arr).size := Nat.mod_eq_of_lt (by omega)
+        omega
+      (conv => lhs; arg 2; rw [runJvmResFast_stepBlockChunk 3]; arg 1; jvm_whnf_blk)
+      rw [afterResBlockChunk_cont]
+      (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
+      rw [runJvmResFast_ulongArrSetU64 (hu := rfl) (hslt := hcnt_slt) (hlt := hcnt_lt_arr)]
+      (conv => lhs; arg 2; rw [runJvmResFast_stepBlockChunk 5]; arg 1; jvm_whnf_blk)
+      rw [afterResBlockChunk_cont]
+      (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
+      rw [runJvmResFast_ulongArrSetU64 (hu := rfl) (hslt := by decide) (hlt := by simp [Array.size_set!]; omega)]
+      (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
       jvm_step_blk $prog
       simp [Algorithm.U64Buf.push, hlt]
     · simp only [hlt, decide_false, Bool.false_eq_true, ite_false]
@@ -729,42 +851,66 @@ macro "prove_u64Buf_push" prog:ident arr:ident hsz:ident : tactic =>
       (conv => lhs; arg 2; arg 5; arg 2; rw [uint32_shl_one'])
       rw [runJvmResFast_ulongArrayNew (hsz := u32_double_add1_slt_zero $hsz)]
       (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
-      jvm_step_blk $prog
       have hnat : ((($arr).size % 4294967296) <<< 1 + 1) % 4294967296 =
           (2 * ($arr).size + 1) % 4294967296 := by
         rw [Nat.mod_eq_of_lt (by omega), Nat.shiftLeft_eq]
         omega
+      have hnew_sz : (($arr).size.toUInt32 <<< 1 + 1).toNat = 2 * ($arr).size + 1 := by
+        have hsz_nat : ($arr).size.toUInt32.toNat = ($arr).size := Nat.mod_eq_of_lt (by omega)
+        have hshl : (($arr).size.toUInt32 <<< 1).toNat = 2 * ($arr).size := by
+          rw [UInt32.toNat_shiftLeft, hsz_nat, UInt32.toNat_one]
+          rw [show (1 : Nat) % 32 = 1 from rfl, Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by omega)]
+          omega
+        rw [UInt32.toNat_add, hshl, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+      -- Step pc 25..33 (through copyU64 to set-k8EXiF4 at cnt)
+      (conv => lhs; arg 2; rw [runJvmResFast_stepBlockChunk 9]; arg 1; jvm_whnf_blk)
+      rw [afterResBlockChunk_cont]
+      (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
+      rw [runJvmResFast_ulongArrSetU64 (hu := rfl) (hslt := hcnt_slt)
+        (hlt := by rw [u64Buf_copy_size]; omega)]
+      (conv => lhs; arg 2; rw [runJvmResFast_stepBlockChunk 5]; arg 1; jvm_whnf_blk)
+      rw [afterResBlockChunk_cont]
+      (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
+      rw [runJvmResFast_ulongArrSetU64 (hu := rfl) (hslt := by decide)
+        (hlt := by simp only [UInt32.toNat_zero, Array.size_set!]; rw [u64Buf_copy_size]; omega)]
+      (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
+      jvm_step_blk $prog
       simp [Algorithm.U64Buf.push, hlt, hnat]))
 
-theorem u64Buf_push_equiv (arr : Array UInt64) (x : UInt64) (hsz : arr.size < 2 ^ 30) :
+theorem u64Buf_push_equiv (arr : Array UInt64) (x : UInt64)
+    (h1 : 1 ≤ arr.size) (hsz : arr.size < 2 ^ 30) (hcnt : arr[0]!.toUInt32.toNat + 1 ≤ arr.size) :
     (runJvmRes 65 Life105LeanKt_f_Algorithm_U64Buf_push_prog (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i64 x)] [] [arr])).map
       (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (if arr[0]!.toUInt32 + 1 < arr.size.toUInt32 then ((.ext (.u64Ref 0)), [Algorithm.U64Buf.push arr x])
             else ((.ext (.u64Ref 1)), [arr, Algorithm.U64Buf.push arr x])) := by
   prove_u64Buf_push Life105LeanKt_f_Algorithm_U64Buf_push_prog arr hsz
 
-theorem u64Buf_push_1_equiv (arr : Array UInt64) (x : UInt64) (hsz : arr.size < 2 ^ 30) :
+theorem u64Buf_push_1_equiv (arr : Array UInt64) (x : UInt64)
+    (h1 : 1 ≤ arr.size) (hsz : arr.size < 2 ^ 30) (hcnt : arr[0]!.toUInt32.toNat + 1 ≤ arr.size) :
     (runJvmRes 65 Life106LeanKt_f_Algorithm_U64Buf_push_prog (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i64 x)] [] [arr])).map
       (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (if arr[0]!.toUInt32 + 1 < arr.size.toUInt32 then ((.ext (.u64Ref 0)), [Algorithm.U64Buf.push arr x])
             else ((.ext (.u64Ref 1)), [arr, Algorithm.U64Buf.push arr x])) := by
   prove_u64Buf_push Life106LeanKt_f_Algorithm_U64Buf_push_prog arr hsz
 
-theorem u64Buf_push_2_equiv (arr : Array UInt64) (x : UInt64) (hsz : arr.size < 2 ^ 30) :
+theorem u64Buf_push_2_equiv (arr : Array UInt64) (x : UInt64)
+    (h1 : 1 ≤ arr.size) (hsz : arr.size < 2 ^ 30) (hcnt : arr[0]!.toUInt32.toNat + 1 ≤ arr.size) :
     (runJvmRes 65 MacroCellLeanKt_f_Algorithm_U64Buf_push_prog (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i64 x)] [] [arr])).map
       (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (if arr[0]!.toUInt32 + 1 < arr.size.toUInt32 then ((.ext (.u64Ref 0)), [Algorithm.U64Buf.push arr x])
             else ((.ext (.u64Ref 1)), [arr, Algorithm.U64Buf.push arr x])) := by
   prove_u64Buf_push MacroCellLeanKt_f_Algorithm_U64Buf_push_prog arr hsz
 
-theorem u64Buf_push_3_equiv (arr : Array UInt64) (x : UInt64) (hsz : arr.size < 2 ^ 30) :
+theorem u64Buf_push_3_equiv (arr : Array UInt64) (x : UInt64)
+    (h1 : 1 ≤ arr.size) (hsz : arr.size < 2 ^ 30) (hcnt : arr[0]!.toUInt32.toNat + 1 ≤ arr.size) :
     (runJvmRes 65 PlaintextLeanKt_f_Algorithm_U64Buf_push_prog (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i64 x)] [] [arr])).map
       (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (if arr[0]!.toUInt32 + 1 < arr.size.toUInt32 then ((.ext (.u64Ref 0)), [Algorithm.U64Buf.push arr x])
             else ((.ext (.u64Ref 1)), [arr, Algorithm.U64Buf.push arr x])) := by
   prove_u64Buf_push PlaintextLeanKt_f_Algorithm_U64Buf_push_prog arr hsz
 
-theorem u64Buf_push_4_equiv (arr : Array UInt64) (x : UInt64) (hsz : arr.size < 2 ^ 30) :
+theorem u64Buf_push_4_equiv (arr : Array UInt64) (x : UInt64)
+    (h1 : 1 ≤ arr.size) (hsz : arr.size < 2 ^ 30) (hcnt : arr[0]!.toUInt32.toNat + 1 ≤ arr.size) :
     (runJvmRes 65 RleLeanKt_f_Algorithm_U64Buf_push_prog (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i64 x)] [] [arr])).map
       (fun p => (p.1, p.2.heap.u64Arrays)) =
       some (if arr[0]!.toUInt32 + 1 < arr.size.toUInt32 then ((.ext (.u64Ref 0)), [Algorithm.U64Buf.push arr x])

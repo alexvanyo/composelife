@@ -358,8 +358,67 @@ def isSubtypeOf (objCls targetCls : String) : Bool :=
         "com/alexvanyo/composelife/model/RLEWarning$CharAfterEnd" => true
     | _, _ => false
 
-def checkInstanceOf : String → JvmVal → Bool :=
-  let base := Jvm.defaultCheckInstanceOf fun cls ext =>
+private def algStdIsSubtypeOf (subCls supCls : String) : Bool :=
+  subCls == supCls || supCls == "java/lang/Object" ||
+  match subCls, supCls with
+  | "java/util/ArrayList", "java/util/AbstractList"
+  | "java/util/ArrayList", "java/util/AbstractCollection"
+  | "java/util/ArrayList", "java/util/List"
+  | "java/util/ArrayList", "java/util/Collection"
+  | "java/util/ArrayList", "java/lang/Iterable"
+  | "java/util/ArrayList", "java/util/RandomAccess"
+  | "java/util/ArrayList", "java/lang/Cloneable"
+  | "java/util/ArrayList", "java/io/Serializable"
+  | "java/util/LinkedHashSet", "java/util/HashSet"
+  | "java/util/LinkedHashSet", "java/util/Set"
+  | "java/util/LinkedHashSet", "java/util/Collection"
+  | "java/util/LinkedHashSet", "java/lang/Iterable"
+  | "java/util/HashSet", "java/util/Set"
+  | "java/util/HashSet", "java/util/Collection"
+  | "java/util/HashSet", "java/lang/Iterable"
+  | "java/lang/String", "java/lang/CharSequence"
+  | "java/lang/String", "java/io/Serializable"
+  | "java/lang/String", "java/lang/Comparable"
+  | "java/lang/StringBuilder", "java/lang/AbstractStringBuilder"
+  | "java/lang/StringBuilder", "java/lang/CharSequence"
+  | "java/lang/StringBuilder", "java/lang/Appendable"
+  | "java/lang/StringBuilder", "java/lang/Comparable"
+  | "java/lang/StringBuilder", "java/io/Serializable"
+  | "java/lang/Byte", "java/lang/Number"
+  | "java/lang/Byte", "java/io/Serializable"
+  | "java/lang/Byte", "java/lang/Comparable"
+  | "java/lang/Boolean", "java/io/Serializable"
+  | "java/lang/Boolean", "java/lang/Comparable"
+  | "java/lang/Integer", "java/lang/Number"
+  | "java/lang/Integer", "java/io/Serializable"
+  | "java/lang/Integer", "java/lang/Comparable"
+  | "java/lang/Long", "java/lang/Number"
+  | "java/lang/Long", "java/io/Serializable"
+  | "java/lang/Long", "java/lang/Comparable"
+  | "java/lang/Number", "java/io/Serializable"
+  | "[Ljava/lang/String;", "[Ljava/lang/Object;"
+  | "[Ljava/lang/String;", "[Ljava/lang/CharSequence;"
+  | "[Ljava/lang/String;", "[Ljava/io/Serializable;"
+  | "[Ljava/lang/String;", "[Ljava/lang/Comparable;"
+  | "[Ljava/lang/String;", "java/lang/Cloneable"
+  | "[Ljava/lang/String;", "java/io/Serializable" => true
+  | _, _ => false
+
+def checkInstanceOf (cls : String) (v : JvmVal) : Bool :=
+  match v with
+  | .allocRef objCls => isSubtypeOf objCls cls
+  | .null | .unit | .uninit | .i32 _ | .i64 _ | .f32 _ | .f64 _ | .bool _ | .heapRef _ => false
+  | .boxedBool _ => algStdIsSubtypeOf "java/lang/Boolean" cls
+  | .boxedByte _ => algStdIsSubtypeOf "java/lang/Byte" cls
+  | .boxedInt _ => algStdIsSubtypeOf "java/lang/Integer" cls
+  | .boxedLong _ => algStdIsSubtypeOf "java/lang/Long" cls
+  | .boxedUByte _ => cls == "kotlin/UByte" || cls == "java/lang/Object" || cls == "java/lang/Comparable"
+  | .boxedUInt _ => cls == "kotlin/UInt" || cls == "java/lang/Object" || cls == "java/lang/Comparable"
+  | .boxedULong _ => cls == "kotlin/ULong" || cls == "java/lang/Object" || cls == "java/lang/Comparable"
+  | .pair _ _ => cls == "kotlin/Pair" || cls == "java/lang/Object" || cls == "java/io/Serializable"
+  | .str _ => algStdIsSubtypeOf "java/lang/String" cls
+  | .strArr _ => algStdIsSubtypeOf "[Ljava/lang/String;" cls
+  | .ext ext =>
     match cls, ext with
     | "java/lang/Object", _ => true
     | "com/alexvanyo/composelife/model/HashLifeStepState", .hlState _ => true
@@ -373,13 +432,22 @@ def checkInstanceOf : String → JvmVal → Bool :=
     | "kotlin/jvm/functions/Function1", .fnMcToOptMc _ => true
     | "kotlin/jvm/functions/Function1", .fnHlToHl _ => true
     | _, _ => false
-  fun cls v =>
-    match v with
-    | .allocRef objCls => isSubtypeOf objCls cls
-    | _ => base cls v
 
-def checkCast : String → JvmVal → Option JvmVal :=
-  let base := Jvm.defaultCheckCast fun cls ext =>
+def checkCast (cls : String) (v : JvmVal) : Option JvmVal :=
+  match v with
+  | .null => some .null
+  | .allocRef objCls => if isSubtypeOf objCls cls then some v else none
+  | .boxedBool _ => if algStdIsSubtypeOf "java/lang/Boolean" cls then some v else none
+  | .boxedByte _ => if algStdIsSubtypeOf "java/lang/Byte" cls then some v else none
+  | .boxedInt _ => if algStdIsSubtypeOf "java/lang/Integer" cls then some v else none
+  | .boxedLong _ => if algStdIsSubtypeOf "java/lang/Long" cls then some v else none
+  | .boxedUByte _ => if cls == "kotlin/UByte" || cls == "java/lang/Object" || cls == "java/lang/Comparable" then some v else none
+  | .boxedUInt _ => if cls == "kotlin/UInt" || cls == "java/lang/Object" || cls == "java/lang/Comparable" then some v else none
+  | .boxedULong _ => if cls == "kotlin/ULong" || cls == "java/lang/Object" || cls == "java/lang/Comparable" then some v else none
+  | .pair _ _ => if cls == "kotlin/Pair" || cls == "java/lang/Object" || cls == "java/io/Serializable" then some v else none
+  | .str _ => if algStdIsSubtypeOf "java/lang/String" cls then some v else none
+  | .strArr _ => if algStdIsSubtypeOf "[Ljava/lang/String;" cls then some v else none
+  | .ext ext =>
     match cls, ext with
     | "java/lang/Object", _ => some (.ext ext)
     | "com/alexvanyo/composelife/model/HashLifeStepState", .hlState _ => some (.ext ext)
@@ -393,10 +461,7 @@ def checkCast : String → JvmVal → Option JvmVal :=
     | "kotlin/jvm/functions/Function1", .fnMcToOptMc _ => some (.ext ext)
     | "kotlin/jvm/functions/Function1", .fnHlToHl _ => some (.ext ext)
     | _, _ => none
-  fun cls v =>
-    match v with
-    | .allocRef objCls => if isSubtypeOf objCls cls then some v else none
-    | _ => base cls v
+  | _ => none
 
 def algResolveStatic (_st : JvmState) (cls field _desc : String) : Option JvmVal :=
   match cls, field with
@@ -879,11 +944,11 @@ def decodeDagWriter (h : Jvm.JvmHeap AlgExt) : JvmVal → Option Algorithm.DagWr
   | .ext (.dagWriter w) => some w
   | .heapRef addr =>
     match h.get? addr with
-    | some (.objArray _ elems) =>
+    | some (.objArray "java/lang/Object" elems) =>
       match (elems[1]? : Option JvmVal), (elems[2]? : Option JvmVal), (elems[3]? : Option JvmVal) with
       | some (.ext (.strGrowBuf lines)), some (.heapRef lAddr), some (.heapRef nAddr) =>
         match h.get? lAddr, h.get? nAddr with
-        | some (.objArray _ lBuckets), some (.objArray _ nBuckets) => do
+        | some (.objArray "java/lang/Object" lBuckets), some (.objArray "java/lang/Object" nBuckets) => do
           let fuel := h.objects.size + 2
           let leafT ← lBuckets.foldlM (fun acc v => (decodeLeafBucketList h fuel v).map acc.push) #[]
           let nodeT ← nBuckets.foldlM (fun acc v => (decodeNodeBucketList h fuel v).map acc.push) #[]
@@ -1211,16 +1276,23 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
     match evalPureKotlinFromHeap st.jvmHeap wVal with
     | some r => .inl (some { st with pc := st.pc + 1, stack := .i32 r :: rest })
     | none => .inr none
-  | "kotlin/ULongArray", "constructor-impl", "([J)[J", _ =>
-    .inl (some { st with pc := st.pc + 1 })
-  -- Note: `.arenaU*Ref` and `.u64Ref` are `AlgExt` abstract views of Lean-domain `FlatHashLifeArena`
-  -- and `U64Buf` arrays; pre-existing `proofs/JvmEquiv` lemmas state unguarded Lean `Array[i]!`/`.set!`
-  -- equivalence over them. Real JVM arrays use `jvm-lean`'s `HeapObj` with strict bounds checks.
+  | "kotlin/ULongArray", "constructor-impl", "([J)[J", .ext (.u64Ref id) :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .ext (.u64Ref id) :: rest })
+  | "kotlin/ULongArray", "constructor-impl", "([J)[J", .ext (.arenaU64Ref id f) :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .ext (.arenaU64Ref id f) :: rest })
+  | "kotlin/ULongArray", "constructor-impl", "([J)[J", .heapRef addr :: rest =>
+    match st.jvmHeap.get? addr with
+    | some (.longArray _) => .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest })
+    | _ => .inr none
   | "kotlin/UIntArray", "get-pVg5ArA", "([II)I", .i32 idx :: .ext (.arenaU32Ref id f) :: rest =>
     match st.heap.arenas[id]? with
     | some a =>
-      let val := (getArenaU32 a f)[idx.toNat]!
-      .inl (some { st with pc := st.pc + 1, stack := .i32 val :: rest })
+      let arr := getArenaU32 a f
+      if !idx.toBitVec.slt 0#32 then
+        if h : idx.toNat < arr.size then
+          .inl (some { st with pc := st.pc + 1, stack := .i32 arr[idx.toNat] :: rest })
+        else .inr none
+      else .inr none
     | none => .inr none
   | "kotlin/UIntArray", "getSize-impl", "([I)I", .ext (.arenaU32Ref id f) :: rest =>
     match st.heap.arenas[id]? with
@@ -1228,17 +1300,37 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
       .inl (some { st with pc := st.pc + 1, stack := .i32 (getArenaU32 a f).size.toUInt32 :: rest })
     | none => .inr none
   | "kotlin/UIntArray", "set-VXSXFK8", "([III)V", .i32 val :: .i32 idx :: .ext (.arenaU32Ref id f) :: rest =>
-    .inl (updateArena { st with stack := rest } id
-      (fun a => setArenaU32 a f ((getArenaU32 a f).set! idx.toNat val)))
+    match st.heap.arenas[id]? with
+    | some a =>
+      let arr := getArenaU32 a f
+      if !idx.toBitVec.slt 0#32 then
+        if h : idx.toNat < arr.size then
+          .inl (updateArena { st with stack := rest } id
+            (fun a => setArenaU32 a f (arr.set idx.toNat val h)))
+        else .inr none
+      else .inr none
+    | none => .inr none
   | "kotlin/UByteArray", "get-w2LRezQ", "([BI)B", .i32 idx :: .ext (.arenaU8Ref id f) :: rest =>
     match st.heap.arenas[id]? with
     | some a =>
-      let val := (getArenaU8 a f)[idx.toNat]!
-      .inl (some { st with pc := st.pc + 1, stack := .i32 val.toInt8.toInt32.toUInt32 :: rest })
+      let arr := getArenaU8 a f
+      if !idx.toBitVec.slt 0#32 then
+        if h : idx.toNat < arr.size then
+          .inl (some { st with pc := st.pc + 1, stack := .i32 arr[idx.toNat].toInt8.toInt32.toUInt32 :: rest })
+        else .inr none
+      else .inr none
     | none => .inr none
   | "kotlin/UByteArray", "set-VurrAj0", "([BIB)V", .i32 val :: .i32 idx :: .ext (.arenaU8Ref id f) :: rest =>
-    .inl (updateArena { st with stack := rest } id
-      (fun a => setArenaU8 a f ((getArenaU8 a f).set! idx.toNat val.toUInt8)))
+    match st.heap.arenas[id]? with
+    | some a =>
+      let arr := getArenaU8 a f
+      if !idx.toBitVec.slt 0#32 then
+        if h : idx.toNat < arr.size then
+          .inl (updateArena { st with stack := rest } id
+            (fun a => setArenaU8 a f (arr.set idx.toNat val.toUInt8 h)))
+        else .inr none
+      else .inr none
+    | none => .inr none
   | "kotlin/ULongArray", "constructor-impl", "(I)[J", .i32 sz :: rest =>
     if sz.toBitVec.slt 0#32 then .inr none
     else
@@ -1250,13 +1342,21 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
   | "kotlin/ULongArray", "get-s-VKNKU", "([JI)J", .i32 idx :: .ext (.arenaU64Ref id f) :: rest =>
     match st.heap.arenas[id]? with
     | some a =>
-      let val := (getArenaU64 a f)[idx.toNat]!
-      .inl (some { st with pc := st.pc + 1, stack := .i64 val :: rest })
+      let arr := getArenaU64 a f
+      if !idx.toBitVec.slt 0#32 then
+        if h : idx.toNat < arr.size then
+          .inl (some { st with pc := st.pc + 1, stack := .i64 arr[idx.toNat] :: rest })
+        else .inr none
+      else .inr none
     | none => .inr none
   | "kotlin/ULongArray", "get-s-VKNKU", "([JI)J", .i32 idx :: .ext (.u64Ref id) :: rest =>
     match st.heap.u64Arrays[id]? with
     | some arr =>
-      .inl (some { st with pc := st.pc + 1, stack := .i64 (arr[idx.toNat]!) :: rest })
+      if !idx.toBitVec.slt 0#32 then
+        if h : idx.toNat < arr.size then
+          .inl (some { st with pc := st.pc + 1, stack := .i64 arr[idx.toNat] :: rest })
+        else .inr none
+      else .inr none
     | none => .inr none
   | "kotlin/ULongArray", "getSize-impl", "([J)I", .ext (.u64Ref id) :: rest =>
     match st.heap.u64Arrays[id]? with
@@ -1266,13 +1366,25 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
   | "kotlin/ULongArray", "set-k8EXiF4", "([JIJ)V", .i64 val :: .i32 idx :: .ext (.u64Ref id) :: rest =>
     match st.heap.u64Arrays[id]? with
     | some arr =>
-      .inl (some { st with
-        pc := st.pc + 1, stack := rest,
-        heap := { st.heap with u64Arrays := st.heap.u64Arrays.set id (arr.set! idx.toNat val) } })
+      if !idx.toBitVec.slt 0#32 then
+        if h : idx.toNat < arr.size then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with u64Arrays := st.heap.u64Arrays.set id (arr.set idx.toNat val h) } })
+        else .inr none
+      else .inr none
     | none => .inr none
   | "kotlin/ULongArray", "set-k8EXiF4", "([JIJ)V", .i64 val :: .i32 idx :: .ext (.arenaU64Ref id f) :: rest =>
-    .inl (updateArena { st with stack := rest } id
-      (fun a => setArenaU64 a f ((getArenaU64 a f).set! idx.toNat val)))
+    match st.heap.arenas[id]? with
+    | some a =>
+      let arr := getArenaU64 a f
+      if !idx.toBitVec.slt 0#32 then
+        if h : idx.toNat < arr.size then
+          .inl (updateArena { st with stack := rest } id
+            (fun a => setArenaU64 a f (arr.set idx.toNat val h)))
+        else .inr none
+      else .inr none
+    | none => .inr none
   | "kotlin/collections/ArraysKt", "copyOfRange", "([JII)[J", .i32 e :: .i32 s :: .ext (.u64Ref id) :: rest =>
     match st.heap.u64Arrays[id]? with
     | some arr =>
@@ -2278,10 +2390,14 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
       match decodeBytes st bytesVal with
       | some bytes =>
         let p' := Algorithm.skipSpaces bytes pos limit
-        let res :=
-          if p' < limit && bytes.data[p'.toNat]! == ch.toUInt8 then .boxedUInt (p' + 1)
-          else .null
-        .inl (some { st with pc := st.pc + 1, stack := res :: rest })
+        if p' < limit then
+          match bytes.data[p'.toNat]? with
+          | some b =>
+            let res := if b == ch.toUInt8 then .boxedUInt (p' + 1) else .null
+            .inl (some { st with pc := st.pc + 1, stack := res :: rest })
+          | none => .inr none
+        else
+          .inl (some { st with pc := st.pc + 1, stack := .null :: rest })
       | none => .inr none
     | "f_Algorithm_parseRLEHeader___lam__1", .i32 pos :: .i32 limit :: bytesVal :: rest =>
       match decodeBytes st bytesVal with
@@ -2817,8 +2933,8 @@ def kotlinUntil (a b : UInt32) : AlgExt :=
 /-- `invokestatic` on non-lifted classes; falls back to `algStepInvokeStatic`. -/
 def algKotlinStepStaticLeaf (st : JvmState) (cls method desc : String) : Option JvmState ⊕ Option JvmVal :=
   match cls, method, desc, st.stack with
-  | "androidx/compose/ui/unit/IntOffset", "constructor-impl", "(J)J", _ =>
-    .inl (some { st with pc := st.pc + 1 })
+  | "androidx/compose/ui/unit/IntOffset", "constructor-impl", "(J)J", .i64 v :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .i64 v :: rest })
   | "androidx/compose/ui/unit/IntOffset", "box-impl", "(J)Landroidx/compose/ui/unit/IntOffset;", .i64 p :: rest =>
     .inl (some { st with pc := st.pc + 1, stack := .ext (.intOffset p) :: rest })
   | "androidx/compose/ui/unit/IntOffset", "getX-impl", "(J)I", .i64 p :: rest =>
@@ -2927,8 +3043,10 @@ def algKotlinStepSpecialLeaf (st : JvmState) (cls method desc : String) : Option
       .allocRef "java/util/LinkedHashSet" :: .allocRef "java/util/LinkedHashSet" :: rest =>
     let (addr, h') := allocAlgKotlinColl st.jvmHeap "java/util/LinkedHashSet" #[]
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
-  | "java/lang/Object", "<init>", "()V", .heapRef _ :: rest =>
-    .inl (some { st with pc := st.pc + 1, stack := rest })
+  | "java/lang/Object", "<init>", "()V", .heapRef addr :: rest =>
+    match st.jvmHeap.get? addr with
+    | some (.instance _ _) => .inl (some { st with pc := st.pc + 1, stack := rest })
+    | _ => .inr none
   | _, _, _, _ => algStepInvokeSpecial st cls method desc
 
 /-- `invokeinterface` on collections, iterators and callbacks; falls back to `algStepInvokeInterface`. -/

@@ -47,6 +47,9 @@ lean {
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.class",
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl\$Companion.class",
+        "com/alexvanyo/composelife/sessionvalue/" +
+            "SessionValueHolderImpl\$Companion\$serializer\$\$inlined\$SurrogatingSerializer\$1.class",
         "com/alexvanyo/composelife/sessionvalue/MappedSessionValueHolder.class",
         "com/alexvanyo/composelife/sessionvalue/SessionValueSaverKt.class",
     )

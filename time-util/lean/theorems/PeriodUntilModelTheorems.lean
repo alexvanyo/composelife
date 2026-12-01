@@ -152,4 +152,120 @@ theorem approximateDurationModel_inWholeNanoseconds_bounded
     (approximateDurationModel p).inWholeNanoseconds.toInt < (2 ^ 63 : Int) :=
   approximateDurationModel_inWholeNanoseconds_bounded_Impl p
 
+theorem dateComponentMonthsYears_ofDaysFloat_isSome (p : DateTimePeriodModel) :
+    (Duration.ofDaysFloat? ((p.months.toFloat / 12.0 + p.years.toFloat) * 365.2422)).isSome = true :=
+  dateComponentMonthsYears_ofDaysFloat_isSome_Impl p
+
+theorem dateComponentDuration_plus_isSome (p : DateTimePeriodModel) (b : Duration) :
+    (Duration.plus? (Duration.ofIntUnit p.days .days) b).isSome = true :=
+  dateComponentDuration_plus_isSome_Impl p b
+
+theorem approximateDuration_plus_isSome (p : DateTimePeriodModel) :
+    (Duration.plus? (timeComponentDurationModel p) (dateComponentApproximateDurationModel p)).isSome = true :=
+  approximateDuration_plus_isSome_Impl p
+
+theorem approximateDurationInMinutesModel_not_nan (p : DateTimePeriodModel) :
+    (approximateDurationInMinutesModel p).isNaN = false :=
+  approximateDurationInMinutesModel_not_nan_Impl p
+
+theorem approximateDurationInMinutesModel_time_only (p : DateTimePeriodModel)
+    (hy : p.years = 0) (hm : p.months = 0) (hd : p.days = 0)
+    (hb : (-4611686018426999999 : Int) ≤ (totalNanosecondsModel p).toInt ∧
+      (totalNanosecondsModel p).toInt ≤ 4611686018426999999) :
+    approximateDurationInMinutesModel p =
+      Jvm.i64ToFloat (totalNanosecondsModel p).toUInt64 / 60000000000.0 :=
+  approximateDurationInMinutesModel_time_only_Impl p hy hm hd hb
+
+theorem approximateDurationInMinutesModel_exact_bounded (p : DateTimePeriodModel)
+    (hy : p.years = 0) (hm : p.months = 0)
+    (hd : (-53375 : Int) ≤ p.days.toInt ∧ p.days.toInt ≤ 53375)
+    (hmin : -(76861433 : Int) ≤ p.minutes.toInt ∧ p.minutes.toInt ≤ 76861433)
+    (hh : -(1281023 : Int) ≤ p.hours.toInt ∧ p.hours.toInt ≤ 1281023)
+    (htime :
+      (-4611686018426999999 : Int) ≤
+        p.nanoseconds.toInt + 1000000000 * (p.seconds.toInt + 60 * p.minutes.toInt + 3600 * p.hours.toInt) ∧
+      p.nanoseconds.toInt + 1000000000 * (p.seconds.toInt + 60 * p.minutes.toInt + 3600 * p.hours.toInt) ≤
+        4611686018426999999)
+    (htot :
+      (-4611686018426999999 : Int) ≤
+        p.nanoseconds.toInt + 1000000000 * (p.seconds.toInt + 60 * p.minutes.toInt + 3600 * p.hours.toInt) +
+          p.days.toInt * 86400000000000 ∧
+      p.nanoseconds.toInt + 1000000000 * (p.seconds.toInt + 60 * p.minutes.toInt + 3600 * p.hours.toInt) +
+          p.days.toInt * 86400000000000 ≤
+        4611686018426999999) :
+    (approximateDurationModel p).inWholeNanoseconds.toInt =
+        p.nanoseconds.toInt + 1000000000 * (p.seconds.toInt + 60 * p.minutes.toInt + 3600 * p.hours.toInt) +
+          p.days.toInt * 86400000000000 ∧
+      approximateDurationInMinutesModel p =
+        Jvm.i64ToFloat (Int64.ofInt
+          (p.nanoseconds.toInt + 1000000000 * (p.seconds.toInt + 60 * p.minutes.toInt + 3600 * p.hours.toInt) +
+            p.days.toInt * 86400000000000)).toUInt64 / 60000000000.0 :=
+  approximateDurationInMinutesModel_exact_bounded_Impl p hy hm hd hmin hh htime htot
+
+theorem periodUntilWithUnitTimeModel_eq_periodUntilWithUnitModel
+    (untilVal : Int64) (u : TimeBasedUnit) :
+    periodUntilWithUnitTimeModel untilVal u = periodUntilWithUnitModel untilVal (.timeBased u) :=
+  periodUntilWithUnitTimeModel_eq_periodUntilWithUnitModel_Impl untilVal u
+
+theorem periodUntilWithUnitModel_timeBased_roundtrip
+    (untilVal : Int64) (u : TimeBasedUnit) (hu : 0 < u.nanoseconds.toInt)
+    (hprod : -(4611686018426999999 : Int) ≤ u.nanoseconds.toInt * untilVal.toInt ∧
+      u.nanoseconds.toInt * untilVal.toInt ≤ 4611686018426999999) :
+    let p := periodUntilWithUnitModel untilVal (.timeBased u)
+    p.years = 0 ∧ p.months = 0 ∧ p.days = 0 ∧
+      (totalNanosecondsModel p).toInt = u.nanoseconds.toInt * untilVal.toInt ∧
+      timeComponentInWholeUnitsModel p u = some untilVal :=
+  periodUntilWithUnitModel_timeBased_roundtrip_Impl untilVal u hu hprod
+
+theorem periodUntilWithUnitModel_dayBased_roundtrip
+    (untilVal : Int64) (d : Int32) (hd : 0 < d.toInt)
+    (hprod : -(2 ^ 31 : Int) ≤ d.toInt * untilVal.toInt ∧ d.toInt * untilVal.toInt < (2 ^ 31 : Int)) :
+    let p := periodUntilWithUnitModel untilVal (.dateBased (.dayBased d))
+    p.years = 0 ∧ p.months = 0 ∧ p.hours = 0 ∧ p.minutes = 0 ∧ p.seconds = 0 ∧ p.nanoseconds = 0 ∧
+      p.days.toInt = d.toInt * untilVal.toInt ∧
+      dateComponentInWholeUnitsModel p (.dayBased d) = some (Int32.ofInt untilVal.toInt) :=
+  periodUntilWithUnitModel_dayBased_roundtrip_Impl untilVal d hd hprod
+
+theorem periodUntilWithUnitModel_monthBased_normalized
+    (untilVal : Int64) (m : Int32)
+    (hprod : -(2 ^ 31 : Int) ≤ m.toInt * untilVal.toInt ∧ m.toInt * untilVal.toInt < (2 ^ 31 : Int)) :
+    let p := periodUntilWithUnitModel untilVal (.dateBased (.monthBased m))
+    p.days = 0 ∧ p.hours = 0 ∧ p.minutes = 0 ∧ p.seconds = 0 ∧ p.nanoseconds = 0 ∧
+      p.years.toInt * 12 + p.months.toInt = m.toInt * untilVal.toInt ∧
+      p.months.toInt.natAbs < 12 :=
+  periodUntilWithUnitModel_monthBased_normalized_Impl untilVal m hprod
+
+theorem periodUntilWithProgressiveUnitsModel_nil :
+    periodUntilWithProgressiveUnitsModel [] = none :=
+  periodUntilWithProgressiveUnitsModel_nil_Impl
+
+theorem periodUntilWithProgressiveUnitsModel_nonempty_mem
+    (periods : List (DateTimeUnit × DateTimePeriodModel)) (hne : periods ≠ []) :
+    ∃ res, periodUntilWithProgressiveUnitsModel periods = some res ∧ res ∈ periods :=
+  periodUntilWithProgressiveUnitsModel_nonempty_mem_Impl periods hne
+
+theorem periodUntilWithProgressiveUnitsModel_selects_first_nonzero
+    (periods : List (DateTimeUnit × DateTimePeriodModel))
+    (res : DateTimeUnit × DateTimePeriodModel)
+    (h : periodUntilWithProgressiveUnitsModel periods = some res) :
+    (∃ pre suf, periods = pre ++ res :: suf ∧
+        (∀ x ∈ pre, isNonZeroProgressiveEntry x = false) ∧ isNonZeroProgressiveEntry res = true) ∨
+      ((∀ x ∈ periods, isNonZeroProgressiveEntry x = false) ∧ periods.getLast? = some res) :=
+  periodUntilWithProgressiveUnitsModel_selects_first_nonzero_Impl periods res h
+
+theorem periodUntilWithProgressiveUnitsModel_all_zero_last
+    (periods : List (DateTimeUnit × DateTimePeriodModel))
+    (hall : ∀ x ∈ periods, isNonZeroProgressiveEntry x = false) :
+    periodUntilWithProgressiveUnitsModel periods = periods.getLast? :=
+  periodUntilWithProgressiveUnitsModel_all_zero_last_Impl periods hall
+
+theorem periodUntilWithProgressiveUnitsTimeModel_selects_first_nonzero
+    (periods : List (TimeBasedUnit × DateTimePeriodModel))
+    (res : TimeBasedUnit × DateTimePeriodModel)
+    (h : periodUntilWithProgressiveUnitsTimeModel periods = some res) :
+    (∃ pre suf, periods = pre ++ res :: suf ∧
+        (∀ x ∈ pre, isNonZeroProgressiveTimeEntry x = false) ∧ isNonZeroProgressiveTimeEntry res = true) ∨
+      ((∀ x ∈ periods, isNonZeroProgressiveTimeEntry x = false) ∧ periods.getLast? = some res) :=
+  periodUntilWithProgressiveUnitsTimeModel_selects_first_nonzero_Impl periods res h
+
 end TimeUtil.Model

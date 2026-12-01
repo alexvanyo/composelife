@@ -177,6 +177,7 @@ class CalculatorVerificationTests {
                       | some ck => reduceCalculatorStateModel s ck
                       | none => s) .initial
                   let gScr : Compose.GroupEntry (Jvm.JvmVal CalcExt) := {
+                    path := [(0, (2094116101 : Int32))]
                     key := (2094116101 : Int32)
                     slots := [.ext (.calcState cSt), .ext (.closureRef 4)]
                     dirty := false
@@ -209,6 +210,7 @@ class CalculatorVerificationTests {
                     | some ck => reduceCalculatorStateModel s ck
                     | none => s) .initial
                 let gScr : Compose.GroupEntry (Jvm.JvmVal CalcExt) := {
+                  path := [(0, (2094116101 : Int32))]
                   key := (2094116101 : Int32)
                   slots := [.ext (.calcState cSt), .ext (.closureRef 4)]
                   dirty := false
@@ -220,7 +222,7 @@ class CalculatorVerificationTests {
                 }
                 obtain ⟨endSt, hrun, _, hhp⟩ := CalculatorScreen_skip_equiv 1 110 80
                   (by omega) (by omega) cSt (.ext (.closureRef 0)) rfl 4
-                  hp calcUiInitJvmHeap rfl gScr rfl rfl rfl (Or.inl rfl)
+                  hp calcUiInitJvmHeap rfl gScr rfl rfl rfl (Or.inl ⟨rfl, rfl, rfl⟩)
                 refine ⟨endSt, hrun, ?_, ?_⟩ <;> rw [hhp] <;> rfl
             """.trimIndent(),
         )

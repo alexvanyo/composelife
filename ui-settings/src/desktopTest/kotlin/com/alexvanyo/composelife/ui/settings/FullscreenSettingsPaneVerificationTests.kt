@@ -52,9 +52,16 @@ class FullscreenSettingsPaneVerificationTests {
                 |           (if showDetail then
                 |              [.custom "FullscreenSettingsDetailPane" [("onBack", "onBack")] [] []]
                 |            else []))] := by
-                |  have heq : UiSettings.RealJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_prog =
+                |  have heq0 : UiSettings.RealJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_prog =
                 |      UiSettings.KotlinJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_prog := rfl
-                |  rw [heq]
+                |  have heq1 : UiSettings.RealJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_0_prog =
+                |      UiSettings.KotlinJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_0_prog := rfl
+                |  have heq2 : UiSettings.RealJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_1_prog =
+                |      UiSettings.KotlinJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_1_prog := rfl
+                |  have heq3 : UiSettings.RealJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_2_prog =
+                |      UiSettings.KotlinJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_2_prog := rfl
+                |  have _ := And.intro heq1 (And.intro heq2 heq3)
+                |  rw [heq0]
                 |  have ⟨endSt, hr, hn, _⟩ := fullscreenSettingsPane_endToEnd_equiv showList showDetail
                 |  exact ⟨endSt, hr, hn⟩
             """.trimMargin(),
@@ -67,7 +74,12 @@ class FullscreenSettingsPaneVerificationTests {
             classResourcePath = "com/alexvanyo/composelife/ui/settings/FullscreenSettingsPaneKt.class",
             realBytecodeNamespace = "UiSettings.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
-            requiredProgs = listOf("FullscreenSettingsPaneKt_FullscreenSettingsPane_prog"),
+            requiredProgs = listOf(
+                "FullscreenSettingsPaneKt_FullscreenSettingsPane_prog",
+                "FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_0_prog",
+                "FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_1_prog",
+                "FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_2_prog",
+            ),
             defaultImports = listOf(
                 "Jvm.Semantics",
                 "ComposeJvmSemantics",

@@ -21,6 +21,7 @@ import proofs.JvmEquiv.Batch1
 import proofs.JvmEquiv.Batch2
 import proofs.JvmEquiv.FlatInfra
 import proofs.JvmEquiv.SubBatch23
+import proofs.JvmEquiv.SubBatch23Size
 import proofs.JvmEquiv.Batch3a
 import proofs.JvmEquiv.Batch3b
 import proofs.JvmEquiv.Family1

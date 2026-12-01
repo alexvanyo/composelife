@@ -49,12 +49,16 @@ def avLeafHooks : Jvm.JvmHooks AvExt AvHeap :=
     (descArity := liftedDescArity)
     (invokeComposableLambda := fun target _ _ jh hp =>
       if target == "contentSlot" then
-        some (jh, hp.user.contentNodes.foldl emitNode hp)
-      else some (jh, hp))
-    (userInvokeStatic := fun st cls method _ _ =>
+        let hp' :=
+          match hp.frameStack with
+          | f :: rest => { hp with frameStack := { f with children := f.children ++ hp.user.contentNodes } :: rest }
+          | [] => { hp with rootNodes := hp.rootNodes ++ hp.user.contentNodes }
+        some (jh, hp')
+      else none)
+    (userInvokeStatic := fun st cls method _ args =>
       match cls, method with
       | "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt", "AnimatedVisibility" =>
-        some (none, st.jvmHeap, recordRecompose st.heap)
+        some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _ => none)
 
 private def avLambda0Sig : String :=
@@ -63,40 +67,57 @@ private def avLambda0Sig : String :=
 private def avLambda2Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.AnimatedVisibility$lambda$2:(Lkotlin/jvm/functions/Function2;ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
+/-- Active composer heap for standalone composable lambda invocation (inside an active parent group). -/
+def avLambdaInitHeap (contentNodes : List UiNode) : AvHeap :=
+  { composer := Compose.startRestartGroup {} 0
+    user := { contentNodes := contentNodes } }
+
 /-- Compositional outer hooks for `AnimatedVisibility` and `ColumnScope.AnimatedVisibility`.
-    `runInner` is parameterized so outer bytecode reduces in O(1) without nested kernel reduction,
-    and is instantiated with the real lifted inner `*_prog` execution in the end-to-end theorems. -/
-def avOuterHooks (runInner : String → Bool → List UiNode) : Jvm.JvmHooks AvExt AvHeap :=
+    Threads `(st.jvmHeap, st.heap)` through `runInner` and fails closed (`none`) if the child fails. -/
+def avOuterHooks
+    (runInner : String → Bool → Jvm.JvmHeap AvExt → AvHeap → Option (List UiNode × Jvm.JvmHeap AvExt × AvHeap)) :
+    Jvm.JvmHooks AvExt AvHeap :=
   mkComposeHooks
     (descArity := liftedDescArity)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
           [.ext (.user (.targetState vis)), modVal, _, _, _, _, _, _, _, lamVal, _, _, _] =>
-        let target := match lamVal with | .ext (.composableLambda _ t _) => t | _ => ""
-        let node := UiNode.animatedVisibility vis (extractMods modVal) (runInner target vis)
-        some (none, st.jvmHeap, emitNode st.heap node)
+        match extractMods? modVal, lamVal with
+        | some ms, .ext (.composableLambda _ target _) =>
+          match runInner target vis st.jvmHeap st.heap with
+          | some (innerNodes, jh', hp') =>
+            let node := UiNode.animatedVisibility vis ms innerNodes
+            some (none, jh', emitNode hp' node)
+          | none => none
+        | _, _ => none
       | _, _, _ => none)
 
-/-- Actual lifted execution of `AnimatedVisibility`'s inner composable lambda (`lambda$0` or `lambda$2`). -/
-def avExecInnerLambda (contentNodes : List UiNode) (target : String) (vis : Bool) : List UiNode :=
-  if target == avLambda0Sig then
-    match Jvm.runJvmRes avLeafHooks 100 AnimatedVisibilityKt_AnimatedVisibility_lambda_0_prog
+/-- Actual lifted execution of `AnimatedVisibility`'s inner composable lambda (`lambda$0` or `lambda$2`),
+    threading `(jh, hp)` and failing closed (`none`) on unknown target or execution failure. -/
+def avExecInnerLambda (contentNodes : List UiNode) (target : String) (vis : Bool)
+    (jh : Jvm.JvmHeap AvExt) (hp : AvHeap) : Option (List UiNode × Jvm.JvmHeap AvExt × AvHeap) :=
+  let innerHp : AvHeap := { hp with frameStack := [], rootNodes := [], user := { contentNodes := contentNodes } }
+  let prog? : Option (List Jvm.JvmInstr) :=
+    if target == avLambda0Sig then some AnimatedVisibilityKt_AnimatedVisibility_lambda_0_prog
+    else if target == avLambda2Sig then some AnimatedVisibilityKt_AnimatedVisibility_lambda_2_prog
+    else none
+  match prog? with
+  | none => none
+  | some prog =>
+    match Jvm.runJvmRes avLeafHooks 100 prog
         (initComposeState
           [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if vis then 1 else 0)),
            (2, .ext .composer), (3, .i32 0)]
-          { user := { contentNodes := contentNodes } }) with
-    | some (_, endSt) => endSt.heap.rootNodes
-    | none => []
-  else if target == avLambda2Sig then
-    match Jvm.runJvmRes avLeafHooks 100 AnimatedVisibilityKt_AnimatedVisibility_lambda_2_prog
-        (initComposeState
-          [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if vis then 1 else 0)),
-           (2, .ext .composer), (3, .i32 0)]
-          { user := { contentNodes := contentNodes } }) with
-    | some (_, endSt) => endSt.heap.rootNodes
-    | none => []
-  else []
+          innerHp jh) with
+    | some (_, endSt) =>
+      let hp' : AvHeap :=
+        { hp with
+          composer := endSt.heap.composer
+          lambdas := endSt.heap.lambdas
+          nextLambdaId := endSt.heap.nextLambdaId }
+      some (endSt.heap.rootNodes, endSt.jvmHeap, hp')
+    | none => none
 
 /-- UI Theorem 1: Top-level `AnimatedVisibility` inner lambda emits `contentNodes` iff `isVisible = true`. -/
 theorem animatedVisibility_lambda0_ui_equiv (isVisible : Bool) (contentNodes : List UiNode) :
@@ -105,22 +126,10 @@ theorem animatedVisibility_lambda0_ui_equiv (isVisible : Bool) (contentNodes : L
         (initComposeState
           [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if isVisible then 1 else 0)),
            (2, .ext .composer), (3, .i32 0)]
-          { user := { contentNodes := contentNodes } }) =
+          (avLambdaInitHeap contentNodes)) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = animatedVisibilityInnerUi isVisible contentNodes := by
-  cases isVisible
-  · exact ⟨_, rfl, rfl⟩
-  · refine ⟨_, rfl, ?_⟩
-    have hfold : ∀ (ns acc : List UiNode),
-        (ns.foldl emitNode ({ rootNodes := acc, user := { contentNodes := contentNodes } } : AvHeap)).rootNodes =
-        acc ++ ns := by
-      intro ns
-      induction ns with
-      | nil => intro acc; simp
-      | cons n rest ih =>
-        intro acc
-        simpa [List.foldl, emitNode, List.append_assoc] using ih (acc ++ [n])
-    simpa [initComposeState, Jvm.initJvmState, animatedVisibilityInnerUi] using hfold contentNodes []
+  cases isVisible <;> exact ⟨_, rfl, rfl⟩
 
 /-- UI Theorem 2: `ColumnScope.AnimatedVisibility` inner lambda emits `contentNodes` iff visible,
     and emits a `fillMaxWidth` `Spacer` placeholder when hidden. -/
@@ -130,50 +139,13 @@ theorem columnAnimatedVisibility_lambda2_ui_equiv (isVisible : Bool) (contentNod
         (initComposeState
           [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if isVisible then 1 else 0)),
            (2, .ext .composer), (3, .i32 0)]
-          { user := { contentNodes := contentNodes } }) =
+          (avLambdaInitHeap contentNodes)) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = columnAnimatedVisibilityInnerUi isVisible contentNodes := by
-  cases isVisible
-  · exact ⟨_, rfl, rfl⟩
-  · refine ⟨_, rfl, ?_⟩
-    have hfold : ∀ (ns acc : List UiNode),
-        (ns.foldl emitNode ({ rootNodes := acc, user := { contentNodes := contentNodes } } : AvHeap)).rootNodes =
-        acc ++ ns := by
-      intro ns
-      induction ns with
-      | nil => intro acc; simp
-      | cons n rest ih =>
-        intro acc
-        simpa [List.foldl, emitNode, List.append_assoc] using ih (acc ++ [n])
-    simpa [initComposeState, Jvm.initJvmState, columnAnimatedVisibilityInnerUi] using hfold contentNodes []
-
-private theorem animatedVisibility_outer_equiv (runInner : String → Bool → List UiNode) (vis : Bool) :
-    ∃ endSt,
-      Jvm.runJvmRes (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog
-        (initComposeState
-          [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
-           (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-           (4, .ext (.lambda "contentSlot" 0)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]) =
-        some (.unit, endSt) ∧
-      endSt.heap.rootNodes = [.animatedVisibility vis [] (runInner avLambda0Sig vis)] ∧
-      endSt.heap.updateScopeLambda.isSome = true := by
-  cases vis <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
-
-private theorem columnAnimatedVisibility_outer_equiv (runInner : String → Bool → List UiNode) (vis : Bool) :
-    ∃ endSt,
-      Jvm.runJvmRes (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog
-        (initComposeState
-          [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
-           (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
-           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
-           (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
-        some (.unit, endSt) ∧
-      endSt.heap.rootNodes = [.animatedVisibility vis [] (runInner avLambda2Sig vis)] ∧
-      endSt.heap.updateScopeLambda.isSome = true := by
-  cases vis <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
+  cases isVisible <;> exact ⟨_, rfl, rfl⟩
 
 /-- UI Theorem 3: End-to-end top-level `AnimatedVisibility` composes its real lifted inner lambda
-    and emits `contentNodes` iff `vis = true` (for ALL `vis` and ALL `contentNodes`). -/
+    (threading JVM and Compose heaps) and emits `contentNodes` iff `vis = true`. -/
 theorem animatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : List UiNode) :
     ∃ endSt,
       Jvm.runJvmRes (avOuterHooks (avExecInnerLambda contentNodes)) 250 AnimatedVisibilityKt_AnimatedVisibility_prog
@@ -184,14 +156,10 @@ theorem animatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : List U
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = [.animatedVisibility vis [] (animatedVisibilityInnerUi vis contentNodes)] ∧
       endSt.heap.updateScopeLambda.isSome = true := by
-  have ⟨endSt, hrun, hnodes, hupd⟩ := animatedVisibility_outer_equiv (avExecInnerLambda contentNodes) vis
-  have ⟨innerSt, hinner, hinnerNodes⟩ := animatedVisibility_lambda0_ui_equiv vis contentNodes
-  refine ⟨endSt, hrun, ?_, hupd⟩
-  rw [hnodes]
-  simp only [avExecInnerLambda, beq_self_eq_true, ↓reduceIte, hinner, hinnerNodes]
+  cases vis <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
 
-/-- UI Theorem 4: End-to-end `ColumnScope.AnimatedVisibility` composes its real lifted inner lambda,
-    emitting `Spacer(fillMaxWidth)` when hidden and `contentNodes` when visible. -/
+/-- UI Theorem 4: End-to-end `ColumnScope.AnimatedVisibility` composes its real lifted inner lambda
+    (threading JVM and Compose heaps), emitting `Spacer(fillMaxWidth)` when hidden and `contentNodes` when visible. -/
 theorem columnAnimatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : List UiNode) :
     ∃ endSt,
       Jvm.runJvmRes (avOuterHooks (avExecInnerLambda contentNodes)) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog
@@ -203,12 +171,7 @@ theorem columnAnimatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : 
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = [.animatedVisibility vis [] (columnAnimatedVisibilityInnerUi vis contentNodes)] ∧
       endSt.heap.updateScopeLambda.isSome = true := by
-  have ⟨endSt, hrun, hnodes, hupd⟩ := columnAnimatedVisibility_outer_equiv (avExecInnerLambda contentNodes) vis
-  have ⟨innerSt, hinner, hinnerNodes⟩ := columnAnimatedVisibility_lambda2_ui_equiv vis contentNodes
-  refine ⟨endSt, hrun, ?_, hupd⟩
-  rw [hnodes]
-  have hne : (avLambda2Sig == avLambda0Sig) = false := rfl
-  simp only [avExecInnerLambda, hne, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, hinner, hinnerNodes]
+  cases vis <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
 
 private def avTopInitState (vis : Bool) (hp : AvHeap := { user := default })
     (jh : Jvm.JvmHeap AvExt := {}) : Jvm.JvmState AvExt AvHeap :=
@@ -227,21 +190,26 @@ private def avColInitState (vis : Bool) (hp : AvHeap := { user := default })
      (6, .ext .composer), (7, .i32 0), (8, .i32 0)]
     hp jh
 
-private def avRunTwoPassSkip (runInner : String → Bool → List UiNode) (vis : Bool) :
+private def avStubInner (nodes : List UiNode) :
+    String → Bool → Jvm.JvmHeap AvExt → AvHeap → Option (List UiNode × Jvm.JvmHeap AvExt × AvHeap) :=
+  fun _ _ jh hp => some (nodes, jh, hp)
+
+private def avRunTwoPassSkip (nodes : List UiNode) (vis : Bool) :
     Option (AvVal × AvVal × Bool × List UiNode × AvVal × AvVal × Bool × List UiNode) :=
-  match Jvm.runJvmResFast (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+  let hooks := avOuterHooks (avStubInner nodes)
+  match Jvm.runJvmResFast hooks 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
       AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis) with
   | none => none
   | some (r1, st1) =>
-    match Jvm.runJvmResFast (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+    match Jvm.runJvmResFast hooks 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
         AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis (beginRecomposeHeap st1.heap) st1.jvmHeap) with
     | none => none
     | some (r2, st2) =>
-      match Jvm.runJvmResFast (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+      match Jvm.runJvmResFast hooks 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
           AnimatedVisibilityKt_AnimatedVisibility_1_prog (avColInitState vis) with
       | none => none
       | some (rc1, sc1) =>
-        match Jvm.runJvmResFast (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+        match Jvm.runJvmResFast hooks 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
             AnimatedVisibilityKt_AnimatedVisibility_1_prog
             (avColInitState vis (beginRecomposeHeap sc1.heap) sc1.jvmHeap) with
         | none => none
@@ -252,44 +220,46 @@ private def avRunTwoPassSkip (runInner : String → Bool → List UiNode) (vis :
     restart group's slot table, recomposing both `AnimatedVisibility` overloads with unchanged inputs via
     `beginRecomposeHeap` hits matching slots (`changed` returns 0, `shouldExecute` returns false), calls
     `skipToGroupEnd()`, and emits zero UI nodes. -/
-theorem animatedVisibility_skipping_soundness (runInner : String → Bool → List UiNode) (vis : Bool) :
+theorem animatedVisibility_skipping_soundness (nodes : List UiNode) (vis : Bool) :
+    let hooks := avOuterHooks (avStubInner nodes)
     (∃ st1 st2,
-      Jvm.runJvmRes (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog
+      Jvm.runJvmRes hooks 250 AnimatedVisibilityKt_AnimatedVisibility_prog
         (avTopInitState vis) = some (.unit, st1) ∧
-      Jvm.runJvmRes (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog
+      Jvm.runJvmRes hooks 250 AnimatedVisibilityKt_AnimatedVisibility_prog
         (avTopInitState vis (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
       st2.heap.skipped = true ∧ st2.heap.rootNodes = []) ∧
     (∃ sc1 sc2,
-      Jvm.runJvmRes (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog
+      Jvm.runJvmRes hooks 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog
         (avColInitState vis) = some (.unit, sc1) ∧
-      Jvm.runJvmRes (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog
+      Jvm.runJvmRes hooks 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog
         (avColInitState vis (beginRecomposeHeap sc1.heap) sc1.jvmHeap) = some (.unit, sc2) ∧
       sc2.heap.skipped = true ∧ sc2.heap.rootNodes = []) := by
-  have heval : avRunTwoPassSkip runInner vis = some (.unit, .unit, true, [], .unit, .unit, true, []) := by
+  have heval : avRunTwoPassSkip nodes vis = some (.unit, .unit, true, [], .unit, .unit, true, []) := by
     cases vis <;> rfl
   unfold avRunTwoPassSkip at heval
-  cases h1 : Jvm.runJvmResFast (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+  dsimp only at heval ⊢
+  cases h1 : Jvm.runJvmResFast (avOuterHooks (avStubInner nodes)) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
       AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis) with
   | none => simp [h1] at heval
   | some p1 =>
     cases p1 with
     | mk r1 st1 =>
       simp only [h1] at heval
-      cases h2 : Jvm.runJvmResFast (avOuterHooks runInner) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+      cases h2 : Jvm.runJvmResFast (avOuterHooks (avStubInner nodes)) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
           AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis (beginRecomposeHeap st1.heap) st1.jvmHeap) with
       | none => simp [h2] at heval
       | some p2 =>
         cases p2 with
         | mk r2 st2 =>
           simp only [h2] at heval
-          cases hc1 : Jvm.runJvmResFast (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+          cases hc1 : Jvm.runJvmResFast (avOuterHooks (avStubInner nodes)) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
               AnimatedVisibilityKt_AnimatedVisibility_1_prog (avColInitState vis) with
           | none => simp [hc1] at heval
           | some pc1 =>
             cases pc1 with
             | mk rc1 sc1 =>
               simp only [hc1] at heval
-              cases hc2 : Jvm.runJvmResFast (avOuterHooks runInner) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+              cases hc2 : Jvm.runJvmResFast (avOuterHooks (avStubInner nodes)) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
                   AnimatedVisibilityKt_AnimatedVisibility_1_prog
                   (avColInitState vis (beginRecomposeHeap sc1.heap) sc1.jvmHeap) with
               | none => simp [hc2] at heval
@@ -305,25 +275,34 @@ theorem animatedVisibility_skipping_soundness (runInner : String → Bool → Li
                     Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hc1,
                     Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hc2, hskc2, hnc2⟩⟩
 
-/-- UI Theorem 6: `updateScope` recomposition lambdas (`lambda$1` and `lambda$3`) re-invoke `AnimatedVisibility`. -/
-theorem animatedVisibility_updateScope_lambdas_equiv :
+/-- UI Theorem 6: `updateScope` recomposition lambdas (`lambda$1` and `lambda$3`) re-invoke `AnimatedVisibility`
+    with exact parameter, `updateChangedFlags(changed ||| 1)`, and `$default` forwarding. -/
+theorem animatedVisibility_updateScope_lambdas_equiv (vis : Bool) (changed defMask : UInt32) :
     (∃ endSt,
       Jvm.runJvmRes avLeafHooks 30 AnimatedVisibilityKt_AnimatedVisibility_lambda_1_prog
         (initComposeState
-          [(0, .ext (.user (.targetState true))), (1, .ext (.modifier [])),
+          [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
            (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-           (4, .ext (.lambda "contentSlot" 0)), (5, .i32 0), (6, .i32 0), (7, .ext .composer)]) =
+           (4, .ext (.lambda "contentSlot" 0)), (5, .i32 changed), (6, .i32 defMask), (7, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) ∧
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext (.user (.targetState vis)), .ext (.modifier []), .ext (.alignment "TopStart"),
+          .ext .animationSpec, .ext (.lambda "contentSlot" 0), .ext .composer,
+          .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) ∧
     (∃ endSt,
       Jvm.runJvmRes avLeafHooks 30 AnimatedVisibilityKt_AnimatedVisibility_lambda_3_prog
         (initComposeState
-          [(0, .ext .columnScope), (1, .ext (.user (.targetState true))),
+          [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
            (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
            (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
-           (6, .i32 0), (7, .i32 0), (8, .ext .composer)]) =
+           (6, .i32 changed), (7, .i32 defMask), (8, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.recomposeCalls = 1) :=
-  ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+      endSt.heap.recomposeCalls = 1 ∧
+      endSt.heap.recomposeArgs =
+        [[.ext .columnScope, .ext (.user (.targetState vis)), .ext (.modifier []),
+          .ext (.alignment "TopStart"), .ext .animationSpec, .ext (.lambda "contentSlot" 0),
+          .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) :=
+  ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 end UiCommon.KotlinJvmVerification

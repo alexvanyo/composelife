@@ -16,10 +16,20 @@
 
 import models.TargetStateModel
 import models.EasingPiecewiseModel
+import models.AnimatedVisibilityUiModel
+import ComposeJvmSemantics
+import JvmSemantics
+import LayoutAnchorsJvmSemantics
 
 namespace UiCommon.Mutations
 
 open UiCommon.Model
+open UiCommon.AnimatedVisibilityUiModel
+open UiCommon.JvmVerification
+open UiCommon.LayoutAnchorsJvmSemantics
+open ComposeJvm
+
+set_option maxRecDepth 4000
 
 /-! ### Area 7 (`TargetState`) Non-Vacuity & Mutant Checks -/
 
@@ -99,5 +109,76 @@ theorem negativeInput_traps_piecewiseSegment :
     piecewiseSegment [(0.0 : Float32), (0.5 : Float32)] ["e0", "e1"] (-0.25 : Float32) = none := by
   simp [piecewiseSegment, floorBinarySearch]
   decide
+
+/-! ### Bytecode & Hook Mutation Counterexamples (`Crossfade`, `EdgeToEdgeDialog`, `AnimatedVisibility`, `LayoutAnchors`) -/
+
+/-- Mutant: flipping `Crossfade`'s `animateInternalContentSizeChanges` `iconst 0` to `iconst 1` changes
+    the emitted `AnimatedContent` tree. -/
+theorem mutant_crossfade_animateSize_detected :
+    let hooks : Jvm.JvmHooks (ComposeExt Unit) (ComposeHeap Unit Unit) :=
+      mkComposeHooks
+        (userInvokeStatic := fun st cls method _ args =>
+          match cls, method, args with
+          | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
+              [_, _, _, _, _, _, animSizeVal, _, _, _, _, _, _] =>
+            match extractBool? animSizeVal with
+            | some b =>
+              some (none, st.jvmHeap,
+                emitNode st.heap (.custom "AnimatedContent"
+                  [("animateInternalContentSizeChanges", if b then "true" else "false")] [] []))
+            | none => none
+          | _, _, _ => none)
+    let mkProg (animBit : UInt32) : List Jvm.JvmInstr :=
+      [.aconstNull, .aconstNull, .aconstNull, .aconstNull, .aconstNull, .aconstNull,
+       .iconst animBit, .aconstNull, .aconstNull, .aconstNull, .aconstNull, .iconst 0, .iconst 0,
+       .invokestatic "com/alexvanyo/composelife/ui/util/AnimatedContentKt" "AnimatedContent"
+         ("(Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;" ++
+          "Landroidx/compose/ui/Alignment;Lkotlin/jvm/functions/Function4;Ljava/util/Comparator;" ++
+          "Landroidx/compose/animation/core/FiniteAnimationSpec;ZLkotlin/jvm/functions/Function1;" ++
+          "Ljava/lang/String;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V"),
+       .vreturn]
+    runComposeUi hooks 25 (mkProg 0) (initComposeState []) ≠
+      runComposeUi hooks 25 (mkProg 1) (initComposeState []) := by
+  intro hooks mkProg h
+  have h' := congrArg (Option.map (fun r => r.2.1)) h
+  change some [UiNode.custom "AnimatedContent" [("animateInternalContentSizeChanges", "false")] [] []] =
+    some [UiNode.custom "AnimatedContent" [("animateInternalContentSizeChanges", "true")] [] []] at h'
+  simp at h'
+
+/-- Mutant: passing `null` for `EdgeToEdgeDialog` properties fails closed in a typed `Dialog` hook. -/
+theorem mutant_edgeToEdgeDialog_nullProps_rejected :
+    let hooks : Jvm.JvmHooks (ComposeExt String) (ComposeHeap String Unit) :=
+      mkComposeHooks
+        (userInvokeStatic := fun st cls method _ args =>
+          match cls, method, args with
+          | "androidx/compose/ui/window/Dialog_skikoKt", "Dialog", [_, .ext (.user tag), _, _, _, _] =>
+            some (none, st.jvmHeap, emitNode st.heap (.custom "Dialog" [("properties", tag)] [] []))
+          | _, _, _ => none)
+    let prog : List Jvm.JvmInstr :=
+      [.aconstNull, .aload 0, .aconstNull, .aconstNull, .iconst 0, .iconst 0,
+       .invokestatic "androidx/compose/ui/window/Dialog_skikoKt" "Dialog"
+         ("(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;" ++
+          "Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V"),
+       .vreturn]
+    Jvm.runJvmRes hooks 15 prog (initComposeState [(0, .null)]) = none ∧
+    (Jvm.runJvmRes hooks 15 prog (initComposeState [(0, .ext (.user "default"))])).isSome = true :=
+  ⟨rfl, rfl⟩
+
+/-- Mutant: `AnimatedVisibility` hidden state emits no content nodes; inverting visibility breaks the spec. -/
+theorem mutant_animatedVisibility_inverted_breaks_spec :
+    animatedVisibilityInnerUi false [.text "child" []] = [] ∧
+    animatedVisibilityInnerUi true [.text "child" []] ≠ [] ∧
+    columnAnimatedVisibilityInnerUi false [.text "child" []] ≠ animatedVisibilityInnerUi false [.text "child" []] := by
+  refine ⟨rfl, ?_, ?_⟩ <;> (intro h; cases h)
+
+/-- Mutant: casting a non-`Map` heap instance to `java/util/Map` or calling `Object.<init>` on `null`
+    fails closed in `layBaseHooks`. -/
+theorem mutant_layoutAnchors_badMapCast_and_nullInit_failsClosed :
+    let jh : Jvm.JvmHeap LayExt :=
+      { objects := #[.instance "com/alexvanyo/composelife/ui/util/DraggableAnchors2DConfig" []] }
+    let initProg : List Jvm.JvmInstr := [.aconstNull, .invokespecial "java/lang/Object" "<init>" "()V", .vreturn]
+    Jvm.evalCheckCast layBaseHooks jh "java/util/Map" (.heapRef 0) = none ∧
+    Jvm.runJvm layBaseHooks 5 initProg (initLayJvmState [] {} jh) = none :=
+  ⟨rfl, rfl⟩
 
 end UiCommon.Mutations

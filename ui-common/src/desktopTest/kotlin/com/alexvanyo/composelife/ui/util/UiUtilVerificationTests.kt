@@ -32,6 +32,52 @@ class UiUtilVerificationTests {
             theoremName = "real_nonNegativeDouble_nan_guard",
             leanBody = """
                 |theorem real_nonNegativeDouble_nan_guard :
+                |    UiCommon.RealJvmBytecode.NonNegativeDouble_init_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeDouble_init_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeDouble_getKeyboardOptions_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeDouble_getKeyboardOptions_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeDouble_applySemantics_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeDouble_applySemantics_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeDouble_clinit_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeDouble_clinit_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeDoubleKt_nonNegativeDouble_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeDoubleKt_nonNegativeDouble_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeLong_init_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeLong_init_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeLong_getKeyboardOptions_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeLong_getKeyboardOptions_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeLong_transformInput_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeLong_transformInput_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeLong_applySemantics_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeLong_applySemantics_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeLong_clinit_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeLong_clinit_prog ∧
+                |    UiCommon.RealJvmBytecode.NonNegativeLongKt_nonNegativeLong_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeLongKt_nonNegativeLong_prog ∧
+                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_prog ∧
+                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_init_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_init_prog ∧
+                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getLeft_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getLeft_prog ∧
+                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getTop_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getTop_prog ∧
+                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getRight_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getRight_prog ∧
+                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getBottom_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getBottom_prog ∧
+                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_prog ∧
+                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_init_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_init_prog ∧
+                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog ∧
+                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateTopPadding_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateTopPadding_prog ∧
+                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateRightPadding_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateRightPadding_prog ∧
+                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateBottomPadding_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateBottomPadding_prog ∧
                 |    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc
                 |       (.instance "TextFieldBuffer" [("text", .str "NaN"), ("reverted", .i32 0)])
                 |     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (0.0 / 0.0))) 50
@@ -48,7 +94,10 @@ class UiUtilVerificationTests {
                 |       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) := by
                 |  rw [show UiCommon.RealJvmBytecode.NonNegativeDouble_transformInput_prog =
                 |      UiCommon.KotlinJvmBytecode.NonNegativeDouble_transformInput_prog from rfl]
-                |  exact ⟨nonNegativeDouble_transformInput_equiv.2.1, nonNegativeDouble_transformInput_equiv.2.2.2⟩
+                |  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+                |    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+                |    nonNegativeDouble_transformInput_equiv.2.2.1,
+                |    nonNegativeDouble_transformInput_equiv.2.2.2.2.2.2.2⟩
             """.trimMargin(),
         )
     }
@@ -58,7 +107,9 @@ class UiUtilVerificationTests {
             moduleDirName = "ui-common",
             classResourcePath = "com/alexvanyo/composelife/ui/util/NonNegativeDouble.class",
             extraClassResourcePaths = listOf(
+                "com/alexvanyo/composelife/ui/util/NonNegativeDoubleKt.class",
                 "com/alexvanyo/composelife/ui/util/NonNegativeLong.class",
+                "com/alexvanyo/composelife/ui/util/NonNegativeLongKt.class",
                 "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt.class",
                 "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt\$lerp\$1.class",
                 "com/alexvanyo/composelife/ui/util/PaddingValuesExtensionsKt.class",
@@ -67,10 +118,30 @@ class UiUtilVerificationTests {
             realBytecodeNamespace = "UiCommon.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
             requiredProgs = listOf(
+                "NonNegativeDouble_init_prog",
+                "NonNegativeDouble_getKeyboardOptions_prog",
                 "NonNegativeDouble_transformInput_prog",
+                "NonNegativeDouble_applySemantics_prog",
+                "NonNegativeDouble_clinit_prog",
+                "NonNegativeDoubleKt_nonNegativeDouble_prog",
+                "NonNegativeLong_init_prog",
+                "NonNegativeLong_getKeyboardOptions_prog",
                 "NonNegativeLong_transformInput_prog",
+                "NonNegativeLong_applySemantics_prog",
+                "NonNegativeLong_clinit_prog",
+                "NonNegativeLongKt_nonNegativeLong_prog",
+                "WindowInsetsLerpKt_lerp_prog",
+                "WindowInsetsLerpKt_lerp_1_init_prog",
                 "WindowInsetsLerpKt_lerp_1_getLeft_prog",
+                "WindowInsetsLerpKt_lerp_1_getTop_prog",
+                "WindowInsetsLerpKt_lerp_1_getRight_prog",
+                "WindowInsetsLerpKt_lerp_1_getBottom_prog",
+                "PaddingValuesExtensionsKt_plus_prog",
+                "PaddingValuesExtensionsKt_plus_1_init_prog",
+                "PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog",
                 "PaddingValuesExtensionsKt_plus_1_calculateTopPadding_prog",
+                "PaddingValuesExtensionsKt_plus_1_calculateRightPadding_prog",
+                "PaddingValuesExtensionsKt_plus_1_calculateBottomPadding_prog",
             ),
             defaultImports = listOf(
                 "models.UiUtilModel",

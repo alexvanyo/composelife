@@ -501,4 +501,404 @@ theorem toRingIndex_injective_Impl
   rcases toRingIndexMath_injective hmathEq with ⟨hxEq, hyEq⟩
   exact ⟨Int32.toInt.inj hxEq, Int32.toInt.inj hyEq⟩
 
+private theorem natSqrt_ring_eq {r n : Nat} (hr : 1 ≤ r)
+    (hlo : (2 * (r - 1) + 1) * (2 * (r - 1) + 1) ≤ n)
+    (hhi : n < (2 * r + 1) * (2 * r + 1)) :
+    (Nat.sqrt n + 1) / 2 = r := by
+  have hs_lo : 2 * (r - 1) + 1 ≤ Nat.sqrt n := Nat.le_sqrt.mpr hlo
+  have hs_hi : Nat.sqrt n < 2 * r + 1 := Nat.sqrt_lt.mpr hhi
+  omega
+
+private theorem ring_bounds_of_natSqrt {n : Nat} (hn : 1 ≤ n) :
+    let r : Nat := (Nat.sqrt n + 1) / 2
+    1 ≤ r ∧ (2 * (r - 1) + 1) * (2 * (r - 1) + 1) ≤ n ∧ n < (2 * r + 1) * (2 * r + 1) := by
+  have hs_pos : 1 ≤ Nat.sqrt n := Nat.le_sqrt.mpr (by omega)
+  have hs_sq_le : Nat.sqrt n * Nat.sqrt n ≤ n := Nat.sqrt_le n
+  have hs_lt_sq : n < (Nat.sqrt n + 1) * (Nat.sqrt n + 1) := Nat.lt_succ_sqrt n
+  set s := Nat.sqrt n
+  set r := (s + 1) / 2
+  have hr1 : 1 ≤ r := by omega
+  have hlo_lin : 2 * (r - 1) + 1 ≤ s := by omega
+  have hhi_lin : s + 1 ≤ 2 * r + 1 := by omega
+  refine ⟨hr1, ?_, ?_⟩
+  · have : (2 * (r - 1) + 1) * (2 * (r - 1) + 1) ≤ s * s := Nat.mul_le_mul hlo_lin hlo_lin
+    omega
+  · have : (s + 1) * (s + 1) ≤ (2 * r + 1) * (2 * r + 1) := Nat.mul_le_mul hhi_lin hhi_lin
+    omega
+
+private theorem cast_ringMin_sq {r : Nat} (hr : 1 ≤ r) :
+    (((2 * (r - 1) + 1) * (2 * (r - 1) + 1) : Nat) : Int) = (2 * ((r : Int) - 1) + 1) * (2 * ((r : Int) - 1) + 1) := by
+  rcases r with _ | k
+  · omega
+  · push_cast; ring
+
+private theorem cast_ringMax_sq (r : Nat) :
+    (((2 * r + 1) * (2 * r + 1) : Nat) : Int) = (2 * (r : Int) + 1) * (2 * (r : Int) + 1) := by
+  push_cast; ring
+
+theorem toRingOffsetMath_toRingIndexMath_Impl (x y : Int) :
+    toRingOffsetMath (toRingIndexMath x y) = (x, y) := by
+  by_cases h0 : x = 0 ∧ y = 0
+  · rcases h0 with ⟨rfl, rfl⟩
+    decide
+  · have hb := toRingIndexMath_bounds h0
+    set rNat : Nat := max x.natAbs y.natAbs
+    set r : Int := (rNat : Int)
+    have hrNat1 : 1 ≤ rNat := by omega
+    have hr1 : 1 ≤ r := by omega
+    have hrMax : max (x.natAbs : Int) (y.natAbs : Int) = r := by omega
+    set n := toRingIndexMath x y
+    have hlo : (2 * (r - 1) + 1) * (2 * (r - 1) + 1) ≤ n := by
+      have h1 := hb.1; rw [hrMax] at h1; exact h1
+    have hhi : n < (2 * r + 1) * (2 * r + 1) := by
+      have h2 := hb.2; rw [hrMax] at h2; exact h2
+    have hnPos : 1 ≤ n := by nlinarith
+    have hnotLe : ¬ (n ≤ 0) := by omega
+    have hloN : (2 * (rNat - 1) + 1) * (2 * (rNat - 1) + 1) ≤ n.toNat := by
+      have hc := cast_ringMin_sq hrNat1
+      change (((2 * (rNat - 1) + 1) * (2 * (rNat - 1) + 1) : Nat) : Int) = (2 * (r - 1) + 1) * (2 * (r - 1) + 1) at hc
+      omega
+    have hhiN : n.toNat < (2 * rNat + 1) * (2 * rNat + 1) := by
+      have hc := cast_ringMax_sq rNat
+      change (((2 * rNat + 1) * (2 * rNat + 1) : Nat) : Int) = (2 * r + 1) * (2 * r + 1) at hc
+      omega
+    have hrEq : ((Nat.sqrt n.toNat + 1) / 2 : Int) = r := by
+      have hnat := natSqrt_ring_eq hrNat1 hloN hhiN
+      change (((Nat.sqrt n.toNat + 1) / 2 : Nat) : Int) = (rNat : Int)
+      exact congrArg (fun k : Nat => (k : Int)) hnat
+    have hnDef : n = ringEdgeExpr r x y := by
+      have h := toRingIndexMath_eq_ringEdgeExpr h0
+      rw [hrMax] at h
+      exact h
+    dsimp only [toRingOffsetMath]
+    rw [ite_eq_right (fun h => absurd h hnotLe)]
+    have hlet : (↑(Nat.sqrt n.toNat) + (1 : Int)) / 2 = r := by
+      have : (↑(Nat.sqrt n.toNat) + (1 : Int)) / 2 = ((Nat.sqrt n.toNat + 1) / 2 : Nat) := by omega
+      rw [this]
+      exact hrEq
+    simp only [hlet]
+    set m := (2 * (r - 1) + 1) * (2 * (r - 1) + 1)
+    have hmax : x = r ∨ x = -r ∨ y = r ∨ y = -r := by omega
+    have hxlo : -r ≤ x := by omega
+    have hxhi : x ≤ r := by omega
+    have hylo : -r ≤ y := by omega
+    have hyhi : y ≤ r := by omega
+    have hnEdge :
+        n = (if y = -r then m + (x + r)
+             else if x = r then (m + 2 * r) + (y + r)
+             else if y = r then ((m + 2 * r) + 2 * r) + (r - x)
+             else (((m + 2 * r) + 2 * r) + 2 * r) + (r - y)) := hnDef
+    rw [hnEdge]
+    split_ifs <;> ext <;> omega
+
+theorem toRingIndexMath_toRingOffsetMath_Impl (n : Int) (hn : 0 ≤ n) :
+    let p := toRingOffsetMath n
+    toRingIndexMath p.1 p.2 = n := by
+  by_cases h0 : n = 0
+  · subst h0
+    decide
+  · have hnPos : 1 ≤ n := by omega
+    have hnotLe : ¬ (n ≤ 0) := by omega
+    have hnNatPos : 1 ≤ n.toNat := by omega
+    rcases ring_bounds_of_natSqrt hnNatPos with ⟨hr1N, hloN, hhiN⟩
+    set rNat : Nat := (Nat.sqrt n.toNat + 1) / 2
+    set r : Int := (rNat : Int)
+    have hr1 : 1 ≤ r := by omega
+    have hlo : (2 * (r - 1) + 1) * (2 * (r - 1) + 1) ≤ n := by
+      have hc := cast_ringMin_sq hr1N
+      change (((2 * (rNat - 1) + 1) * (2 * (rNat - 1) + 1) : Nat) : Int) = (2 * (r - 1) + 1) * (2 * (r - 1) + 1) at hc
+      omega
+    have hhi : n < (2 * r + 1) * (2 * r + 1) := by
+      have hc := cast_ringMax_sq rNat
+      change (((2 * rNat + 1) * (2 * rNat + 1) : Nat) : Int) = (2 * r + 1) * (2 * r + 1) at hc
+      omega
+    have hsq : (2 * r + 1) * (2 * r + 1) - (2 * (r - 1) + 1) * (2 * (r - 1) + 1) = 8 * r := by ring
+    dsimp only [toRingOffsetMath]
+    rw [ite_eq_right (fun h => absurd h hnotLe)]
+    have hlet : (↑(Nat.sqrt n.toNat) + (1 : Int)) / 2 = r := by omega
+    simp only [hlet]
+    set m := (2 * (r - 1) + 1) * (2 * (r - 1) + 1)
+    have hmLo : m ≤ n := hlo
+    have hmHi : n < m + 8 * r := by omega
+    by_cases h1 : n < m + 2 * r
+    · simp only [h1, ↓reduceIte]
+      have hne : ¬ (-r + n - m = 0 ∧ -r = 0) := by omega
+      rw [toRingIndexMath_eq_ringEdgeExpr hne]
+      have hmaxR : (max (-r + n - m).natAbs (-r).natAbs : Int) = r := by omega
+      rw [hmaxR]
+      dsimp only [ringEdgeExpr]
+      simp only [↓reduceIte]
+      omega
+    · by_cases h2 : n < m + 2 * r + 2 * r
+      · simp only [h1, h2, ↓reduceIte]
+        have hne : ¬ (r = 0 ∧ -r + n - (m + 2 * r) = 0) := by omega
+        rw [toRingIndexMath_eq_ringEdgeExpr hne]
+        have hmaxR : (max r.natAbs (-r + n - (m + 2 * r)).natAbs : Int) = r := by omega
+        rw [hmaxR]
+        dsimp only [ringEdgeExpr]
+        split_ifs <;> omega
+      · by_cases h3 : n < m + 2 * r + 2 * r + 2 * r
+        · simp only [h1, h2, h3, ↓reduceIte]
+          have hne : ¬ (r - n + (m + 2 * r + 2 * r) = 0 ∧ r = 0) := by omega
+          rw [toRingIndexMath_eq_ringEdgeExpr hne]
+          have hmaxR : (max (r - n + (m + 2 * r + 2 * r)).natAbs r.natAbs : Int) = r := by omega
+          rw [hmaxR]
+          dsimp only [ringEdgeExpr]
+          split_ifs <;> omega
+        · simp only [h1, h2, h3, ↓reduceIte]
+          have hne : ¬ (-r = 0 ∧ r - n + (m + 2 * r + 2 * r + 2 * r) = 0) := by omega
+          rw [toRingIndexMath_eq_ringEdgeExpr hne]
+          have hmaxR : (max (-r).natAbs (r - n + (m + 2 * r + 2 * r + 2 * r)).natAbs : Int) = r := by omega
+          rw [hmaxR]
+          dsimp only [ringEdgeExpr]
+          split_ifs <;> omega
+
+private theorem toRingOffsetModel_of_ring_core
+    (d2i : Float → Int32) (idx ring : Int32)
+    (hr1 : 1 ≤ ring.toInt) (hrb : ring.toInt ≤ 23169)
+    (hlo : (2 * (ring.toInt - 1) + 1) * (2 * (ring.toInt - 1) + 1) ≤ idx.toInt)
+    (hhi : idx.toInt < (2 * ring.toInt + 1) * (2 * ring.toInt + 1))
+    (hshell : d2i (toRingOffsetRingD idx) + 1 = ring) :
+    let m := (2 * (ring.toInt - 1) + 1) * (2 * (ring.toInt - 1) + 1)
+    let r := ring.toInt
+    let px : Int :=
+      if idx.toInt < m + 2 * r then -r + idx.toInt - m
+      else if idx.toInt < m + 4 * r then r
+      else if idx.toInt < m + 6 * r then r - idx.toInt + (m + 4 * r)
+      else -r
+    let py : Int :=
+      if idx.toInt < m + 2 * r then -r
+      else if idx.toInt < m + 4 * r then -r + idx.toInt - (m + 2 * r)
+      else if idx.toInt < m + 6 * r then r
+      else r - idx.toInt + (m + 6 * r)
+    ∃ packed : UInt64,
+      toRingOffsetModel d2i idx = some packed ∧
+      (offsetX packed).toInt = px ∧
+      (offsetY packed).toInt = py := by
+  intro m r px py
+  have hminPos : 1 ≤ m := by
+    have : 1 ≤ 2 * (r - 1) + 1 := by omega
+    nlinarith
+  have hidxPos : 1 ≤ idx.toInt := by omega
+  have hidxNe : idx ≠ 0 := fun h => by subst h; simp at hidxPos
+  have hidxB : (idx == 0) = false := beq_false_of_ne hidxNe
+  have hmaxB : (2 * r + 1) * (2 * r + 1) ≤ 2147302921 := by
+    have : 2 * r + 1 ≤ 46339 := by omega
+    have : 1 ≤ 2 * r + 1 := by omega
+    nlinarith
+  have hdiffEq : (2 * r + 1) * (2 * r + 1) - m = 8 * r := by dsimp only [m]; ring
+  rcases ring_exprs_exact ring hr1 hrb with ⟨hmin, hmax, hq, hq1, hq2, hq3, hchk⟩
+  have hnegRing : (-ring).toInt = -r := by
+    rw [Int32.toInt_neg]
+    exact bmod_2pow32_eq_self (by omega) (by omega)
+  dsimp only [toRingOffsetModel]
+  rw [ite_eq_right (fun h => by simp [hidxB] at h)]
+  simp only [hshell]
+  set ringMin := (2 * (ring - 1) + 1) * (2 * (ring - 1) + 1)
+  set ringMax := (2 * ring + 1) * (2 * ring + 1)
+  set ringQ := Int32.ofBitVec ((ringMax - ringMin).toBitVec.sdiv 4#32)
+  set ringQ1 := ringMin + ringQ
+  set ringQ2 := ringQ1 + ringQ
+  set ringQ3 := ringQ2 + ringQ
+  have hchkB : (ringMax == ringQ3 + ringQ) = true := beq_iff_eq.mpr hchk
+  simp only [hchkB, ↓reduceIte]
+  have hlt1 : (idx < ringQ1) ↔ (idx.toInt < m + 2 * r) := by
+    rw [Int32.lt_iff_toInt_lt, hq1]
+  have hlt2 : (idx < ringQ2) ↔ (idx.toInt < m + 4 * r) := by
+    rw [Int32.lt_iff_toInt_lt, hq2]
+  have hlt3 : (idx < ringQ3) ↔ (idx.toInt < m + 6 * r) := by
+    rw [Int32.lt_iff_toInt_lt, hq3]
+  have hltMax : idx < ringMax := by
+    rw [Int32.lt_iff_toInt_lt, hmax]
+    exact hhi
+  by_cases c1 : idx < ringQ1
+  · have c1' : idx.toInt < m + 2 * r := hlt1.mp c1
+    simp only [c1, ↓reduceIte]
+    refine ⟨packOffset (-ring + idx - ringMin) (-ring), rfl, ?_, ?_⟩
+    · rw [offsetX_pack]
+      have h1 : (-ring + idx).toInt = -r + idx.toInt := by
+        rw [Int32.toInt_add, hnegRing]
+        exact bmod_2pow32_eq_self (by omega) (by omega)
+      have h2 : (-ring + idx - ringMin).toInt = -r + idx.toInt - m := by
+        rw [Int32.toInt_sub, h1, hmin]
+        exact bmod_2pow32_eq_self (by omega) (by omega)
+      simp only [px, c1', ↓reduceIte, h2]
+    · rw [offsetY_pack]
+      simp only [py, c1', ↓reduceIte, hnegRing]
+  · have c1' : ¬ (idx.toInt < m + 2 * r) := fun h => c1 (hlt1.mpr h)
+    simp only [c1, ↓reduceIte]
+    by_cases c2 : idx < ringQ2
+    · have c2' : idx.toInt < m + 4 * r := hlt2.mp c2
+      simp only [c2, ↓reduceIte]
+      refine ⟨packOffset ring (-ring + idx - ringQ1), rfl, ?_, ?_⟩
+      · rw [offsetX_pack]
+        simp only [px, c1', c2', ↓reduceIte, r]
+      · rw [offsetY_pack]
+        have h1 : (-ring + idx).toInt = -r + idx.toInt := by
+          rw [Int32.toInt_add, hnegRing]
+          exact bmod_2pow32_eq_self (by omega) (by omega)
+        have h2 : (-ring + idx - ringQ1).toInt = -r + idx.toInt - (m + 2 * r) := by
+          rw [Int32.toInt_sub, h1, hq1]
+          exact bmod_2pow32_eq_self (by omega) (by omega)
+        simp only [py, c1', c2', ↓reduceIte, h2]
+    · have c2' : ¬ (idx.toInt < m + 4 * r) := fun h => c2 (hlt2.mpr h)
+      simp only [c2, ↓reduceIte]
+      by_cases c3 : idx < ringQ3
+      · have c3' : idx.toInt < m + 6 * r := hlt3.mp c3
+        simp only [c3, ↓reduceIte]
+        refine ⟨packOffset (ring - idx + ringQ2) ring, rfl, ?_, ?_⟩
+        · rw [offsetX_pack]
+          have h1 : (ring - idx).toInt = r - idx.toInt := by
+            rw [Int32.toInt_sub]
+            exact bmod_2pow32_eq_self (by omega) (by omega)
+          have h2 : (ring - idx + ringQ2).toInt = r - idx.toInt + (m + 4 * r) := by
+            rw [Int32.toInt_add, h1, hq2]
+            exact bmod_2pow32_eq_self (by omega) (by omega)
+          simp only [px, c1', c2', c3', ↓reduceIte, h2]
+        · rw [offsetY_pack]
+          simp only [py, c1', c2', c3', ↓reduceIte, r]
+      · have c3' : ¬ (idx.toInt < m + 6 * r) := fun h => c3 (hlt3.mpr h)
+        simp only [c3, hltMax, ↓reduceIte]
+        refine ⟨packOffset (-ring) (ring - idx + ringQ3), rfl, ?_, ?_⟩
+        · rw [offsetX_pack]
+          simp only [px, c1', c2', c3', ↓reduceIte, hnegRing]
+        · rw [offsetY_pack]
+          have hidxBound : idx.toInt < 2147302921 := lt_of_lt_of_le hhi hmaxB
+          have h1 : (ring - idx).toInt = r - idx.toInt := by
+            rw [Int32.toInt_sub]
+            exact bmod_2pow32_eq_self (by omega) (by omega)
+          have h2 : (ring - idx + ringQ3).toInt = r - idx.toInt + (m + 6 * r) := by
+            rw [Int32.toInt_add, h1, hq3]
+            exact bmod_2pow32_eq_self (by omega) (by omega)
+          simp only [py, c1', c2', c3', ↓reduceIte, h2]
+
+theorem toRingOffsetModel_eq_math_and_roundtrip_Impl
+    (d2i : Float → Int32) (idx : Int32) (hnn : 0 ≤ idx.toInt)
+    (hshell : idx ≠ 0 →
+      let rNat := (Nat.sqrt idx.toInt.toNat + 1) / 2
+      rNat ≤ 23169 ∧ (d2i (toRingOffsetRingD idx) + 1).toInt = (rNat : Int)) :
+    ∃ packed : UInt64,
+      toRingOffsetModel d2i idx = some packed ∧
+      (offsetX packed).toInt = (toRingOffsetMath idx.toInt).1 ∧
+      (offsetY packed).toInt = (toRingOffsetMath idx.toInt).2 ∧
+      toRingIndexModel (offsetX packed) (offsetY packed) = some idx := by
+  by_cases h0 : idx = 0
+  · subst h0
+    refine ⟨0, ?_, by decide, by decide, by decide⟩
+    dsimp [toRingOffsetModel]
+  · have hidxPos : 1 ≤ idx.toInt := by
+      have hne0 : idx.toInt ≠ 0 := fun h => h0 (Int32.toInt.inj h)
+      omega
+    have hnNatPos : 1 ≤ idx.toInt.toNat := by omega
+    rcases ring_bounds_of_natSqrt hnNatPos with ⟨hr1N, hloN, hhiN⟩
+    rcases hshell h0 with ⟨hrbN, hringInt⟩
+    set rNat : Nat := (Nat.sqrt idx.toInt.toNat + 1) / 2
+    set ring : Int32 := d2i (toRingOffsetRingD idx) + 1
+    have hr1 : 1 ≤ ring.toInt := by omega
+    have hrb : ring.toInt ≤ 23169 := by omega
+    have hlo : (2 * (ring.toInt - 1) + 1) * (2 * (ring.toInt - 1) + 1) ≤ idx.toInt := by
+      have hc := cast_ringMin_sq hr1N
+      rw [← hringInt] at hc
+      omega
+    have hhi : idx.toInt < (2 * ring.toInt + 1) * (2 * ring.toInt + 1) := by
+      have hc := cast_ringMax_sq rNat
+      rw [← hringInt] at hc
+      omega
+    rcases toRingOffsetModel_of_ring_core d2i idx ring hr1 hrb hlo hhi rfl with ⟨packed, hmod, hxEq, hyEq⟩
+    have hnotLe : ¬ (idx.toInt ≤ 0) := by omega
+    have hlet : (↑(Nat.sqrt idx.toInt.toNat) + (1 : Int)) / 2 = ring.toInt := by omega
+    have hmathEq :
+        (toRingOffsetMath idx.toInt).1 = (offsetX packed).toInt ∧
+        (toRingOffsetMath idx.toInt).2 = (offsetY packed).toInt := by
+      rw [hxEq, hyEq]
+      dsimp only [toRingOffsetMath]
+      rw [ite_eq_right (fun h => absurd h hnotLe)]
+      simp only [hlet]
+      set m := (2 * (ring.toInt - 1) + 1) * (2 * (ring.toInt - 1) + 1)
+      have h4 : m + 2 * ring.toInt + 2 * ring.toInt = m + 4 * ring.toInt := by ring
+      have h6 : m + 4 * ring.toInt + 2 * ring.toInt = m + 6 * ring.toInt := by ring
+      simp only [h4, h6]
+      split_ifs <;> exact ⟨rfl, rfl⟩
+    have hrtMath : toRingIndexMath (offsetX packed).toInt (offsetY packed).toInt = idx.toInt := by
+      rw [← hmathEq.1, ← hmathEq.2]
+      exact toRingIndexMath_toRingOffsetMath_Impl idx.toInt hnn
+    have hdiffEq : (2 * ring.toInt + 1) * (2 * ring.toInt + 1) -
+        (2 * (ring.toInt - 1) + 1) * (2 * (ring.toInt - 1) + 1) = 8 * ring.toInt := by ring
+    have hxB : (offsetX packed).toInt.natAbs ≤ 23169 := by
+      rw [hxEq]
+      split_ifs <;> omega
+    have hyB : (offsetY packed).toInt.natAbs ≤ 23169 := by
+      rw [hyEq]
+      split_ifs <;> omega
+    rcases toRingIndex_eq_math_aux (offsetX packed) (offsetY packed) hxB hyB with ⟨hidxMod, hidxInt⟩
+    rw [hrtMath] at hidxMod hidxInt
+    have hof : Int32.ofInt idx.toInt = idx := Int32.toInt.inj hidxInt
+    rw [hof] at hidxMod
+    exact ⟨packed, hmod, hmathEq.1.symm, hmathEq.2.symm, hidxMod⟩
+
+theorem toRingOffsetModel_toRingIndexModel_Impl
+    (d2i : Float → Int32) (x y idx : Int32)
+    (hx : x.toInt.natAbs ≤ 23169) (hy : y.toInt.natAbs ≤ 23169)
+    (hidx : toRingIndexModel x y = some idx)
+    (hshell : ¬ (x = 0 ∧ y = 0) →
+      d2i (toRingOffsetRingD idx) + 1 =
+        (maxI32UInt (absI32UInt x.toUInt32) (absI32UInt y.toUInt32)).toInt32) :
+    toRingOffsetModel d2i idx = some (packOffset x y) := by
+  by_cases h0 : x = 0 ∧ y = 0
+  · rcases h0 with ⟨rfl, rfl⟩
+    have h0idx : toRingIndexModel 0 0 = some 0 := toRingIndex_origin_Impl
+    rw [h0idx] at hidx
+    injection hidx with hidx0
+    subst hidx0
+    dsimp [toRingOffsetModel]
+    rfl
+  · rcases toRingIndex_noCheckFail_and_shellBounds_Impl x y hx hy with ⟨idx', hmod', hmath, _, hsh⟩
+    rw [hidx] at hmod'
+    injection hmod' with heq
+    subst heq
+    set rNat : Nat := max x.toInt.natAbs y.toInt.natAbs
+    set r : Int := (rNat : Int)
+    have hrNat1 : 1 ≤ rNat := by
+      by_contra h
+      have : x.toInt = 0 ∧ y.toInt = 0 := by omega
+      exact h0 ⟨Int32.toInt.inj this.1, Int32.toInt.inj this.2⟩
+    have hr1 : 1 ≤ r := by omega
+    have hrMax : max (x.toInt.natAbs : Int) (y.toInt.natAbs : Int) = r := by omega
+    rcases hsh (by omega) with ⟨hlo, hhi⟩
+    rw [hrMax] at hlo hhi
+    have hidxPos : 1 ≤ idx.toInt := by nlinarith
+    have hringInt : (maxI32UInt (absI32UInt x.toUInt32) (absI32UInt y.toUInt32)).toInt32.toInt = r := by
+      have h := ring_int32_toInt_ring x y hx hy
+      dsimp only at h
+      rw [h, hrMax]
+    have hnatEq : (Nat.sqrt idx.toInt.toNat + 1) / 2 = rNat := by
+      have hloN : (2 * (rNat - 1) + 1) * (2 * (rNat - 1) + 1) ≤ idx.toInt.toNat := by
+        have hc := cast_ringMin_sq hrNat1
+        change (((2 * (rNat - 1) + 1) * (2 * (rNat - 1) + 1) : Nat) : Int) = (2 * (r - 1) + 1) * (2 * (r - 1) + 1) at hc
+        omega
+      have hhiN : idx.toInt.toNat < (2 * rNat + 1) * (2 * rNat + 1) := by
+        have hc := cast_ringMax_sq rNat
+        change (((2 * rNat + 1) * (2 * rNat + 1) : Nat) : Int) = (2 * r + 1) * (2 * r + 1) at hc
+        omega
+      exact natSqrt_ring_eq hrNat1 hloN hhiN
+    have hsh' : idx ≠ 0 →
+        let rNat' := (Nat.sqrt idx.toInt.toNat + 1) / 2
+        rNat' ≤ 23169 ∧ (d2i (toRingOffsetRingD idx) + 1).toInt = (rNat' : Int) := by
+      intro _
+      rw [hnatEq, hshell h0, hringInt]
+      exact ⟨by omega, rfl⟩
+    rcases toRingOffsetModel_eq_math_and_roundtrip_Impl d2i idx (by omega) hsh' with
+      ⟨packed, hres, hxEq, hyEq, _⟩
+    have hinv : toRingOffsetMath idx.toInt = (x.toInt, y.toInt) := by
+      rw [hmath]
+      exact toRingOffsetMath_toRingIndexMath_Impl x.toInt y.toInt
+    rw [hinv] at hxEq hyEq
+    have hxP : offsetX packed = x := Int32.toInt.inj hxEq
+    have hyP : offsetY packed = y := Int32.toInt.inj hyEq
+    have hpack : packed = packOffset x y := by
+      rw [← hxP, ← hyP]
+      exact (packOffset_unpack packed).symm
+    rw [hpack] at hres
+    exact hres
+
 end Geometry.KotlinModel

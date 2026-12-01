@@ -355,6 +355,7 @@ private theorem clinit_alg_loop :
       f1_split_res_fuel 120
       flat_step_blk clinit_AlgorithmLeanKt_prog
       rw [hl1]
+      simp [Jvm.narrowForFieldDesc]
     refine ⟨_, hrun, ⟨arrAddr, arr, ?_, ?_, hsz, fun j hj => htbl j (by omega)⟩⟩
     · simp [Jvm.JvmHeap.getStatic?, Jvm.JvmHeap.setStatic]
     · simp only [Jvm.JvmHeap.get?, Jvm.JvmHeap.setStatic] at hget ⊢
@@ -375,6 +376,7 @@ private theorem clinit_alg_loop :
         f1_split_res_fuel 120
         flat_step_blk clinit_AlgorithmLeanKt_prog
         rw [hl1]
+        simp [Jvm.narrowForFieldDesc]
       refine ⟨_, hrun, ⟨arrAddr, arr, ?_, ?_, hsz, fun j hj => htbl j (by omega)⟩⟩
       · simp [Jvm.JvmHeap.getStatic?, Jvm.JvmHeap.setStatic]
       · simp only [Jvm.JvmHeap.get?, Jvm.JvmHeap.setStatic] at hget ⊢
@@ -440,7 +442,7 @@ private theorem clinit_alg_loop :
       rw [Jvm.runJvmResFast_at_branch_cons algHooks (hbr := rfl)]
       rw [Jvm.evalResBranchInstrCons_goto]
       change runJvmResFast _ clinit_AlgorithmLeanKt_prog 5 (clinit_AlgorithmLeanKt_prog.drop 5) _ = _
-      rw [show ((((k + 200 + (m + 1) * 14 - 120 + 116 + 1 - 120).add 113).succ - 120 + 117).add 0).succ - 1 - 1 - 1 =
+      rw [show ((((k + 200 + (m + 1) * 14 - 120 + 116 + 1 - 120 + 114).add 0).succ - 120 + 116).add 0).succ - 1 - 1 - 1 =
         k + 200 + m * 14 by simp only [f1_nat_add_eq_add, Nat.succ_eq_add_one]; omega]
       rw [show Int32.toUInt32 1 = 1 from rfl]
       have hbyte_eq : ∀ (x : UInt32),
@@ -515,6 +517,8 @@ private theorem clinit_mc_node_step {f : Nat} (pc : Nat) (h : UInt32)
   (conv => lhs; arg 1; dsimp only [stepResFlatChunk, Jvm.stepResBlockChunkWith, Jvm.isBranchInstr, isFlatStopLeaf, Jvm.stepInstr, Jvm.JvmVal.isCat2, setLocal])
   (conv => lhs; arg 1; simp only [Bool.or_false, Bool.false_eq_true, ↓reduceIte, ite_true])
   rw [afterResBlockChunk_cont]
+  simp only [Jvm.narrowForFieldDesc, Jvm.JvmVal.asI32?]
+  split <;> rfl
 
 private def clinitMcSpecs : List (Nat × UInt32 × String × String × String × String) := [
   (7, 572885659, "EMPTY_LEVEL_4", "Lcom/alexvanyo/composelife/model/MacroCell$Level4Node;", "emptyNode_5", "Lcom/alexvanyo/composelife/model/MacroCell$CellNode;"),

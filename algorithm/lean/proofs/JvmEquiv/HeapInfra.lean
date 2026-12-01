@@ -122,27 +122,38 @@ theorem runJvmResFast_stepResHeapChunk (maxSteps fuel : Nat) (prog : List JvmIns
 
 /-! ### Generic Heap Instruction Stepping Lemmas -/
 
+private theorem str_startsWith_false {s p : String} (h : ¬ p.toList <+: s.toList) : s.startsWith p = false := by
+  rw [String.startsWith, String.Slice.startsWith_string_eq_false_iff]
+  simpa using h
+
+theorem objArray_matches_objArr (elems : Array JvmVal) :
+    Jvm.HeapObj.matchesType algHooks.isSubtypeOf "[Ljava/lang/Object;" (.objArray "java/lang/Object" elems) = true := by
+  have htn : Jvm.jvmArrayTypeName "java/lang/Object" = "[Ljava/lang/Object;" := by
+    simp [Jvm.jvmArrayTypeName]
+  simp only [Jvm.HeapObj.matchesType, htn, Jvm.isArraySubtypeOf]
+  simp
+
 theorem runJvmResFast_checkcast_objArray {f : Nat} {prog : List JvmInstr} {pc : Nat}
     {rest : List JvmInstr} {pc0 : Nat} {addr : Nat} {stkRest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} {cls : String} {elems : Array JvmVal}
     (hget : jh.get? addr = some (.objArray cls elems))
-    (hcls : cls = "java/lang/Object" ∨ cls = "[Ljava/lang/Object;") :
+    (hcls : cls = "java/lang/Object") :
     runJvmResFast (f + 1) prog pc (.checkcast "[Ljava/lang/Object;" :: rest)
         ⟨pc0, .heapRef addr :: stkRest, locs, jh, hp⟩ =
-      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, .heapRef addr :: stkRest, locs, jh, hp⟩ :=
-  Jvm.runJvmResFast_checkcast_objArray algHooks hget
-    (by rcases hcls with rfl | rfl <;> simp [Jvm.HeapObj.matchesType])
+      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, .heapRef addr :: stkRest, locs, jh, hp⟩ := by
+  subst hcls
+  exact Jvm.runJvmResFast_checkcast_objArray algHooks hget (objArray_matches_objArr elems)
 
 theorem runJvmValFast_checkcast_objArray {f : Nat} {prog : List JvmInstr} {pc : Nat}
     {rest : List JvmInstr} {pc0 : Nat} {addr : Nat} {stkRest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} {cls : String} {elems : Array JvmVal}
     (hget : jh.get? addr = some (.objArray cls elems))
-    (hcls : cls = "java/lang/Object" ∨ cls = "[Ljava/lang/Object;") :
+    (hcls : cls = "java/lang/Object") :
     runJvmValFast (f + 1) prog pc (.checkcast "[Ljava/lang/Object;" :: rest)
         ⟨pc0, .heapRef addr :: stkRest, locs, jh, hp⟩ =
-      runJvmValFast f prog (pc + 1) rest ⟨pc + 1, .heapRef addr :: stkRest, locs, jh, hp⟩ :=
-  Jvm.runJvmValFast_checkcast_objArray algHooks hget
-    (by rcases hcls with rfl | rfl <;> simp [Jvm.HeapObj.matchesType])
+      runJvmValFast f prog (pc + 1) rest ⟨pc + 1, .heapRef addr :: stkRest, locs, jh, hp⟩ := by
+  subst hcls
+  exact Jvm.runJvmValFast_checkcast_objArray algHooks hget (objArray_matches_objArr elems)
 
 theorem runJvmResFast_checkcast_boxedInt {f : Nat} {prog : List JvmInstr} {pc : Nat}
     {rest : List JvmInstr} {pc0 : Nat} {v : UInt32} {stkRest : List JvmVal}
@@ -375,23 +386,25 @@ theorem stepStatic_arraysFillAll_obj
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     {cls : String} {elems : Array JvmVal} {desc : String}
     (hget : jh.get? addr = some (.objArray cls elems))
-    (hcompat : Jvm.isArrayElemCompat algHooks jh cls elem = true := by first | rfl | simp [Jvm.isArrayElemCompat]) :
+    (hcompat : Jvm.isArrayElemCompat algHooks jh cls elem = true := by first | rfl | simp [Jvm.isArrayElemCompat])
+    (hhandler : handler.isNull = true := by rfl) :
     stepInvokeStatic ⟨pc, handler :: .i32 6 :: .i32 0 :: .i32 0 :: elem :: .heapRef addr :: stkRest, locs, jh, hp⟩
       "kotlin/collections/ArraysKt" "fill$default" desc =
       .inl (some ⟨pc + 1, stkRest, locs,
         jh.set addr (.objArray cls (Array.ofFn (n := elems.size) fun _ => elem)), hp⟩) :=
-  Jvm.stepInvokeStatic_arraysFillAll_obj algHooks (desc := desc) hcompat hget
+  Jvm.stepInvokeStatic_arraysFillAll_obj algHooks (desc := desc) hcompat hget hhandler
 
 theorem stepStatic_uarraysFillAll_byte
     {pc : Nat} {handler : JvmVal} {elem : UInt32} {addr : Nat} {stkRest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     {elems : Array UInt8} {desc : String}
-    (hget : jh.get? addr = some (.byteArray elems)) :
+    (hget : jh.get? addr = some (.byteArray elems))
+    (hhandler : handler.isNull = true := by rfl) :
     stepInvokeStatic ⟨pc, handler :: .i32 6 :: .i32 0 :: .i32 0 :: .i32 elem :: .heapRef addr :: stkRest, locs, jh, hp⟩
       "kotlin/collections/unsigned/UArraysKt" "fill-WpHrYlw$default" desc =
       .inl (some ⟨pc + 1, stkRest, locs,
         jh.set addr (.byteArray (Array.ofFn (n := elems.size) fun _ => elem.toUInt8)), hp⟩) :=
-  Jvm.stepInvokeStatic_uarraysFillAll_byte algHooks (desc := desc) hget
+  Jvm.stepInvokeStatic_uarraysFillAll_byte algHooks (desc := desc) hget hhandler
 
 theorem stepStatic_arraysCopyOfRange_obj
     {pc : Nat} {fromIdx toIdx : UInt32} {addr : Nat} {stkRest : List JvmVal}

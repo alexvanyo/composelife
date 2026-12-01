@@ -45,4 +45,41 @@ theorem toRingIndex_injective
     x1 = x2 ∧ y1 = y2 :=
   toRingIndex_injective_Impl x1 y1 x2 y2 idx hx1 hy1 hx2 hy2 h1 h2
 
+/-- Pure mathematical left-inverse: `toRingOffsetMath (toRingIndexMath x y) = (x, y)` for all `(x, y)`. -/
+theorem toRingOffsetMath_toRingIndexMath (x y : Int) :
+    toRingOffsetMath (toRingIndexMath x y) = (x, y) :=
+  toRingOffsetMath_toRingIndexMath_Impl x y
+
+/-- Pure mathematical right-inverse: `toRingIndexMath` inverts `toRingOffsetMath` on all `n ≥ 0`. -/
+theorem toRingIndexMath_toRingOffsetMath (n : Int) (hn : 0 ≤ n) :
+    let p := toRingOffsetMath n
+    toRingIndexMath p.1 p.2 = n :=
+  toRingIndexMath_toRingOffsetMath_Impl n hn
+
+/-- 32-bit model roundtrip: `toRingOffsetModel` succeeds, agrees with `toRingOffsetMath`, and inverts into
+`toRingIndexModel` for all non-negative indices whose shell `r ≤ 23169` is recovered by `d2i`. -/
+theorem toRingOffsetModel_eq_math_and_roundtrip
+    (d2i : Float → Int32) (idx : Int32) (hnn : 0 ≤ idx.toInt)
+    (hshell : idx ≠ 0 →
+      let rNat := (Nat.sqrt idx.toInt.toNat + 1) / 2
+      rNat ≤ 23169 ∧ (d2i (toRingOffsetRingD idx) + 1).toInt = (rNat : Int)) :
+    ∃ packed : UInt64,
+      toRingOffsetModel d2i idx = some packed ∧
+      (offsetX packed).toInt = (toRingOffsetMath idx.toInt).1 ∧
+      (offsetY packed).toInt = (toRingOffsetMath idx.toInt).2 ∧
+      toRingIndexModel (offsetX packed) (offsetY packed) = some idx :=
+  toRingOffsetModel_eq_math_and_roundtrip_Impl d2i idx hnn hshell
+
+/-- 32-bit model left-inverse: `toRingOffsetModel` inverts `toRingIndexModel` on `|x|, |y| ≤ 23169`
+whenever `d2i` recovers the Chebyshev shell `max(|x|, |y|)`. -/
+theorem toRingOffsetModel_toRingIndexModel
+    (d2i : Float → Int32) (x y idx : Int32)
+    (hx : x.toInt.natAbs ≤ 23169) (hy : y.toInt.natAbs ≤ 23169)
+    (hidx : toRingIndexModel x y = some idx)
+    (hshell : ¬ (x = 0 ∧ y = 0) →
+      d2i (toRingOffsetRingD idx) + 1 =
+        (maxI32UInt (absI32UInt x.toUInt32) (absI32UInt y.toUInt32)).toInt32) :
+    toRingOffsetModel d2i idx = some (packOffset x y) :=
+  toRingOffsetModel_toRingIndexModel_Impl d2i x y idx hx hy hidx hshell
+
 end Geometry.KotlinModel

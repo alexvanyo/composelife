@@ -44,7 +44,7 @@ inductive RsExt where
   | continuation
   | composer
   | composeState (value : Model.ResourceState RsVal)
-  | closureRef (cid : Nat)
+  | closureRef (arity : Nat) (cid : Nat)
   | unit
   deriving DecidableEq, Repr, Inhabited
 
@@ -122,7 +122,7 @@ def beqRefRsExt : RsExt → RsExt → Option Bool
   | .res .loading, .res .loading => some true
   | .res .loading, .res (.success _) | .res (.success _), .res .loading => some false
   | .res .loading, .res (.failure _) | .res (.failure _), .res .loading => some false
-  | .closureRef a, .closureRef b => some (a == b)
+  | .closureRef a1 id1, .closureRef a2 id2 => some (a1 == a2 && id1 == id2)
   | .composer, .composer => some true
   | .unit, .unit => some true
   | _, _ => none
@@ -161,40 +161,56 @@ def allocFn3Closure (h : RsHeap) (f : RsVal → RsVal → RsVal → RsVal) : Nat
     | _, _, _ => none)
   (id, { h with closures := h.closures.push cl })
 
-private def resolveRsStatic (_st : JvmState) (cls field _desc : String) : Option JvmVal :=
+def resolveRsStatic (_st : JvmState) (cls field _desc : String) : Option JvmVal :=
   match normalizeRsClass cls, field with
   | "ResourceState$Loading", "INSTANCE" => some (.ext (.res .loading))
   | "kotlin/Unit", "INSTANCE" => some (.ext .unit)
   | _, _ => none
 
-private def checkRsInstanceOf (cls : String) (v : JvmVal) : Bool :=
-  match normalizeRsClass cls, v with
-  | "ResourceState$Loading", .ext (.res .loading) => true
-  | "ResourceState$Success", .ext (.res (.success _)) => true
-  | "ResourceState$Failure", .ext (.res (.failure _)) => true
-  | "ResourceState", .ext (.res _) => true
-  | "CompositeException", .ext (.throwable (.composite _)) => true
-  | "java/lang/Throwable", .ext (.throwable _) => true
-  | "java/lang/Object", .ext _ => true
-  | _, _ => false
+def rsIsSubtypeOf (subCls supCls : String) : Bool :=
+  match subCls, supCls with
+  | "com/alexvanyo/composelife/resourcestate/CompositeException", "java/lang/RuntimeException" => true
+  | "com/alexvanyo/composelife/resourcestate/CompositeException", "java/lang/Exception" => true
+  | "com/alexvanyo/composelife/resourcestate/CompositeException", "java/lang/Throwable" => true
+  | "com/alexvanyo/composelife/resourcestate/CompositeException", "java/io/Serializable" => true
+  | "com/alexvanyo/composelife/resourcestate/ResourceState$Loading",
+      "com/alexvanyo/composelife/resourcestate/ResourceState" => true
+  | "com/alexvanyo/composelife/resourcestate/ResourceState$Success",
+      "com/alexvanyo/composelife/resourcestate/ResourceState" => true
+  | "com/alexvanyo/composelife/resourcestate/ResourceState$Failure",
+      "com/alexvanyo/composelife/resourcestate/ResourceState" => true
+  | _, _ => Jvm.defaultIsSubtypeOf subCls supCls
 
-private def checkRsCast (cls : String) (v : JvmVal) : Option JvmVal :=
-  match normalizeRsClass cls, v with
-  | "ResourceState$Loading", .ext (.res .loading) => some v
-  | "ResourceState$Success", .ext (.res (.success _)) => some v
-  | "ResourceState$Failure", .ext (.res (.failure _)) => some v
-  | "ResourceState", .ext (.res _) => some v
-  | "CompositeException", .ext (.throwable (.composite _)) => some v
-  | "java/lang/Throwable", .ext (.throwable _) => some v
-  | "kotlinx/coroutines/flow/Flow", .ext (.flow _) => some v
-  | "kotlinx/coroutines/flow/Flow", .ext (.resFlow _) => some v
-  | "kotlin/jvm/functions/Function1", .ext (.closureRef _) => some v
-  | "kotlin/jvm/functions/Function2", .ext (.closureRef _) => some v
-  | "kotlin/jvm/functions/Function2", .ext (.transformStub _ _) => some v
-  | "kotlin/jvm/functions/Function3", .ext (.closureRef _) => some v
-  | "kotlin/jvm/functions/Function3", .ext (.transformStub _ _) => some v
-  | "java/lang/Object", .ext _ => some v
-  | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
+def checkRsInstanceOf (cls : String) (v : JvmVal) : Bool :=
+  Jvm.defaultCheckInstanceOf (fun c ext =>
+    match normalizeRsClass c, ext with
+    | "ResourceState$Loading", .res .loading => true
+    | "ResourceState$Success", .res (.success _) => true
+    | "ResourceState$Failure", .res (.failure _) => true
+    | "ResourceState", .res _ => true
+    | "CompositeException", .throwable (.composite _) => true
+    | "java/lang/Throwable", .throwable _ => true
+    | "java/lang/Object", _ => true
+    | _, _ => false) cls v
+
+def checkRsCast (cls : String) (v : JvmVal) : Option JvmVal :=
+  Jvm.defaultCheckCast (fun c ext =>
+    match normalizeRsClass c, ext with
+    | "ResourceState$Loading", .res .loading => some (.ext ext)
+    | "ResourceState$Success", .res (.success _) => some (.ext ext)
+    | "ResourceState$Failure", .res (.failure _) => some (.ext ext)
+    | "ResourceState", .res _ => some (.ext ext)
+    | "CompositeException", .throwable (.composite _) => some (.ext ext)
+    | "java/lang/Throwable", .throwable _ => some (.ext ext)
+    | "kotlinx/coroutines/flow/Flow", .flow _ => some (.ext ext)
+    | "kotlinx/coroutines/flow/Flow", .resFlow _ => some (.ext ext)
+    | "kotlin/jvm/functions/Function1", .closureRef 1 _ => some (.ext ext)
+    | "kotlin/jvm/functions/Function2", .closureRef 2 _ => some (.ext ext)
+    | "kotlin/jvm/functions/Function2", .transformStub "successes" _ => some (.ext ext)
+    | "kotlin/jvm/functions/Function3", .closureRef 3 _ => some (.ext ext)
+    | "kotlin/jvm/functions/Function3", .transformStub "asResourceState$catch" _ => some (.ext ext)
+    | "java/lang/Object", _ => some (.ext ext)
+    | _, _ => none) cls v
 
 def extractThrowableList? (jh : Jvm.JvmHeap RsExt) (addr : Nat) :
     Option (List Model.ThrowableModel) :=
@@ -236,24 +252,24 @@ def assignParamLocalsAux (idx : Nat) : List Char → List JvmVal → List (Nat �
   | _ :: tags, v :: vs => (idx, v) :: assignParamLocalsAux (idx + 1) tags vs
   | _, _ => []
 
-/-- Configurable JVM hooks parameterized by a program lookup table and bounded sub-call depth/fuel. -/
-def mkRsHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : Nat) :
+/-- Configurable JVM hooks parameterized by a `(cls, method, desc)` program lookup table and bounded sub-call depth/fuel. -/
+def mkRsHooks (resolveProg : (String × String × String) → Option (List JvmInstr)) (depth fuel : Nat) :
     Jvm.JvmHooks RsExt RsHeap :=
   match depth with
   | 0 => {
       beqExt := beqRsExt
       beqRefExt := beqRefRsExt
+      isSubtypeOf := rsIsSubtypeOf
       checkInstanceOf := checkRsInstanceOf
       checkCast := checkRsCast
       resolveStatic := resolveRsStatic
     }
   | d + 1 =>
-    let invokeProg : JvmState → String → String → List JvmVal → Option (JvmVal × JvmState) :=
-      fun st fnTag desc args =>
-        match resolveProg fnTag with
+    let invokeProg : JvmState → (String × String × String) → List Char → List JvmVal → Option (JvmVal × JvmState) :=
+      fun st key tags args =>
+        match resolveProg key with
         | some prog =>
           let hooks := mkRsHooks resolveProg d fuel
-          let tags := Jvm.parseMethodParamTags desc
           let subSt : JvmState := {
             pc := 0
             stack := []
@@ -269,55 +285,96 @@ def mkRsHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : Na
     {
       beqExt := beqRsExt
       beqRefExt := beqRefRsExt
+      isSubtypeOf := rsIsSubtypeOf
       checkInstanceOf := checkRsInstanceOf
       checkCast := checkRsCast
       resolveStatic := resolveRsStatic
       stepInvokeSpecial := fun st cls method desc =>
         match normalizeRsClass cls, method, desc, st.stack with
-        | "ResourceState$Success", "<init>", "(Ljava/lang/Object;)V",
-            v :: .allocRef _ :: .allocRef _ :: rest =>
-          match RsVal.ofJvmVal? v with
-          | some pv =>
-            .inl (some { st with pc := st.pc + 1, stack := .ext (.res (.success pv)) :: rest })
-          | none => .inr none
-        | "ResourceState$Failure", "<init>", "(Ljava/lang/Throwable;)V",
-            .ext (.throwable t) :: .allocRef _ :: .allocRef _ :: rest =>
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.res (.failure t)) :: rest })
-        | "CompositeException", "<init>", "(Ljava/util/List;)V",
-            .heapRef listAddr :: .allocRef _ :: .allocRef _ :: rest =>
-          match extractThrowableList? st.jvmHeap listAddr with
-          | some ts =>
-            if 2 ≤ ts.length then
-              .inl (some {
-                st with
-                pc := st.pc + 1
-                stack := .ext (.throwable (.composite ts)) :: rest
-              })
+        | "java/lang/RuntimeException", "<init>", "()V", .heapRef selfAddr :: rest =>
+          match st.jvmHeap.get? selfAddr with
+          | some (.instance objCls _) =>
+            if rsIsSubtypeOf objCls "java/lang/RuntimeException" then
+              .inl (some { st with pc := st.pc + 1, stack := rest })
             else .inr none
-          | none => .inr none
+          | _ => .inr none
+        | "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V",
+            .str msg :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if a1 == "java/lang/IllegalArgumentException" && a2 == "java/lang/IllegalArgumentException" then
+            .inl (some {
+              st with
+              pc := st.pc + 1
+              stack := .ext (.throwable (.named msg)) :: rest
+            })
+          else .inr none
+        | "ResourceState$Success", "<init>", "(Ljava/lang/Object;)V",
+            v :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeRsClass a1 == "ResourceState$Success" &&
+              normalizeRsClass a2 == "ResourceState$Success" then
+            match RsVal.ofJvmVal? v with
+            | some pv =>
+              .inl (some { st with pc := st.pc + 1, stack := .ext (.res (.success pv)) :: rest })
+            | none => .inr none
+          else .inr none
+        | "ResourceState$Failure", "<init>", "(Ljava/lang/Throwable;)V",
+            .ext (.throwable t) :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeRsClass a1 == "ResourceState$Failure" &&
+              normalizeRsClass a2 == "ResourceState$Failure" then
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.res (.failure t)) :: rest })
+          else .inr none
+        | "CompositeException", "<init>", "(Ljava/util/List;)V",
+            .heapRef listAddr :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeRsClass a1 == "CompositeException" &&
+              normalizeRsClass a2 == "CompositeException" then
+            match extractThrowableList? st.jvmHeap listAddr with
+            | some ts =>
+              if 2 ≤ ts.length then
+                .inl (some {
+                  st with
+                  pc := st.pc + 1
+                  stack := .ext (.throwable (.composite ts)) :: rest
+                })
+              else .inr none
+            | none => .inr none
+          else .inr none
+        | "CompositeException", "<init>", "(Ljava/util/List;)V",
+            .heapRef listAddr :: .heapRef selfAddr :: rest =>
+          match invokeProg st ("CompositeException", "<init>", "(Ljava/util/List;)V")
+              ['L', 'L'] [.heapRef selfAddr, .heapRef listAddr] with
+          | some (.unit, st') => .inl (some { st' with pc := st.pc + 1, stack := rest })
+          | _ => .inr none
         -- Trusted suspend-Flow boundary: Kotlin compiles `flow { transform }`, `map`, and `catch`
         -- lambdas into suspend state-machine inner classes with JVM exception tables (outside
         -- `jvm-lean`'s exception-free subset), so these 3 hooks model the inner Flow transforms
         -- directly while `ResourceStateKt` verifies the outer wiring.
         | "ResourceStateKt$successes$$inlined$transform$1", "<init>", _,
-            _cont :: .ext (.resFlow tr) :: .allocRef _ :: .allocRef _ :: rest =>
-          .inl (some {
-            st with
-            pc := st.pc + 1
-            stack := .ext (.transformStub "successes" (some tr)) :: rest
-          })
+            _cont :: .ext (.resFlow tr) :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeRsClass a1 == "ResourceStateKt$successes$$inlined$transform$1" &&
+              normalizeRsClass a2 == "ResourceStateKt$successes$$inlined$transform$1" then
+            .inl (some {
+              st with
+              pc := st.pc + 1
+              stack := .ext (.transformStub "successes" (some tr)) :: rest
+            })
+          else .inr none
         | "ResourceStateKt$asResourceState$$inlined$map$1", "<init>", _,
-            .ext (.flow tr) :: .allocRef _ :: .allocRef _ :: rest =>
-          let mapped : Model.FlowTrace (Model.ResourceState RsVal) :=
-            { emissions := tr.emissions.map Model.ResourceState.success, terminalFailure? := tr.terminalFailure? }
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.resFlow mapped) :: rest })
+            .ext (.flow tr) :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeRsClass a1 == "ResourceStateKt$asResourceState$$inlined$map$1" &&
+              normalizeRsClass a2 == "ResourceStateKt$asResourceState$$inlined$map$1" then
+            let mapped : Model.FlowTrace (Model.ResourceState RsVal) :=
+              { emissions := tr.emissions.map Model.ResourceState.success, terminalFailure? := tr.terminalFailure? }
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.resFlow mapped) :: rest })
+          else .inr none
         | "ResourceStateKt$asResourceState$2", "<init>", _,
-            _cont :: .allocRef _ :: .allocRef _ :: rest =>
-          .inl (some {
-            st with
-            pc := st.pc + 1
-            stack := .ext (.transformStub "asResourceState$catch" none) :: rest
-          })
+            _cont :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeRsClass a1 == "ResourceStateKt$asResourceState$2" &&
+              normalizeRsClass a2 == "ResourceStateKt$asResourceState$2" then
+            .inl (some {
+              st with
+              pc := st.pc + 1
+              stack := .ext (.transformStub "asResourceState$catch" none) :: rest
+            })
+          else .inr none
         | _, _, _, _ => .inr none
       stepInvokeVirtual := fun st cls method _desc =>
         match normalizeRsClass cls, method, st.stack with
@@ -325,9 +382,19 @@ def mkRsHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : Na
           .inl (some { st with pc := st.pc + 1, stack := v.toJvmVal :: rest })
         | "ResourceState$Failure", "getThrowable", .ext (.res (.failure t)) :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .ext (.throwable t) :: rest })
+        | "java/lang/Object", "toString", .str s :: rest =>
+          .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
         | _, _, _ => .inr none
       stepInvokeStatic := fun st cls method desc =>
         match normalizeRsClass cls, method, desc, st.stack with
+        | "kotlin/collections/ArraysKt", "toList", "([Ljava/lang/Object;)Ljava/util/List;",
+            .heapRef arrAddr :: rest =>
+          match st.jvmHeap.get? arrAddr with
+          | some (.objArray _ elems) =>
+            let (backingAddr, h1) := st.jvmHeap.alloc (.objArray "java/lang/Object" elems)
+            let (listAddr, h2) := h1.alloc (.instance "java/util/ArrayList" [("arr", .heapRef backingAddr)])
+            .inl (some { st with pc := st.pc + 1, stack := .heapRef listAddr :: rest, jvmHeap := h2 })
+          | _ => .inr none
         | "kotlin/collections/CollectionsKt", "first", "(Ljava/util/List;)Ljava/lang/Object;",
             .heapRef listAddr :: rest =>
           match Jvm.extractListArray? st.jvmHeap listAddr with
@@ -373,16 +440,19 @@ def mkRsHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : Na
         | "androidx/compose/runtime/SnapshotStateKt", "collectAsState", _,
             _default :: _changed :: .ext .composer :: _policy :: _ctx ::
               .ext (.res initVal) :: .ext (.resFlow tr) :: rest =>
-          let cur := tr.emissions.getLast?.getD initVal
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.composeState cur) :: rest })
+          match tr.terminalFailure? with
+          | some _ => .inr none
+          | none =>
+            let cur := tr.emissions.getLast?.getD initVal
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.composeState cur) :: rest })
         | nCls, _, _, stackNow =>
-          let nArgs := (Jvm.parseMethodParamTags desc).length
+          let tags := Jvm.parseMethodParamTags desc
+          let nArgs := tags.length
           if stackNow.length < nArgs then .inr none
           else
             let popped := stackNow.take nArgs
             let rest := stackNow.drop nArgs
-            let fnTag := nCls ++ "." ++ method
-            match invokeProg st fnTag desc popped.reverse with
+            match invokeProg st (nCls, method, desc) tags popped.reverse with
             | some (res, st') =>
               .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
             | none => .inr none
@@ -414,16 +484,16 @@ def mkRsHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : Na
               .inl (some { st with pc := st.pc + 1, stack := elems[idx.toNat] :: rest })
             else .inr none
           | _, _ => .inr none
-        | "kotlin/jvm/functions/Function1", "invoke", _, a0 :: .ext (.closureRef cid) :: rest =>
+        | "kotlin/jvm/functions/Function1", "invoke", _, a0 :: .ext (.closureRef 1 cid) :: rest =>
           match invokeRsClosure st cid [a0] with
           | some res => .inl (some { st with pc := st.pc + 1, stack := res :: rest })
           | none => .inr none
-        | "kotlin/jvm/functions/Function2", "invoke", _, a1 :: a0 :: .ext (.closureRef cid) :: rest =>
+        | "kotlin/jvm/functions/Function2", "invoke", _, a1 :: a0 :: .ext (.closureRef 2 cid) :: rest =>
           match invokeRsClosure st cid [a0, a1] with
           | some res => .inl (some { st with pc := st.pc + 1, stack := res :: rest })
           | none => .inr none
         | "kotlin/jvm/functions/Function3", "invoke", _,
-            a2 :: a1 :: a0 :: .ext (.closureRef cid) :: rest =>
+            a2 :: a1 :: a0 :: .ext (.closureRef 3 cid) :: rest =>
           match invokeRsClosure st cid [a0, a1, a2] with
           | some res => .inl (some { st with pc := st.pc + 1, stack := res :: rest })
           | none => .inr none

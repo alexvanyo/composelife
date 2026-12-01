@@ -20,6 +20,13 @@ import theorems.HashLifeComputationModelTheorems
 import theorems.MacroCellCoordinatesModelTheorems
 import theorems.GameOfLifeStepModelTheorems
 import theorems.CellWindowModelTheorems
+import theorems.DeserializationResultModelTheorems
+import theorems.CellStateModelTheorems
+import theorems.HashLifeCacheModelTheorems
+import theorems.SerializerBridgeModelTheorems
+import theorems.FlatHashLifeBridgeModelTheorems
+import theorems.HashLifeBridgeModelTheorems
+import theorems.NaiveAlgorithmModelTheorems
 
 local notation "ℕ" => Nat
 local notation "ℤ" => Int
@@ -267,6 +274,77 @@ theorem cellWindow_translate_hypotheses_satisfiable :
       Int32.minValue.toInt ≤ w.left.toInt + dx.toInt ∧ w.right.toInt + dx.toInt ≤ Int32.maxValue.toInt ∧
       Int32.minValue.toInt ≤ w.top.toInt + dy.toInt ∧ w.bottom.toInt + dy.toInt ≤ Int32.maxValue.toInt :=
   ⟨⟨0, 0, 2, 3⟩, ⟨1, -1, 3, 2⟩, 1, -1, by decide +kernel⟩
+
+/-- Mutant 13 (`DeserializationResultModel`): always picks the second result, ignoring warning-free success. -/
+def mutantReduceToSuccessfulAlwaysSecond (_a b : DeserResultModel) : DeserResultModel := b
+
+/-- Mutant 13 violates `reduceToSuccessfulStep_warningFree_dominates` and `reduceToSuccessfulStep_preserves_successful`. -/
+theorem mutantReduceToSuccessfulAlwaysSecond_violates_dominates :
+    mutantReduceToSuccessfulAlwaysSecond (.successful true 0) (.unsuccessful 1) ≠ .successful true 0 := by
+  decide +kernel
+
+/-- Mutant 14 (`CellStateModel`): `withCell` ignores `isAlive = false` and never removes cells. -/
+def mutantWithCellNeverRemoves (cells : List UInt64) (p : UInt64) (_isAlive : Bool) : List UInt64 :=
+  if cells.contains p then cells else p :: cells
+
+/-- Mutant 14 violates `withCellModel_false_not_mem`. -/
+theorem mutantWithCellNeverRemoves_violates_remove :
+    (mutantWithCellNeverRemoves [1] 1 false).contains 1 ≠ false := by
+  decide +kernel
+
+/-- Mutant 15 (`HashLifeCacheModel`): `prune` uses strict `>` instead of keeping entries with `gen ≥ oldestGen`. -/
+def mutantCachePruneDropsBoundary {K V : Type} [BEq K] (c : CacheModel K V) (oldestGen : Int64) : CacheModel K V :=
+  let kept := c.lastAccessed.filter (fun p => p.2 > oldestGen)
+  let keepKeys := kept.map Prod.fst
+  { entries := c.entries.filter (fun p => keepKeys.contains p.1), lastAccessed := kept }
+
+/-- Mutant 15 drops an entry accessed at exact boundary `oldestGen`, unlike `CacheModel.prune`. -/
+theorem mutantCachePruneDropsBoundary_violates_boundary :
+    let c : CacheModel Nat Nat := { entries := [(1, 42)], lastAccessed := [(1, 10)] }
+    (mutantCachePruneDropsBoundary c 10).entries ≠ (c.prune 10).entries := by
+  decide +kernel
+
+/-- The hypotheses of `cacheModel_put_preserves_keysSynced` are satisfiable on a non-empty cache. -/
+theorem cacheModel_put_hypotheses_satisfiable :
+    ∃ (c : CacheModel Nat Nat), c.entries.length = 1 ∧ c.keysSynced :=
+  ⟨{ entries := [(1, 42)], lastAccessed := [(1, 5)] }, rfl, rfl⟩
+
+/-- Mutant 16 (`SerializerBridgeModel`): `codePointToChar` truncates non-BMP code points instead of returning U+FFFD. -/
+def mutantCodePointToCharTrunc (cp : UInt32) : UInt32 := cp &&& 65535
+
+/-- Mutant 16 violates `codePointToCharModel_nonBmp`. -/
+theorem mutantCodePointToCharTrunc_violates_nonBmp :
+    mutantCodePointToCharTrunc 65536 ≠ 65533 := by
+  decide +kernel
+
+/-- Mutant 17 (`FlatHashLifeBridgeModel`): `clearLowestBit64` clears bit 0 unconditionally instead of lowest set bit. -/
+def mutantClearLowestBit64Bit0 (m : UInt64) : UInt64 := m &&& (~~~(1 : UInt64))
+
+/-- Mutant 17 disagrees with `clearLowestBit64` when bit 0 is zero and bit 1 is set. -/
+theorem mutantClearLowestBit64Bit0_violates_clear :
+    mutantClearLowestBit64Bit0 2 ≠ clearLowestBit64 2 := by
+  decide +kernel
+
+/-- Mutant 18 (`HashLifeBridgeModel`): `hashLifeOffsetBy` subtracts the offset instead of adding it. -/
+def mutantHashLifeOffsetBySub (a b : UInt64) : UInt64 :=
+  packIntOffset (unpackIntOffsetX a - unpackIntOffsetX b) (unpackIntOffsetY a - unpackIntOffsetY b)
+
+/-- Mutant 18 violates `hashLifeOffsetBy_assoc`. -/
+theorem mutantHashLifeOffsetBySub_violates_assoc :
+    let a := packIntOffset 5 0
+    let b := packIntOffset 2 0
+    let c := packIntOffset 1 0
+    mutantHashLifeOffsetBySub (mutantHashLifeOffsetBySub a b) c ≠
+      mutantHashLifeOffsetBySub a (mutantHashLifeOffsetBySub b c) := by
+  decide +kernel
+
+/-- Mutant 19 (`NaiveAlgorithmModel`): `naiveNextCellAlive` gives birth to dead cells with 2 neighbors. -/
+def mutantNaiveNextCellAliveBirthOnTwo (_isAlive : Bool) (n : Nat) : Bool := n == 2 || n == 3
+
+/-- Mutant 19 violates `naiveNextCellAlive_dead_two`. -/
+theorem mutantNaiveNextCellAliveBirthOnTwo_violates_dead_two :
+    mutantNaiveNextCellAliveBirthOnTwo false 2 ≠ false := by
+  decide +kernel
 
 end KotlinModel
 

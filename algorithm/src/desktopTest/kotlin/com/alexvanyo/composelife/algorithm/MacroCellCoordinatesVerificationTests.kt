@@ -35,35 +35,36 @@ class MacroCellCoordinatesVerificationTests {
                 |theorem real_cellToLeafBit_morton_or_require
                 |    (rp : String → Option (List JvmInstr)) (d sf fuel : Nat) (hf : 45 ≤ fuel) (x y : Int32)
                 |    (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap) :
-                |    ((0 ≤ x.toInt ∧ x.toInt < 8 ∧ 0 ≤ y.toInt ∧ y.toInt < 8) →
-                |      ∃ b : UInt32, ∃ endSt,
+                |    match cellToLeafBitModel x y with
+                |    | some b =>
+                |      (0 ≤ x.toInt ∧ x.toInt < 8 ∧ 0 ≤ y.toInt ∧ y.toInt < 8) ∧
+                |      ∃ endSt,
                 |        Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog
                 |            (Jvm.initJvmState [(0, .i32 x.toUInt32), (1, .i32 y.toUInt32)] (.i32 0) hp jh) =
                 |          some (.i32 b, endSt) ∧
                 |        endSt.jvmHeap = jh ∧ endSt.heap = hp ∧
-                |        b.toNat = Algorithm.mortonIndex x.toInt.toNat y.toInt.toNat) ∧
-                |    (¬(0 ≤ x.toInt ∧ x.toInt < 8 ∧ 0 ≤ y.toInt ∧ y.toInt < 8) →
+                |        b.toNat = Algorithm.mortonIndex x.toInt.toNat y.toInt.toNat
+                |    | none =>
+                |      ¬(0 ≤ x.toInt ∧ x.toInt < 8 ∧ 0 ≤ y.toInt ∧ y.toInt < 8) ∧
                 |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog
-                |          (Jvm.initJvmState [(0, .i32 x.toUInt32), (1, .i32 y.toUInt32)] (.i32 0) hp jh) = none) := by
+                |          (Jvm.initJvmState [(0, .i32 x.toUInt32), (1, .i32 y.toUInt32)] (.i32 0) hp jh) = none := by
                 |  have hprog : Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog =
                 |      Algorithm.KotlinJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog := rfl
                 |  rw [hprog]
                 |  have h := MacroCellCoordinates.cellToLeafBit_equiv rp d sf fuel hf x y jh hp
-                |  constructor
-                |  · intro hr
-                |    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp ((cellToLeafBitModel_some_iff x y).mpr hr)
-                |    rw [hb] at h
+                |  cases hc : cellToLeafBitModel x y with
+                |  | some b =>
+                |    rw [hc] at h
                 |    obtain ⟨⟨v, st⟩, hrun, hv⟩ := Option.map_eq_some_iff.mp h
                 |    simp only [Prod.mk.injEq] at hv
                 |    obtain ⟨rfl, h1, h2⟩ := hv
-                |    exact ⟨b, st, hrun, h1, h2, cellToLeafBitModel_eq_morton x y b hb⟩
-                |  · intro hr
-                |    have hn : cellToLeafBitModel x y = none := by
-                |      cases hc : cellToLeafBitModel x y with
-                |      | none => rfl
-                |      | some b => exact absurd ((cellToLeafBitModel_some_iff x y).mp (by simp [hc])) hr
-                |    rw [hn] at h
-                |    simpa using h
+                |    exact ⟨(cellToLeafBitModel_some_iff x y).mp (by simp [hc]),
+                |      st, hrun, h1, h2, cellToLeafBitModel_eq_morton x y b hc⟩
+                |  | none =>
+                |    rw [hc] at h
+                |    refine ⟨fun hr => ?_, by simpa using h⟩
+                |    have hsome := (cellToLeafBitModel_some_iff x y).mpr hr
+                |    simp [hc] at hsome
             """.trimMargin(),
         )
     }

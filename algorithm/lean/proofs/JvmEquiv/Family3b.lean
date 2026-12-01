@@ -61,7 +61,7 @@ private theorem cellKey_bits_eq (x y : Int32) :
 private theorem stepInstr_makeConcat {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
     {pc : Nat} {recipe desc : String} {stk stkRest : List (Jvm.JvmVal Ext)}
     {locs : Nat → Jvm.JvmVal Ext} {jh : Jvm.JvmHeap Ext} {hp : Heap} {res : String}
-    (heval : @Jvm.evalMakeConcatWithConstants Ext recipe desc stk = some (res, stkRest)) :
+    (heval : @Jvm.evalMakeConcatWithConstants Ext recipe desc stk (hooks.formatConcatArgExt jh hp) = some (res, stkRest)) :
     Jvm.stepInstr hooks (.invokedynamic "makeConcatWithConstants" recipe desc) ⟨pc, stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, .str res :: stkRest, locs, jh, hp⟩) := by
   unfold Jvm.stepInstr
@@ -87,7 +87,7 @@ theorem formatCoordLine_equiv (x y : UInt32) :
   apply runJvm_of_runJvmValFast0 20 _ _ _ rfl
   have hconcat : @Jvm.evalMakeConcatWithConstants AlgExt "\x01\x01\x01"
       "(Ljava/lang/String;Ljava/lang/String;I)Ljava/lang/String;"
-      [.i32 y, .str " ", .str (Jvm.i32ToDecimalString x)] =
+      [.i32 y, .str " ", .str (Jvm.i32ToDecimalString x)] (algHooks.formatConcatArgExt {} {}) =
       some (Jvm.i32ToDecimalString x ++ (" " ++ (Jvm.i32ToDecimalString y ++ "")), []) := rfl
   have hstep1 : runJvmValFast 20 f_Algorithm_formatCoordLine_prog 0 f_Algorithm_formatCoordLine_prog
       (initJvmState [(0, .i32 x), (1, .i32 y)]) =
@@ -960,7 +960,7 @@ private theorem parseCoordLine_pc109 (fuel : Nat) (hf : 70 ≤ fuel)
     conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
     conv => lhs; arg 5; dsimp only [Jvm.JvmHeap.alloc]
     conv => lhs; arg 5; arg 1; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
-    rw [runJvmResFast_checkcast_objArray hget_outer2' (Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray hget_outer2' rfl]; norm_res_fuel
     conv => lhs; arg 4; dsimp only [f_Algorithm_parseCoordLine_prog, List.drop]
     heap_step_nonbranch_chunks; norm_res_fuel
     conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
@@ -970,7 +970,7 @@ private theorem parseCoordLine_pc109 (fuel : Nat) (hf : 70 ≤ fuel)
     heap_step_nonbranch_chunks; norm_res_fuel
     conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
     conv => lhs; arg 5; arg 1; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
-    rw [runJvmResFast_checkcast_objArray hget_inner2' (Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray hget_inner2' rfl]; norm_res_fuel
     conv => lhs; arg 4; dsimp only [f_Algorithm_parseCoordLine_prog, List.drop]
     heap_step_nonbranch_chunks; norm_res_fuel
     conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
@@ -995,7 +995,7 @@ private theorem parseCoordLine_pc109 (fuel : Nat) (hf : 70 ≤ fuel)
     conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
     conv => lhs; arg 5; arg 1; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
     rw [hl1]
-    rw [runJvmResFast_checkcast_objArray hget_inner2' (Or.inl rfl)]; norm_res_fuel
+    rw [runJvmResFast_checkcast_objArray hget_inner2' rfl]; norm_res_fuel
     conv => lhs; arg 4; dsimp only [f_Algorithm_parseCoordLine_prog, List.drop]
     heap_step_nonbranch_chunks; norm_res_fuel
     conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
@@ -1094,7 +1094,7 @@ private theorem parseCoordLine_pc20_to_89 (fuel : Nat) (hf : 70 ≤ fuel)
   heap_step_nonbranch_chunks; norm_res_fuel
   conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
   conv => lhs; arg 5; arg 1; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
-  rw [runJvmResFast_checkcast_objArray hget_outer1 (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray hget_outer1 rfl]; norm_res_fuel
   conv => lhs; arg 4; dsimp only [f_Algorithm_parseCoordLine_prog, List.drop]
   heap_step_nonbranch_chunks; norm_res_fuel
   conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
@@ -1114,7 +1114,7 @@ private theorem parseCoordLine_pc20_to_89 (fuel : Nat) (hf : 70 ≤ fuel)
   heap_step_nonbranch_chunks; norm_res_fuel
   conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
   conv => lhs; arg 5; arg 1; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
-  rw [runJvmResFast_checkcast_objArray hget_outer1 (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray hget_outer1 rfl]; norm_res_fuel
   conv => lhs; arg 4; dsimp only [f_Algorithm_parseCoordLine_prog, List.drop]
   heap_step_nonbranch_chunks; norm_res_fuel
   conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
@@ -1124,7 +1124,7 @@ private theorem parseCoordLine_pc20_to_89 (fuel : Nat) (hf : 70 ≤ fuel)
   heap_step_nonbranch_chunks; norm_res_fuel
   conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
   conv => lhs; arg 5; arg 1; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
-  rw [runJvmResFast_checkcast_objArray hget_inner1 (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray hget_inner1 rfl]; norm_res_fuel
   conv => lhs; arg 4; dsimp only [f_Algorithm_parseCoordLine_prog, List.drop]
   heap_step_nonbranch_chunks; norm_res_fuel
   conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
@@ -1148,7 +1148,7 @@ private theorem parseCoordLine_pc20_to_89 (fuel : Nat) (hf : 70 ≤ fuel)
   heap_step_nonbranch_chunks; norm_res_fuel
   conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
   conv => lhs; arg 5; arg 1; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
-  rw [runJvmResFast_checkcast_objArray hget_inner1 (Or.inl rfl)]; norm_res_fuel
+  rw [runJvmResFast_checkcast_objArray hget_inner1 rfl]; norm_res_fuel
   conv => lhs; arg 4; dsimp only [f_Algorithm_parseCoordLine_prog, List.drop]
   heap_step_nonbranch_chunks; norm_res_fuel
   conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
@@ -1232,7 +1232,7 @@ theorem parseCoordLine_equiv_cond (line : String)
       conv => lhs; arg 5; dsimp only [Jvm.JvmHeap.alloc]
       conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
       conv => lhs; arg 5; arg 1; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
-      rw [runJvmResFast_checkcast_objArray hget4' (Or.inl rfl)]; norm_res_fuel
+      rw [runJvmResFast_checkcast_objArray hget4' rfl]; norm_res_fuel
       conv => lhs; arg 4; dsimp only [f_Algorithm_parseCoordLine_prog, List.drop]
       heap_step_nonbranch_chunks; norm_res_fuel
       conv => lhs; arg 3; simp only [Nat.reduceAdd, Nat.succ_eq_add_one]
@@ -1693,7 +1693,7 @@ theorem parseCoordLine_second_parseInt32At_none_traps (line : String)
         have hget_outer2 : (jh2.alloc (.objArray "java/lang/Object" #[.boxedInt 0])).2.get? jh2.objects.size =
             some (.objArray "java/lang/Object" #[.boxedInt 0]) := jvmHeap_get?_alloc_self _ _
         dsimp only [Jvm.JvmHeap.alloc] at hget_outer2
-        rw [runJvmResFast_checkcast_objArray hget_outer2 (Or.inl rfl)]
+        rw [runJvmResFast_checkcast_objArray hget_outer2 rfl]
         conv => lhs; arg 4; dsimp only [f_Algorithm_parseCoordLine_prog, List.drop]
         rw [show k - 14 = (k - 16) + 1 + 1 from by omega]
         heap_step_nonbranch_chunks

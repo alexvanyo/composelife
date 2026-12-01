@@ -31,25 +31,47 @@ class CrossfadeUiVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_crossfade_equiv",
             leanBody = """
-                |theorem real_crossfade_equiv (useDefaultKey : Bool) (v : CrossfadeVal) :
+                |set_option maxRecDepth 4000
+                |
+                |theorem real_crossfade_equiv
+                |    (label : String) (useDefaultKey : Bool) (v : CrossfadeVal) (changed defMask : UInt32) :
+                |    let expectedKey : String :=
+                |      if useDefaultKey then
+                |        "REF_invokeStatic com/alexvanyo/composelife/ui/util/CrossfadeKt." ++
+                |          "Crossfade${'$'}lambda${'$'}0${'$'}0:(Ljava/lang/Object;)Ljava/lang/Object;"
+                |      else "customKey"
                 |    (∃ endSt,
                 |      Jvm.runJvmRes crossfadeHooks 250 UiCommon.RealJvmBytecode.CrossfadeKt_Crossfade_prog
                 |        (initComposeState
-                |          [(0, .ext (.user (.targetState "S"))), (1, .ext (.modifier [])),
+                |          [(0, .ext (.user (.targetState label))), (1, .ext (.modifier [])),
                 |           (2, if useDefaultKey then .null else .ext (.lambda "customKey" 0)),
                 |           (3, .ext (.lambda "content" 0)),
                 |           (4, .ext .composer), (5, .i32 0), (6, .i32 (if useDefaultKey then 4 else 0))]) =
                 |        some (.unit, endSt) ∧
+                |      endSt.heap.rootNodes =
+                |        [.custom "AnimatedContent"
+                |          [("target", label), ("animateInternalContentSizeChanges", "false"),
+                |           ("contentKey", expectedKey), ("content", "content")] [] []] ∧
                 |      endSt.heap.updateScopeLambda.isSome = true) ∧
                 |    Jvm.runJvm crossfadeHooks 10 UiCommon.RealJvmBytecode.CrossfadeKt_Crossfade_lambda_0_0_prog
-                |      (initComposeState [(0, v)]) = some v := by
+                |      (initComposeState [(0, v)]) = some v ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes crossfadeHooks 30 UiCommon.RealJvmBytecode.CrossfadeKt_Crossfade_lambda_1_prog
+                |        (initComposeState
+                |          [(0, .ext (.user (.targetState label))), (1, .ext (.modifier [])),
+                |           (2, .ext (.lambda "customKey" 0)), (3, .ext (.lambda "content" 0)),
+                |           (4, .i32 changed), (5, .i32 defMask), (6, .ext .composer)]) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.recomposeCalls = 1) := by
                 |  have heq1 : UiCommon.RealJvmBytecode.CrossfadeKt_Crossfade_prog =
                 |      UiCommon.KotlinJvmBytecode.CrossfadeKt_Crossfade_prog := rfl
                 |  have heq2 : UiCommon.RealJvmBytecode.CrossfadeKt_Crossfade_lambda_0_0_prog =
                 |      UiCommon.KotlinJvmBytecode.CrossfadeKt_Crossfade_lambda_0_0_prog := rfl
-                |  rw [heq1, heq2]
-                |  have ⟨endSt, hr, _, hu⟩ := crossfade_delegates_to_animatedContent_equiv useDefaultKey
-                |  exact ⟨⟨endSt, hr, hu⟩, (crossfade_defaultKey_and_recompose_equiv v).1⟩
+                |  have heq3 : UiCommon.RealJvmBytecode.CrossfadeKt_Crossfade_lambda_1_prog =
+                |      UiCommon.KotlinJvmBytecode.CrossfadeKt_Crossfade_lambda_1_prog := rfl
+                |  rw [heq1, heq2, heq3]
+                |  have ⟨hid, ⟨sr, hrr, hcr, _⟩⟩ := crossfade_defaultKey_and_recompose_equiv v label changed defMask
+                |  exact ⟨crossfade_delegates_to_animatedContent_equiv label useDefaultKey, hid, ⟨sr, hrr, hcr⟩⟩
             """.trimMargin(),
         )
     }
@@ -63,6 +85,7 @@ class CrossfadeUiVerificationTests {
             requiredProgs = listOf(
                 "CrossfadeKt_Crossfade_prog",
                 "CrossfadeKt_Crossfade_lambda_0_0_prog",
+                "CrossfadeKt_Crossfade_lambda_1_prog",
             ),
             defaultImports = listOf(
                 "Jvm.Semantics",
