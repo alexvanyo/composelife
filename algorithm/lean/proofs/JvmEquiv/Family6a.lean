@@ -826,7 +826,13 @@ private theorem parseRLEOffset_retSome_body
     simp only [show (5 : UInt32).toNat = 5 from rfl]; norm_res_fuel
     step_drop 2
     heap_step_nonbranch_chunks; norm_res_fuel
-    rw [runJvmResFast_aastore (idx := 1) hgo1 (by decide) (by decide)]
+    rw [runJvmResFast_aastore (idx := 1) hgo1 (by decide) (by decide)
+      (hcompat := by
+        have hgi6 : jhi6.get? jho1.objects.size = some (.objArray "java/lang/Object" ai6) :=
+          jvmHeap_get?_set_self hgi5
+        simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte]
+        change (jhi6.get? jho1.objects.size).isSome = true
+        rw [hgi6]; rfl)]
     simp only [show (1 : UInt32).toNat = 1 from rfl]; norm_res_fuel
     step_drop 4
     rw [runJvmResFast_aload]; norm_res_fuel

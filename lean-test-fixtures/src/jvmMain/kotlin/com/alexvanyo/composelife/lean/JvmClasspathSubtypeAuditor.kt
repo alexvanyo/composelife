@@ -66,6 +66,26 @@ internal data class ClasspathAuditContext(
     val requireProjectClassesOnClasspath: Boolean,
 )
 
+internal fun resolveAuditedHierarchy(
+    classLoader: ClassLoader,
+    internalClassName: String,
+    classCache: MutableMap<String, ParsedClassSignatures?>,
+    requireProjectClassesOnClasspath: Boolean,
+    missingMessage: String,
+): List<ParsedClassSignatures>? {
+    val hierarchy = collectClassHierarchy(classLoader, internalClassName, classCache)
+    if (hierarchy == null) {
+        val mustExist =
+            (requireProjectClassesOnClasspath && internalClassName.startsWith(SUBTYPE_PROJECT_CLASS_PREFIX)) ||
+                internalClassName.startsWith("java/") ||
+                internalClassName.startsWith("kotlin/")
+        if (mustExist) {
+            assertNotNull(hierarchy, missingMessage)
+        }
+    }
+    return hierarchy
+}
+
 internal fun auditSubtypeEdgesAndFields(
     context: ClasspathAuditContext,
     strippedLeanSource: String,
@@ -148,7 +168,10 @@ internal fun extractHookedSubtypeEdges(leanSource: String): List<HookedSubtypeEd
         val slice = leanSource.substring(start, end)
         when {
             header.contains("Supertypes") -> extractSupertypeListEdges(slice, edges)
-            header.contains("SubtypeOf") -> extractIsSubtypeOfEdges(slice, edges)
+
+            header.contains("SubtypeOf") ||
+                header.contains("checkInstanceOf", ignoreCase = true) ||
+                header.contains("checkCast", ignoreCase = true) -> extractIsSubtypeOfEdges(slice, edges)
         }
     }
     return edges.toList()

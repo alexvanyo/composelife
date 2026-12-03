@@ -305,28 +305,57 @@ object JvmBytecodeLeanVerifier {
     }
 
     private fun checkTheoremFile(request: TheoremCheckRequest): String {
-        val theoremFile = request.tempDir.resolve("VerifyTheorem.lean")
-        val imports = (
-            listOf("Jvm.Audit") +
-                request.spec.defaultImports +
-                request.extraImports +
-                "RealJvmBytecode"
-            ).distinct()
-        val opens = (request.spec.defaultOpens + request.extraOpens).distinct()
-        val theoremSource = buildString {
-            imports.forEach { appendLine("import $it") }
-            appendLine()
-            opens.forEach { appendLine("open $it") }
-            if (opens.isNotEmpty()) {
-                appendLine()
-            }
-            appendLine(request.leanBody.trimEnd())
+        val bodyLibDir = compileTheoremBodyOlean(request)
+        val bodyLeanEnv = mapOf(
+            "LEAN_PATH" to listOf(
+                bodyLibDir.toString(),
+                request.leanEnv.getValue("LEAN_PATH"),
+            ).filter { it.isNotEmpty() }.joinToString(":"),
+        )
+        val auditFile = request.tempDir.resolve("VerifyAudit.lean")
+        val auditSource = buildString {
+            appendLine("import Jvm.Audit")
+            appendLine("import TheoremBody")
             appendLine()
             appendLine(buildKernelAxiomAuditSnippet(spec = request.spec, theoremName = request.theoremName))
-            appendLine("#print axioms ${request.theoremName}")
+            appendLine("#print axioms _root_.${request.theoremName}")
         }
-        theoremFile.writeText(theoremSource)
+        auditFile.writeText(auditSource)
         return runProcess(
+            workingDir = request.leanDir,
+            env = bodyLeanEnv,
+            command = listOf(
+                "lake",
+                "env",
+                "lean",
+                "-DwarningAsError=true",
+                "-j",
+                "2",
+                "-M",
+                "4096",
+                auditFile.toString(),
+            ),
+        )
+    }
+
+    private fun compileTheoremBodyOlean(request: TheoremCheckRequest): Path {
+        val bodyDir = request.tempDir.resolve("body")
+        val bodyLibDir = request.tempDir.resolve("bodyLib")
+        Files.createDirectories(bodyDir)
+        Files.createDirectories(bodyLibDir)
+        val bodyFile = bodyDir.resolve("TheoremBody.lean")
+        val bodyImports = (request.spec.defaultImports + request.extraImports + "RealJvmBytecode").distinct()
+        val opens = (request.spec.defaultOpens + request.extraOpens).distinct()
+        bodyFile.writeText(
+            buildString {
+                bodyImports.forEach { appendLine("import $it") }
+                appendLine()
+                opens.forEach { appendLine("open $it") }
+                if (opens.isNotEmpty()) appendLine()
+                appendLine(request.leanBody.trimEnd())
+            },
+        )
+        runProcess(
             workingDir = request.leanDir,
             env = request.leanEnv,
             command = listOf(
@@ -338,9 +367,13 @@ object JvmBytecodeLeanVerifier {
                 "2",
                 "-M",
                 "4096",
-                theoremFile.toString(),
+                "--root=$bodyDir",
+                "-o",
+                bodyLibDir.resolve("TheoremBody.olean").toString(),
+                bodyFile.toString(),
             ),
         )
+        return bodyLibDir
     }
 }
 

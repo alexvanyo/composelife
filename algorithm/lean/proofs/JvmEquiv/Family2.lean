@@ -128,7 +128,14 @@ private theorem growBufEmpty_core (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap) (arg0
     split_res_fuel 1; rw [runJvmResFast_aastore (idx := 0) h1 (by decide) (by decide)]
     change runJvmResFast _ _ _ _ ⟨_, _, _, jh2_1, _⟩ = _
     split_res_fuel 10; heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_empty___redArg_prog
-    split_res_fuel 1; rw [runJvmResFast_aastore (idx := 1) h2 (by decide) (by decide)]
+    split_res_fuel 1; rw [runJvmResFast_aastore (idx := 1) h2 (by decide) (by decide)
+      (hcompat := by
+        have hlt0 : jh.objects.size < jh1.objects.size := by simp [jh1, Jvm.JvmHeap.alloc]
+        have hget0 : jh2_1.get? jh.objects.size = some (.objArray "java/lang/Object" #[]) := by
+          dsimp only [jh2_1, jh2_0]
+          rw [jvmHeap_get?_set_ne _ _ (by omega), Jvm.jvmHeap_get?_alloc_old _ _ hlt0,
+              jvmHeap_get?_alloc_self, show Array.replicate (UInt32.toNat 0) JvmVal.null = #[] from hrep0]
+        simp [Jvm.isArrayElemCompat, hget0])]
     change runJvmResFast _ _ _ _ ⟨_, _, _, jh2_2, _⟩ = _
     split_res_fuel 10; heap_step_blk Life105LeanKt_f_Algorithm_GrowBuf_empty___redArg_prog
     split_res_fuel 1; rw [runJvmResFast_aastore (idx := 2) h3 (by decide) (by simp)]
@@ -214,15 +221,31 @@ private theorem isArrayElemCompat_set_objArray {jh : Jvm.JvmHeap AlgExt} {addr :
       Jvm.isArrayElemCompat algHooks jh dstCls v := by
   cases v <;> try rfl
   rename_i a
-  simp only [Jvm.isArrayElemCompat, Jvm.JvmVal.isRef]
+  simp only [Jvm.isArrayElemCompat]
   by_cases hobj : dstCls == "java/lang/Object"
-  · simp [hobj]
-  · simp only [hobj, Bool.false_eq_true, ↓reduceIte, Jvm.evalInstanceOf, Jvm.JvmHeap.checkInstanceOf]
+  · simp only [hobj, ↓reduceIte]
     by_cases ha : a = addr
     · subst ha
       rw [jvmHeap_get?_set_self hget, hget]
       rfl
     · rw [jvmHeap_get?_set_ne jh _ ha]
+  · simp only [hobj, Bool.false_eq_true, ↓reduceIte, Jvm.JvmHeap.checkInstanceOf]
+    by_cases ha : a = addr
+    · subst ha
+      rw [jvmHeap_get?_set_self hget, hget]
+      rfl
+    · rw [jvmHeap_get?_set_ne jh _ ha]
+
+private theorem isArrayElemCompat_alloc_obj {jh : Jvm.JvmHeap AlgExt}
+    {obj : Jvm.HeapObj AlgExt} {v : JvmVal}
+    (hc : Jvm.isArrayElemCompat algHooks jh "java/lang/Object" v = true) :
+    Jvm.isArrayElemCompat algHooks (jh.alloc obj).2 "java/lang/Object" v = true := by
+  cases v <;> try exact hc
+  rename_i a
+  simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte] at hc ⊢
+  obtain ⟨o, ho⟩ := Option.isSome_iff_exists.mp hc
+  rw [Jvm.jvmHeap_get?_alloc_old jh obj (Jvm.jvmHeap_get?_some_lt ho), ho]
+  rfl
 
 private theorem copyPrefix_loop (rem fuel : Nat) (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
     (inst : JvmVal) (srcAddr dstAddr : Nat) (srcCls dstCls : String)
@@ -504,7 +527,7 @@ private theorem growBufPush_spec (cls : String)
     (hdata : jh.get? dataAddr = some (.objArray "java/lang/Object" dataElems))
     (hcap : dataElems.size < 2 ^ 30)
     (hsz : sz.toNat ≤ dataElems.size)
-    (helem : elem.isRef = true) :
+    (helem : Jvm.isArrayElemCompat algHooks jh "java/lang/Object" elem = true) :
     let cap : UInt32 := UInt32.ofNat dataElems.size
     let jhAfter :=
       if hlt : sz < cap then
@@ -583,8 +606,7 @@ private theorem growBufPush_spec (cls : String)
       split_res_fuel 10; heap_step_blk (growBufPushProg cls)
       simp only [hcu, hslt_92, ↓reduceIte]
       heap_step_blk (growBufPushProg cls)
-      split_res_fuel 1; rw [runJvmResFast_aastore hdata hslt_sz hlt_sz_data
-        (by cases elem <;> simp_all [Jvm.isArrayElemCompat, Jvm.JvmVal.isRef])]
+      split_res_fuel 1; rw [runJvmResFast_aastore hdata hslt_sz hlt_sz_data helem]
       heap_step_blk (growBufPushProg cls)
       split_res_fuel 1; rw [runJvmResFast_anewarray_obj (by decide)]
       change runJvmResFast _ _ _ _ ⟨_, _, _, (jh1.alloc _).2, hp⟩ = _
@@ -594,7 +616,16 @@ private theorem growBufPush_spec (cls : String)
       change runJvmResFast _ _ _ _ ⟨_, _, _, (jh1.alloc (.objArray "java/lang/Object" (Array.replicate 3 .null))).2.set
         jh.objects.size (.objArray "java/lang/Object" ((Array.replicate 3 .null).set 0 (.boxedInt 0))), hp⟩ = _
       heap_step_blk (growBufPushProg cls)
-      split_res_fuel 1; rw [runJvmResFast_aastore (idx := 1) ha1 (by decide) (by decide)]
+      split_res_fuel 1; rw [runJvmResFast_aastore (idx := 1) ha1 (by decide) (by decide)
+        (hcompat := by
+          have hda_lt : dataAddr < jh.objects.size := Jvm.jvmHeap_get?_some_lt hdata
+          have hda_lt1 : dataAddr < jh1.objects.size := by rw [hsz0]; exact hda_lt
+          have hgetd : ((jh1.alloc (.objArray "java/lang/Object" (Array.replicate 3 .null))).2.set
+              jh.objects.size (.objArray "java/lang/Object" ((Array.replicate 3 .null).set 0 (.boxedInt 0)))).get? dataAddr =
+              some (.objArray "java/lang/Object" dataElems') := by
+            rw [jvmHeap_get?_set_ne _ _ (by omega), Jvm.jvmHeap_get?_alloc_old _ _ hda_lt1,
+                jvmHeap_get?_set_self hdata]
+          simp [Jvm.isArrayElemCompat, hgetd])]
       change runJvmResFast _ _ _ _ ⟨_, _, _, (((jh1.alloc (.objArray "java/lang/Object" (Array.replicate 3 .null))).2.set
         jh.objects.size (.objArray "java/lang/Object" ((Array.replicate 3 .null).set 0 (.boxedInt 0)))).set
         jh.objects.size (.objArray "java/lang/Object" (((Array.replicate 3 .null).set 0 (.boxedInt 0)).set 1 (.heapRef dataAddr)))), hp⟩ = _
@@ -705,7 +736,7 @@ private theorem growBufPush_spec (cls : String)
       heap_step_blk (growBufPushProg cls)
       split_res_fuel 1
       rw [runJvmResFast_invokestatic_step (stepStatic_arraysFillAll_obj ha_new
-        (by cases elem <;> simp_all [Jvm.isArrayElemCompat, Jvm.JvmVal.isRef]))]
+        (isArrayElemCompat_alloc_obj helem))]
       heap_step_blk (growBufPushProg cls)
       split_res_fuel 1
       rw [runJvmResFast_invokestatic_step (stepStatic_copyPrefix_heap hcls hdata1 ha_filled
@@ -730,7 +761,13 @@ private theorem growBufPush_spec (cls : String)
       change runJvmResFast _ _ _ _ ⟨_, _, _, jb1, hp⟩ = _
       heap_step_blk (growBufPushProg cls)
       split_res_fuel 1
-      rw [runJvmResFast_aastore (idx := 1) ha3_1 (by decide) (by simp [arr3_1, arr3_0])]
+      rw [runJvmResFast_aastore (idx := 1) ha3_1 (by decide) (by simp [arr3_1, arr3_0])
+        (hcompat := by
+          have hgetn : jb1.get? jh.objects.size = some (.objArray "java/lang/Object" grown) := by
+            dsimp only [jb1, jb0]
+            rw [jvmHeap_get?_set_ne _ _ (by omega), Jvm.jvmHeap_get?_alloc_old _ _ (by omega),
+                jvmHeap_get?_set_self ha_filled]
+          simp [Jvm.isArrayElemCompat, hgetn])]
       change runJvmResFast _ _ _ _ ⟨_, _, _, jb2, hp⟩ = _
       heap_step_blk (growBufPushProg cls)
       split_res_fuel 1
@@ -751,7 +788,7 @@ theorem growBufPush_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
     (h1 : bufElems[1]? = some (.heapRef dataAddr)) (h2 : bufElems[2]? = some (.boxedUInt sz))
     (hdata : jh.get? dataAddr = some (.objArray "java/lang/Object" dataElems))
     (hcap : dataElems.size < 2 ^ 30) (hsz : sz.toNat ≤ dataElems.size)
-    (helem : elem.isRef = true) :
+    (helem : Jvm.isArrayElemCompat algHooks jh "java/lang/Object" elem = true) :
     ∃ st', runJvmRes 120 Life105LeanKt_f_Algorithm_GrowBuf_push___redArg_prog
         ⟨0, [], setLocal (setLocal (fun _ => .null) 0 (.heapRef bufAddr)) 1 elem, jh, hp⟩ =
       some (.heapRef (if sz < UInt32.ofNat dataElems.size then jh.objects.size else jh.objects.size + 1), st') := by
@@ -766,7 +803,7 @@ theorem growBufPush_1_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
     (h1 : bufElems[1]? = some (.heapRef dataAddr)) (h2 : bufElems[2]? = some (.boxedUInt sz))
     (hdata : jh.get? dataAddr = some (.objArray "java/lang/Object" dataElems))
     (hcap : dataElems.size < 2 ^ 30) (hsz : sz.toNat ≤ dataElems.size)
-    (helem : elem.isRef = true) :
+    (helem : Jvm.isArrayElemCompat algHooks jh "java/lang/Object" elem = true) :
     ∃ st', runJvmRes 120 Life106LeanKt_f_Algorithm_GrowBuf_push___redArg_prog
         ⟨0, [], setLocal (setLocal (fun _ => .null) 0 (.heapRef bufAddr)) 1 elem, jh, hp⟩ =
       some (.heapRef (if sz < UInt32.ofNat dataElems.size then jh.objects.size else jh.objects.size + 1), st') := by
@@ -781,7 +818,7 @@ theorem growBufPush_2_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
     (h1 : bufElems[1]? = some (.heapRef dataAddr)) (h2 : bufElems[2]? = some (.boxedUInt sz))
     (hdata : jh.get? dataAddr = some (.objArray "java/lang/Object" dataElems))
     (hcap : dataElems.size < 2 ^ 30) (hsz : sz.toNat ≤ dataElems.size)
-    (helem : elem.isRef = true) :
+    (helem : Jvm.isArrayElemCompat algHooks jh "java/lang/Object" elem = true) :
     ∃ st', runJvmRes 120 MacroCellLeanKt_f_Algorithm_GrowBuf_push___redArg_prog
         ⟨0, [], setLocal (setLocal (fun _ => .null) 0 (.heapRef bufAddr)) 1 elem, jh, hp⟩ =
       some (.heapRef (if sz < UInt32.ofNat dataElems.size then jh.objects.size else jh.objects.size + 1), st') := by
@@ -796,7 +833,7 @@ theorem growBufPush_3_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
     (h1 : bufElems[1]? = some (.heapRef dataAddr)) (h2 : bufElems[2]? = some (.boxedUInt sz))
     (hdata : jh.get? dataAddr = some (.objArray "java/lang/Object" dataElems))
     (hcap : dataElems.size < 2 ^ 30) (hsz : sz.toNat ≤ dataElems.size)
-    (helem : elem.isRef = true) :
+    (helem : Jvm.isArrayElemCompat algHooks jh "java/lang/Object" elem = true) :
     ∃ st', runJvmRes 120 PlaintextLeanKt_f_Algorithm_GrowBuf_push___redArg_prog
         ⟨0, [], setLocal (setLocal (fun _ => .null) 0 (.heapRef bufAddr)) 1 elem, jh, hp⟩ =
       some (.heapRef (if sz < UInt32.ofNat dataElems.size then jh.objects.size else jh.objects.size + 1), st') := by
@@ -811,7 +848,7 @@ theorem growBufPush_4_equiv (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap)
     (h1 : bufElems[1]? = some (.heapRef dataAddr)) (h2 : bufElems[2]? = some (.boxedUInt sz))
     (hdata : jh.get? dataAddr = some (.objArray "java/lang/Object" dataElems))
     (hcap : dataElems.size < 2 ^ 30) (hsz : sz.toNat ≤ dataElems.size)
-    (helem : elem.isRef = true) :
+    (helem : Jvm.isArrayElemCompat algHooks jh "java/lang/Object" elem = true) :
     ∃ st', runJvmRes 120 RleLeanKt_f_Algorithm_GrowBuf_push___redArg_prog
         ⟨0, [], setLocal (setLocal (fun _ => .null) 0 (.heapRef bufAddr)) 1 elem, jh, hp⟩ =
       some (.heapRef (if sz < UInt32.ofNat dataElems.size then jh.objects.size else jh.objects.size + 1), st') := by

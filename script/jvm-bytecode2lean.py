@@ -76,6 +76,16 @@ _CODE_SECTION_END_PREFIXES = (
     "StackMapTable:",
     "RuntimeVisibleTypeAnnotations:",
     "RuntimeInvisibleTypeAnnotations:",
+    "RuntimeVisibleAnnotations:",
+    "RuntimeInvisibleAnnotations:",
+    "RuntimeVisibleParameterAnnotations:",
+    "RuntimeInvisibleParameterAnnotations:",
+    "Deprecated:",
+    "Synthetic:",
+    "Signature:",
+    "Exceptions:",
+    "MethodParameters:",
+    "AnnotationDefault:",
 )
 
 
@@ -92,6 +102,7 @@ class DisassembledMethod:
     has_exception_table: bool = False
     jvm_descriptor: str = ""
     is_native: bool = False
+    is_synchronized: bool = False
 
 
 def to_u32_lit(val: int | str) -> str:
@@ -139,8 +150,8 @@ def lean_str_lit(s: str) -> str:
 
 def read_class_const_pool(
     class_file: Path,
-) -> tuple[dict[int, str], dict[int, int], dict[int, int], list[tuple[str, str, bool]]]:
-    """Reads exact constant pool entries and non-abstract method `(name, descriptor, is_native)` table from `.class`."""
+) -> tuple[dict[int, str], dict[int, int], dict[int, int], list[tuple[str, str, bool, bool]]]:
+    """Reads exact constant pool entries and non-abstract method `(name, descriptor, is_native, is_synchronized)` table."""
     data = class_file.read_bytes()
     if len(data) < 10 or struct.unpack_from(">I", data, 0)[0] != 0xCAFEBABE:
         raise ValueError(f"Not a valid JVM class file: {class_file}")
@@ -220,8 +231,9 @@ def read_class_const_pool(
             pos += 6 + attr_len
         is_abstract = (acc & 0x0400) != 0
         is_native = (acc & 0x0100) != 0
+        is_synchronized = (acc & 0x0020) != 0
         if not is_abstract and (has_code or is_native):
-            binary_methods.append((utf8_pool[name_idx], utf8_pool[desc_idx], is_native))
+            binary_methods.append((utf8_pool[name_idx], utf8_pool[desc_idx], is_native, is_synchronized))
     return utf8_pool, float_bits_pool, double_bits_pool, binary_methods
 
 
@@ -304,18 +316,26 @@ def parse_field_ref(comment: str, default_owner: str) -> tuple[str, str, str]:
 
 def parse_class_ref(comment: str) -> str:
     """Extracts the internal class name from a `javap` class comment."""
-    m = re.search(r"//\s*class\s+(\S+)", comment)
+    m = re.search(r"//\s*class\s+(.*)", comment)
     if not m:
         raise ValueError(f"Expected class comment, got: {comment!r}")
-    return m.group(1).strip('"')
+    ref = m.group(1).strip()
+    if ref.startswith('"'):
+        name_part, _, _ = _split_unquoted(ref, " ")
+        return name_part.strip('"')
+    return ref.split()[0].strip('"')
 
 
 def parse_invokedynamic_ref(comment: str) -> tuple[int, str, str]:
     """Extracts `(bsm_index, method_name, descriptor)` from a `javap` InvokeDynamic comment."""
-    m = re.search(r"//\s*InvokeDynamic\s+#(\d+):([^:]+):(\S+)", comment)
+    m = re.search(r"//\s*InvokeDynamic\s+#(\d+):(.*)", comment)
     if not m:
         raise ValueError(f"Expected InvokeDynamic comment, got: {comment!r}")
-    return int(m.group(1)), m.group(2).strip('"'), m.group(3)
+    rest = m.group(2).strip()
+    name_part, sep, desc_part = _split_unquoted(rest, ":")
+    if not sep:
+        raise ValueError(f"Missing descriptor in InvokeDynamic comment: {comment!r}")
+    return int(m.group(1)), name_part.strip('"'), desc_part.split()[0]
 
 
 def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
@@ -330,10 +350,10 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
 
     # `javap -v` names the class being disassembled on its `this_class:` line. Same-class member refs omit the
     # owner, so they must be qualified with this full internal name (not the file stem) to match cross-class refs.
-    this_class_m = re.search(r"^\s*this_class:\s*#\d+\s*//\s*(\S+)\s*$", output, re.MULTILINE)
+    this_class_m = re.search(r"^\s*this_class:\s*#\d+\s*//\s*(.+?)\s*$", output, re.MULTILINE)
     if not this_class_m:
         raise ValueError(f"Could not find this_class in javap output for {class_file}")
-    owner_internal = this_class_m.group(1)
+    owner_internal = this_class_m.group(1).strip().strip('"')
     utf8_pool: dict[int, str] = {}
     const_pool_raw: dict[int, tuple[str, str]] = {}
     bootstrap_methods_raw: dict[int, tuple[str, int | None, str]] = {}
@@ -549,15 +569,35 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                 in_switch = (off, op, [])
             else:
                 cur_instrs.append((off, op, arg))
+        elif re.match(r"^\s+stack=\d+,\s+locals=\d+,\s+args_size=\d+\s*$", line):
+            continue
+        else:
+            raise ValueError(f"Unexpected line inside Code section of {owner_internal}.{cur_name}: {line!r}")
 
     flush_current()
     # Cross-check against the binary `.class` methods table so no non-abstract method is ever silently dropped.
+    sync_keys: set[tuple[str, str]] = {
+        (b_name, b_desc) for b_name, b_desc, _b_native, b_sync in binary_methods if b_sync
+    }
     parsed_keys: set[tuple[str, str]] = set()
-    for m in results:
+    for idx_m, m in enumerate(results):
         canon_name = "<init>" if m.jvm_name == owner_internal.replace("/", ".") else m.jvm_name
         parsed_keys.add((canon_name, m.jvm_descriptor))
+        if (canon_name, m.jvm_descriptor) in sync_keys:
+            results[idx_m] = DisassembledMethod(
+                owner_internal=m.owner_internal,
+                jvm_name=m.jvm_name,
+                descriptor_params=m.descriptor_params,
+                raw_instrs=m.raw_instrs,
+                const_pool=m.const_pool,
+                bootstrap_methods=m.bootstrap_methods,
+                has_exception_table=m.has_exception_table,
+                jvm_descriptor=m.jvm_descriptor,
+                is_native=m.is_native,
+                is_synchronized=True,
+            )
     missing_non_native: list[str] = []
-    for b_name, b_desc, b_native in binary_methods:
+    for b_name, b_desc, b_native, b_sync in binary_methods:
         if b_native:
             results.append(
                 DisassembledMethod(
@@ -570,6 +610,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                     has_exception_table=False,
                     jvm_descriptor=b_desc,
                     is_native=True,
+                    is_synchronized=b_sync,
                 )
             )
         elif (b_name, b_desc) not in parsed_keys:
@@ -630,6 +671,11 @@ def lift_method(
     """Translates raw `(offset, opcode, arg)` tuples into generic Lean `JvmInstr` strings."""
     if method.is_native:
         raise ValueError(f"Method {method.jvm_name} is native (no JVM bytecode)")
+    if method.is_synchronized:
+        raise ValueError(
+            f"Method {method.jvm_name} is ACC_SYNCHRONIZED "
+            "(monitor semantics are outside supported JVM subset)",
+        )
     if method.has_exception_table:
         raise ValueError(
             f"Method {method.jvm_name} has a non-empty Exception table "
@@ -944,11 +990,8 @@ def generate_lean_bytecode_file(
         # - match exact `desc` when every descriptor is <= 80 bytes (fast in Lean kernel),
         # - otherwise match `(cls, method)` directly to avoid quadratic Lean 4.28 kernel
         #   UTF-8 expansion on 200-450 byte Compose descriptors.
-        # For overloaded `(cls, method)` pairs with distinct arities:
-        # - for `<invokedynamic>` (`LambdaMetafactory`), match short descriptors (<= 80 bytes)
-        #   and fall back to `countDescArgs` for long ones so each long descriptor is reduced once
-        #   instead of compared against every other arm;
-        # - for regular methods, match exact `desc` ordered shortest-first.
+        # For overloaded `(cls, method)` pairs with distinct arities, match exact `desc` ordered
+        # by frequency (and shortest-first on ties).
         by_method: dict[str, dict[str, dict[str, int]]] = {}
         for (owner, member), descs in collected_arities.items():
             by_method.setdefault(member, {})[owner] = descs

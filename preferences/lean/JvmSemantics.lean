@@ -159,43 +159,127 @@ def prefIsSubtypeOf (subCls supCls : String) : Bool :=
   | "com/alexvanyo/composelife/preferences/PreferencesProtoTransform", "java/lang/Object" => true
   | _, _ => Jvm.defaultIsSubtypeOf subCls supCls
 
-/-- Validity predicate for ISO-8601 duration/period strings accepted by `DateTimePeriod.parse`
-(rejects `""` and malformed inputs). -/
-def isValidIsoPeriod (s : String) : Bool :=
-  let cs := s.toList
-  let body := match cs with
-    | '-' :: 'P' :: rest => some rest
-    | '+' :: 'P' :: rest => some rest
-    | 'P' :: rest => some rest
-    | _ => none
-  match body with
-  | none => false
-  | some [] => false
-  | some ['T'] => false
-  | some rest =>
-    rest.all fun c =>
-      c.isDigit || c == 'Y' || c == 'M' || c == 'D' || c == 'W' ||
-      c == 'T' || c == 'H' || c == 'S' || c == '.' || c == ',' || c == '+' || c == '-'
+/-- ASCII decimal digit predicate (`'0'`..`'9'`). -/
+def isAsciiDigit (c : Char) : Bool :=
+  '0' ≤ c && c ≤ '9'
 
-/-- Validity predicate for UUID strings accepted by `Uuid.parse`
-(rejects `""` and non-UUID inputs; accepts 36-char hyphenated hex or 32-char hex). -/
-def isHexDigitChar (c : Char) : Bool :=
-  ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f') || ('A' ≤ c && c ≤ 'F')
+/-- Positive ASCII decimal digit predicate (`'1'`..`'9'`). -/
+def isPosAsciiDigit (c : Char) : Bool :=
+  '1' ≤ c && c ≤ '9'
+
+/-- Consume leading ASCII decimal digits, accumulating a `Nat`. -/
+def takeDigitsAux (acc : Nat) : List Char → Nat × List Char
+  | c :: rest =>
+    if isAsciiDigit c then
+      takeDigitsAux (acc * 10 + (c.toNat - '0'.toNat)) rest
+    else
+      (acc, c :: rest)
+  | [] => (acc, [])
+
+/-- Parse a positive integer with no leading zero, bounded above by `maxVal`. -/
+def parseCanonicalPosNat (maxVal : Nat) : List Char → Option (Nat × List Char)
+  | c :: rest =>
+    if isPosAsciiDigit c then
+      let (n, rem) := takeDigitsAux (c.toNat - '0'.toNat) rest
+      if n ≤ maxVal then some (n, rem) else none
+    else none
+  | [] => none
+
+/-- Parse an optional `<1..maxVal><designator>` component. -/
+def parseOptComp (maxVal : Nat) (desig : Char) (cs : List Char) : Bool × List Char :=
+  match parseCanonicalPosNat maxVal cs with
+  | some (_, d :: rem) => if d == desig then (true, rem) else (false, cs)
+  | _ => (false, cs)
+
+/-- Parse a 9-digit fractional-second sequence containing at least one non-zero digit
+(matching `kotlinx.datetime.DateTimePeriod.toString`'s `padStart(9, '0')` formatting). -/
+def isValidNanoFrac9 (cs : List Char) : Bool :=
+  cs.length == 9 && cs.all isAsciiDigit && cs.any (fun c => c != '0')
+
+/-- Parse canonical seconds (`<1..59>S`, `0.<9-digit non-zero>S`, or `<1..59>.<9-digit non-zero>S`). -/
+def parseCanonicalSeconds (cs : List Char) : Bool × List Char :=
+  match cs with
+  | '0' :: '.' :: rest =>
+    let frac := rest.take 9
+    match rest.drop 9 with
+    | 'S' :: rem => if isValidNanoFrac9 frac then (true, rem) else (false, cs)
+    | _ => (false, cs)
+  | _ =>
+    match parseCanonicalPosNat 59 cs with
+    | some (_, 'S' :: rem) => (true, rem)
+    | some (_, '.' :: rest) =>
+      let frac := rest.take 9
+      match rest.drop 9 with
+      | 'S' :: rem => if isValidNanoFrac9 frac then (true, rem) else (false, cs)
+      | _ => (false, cs)
+    | _ => (false, cs)
+
+/-- Canonical ISO-8601 duration/period validity predicate matching `kotlinx.datetime.DateTimePeriod`:
+every accepted string `s` is accepted by `DateTimePeriod.parse(s)` without overflow and round-trips
+identically through `DateTimePeriod.toString()` (`DateTimePeriod.parse(s).toString() == s`). -/
+def isValidIsoPeriod (s : String) : Bool :=
+  if s == "PT0S" then
+    true
+  else
+    let body := match s.toList with
+      | '-' :: 'P' :: rest => some rest
+      | 'P' :: rest => some rest
+      | _ => none
+    match body with
+    | none => false
+    | some cs0 =>
+      let (hasY, cs1) := parseOptComp 100000000 'Y' cs0
+      let (hasMo, cs2) := parseOptComp 11 'M' cs1
+      let (hasD, cs3) := parseOptComp 1000000000 'D' cs2
+      let hasDate := hasY || hasMo || hasD
+      match cs3 with
+      | [] => hasDate
+      | 'T' :: cs4 =>
+        let (hasH, cs5) := parseOptComp 1000000 'H' cs4
+        let (hasMi, cs6) := parseOptComp 59 'M' cs5
+        let (hasS, cs7) := parseCanonicalSeconds cs6
+        (hasH || hasMi || hasS) && cs7.isEmpty
+      | _ => false
+
+/-- Canonical lowercase hexadecimal digit predicate (`'0'`..`'9'`, `'a'`..`'f'`). -/
+def isLowerHexDigitChar (c : Char) : Bool :=
+  ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f')
 
 def isValidUuidChars : Nat → List Char → Bool
   | _, [] => true
   | i, c :: rest =>
-    (if i == 8 || i == 13 || i == 18 || i == 23 then c == '-' else isHexDigitChar c) &&
+    (if i == 8 || i == 13 || i == 18 || i == 23 then c == '-' else isLowerHexDigitChar c) &&
     isValidUuidChars (i + 1) rest
 
+/-- Canonical lowercase 36-char hyphenated UUID validity predicate (`8-4-4-4-12` lowercase hex),
+so `kotlin.uuid.Uuid.parse(s).toString() == s` holds on the real JVM for every accepted string. -/
 def isValidUuid (s : String) : Bool :=
   let cs := s.toList
-  if cs.length == 36 then
-    isValidUuidChars 0 cs
-  else if cs.length == 32 then
-    cs.all isHexDigitChar
-  else
-    false
+  cs.length == 36 && isValidUuidChars 0 cs
+
+theorem isValidIsoPeriod_examples :
+    isValidIsoPeriod "PT0S" = true ∧
+    isValidIsoPeriod "PT24H" = true ∧
+    isValidIsoPeriod "P1Y2M3DT4H5M6S" = true ∧
+    isValidIsoPeriod "-PT1H30M0.000000005S" = true ∧
+    isValidIsoPeriod "" = false ∧
+    isValidIsoPeriod "P+++" = false ∧
+    isValidIsoPeriod "P123" = false ∧
+    isValidIsoPeriod "PTT" = false ∧
+    isValidIsoPeriod "P" = false ∧
+    isValidIsoPeriod "PT" = false ∧
+    isValidIsoPeriod "P12M" = false ∧
+    isValidIsoPeriod "PT60M" = false ∧
+    isValidIsoPeriod "PT60S" = false ∧
+    isValidIsoPeriod "P1W" = false := by
+  decide
+
+theorem isValidUuid_examples :
+    isValidUuid "01234567-89ab-cdef-0123-456789abcdef" = true ∧
+    isValidUuid "01234567-89AB-CDEF-0123-456789ABCDEF" = false ∧
+    isValidUuid "0123456789abcdef0123456789abcdef" = false ∧
+    isValidUuid "" = false := by
+  decide
 
 /-- Format a 7-field `DateTimePeriod` (non-negative components) as an ISO-8601 period string. -/
 def formatIsoDateTimePeriod (y mo d h mi s : UInt32) (ns : UInt64) : Option String :=
@@ -480,6 +564,8 @@ def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
   stepInvokeSpecial st cls method desc :=
     match cls, method, desc, st.stack with
     | "java/lang/Object", "<init>", "()V", _ :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", .str _ :: .heapRef _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "java/util/ArrayList", "<init>", "()V", .heapRef addr :: rest =>
       let h' := { st.jvmHeap with objects := Array.mk (st.jvmHeap.objects.toList.set addr
@@ -890,9 +976,10 @@ def mkPrefHooks2 (resolveProg : String → Option (List JvmInstr)) (subFuel : Na
 
 /-- 3-level dispatch hooks (e.g. `init → access$toLoaded → toLoaded → getRoundRectangleSessionValue → toResolved`,
 and `setRoundRectangleConfig → access$getRoundRectangleSessionValue → getRoundRectangleSessionValue → toResolved`). -/
-def mkPrefHooks3 (resolveProg : String → Option (List JvmInstr)) (subFuel : Nat) :
+def mkPrefHooks3 (resolveProg : String → Option (List JvmInstr)) (subFuel : Nat)
+    (innerFuel : Nat := subFuel) :
     Jvm.JvmHooks PrefExt Unit :=
-  let h2 := mkPrefHooks2 resolveProg subFuel
+  let h2 := mkPrefHooks2 resolveProg innerFuel
   { h2 with
     stepInvokeStatic := fun st cls method desc =>
       match cls, method, desc, st.stack with

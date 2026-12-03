@@ -507,18 +507,24 @@ def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
   | "java/util/ArrayList", "java/util/AbstractList" => true
   | "java/util/ArrayList", "java/util/AbstractCollection" => true
   | "java/util/ArrayList", "java/util/List" => true
+  | "java/util/ArrayList", "java/util/SequencedCollection" => true
   | "java/util/ArrayList", "java/util/Collection" => true
   | "java/util/ArrayList", "java/lang/Iterable" => true
   | "java/util/ArrayList", "java/io/Serializable" => true
   | "java/util/ArrayList", "java/lang/Cloneable" => true
   | "java/util/ArrayList", "java/util/RandomAccess" => true
+  | "java/util/List", "java/util/SequencedCollection" => true
   | "java/util/List", "java/util/Collection" => true
   | "java/util/List", "java/lang/Iterable" => true
+  | "java/util/SequencedCollection", "java/util/Collection" => true
+  | "java/util/SequencedCollection", "java/lang/Iterable" => true
   | "java/util/Set", "java/util/Collection" => true
   | "java/util/Set", "java/lang/Iterable" => true
   | "java/lang/String", "java/lang/CharSequence" => true
   | "java/lang/String", "java/io/Serializable" => true
   | "java/lang/String", "java/lang/Comparable" => true
+  | "java/lang/String", "java/lang/constant/Constable" => true
+  | "java/lang/String", "java/lang/constant/ConstantDesc" => true
   | "java/lang/StringBuilder", "java/lang/AbstractStringBuilder" => true
   | "java/lang/StringBuilder", "java/lang/CharSequence" => true
   | "java/lang/StringBuilder", "java/lang/Appendable" => true
@@ -527,14 +533,20 @@ def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
   | "java/lang/Byte", "java/lang/Number" => true
   | "java/lang/Byte", "java/io/Serializable" => true
   | "java/lang/Byte", "java/lang/Comparable" => true
+  | "java/lang/Byte", "java/lang/constant/Constable" => true
   | "java/lang/Boolean", "java/io/Serializable" => true
   | "java/lang/Boolean", "java/lang/Comparable" => true
+  | "java/lang/Boolean", "java/lang/constant/Constable" => true
   | "java/lang/Integer", "java/lang/Number" => true
   | "java/lang/Integer", "java/io/Serializable" => true
   | "java/lang/Integer", "java/lang/Comparable" => true
+  | "java/lang/Integer", "java/lang/constant/Constable" => true
+  | "java/lang/Integer", "java/lang/constant/ConstantDesc" => true
   | "java/lang/Long", "java/lang/Number" => true
   | "java/lang/Long", "java/io/Serializable" => true
   | "java/lang/Long", "java/lang/Comparable" => true
+  | "java/lang/Long", "java/lang/constant/Constable" => true
+  | "java/lang/Long", "java/lang/constant/ConstantDesc" => true
   | "java/lang/Number", "java/io/Serializable" => true
   | _, _ => false
 
@@ -625,7 +637,7 @@ def formatConcatArg {Ext : Type} (formatExt : JvmVal Ext → Option String := fu
   | 'S' => v.asI32?.map fun x => i32ToDecimalString (UInt32.ofBitVec ((x.toBitVec.setWidth 16).signExtend 32))
   | 'J' => v.asI64?.map i64ToDecimalString
   | 'C' => v.asI32? >>= utf16UnitToChar? |>.map String.singleton
-  | 'Z' => v.asI32?.map fun x => if (x &&& 1) != 0 then "true" else "false"
+  | 'Z' => v.asI32?.map fun x => if x != 0 then "true" else "false"
   | 'D' => match v with | .f64 _ => formatExt v | _ => none
   | 'F' => match v with | .f32 _ => formatExt v | _ => none
   | _ =>
@@ -705,6 +717,9 @@ def isArrayElemCompat {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     (jh : JvmHeap Ext) (elemCls : String) (v : JvmVal Ext) : Bool :=
   match v with
   | .null => true
+  | .heapRef addr =>
+    if elemCls == "java/lang/Object" then (jh.get? addr).isSome
+    else jh.checkInstanceOf elemCls addr hooks.isSubtypeOf
   | _ =>
     if elemCls == "java/lang/Object" then v.isRef
     else evalInstanceOf hooks jh elemCls v
@@ -996,8 +1011,10 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "kotlin/UByte" =>
     match method, desc, st.stack with
-    | "constructor-impl", "(B)B", v :: _ =>
-      if v.asI32?.isSome then .inl (some { st with pc := st.pc + 1 }) else .inr none
+    | "constructor-impl", "(B)B", v :: rest =>
+      match v.asI32? with
+      | some x => .inl (some { st with pc := st.pc + 1, stack := .i32 x :: rest })
+      | none => .inr none
     | "box-impl", "(B)Lkotlin/UByte;", v :: rest =>
       match v.asI32? with
       | some x => .inl (some { st with pc := st.pc + 1, stack := .boxedUByte (x &&& 0xFF) :: rest })

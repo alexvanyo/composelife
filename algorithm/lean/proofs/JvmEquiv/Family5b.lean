@@ -5469,7 +5469,13 @@ theorem serializeMacrocellDag_equiv
       step1_load 12 (.heapRef emptyL), (by dsimp only [emptyL, jh1, capNat]; simp [setLocal])
       step1; step1; step1; step1
       rw [show f + 68 = (f + 67) + 1 from by omega]
-      rw [runJvmResFast_invokestatic_step (stepStatic_arraysFillAll_5b hgetL2)]
+      rw [runJvmResFast_invokestatic_step (stepStatic_arraysFillAll_5b hgetL2
+        (hcompat := by
+          have hge : jh2.get? emptyL = some (.objArray "java/lang/Object" #[.boxedInt 0]) :=
+            jvmHeap_get?_alloc_self jh1 _
+          simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte]
+          change (jh2.get? emptyL).isSome = true
+          rw [hge]; rfl))]
       step1_load 9 (.heapRef lAddr), (by dsimp only [lAddr]; simp [setLocal])
       step1
       step_drop_at 16
@@ -5497,7 +5503,13 @@ theorem serializeMacrocellDag_equiv
         (by dsimp only [emptyN, jh4, jh3, jh2, jh1, lArr, capNat]; simp [setLocal])
       step1; step1; step1; step1
       rw [show f + 44 = (f + 43) + 1 from by omega]
-      rw [runJvmResFast_invokestatic_step (stepStatic_arraysFillAll_5b hgetN5)]
+      rw [runJvmResFast_invokestatic_step (stepStatic_arraysFillAll_5b hgetN5
+        (hcompat := by
+          have hge : jh5.get? emptyN = some (.objArray "java/lang/Object" #[.boxedInt 0]) :=
+            jvmHeap_get?_alloc_self jh4 _
+          simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte]
+          change (jh5.get? emptyN).isSome = true
+          rw [hge]; rfl))]
       step1_load 10 (.heapRef nAddr), (by dsimp only [nAddr, jh3, jh2, jh1, lArr, capNat]; simp [setLocal])
       step1
       step_drop_at 22
@@ -5533,7 +5545,16 @@ theorem serializeMacrocellDag_equiv
         (((Array.replicate (UInt32.toNat 4) .null).set (UInt32.toNat 0) (.boxedInt 0) (by decide)).set
           (UInt32.toNat 1) (.ext (.strGrowBuf b0)) (by simp [Array.size_set])))
       rw [show f + 26 = (f + 25) + 1 from by omega]
-      rw [runJvmResFast_aastore (idx := 2) hgetW2 (by decide) (by decide)]
+      rw [runJvmResFast_aastore (idx := 2) hgetW2 (by decide) (by decide)
+        (hcompat := by
+          have h0 : lAddr < jh6.objects.size :=
+            Nat.lt_of_lt_of_le (jvmHeap_addr_lt_of_get? hgetL3) hext36.1
+          have hset_sz : ∀ (h : Jvm.JvmHeap AlgExt) (a : Nat) (o : Jvm.HeapObj AlgExt),
+              (h.set a o).objects.size = h.objects.size := by
+            intro h a o; simp only [Jvm.JvmHeap.set]; split <;> simp
+          simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte, Jvm.JvmHeap.get?]
+          rw [Array.getElem?_eq_getElem (by simp only [hset_sz, Jvm.JvmHeap.alloc, Array.size_push]; omega)]
+          rfl)]
       step1_load 11 (.heapRef wAddr),
         (by dsimp only [wAddr, jh6, jh5, jh4, jh3, jh2, jh1, lArr, nArr, capNat]; simp [setLocal])
       step1
@@ -5543,7 +5564,15 @@ theorem serializeMacrocellDag_equiv
           (UInt32.toNat 1) (.ext (.strGrowBuf b0)) (by simp [Array.size_set])).set
           (UInt32.toNat 2) (.heapRef lAddr) (by simp [Array.size_set])))
       rw [show f + 22 = (f + 21) + 1 from by omega]
-      rw [runJvmResFast_aastore (idx := 3) hgetW3 (by decide) (by simp [Array.size_set])]
+      rw [runJvmResFast_aastore (idx := 3) hgetW3 (by decide) (by simp [Array.size_set])
+        (hcompat := by
+          have h0 : nAddr < jh6.objects.size := jvmHeap_addr_lt_of_get? hgetN6
+          have hset_sz : ∀ (h : Jvm.JvmHeap AlgExt) (a : Nat) (o : Jvm.HeapObj AlgExt),
+              (h.set a o).objects.size = h.objects.size := by
+            intro h a o; simp only [Jvm.JvmHeap.set]; split <;> simp
+          simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte, Jvm.JvmHeap.get?]
+          rw [Array.getElem?_eq_getElem (by simp only [hset_sz, Jvm.JvmHeap.alloc, Array.size_push]; omega)]
+          rfl)]
       rw [alloc_obj4_set]
       step1_load 11 (.heapRef wAddr),
         (by dsimp only [wAddr, jh6, jh5, jh4, jh3, jh2, jh1, lArr, nArr, capNat]; simp [setLocal])

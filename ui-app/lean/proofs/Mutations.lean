@@ -44,7 +44,7 @@ theorem mutation_infoItem_hidden_children_detectable (label : String) :
 /-- Model mutation: selecting two navigation tabs at once violates mutual exclusion (`countNodes = 1`). -/
 theorem mutation_navBar_two_selected_detectable :
     UiNode.countNodes (fun | .navigationBarItem true _ _ _ _ => true | _ => false)
-      [.navigationBar 0xFF101010 []
+      [.navigationBar 0xFF10101000000000 []
         [.navigationBarItem true "s" [] [.text "Speed" []] [],
          .navigationBarItem true "e" [] [.text "Edit" []] [],
          .navigationBarItem false "st" [] [.text "Settings" []] []]] ≠ 1 := by
@@ -57,10 +57,11 @@ theorem mutation_infoItem_toggle_bytecode_detectable :
       mkComposeHooks
         (userInvokeVirtual := fun st cls method _ args =>
           match cls, method, args with
-          | "InfoContent", "isChecked", _ =>
+          | "InfoContent", "isChecked", [.ext (.user ())] =>
             some (some (.i32 (if st.heap.user then 1 else 0)), st.jvmHeap, st.heap)
-          | "InfoContent", "setChecked", [_, b] =>
-            some (none, st.jvmHeap, { st.heap with user := extractBool b })
+          | "InfoContent", "setChecked", [.ext (.user ()), b] =>
+            (extractBool? b).map fun bv =>
+              (none, st.jvmHeap, { st.heap with user := bv })
           | _, _, _ => none)
     let goodProg : List Jvm.JvmInstr :=
       [.aload 0, .aload 0, .invokevirtual "InfoContent" "isChecked" "()Z",

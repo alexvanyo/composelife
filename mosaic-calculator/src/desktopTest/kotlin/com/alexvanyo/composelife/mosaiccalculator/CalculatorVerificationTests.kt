@@ -50,11 +50,33 @@ class CalculatorVerificationTests {
         realBytecodeNamespace = "MosaicCalculator.RealJvmBytecode",
         instrType = "MosaicCalculator.JvmVerification.JvmInstr",
         requiredProgs = listOf(
-            "CalculatorScreenKt_CalculatorApp_prog",
-            "CalculatorScreenKt_CalculatorScreen_prog",
+            "CalculatorEngineKt_checkedAdd_prog",
+            "CalculatorEngineKt_checkedSub_prog",
+            "CalculatorEngineKt_checkedMul_prog",
+            "CalculatorEngineKt_checkedDiv_prog",
+            "CalculatorEngineKt_applyOp_prog",
             "CalculatorEngineKt_reduceCalculatorState_prog",
             "CalculatorEngineKt_mapTerminalKey_prog",
             "CalculatorEngineKt_formatDisplayLine_prog",
+            "CalculatorScreenKt_CalculatorApp_prog",
+            "CalculatorScreenKt_CalculatorScreen_prog",
+            "CalculatorScreenKt_CalculatorApp_lambda_1_prog",
+            "CalculatorScreenKt_CalculatorApp_lambda_2_prog",
+            "CalculatorScreenKt_CalculatorApp_lambda_3_0_prog",
+            "CalculatorScreenKt_CalculatorApp_lambda_4_prog",
+            "CalculatorScreenKt_CalculatorScreen_lambda_0_0_prog",
+            "CalculatorScreenKt_CalculatorScreen_lambda_1_prog",
+            "CalculatorScreenKt_CalculatorScreen_lambda_2_prog",
+            "ComposableSingletons_CalculatorScreenKt_init_prog",
+            "ComposableSingletons_CalculatorScreenKt_getLambda_125313259_ComposeLife_mosaic_calculator_prog",
+            "ComposableSingletons_CalculatorScreenKt_getLambda_9509460_ComposeLife_mosaic_calculator_prog",
+            "ComposableSingletons_CalculatorScreenKt_getLambda_2033009011_ComposeLife_mosaic_calculator_prog",
+            "ComposableSingletons_CalculatorScreenKt_getLambda__238458734_ComposeLife_mosaic_calculator_prog",
+            "ComposableSingletons_CalculatorScreenKt_lambda_125313259_lambda_0_prog",
+            "ComposableSingletons_CalculatorScreenKt_lambda_9509460_lambda_0_prog",
+            "ComposableSingletons_CalculatorScreenKt_lambda_2033009011_lambda_0_prog",
+            "ComposableSingletons_CalculatorScreenKt_lambda__238458734_lambda_0_prog",
+            "ComposableSingletons_CalculatorScreenKt_clinit_prog",
         ),
         defaultImports = listOf(
             "models.CalculatorModel",
@@ -76,89 +98,85 @@ class CalculatorVerificationTests {
     )
 
     @Test
-    fun engine_bytecode_evaluates_key_sequence_and_div_by_zero() {
+    fun engine_bytecode_evaluates_symbolically_for_all_states_and_keys() {
         verificationSpec.verifyTheorem(
             ownerClass = CalculatorVerificationTests::class.java,
             theoremName = "live_engine_bytecode_equiv",
             leanBody = """
-              theorem live_engine_bytecode_equiv :
-                  (MosaicCalculator.RealJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog) ∧
-                  (MosaicCalculator.RealJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog) ∧
-                  (MosaicCalculator.RealJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog) ∧
-                  (∃ s1,
-                    Jvm.runJvmRes (mkCalcHooks calcProgLookup 1 0) 25
-                        MosaicCalculator.RealJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog
-                        (initCalcJvmState
-                          [(0, .str "invalid")] { closures := calcUiInitClosures } calcUiInitJvmHeap) =
-                      some (.null, s1)) ∧
-                  (∃ endSt,
-                    let divZeroSt :=
-                      ["1", "/", "0", "="].foldl (fun s k =>
-                        match mapTerminalKeyModel k with
-                        | some ck => reduceCalculatorStateModel s ck
-                        | none => s) .initial
-                    Jvm.runJvmRes (mkCalcHooks calcProgLookup 1 0) 35
-                        MosaicCalculator.RealJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog
-                        (initCalcJvmState [(0, .ext (.calcState divZeroSt))] {} calcUiInitJvmHeap) =
-                      some (.str "ERR: DIV BY ZERO", endSt)) ∧
-                  (∃ endSt,
-                    let addedSt :=
-                      ["1", "+", "2", "="].foldl (fun s k =>
-                        match mapTerminalKeyModel k with
-                        | some ck => reduceCalculatorStateModel s ck
-                        | none => s) .initial
-                    Jvm.runJvmRes (mkCalcHooks calcProgLookup 3 60) 80
-                        MosaicCalculator.RealJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog
-                        (initCalcJvmState
-                          [(0, .ext (.calcState addedSt)), (1, .ext (.calcKey .clear))]
-                          {} calcUiInitJvmHeap) =
-                      some (.ext (.calcState .initial), endSt)) := by
-                have hMapProg :
-                    MosaicCalculator.RealJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog := by rfl
-                have hRedProg :
-                    MosaicCalculator.RealJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog := by rfl
-                have hFmtProg :
-                    MosaicCalculator.RealJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog := by rfl
-                refine ⟨hMapProg, hRedProg, hFmtProg, ?_, ?_, ?_⟩
-                · rw [hMapProg]
-                  obtain ⟨s1, h1, _, _⟩ := mapTerminalKey_equiv calcProgLookup 1 0 25
-                    (by omega) (by omega) "invalid"
-                    { closures := calcUiInitClosures } calcUiInitJvmHeap
-                    calcUiInitJvmHeap_hasWhenMappings.staticsClean
-                  exact ⟨s1, h1⟩
-                · rw [hFmtProg]
-                  dsimp only
-                  let divZeroSt :=
-                    ["1", "/", "0", "="].foldl (fun s k =>
-                      match mapTerminalKeyModel k with
-                      | some ck => reduceCalculatorStateModel s ck
-                      | none => s) .initial
-                  have hfmtStr : formatDisplayLineModel divZeroSt = "ERR: DIV BY ZERO" := by decide
-                  obtain ⟨endSt, hfmt, _, _⟩ := formatDisplayLine_equiv calcProgLookup 1 0 35
-                    (by omega) (by omega) divZeroSt
-                    {} calcUiInitJvmHeap calcUiInitJvmHeap_hasWhenMappings.errSwitch
-                  rw [hfmtStr] at hfmt
-                  exact ⟨endSt, hfmt⟩
-                · rw [hRedProg]
-                  dsimp only
-                  let addedSt :=
-                    ["1", "+", "2", "="].foldl (fun s k =>
-                      match mapTerminalKeyModel k with
-                      | some ck => reduceCalculatorStateModel s ck
-                      | none => s) .initial
-                  have hclr : reduceCalculatorStateModel addedSt .clear = .initial := by decide
-                  obtain ⟨endSt, hred, _, _⟩ := reduceCalculatorState_equiv calcProgLookup
-                    calcProgLookup_extends 3 60 80 (by omega) (by omega) (by omega)
-                    addedSt .clear {} calcUiInitJvmHeap calcUiInitJvmHeap_hasWhenMappings
-                  rw [hclr] at hred
-                  exact ⟨endSt, hred⟩
-            """.trimIndent(),
+                |theorem live_engine_bytecode_equiv
+                |    (cSt : CalculatorState) (k : CalculatorKey) (keyStr : String) :
+                |    (RealJvmBytecode.CalculatorEngineKt_checkedAdd_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_checkedAdd_prog) ∧
+                |    (RealJvmBytecode.CalculatorEngineKt_checkedSub_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_checkedSub_prog) ∧
+                |    (RealJvmBytecode.CalculatorEngineKt_checkedMul_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_checkedMul_prog) ∧
+                |    (RealJvmBytecode.CalculatorEngineKt_checkedDiv_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_checkedDiv_prog) ∧
+                |    (RealJvmBytecode.CalculatorEngineKt_applyOp_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_applyOp_prog) ∧
+                |    (RealJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog) ∧
+                |    (RealJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog) ∧
+                |    (RealJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog) ∧
+                |    (∃ s1,
+                |      Jvm.runJvmRes (mkCalcHooks calcProgLookup 1 0) 25
+                |          RealJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog
+                |          (initCalcJvmState
+                |            [(0, .str keyStr)] { closures := calcUiInitClosures } calcUiInitJvmHeap) =
+                |        some (
+                |          match mapTerminalKeyModel keyStr with
+                |          | some ck => .ext (.calcKey ck)
+                |          | none => .null,
+                |          s1)) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes (mkCalcHooks calcProgLookup 1 0) 35
+                |          RealJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog
+                |          (initCalcJvmState [(0, .ext (.calcState cSt))] {} calcUiInitJvmHeap) =
+                |        some (.str (formatDisplayLineModel cSt), endSt)) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes (mkCalcHooks calcProgLookup 3 60) 80
+                |          RealJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog
+                |          (initCalcJvmState
+                |            [(0, .ext (.calcState cSt)), (1, .ext (.calcKey k))]
+                |            {} calcUiInitJvmHeap) =
+                |        some (.ext (.calcState (reduceCalculatorStateModel cSt k)), endSt)) := by
+                |  have hAdd : RealJvmBytecode.CalculatorEngineKt_checkedAdd_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_checkedAdd_prog := rfl
+                |  have hSub : RealJvmBytecode.CalculatorEngineKt_checkedSub_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_checkedSub_prog := rfl
+                |  have hMul : RealJvmBytecode.CalculatorEngineKt_checkedMul_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_checkedMul_prog := rfl
+                |  have hDiv : RealJvmBytecode.CalculatorEngineKt_checkedDiv_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_checkedDiv_prog := rfl
+                |  have hOp : RealJvmBytecode.CalculatorEngineKt_applyOp_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_applyOp_prog := rfl
+                |  have hMap : RealJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog := rfl
+                |  have hRed : RealJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog := rfl
+                |  have hFmt : RealJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog =
+                |      KotlinJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog := rfl
+                |  refine ⟨hAdd, hSub, hMul, hDiv, hOp, hMap, hRed, hFmt, ?_, ?_, ?_⟩
+                |  · rw [hMap]
+                |    obtain ⟨s1, h1, _, _⟩ := mapTerminalKey_equiv calcProgLookup 1 0 25
+                |      (by omega) (by omega) keyStr
+                |      { closures := calcUiInitClosures } calcUiInitJvmHeap
+                |      calcUiInitJvmHeap_hasWhenMappings.staticsClean
+                |    exact ⟨s1, h1⟩
+                |  · rw [hFmt]
+                |    obtain ⟨endSt, hfmt, _, _⟩ := formatDisplayLine_equiv calcProgLookup 1 0 35
+                |      (by omega) (by omega) cSt
+                |      {} calcUiInitJvmHeap calcUiInitJvmHeap_hasWhenMappings.errSwitch
+                |    exact ⟨endSt, hfmt⟩
+                |  · rw [hRed]
+                |    obtain ⟨endSt, hred, _, _⟩ := reduceCalculatorState_equiv calcProgLookup
+                |      calcProgLookup_extends 3 60 80 (by omega) (by omega) (by omega)
+                |      cSt k {} calcUiInitJvmHeap calcUiInitJvmHeap_hasWhenMappings
+                |    exact ⟨endSt, hred⟩
+            """.trimMargin(),
         )
     }
 
@@ -168,154 +186,139 @@ class CalculatorVerificationTests {
             ownerClass = CalculatorVerificationTests::class.java,
             theoremName = "live_calculator_screen_skip_equiv",
             leanBody = """
-              theorem live_calculator_screen_skip_equiv :
-                  (MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog) ∧
-                  (let cSt : CalculatorState :=
-                    ["1", "2"].foldl (fun s k =>
-                      match mapTerminalKeyModel k with
-                      | some ck => reduceCalculatorStateModel s ck
-                      | none => s) .initial
-                  let gScr : Compose.GroupEntry (Jvm.JvmVal CalcExt) := {
-                    path := [(0, (2094116101 : Int32))]
-                    key := (2094116101 : Int32)
-                    slots := [.ext (.calcState cSt), .ext (.closureRef 4)]
-                    dirty := false
-                  }
-                  let hp : CalcHeap := {
-                    composer := { inserting := false, groups := [gScr] }
-                    closures := calcUiInitClosures
-                    emittedRoot? := some (calculatorScreenMosaicNode cSt 4)
-                  }
-                  ∃ endSt,
-                    Jvm.runJvmRes (mkCalcHooks calcProgLookup 1 110) 80
-                        MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog
-                        (initCalcJvmState
-                          [(0, .ext (.calcState cSt)), (1, .ext (.closureRef 0)),
-                           (2, .ext (.modifier none)), (3, .ext .composer),
-                           (4, .i32 176), (5, .i32 0)]
-                          hp calcUiInitJvmHeap) =
-                      some (.unit, endSt) ∧
-                    endSt.heap.nodeStack = [] ∧
-                    endSt.heap.emittedRoot? = some (calculatorScreenMosaicNode cSt 4)) := by
-                have hScrProg :
-                    MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog := by rfl
-                refine ⟨hScrProg, ?_⟩
-                dsimp only
-                rw [hScrProg]
-                let cSt : CalculatorState :=
-                  ["1", "2"].foldl (fun s k =>
-                    match mapTerminalKeyModel k with
-                    | some ck => reduceCalculatorStateModel s ck
-                    | none => s) .initial
-                let gScr : Compose.GroupEntry (Jvm.JvmVal CalcExt) := {
-                  path := [(0, (2094116101 : Int32))]
-                  key := (2094116101 : Int32)
-                  slots := [.ext (.calcState cSt), .ext (.closureRef 4)]
-                  dirty := false
-                }
-                let hp : CalcHeap := {
-                  composer := { inserting := false, groups := [gScr] }
-                  closures := calcUiInitClosures
-                  emittedRoot? := some (calculatorScreenMosaicNode cSt 4)
-                }
-                obtain ⟨endSt, hrun, _, hhp⟩ := CalculatorScreen_skip_equiv 1 110 80
-                  (by omega) (by omega) cSt (.ext (.closureRef 0)) rfl 4
-                  hp calcUiInitJvmHeap rfl gScr rfl rfl rfl (Or.inl ⟨rfl, rfl, rfl⟩)
-                refine ⟨endSt, hrun, ?_, ?_⟩ <;> rw [hhp] <;> rfl
-            """.trimIndent(),
+                |theorem live_calculator_screen_skip_equiv (cSt : CalculatorState) :
+                |    (RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog =
+                |      KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog) ∧
+                |    (let gScr : Compose.GroupEntry (Jvm.JvmVal CalcExt) := {
+                |      path := [(0, (2094116101 : Int32))]
+                |      key := (2094116101 : Int32)
+                |      slots := [.ext (.calcState cSt), .ext (.closureRef 4)]
+                |      dirty := false
+                |    }
+                |    let hp : CalcHeap := {
+                |      composer := { inserting := false, groups := [gScr] }
+                |      closures := calcUiInitClosures
+                |      emittedRoot? := some (calculatorScreenMosaicNode cSt 4)
+                |    }
+                |    ∃ endSt,
+                |      Jvm.runJvmRes (mkCalcHooks calcProgLookup 1 110) 80
+                |          RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog
+                |          (initCalcJvmState
+                |            [(0, .ext (.calcState cSt)), (1, .ext (.closureRef 0)),
+                |             (2, .ext (.modifier none)), (3, .ext .composer),
+                |             (4, .i32 176), (5, .i32 0)]
+                |            hp calcUiInitJvmHeap) =
+                |        some (.unit, endSt) ∧
+                |      endSt.heap.nodeStack = [] ∧
+                |      endSt.heap.emittedRoot? = some (calculatorScreenMosaicNode cSt 4)) := by
+                |  have hScrProg : RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog =
+                |      KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog := rfl
+                |  refine ⟨hScrProg, ?_⟩
+                |  dsimp only
+                |  rw [hScrProg]
+                |  let gScr : Compose.GroupEntry (Jvm.JvmVal CalcExt) := {
+                |    path := [(0, (2094116101 : Int32))]
+                |    key := (2094116101 : Int32)
+                |    slots := [.ext (.calcState cSt), .ext (.closureRef 4)]
+                |    dirty := false
+                |  }
+                |  let hp : CalcHeap := {
+                |    composer := { inserting := false, groups := [gScr] }
+                |    closures := calcUiInitClosures
+                |    emittedRoot? := some (calculatorScreenMosaicNode cSt 4)
+                |  }
+                |  obtain ⟨endSt, hrun, _, hhp⟩ := CalculatorScreen_skip_equiv 1 110 80
+                |    (by omega) (by omega) cSt (.ext (.closureRef 0)) rfl 4
+                |    hp calcUiInitJvmHeap rfl gScr rfl rfl rfl (Or.inl ⟨rfl, rfl, rfl⟩)
+                |  refine ⟨endSt, hrun, ?_, ?_⟩ <;> rw [hhp] <;> rfl
+            """.trimMargin(),
         )
     }
 
     @Test
-    fun calculator_app_live_bytecode_processes_keys_and_renders_terminal_display() {
+    fun calculator_app_live_bytecode_processes_arbitrary_keys_and_renders_display() {
         verificationSpec.verifyTheorem(
             ownerClass = CalculatorVerificationTests::class.java,
             theoremName = "live_calculator_app_end_to_end_render",
             leanBody = """
-              theorem live_calculator_app_end_to_end_render :
-                  (MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorApp_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorScreenKt_CalculatorApp_prog) ∧
-                  (MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog) ∧
-                  (∃ initSt initTree,
-                    Jvm.runJvmRes (mkCalcHooks calcProgLookup 6 200) 200
-                        MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorApp_prog
-                        (initCalcJvmState
-                          [(0, .null), (1, .null), (2, .ext .composer), (3, .i32 0), (4, .i32 3)]
-                          { closures := calcUiInitClosures } calcUiInitJvmHeap) =
-                      some (.unit, initSt) ∧
-                    initSt.heap.emittedRoot? = some initTree ∧
-                    Mosaic.renderMosaic initTree =
-                      "=== Calculator ===\n> 0\n[7] [8] [9] [/]\n" ++
-                        "[4] [5] [6] [*]\n[1] [2] [3] [-]\n[0] [C] [=] [+]") ∧
-                  (∃ initSt finalSt finalTree,
-                    Jvm.runJvmRes (mkCalcHooks calcProgLookup 6 200) 200
-                        MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorApp_prog
-                        (initCalcJvmState
-                          [(0, .null), (1, .null), (2, .ext .composer), (3, .i32 0), (4, .i32 3)]
-                          { closures := calcUiInitClosures } calcUiInitJvmHeap) =
-                      some (.unit, initSt) ∧
-                    runUiKeysJvm 6 200 initSt ["1", "2", "+", "3", "=", "x"] = some finalSt ∧
-                    finalSt.heap.emittedRoot? = some finalTree ∧
-                    Mosaic.renderMosaic finalTree =
-                      "=== Calculator ===\n> 15\n[7] [8] [9] [/]\n" ++
-                        "[4] [5] [6] [*]\n[1] [2] [3] [-]\n[0] [C] [=] [+]") ∧
-                  (∃ initSt divSt divTree,
-                    Jvm.runJvmRes (mkCalcHooks calcProgLookup 6 200) 200
-                        MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorApp_prog
-                        (initCalcJvmState
-                          [(0, .null), (1, .null), (2, .ext .composer), (3, .i32 0), (4, .i32 3)]
-                          { closures := calcUiInitClosures } calcUiInitJvmHeap) =
-                      some (.unit, initSt) ∧
-                    runUiKeysJvm 6 200 initSt ["9", "/", "0", "="] = some divSt ∧
-                    divSt.heap.emittedRoot? = some divTree ∧
-                    Mosaic.renderMosaic divTree =
-                      "=== Calculator ===\n> ERR: DIV BY ZERO\n[7] [8] [9] [/]\n" ++
-                        "[4] [5] [6] [*]\n[1] [2] [3] [-]\n[0] [C] [=] [+]") := by
-                have hAppProg :
-                    MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorApp_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorScreenKt_CalculatorApp_prog := by rfl
-                have hScrProg :
-                    MosaicCalculator.RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog =
-                      MosaicCalculator.KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog := by rfl
-                refine ⟨hAppProg, hScrProg, ?_, ?_, ?_⟩
-                · obtain ⟨initSt, initTree, hrun, _, hroot, hrend⟩ :=
-                    CalculatorApp_initial_renders_expected 6 200 200 (by omega) (by omega) (by omega)
-                  have hexp :
-                      expectedCalculatorScreen .initial =
-                        "=== Calculator ===\n> 0\n[7] [8] [9] [/]\n" ++
-                          "[4] [5] [6] [*]\n[1] [2] [3] [-]\n[0] [C] [=] [+]" := by decide
-                  rw [hAppProg]
-                  exact ⟨initSt, initTree, hrun, hroot, hrend.trans hexp⟩
-                · obtain ⟨initSt, finalSt, finalTree, hinit, hkeys, _, hroot, hrend⟩ :=
-                    CalculatorApp_runKeys_renders_expected 6 200 (by omega) (by omega)
-                      ["1", "2", "+", "3", "=", "x"]
-                  have hexp :
-                      expectedCalculatorScreen
-                          (["1", "2", "+", "3", "=", "x"].foldl (fun s k =>
-                            match mapTerminalKeyModel k with
-                            | some ck => reduceCalculatorStateModel s ck
-                            | none => s) .initial) =
-                        "=== Calculator ===\n> 15\n[7] [8] [9] [/]\n" ++
-                          "[4] [5] [6] [*]\n[1] [2] [3] [-]\n[0] [C] [=] [+]" := by decide
-                  rw [hAppProg]
-                  exact ⟨initSt, finalSt, finalTree, hinit, hkeys, hroot, hrend.trans hexp⟩
-                · obtain ⟨initSt, divSt, divTree, hinit, hkeys, _, hroot, hrend⟩ :=
-                    CalculatorApp_runKeys_renders_expected 6 200 (by omega) (by omega)
-                      ["9", "/", "0", "="]
-                  have hexp :
-                      expectedCalculatorScreen
-                          (["9", "/", "0", "="].foldl (fun s k =>
-                            match mapTerminalKeyModel k with
-                            | some ck => reduceCalculatorStateModel s ck
-                            | none => s) .initial) =
-                        "=== Calculator ===\n> ERR: DIV BY ZERO\n[7] [8] [9] [/]\n" ++
-                          "[4] [5] [6] [*]\n[1] [2] [3] [-]\n[0] [C] [=] [+]" := by decide
-                  rw [hAppProg]
-                  exact ⟨initSt, divSt, divTree, hinit, hkeys, hroot, hrend.trans hexp⟩
-            """.trimIndent(),
+|theorem live_calculator_app_end_to_end_render (keys : List String) :
+|    (RealJvmBytecode.CalculatorEngineKt_checkedAdd_prog =
+|      KotlinJvmBytecode.CalculatorEngineKt_checkedAdd_prog) ∧
+|    (RealJvmBytecode.CalculatorEngineKt_checkedSub_prog =
+|      KotlinJvmBytecode.CalculatorEngineKt_checkedSub_prog) ∧
+|    (RealJvmBytecode.CalculatorEngineKt_checkedMul_prog =
+|      KotlinJvmBytecode.CalculatorEngineKt_checkedMul_prog) ∧
+|    (RealJvmBytecode.CalculatorEngineKt_checkedDiv_prog =
+|      KotlinJvmBytecode.CalculatorEngineKt_checkedDiv_prog) ∧
+|    (RealJvmBytecode.CalculatorEngineKt_applyOp_prog =
+|      KotlinJvmBytecode.CalculatorEngineKt_applyOp_prog) ∧
+|    (RealJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog =
+|      KotlinJvmBytecode.CalculatorEngineKt_reduceCalculatorState_prog) ∧
+|    (RealJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog =
+|      KotlinJvmBytecode.CalculatorEngineKt_mapTerminalKey_prog) ∧
+|    (RealJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog =
+|      KotlinJvmBytecode.CalculatorEngineKt_formatDisplayLine_prog) ∧
+|    (RealJvmBytecode.CalculatorScreenKt_CalculatorApp_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorApp_prog) ∧
+|    (RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog) ∧
+|    (RealJvmBytecode.CalculatorScreenKt_CalculatorApp_lambda_1_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorApp_lambda_1_prog) ∧
+|    (RealJvmBytecode.CalculatorScreenKt_CalculatorApp_lambda_2_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorApp_lambda_2_prog) ∧
+|    (RealJvmBytecode.CalculatorScreenKt_CalculatorApp_lambda_3_0_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorApp_lambda_3_0_prog) ∧
+|    (RealJvmBytecode.CalculatorScreenKt_CalculatorApp_lambda_4_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorApp_lambda_4_prog) ∧
+|    (RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_lambda_0_0_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_lambda_0_0_prog) ∧
+|    (RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_lambda_1_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_lambda_1_prog) ∧
+|    (RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_lambda_2_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorScreen_lambda_2_prog) ∧
+|    (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_init_prog =
+|      KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_init_prog) ∧
+|  (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_getLambda_125313259_ComposeLife_mosaic_calculator_prog =
+|    KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_getLambda_125313259_ComposeLife_mosaic_calculator_prog) ∧
+|  (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_getLambda_9509460_ComposeLife_mosaic_calculator_prog =
+|    KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_getLambda_9509460_ComposeLife_mosaic_calculator_prog) ∧
+|  (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_getLambda_2033009011_ComposeLife_mosaic_calculator_prog =
+|   KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_getLambda_2033009011_ComposeLife_mosaic_calculator_prog) ∧
+|  (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_getLambda__238458734_ComposeLife_mosaic_calculator_prog =
+|   KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_getLambda__238458734_ComposeLife_mosaic_calculator_prog) ∧
+|    (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_lambda_125313259_lambda_0_prog =
+|      KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_lambda_125313259_lambda_0_prog) ∧
+|    (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_lambda_9509460_lambda_0_prog =
+|      KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_lambda_9509460_lambda_0_prog) ∧
+|    (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_lambda_2033009011_lambda_0_prog =
+|      KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_lambda_2033009011_lambda_0_prog) ∧
+|    (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_lambda__238458734_lambda_0_prog =
+|      KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_lambda__238458734_lambda_0_prog) ∧
+|    (RealJvmBytecode.ComposableSingletons_CalculatorScreenKt_clinit_prog =
+|      KotlinJvmBytecode.ComposableSingletons_CalculatorScreenKt_clinit_prog) ∧
+|    (let expectedSt := keys.foldl (fun s k =>
+|      match mapTerminalKeyModel k with
+|      | some ck => reduceCalculatorStateModel s ck
+|      | none => s) .initial
+|    ∃ initSt finalSt tree,
+|      Jvm.runJvmRes (mkCalcHooks calcProgLookup 6 200) 200
+|          RealJvmBytecode.CalculatorScreenKt_CalculatorApp_prog
+|          (initCalcJvmState
+|            [(0, .null), (1, .null), (2, .ext .composer), (3, .i32 0), (4, .i32 3)]
+|            { closures := calcUiInitClosures } calcUiInitJvmHeap) =
+|        some (.unit, initSt) ∧
+|      runUiKeysJvm 6 200 initSt keys = some finalSt ∧
+|      finalSt.heap.emittedRoot? = some tree ∧
+|      Mosaic.renderMosaic tree = expectedCalculatorScreen expectedSt) := by
+|  have hAppProg : RealJvmBytecode.CalculatorScreenKt_CalculatorApp_prog =
+|      KotlinJvmBytecode.CalculatorScreenKt_CalculatorApp_prog := rfl
+|  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hAppProg, rfl, rfl, rfl, rfl, rfl,
+|    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+|  obtain ⟨initSt, finalSt, tree, hinit, hkeys, _, hroot, hrend⟩ :=
+|    CalculatorApp_runKeys_renders_expected 6 200 (by omega) (by omega) keys
+|  rw [hAppProg]
+|  exact ⟨initSt, finalSt, tree, hinit, hkeys, hroot, hrend⟩
+            """.trimMargin(),
         )
     }
 }

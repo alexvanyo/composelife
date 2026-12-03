@@ -20,7 +20,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.readText
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 internal enum class HookInvokeKind(val includesReceiver: Boolean) {
@@ -77,7 +76,7 @@ private val nestedClassArmPattern = Regex(
 )
 
 private val nestedMethodArmPattern = Regex(
-    """\|\s*"([^"]+)"\s*,\s*"(\([^")]*\)[^"]*)"""",
+    """\|\s*"([^"]+)"(?:\s*,\s*"(\([^")]*\)[^"]*)")?(?:\s*,\s*[^=\n]*)?\s*=>""",
 )
 
 private val staticFieldArmPattern = Regex(
@@ -95,7 +94,7 @@ internal fun auditModuleHookSignatures(
     val classCache = mutableMapOf<String, ParsedClassSignatures?>()
     auditLiftedProjectClassShadowing(classLoader, moduleDirName, liftedProjectClasses, classCache)
     val cacheKey = moduleDirName to System.identityHashCode(classLoader)
-    if (!auditedModules.add(cacheKey)) return
+    if (cacheKey in auditedModules) return
 
     for (file in collectSharedLeanFiles(repoRoot)) {
         auditLeanHookSignatures(
@@ -115,6 +114,7 @@ internal fun auditModuleHookSignatures(
             requireProjectClassesOnClasspath = true,
         )
     }
+    auditedModules.add(cacheKey)
 }
 
 private fun auditLiftedProjectClassShadowing(
@@ -167,17 +167,14 @@ internal fun auditLeanHookSignatures(
         if (ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
             referencedProjectClasses.add(ref.internalClassName)
         }
-        val hierarchy = collectClassHierarchy(classLoader, ref.internalClassName, classCache)
-        if (hierarchy == null) {
-            if (requireProjectClassesOnClasspath && ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
-                assertNotNull(
-                    hierarchy,
-                    "Hook in $sourceLabel references project class `${ref.internalClassName}` " +
-                        "(method `${ref.methodName}`, ${ref.kind}), which was not found on the live classpath.",
-                )
-            }
-            continue
-        }
+        val hierarchy = resolveAuditedHierarchy(
+            classLoader = classLoader,
+            internalClassName = ref.internalClassName,
+            classCache = classCache,
+            requireProjectClassesOnClasspath = requireProjectClassesOnClasspath,
+            missingMessage = "Hook in $sourceLabel references class `${ref.internalClassName}` " +
+                "(method `${ref.methodName}`, ${ref.kind}), which was not found on the live classpath.",
+        ) ?: continue
         auditMethodRefAgainstLiveClass(ref, hierarchy.flatMap { it.methods }, sourceLabel)
     }
 
@@ -185,17 +182,14 @@ internal fun auditLeanHookSignatures(
         if (ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
             referencedProjectClasses.add(ref.internalClassName)
         }
-        val hierarchy = collectClassHierarchy(classLoader, ref.internalClassName, classCache)
-        if (hierarchy == null) {
-            if (requireProjectClassesOnClasspath && ref.internalClassName.startsWith(PROJECT_CLASS_PREFIX)) {
-                assertNotNull(
-                    hierarchy,
-                    "Static field hook in $sourceLabel references project class `${ref.internalClassName}` " +
-                        "(field `${ref.fieldName}`), which was not found on the live classpath.",
-                )
-            }
-            continue
-        }
+        val hierarchy = resolveAuditedHierarchy(
+            classLoader = classLoader,
+            internalClassName = ref.internalClassName,
+            classCache = classCache,
+            requireProjectClassesOnClasspath = requireProjectClassesOnClasspath,
+            missingMessage = "Static field hook in $sourceLabel references class `${ref.internalClassName}` " +
+                "(field `${ref.fieldName}`), which was not found on the live classpath.",
+        ) ?: continue
         val fields = hierarchy.flatMap { it.fields }
         val matching = fields.filter { it.name == ref.fieldName && it.isStatic }
         assertTrue(
@@ -231,12 +225,17 @@ private fun auditMethodRefAgainstLiveClass(
     )
     val matchingKind = when (ref.kind) {
         HookInvokeKind.STATIC -> matchingName.filter { it.isStatic }
-        HookInvokeKind.VIRTUAL, HookInvokeKind.INTERFACE, HookInvokeKind.SPECIAL -> matchingName
+
+        HookInvokeKind.VIRTUAL, HookInvokeKind.SPECIAL -> matchingName.filter { !it.isStatic }
+
+        // Kotlin default-interface/static bridges may appear as static or virtual on the interface.
+        HookInvokeKind.INTERFACE -> matchingName
     }
     assertTrue(
         matchingKind.isNotEmpty(),
-        "Static hook in $sourceLabel references `${ref.internalClassName}.${ref.methodName}`, " +
-            "but live classpath only has non-static overloads ${matchingName.map { it.descriptor }}.",
+        "${ref.kind} hook in $sourceLabel references `${ref.internalClassName}.${ref.methodName}`, " +
+            "but live classpath overloads have incompatible static/instance modifiers: " +
+            "${matchingName.map { (if (it.isStatic) "static " else "") + it.descriptor }}.",
     )
     val expectedDesc = ref.expectedDescriptor
     val matchingDesc = if (expectedDesc != null) {
@@ -338,13 +337,14 @@ private fun extractNestedMethodRefs(slice: String, kind: HookInvokeKind, refs: M
         val end = if (index + 1 < classMatches.size) classMatches[index + 1].range.first else slice.length
         for (methodMatch in nestedMethodArmPattern.findAll(slice.substring(start, end))) {
             val method = methodMatch.groupValues[1]
-            if ('/' !in method) {
+            val desc = methodMatch.groups[2]?.value?.ifEmpty { null }
+            if ('/' !in method && !method.startsWith("(") && method != "<invokedynamic>") {
                 refs.add(
                     HookedMethodRef(
                         internalClassName = cls,
                         methodName = method,
                         kind = kind,
-                        expectedDescriptor = methodMatch.groupValues[2],
+                        expectedDescriptor = desc,
                     ),
                 )
             }

@@ -776,7 +776,7 @@ theorem toRingOffsetModel_eq_math_and_roundtrip_Impl
     (d2i : Float → Int32) (idx : Int32) (hnn : 0 ≤ idx.toInt)
     (hshell : idx ≠ 0 →
       let rNat := (Nat.sqrt idx.toInt.toNat + 1) / 2
-      rNat ≤ 23169 ∧ (d2i (toRingOffsetRingD idx) + 1).toInt = (rNat : Int)) :
+      rNat ≤ 5792 ∧ (d2i (toRingOffsetRingD idx) + 1).toInt = (rNat : Int)) :
     ∃ packed : UInt64,
       toRingOffsetModel d2i idx = some packed ∧
       (offsetX packed).toInt = (toRingOffsetMath idx.toInt).1 ∧
@@ -838,7 +838,7 @@ theorem toRingOffsetModel_eq_math_and_roundtrip_Impl
 
 theorem toRingOffsetModel_toRingIndexModel_Impl
     (d2i : Float → Int32) (x y idx : Int32)
-    (hx : x.toInt.natAbs ≤ 23169) (hy : y.toInt.natAbs ≤ 23169)
+    (hx : x.toInt.natAbs ≤ 5792) (hy : y.toInt.natAbs ≤ 5792)
     (hidx : toRingIndexModel x y = some idx)
     (hshell : ¬ (x = 0 ∧ y = 0) →
       d2i (toRingOffsetRingD idx) + 1 =
@@ -852,7 +852,9 @@ theorem toRingOffsetModel_toRingIndexModel_Impl
     subst hidx0
     dsimp [toRingOffsetModel]
     rfl
-  · rcases toRingIndex_noCheckFail_and_shellBounds_Impl x y hx hy with ⟨idx', hmod', hmath, _, hsh⟩
+  · have hx' : x.toInt.natAbs ≤ 23169 := by omega
+    have hy' : y.toInt.natAbs ≤ 23169 := by omega
+    rcases toRingIndex_noCheckFail_and_shellBounds_Impl x y hx' hy' with ⟨idx', hmod', hmath, _, hsh⟩
     rw [hidx] at hmod'
     injection hmod' with heq
     subst heq
@@ -868,7 +870,7 @@ theorem toRingOffsetModel_toRingIndexModel_Impl
     rw [hrMax] at hlo hhi
     have hidxPos : 1 ≤ idx.toInt := by nlinarith
     have hringInt : (maxI32UInt (absI32UInt x.toUInt32) (absI32UInt y.toUInt32)).toInt32.toInt = r := by
-      have h := ring_int32_toInt_ring x y hx hy
+      have h := ring_int32_toInt_ring x y hx' hy'
       dsimp only at h
       rw [h, hrMax]
     have hnatEq : (Nat.sqrt idx.toInt.toNat + 1) / 2 = rNat := by
@@ -883,7 +885,7 @@ theorem toRingOffsetModel_toRingIndexModel_Impl
       exact natSqrt_ring_eq hrNat1 hloN hhiN
     have hsh' : idx ≠ 0 →
         let rNat' := (Nat.sqrt idx.toInt.toNat + 1) / 2
-        rNat' ≤ 23169 ∧ (d2i (toRingOffsetRingD idx) + 1).toInt = (rNat' : Int) := by
+        rNat' ≤ 5792 ∧ (d2i (toRingOffsetRingD idx) + 1).toInt = (rNat' : Int) := by
       intro _
       rw [hnatEq, hshell h0, hringInt]
       exact ⟨by omega, rfl⟩

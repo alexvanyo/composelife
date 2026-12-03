@@ -1528,6 +1528,605 @@ theorem serializer_leanCellsToOffsets_single_equiv (env : SerBridgeEnv) (key : U
   unfold offsetFromLeanCellKey packIntOffset
   rw [i2l_shl32, i2l_and_low32, u32_toUInt64_and_low32]
 
+private instance (env : SerBridgeEnv) : Jvm.HasDefaultIsZero (sbHooks env) where
+  isZero?_eq := rfl
+
+private theorem sb_u32_slt_zero_of_lt (n : Nat) (hn : n < 2 ^ 31) :
+    (UInt32.ofNat n).toBitVec.slt 0#32 = false := by
+  rw [BitVec.slt_eq_decide]
+  have h0 : (0#32).toInt = 0 := rfl
+  have hn' : (UInt32.ofNat n).toBitVec.toInt = (n : Int) := by
+    rw [BitVec.toInt_eq_toNat_cond]
+    have hto : (UInt32.ofNat n).toBitVec.toNat = n := by change n % 4294967296 = n; omega
+    rw [hto]
+    split
+    · rfl
+    · omega
+  rw [h0, hn']; exact decide_eq_false (by omega)
+
+private theorem sb_u32_sle_of_lt (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) (hab : a < b) :
+    (UInt32.ofNat b).toBitVec.sle (UInt32.ofNat a).toBitVec = false := by
+  rw [BitVec.sle_eq_decide]
+  have ha' : (UInt32.ofNat a).toBitVec.toInt = (a : Int) := by
+    rw [BitVec.toInt_eq_toNat_cond]
+    have hto : (UInt32.ofNat a).toBitVec.toNat = a := by change a % 4294967296 = a; omega
+    rw [hto]
+    split
+    · rfl
+    · omega
+  have hb' : (UInt32.ofNat b).toBitVec.toInt = (b : Int) := by
+    rw [BitVec.toInt_eq_toNat_cond]
+    have hto : (UInt32.ofNat b).toBitVec.toNat = b := by change b % 4294967296 = b; omega
+    rw [hto]
+    split
+    · rfl
+    · omega
+  rw [ha', hb']; exact decide_eq_false (by omega)
+
+private theorem sb_fast_step (env : SerBridgeEnv) {f pc : Nat}
+    {prog : List Jvm.JvmInstr} {instr : Jvm.JvmInstr} {rest : List Jvm.JvmInstr}
+    {stk stk' : List SBVal} {ls ls' : Nat → SBVal}
+    {jh jh' : Jvm.JvmHeap SerBridgeExt} {hp hp' : SerBridgeHeap}
+    (hnb : Jvm.isBranchInstr instr = false)
+    (hno : ¬(instr = .i2l ∧ ∃ r', rest = .lconst 4294967295 :: .land :: r'))
+    (hstep : Jvm.stepInstr (sbHooks env) instr ⟨pc, stk, ls, jh, hp⟩ =
+      Sum.inl (some ⟨pc + 1, stk', ls', jh', hp'⟩)) :
+    Jvm.runJvmResFast (sbHooks env) (f + 1) prog pc (instr :: rest) ⟨pc, stk, ls, jh, hp⟩ =
+    Jvm.runJvmResFast (sbHooks env) f prog (pc + 1) rest ⟨pc + 1, stk', ls', jh', hp'⟩ := by
+  rw [Jvm.runJvmResFast_step_nonbranch (sbHooks env) f prog pc instr rest ⟨pc, stk, ls, jh, hp⟩ hnb hno]
+  rw [hstep]
+  simp only [↓reduceIte]
+
+private theorem sb_fast_aload (env : SerBridgeEnv) {f pc slot : Nat} {prog rest : List Jvm.JvmInstr}
+    {v : SBVal} {stk : List SBVal} {ls : Nat → SBVal}
+    {jh : Jvm.JvmHeap SerBridgeExt} {hp : SerBridgeHeap} (hv : ls slot = v) :
+    Jvm.runJvmResFast (sbHooks env) (f + 1) prog pc (.aload slot :: rest) ⟨pc, stk, ls, jh, hp⟩ =
+    Jvm.runJvmResFast (sbHooks env) f prog (pc + 1) rest ⟨pc + 1, v :: stk, ls, jh, hp⟩ :=
+  sb_fast_step env rfl (by simp) (by dsimp only [Jvm.stepInstr]; rw [hv])
+
+private theorem sb_fast_iload (env : SerBridgeEnv) {f pc slot : Nat} {prog rest : List Jvm.JvmInstr}
+    {v : UInt32} {stk : List SBVal} {ls : Nat → SBVal}
+    {jh : Jvm.JvmHeap SerBridgeExt} {hp : SerBridgeHeap} (hv : ls slot = .i32 v) :
+    Jvm.runJvmResFast (sbHooks env) (f + 1) prog pc (.iload slot :: rest) ⟨pc, stk, ls, jh, hp⟩ =
+    Jvm.runJvmResFast (sbHooks env) f prog (pc + 1) rest ⟨pc + 1, .i32 v :: stk, ls, jh, hp⟩ :=
+  sb_fast_step env rfl (by simp) (by dsimp only [Jvm.stepInstr]; rw [hv])
+
+private theorem sb_mkSimpleHooks_invokeInterface_some {Ext Heap : Type}
+    {isSubtypeOf instanceOfExt checkCastExt beqRefExt resolveStatic invokeVirtual
+     invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt}
+    {st : Jvm.JvmState Ext Heap} {cls method desc : String}
+    {args rest : List (Jvm.JvmVal Ext)} {ret : Jvm.JvmVal Ext}
+    {jh' : Jvm.JvmHeap Ext} {hp' : Heap}
+    (hpop : popArgs (countDescArgs desc + 1) st.stack = some (args, rest))
+    (hcall : invokeInterface st cls method desc args = some (some ret, jh', hp')) :
+    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt resolveStatic
+      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt).stepInvokeInterface
+        st cls method desc =
+      Sum.inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := jh', heap := hp' }) := by
+  dsimp only [mkSimpleHooks]; rw [hpop]; dsimp only; rw [hcall]
+
+private theorem sb_mkSimpleHooks_invokeStatic_void {Ext Heap : Type}
+    {isSubtypeOf instanceOfExt checkCastExt beqRefExt resolveStatic invokeVirtual
+     invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt}
+    {st : Jvm.JvmState Ext Heap} {cls method desc : String}
+    {args rest : List (Jvm.JvmVal Ext)} {jh' : Jvm.JvmHeap Ext} {hp' : Heap}
+    (hpop : popArgs (countDescArgs desc) st.stack = some (args, rest))
+    (hcall : invokeStatic st cls method desc args = some (none, jh', hp')) :
+    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt resolveStatic
+      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt).stepInvokeStatic
+        st cls method desc =
+      Sum.inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh', heap := hp' }) := by
+  dsimp only [mkSimpleHooks]; rw [hpop]; dsimp only; rw [hcall]
+
+private theorem sb_mkSimpleHooks_invokeSpecial_void {Ext Heap : Type}
+    {isSubtypeOf instanceOfExt checkCastExt beqRefExt resolveStatic invokeVirtual
+     invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt}
+    {st : Jvm.JvmState Ext Heap} {cls method desc : String}
+    {args rest : List (Jvm.JvmVal Ext)} {jh' : Jvm.JvmHeap Ext} {hp' : Heap}
+    (hpop : popArgs (countDescArgs desc + 1) st.stack = some (args, rest))
+    (hcall : invokeSpecial st cls method desc args = some (none, jh', hp')) :
+    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt resolveStatic
+      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt).stepInvokeSpecial
+        st cls method desc =
+      Sum.inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh', heap := hp' }) := by
+  dsimp only [mkSimpleHooks]; rw [hpop]; dsimp only; rw [hcall]
+
+private theorem sb_array_set_pref (pref : List UInt64) (n : Nat) (v : UInt64) :
+    (Array.mk (pref ++ List.replicate (n + 1) (0 : UInt64))).set pref.length v (by simp) =
+      Array.mk ((pref ++ [v]) ++ List.replicate n (0 : UInt64)) := by
+  apply Array.toList_inj.mp
+  simp only [Array.toList_set, List.replicate_succ]
+  rw [List.set_append]
+  simp [List.append_assoc]
+
+private theorem sb_toLeanCells_loop (env : SerBridgeEnv) :
+    ∀ (rem pref : List UInt64), pref.length + rem.length < 2 ^ 31 →
+      ∀ (locs : Nat → SBVal) (extra : Nat),
+        locs 1 = .heapRef 0 →
+        locs 4 = .i32 (UInt32.ofNat pref.length) →
+        locs 5 = .ext (.iterRef 0) →
+        ∃ endSt,
+          Jvm.runJvmResFast (sbHooks env) (46 * rem.length + 6 + extra)
+            FixedFormatCellStateSerializerKt_toLeanCells_prog 17
+            (FixedFormatCellStateSerializerKt_toLeanCells_prog.drop 17)
+            ⟨17, [], locs,
+             { objects := #[.longArray (Array.mk (pref ++ List.replicate rem.length 0))] },
+             { iters := [(0, rem)], nextIterId := 1 }⟩ =
+            some (.heapRef 0, endSt) ∧
+          endSt.jvmHeap.get? 0 = some (.longArray (Array.mk (pref ++ rem.map leanCellKeyFromOffset)))
+  | [], pref, _, locs, extra, h1, _, h5 => by
+    let jh : Jvm.JvmHeap SerBridgeExt := { objects := #[.longArray (Array.mk (pref ++ List.replicate 0 0))] }
+    let hp : SerBridgeHeap := { iters := [(0, [])], nextIterId := 1 }
+    have hrun :
+        Jvm.runJvmResFast (sbHooks env) (46 * 0 + 6 + extra)
+          FixedFormatCellStateSerializerKt_toLeanCells_prog 17
+          (FixedFormatCellStateSerializerKt_toLeanCells_prog.drop 17)
+          ⟨17, [], locs, jh, hp⟩ =
+        some (.heapRef 0, ⟨66, [.heapRef 0], locs, jh, hp⟩) := by
+      rw [show 46 * 0 + 6 + extra = (extra + 5) + 1 by omega]
+      conv => lhs; arg 5; whnf
+      rw [sb_fast_aload env h5]
+      rw [show extra + 5 = (extra + 4) + 1 from rfl]
+      rw [sb_fast_step env rfl (by simp) (by
+        change (sbHooks env).stepInvokeInterface ⟨18, [.ext (.iterRef 0)], locs, jh, hp⟩
+          "java/util/Iterator" "hasNext" "()Z" = _
+        unfold sbHooks
+        exact sb_mkSimpleHooks_invokeInterface_some (args := [.ext (.iterRef 0)]) (rest := []) (ret := .i32 0) rfl rfl)]
+      rw [show extra + 4 = (extra + 3) + 1 from rfl, Jvm.runJvmResFast_ifeq_branch (sbHooks env) rfl]
+      conv => lhs; arg 5; whnf
+      rw [show extra + 3 = (extra + 2) + 1 from rfl, sb_fast_step env rfl (by simp) rfl]
+      rw [show extra + 2 = (extra + 1) + 1 from rfl, sb_fast_aload env h1]
+      rfl
+    refine ⟨_, hrun, ?_⟩
+    simp [jh]; rfl
+  | x :: xs, pref, hlen, locs, extra, h1, h4, h5 => by
+    let idx := UInt32.ofNat pref.length
+    have hidxToNat : idx.toNat = pref.length := Nat.mod_eq_of_lt (by omega : pref.length < 4294967296)
+    have hidxSlt0 : idx.toBitVec.slt 0#32 = false := sb_u32_slt_zero_of_lt pref.length (by omega)
+    have hidxGe0 : (0#32).sle idx.toBitVec = true := by
+      rw [BitVec.sle_eq_decide]
+      rw [BitVec.slt_eq_decide] at hidxSlt0
+      have hnot : ¬ (idx.toBitVec.toInt < (0#32).toInt) := of_decide_eq_false hidxSlt0
+      exact decide_eq_true (by omega)
+    have hinc : idx + 1 = UInt32.ofNat (pref.length + 1) := by simp [idx, UInt32.ofNat_add]
+    let jh0 : Jvm.JvmHeap SerBridgeExt :=
+      { objects := #[.longArray (Array.mk (pref ++ List.replicate (xs.length + 1) 0))] }
+    let jh1 : Jvm.JvmHeap SerBridgeExt :=
+      { objects := #[.longArray (Array.mk ((pref ++ [leanCellKeyFromOffset x]) ++ List.replicate xs.length 0))] }
+    let hp0 : SerBridgeHeap := { iters := [(0, x :: xs)], nextIterId := 1 }
+    let hp1 : SerBridgeHeap := { iters := [(0, xs)], nextIterId := 1 }
+    let locs27 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 6 (.ext (.boxedOffset x)))
+      4 (.i32 (UInt32.ofNat (pref.length + 1)))) 7 (.i32 idx)
+    let locs60 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs27 8 (.i64 x)) 10 (.i32 idx)) 11 (.i32 0)
+    let f := 46 * xs.length + 6 + extra
+    have hstep1 :
+        Jvm.runJvmResFast (sbHooks env) (f + 46)
+          FixedFormatCellStateSerializerKt_toLeanCells_prog 17
+          (FixedFormatCellStateSerializerKt_toLeanCells_prog.drop 17)
+          ⟨17, [], locs, jh0, hp0⟩ =
+        Jvm.runJvmResFast (sbHooks env) f
+          FixedFormatCellStateSerializerKt_toLeanCells_prog 17
+          (FixedFormatCellStateSerializerKt_toLeanCells_prog.drop 17)
+          ⟨17, [], locs60, jh1, hp1⟩ := by
+      conv => lhs; arg 5; whnf
+      -- PC 17: aload 5
+      rw [show f + 46 = (f + 45) + 1 from rfl, sb_fast_aload env h5]
+      -- PC 18: hasNext -> 1
+      rw [show f + 45 = (f + 44) + 1 from rfl]
+      rw [sb_fast_step env rfl (by simp) (by
+        change (sbHooks env).stepInvokeInterface ⟨18, [.ext (.iterRef 0)], locs, jh0, hp0⟩
+          "java/util/Iterator" "hasNext" "()Z" = _
+        unfold sbHooks
+        exact sb_mkSimpleHooks_invokeInterface_some (args := [.ext (.iterRef 0)]) (rest := []) (ret := .i32 1) rfl rfl)]
+      -- PC 19: ifeq 64 -> fallthrough
+      rw [show f + 44 = (f + 43) + 1 from rfl, Jvm.runJvmResFast_ifeq_fallthrough (sbHooks env) (by decide)]
+      -- PC 20: aload 5
+      rw [show f + 43 = (f + 42) + 1 from rfl, sb_fast_aload env h5]
+      -- PC 21: next -> .ext (.boxedOffset x), hp1
+      rw [show f + 42 = (f + 41) + 1 from rfl]
+      rw [sb_fast_step env rfl (by simp) (by
+        change (sbHooks env).stepInvokeInterface ⟨21, [.ext (.iterRef 0)], locs, jh0, hp0⟩
+          "java/util/Iterator" "next" "()Ljava/lang/Object;" = _
+        unfold sbHooks
+        exact sb_mkSimpleHooks_invokeInterface_some (args := [.ext (.iterRef 0)]) (rest := [])
+          (ret := .ext (.boxedOffset x)) (jh' := jh0) (hp' := hp1) rfl rfl)]
+      -- PC 22: astore 6
+      rw [show f + 41 = (f + 40) + 1 from rfl, sb_fast_step env rfl (by simp) rfl]
+      -- PC 23: iload 4
+      rw [show f + 40 = (f + 39) + 1 from rfl, sb_fast_iload env (v := idx) (by simp [Jvm.setLocal, h4, idx])]
+      -- PC 24: iinc 4 1
+      rw [show f + 39 = (f + 38) + 1 from rfl, sb_fast_step env
+        (stk' := [.i32 idx])
+        (ls' := Jvm.setLocal (Jvm.setLocal locs 6 (.ext (.boxedOffset x))) 4 (.i32 (UInt32.ofNat (pref.length + 1))))
+        (jh' := jh0) (hp' := hp1) rfl (by simp) (by
+        have hl4' : Jvm.setLocal locs 6 (.ext (.boxedOffset x)) 4 = .i32 idx := by simp [Jvm.setLocal, h4, idx]
+        dsimp only [Jvm.stepInstr]; rw [hl4']; dsimp only [Jvm.JvmVal.asI32?]
+        have h1u : Int32.toUInt32 1 = 1 := rfl
+        rw [h1u, hinc])]
+      -- PC 25..26: istore 7, iload 7
+      rw [show f + 38 = (f + 37) + 1 from rfl, sb_fast_step env rfl (by simp) rfl]
+      rw [show f + 37 = (f + 36) + 1 from rfl, sb_fast_iload env (v := idx) (by simp [Jvm.setLocal])]
+      -- PC 27: ifge 29 -> branches to 29 since idx >= 0
+      rw [show f + 36 = (f + 35) + 1 from rfl]
+      rw [Jvm.runJvmResFast_at_branch_cons (sbHooks env) (f + 35) _ _ (.ifge 29) _ _ rfl]
+      dsimp only [Jvm.isBranchInstr, Jvm.evalResBranchInstrCons, Jvm.dispatchBranch, Jvm.JvmVal.asI32?]
+      rw [hidxGe0]; simp only [↓reduceIte]
+      -- PC 29..36: iload 7, aload 6, checkcast, unbox-impl, lstore 8, istore 10, iconst 0, istore 11
+      rw [Jvm.runJvmResFast_stepBlockChunk (sbHooks env) 8 (f + 35)]
+      change Jvm.runJvmResFast (sbHooks env) (f + 27) FixedFormatCellStateSerializerKt_toLeanCells_prog 37
+        (FixedFormatCellStateSerializerKt_toLeanCells_prog.drop 37) ⟨37, [], locs60, jh0, hp1⟩ = _
+      conv => lhs; arg 5; whnf
+      -- PC 37: aload 1
+      rw [show f + 27 = (f + 26) + 1 from rfl, sb_fast_aload env (v := .heapRef 0) (by simp [locs60, locs27, Jvm.setLocal, h1])]
+      -- PC 38..59 (18 steps with 2 peepholes = 22 fuel): pushes idx and leanCellKeyFromOffset x
+      rw [Jvm.runJvmResFast_stepBlockChunk (sbHooks env) 18 (f + 26)]
+      change Jvm.runJvmResFast (sbHooks env) (f + 4) FixedFormatCellStateSerializerKt_toLeanCells_prog 60
+        (FixedFormatCellStateSerializerKt_toLeanCells_prog.drop 60)
+        ⟨60, [.i64 (leanCellKeyFromOffset x), .i32 idx, .heapRef 0], locs60, jh0, hp1⟩ = _
+      conv => lhs; arg 5; whnf
+      -- PC 60: ULongArray.set-k8EXiF4
+      rw [show f + 4 = (f + 3) + 1 from rfl]
+      rw [sb_fast_step env rfl (by simp) (by
+        change (sbHooks env).stepInvokeStatic
+          ⟨60, [.i64 (leanCellKeyFromOffset x), .i32 idx, .heapRef 0], locs60, jh0, hp1⟩
+          "kotlin/ULongArray" "set-k8EXiF4" "([JIJ)V" = _
+        unfold sbHooks
+        apply sb_mkSimpleHooks_invokeStatic_void
+          (args := [.heapRef 0, .i32 idx, .i64 (leanCellKeyFromOffset x)]) (rest := []) (jh' := jh1) (hp' := hp1) rfl
+        change (if idx.toBitVec.slt 0#32 then none
+          else match jh0.get? 0 with
+            | some (.longArray arr) =>
+              if h : idx.toNat < arr.size then
+                some (none, jh0.set 0 (.longArray (arr.set idx.toNat (leanCellKeyFromOffset x) h)), hp1)
+              else none
+            | _ => none) = _
+        rw [hidxSlt0]; simp only [Bool.false_eq_true, ↓reduceIte]
+        change (if h : idx.toNat < (Array.mk (pref ++ List.replicate (xs.length + 1) 0)).size then
+            some (none, jh0.set 0 (.longArray ((Array.mk (pref ++ List.replicate (xs.length + 1) 0)).set idx.toNat (leanCellKeyFromOffset x) h)), hp1)
+          else none) = _
+        have hlt : idx.toNat < (Array.mk (pref ++ List.replicate (xs.length + 1) 0)).size := by simp [hidxToNat]
+        simp only [hlt, ↓reduceDIte]
+        congr 2
+        have hset : (Array.mk (pref ++ List.replicate (xs.length + 1) 0)).set idx.toNat (leanCellKeyFromOffset x) hlt =
+            Array.mk ((pref ++ [leanCellKeyFromOffset x]) ++ List.replicate xs.length 0) := by
+          simp only [hidxToNat]; exact sb_array_set_pref pref xs.length (leanCellKeyFromOffset x)
+        rw [hset]; rfl)]
+      -- PC 61..62: nop, nop
+      rw [show f + 3 = (f + 2) + 1 from rfl, sb_fast_step env rfl (by simp) rfl]
+      rw [show f + 2 = (f + 1) + 1 from rfl, sb_fast_step env rfl (by simp) rfl]
+      -- PC 63: goto 17
+      rw [Jvm.runJvmResFast_goto (sbHooks env)]
+    obtain ⟨endSt, hrec, hget⟩ := sb_toLeanCells_loop env xs (pref ++ [leanCellKeyFromOffset x])
+      (by simp at hlen ⊢; omega) locs60 extra
+      (by simp [locs60, locs27, Jvm.setLocal, h1])
+      (by simp [locs60, locs27, Jvm.setLocal])
+      (by simp [locs60, locs27, Jvm.setLocal, h5])
+    refine ⟨endSt, ?_, ?_⟩
+    · rw [show 46 * (x :: xs).length + 6 + extra = f + 46 by simp [f]; omega]
+      exact hstep1.trans hrec
+    · simpa [List.append_assoc] using hget
+
+theorem serializer_toLeanCells_equiv (env : SerBridgeEnv) (cells : List UInt64)
+    (hlen : cells.length < 2 ^ 31) :
+    ∃ arrAddr endSt,
+      Jvm.runJvmRes (sbHooks env) (46 * cells.length + 23)
+        FixedFormatCellStateSerializerKt_toLeanCells_prog
+        (initSBState [(0, .ext (.offsetSet cells))]) =
+        some (.heapRef arrAddr, endSt) ∧
+      endSt.jvmHeap.get? arrAddr = some (.longArray (cells.map leanCellKeyFromOffset).toArray) := by
+  let st0 := initSBState [(0, .ext (.offsetSet cells))]
+  let jh17 : Jvm.JvmHeap SerBridgeExt :=
+    { objects := #[.longArray (Array.mk ([] ++ List.replicate cells.length 0))] }
+  let hp17 : SerBridgeHeap := { iters := [(0, cells)], nextIterId := 1 }
+  let locs17 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals
+    1 (.heapRef 0)) 2 (.ext (.offsetSet cells))) 3 (.i32 0)) 4 (.i32 0)) 5 (.ext (.iterRef 0))
+  have hpre :
+      Jvm.runJvmResFast (sbHooks env) (46 * cells.length + 23)
+        FixedFormatCellStateSerializerKt_toLeanCells_prog 0
+        FixedFormatCellStateSerializerKt_toLeanCells_prog st0 =
+      Jvm.runJvmResFast (sbHooks env) (46 * cells.length + 6 + 0)
+        FixedFormatCellStateSerializerKt_toLeanCells_prog 17
+        (FixedFormatCellStateSerializerKt_toLeanCells_prog.drop 17)
+        ⟨17, [], locs17, jh17, hp17⟩ := by
+    let f := 46 * cells.length + 6
+    rw [show 46 * cells.length + 23 = f + 17 by omega, show 46 * cells.length + 6 + 0 = f by omega]
+    rw [Jvm.runJvmResFast_stepBlockChunk (sbHooks env) 5 (f + 17)]
+    change Jvm.runJvmResFast (sbHooks env) (f + 12) FixedFormatCellStateSerializerKt_toLeanCells_prog 5
+      (FixedFormatCellStateSerializerKt_toLeanCells_prog.drop 5)
+      ⟨5, [.i32 (UInt32.ofNat cells.length)], st0.locals, {}, {}⟩ = _
+    conv => lhs; arg 5; whnf
+    -- PC 5: ULongArray.constructor-impl(I)[J
+    rw [show f + 12 = (f + 11) + 1 from rfl]
+    rw [sb_fast_step env rfl (by simp) (by
+      change (sbHooks env).stepInvokeStatic ⟨5, [.i32 (UInt32.ofNat cells.length)], st0.locals, {}, {}⟩
+        "kotlin/ULongArray" "constructor-impl" "(I)[J" = _
+      unfold sbHooks
+      apply mkSimpleHooks_stepInvokeStatic_some (args := [.i32 (UInt32.ofNat cells.length)])
+        (rest := []) (ret := .heapRef 0) (jh' := jh17) (hp' := {}) rfl
+      change (if (UInt32.ofNat cells.length).toBitVec.slt 0#32 then none
+        else
+          let (addr, h1) := ({} : Jvm.JvmHeap SerBridgeExt).alloc (.longArray (Array.replicate (UInt32.ofNat cells.length).toNat 0))
+          some (some (Jvm.JvmVal.heapRef addr), h1, ({} : SerBridgeHeap))) = _
+      rw [sb_u32_slt_zero_of_lt cells.length hlen]
+      have htn : (UInt32.ofNat cells.length).toNat = cells.length :=
+        Nat.mod_eq_of_lt (by omega : cells.length < 4294967296)
+      simp [htn, jh17, Jvm.JvmHeap.alloc])]
+    rw [Jvm.runJvmResFast_stepBlockChunk (sbHooks env) 11 (f + 11)]
+    rfl
+  obtain ⟨endSt, hloop, hget⟩ := sb_toLeanCells_loop env cells [] (by simpa using hlen) locs17 0
+    (by simp [locs17, Jvm.setLocal]) (by simp [locs17, Jvm.setLocal]) (by simp [locs17, Jvm.setLocal])
+  refine ⟨0, endSt, Jvm.runJvmRes_of_runJvmResFast0 (sbHooks env) _ _ _ _ rfl (hpre.trans hloop), ?_⟩
+  simpa using hget
+
+/-- Pure model of the HashSet deduplication accumulator in `leanCellsToOffsets`. -/
+def sbHashSetAcc (acc : List UInt64) : List UInt64 → List UInt64
+  | [] => acc
+  | k :: ks =>
+    let p := offsetFromLeanCellKey k
+    sbHashSetAcc (if acc.contains p then acc else acc ++ [p]) ks
+
+private theorem sb_offsetFromLeanCellKey_eq (key : UInt64) :
+    offsetFromLeanCellKey key = key := by
+  unfold offsetFromLeanCellKey packIntOffset
+  rw [u32_toUInt64_and_low32]
+  cases key with | ofBitVec kb =>
+  apply UInt64.eq_of_toBitVec_eq
+  ext i hi
+  change (((kb.ushiftRight 32).setWidth 32 |>.setWidth 64) <<< (32 : Nat) |||
+    (kb.setWidth 32).setWidth 64)[i] = kb[i]
+  by_cases hlt : i < 32
+  · simp [hlt, hi, BitVec.getElem_or, BitVec.getElem_shiftLeft, BitVec.getElem_setWidth, BitVec.getLsbD_eq_getElem]
+  · have hsub : i - 32 < 32 := by omega
+    have hadd : 32 + (i - 32) = i := by omega
+    simp [hlt, hi, hsub, hadd, BitVec.getElem_or, BitVec.getElem_shiftLeft,
+      BitVec.getElem_setWidth, BitVec.getLsbD_eq_getElem]
+
+private theorem sbHashSetAcc_of_nodup (acc keys : List UInt64) (hnd : keys.Nodup)
+    (hdisj : ∀ k ∈ keys, acc.contains (offsetFromLeanCellKey k) = false) :
+    sbHashSetAcc acc keys = acc ++ keys.map offsetFromLeanCellKey := by
+  induction keys generalizing acc with
+  | nil => simp [sbHashSetAcc]
+  | cons k ks ih =>
+    rw [List.nodup_cons] at hnd
+    simp only [sbHashSetAcc, hdisj k (by simp), Bool.false_eq_true, ↓reduceIte]
+    have hdisj' : ∀ y ∈ ks, (acc ++ [offsetFromLeanCellKey k]).contains (offsetFromLeanCellKey y) = false := by
+      intro y hy
+      have h1 : acc.contains (offsetFromLeanCellKey y) = false := hdisj y (by simp [hy])
+      have hne : offsetFromLeanCellKey y ≠ offsetFromLeanCellKey k := by
+        rw [sb_offsetFromLeanCellKey_eq, sb_offsetFromLeanCellKey_eq]
+        exact fun h => hnd.1 (h ▸ hy)
+      simp only [List.contains_append, h1, Bool.false_or, List.contains_cons, List.contains_nil, Bool.or_false]
+      exact beq_eq_false_iff_ne.mpr hne
+    rw [ih (acc ++ [offsetFromLeanCellKey k]) hnd.2 hdisj']
+    simp [List.append_assoc]
+
+private theorem sb_leanCellsToOffsets_loop (env : SerBridgeEnv) (keys : List UInt64)
+    (hlen : keys.length < 2 ^ 31) :
+    let jh : Jvm.JvmHeap SerBridgeExt :=
+      { objects := #[.longArray (Array.mk keys), .instance "java/util/HashSet" []] }
+    ∀ (k : Nat), k ≤ keys.length → ∀ (acc : List UInt64) (locs : Nat → SBVal) (extra : Nat),
+      locs 0 = .heapRef 0 →
+      locs 1 = .heapRef 1 →
+      locs 2 = .i32 (UInt32.ofNat k) →
+      locs 3 = .i32 (UInt32.ofNat keys.length) →
+      ∃ endSt,
+        Jvm.runJvmResFast (sbHooks env) (45 * (keys.length - k) + 6 + extra)
+          FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog 14
+          (FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog.drop 14)
+          ⟨14, [], locs, jh, { hashSets := [(1, acc)] }⟩ =
+          some (.heapRef 1, endSt) ∧
+        sbGetHashSet? endSt.heap 1 = some (sbHashSetAcc acc (keys.drop k)) := by
+  dsimp only
+  let jh : Jvm.JvmHeap SerBridgeExt :=
+    { objects := #[.longArray (Array.mk keys), .instance "java/util/HashSet" []] }
+  intro k _hk
+  induction hrem : keys.length - k generalizing k with
+  | zero =>
+    intro acc locs extra _h0 h1 h2 h3
+    have hkeq : k = keys.length := by omega
+    subst hkeq
+    have hsle : (UInt32.ofNat keys.length).toBitVec.sle (UInt32.ofNat keys.length).toBitVec = true := by
+      rw [BitVec.sle_eq_decide]; exact decide_eq_true (Int.le_refl _)
+    have hrun :
+        Jvm.runJvmResFast (sbHooks env) (45 * 0 + 6 + extra)
+          FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog 14
+          (FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog.drop 14)
+          ⟨14, [], locs, jh, { hashSets := [(1, acc)] }⟩ =
+        some (.heapRef 1, ⟨61, [.heapRef 1], locs, jh, { hashSets := [(1, acc)] }⟩) := by
+      rw [show 45 * 0 + 6 + extra = (extra + 5) + 1 by omega]
+      conv => lhs; arg 5; whnf
+      rw [sb_fast_iload env h2]
+      rw [show extra + 5 = (extra + 4) + 1 from rfl, sb_fast_iload env h3]
+      rw [show extra + 4 = (extra + 3) + 1 from rfl]
+      rw [Jvm.runJvmResFast_at_branch_cons (sbHooks env) (extra + 3) _ _ (.if_icmpge 59) _ _ rfl]
+      dsimp only [Jvm.isBranchInstr, Jvm.evalResBranchInstrCons, Jvm.dispatchBranch, Jvm.JvmVal.asI32?]
+      rw [hsle]; simp only [↓reduceIte]
+      conv => lhs; arg 5; whnf
+      rw [show extra + 3 = (extra + 2) + 1 from rfl, sb_fast_aload env h1]
+      rw [show extra + 2 = (extra + 1) + 1 from rfl, sb_fast_step env rfl (by simp) rfl]
+      rfl
+    refine ⟨_, hrun, ?_⟩
+    simp [sbGetHashSet?, List.drop_eq_nil_of_le (Nat.le_refl _), sbHashSetAcc]
+  | succ m ih =>
+    intro acc locs extra h0 h1 h2 h3
+    have hklt : k < keys.length := by omega
+    have htn : (UInt32.ofNat k).toNat = k := Nat.mod_eq_of_lt (by omega : k < 4294967296)
+    have hslt0 : (UInt32.ofNat k).toBitVec.slt 0#32 = false := sb_u32_slt_zero_of_lt k (by omega)
+    have hsleF : (UInt32.ofNat keys.length).toBitVec.sle (UInt32.ofNat k).toBitVec = false :=
+      sb_u32_sle_of_lt k keys.length (by omega) hlen hklt
+    have hinc : UInt32.ofNat k + 1 = UInt32.ofNat (k + 1) := by simp [UInt32.ofNat_add]
+    have hdrop : keys.drop k = keys[k] :: keys.drop (k + 1) := List.drop_eq_getElem_cons hklt
+    let key := keys[k]
+    let p := offsetFromLeanCellKey key
+    let acc' := if acc.contains p then acc else acc ++ [p]
+    let locs21 := Jvm.setLocal locs 4 (.i64 key)
+    let locs55 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs21
+      6 (.i32 (key >>> 32).toUInt32)) 7 (.i32 key.toUInt32)) 8 (.i32 0))
+      9 (.i32 (key >>> 32).toUInt32)) 10 (.i32 key.toUInt32)) 11 (.i32 0)
+    let locsNext := Jvm.setLocal locs55 2 (.i32 (UInt32.ofNat (k + 1)))
+    let f := 45 * m + 6 + extra
+    have hstep1 :
+        Jvm.runJvmResFast (sbHooks env) (f + 45)
+          FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog 14
+          (FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog.drop 14)
+          ⟨14, [], locs, jh, { hashSets := [(1, acc)] }⟩ =
+        Jvm.runJvmResFast (sbHooks env) f
+          FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog 14
+          (FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog.drop 14)
+          ⟨14, [], locsNext, jh, { hashSets := [(1, acc')] }⟩ := by
+      conv => lhs; arg 5; whnf
+      -- PC 14..15: iload 2, iload 3
+      rw [show f + 45 = (f + 44) + 1 from rfl, sb_fast_iload env h2]
+      rw [show f + 44 = (f + 43) + 1 from rfl, sb_fast_iload env h3]
+      -- PC 16: if_icmpge 59 -> fallthrough
+      rw [show f + 43 = (f + 42) + 1 from rfl]
+      rw [Jvm.runJvmResFast_at_branch_cons (sbHooks env) (f + 42) _ _ (.if_icmpge 59) _ _ rfl]
+      dsimp only [Jvm.isBranchInstr, Jvm.evalResBranchInstrCons, Jvm.dispatchBranch, Jvm.JvmVal.asI32?]
+      rw [hsleF]; simp only [Bool.false_eq_true, ↓reduceIte]
+      -- PC 17..18: aload 0, iload 2
+      rw [show f + 42 = (f + 41) + 1 from rfl, sb_fast_aload env h0]
+      rw [show f + 41 = (f + 40) + 1 from rfl, sb_fast_iload env h2]
+      -- PC 19: ULongArray.get-s-VKNKU
+      rw [show f + 40 = (f + 39) + 1 from rfl]
+      rw [sb_fast_step env rfl (by simp) (by
+        change (sbHooks env).stepInvokeStatic
+          ⟨19, [.i32 (UInt32.ofNat k), .heapRef 0], locs, jh, { hashSets := [(1, acc)] }⟩
+          "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" = _
+        unfold sbHooks
+        apply mkSimpleHooks_stepInvokeStatic_some (args := [.heapRef 0, .i32 (UInt32.ofNat k)])
+          (rest := []) (ret := .i64 key) (jh' := jh) (hp' := { hashSets := [(1, acc)] }) rfl
+        change (if (UInt32.ofNat k).toBitVec.slt 0#32 then none
+          else match jh.get? 0 with
+            | some (.longArray arr) =>
+              if h : (UInt32.ofNat k).toNat < arr.size then
+                some (some (Jvm.JvmVal.i64 arr[(UInt32.ofNat k).toNat]), jh, ({ hashSets := [(1, acc)] } : SerBridgeHeap))
+              else none
+            | _ => none) = _
+        rw [hslt0]; simp only [Bool.false_eq_true, ↓reduceIte]
+        change (if h : (UInt32.ofNat k).toNat < (Array.mk keys).size then
+            some (some (Jvm.JvmVal.i64 (Array.mk keys)[(UInt32.ofNat k).toNat]), jh, ({ hashSets := [(1, acc)] } : SerBridgeHeap))
+          else none) = _
+        have hltA : k < (Array.mk keys).size := hklt
+        simp only [htn, hltA, ↓reduceDIte]; rfl)]
+      -- PC 20: lstore 4
+      rw [show f + 39 = (f + 38) + 1 from rfl, sb_fast_step env rfl (by simp) rfl]
+      -- PC 21: aload 1
+      rw [show f + 38 = (f + 37) + 1 from rfl, sb_fast_aload env (v := .heapRef 1) (by simp [Jvm.setLocal, h1])]
+      -- PC 22..54 (31 steps with 1 peephole = 33 fuel): unpacks p and boxes it
+      rw [Jvm.runJvmResFast_stepBlockChunk (sbHooks env) 31 (f + 37)]
+      have hpack : (UInt64.ofBitVec ((key >>> 32).toUInt32.toBitVec.signExtend 64) <<< 32 ||| key.toUInt32.toUInt64) = p := by
+        unfold p offsetFromLeanCellKey packIntOffset
+        rw [i2l_shl32, u32_toUInt64_and_low32]
+      change Jvm.runJvmResFast (sbHooks env) (f + 4) FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog 55
+        (FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog.drop 55)
+        ⟨55, [.ext (.boxedOffset (UInt64.ofBitVec ((key >>> 32).toUInt32.toBitVec.signExtend 64) <<< 32 ||| key.toUInt32.toUInt64)),
+              .heapRef 1], locs55, jh, { hashSets := [(1, acc)] }⟩ = _
+      rw [hpack]
+      conv => lhs; arg 5; whnf
+      -- PC 55: HashSet.add
+      rw [show f + 4 = (f + 3) + 1 from rfl]
+      rw [sb_fast_step env rfl (by simp) (by
+        change (sbHooks env).stepInvokeVirtual
+          ⟨55, [.ext (.boxedOffset p), .heapRef 1], locs55, jh, { hashSets := [(1, acc)] }⟩
+          "java/util/HashSet" "add" "(Ljava/lang/Object;)Z" = _
+        unfold sbHooks
+        apply mkSimpleHooks_stepInvokeVirtual_some (args := [.heapRef 1, .ext (.boxedOffset p)])
+          (rest := []) (ret := .i32 (if acc.contains p then 0 else 1)) (jh' := jh)
+          (hp' := { hashSets := [(1, acc')] }) rfl
+        change (match jh.get? 1 with
+          | some (.instance "java/util/HashSet" _) =>
+            let cur := (sbGetHashSet? ({ hashSets := [(1, acc)] } : SerBridgeHeap) 1).getD []
+            if cur.contains p then
+              some (some (Jvm.JvmVal.i32 0), jh, ({ hashSets := [(1, acc)] } : SerBridgeHeap))
+            else
+              some (some (Jvm.JvmVal.i32 1), jh, sbSetHashSet ({ hashSets := [(1, acc)] } : SerBridgeHeap) 1 (cur ++ [p]))
+          | _ => none) = _
+        have hget1 : jh.get? 1 = some (.instance "java/util/HashSet" []) := rfl
+        have hhs : (sbGetHashSet? ({ hashSets := [(1, acc)] } : SerBridgeHeap) 1).getD [] = acc := rfl
+        rw [hget1]; dsimp only; rw [hhs]
+        cases hc : acc.contains p
+        · simp only [acc', hc, Bool.false_eq_true, ↓reduceIte, sbSetHashSet]; rfl
+        · simp only [acc', hc, ↓reduceIte])]
+      -- PC 56: pop
+      rw [show f + 3 = (f + 2) + 1 from rfl, sb_fast_step env rfl (by simp) rfl]
+      -- PC 57: iinc 2 1
+      rw [show f + 2 = (f + 1) + 1 from rfl, sb_fast_step env
+        (stk' := []) (ls' := locsNext) (jh' := jh) (hp' := { hashSets := [(1, acc')] }) rfl (by simp) (by
+        have hl2' : locs55 2 = .i32 (UInt32.ofNat k) := by simp [locs55, locs21, Jvm.setLocal, h2]
+        dsimp only [Jvm.stepInstr]; rw [hl2']; dsimp only [Jvm.JvmVal.asI32?]
+        have h1u : Int32.toUInt32 1 = 1 := rfl
+        rw [h1u, hinc])]
+      -- PC 58: goto 14
+      rw [Jvm.runJvmResFast_goto (sbHooks env)]
+    obtain ⟨endSt, hrec, hget⟩ := ih (k + 1) (by omega) (by omega) acc' locsNext extra
+      (by simp [locsNext, locs55, locs21, Jvm.setLocal, h0])
+      (by simp [locsNext, locs55, locs21, Jvm.setLocal, h1])
+      (by simp [locsNext, Jvm.setLocal])
+      (by simp [locsNext, locs55, locs21, Jvm.setLocal, h3])
+    refine ⟨endSt, ?_, ?_⟩
+    · rw [show 45 * (m + 1) + 6 + extra = f + 45 by omega]
+      exact hstep1.trans hrec
+    · rw [hdrop, sbHashSetAcc]; exact hget
+
+theorem serializer_leanCellsToOffsets_equiv (env : SerBridgeEnv) (keys : List UInt64)
+    (hnd : keys.Nodup) (hlen : keys.length < 2 ^ 31) :
+    let (arrAddr, jh0) := ({} : Jvm.JvmHeap SerBridgeExt).alloc (.longArray (Array.mk keys))
+    ∃ setAddr endSt,
+      Jvm.runJvmRes (sbHooks env) (45 * keys.length + 20)
+        FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog
+        (initSBState [(0, .heapRef arrAddr)] {} jh0) =
+        some (.heapRef setAddr, endSt) ∧
+      sbGetHashSet? endSt.heap setAddr = some (keys.map offsetFromLeanCellKey) := by
+  dsimp only
+  let jh0 : Jvm.JvmHeap SerBridgeExt := { objects := #[.longArray (Array.mk keys)] }
+  let jh14 : Jvm.JvmHeap SerBridgeExt := { objects := #[.longArray (Array.mk keys), .instance "java/util/HashSet" []] }
+  let st0 := initSBState [(0, .heapRef 0)] {} jh0
+  let locs14 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals
+    1 (.heapRef 1)) 2 (.i32 0)) 3 (.i32 (UInt32.ofNat keys.length))
+  have hpre :
+      Jvm.runJvmResFast (sbHooks env) (45 * keys.length + 20)
+        FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog 0
+        FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog st0 =
+      Jvm.runJvmResFast (sbHooks env) (45 * (keys.length - 0) + 6 + 0)
+        FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog 14
+        (FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog.drop 14)
+        ⟨14, [], locs14, jh14, { hashSets := [(1, [])] }⟩ := by
+    let f := 45 * keys.length + 6
+    rw [show 45 * keys.length + 20 = f + 14 by omega, show 45 * (keys.length - 0) + 6 + 0 = f by omega]
+    rw [Jvm.runJvmResFast_stepBlockChunk (sbHooks env) 7 (f + 14)]
+    change Jvm.runJvmResFast (sbHooks env) (f + 7) FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog 7
+      (FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog.drop 7)
+      ⟨7, [.i32 (UInt32.ofNat keys.length), .heapRef 1, .heapRef 1], st0.locals, jh14, {}⟩ = _
+    conv => lhs; arg 5; whnf
+    -- PC 7: HashSet.<init>(I)V
+    rw [show f + 7 = (f + 6) + 1 from rfl]
+    rw [sb_fast_step env rfl (by simp) (by
+      change (sbHooks env).stepInvokeSpecial
+        ⟨7, [.i32 (UInt32.ofNat keys.length), .heapRef 1, .heapRef 1], st0.locals, jh14, {}⟩
+        "java/util/HashSet" "<init>" "(I)V" = _
+      unfold sbHooks
+      apply sb_mkSimpleHooks_invokeSpecial_void
+        (args := [.heapRef 1, .i32 (UInt32.ofNat keys.length)]) (rest := [.heapRef 1])
+        (jh' := jh14) (hp' := { hashSets := [(1, [])] }) rfl
+      change (if (UInt32.ofNat keys.length).toBitVec.slt 0#32 then none
+        else match jh14.get? 1 with
+          | some (.instance "java/util/HashSet" _) =>
+            some (none, jh14, sbSetHashSet ({} : SerBridgeHeap) 1 [])
+          | _ => none) = _
+      rw [sb_u32_slt_zero_of_lt keys.length hlen]
+      rfl)]
+    rw [Jvm.runJvmResFast_stepBlockChunk (sbHooks env) 6 (f + 6)]
+    rfl
+  obtain ⟨endSt, hloop, hget⟩ := sb_leanCellsToOffsets_loop env keys hlen 0 (Nat.zero_le _) [] locs14 0
+    (by simp [locs14, st0, initSBState, Jvm.initJvmState, Jvm.setLocal])
+    (by simp [locs14, Jvm.setLocal])
+    (by simp [locs14, Jvm.setLocal])
+    (by simp [locs14, Jvm.setLocal])
+  refine ⟨1, endSt, Jvm.runJvmRes_of_runJvmResFast0 (sbHooks env) _ _ _ _ rfl (hpre.trans hloop), ?_⟩
+  simp only [List.drop_zero] at hget
+  rw [sbHashSetAcc_of_nodup [] keys hnd (fun _ _ => rfl), List.nil_append] at hget
+  exact hget
+
 /-- Helper to allocate a single serializer object at address 0. -/
 private def allocSer (cls : String) : Jvm.JvmHeap SerBridgeExt :=
   { objects := #[.instance cls []] }
@@ -2635,5 +3234,14 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
       (initSBState [(0, .heapRef 0), (1, .heapRef 2)] {} jh)).map Prod.fst = _
     rw [hstep 17, show (17 : Nat) = 16 + 1 from rfl, hcmp 16]
     rfl
+
+theorem serializer_macrocellDag_add_hit_equiv (env : SerBridgeEnv) (cached : UInt32) (nId : Nat) :
+    let (dagAddr, _entriesAddr, _kidsAddr, entryIdsAddr, hp0, jh0) := initEmptyDagState 16
+    let (kCached, jh1) := jh0.alloc (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId)))])
+    let hp1 := sbSetMap hp0 entryIdsAddr [(.heapRef kCached, .ext (.boxedUInt cached))]
+    Jvm.runJvm (sbHooks env) 40 MacrocellDag_add_prog
+      (initSBState [(0, .heapRef dagAddr), (1, .ext (.macroCell (.level4 nId)))] hp1 jh1) =
+      some (.i32 cached) :=
+  (serializer_macrocellDag_equiv env cached nId (nId + 1) (by omega)).2.1
 
 end Algorithm.KotlinJvmVerification

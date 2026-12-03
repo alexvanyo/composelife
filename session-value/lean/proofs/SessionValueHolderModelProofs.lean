@@ -14,6 +14,7 @@
  * limitations under the License.
  -/
 
+import SessionValueDefs
 import models.SessionValueHolderModel
 
 namespace SessionValue.HolderTheorems
@@ -54,6 +55,19 @@ theorem removeStaleUpdates_length_le_Impl {α : Type} (info : LocalSessionInfo)
     cases info.isCurrentSessionUpdate p.2
     · exact Nat.le_succ_of_le ih
     · exact Nat.le_refl _
+
+theorem removeStaleUpdates_eq_pruneStaleUpdates_Impl {α : Type} (info : LocalSessionInfo)
+    (xs : List (SessionValue α × SessionValue α)) :
+    removeStaleUpdates info xs = SessionValue.pruneStaleUpdates info xs := by
+  induction xs with
+  | nil => rfl
+  | cons p ps ih =>
+    unfold removeStaleUpdates SessionValue.pruneStaleUpdates
+    cases h : info.isCurrentSessionUpdate p.2 with
+    | true => simp [h, List.dropWhile]
+    | false =>
+      simp only [h, Bool.false_eq_true, ↓reduceIte, List.dropWhile, Bool.not_false]
+      exact ih
 
 theorem mappedSessionValue_id_Impl {α : Type} (sv : SessionValue α) :
     mappedSessionValue sv id = sv := by

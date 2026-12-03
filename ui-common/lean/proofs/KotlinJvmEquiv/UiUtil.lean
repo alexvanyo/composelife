@@ -25,10 +25,15 @@ open UiCommon.KotlinModel
 
 set_option maxRecDepth 4000
 
-private abbrev UtilVal := Jvm.JvmVal Empty
-private abbrev UtilState := Jvm.JvmState Empty Unit
+/-- Category-1 extension for `UiUtil` JVM verification (boxed `java.lang.Double`). -/
+inductive UtilExt where
+  | boxedDouble (d : Float)
+  deriving Repr, Inhabited
 
-private def initUtilState (slots : List (Nat × UtilVal)) (jh : Jvm.JvmHeap Empty := {}) : UtilState :=
+private abbrev UtilVal := Jvm.JvmVal UtilExt
+private abbrev UtilState := Jvm.JvmState UtilExt Unit
+
+private def initUtilState (slots : List (Nat × UtilVal)) (jh : Jvm.JvmHeap UtilExt := {}) : UtilState :=
   Jvm.initJvmState slots (.i32 0) () jh
 
 private def wiLerpCls : String := "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt$lerp$1"
@@ -44,12 +49,12 @@ private def utilIsSubtype (sub sup : String) : Bool :=
   (sub == nnDoubleCls && sup == "androidx/compose/foundation/text/input/InputTransformation") ||
   sup == "java/lang/Object"
 
-def utilGetField? (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : String) : Option UtilVal :=
+def utilGetField? (h : Jvm.JvmHeap UtilExt) (addr : Nat) (cls field : String) : Option UtilVal :=
   match h.get? addr with
   | some obj => obj.getField? utilIsSubtype cls field
   | none => none
 
-private def utilSetField (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : String) (v : UtilVal) : Jvm.JvmHeap Empty :=
+private def utilSetField (h : Jvm.JvmHeap UtilExt) (addr : Nat) (cls field : String) (v : UtilVal) : Jvm.JvmHeap UtilExt :=
   match h.get? addr with
   | some obj =>
     match obj.setField utilIsSubtype cls field v with
@@ -58,20 +63,23 @@ private def utilSetField (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : Strin
   | none => h
 
 /--
-Hooks for `WindowInsetsLerpKt`, `PaddingValuesExtensionsKt`, `NonNegativeLong`, and `NonNegativeDouble`.
-- `insetsVal` models `WindowInsets.get{Left,Top,Right,Bottom}` for `"start"` vs `"stop"`.
-- `padVal` models `PaddingValues.calculate{Left,Top,Right,Bottom}Padding` for `"a"` vs `"b"`.
+Base hooks for `WindowInsetsLerpKt`, `PaddingValuesExtensionsKt`, `NonNegativeLong`, and `NonNegativeDouble`
+(without dispatching the lifted `$lerp$1.<init>` / `$plus$1.<init>` constructors).
+- `insetsStart`/`insetsStop` model `WindowInsets.get{Left,Top,Right,Bottom}` for `"start"` vs `"stop"` (failing closed on unknown tags or null `Density`/`LayoutDirection`).
+- `padA`/`padB` model `PaddingValues.calculate{Left,Top,Right,Bottom}Padding` for `"a"` vs `"b"` (failing closed on unknown tags or null `LayoutDirection`).
 - `lerpInt` models `MathHelpersKt.lerp(IIF)I`.
-- `parseLong` / `parseDouble` model `StringsKt.toLongOrNull` / `StringsKt.toDoubleOrNull`.
+- `parseLong` / `parseDouble` model `StringsKt.toLongOrNull` / `StringsKt.toDoubleOrNull` (boxed as cat-1 `.boxedLong` / `.ext (.boxedDouble _)`).
 - `TextFieldBuffer` is a heap instance storing `"text"` (`.str s`) and `"reverted"` (`.i32 0` or `1`).
 -/
-def mkUiUtilHooks
+def mkUiUtilBaseHooks
     (insetsStart insetsStop : UInt32 × UInt32 × UInt32 × UInt32 := (0, 0, 0, 0))
     (padA padB : Float32 × Float32 × Float32 × Float32 := (0.0, 0.0, 0.0, 0.0))
     (lerpInt : UInt32 → UInt32 → Float32 → UInt32 := fun a _ _ => a)
     (parseLong : String → Option UInt64 := fun _ => none)
     (parseDouble : String → Option Float := fun _ => none) :
-    Jvm.JvmHooks Empty Unit where
+    Jvm.JvmHooks UtilExt Unit where
+  beqExt
+    | .boxedDouble a, .boxedDouble b => (a.isNaN && b.isNaN) || a.toBits == b.toBits
   isSubtypeOf := utilIsSubtype
   checkCast cls v :=
     match cls, v with
@@ -79,7 +87,13 @@ def mkUiUtilHooks
         .allocRef "com/alexvanyo/composelife/ui/util/NonNegativeLong" => some v
     | "androidx/compose/foundation/text/input/InputTransformation",
         .allocRef "com/alexvanyo/composelife/ui/util/NonNegativeDouble" => some v
-    | _, _ => Jvm.defaultCheckCast (fun _ a => nomatch a) cls v
+    | _, _ =>
+      Jvm.defaultCheckCast (fun cls' u =>
+        match cls', u with
+        | "java/lang/Double", .boxedDouble _
+        | "java/lang/Number", .boxedDouble _
+        | "java/lang/Object", .boxedDouble _ => some (.ext u)
+        | _, _ => none) cls v
   resolveStatic _st cls field _desc :=
     match cls, field with
     | "androidx/compose/ui/text/input/KeyboardType", "Companion" =>
@@ -94,28 +108,19 @@ def mkUiUtilHooks
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
   stepInvokeSpecial st cls method desc :=
     match cls, method, desc, st.stack with
-    | "java/lang/Object", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
-    | "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt$lerp$1", "<init>",
-        "(Landroidx/compose/foundation/layout/WindowInsets;Landroidx/compose/foundation/layout/WindowInsets;F)V",
-        frac :: stop :: start :: .heapRef addr :: rest =>
-      let h1 := utilSetField st.jvmHeap addr wiLerpCls "$start" start
-      let h2 := utilSetField h1 addr wiLerpCls "$stop" stop
-      let h3 := utilSetField h2 addr wiLerpCls "$fraction" frac
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
-    | "com/alexvanyo/composelife/ui/util/PaddingValuesExtensionsKt$plus$1", "<init>",
-        "(Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/layout/PaddingValues;)V",
-        other :: self :: .heapRef addr :: rest =>
-      let h1 := utilSetField st.jvmHeap addr padPlusCls "$this_plus" self
-      let h2 := utilSetField h1 addr padPlusCls "$other" other
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h2 })
-    | "com/alexvanyo/composelife/ui/util/NonNegativeLong", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
-    | "com/alexvanyo/composelife/ui/util/NonNegativeDouble", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "java/lang/Object", "<init>", "()V", recv :: rest =>
+      if recv.isNull then .inr none
+      else .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "com/alexvanyo/composelife/ui/util/NonNegativeLong", "<init>", "()V", recv :: rest =>
+      if recv.isNull then .inr none
+      else .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "com/alexvanyo/composelife/ui/util/NonNegativeDouble", "<init>", "()V", recv :: rest =>
+      if recv.isNull then .inr none
+      else .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/foundation/text/input/InputTransformation", "applySemantics",
-        "(Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;)V", _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+        "(Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;)V", _ :: recv :: rest =>
+      if recv.isNull then .inr none
+      else .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/foundation/text/KeyboardOptions", "<init>",
         "(ILjava/lang/Boolean;IILandroidx/compose/ui/text/input/PlatformImeOptions;Ljava/lang/Boolean;Landroidx/compose/ui/text/intl/LocaleList;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
         _ :: _ :: _ :: _ :: _ :: _ :: kt :: _ :: _ :: .heapRef addr :: rest =>
@@ -124,9 +129,11 @@ def mkUiUtilHooks
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
-    | "androidx/compose/ui/text/input/KeyboardType$Companion", "getNumber-PjHm6EE", "()I", _ :: rest =>
+    | "androidx/compose/ui/text/input/KeyboardType$Companion", "getNumber-PjHm6EE", "()I",
+        .allocRef "androidx/compose/ui/text/input/KeyboardType$Companion" :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i32 3 :: rest })
-    | "androidx/compose/ui/text/input/KeyboardType$Companion", "getDecimal-PjHm6EE", "()I", _ :: rest =>
+    | "androidx/compose/ui/text/input/KeyboardType$Companion", "getDecimal-PjHm6EE", "()I",
+        .allocRef "androidx/compose/ui/text/input/KeyboardType$Companion" :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i32 8 :: rest })
     | "androidx/compose/foundation/text/input/TextFieldBuffer", "asCharSequence", "()Ljava/lang/CharSequence;",
         .heapRef bufAddr :: rest =>
@@ -141,45 +148,67 @@ def mkUiUtilHooks
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "java/lang/Long", "longValue", "()J", .boxedLong v :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 v :: rest })
-    | "java/lang/Double", "doubleValue", "()D", .f64 d :: rest =>
+    | "java/lang/Double", "doubleValue", "()D", .ext (.boxedDouble d) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .f64 d :: rest })
     | _, _, _, _ => .inr none
   stepInvokeInterface st cls method desc :=
     match cls, method, desc, st.stack with
     | "androidx/compose/foundation/layout/WindowInsets", "getLeft",
         "(Landroidx/compose/ui/unit/Density;Landroidx/compose/ui/unit/LayoutDirection;)I",
-        _ :: _ :: .allocRef tag :: rest =>
-      let v := if tag == "start" then insetsStart.1 else insetsStop.1
-      .inl (some { st with pc := st.pc + 1, stack := .i32 v :: rest })
+        ld :: d :: .allocRef tag :: rest =>
+      if d.isNull || ld.isNull then .inr none
+      else match tag with
+      | "start" => .inl (some { st with pc := st.pc + 1, stack := .i32 insetsStart.1 :: rest })
+      | "stop" => .inl (some { st with pc := st.pc + 1, stack := .i32 insetsStop.1 :: rest })
+      | _ => .inr none
     | "androidx/compose/foundation/layout/WindowInsets", "getTop",
-        "(Landroidx/compose/ui/unit/Density;)I", _ :: .allocRef tag :: rest =>
-      let v := if tag == "start" then insetsStart.2.1 else insetsStop.2.1
-      .inl (some { st with pc := st.pc + 1, stack := .i32 v :: rest })
+        "(Landroidx/compose/ui/unit/Density;)I", d :: .allocRef tag :: rest =>
+      if d.isNull then .inr none
+      else match tag with
+      | "start" => .inl (some { st with pc := st.pc + 1, stack := .i32 insetsStart.2.1 :: rest })
+      | "stop" => .inl (some { st with pc := st.pc + 1, stack := .i32 insetsStop.2.1 :: rest })
+      | _ => .inr none
     | "androidx/compose/foundation/layout/WindowInsets", "getRight",
         "(Landroidx/compose/ui/unit/Density;Landroidx/compose/ui/unit/LayoutDirection;)I",
-        _ :: _ :: .allocRef tag :: rest =>
-      let v := if tag == "start" then insetsStart.2.2.1 else insetsStop.2.2.1
-      .inl (some { st with pc := st.pc + 1, stack := .i32 v :: rest })
+        ld :: d :: .allocRef tag :: rest =>
+      if d.isNull || ld.isNull then .inr none
+      else match tag with
+      | "start" => .inl (some { st with pc := st.pc + 1, stack := .i32 insetsStart.2.2.1 :: rest })
+      | "stop" => .inl (some { st with pc := st.pc + 1, stack := .i32 insetsStop.2.2.1 :: rest })
+      | _ => .inr none
     | "androidx/compose/foundation/layout/WindowInsets", "getBottom",
-        "(Landroidx/compose/ui/unit/Density;)I", _ :: .allocRef tag :: rest =>
-      let v := if tag == "start" then insetsStart.2.2.2 else insetsStop.2.2.2
-      .inl (some { st with pc := st.pc + 1, stack := .i32 v :: rest })
+        "(Landroidx/compose/ui/unit/Density;)I", d :: .allocRef tag :: rest =>
+      if d.isNull then .inr none
+      else match tag with
+      | "start" => .inl (some { st with pc := st.pc + 1, stack := .i32 insetsStart.2.2.2 :: rest })
+      | "stop" => .inl (some { st with pc := st.pc + 1, stack := .i32 insetsStop.2.2.2 :: rest })
+      | _ => .inr none
     | "androidx/compose/foundation/layout/PaddingValues", "calculateLeftPadding-u2uoSUM",
-        "(Landroidx/compose/ui/unit/LayoutDirection;)F", _ :: .allocRef tag :: rest =>
-      let v := if tag == "a" then padA.1 else padB.1
-      .inl (some { st with pc := st.pc + 1, stack := .f32 v :: rest })
+        "(Landroidx/compose/ui/unit/LayoutDirection;)F", ld :: .allocRef tag :: rest =>
+      if ld.isNull then .inr none
+      else match tag with
+      | "a" => .inl (some { st with pc := st.pc + 1, stack := .f32 padA.1 :: rest })
+      | "b" => .inl (some { st with pc := st.pc + 1, stack := .f32 padB.1 :: rest })
+      | _ => .inr none
     | "androidx/compose/foundation/layout/PaddingValues", "calculateTopPadding-D9Ej5fM",
         "()F", .allocRef tag :: rest =>
-      let v := if tag == "a" then padA.2.1 else padB.2.1
-      .inl (some { st with pc := st.pc + 1, stack := .f32 v :: rest })
+      match tag with
+      | "a" => .inl (some { st with pc := st.pc + 1, stack := .f32 padA.2.1 :: rest })
+      | "b" => .inl (some { st with pc := st.pc + 1, stack := .f32 padB.2.1 :: rest })
+      | _ => .inr none
     | "androidx/compose/foundation/layout/PaddingValues", "calculateRightPadding-u2uoSUM",
-        "(Landroidx/compose/ui/unit/LayoutDirection;)F", _ :: .allocRef tag :: rest =>
-      let v := if tag == "a" then padA.2.2.1 else padB.2.2.1
-      .inl (some { st with pc := st.pc + 1, stack := .f32 v :: rest })
+        "(Landroidx/compose/ui/unit/LayoutDirection;)F", ld :: .allocRef tag :: rest =>
+      if ld.isNull then .inr none
+      else match tag with
+      | "a" => .inl (some { st with pc := st.pc + 1, stack := .f32 padA.2.2.1 :: rest })
+      | "b" => .inl (some { st with pc := st.pc + 1, stack := .f32 padB.2.2.1 :: rest })
+      | _ => .inr none
     | "androidx/compose/foundation/layout/PaddingValues", "calculateBottomPadding-D9Ej5fM",
         "()F", .allocRef tag :: rest =>
-      let v := if tag == "a" then padA.2.2.2 else padB.2.2.2
-      .inl (some { st with pc := st.pc + 1, stack := .f32 v :: rest })
+      match tag with
+      | "a" => .inl (some { st with pc := st.pc + 1, stack := .f32 padA.2.2.2 :: rest })
+      | "b" => .inl (some { st with pc := st.pc + 1, stack := .f32 padB.2.2.2 :: rest })
+      | _ => .inr none
     | "java/lang/CharSequence", "length", "()I", .str s :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i32 (UInt32.ofNat s.length) :: rest })
     | _, _, _, _ => .inr none
@@ -196,7 +225,7 @@ def mkUiUtilHooks
       let v : UtilVal := match parseLong s with | some l => .boxedLong l | none => .null
       .inl (some { st with pc := st.pc + 1, stack := v :: rest })
     | "kotlin/text/StringsKt", "toDoubleOrNull", "(Ljava/lang/String;)Ljava/lang/Double;", .str s :: rest =>
-      let v : UtilVal := match parseDouble s with | some d => .f64 d | none => .null
+      let v : UtilVal := match parseDouble s with | some d => .ext (.boxedDouble d) | none => .null
       .inl (some { st with pc := st.pc + 1, stack := v :: rest })
     | "java/lang/Double", "isNaN", "(D)Z", d :: rest =>
       match d.asF64? with
@@ -212,7 +241,38 @@ def mkUiUtilHooks
       .inl (some { st with pc := st.pc + 1, stack := .pair a b :: rest })
     | _, _, _, _ => .inr none
 
-abbrev uiUtilHooks : Jvm.JvmHooks Empty Unit := mkUiUtilHooks
+/-- Full hooks for `UiUtil`: dispatches `WindowInsetsLerpKt$lerp$1.<init>` and
+    `PaddingValuesExtensionsKt$plus$1.<init>` to their lifted `_init_prog` bytecode. -/
+def mkUiUtilHooks
+    (insetsStart insetsStop : UInt32 × UInt32 × UInt32 × UInt32 := (0, 0, 0, 0))
+    (padA padB : Float32 × Float32 × Float32 × Float32 := (0.0, 0.0, 0.0, 0.0))
+    (lerpInt : UInt32 → UInt32 → Float32 → UInt32 := fun a _ _ => a)
+    (parseLong : String → Option UInt64 := fun _ => none)
+    (parseDouble : String → Option Float := fun _ => none) :
+    Jvm.JvmHooks UtilExt Unit :=
+  let base := mkUiUtilBaseHooks insetsStart insetsStop padA padB lerpInt parseLong parseDouble
+  { base with
+    stepInvokeSpecial := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt$lerp$1", "<init>",
+          "(Landroidx/compose/foundation/layout/WindowInsets;Landroidx/compose/foundation/layout/WindowInsets;F)V",
+          frac :: stop :: start :: .heapRef addr :: rest =>
+        match Jvm.runJvmRes base 20 WindowInsetsLerpKt_lerp_1_init_prog
+            (initUtilState [(0, .heapRef addr), (1, start), (2, stop), (3, frac)] st.jvmHeap) with
+        | some (.unit, endSt) =>
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := endSt.jvmHeap })
+        | _ => .inr none
+      | "com/alexvanyo/composelife/ui/util/PaddingValuesExtensionsKt$plus$1", "<init>",
+          "(Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/layout/PaddingValues;)V",
+          other :: self :: .heapRef addr :: rest =>
+        match Jvm.runJvmRes base 20 PaddingValuesExtensionsKt_plus_1_init_prog
+            (initUtilState [(0, .heapRef addr), (1, self), (2, other)] st.jvmHeap) with
+        | some (.unit, endSt) =>
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := endSt.jvmHeap })
+        | _ => .inr none
+      | _, _, _, _ => base.stepInvokeSpecial st cls method desc }
+
+abbrev uiUtilHooks : Jvm.JvmHooks UtilExt Unit := mkUiUtilHooks
 
 /-! ### WindowInsetsLerpKt -/
 
@@ -225,7 +285,7 @@ theorem windowInsetsLerp_lerp_equiv (frac : Float32) :
   ⟨0, _, rfl, rfl⟩
 
 theorem windowInsetsLerp_1_init_equiv (frac : Float32) :
-    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance wiLerpCls [])
+    let alloc := ({} : Jvm.JvmHeap UtilExt).alloc (.instance wiLerpCls [])
     ∃ endSt,
       Jvm.runJvmRes uiUtilHooks 20 WindowInsetsLerpKt_lerp_1_init_prog
         (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "start"), (2, .allocRef "stop"), (3, .f32 frac)] alloc.2) =
@@ -236,7 +296,7 @@ theorem windowInsetsLerp_1_init_equiv (frac : Float32) :
 theorem windowInsetsLerp_1_sides_equiv
     (s t : UInt32 × UInt32 × UInt32 × UInt32)
     (lerpInt : UInt32 → UInt32 → Float32 → UInt32) (frac : Float32) :
-    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance wiLerpCls
+    let alloc := ({} : Jvm.JvmHeap UtilExt).alloc (.instance wiLerpCls
       [("$start", .allocRef "start"), ("$stop", .allocRef "stop"), ("$fraction", .f32 frac)])
     let hooks := mkUiUtilHooks (insetsStart := s) (insetsStop := t) (lerpInt := lerpInt)
     Jvm.runJvm hooks 25 WindowInsetsLerpKt_lerp_1_getLeft_prog
@@ -263,7 +323,7 @@ theorem paddingValues_plus_equiv :
   ⟨0, _, rfl, rfl⟩
 
 theorem paddingValues_plus_1_init_equiv :
-    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance padPlusCls [])
+    let alloc := ({} : Jvm.JvmHeap UtilExt).alloc (.instance padPlusCls [])
     ∃ endSt,
       Jvm.runJvmRes uiUtilHooks 20 PaddingValuesExtensionsKt_plus_1_init_prog
         (initUtilState [(0, .heapRef alloc.1), (1, .allocRef "a"), (2, .allocRef "b")] alloc.2) =
@@ -272,7 +332,7 @@ theorem paddingValues_plus_1_init_equiv :
   ⟨_, rfl, rfl⟩
 
 theorem paddingValues_plus_1_sides_equiv (a b : Float32 × Float32 × Float32 × Float32) :
-    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance padPlusCls
+    let alloc := ({} : Jvm.JvmHeap UtilExt).alloc (.instance padPlusCls
       [("$this_plus", .allocRef "a"), ("$other", .allocRef "b")])
     let hooks := mkUiUtilHooks (padA := a) (padB := b)
     Jvm.runJvm hooks 30 PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog
@@ -296,7 +356,7 @@ theorem nonNegativeLong_basics_equiv :
       endSt.jvmHeap.getStatic? nnLongCls "keyboardOptions" = some (.heapRef 1) ∧
       utilGetField? endSt.jvmHeap 1 "androidx/compose/foundation/text/KeyboardOptions" "keyboardType" =
         some (.i32 3)) ∧
-    (let h := ({} : Jvm.JvmHeap Empty).setStatic nnLongCls "keyboardOptions" (.allocRef "KO")
+    (let h := ({} : Jvm.JvmHeap UtilExt).setStatic nnLongCls "keyboardOptions" (.allocRef "KO")
      Jvm.runJvm uiUtilHooks 10 NonNegativeLong_getKeyboardOptions_prog (initUtilState [] h) = some (.allocRef "KO")) ∧
     Jvm.runJvm uiUtilHooks 15 NonNegativeLongKt_nonNegativeLong_prog
       (initUtilState [(0, .allocRef "T")]) =
@@ -307,15 +367,15 @@ theorem nonNegativeLong_basics_equiv :
     accepts empty string, accepts any non-negative `UInt64` (including `0L` and `Long.MAX_VALUE`),
     and reverts on unparseable strings or negative signed `Int64` values (including `-1L` and `Long.MIN_VALUE`). -/
 theorem nonNegativeLong_transformInput_symbolic (v : UInt64) :
-    let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "x"), ("reverted", .i32 0)])
+    let alloc := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "x"), ("reverted", .i32 0)])
     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some v)) 40 NonNegativeLong_transformInput_prog
       (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef alloc.1)] alloc.2) = some (.unit, endSt) ∧
       utilGetField? endSt.jvmHeap alloc.1 "TextFieldBuffer" "reverted" =
         some (.i32 (if v.toBitVec.slt 0#64 then 1 else 0)) := by
   dsimp only
   let hooks := mkUiUtilHooks (parseLong := fun _ => some v)
-  let h0 := (({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "x"), ("reverted", .i32 0)])).2
-  let locs : Nat → Jvm.JvmVal Empty :=
+  let h0 := (({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "x"), ("reverted", .i32 0)])).2
+  let locs : Nat → Jvm.JvmVal UtilExt :=
     Jvm.setLocal (Jvm.setLocal (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef 0)] h0).locals 2 (.str "x")) 3 (.boxedLong v)
   have hprefix :
       Jvm.runJvmRes hooks 40 NonNegativeLong_transformInput_prog
@@ -359,27 +419,27 @@ theorem nonNegativeLong_transformInput_symbolic (v : UInt64) :
       exact ⟨_, rfl, rfl⟩
 
 theorem nonNegativeLong_transformInput_equiv :
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str ""), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str ""), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes uiUtilHooks 40 NonNegativeLong_transformInput_prog
        (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "abc"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "abc"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => none)) 40 NonNegativeLong_transformInput_prog
        (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "-1"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "-1"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some ((-1 : Int64).toUInt64))) 40 NonNegativeLong_transformInput_prog
        (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "-9223372036854775808"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "-9223372036854775808"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some 0x8000000000000000)) 40 NonNegativeLong_transformInput_prog
        (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "0"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "0"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some 0)) 40 NonNegativeLong_transformInput_prog
        (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "42"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "42"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some 42)) 40 NonNegativeLong_transformInput_prog
        (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) :=
@@ -394,7 +454,7 @@ theorem nonNegativeDouble_basics_equiv :
       endSt.jvmHeap.getStatic? nnDoubleCls "keyboardOptions" = some (.heapRef 1) ∧
       utilGetField? endSt.jvmHeap 1 "androidx/compose/foundation/text/KeyboardOptions" "keyboardType" =
         some (.i32 8)) ∧
-    (let h := ({} : Jvm.JvmHeap Empty).setStatic nnDoubleCls "keyboardOptions" (.allocRef "KO")
+    (let h := ({} : Jvm.JvmHeap UtilExt).setStatic nnDoubleCls "keyboardOptions" (.allocRef "KO")
      Jvm.runJvm uiUtilHooks 10 NonNegativeDouble_getKeyboardOptions_prog (initUtilState [] h) = some (.allocRef "KO")) ∧
     Jvm.runJvm uiUtilHooks 15 NonNegativeDoubleKt_nonNegativeDouble_prog
       (initUtilState [(0, .allocRef "T")]) =
@@ -404,35 +464,35 @@ theorem nonNegativeDouble_basics_equiv :
 /-- Boundary verification of `NonNegativeDouble.transformInput` including empty string, unparseable string,
     `NaN`, `-1.5`, `-0.0`, `+Infinity`, `-Infinity`, `0.0`, and `3.5`. -/
 theorem nonNegativeDouble_transformInput_equiv :
-    (let alloc := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str ""), ("reverted", .i32 0)])
+    (let alloc := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str ""), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes uiUtilHooks 40 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef alloc.1)] alloc.2) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap alloc.1 "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "bad"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "bad"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => none)) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "NaN"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "NaN"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (0.0 / 0.0))) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "-1.5"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "-1.5"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (-1.5))) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "-Infinity"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "-Infinity"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (-1.0 / 0.0))) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "-0.0"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "-0.0"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (Float.ofBits 0x8000000000000000))) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "Infinity"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "Infinity"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (1.0 / 0.0))) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
-    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance "TextFieldBuffer" [("text", .str "3.5"), ("reverted", .i32 0)])
+    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "3.5"), ("reverted", .i32 0)])
      ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some 3.5)) 50 NonNegativeDouble_transformInput_prog
        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef buf)] h) = some (.unit, endSt) ∧
        utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) :=

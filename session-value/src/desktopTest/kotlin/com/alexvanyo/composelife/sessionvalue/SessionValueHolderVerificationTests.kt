@@ -128,7 +128,9 @@ class SessionValueHolderVerificationTests {
                 |        SessionValue.RealJvmBytecode.MappedSessionValueHolder_setValue_prog
                 |        (initHolderJvmState [(0, .heapRef 0), (1, .ext (.obj v)), (2, .ext (.uuid vid))] hp mjh) =
                 |        some (.unit, endSt) ∧
-                |      endSt.heap.lastHolderSetValue = some (mappedSetValueInput (hp.fn1Eval fFrom) v vid)) ∧
+                |      endSt.heap.lastHolderSetValue =
+                |        some (holderId, (mappedSetValueInput (hp.fn1Eval fFrom) v vid).1,
+                |          (mappedSetValueInput (hp.fn1Eval fFrom) v vid).2)) ∧
                 |    (∃ endSt,
                 |      Jvm.runJvmRes holderHooks 40
                 |        SessionValue.RealJvmBytecode.SessionValueHolderImpl_Companion_serializer_lambda_0_prog

@@ -28,7 +28,7 @@ inductive ActionCardTab where
 
 /-- Pure UI-tree specification of `ActionCardNavigationBar`. -/
 def actionCardNavBarUi (activeTab : ActionCardTab) (isElevated : Bool) : List UiNode :=
-  let color : UInt64 := if isElevated then 0xFF202020 else 0xFF101010
+  let color : UInt64 := if isElevated then 0xFF20202000000000 else 0xFF10101000000000
   let speedSel := activeTab == .speed
   let editSel := activeTab == .edit
   let settingsSel := activeTab == .settings

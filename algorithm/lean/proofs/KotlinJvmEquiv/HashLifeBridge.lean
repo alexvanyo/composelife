@@ -15,6 +15,7 @@
  -/
 
 import Jvm.Proofs
+import AlgorithmDefs
 import KotlinJvmBytecode
 import models.HashLifeBridgeModel
 import theorems.HashLifeBridgeModelTheorems
@@ -130,8 +131,29 @@ private def hlGetIter (hp : HLBridgeHeap) (id : Nat) : List HLVal :=
 private def hlSetIter (hp : HLBridgeHeap) (id : Nat) (xs : List HLVal) : HLBridgeHeap :=
   { hp with iters := (id, xs) :: hp.iters.filter (fun p => p.1 != id) }
 
-private def intOffsetFromBitPacked (i : UInt32) : UInt64 :=
-  packIntOffset (i % 8) (i / 8)
+/-- Morton (Z-order) bit-to-`(x, y)` decoding matching `MacroCellKt.intOffsetList`. -/
+def intOffsetFromBitPacked (i : UInt32) : UInt64 :=
+  let x : UInt32 := (i &&& (1 : UInt32)) ||| ((i >>> (1 : UInt32)) &&& (2 : UInt32)) |||
+    ((i >>> (2 : UInt32)) &&& (4 : UInt32))
+  let y : UInt32 := ((i >>> (1 : UInt32)) &&& (1 : UInt32)) ||| ((i >>> (2 : UInt32)) &&& (2 : UInt32)) |||
+    ((i >>> (3 : UInt32)) &&& (4 : UInt32))
+  packIntOffset x y
+
+theorem intOffsetFromBitPacked_mortonIndex (x y : Nat) (hx : x < 8) (hy : y < 8) :
+    intOffsetFromBitPacked (UInt32.ofNat (Algorithm.mortonIndex x y)) =
+      packIntOffset (UInt32.ofNat x) (UInt32.ofNat y) := by
+  have hall : ∀ (a b : Fin 8),
+      intOffsetFromBitPacked (UInt32.ofNat (Algorithm.mortonIndex a.val b.val)) =
+        packIntOffset (UInt32.ofNat a.val) (UInt32.ofNat b.val) := by decide
+  exact hall ⟨x, hx⟩ ⟨y, hy⟩
+
+theorem mortonIndex_intOffsetFromBitPacked (i : Nat) (hi : i < 64) :
+    let p := intOffsetFromBitPacked (UInt32.ofNat i)
+    Algorithm.mortonIndex (unpackIntOffsetX p).toNat (unpackIntOffsetY p).toNat = i := by
+  have hall : ∀ (k : Fin 64),
+      let p := intOffsetFromBitPacked (UInt32.ofNat k.val)
+      Algorithm.mortonIndex (unpackIntOffsetX p).toNat (unpackIntOffsetY p).toNat = k.val := by decide
+  exact hall ⟨i, hi⟩
 
 /-- 64-bit population count (SWAR) matching `Algorithm.popcount64`. -/
 private def hlPopcount64 (x : UInt64) : UInt64 :=
@@ -177,6 +199,22 @@ private def hlListGetStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (id
   if idx.toNat < 64 then
     some (some (.ext (.boxedOffset (intOffsetFromBitPacked idx))), jh, hp)
   else none
+
+private def hlMaskGetStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (idx : UInt32) :
+    Option (Option HLVal × Jvm.JvmHeap HLBridgeExt × HLBridgeHeap) :=
+  if idx.toNat < 64 then
+    some (some (.i64 ((1 : UInt64) <<< UInt64.ofNat (Algorithm.mortonIndex (idx.toNat % 8) (idx.toNat / 8)))), jh, hp)
+  else none
+
+private def hlIterHasNextStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (id : Nat) :
+    Option (Option HLVal × Jvm.JvmHeap HLBridgeExt × HLBridgeHeap) :=
+  some (some (.i32 (if (hlGetIter hp id).isEmpty then 0 else 1)), jh, hp)
+
+private def hlIterNextStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (id : Nat) :
+    Option (Option HLVal × Jvm.JvmHeap HLBridgeExt × HLBridgeHeap) :=
+  match hlGetIter hp id with
+  | x :: rest => some (some x, jh, hlSetIter hp id rest)
+  | [] => none
 
 private def hlCellNodeInvokeStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap)
     (lv lvNe lvSw lvSe : UInt32) (szNw szNe szSw szSe : UInt64) (nw ne sw se : Nat) :
@@ -367,11 +405,9 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
           nextIterId := id + 1 }
         some (some (.ext (.iterRef id)), st.jvmHeap, hp')
       | "java/util/Iterator", "hasNext", "()Z", [.ext (.iterRef id)] =>
-        some (some (.i32 (if (hlGetIter st.heap id).isEmpty then 0 else 1)), st.jvmHeap, st.heap)
+        hlIterHasNextStep st.jvmHeap st.heap id
       | "java/util/Iterator", "next", "()Ljava/lang/Object;", [.ext (.iterRef id)] =>
-        match hlGetIter st.heap id with
-        | x :: rest => some (some x, st.jvmHeap, hlSetIter st.heap id rest)
-        | [] => none
+        hlIterNextStep st.jvmHeap st.heap id
       | _, _, _, _ => none)
     (invokeSpecial := fun st cls method desc args =>
       match cls, method, desc, args with
@@ -459,9 +495,7 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
           [.ext (.macroCell lv sz tag), .i32 tx, .i32 ty, .i32 b] =>
         some (some (.ext (.macroCell lv sz (st.heap.withCellTag tag tx ty (b != 0)))), st.jvmHeap, st.heap)
       | "kotlin/ULongArray", "get-s-VKNKU", "([JI)J", [.ext .maskArr, .i32 idx] =>
-        if idx.toNat < 64 then
-          some (some (.i64 ((1 : UInt64) <<< idx.toUInt64)), st.jvmHeap, st.heap)
-        else none
+        hlMaskGetStep st.jvmHeap st.heap idx
       | "kotlin/ULong", "constructor-impl", "(J)J", [.i64 v] =>
         some (some (.i64 v), st.jvmHeap, st.heap)
       | "kotlin/UInt", "constructor-impl", "(I)I", [.i32 v] =>
@@ -557,15 +591,9 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
           [.ext (.offsetSet cells)] =>
         some (some (.ext (.offsetSet cells)), st.jvmHeap, st.heap)
       | _, _, _, _ => none)
-    (invokeDynamic := fun st bsmKind bsmArg desc args =>
-      match bsmKind, bsmArg, desc, args with
-      | "makeConcatWithConstants", "HashLifeCellState(\x01)", "(Ljava/util/Set;)Ljava/lang/String;",
-          [.ext (.offsetSet _)] =>
-        some (some (.str "HashLifeCellState(...)"), st.jvmHeap, st.heap)
-      | _, _, _, _ => none)
     (formatConcatArgExt := fun _ _ v =>
       match v with
-      | .ext (.offsetSet _) => some "..."
+      | .ext (.offsetSet cells) => some (formatOffsetSet cells)
       | _ => none)
 
 private theorem hl_iteZero :
@@ -903,7 +931,7 @@ theorem macroCell_createLeafNode_nonEmpty_equiv :
     let cells := [packIntOffset 10 20, packIntOffset 13 22, packIntOffset 17 27, packIntOffset 100 100]
     Jvm.runJvm hlBridgeHooks (32 * 64 + 10 + 9) MacroCell_jbKt_createLeafNode_prog
       (initHLState [(0, .ext (.cellState cells)), (1, .i64 off)]) =
-    some (.i64 (((1 : UInt64) <<< 0) ||| ((1 : UInt64) <<< 19) ||| ((1 : UInt64) <<< 63))) := by
+    some (.i64 (((1 : UInt64) <<< 0) ||| ((1 : UInt64) <<< 13) ||| ((1 : UInt64) <<< 63))) := by
   dsimp only
   rw [macroCell_createLeafNode_equiv]
   rfl
@@ -1335,18 +1363,18 @@ theorem macroCell_createMacroCell_level4_equiv (cells : List UInt64) (off : UInt
 theorem macroCell_createMacroCell_level4_nonEmpty_equiv :
     let off := packIntOffset 10 20
     let cells :=
-      [ packIntOffset 10 20,  -- NW (0,0) -> bit 0
-        packIntOffset 19 21,  -- NE (1,1) -> bit 9
-        packIntOffset 12 30,  -- SW (2,2) -> bit 18
-        packIntOffset 18 28,  -- SE (0,0) -> bit 0
-        packIntOffset 25 35,  -- SE (7,7) -> bit 63
+      [ packIntOffset 10 20,  -- NW (0,0) -> Morton bit 0
+        packIntOffset 19 21,  -- NE (1,1) -> Morton bit 3
+        packIntOffset 12 30,  -- SW (2,2) -> Morton bit 12
+        packIntOffset 18 28,  -- SE (0,0) -> Morton bit 0
+        packIntOffset 25 35,  -- SE (7,7) -> Morton bit 63
         packIntOffset 26 20 ] -- outside 16x16 window -> ignored
     Jvm.runJvm hlBridgeHooks (4 * (32 * 64 + 3) + 200) MacroCell_jbKt_createMacroCell_prog
       (initHLState [(0, .ext (.cellState cells)), (1, .i64 off), (3, .i32 4)]) =
     some (.ext (.level4
       ((1 : UInt64) <<< 0)
-      ((1 : UInt64) <<< 9)
-      ((1 : UInt64) <<< 18)
+      ((1 : UInt64) <<< 3)
+      ((1 : UInt64) <<< 12)
       (((1 : UInt64) <<< 0) ||| ((1 : UInt64) <<< 63))
       5)) := by
   dsimp only
@@ -1489,27 +1517,620 @@ theorem macroCell_createMacroCell_gt4_equiv
     dsimp only [neOff', swOff', seOff']
     rw [hlvAdd, hmkOff, hmkOff, hmkOff, hd'])
 
-set_option maxHeartbeats 1000000 in
-theorem macroCell_yieldLeafNode_zero_equiv :
-    ∃ endSt,
-      Jvm.runJvmRes hlBridgeHooks 1200 MacroCell_jbKt_yieldLeafNode_prog
-        (initHLState [(0, .ext (.seqScope 0)), (1, .i64 0), (3, .i64 0),
-          (5, .ext (.intRect 0 0 8 8)), (6, .ext (.cont 0))]) =
-        some (.ext .unitObj, endSt) ∧
-      endSt.heap.yielded = [] :=
-  ⟨_, Jvm.runJvmRes_of_runJvmResFast0 hlBridgeHooks _ _ _ _ rfl rfl, rfl⟩
+/-- Pure specification of `yieldLeafNode`'s 64-bit Morton loop from index `64 - k` to `63`. -/
+def yieldLeafNodeFrom (leaf off : UInt64) (l t r b : UInt32) (acc : List UInt64) : Nat → List UInt64
+  | 0 => acc
+  | k + 1 =>
+    let idx := UInt32.ofNat (64 - (k + 1))
+    let bitSet := (leaf &&& ((1 : UInt64) <<< idx.toUInt64)) != 0
+    let p := intOffsetFromBitPacked idx
+    let x := unpackIntOffsetX p
+    let y := unpackIntOffsetY p
+    let inWin := !x.toBitVec.slt l.toBitVec && x.toBitVec.slt r.toBitVec &&
+      !y.toBitVec.slt t.toBitVec && y.toBitVec.slt b.toBitVec
+    let acc' := if bitSet && inWin then acc ++ [addIntOffset off p] else acc
+    yieldLeafNodeFrom leaf off l t r b acc' k
 
-set_option maxHeartbeats 1500000 in
+/-- Pure specification of `MacroCell.jb.kt`'s `yieldLeafNode(leaf, offset, cellWindow)`. -/
+def yieldLeafNodeSpec (leaf off : UInt64) (l t r b : UInt32) : List UInt64 :=
+  yieldLeafNodeFrom leaf off l t r b [] 64
+
+private theorem yieldLeafNodeFrom_zero (off : UInt64) (l t r b : UInt32) (acc : List UInt64) :
+    ∀ k, yieldLeafNodeFrom 0 off l t r b acc k = acc
+  | 0 => rfl
+  | k + 1 => by
+    unfold yieldLeafNodeFrom
+    have h0 : ((0 : UInt64) &&& ((1 : UInt64) <<< (UInt32.ofNat (64 - (k + 1))).toUInt64)) = 0 := by
+      apply UInt64.eq_of_toBitVec_eq; simp
+    simp only [h0, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    exact yieldLeafNodeFrom_zero off l t r b acc k
+
+private theorem hl_runRes_nonbranch_step {fuel : Nat} {prog : List Jvm.JvmInstr} {st st' : HLState}
+    {instr : Jvm.JvmInstr} (hget : prog[st.pc]? = some instr) (hnbr : Jvm.isBranchInstr instr = false)
+    (hstep : Jvm.stepInstr hlBridgeHooks instr st = .inl (some st')) :
+    Jvm.runJvmRes hlBridgeHooks (fuel + 1) prog st = Jvm.runJvmRes hlBridgeHooks fuel prog st' := by
+  rw [Jvm.runJvmRes_nonbranch hlBridgeHooks fuel prog st instr hget hnbr, hstep]
+
+private theorem hl_step_aload {pc slot : Nat} {stk : List HLVal} {locs : Nat → HLVal}
+    {jh : Jvm.JvmHeap HLBridgeExt} {hp : HLBridgeHeap} {v : HLVal} (hv : locs slot = v) :
+    Jvm.stepInstr hlBridgeHooks (.aload slot) ⟨pc, stk, locs, jh, hp⟩ =
+      Sum.inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
+  cases hv; rfl
+
+private theorem hl_step_lload {pc slot : Nat} {stk : List HLVal} {locs : Nat → HLVal}
+    {jh : Jvm.JvmHeap HLBridgeExt} {hp : HLBridgeHeap} {v : HLVal} (hv : locs slot = v) :
+    Jvm.stepInstr hlBridgeHooks (.lload slot) ⟨pc, stk, locs, jh, hp⟩ =
+      Sum.inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
+  cases hv; rfl
+
+private theorem hl_step_iload {pc slot : Nat} {stk : List HLVal} {locs : Nat → HLVal}
+    {jh : Jvm.JvmHeap HLBridgeExt} {hp : HLBridgeHeap} {v : HLVal} (hv : locs slot = v) :
+    Jvm.stepInstr hlBridgeHooks (.iload slot) ⟨pc, stk, locs, jh, hp⟩ =
+      Sum.inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
+  cases hv; rfl
+
+private theorem hl_runRes_ifeq_zero {fuel target : Nat} {prog : List Jvm.JvmInstr} {st : HLState}
+    {v : HLVal} {rest : List HLVal}
+    (hget : prog[st.pc]? = some (.ifeq target)) (hstk : st.stack = v :: rest)
+    (hz : hlBridgeHooks.isZero? v = some true) :
+    Jvm.runJvmRes hlBridgeHooks (fuel + 1) prog st =
+      Jvm.runJvmRes hlBridgeHooks fuel prog { st with pc := target, stack := rest } := by
+  rw [Jvm.runJvmRes, hget, hstk]; dsimp only
+  change (match hlBridgeHooks.isZero? v with | some true => _ | some false => _ | none => none) = _
+  rw [hz]
+
+private theorem hl_runRes_ifeq_nonzero {fuel target : Nat} {prog : List Jvm.JvmInstr} {st : HLState}
+    {v : HLVal} {rest : List HLVal}
+    (hget : prog[st.pc]? = some (.ifeq target)) (hstk : st.stack = v :: rest)
+    (hnz : hlBridgeHooks.isZero? v = some false) :
+    Jvm.runJvmRes hlBridgeHooks (fuel + 1) prog st =
+      Jvm.runJvmRes hlBridgeHooks fuel prog { st with pc := st.pc + 1, stack := rest } := by
+  rw [Jvm.runJvmRes, hget, hstk]; dsimp only
+  change (match hlBridgeHooks.isZero? v with | some true => _ | some false => _ | none => none) = _
+  rw [hnz]
+
+private theorem hl_run_ifeq_nonzero {fuel target : Nat} {prog : List Jvm.JvmInstr} {st : HLState}
+    {v : HLVal} {rest : List HLVal}
+    (hget : prog[st.pc]? = some (.ifeq target)) (hstk : st.stack = v :: rest)
+    (hnz : hlBridgeHooks.isZero? v = some false) :
+    Jvm.runJvm hlBridgeHooks (fuel + 1) prog st =
+      Jvm.runJvm hlBridgeHooks fuel prog { st with pc := st.pc + 1, stack := rest } := by
+  rw [Jvm.runJvm, hget, hstk]; dsimp only; rw [hl_iteZero, hnz]
+
+private theorem hl_list_get_step_empty (pc : Nat) (idx : UInt32)
+    (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (hlt : idx.toNat < 64) :
+    Jvm.stepInstr hlBridgeHooks (.invokeinterface "java/util/List" "get" "(I)Ljava/lang/Object;")
+      ({ pc := pc, stack := [.i32 idx, .ext .intOffsetList],
+         locals := locs, jvmHeap := jh, heap := hp } : HLState) =
+      .inl (some ({ pc := pc + 1,
+                    stack := [.ext (.boxedOffset (intOffsetFromBitPacked idx))],
+                    locals := locs, jvmHeap := jh, heap := hp } : HLState)) := by
+  have h0 : Jvm.stepInstr hlBridgeHooks (.invokeinterface "java/util/List" "get" "(I)Ljava/lang/Object;")
+      ({ pc := pc, stack := [.i32 idx, .ext .intOffsetList],
+         locals := locs, jvmHeap := jh, heap := hp } : HLState) =
+      hlBridgeHooks.stepInvokeInterface
+        ({ pc := pc, stack := [.i32 idx, .ext .intOffsetList],
+           locals := locs, jvmHeap := jh, heap := hp } : HLState)
+        "java/util/List" "get" "(I)Ljava/lang/Object;" := rfl
+  rw [h0]; unfold hlBridgeHooks
+  apply mkSimpleHooks_stepInvokeInterface_some
+    (args := [.ext HLBridgeExt.intOffsetList, .i32 idx])
+    (rest := [])
+    (ret := .ext (HLBridgeExt.boxedOffset (intOffsetFromBitPacked idx)))
+  · rfl
+  · change hlListGetStep jh hp idx = _
+    unfold hlListGetStep
+    simp only [hlt, ↓reduceIte]
+
+private theorem yieldLeafNode_loop :
+    ∀ (k : Nat), k ≤ 64 →
+      ∀ (extra : Nat) (sId : Nat) (leaf off : UInt64) (l t r b : UInt32)
+        (locs : Nat → HLVal) (fields : List (String × HLVal)) (hp : HLBridgeHeap),
+        locs 0 = .ext (.seqScope sId) →
+        locs 1 = .i64 leaf →
+        locs 3 = .i64 off →
+        locs 5 = .ext (.intRect l t r b) →
+        locs 8 = .i32 (UInt32.ofNat (64 - k)) →
+        locs 15 = .heapRef 0 →
+        locs 16 = .ext .suspended →
+        ∃ endSt,
+          Jvm.runJvmRes hlBridgeHooks (95 * k + 10 + extra) MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 37, stack := [], locals := locs,
+              jvmHeap := ⟨#[.instance hlYieldCls fields], []⟩, heap := hp } =
+            some (.ext .unitObj, endSt) ∧
+          endSt.heap.yielded = yieldLeafNodeFrom leaf off l t r b hp.yielded k
+  | 0, _, extra, _, _, _, _, _, _, _, locs, fields, hp, _, _, _, _, h8, _, _ => by
+    have h0fuel : 95 * 0 + 10 + extra = (extra + 5) + 5 := by omega
+    rw [h0fuel, Jvm.runJvmRes]
+    dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+      List.getElem?_cons_zero, List.getElem?_cons_succ]
+    rw [h8]
+    exact ⟨_, rfl, rfl⟩
+  | k + 1, hk, extra, sId, leaf, off, l, t, r, b, locs, fields, hp, h0, h1, h3, h5, h8, h15, h16 => by
+    let idx : UInt32 := UInt32.ofNat (64 - (k + 1))
+    let jh0 : Jvm.JvmHeap HLBridgeExt := ⟨#[.instance hlYieldCls fields], []⟩
+    have hidxLt : idx.toNat < 64 := by
+      change (64 - (k + 1)) % 4294967296 < 64; omega
+    have hsle : ((64 : UInt32).toBitVec.sle idx.toBitVec) = false := by
+      change BitVec.sle (BitVec.ofNat 32 64) (BitVec.ofNat 32 (64 - (k + 1))) = false
+      rw [BitVec.sle_eq_decide]
+      have h1' : (BitVec.ofNat 32 64).toInt = 64 := rfl
+      have h2' : (BitVec.ofNat 32 (64 - (k + 1))).toInt = (64 - (k + 1) : Int) := by
+        rw [BitVec.toInt_eq_toNat_cond]; simp only [BitVec.toNat_ofNat]; split <;> omega
+      rw [h1', h2']; exact decide_eq_false (by omega)
+    have hinc : idx + 1 = UInt32.ofNat (64 - k) := by
+      apply UInt32.eq_of_toBitVec_eq; apply BitVec.eq_of_toNat_eq
+      change ((64 - (k + 1)) % 4294967296 + 1) % 4294967296 = (64 - k) % 4294967296; omega
+    have hJump161 : ∀ (f : Nat) (locs' : Nat → HLVal) (fields' : List (String × HLVal)) (hp' : HLBridgeHeap),
+        locs' 8 = .i32 idx →
+        Jvm.runJvmRes hlBridgeHooks (f + 2) MacroCell_jbKt_yieldLeafNode_prog
+          { pc := 161, stack := [], locals := locs',
+            jvmHeap := ⟨#[.instance hlYieldCls fields'], []⟩, heap := hp' } =
+        Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+          { pc := 37, stack := [], locals := Jvm.setLocal locs' 8 (.i32 (UInt32.ofNat (64 - k))),
+            jvmHeap := ⟨#[.instance hlYieldCls fields'], []⟩, heap := hp' } := by
+      intro f locs' fields' hp' hl8
+      rw [Jvm.runJvmRes]
+      dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ]
+      rw [hl8]; dsimp only [Jvm.JvmVal.asI32?]
+      have h1u : Int32.toUInt32 1 = 1 := rfl
+      rw [h1u, hinc]
+      rfl
+    let masked : UInt64 := leaf &&& ((1 : UInt64) <<< idx.toUInt64)
+    let cmpRes : UInt32 :=
+      if masked == 0 then 0 else if masked.toBitVec.slt 0#64 then 4294967295 else 1
+    have hPre49 : ∀ (f : Nat),
+        Jvm.runJvmRes hlBridgeHooks (f + 12) MacroCell_jbKt_yieldLeafNode_prog
+          { pc := 37, stack := [], locals := locs, jvmHeap := jh0, heap := hp } =
+        Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+          { pc := 49, stack := [.i32 cmpRes], locals := locs, jvmHeap := jh0, heap := hp } := by
+      intro f
+      rw [Jvm.runJvmRes]
+      dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ]
+      rw [h8]
+      rw [Jvm.runJvmRes]
+      dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ]
+      rw [Jvm.runJvmRes]
+      dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI32?]
+      rw [hsle]; simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [Jvm.runJvmRes]
+      dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ]
+      rw [h1]
+      rw [Jvm.runJvmRes]
+      dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ]
+      rw [Jvm.runJvmRes]
+      dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ]
+      rw [h8]
+      rw [Jvm.runJvmRes]
+      dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI64?, Jvm.JvmVal.asI32?]
+      rw [u64_shl_and63]
+      rfl
+    unfold yieldLeafNodeFrom
+    dsimp only [idx]
+    by_cases hbit : masked == 0
+    · have hbitFalse : ((leaf &&& ((1 : UInt64) <<< idx.toUInt64)) != 0) = false := by
+        change (!(masked == 0)) = false; rw [hbit]; rfl
+      have hspecF : (if (((leaf &&& ((1 : UInt64) <<< idx.toUInt64)) != 0) &&
+          (!((unpackIntOffsetX (intOffsetFromBitPacked idx)).toBitVec.slt l.toBitVec) &&
+            (unpackIntOffsetX (intOffsetFromBitPacked idx)).toBitVec.slt r.toBitVec &&
+            !((unpackIntOffsetY (intOffsetFromBitPacked idx)).toBitVec.slt t.toBitVec) &&
+            (unpackIntOffsetY (intOffsetFromBitPacked idx)).toBitVec.slt b.toBitVec)) = true
+          then hp.yielded ++ [addIntOffset off (intOffsetFromBitPacked idx)] else hp.yielded) = hp.yielded := by
+        rw [hbitFalse]; rfl
+      have hcmp0 : cmpRes = 0 := by simp [cmpRes, hbit]
+      obtain ⟨endSt, hrun, hy⟩ := yieldLeafNode_loop k (by omega) (extra + 80) sId leaf off l t r b
+        (Jvm.setLocal locs 8 (.i32 (UInt32.ofNat (64 - k)))) fields hp
+        (by simp [Jvm.setLocal, h0]) (by simp [Jvm.setLocal, h1]) (by simp [Jvm.setLocal, h3])
+        (by simp [Jvm.setLocal, h5]) rfl (by simp [Jvm.setLocal, h15]) (by simp [Jvm.setLocal, h16])
+      refine ⟨endSt, ?_, ?_⟩
+      · rw [show 95 * (k + 1) + 10 + extra = (95 * k + 10 + (extra + 80) + 3) + 12 by omega, hPre49, hcmp0]
+        rw [hl_runRes_ifeq_zero (by rfl) rfl rfl]
+        rw [hJump161 (95 * k + 10 + (extra + 80)) locs fields hp h8]
+        exact hrun
+      · rw [hy]; exact congrArg (yieldLeafNodeFrom leaf off l t r b · k) hspecF.symm
+    · have hbitEqF : (masked == 0) = false := Bool.eq_false_iff.mpr hbit
+      have hbitTrue : ((leaf &&& ((1 : UInt64) <<< idx.toUInt64)) != 0) = true := by
+        change (!(masked == 0)) = true; rw [hbitEqF]; rfl
+      have hcmpNz : hlBridgeHooks.isZero? (.i32 cmpRes) = some false := by
+        dsimp only [cmpRes]; rw [hbitEqF]; simp only [Bool.false_eq_true, ↓reduceIte]
+        cases masked.toBitVec.slt 0#64 <;> rfl
+      let p := intOffsetFromBitPacked idx
+      let x := unpackIntOffsetX p
+      let y := unpackIntOffsetY p
+      let locs59 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 11 (.i32 idx)) 12 (.i32 0)) 9 (.i64 p)
+      let locs69 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs59 11 (.i32 l)) 12 (.i32 r)) 13 (.i32 x)
+      have h50_71 : ∀ (f : Nat),
+          Jvm.runJvmRes hlBridgeHooks (f + 21) MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 50, stack := [], locals := locs, jvmHeap := jh0, heap := hp } =
+          Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 71, stack := [.i32 x, .i32 l], locals := locs69, jvmHeap := jh0, heap := hp } := by
+        intro f
+        have h50_56 :
+            Jvm.runJvmRes hlBridgeHooks (f + 21) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 50, stack := [], locals := locs, jvmHeap := jh0, heap := hp } =
+            Jvm.runJvmRes hlBridgeHooks (f + 15) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 56, stack := [.i32 idx, .ext .intOffsetList],
+                locals := Jvm.setLocal (Jvm.setLocal locs 11 (.i32 idx)) 12 (.i32 0),
+                jvmHeap := jh0, heap := hp } := by
+          rw [Jvm.runJvmRes]
+          dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+            List.getElem?_cons_zero, List.getElem?_cons_succ]
+          rw [h8]; rfl
+        have h56_57 :
+            Jvm.runJvmRes hlBridgeHooks (f + 15) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 56, stack := [.i32 idx, .ext .intOffsetList],
+                locals := Jvm.setLocal (Jvm.setLocal locs 11 (.i32 idx)) 12 (.i32 0),
+                jvmHeap := jh0, heap := hp } =
+            Jvm.runJvmRes hlBridgeHooks (f + 14) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 57, stack := [.ext (.boxedOffset p)],
+                locals := Jvm.setLocal (Jvm.setLocal locs 11 (.i32 idx)) 12 (.i32 0),
+                jvmHeap := jh0, heap := hp } := by
+          rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_list_get_step_empty 56 idx _ jh0 hp hidxLt)]
+        have h57_60 :
+            Jvm.runJvmRes hlBridgeHooks (f + 14) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 57, stack := [.ext (.boxedOffset p)],
+                locals := Jvm.setLocal (Jvm.setLocal locs 11 (.i32 idx)) 12 (.i32 0),
+                jvmHeap := jh0, heap := hp } =
+            Jvm.runJvmRes hlBridgeHooks (f + 11) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 60, stack := [], locals := locs59, jvmHeap := jh0, heap := hp } := rfl
+        have h60_71 :
+            Jvm.runJvmRes hlBridgeHooks (f + 11) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 60, stack := [], locals := locs59, jvmHeap := jh0, heap := hp } =
+            Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 71, stack := [.i32 x, .i32 l], locals := locs69, jvmHeap := jh0, heap := hp } := by
+          have hl5_59 : locs59 5 = .ext (.intRect l t r b) := by simp [locs59, Jvm.setLocal, h5]
+          rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl5_59)]
+          have h61_63 :
+              Jvm.runJvmRes hlBridgeHooks (f + 10) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 61, stack := [.ext (.intRect l t r b)], locals := locs59, jvmHeap := jh0, heap := hp } =
+              Jvm.runJvmRes hlBridgeHooks (f + 8) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 63, stack := [], locals := Jvm.setLocal locs59 11 (.i32 l), jvmHeap := jh0, heap := hp } := rfl
+          rw [h61_63]
+          rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload (v := .ext (.intRect l t r b)) (by simp [Jvm.setLocal, hl5_59]))]
+          rfl
+        rw [h50_56, h56_57, h57_60, h60_71]
+      have hXbranch : ∀ (f : Nat),
+          Jvm.runJvmRes hlBridgeHooks (f + 6) MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 71, stack := [.i32 x, .i32 l], locals := locs69, jvmHeap := jh0, heap := hp } =
+          Jvm.runJvmRes hlBridgeHooks
+            (if x.toBitVec.slt l.toBitVec then f + 4 else f)
+            MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 80,
+              stack := [.i32 (if !x.toBitVec.slt l.toBitVec && x.toBitVec.slt r.toBitVec then 1 else 0)],
+              locals := locs69, jvmHeap := jh0, heap := hp } := by
+        intro f
+        rw [Jvm.runJvmRes]
+        dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+          List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI32?]
+        cases hxlt : x.toBitVec.slt l.toBitVec
+        · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+          change Jvm.runJvmRes hlBridgeHooks (f + 5) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 72, stack := [], locals := locs69, jvmHeap := jh0, heap := hp } = _
+          have h72_74 :
+              Jvm.runJvmRes hlBridgeHooks (f + 5) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 72, stack := [], locals := locs69, jvmHeap := jh0, heap := hp } =
+              Jvm.runJvmRes hlBridgeHooks (f + 3) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 74, stack := [.i32 r, .i32 x], locals := locs69, jvmHeap := jh0, heap := hp } := rfl
+          rw [h72_74, Jvm.runJvmRes]
+          dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+            List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI32?]
+          have hsleXr : r.toBitVec.sle x.toBitVec = !x.toBitVec.slt r.toBitVec := by
+            rw [BitVec.sle_eq_decide, BitVec.slt_eq_decide]
+            by_cases h : x.toBitVec.toInt < r.toBitVec.toInt <;> simp [h] <;> omega
+          rw [hsleXr]
+          cases hxr : x.toBitVec.slt r.toBitVec
+          · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true]; rfl
+          · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]; rfl
+        · simp only [↓reduceIte, Bool.not_true, Bool.false_and, Bool.false_eq_true]
+          rfl
+      cases hXin : (!x.toBitVec.slt l.toBitVec && x.toBitVec.slt r.toBitVec)
+      · let remFuel := 95 * k + 10 + (extra + 52)
+        obtain ⟨endSt, hrun, hy⟩ := yieldLeafNode_loop k (by omega)
+          (extra + 52 + (if x.toBitVec.slt l.toBitVec then 4 else 0))
+          sId leaf off l t r b
+          (Jvm.setLocal locs69 8 (.i32 (UInt32.ofNat (64 - k)))) fields hp
+          (by simp [locs69, locs59, Jvm.setLocal, h0]) (by simp [locs69, locs59, Jvm.setLocal, h1])
+          (by simp [locs69, locs59, Jvm.setLocal, h3]) (by simp [locs69, locs59, Jvm.setLocal, h5])
+          rfl (by simp [locs69, locs59, Jvm.setLocal, h15]) (by simp [locs69, locs59, Jvm.setLocal, h16])
+        refine ⟨endSt, ?_, ?_⟩
+        · rw [show 95 * (k + 1) + 10 + extra = (remFuel + 31) + 12 by omega, hPre49]
+          rw [hl_runRes_ifeq_nonzero (by rfl) rfl hcmpNz]
+          rw [show remFuel + 30 = (remFuel + 9) + 21 by omega, h50_71]
+          rw [show remFuel + 9 = (remFuel + 3) + 6 by omega, hXbranch]
+          simp only [hXin, Bool.false_eq_true, ↓reduceIte]
+          have hf80 : (if x.toBitVec.slt l.toBitVec then remFuel + 3 + 4 else remFuel + 3) =
+              (95 * k + 10 + (extra + 52 + (if x.toBitVec.slt l.toBitVec then 4 else 0)) + 2) + 1 := by
+            dsimp only [remFuel]; cases x.toBitVec.slt l.toBitVec <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+          rw [hf80, hl_runRes_ifeq_zero (by rfl) rfl rfl]
+          rw [hJump161 _ locs69 fields hp (by simp [locs69, locs59, Jvm.setLocal, h8, idx])]
+          exact hrun
+        · rw [hy]; simp only [Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      · have hxnl : x.toBitVec.slt l.toBitVec = false := by
+          cases h1' : x.toBitVec.slt l.toBitVec <;> simp_all
+        have hxr : x.toBitVec.slt r.toBitVec = true := by
+          cases h2' : x.toBitVec.slt r.toBitVec <;> simp_all
+        let locs90 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs69 11 (.i32 t)) 12 (.i32 b)) 13 (.i32 y)
+        have h81_92 : ∀ (f : Nat),
+            Jvm.runJvmRes hlBridgeHooks (f + 11) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 81, stack := [], locals := locs69, jvmHeap := jh0, heap := hp } =
+            Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 92, stack := [.i32 y, .i32 t], locals := locs90, jvmHeap := jh0, heap := hp } := by
+          intro f
+          have hl5_69 : locs69 5 = .ext (.intRect l t r b) := by simp [locs69, locs59, Jvm.setLocal, h5]
+          have hl9_69 : locs69 9 = .i64 p := by simp [locs69, locs59, Jvm.setLocal]
+          rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl5_69)]
+          have h82_84 :
+              Jvm.runJvmRes hlBridgeHooks (f + 10) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 82, stack := [.ext (.intRect l t r b)], locals := locs69, jvmHeap := jh0, heap := hp } =
+              Jvm.runJvmRes hlBridgeHooks (f + 8) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 84, stack := [], locals := Jvm.setLocal locs69 11 (.i32 t), jvmHeap := jh0, heap := hp } := rfl
+          rw [h82_84]
+          rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload (v := .ext (.intRect l t r b)) (by simp [Jvm.setLocal, hl5_69]))]
+          have h85_87 :
+              Jvm.runJvmRes hlBridgeHooks (f + 7) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 85, stack := [.ext (.intRect l t r b)],
+                  locals := Jvm.setLocal locs69 11 (.i32 t), jvmHeap := jh0, heap := hp } =
+              Jvm.runJvmRes hlBridgeHooks (f + 5) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 87, stack := [],
+                  locals := Jvm.setLocal (Jvm.setLocal locs69 11 (.i32 t)) 12 (.i32 b),
+                  jvmHeap := jh0, heap := hp } := rfl
+          rw [h85_87]
+          rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_lload (v := .i64 p) (by simp [Jvm.setLocal, hl9_69]))]
+          rfl
+        have hYbranch : ∀ (f : Nat),
+            Jvm.runJvmRes hlBridgeHooks (f + 6) MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 92, stack := [.i32 y, .i32 t], locals := locs90, jvmHeap := jh0, heap := hp } =
+            Jvm.runJvmRes hlBridgeHooks
+              (if y.toBitVec.slt t.toBitVec then f + 4 else f)
+              MacroCell_jbKt_yieldLeafNode_prog
+              { pc := 101,
+                stack := [.i32 (if !y.toBitVec.slt t.toBitVec && y.toBitVec.slt b.toBitVec then 1 else 0)],
+                locals := locs90, jvmHeap := jh0, heap := hp } := by
+          intro f
+          rw [Jvm.runJvmRes]
+          dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+            List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI32?]
+          cases hylt : y.toBitVec.slt t.toBitVec
+          · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+            change Jvm.runJvmRes hlBridgeHooks (f + 5) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 93, stack := [], locals := locs90, jvmHeap := jh0, heap := hp } = _
+            have h93_95 :
+                Jvm.runJvmRes hlBridgeHooks (f + 5) MacroCell_jbKt_yieldLeafNode_prog
+                  { pc := 93, stack := [], locals := locs90, jvmHeap := jh0, heap := hp } =
+                Jvm.runJvmRes hlBridgeHooks (f + 3) MacroCell_jbKt_yieldLeafNode_prog
+                  { pc := 95, stack := [.i32 b, .i32 y], locals := locs90, jvmHeap := jh0, heap := hp } := rfl
+            rw [h93_95, Jvm.runJvmRes]
+            dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
+              List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI32?]
+            have hsleYb : b.toBitVec.sle y.toBitVec = !y.toBitVec.slt b.toBitVec := by
+              rw [BitVec.sle_eq_decide, BitVec.slt_eq_decide]
+              by_cases h : y.toBitVec.toInt < b.toBitVec.toInt <;> simp [h] <;> omega
+            rw [hsleYb]
+            cases hyb : y.toBitVec.slt b.toBitVec
+            · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true]; rfl
+            · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]; rfl
+          · simp only [↓reduceIte, Bool.not_true, Bool.false_and, Bool.false_eq_true]
+            rfl
+        cases hYin : (!y.toBitVec.slt t.toBitVec && y.toBitVec.slt b.toBitVec)
+        · let remFuel := 95 * k + 10 + (extra + 34)
+          obtain ⟨endSt, hrun, hy⟩ := yieldLeafNode_loop k (by omega)
+            (extra + 34 + (if y.toBitVec.slt t.toBitVec then 4 else 0))
+            sId leaf off l t r b
+            (Jvm.setLocal locs90 8 (.i32 (UInt32.ofNat (64 - k)))) fields hp
+            (by simp [locs90, locs69, locs59, Jvm.setLocal, h0]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h1])
+            (by simp [locs90, locs69, locs59, Jvm.setLocal, h3]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h5])
+            rfl (by simp [locs90, locs69, locs59, Jvm.setLocal, h15]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h16])
+          refine ⟨endSt, ?_, ?_⟩
+          · rw [show 95 * (k + 1) + 10 + extra = (remFuel + 49) + 12 by omega, hPre49]
+            rw [hl_runRes_ifeq_nonzero (by rfl) rfl hcmpNz]
+            rw [show remFuel + 48 = (remFuel + 27) + 21 by omega, h50_71]
+            rw [show remFuel + 27 = (remFuel + 21) + 6 by omega, hXbranch]
+            simp only [hxnl, hxr, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+            rw [show remFuel + 21 = (remFuel + 20) + 1 by omega, hl_runRes_ifeq_nonzero (by rfl) rfl rfl]
+            rw [show remFuel + 20 = (remFuel + 9) + 11 by omega, h81_92]
+            rw [show remFuel + 9 = (remFuel + 3) + 6 by omega, hYbranch]
+            simp only [hYin, Bool.false_eq_true, ↓reduceIte]
+            have hf101 : (if y.toBitVec.slt t.toBitVec then remFuel + 3 + 4 else remFuel + 3) =
+                (95 * k + 10 + (extra + 34 + (if y.toBitVec.slt t.toBitVec then 4 else 0)) + 2) + 1 := by
+              dsimp only [remFuel]; cases y.toBitVec.slt t.toBitVec <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+            rw [hf101, hl_runRes_ifeq_zero (by rfl) rfl rfl]
+            rw [hJump161 _ locs90 fields hp (by simp [locs90, locs69, locs59, Jvm.setLocal, h8, idx])]
+            exact hrun
+          · rw [hy]
+            have hconjF : (true && !y.toBitVec.slt t.toBitVec && y.toBitVec.slt b.toBitVec) = false := by
+              rw [Bool.true_and, hYin]
+            have hcondF : ((leaf &&& ((1 : UInt64) <<< idx.toUInt64)) != 0 &&
+                (true && !y.toBitVec.slt t.toBitVec && y.toBitVec.slt b.toBitVec)) = false := by
+              rw [hconjF, Bool.and_false]
+            change yieldLeafNodeFrom leaf off l t r b hp.yielded k =
+              yieldLeafNodeFrom leaf off l t r b
+                (if ((leaf &&& ((1 : UInt64) <<< idx.toUInt64)) != 0 &&
+                    (true && !y.toBitVec.slt t.toBitVec && y.toBitVec.slt b.toBitVec)) = true
+                 then hp.yielded ++ [addIntOffset off p] else hp.yielded) k
+            rw [hcondF]; rfl
+        · have hynt : y.toBitVec.slt t.toBitVec = false := by
+            cases h1' : y.toBitVec.slt t.toBitVec <;> simp_all
+          have hyb : y.toBitVec.slt b.toBitVec = true := by
+            cases h2' : y.toBitVec.slt b.toBitVec <;> simp_all
+          let fields' : List (String × HLVal) :=
+            ("label", .i32 1) ::
+            (("J$2", .i64 p) ::
+              (("I$0", .i32 idx) ::
+                (("J$1", .i64 off) ::
+                  (("J$0", .i64 leaf) ::
+                    (("L$1", .ext (.intRect l t r b)) ::
+                      (("L$0", .ext (.seqScope sId)) ::
+                        fields.filter (·.1 != "L$0")).filter (·.1 != "L$1")).filter (·.1 != "J$0")).filter
+                      (·.1 != "J$1")).filter (·.1 != "I$0")).filter (·.1 != "J$2")).filter (·.1 != "label")
+          let hp' : HLBridgeHeap := { hp with yielded := hp.yielded ++ [addIntOffset off p] }
+          have h102_161 : ∀ (f : Nat),
+              Jvm.runJvmRes hlBridgeHooks (f + 32) MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 102, stack := [], locals := locs90, jvmHeap := jh0, heap := hp } =
+              Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+                { pc := 161, stack := [], locals := locs90,
+                  jvmHeap := ⟨#[.instance hlYieldCls fields'], []⟩, heap := hp' } := by
+            intro f
+            have hl0_90 : locs90 0 = .ext (.seqScope sId) := by simp [locs90, locs69, locs59, Jvm.setLocal, h0]
+            have hl1_90 : locs90 1 = .i64 leaf := by simp [locs90, locs69, locs59, Jvm.setLocal, h1]
+            have hl3_90 : locs90 3 = .i64 off := by simp [locs90, locs69, locs59, Jvm.setLocal, h3]
+            have hl5_90 : locs90 5 = .ext (.intRect l t r b) := by simp [locs90, locs69, locs59, Jvm.setLocal, h5]
+            have hl8_90 : locs90 8 = .i32 idx := by simp [locs90, locs69, locs59, Jvm.setLocal, h8, idx]
+            have hl9_90 : locs90 9 = .i64 p := by simp [locs90, locs69, locs59, Jvm.setLocal]
+            have hl15_90 : locs90 15 = .heapRef 0 := by simp [locs90, locs69, locs59, Jvm.setLocal, h15]
+            have hl16_90 : locs90 16 = .ext .suspended := by simp [locs90, locs69, locs59, Jvm.setLocal, h16]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl0_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_lload hl3_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_lload hl9_90)]
+            have h105_107 :
+                Jvm.runJvmRes hlBridgeHooks (f + 29) MacroCell_jbKt_yieldLeafNode_prog
+                  { pc := 105, stack := [.i64 p, .i64 off, .ext (.seqScope sId)],
+                    locals := locs90, jvmHeap := jh0, heap := hp } =
+                Jvm.runJvmRes hlBridgeHooks (f + 27) MacroCell_jbKt_yieldLeafNode_prog
+                  { pc := 107, stack := [.ext (.boxedOffset (addIntOffset off p)), .ext (.seqScope sId)],
+                    locals := locs90, jvmHeap := jh0, heap := hp } := rfl
+            rw [h105_107]
+            have hpf : ∀ (pc : Nat) (fld dsc : String) (v : HLVal) (stk : List HLVal) (fs : List (String × HLVal)),
+                Jvm.narrowForFieldDesc dsc v = v →
+                Jvm.stepInstr hlBridgeHooks (.putfield hlYieldCls fld dsc)
+                  ⟨pc, v :: .heapRef 0 :: stk, locs90, ⟨#[.instance hlYieldCls fs], []⟩, hp⟩ =
+                Sum.inl (some ⟨pc + 1, stk, locs90,
+                  ⟨#[.instance hlYieldCls ((fld, v) :: fs.filter (·.1 != fld))], []⟩, hp⟩) := by
+              intro pc fld dsc v stk fs hn
+              have h0 : Jvm.stepInstr hlBridgeHooks (.putfield hlYieldCls fld dsc)
+                  ⟨pc, v :: .heapRef 0 :: stk, locs90, ⟨#[.instance hlYieldCls fs], []⟩, hp⟩ =
+                Sum.inl (some ⟨pc + 1, stk, locs90,
+                  ⟨#[.instance hlYieldCls ((fld, Jvm.narrowForFieldDesc dsc v) :: fs.filter (·.1 != fld))], []⟩, hp⟩) := rfl
+              rw [h0, hn]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl15_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl15_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl0_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hpf _ _ _ _ _ _ rfl)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl15_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl5_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hpf _ _ _ _ _ _ rfl)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl15_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_lload hl1_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hpf _ _ _ _ _ _ rfl)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl15_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_lload hl3_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hpf _ _ _ _ _ _ rfl)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl15_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_iload hl8_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hpf _ _ _ _ _ _ rfl)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl15_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_lload hl9_90)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hpf _ _ _ _ _ _ rfl)]
+            rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl15_90)]
+            have h127_131 :
+                Jvm.runJvmRes hlBridgeHooks (f + 7) MacroCell_jbKt_yieldLeafNode_prog
+                  { pc := 127,
+                    stack := [.heapRef 0, .heapRef 0, .ext (.boxedOffset (addIntOffset off p)), .ext (.seqScope sId)],
+                    locals := locs90,
+                    jvmHeap := ⟨#[.instance hlYieldCls
+                      (("J$2", .i64 p) ::
+                        (("I$0", .i32 idx) ::
+                          (("J$1", .i64 off) ::
+                            (("J$0", .i64 leaf) ::
+                              (("L$1", .ext (.intRect l t r b)) ::
+                                (("L$0", .ext (.seqScope sId)) ::
+                                  fields.filter (·.1 != "L$0")).filter (·.1 != "L$1")).filter (·.1 != "J$0")).filter
+                                (·.1 != "J$1")).filter (·.1 != "I$0")).filter (·.1 != "J$2"))], []⟩,
+                    heap := hp } =
+                Jvm.runJvmRes hlBridgeHooks (f + 3) MacroCell_jbKt_yieldLeafNode_prog
+                  { pc := 131,
+                    stack := [.ext .unitObj, .ext .unitObj],
+                    locals := locs90,
+                    jvmHeap := ⟨#[.instance hlYieldCls fields'], []⟩,
+                    heap := hp' } := rfl
+            exact h127_131.trans (by
+              rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl16_90)]
+              rfl)
+          let remFuel := 95 * k + 10 + (extra + 2)
+          obtain ⟨endSt, hrun, hy⟩ := yieldLeafNode_loop k (by omega) (extra + 2) sId leaf off l t r b
+            (Jvm.setLocal locs90 8 (.i32 (UInt32.ofNat (64 - k)))) fields' hp'
+            (by simp [locs90, locs69, locs59, Jvm.setLocal, h0]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h1])
+            (by simp [locs90, locs69, locs59, Jvm.setLocal, h3]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h5])
+            rfl (by simp [locs90, locs69, locs59, Jvm.setLocal, h15]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h16])
+          refine ⟨endSt, ?_, ?_⟩
+          · rw [show 95 * (k + 1) + 10 + extra = (remFuel + 81) + 12 by omega, hPre49]
+            rw [hl_runRes_ifeq_nonzero (by rfl) rfl hcmpNz]
+            rw [show remFuel + 80 = (remFuel + 59) + 21 by omega, h50_71]
+            rw [show remFuel + 59 = (remFuel + 53) + 6 by omega, hXbranch]
+            simp only [hxnl, hxr, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+            rw [show remFuel + 53 = (remFuel + 52) + 1 by omega, hl_runRes_ifeq_nonzero (by rfl) rfl rfl]
+            rw [show remFuel + 52 = (remFuel + 41) + 11 by omega, h81_92]
+            rw [show remFuel + 41 = (remFuel + 35) + 6 by omega, hYbranch]
+            simp only [hynt, hyb, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+            rw [show remFuel + 35 = (remFuel + 34) + 1 by omega, hl_runRes_ifeq_nonzero (by rfl) rfl rfl]
+            rw [show remFuel + 34 = (remFuel + 2) + 32 by omega, h102_161]
+            rw [hJump161 _ locs90 fields' hp' (by simp [locs90, locs69, locs59, Jvm.setLocal, h8, idx])]
+            exact hrun
+          · rw [hy]
+            have hcondT : ((leaf &&& ((1 : UInt64) <<< idx.toUInt64)) != 0 &&
+                (true && !y.toBitVec.slt t.toBitVec && y.toBitVec.slt b.toBitVec)) = true := by
+              rw [hbitTrue, hynt, hyb]; rfl
+            change yieldLeafNodeFrom leaf off l t r b (hp.yielded ++ [addIntOffset off p]) k =
+              yieldLeafNodeFrom leaf off l t r b
+                (if ((leaf &&& ((1 : UInt64) <<< idx.toUInt64)) != 0 &&
+                    (true && !y.toBitVec.slt t.toBitVec && y.toBitVec.slt b.toBitVec)) = true
+                 then hp.yielded ++ [addIntOffset off p] else hp.yielded) k
+            rw [hcondT]; rfl
+
+theorem macroCell_yieldLeafNode_equiv (sId cId : Nat) (leaf off : UInt64) (l t r b : UInt32) :
+    ∃ endSt,
+      Jvm.runJvmRes hlBridgeHooks (95 * 64 + 10 + 30) MacroCell_jbKt_yieldLeafNode_prog
+        (initHLState [(0, .ext (.seqScope sId)), (1, .i64 leaf), (3, .i64 off),
+          (5, .ext (.intRect l t r b)), (6, .ext (.cont cId))]) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.yielded = yieldLeafNodeSpec leaf off l t r b := by
+  have hinit : ∀ f,
+      Jvm.runJvmRes hlBridgeHooks (f + 22) MacroCell_jbKt_yieldLeafNode_prog
+        (initHLState [(0, .ext (.seqScope sId)), (1, .i64 leaf), (3, .i64 off),
+          (5, .ext (.intRect l t r b)), (6, .ext (.cont cId))]) =
+      Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 37, stack := [],
+          locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+            (initHLState [(0, .ext (.seqScope sId)), (1, .i64 leaf), (3, .i64 off),
+              (5, .ext (.intRect l t r b)), (6, .ext (.cont cId))]).locals
+            15 (.heapRef 0)) 14 (.ext .unitObj)) 16 (.ext .suspended)) 7 (.i32 0)) 8 (.i32 0),
+          jvmHeap := ⟨#[.instance hlYieldCls [("label", .i32 0), ("result", .ext .unitObj), ("cont", .ext (.cont cId))]], []⟩,
+          heap := {} } := fun _ => rfl
+  rw [show 95 * 64 + 10 + 30 = (95 * 64 + 10 + 8) + 22 by omega, hinit]
+  exact yieldLeafNode_loop 64 (by omega) 8 sId leaf off l t r b _ _ {} rfl rfl rfl rfl rfl rfl rfl
+
+theorem macroCell_yieldLeafNode_zero_equiv (sId cId : Nat) (off : UInt64) (l t r b : UInt32) :
+    ∃ endSt,
+      Jvm.runJvmRes hlBridgeHooks (95 * 64 + 10 + 30) MacroCell_jbKt_yieldLeafNode_prog
+        (initHLState [(0, .ext (.seqScope sId)), (1, .i64 0), (3, .i64 off),
+          (5, .ext (.intRect l t r b)), (6, .ext (.cont cId))]) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.yielded = [] := by
+  obtain ⟨endSt, hrun, hy⟩ := macroCell_yieldLeafNode_equiv sId cId 0 off l t r b
+  refine ⟨endSt, hrun, ?_⟩
+  rw [hy]; exact yieldLeafNodeFrom_zero off l t r b [] 64
+
 theorem macroCell_yieldLeafNode_nonZero_equiv :
-    let leaf := ((1 : UInt64) <<< 0) ||| ((1 : UInt64) <<< 19) ||| ((1 : UInt64) <<< 63)
+    let leaf := ((1 : UInt64) <<< 0) ||| ((1 : UInt64) <<< 13) ||| ((1 : UInt64) <<< 63)
     let off := packIntOffset 10 20
     ∃ endSt,
-      Jvm.runJvmRes hlBridgeHooks 1600 MacroCell_jbKt_yieldLeafNode_prog
+      Jvm.runJvmRes hlBridgeHooks (95 * 64 + 10 + 30) MacroCell_jbKt_yieldLeafNode_prog
         (initHLState [(0, .ext (.seqScope 0)), (1, .i64 leaf), (3, .i64 off),
           (5, .ext (.intRect 0 0 8 7)), (6, .ext (.cont 0))]) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.yielded = [packIntOffset 10 20, packIntOffset 13 22] :=
-  ⟨_, Jvm.runJvmRes_of_runJvmResFast0 hlBridgeHooks _ _ _ _ rfl rfl, rfl⟩
+      endSt.heap.yielded = [packIntOffset 10 20, packIntOffset 13 22] := by
+  dsimp only
+  obtain ⟨endSt, hrun, hy⟩ := macroCell_yieldLeafNode_equiv 0 0
+    (((1 : UInt64) <<< 0) ||| ((1 : UInt64) <<< 13) ||| ((1 : UInt64) <<< 63))
+    (packIntOffset 10 20) 0 0 8 7
+  exact ⟨endSt, hrun, hy.trans rfl⟩
 
 set_option maxHeartbeats 1500000 in
 theorem macroCell_yieldLeafNode_forInline_zero_equiv :
@@ -1523,7 +2144,7 @@ theorem macroCell_yieldLeafNode_forInline_zero_equiv :
 
 set_option maxHeartbeats 1800000 in
 theorem macroCell_yieldLeafNode_forInline_nonZero_equiv :
-    let leaf := ((1 : UInt64) <<< 0) ||| ((1 : UInt64) <<< 19) ||| ((1 : UInt64) <<< 63)
+    let leaf := ((1 : UInt64) <<< 0) ||| ((1 : UInt64) <<< 13) ||| ((1 : UInt64) <<< 63)
     let off := packIntOffset 10 20
     ∃ endSt,
       Jvm.runJvmRes hlBridgeHooks 2200 MacroCell_jbKt_yieldLeafNode_wTtEPe8__forInline_prog
@@ -1544,20 +2165,347 @@ theorem macroCell_iterator_equiv (lv : UInt32) (sz : UInt64) (tag : Nat) (off : 
     some (Jvm.JvmVal.i32 ((1 : UInt32) <<< (lv - 1)))
   rw [u32_shl_and31]
 
+/-- Pure Morton-indexed specification of `MacroCell.jb.kt`'s `LeafNode.containsAll(targets)`. -/
+def leafContainsAllSpec (leaf : UInt64) : List UInt64 → Bool
+  | [] => true
+  | p :: rest =>
+    let x := unpackIntOffsetX p
+    let y := unpackIntOffsetY p
+    let mask : UInt64 := (1 : UInt64) <<< UInt64.ofNat (Algorithm.mortonIndex x.toNat y.toNat)
+    if (leaf &&& mask) != 0 then leafContainsAllSpec leaf rest else false
+
+private theorem u32_lt8_slt_bounds (v : UInt32) (hv : v.toNat < 8) :
+    v.toBitVec.slt (0 : UInt32).toBitVec = false ∧ (8 : UInt32).toBitVec.sle v.toBitVec = false := by
+  have hvInt : v.toBitVec.toInt = (v.toNat : Int) := by
+    rw [BitVec.toInt_eq_toNat_cond]
+    have hlt : 2 * v.toBitVec.toNat < 2 ^ 32 := by
+      change 2 * v.toNat < 4294967296; omega
+    split
+    · rfl
+    · omega
+  constructor
+  · rw [BitVec.slt_eq_decide]
+    have h0 : ((0 : UInt32).toBitVec).toInt = 0 := rfl
+    rw [h0, hvInt]; exact decide_eq_false (by omega)
+  · rw [BitVec.sle_eq_decide]
+    have h8 : ((8 : UInt32).toBitVec).toInt = 8 := rfl
+    rw [h8, hvInt]; exact decide_eq_false (by omega)
+
+private theorem hl_mask_get_step (pc : Nat) (x y : UInt32) (hx : x.toNat < 8) (hy : y.toNat < 8)
+    (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) :
+    Jvm.stepInstr hlBridgeHooks (.invokestatic "kotlin/ULongArray" "get-s-VKNKU" "([JI)J")
+      ({ pc := pc, stack := [.i32 (y * 8 + x), .ext .maskArr],
+         locals := locs, jvmHeap := jh, heap := hp } : HLState) =
+      .inl (some ({ pc := pc + 1,
+                    stack := [.i64 ((1 : UInt64) <<< UInt64.ofNat (Algorithm.mortonIndex x.toNat y.toNat))],
+                    locals := locs, jvmHeap := jh, heap := hp } : HLState)) := by
+  have hidx : (y * 8 + x).toNat = y.toNat * 8 + x.toNat := by
+    rw [UInt32.toNat_add, UInt32.toNat_mul]
+    have h8 : (8 : UInt32).toNat = 8 := rfl
+    rw [h8]; omega
+  have hlt : (y * 8 + x).toNat < 64 := by omega
+  have hmod : (y * 8 + x).toNat % 8 = x.toNat := by rw [hidx]; omega
+  have hdiv : (y * 8 + x).toNat / 8 = y.toNat := by rw [hidx]; omega
+  have h0 : Jvm.stepInstr hlBridgeHooks (.invokestatic "kotlin/ULongArray" "get-s-VKNKU" "([JI)J")
+      ({ pc := pc, stack := [.i32 (y * 8 + x), .ext .maskArr],
+         locals := locs, jvmHeap := jh, heap := hp } : HLState) =
+      hlBridgeHooks.stepInvokeStatic
+        ({ pc := pc, stack := [.i32 (y * 8 + x), .ext .maskArr],
+           locals := locs, jvmHeap := jh, heap := hp } : HLState)
+        "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" := rfl
+  rw [h0]; unfold hlBridgeHooks
+  apply mkSimpleHooks_stepInvokeStatic_some
+    (args := [.ext HLBridgeExt.maskArr, .i32 (y * 8 + x)])
+    (rest := [])
+    (ret := .i64 ((1 : UInt64) <<< UInt64.ofNat (Algorithm.mortonIndex x.toNat y.toNat)))
+  · rfl
+  · change hlMaskGetStep jh hp (y * 8 + x) = _
+    unfold hlMaskGetStep
+    simp only [hlt, hmod, hdiv, ↓reduceIte]
+
+private theorem hl_iter_hasNext_step (pc : Nat) (id : Nat) (xs : List HLVal)
+    (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap)
+    (hiter : hlGetIter hp id = xs) :
+    Jvm.stepInstr hlBridgeHooks (.invokeinterface "java/util/Iterator" "hasNext" "()Z")
+      ({ pc := pc, stack := [.ext (.iterRef id)],
+         locals := locs, jvmHeap := jh, heap := hp } : HLState) =
+      .inl (some ({ pc := pc + 1,
+                    stack := [.i32 (if xs.isEmpty then 0 else 1)],
+                    locals := locs, jvmHeap := jh, heap := hp } : HLState)) := by
+  have h0 : Jvm.stepInstr hlBridgeHooks (.invokeinterface "java/util/Iterator" "hasNext" "()Z")
+      ({ pc := pc, stack := [.ext (.iterRef id)],
+         locals := locs, jvmHeap := jh, heap := hp } : HLState) =
+      hlBridgeHooks.stepInvokeInterface
+        ({ pc := pc, stack := [.ext (.iterRef id)],
+           locals := locs, jvmHeap := jh, heap := hp } : HLState)
+        "java/util/Iterator" "hasNext" "()Z" := rfl
+  rw [h0]; unfold hlBridgeHooks
+  apply mkSimpleHooks_stepInvokeInterface_some
+    (args := [.ext (HLBridgeExt.iterRef id)])
+    (rest := [])
+    (ret := .i32 (if xs.isEmpty then 0 else 1))
+  · rfl
+  · change hlIterHasNextStep jh hp id = _
+    unfold hlIterHasNextStep
+    rw [hiter]
+
+private theorem hl_iter_next_step (pc : Nat) (id : Nat) (x : HLVal) (rest : List HLVal)
+    (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap)
+    (hiter : hlGetIter hp id = x :: rest) :
+    Jvm.stepInstr hlBridgeHooks (.invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;")
+      ({ pc := pc, stack := [.ext (.iterRef id)],
+         locals := locs, jvmHeap := jh, heap := hp } : HLState) =
+      .inl (some ({ pc := pc + 1,
+                    stack := [x],
+                    locals := locs, jvmHeap := jh, heap := hlSetIter hp id rest } : HLState)) := by
+  have h0 : Jvm.stepInstr hlBridgeHooks (.invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;")
+      ({ pc := pc, stack := [.ext (.iterRef id)],
+         locals := locs, jvmHeap := jh, heap := hp } : HLState) =
+      hlBridgeHooks.stepInvokeInterface
+        ({ pc := pc, stack := [.ext (.iterRef id)],
+           locals := locs, jvmHeap := jh, heap := hp } : HLState)
+        "java/util/Iterator" "next" "()Ljava/lang/Object;" := rfl
+  rw [h0]; unfold hlBridgeHooks
+  apply mkSimpleHooks_stepInvokeInterface_some
+    (args := [.ext (HLBridgeExt.iterRef id)])
+    (rest := [])
+    (ret := x)
+  · rfl
+  · change hlIterNextStep jh hp id = _
+    unfold hlIterNextStep
+    rw [hiter]
+
+private theorem leafContainsAll_loop :
+    ∀ (targets : List UInt64) (extra : Nat) (leaf : UInt64)
+      (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap),
+      locs 0 = .i64 leaf →
+      locs 4 = .ext (.iterRef 0) →
+      hlGetIter hp 0 = targets.map (fun p => .ext (.boxedOffset p)) →
+      (∀ p ∈ targets, (unpackIntOffsetX p).toNat < 8 ∧ (unpackIntOffsetY p).toNat < 8) →
+      Jvm.runJvm hlBridgeHooks (60 * targets.length + 10 + extra) MacroCell_jbKt_containsAll_prog
+        { pc := 5, stack := [], locals := locs, jvmHeap := jh, heap := hp } =
+      some (.i32 (if leafContainsAllSpec leaf targets then 1 else 0))
+  | [], extra, _, locs, jh, hp, _, h4, hiter, _ => by
+    dsimp only [List.length]
+    have hf : 60 * 0 + 10 + extra = (extra + 5) + 5 := by omega
+    rw [hf]
+    rw [hl_run_nonbranch_step (by rfl) rfl (hl_step_aload h4)]
+    rw [hl_run_nonbranch_step (by rfl) rfl (hl_iter_hasNext_step 6 0 [] locs jh hp hiter)]
+    rw [Jvm.runJvm]; dsimp only [MacroCell_jbKt_containsAll_prog,
+      List.getElem?_cons_zero, List.getElem?_cons_succ]; rw [hl_iteZero]
+    rfl
+  | p :: rest, extra, leaf, locs, jh, hp, h0, h4, hiter, hbounds => by
+    have ⟨hx, hy⟩ := hbounds p (by simp)
+    have hrestBounds : ∀ q ∈ rest, (unpackIntOffsetX q).toNat < 8 ∧ (unpackIntOffsetY q).toNat < 8 :=
+      fun q hq => hbounds q (by simp [hq])
+    let x := unpackIntOffsetX p
+    let y := unpackIntOffsetY p
+    have ⟨hxSlt0, hxSle8⟩ := u32_lt8_slt_bounds x hx
+    have ⟨hySlt0, hySle8⟩ := u32_lt8_slt_bounds y hy
+    let hp' := hlSetIter hp 0 (rest.map (fun q => .ext (.boxedOffset q)))
+    let locs25' := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+      (Jvm.setLocal (Jvm.setLocal locs 5 (.i64 p)) 7 (.i64 p)) 9 (.i32 0)) 10 (.i32 x))
+      11 (.i32 y)) 12 (.i32 0)
+    have h5_25 : ∀ (f : Nat),
+        Jvm.runJvm hlBridgeHooks (f + 20) MacroCell_jbKt_containsAll_prog
+          { pc := 5, stack := [], locals := locs, jvmHeap := jh, heap := hp } =
+        Jvm.runJvm hlBridgeHooks f MacroCell_jbKt_containsAll_prog
+          { pc := 25, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } := by
+      intro f
+      rw [hl_run_nonbranch_step (by rfl) rfl (hl_step_aload h4)]
+      rw [hl_run_nonbranch_step (by rfl) rfl (hl_iter_hasNext_step 6 0 _ locs jh hp hiter)]
+      dsimp only [List.map, List.isEmpty, Bool.false_eq_true, ↓reduceIte]
+      rw [hl_run_ifeq_nonzero (by rfl) rfl rfl]
+      rw [hl_run_nonbranch_step (by rfl) rfl (hl_step_aload h4)]
+      rw [hl_run_nonbranch_step (by rfl) rfl (hl_iter_next_step 9 0 _ _ locs jh hp hiter)]
+      rfl
+    have h25_67 : ∀ (f : Nat),
+        Jvm.runJvm hlBridgeHooks (f + 27) MacroCell_jbKt_containsAll_prog
+          { pc := 25, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } =
+        Jvm.runJvm hlBridgeHooks f MacroCell_jbKt_containsAll_prog
+          { pc := 67, stack := [.i32 (y * 8 + x), .ext .maskArr], locals := locs25', jvmHeap := jh, heap := hp' } := by
+      intro f
+      have h25_27 :
+          Jvm.runJvm hlBridgeHooks (f + 27) MacroCell_jbKt_containsAll_prog
+            { pc := 25, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } =
+          Jvm.runJvm hlBridgeHooks (f + 25) MacroCell_jbKt_containsAll_prog
+            { pc := 27, stack := [.i32 x, .i32 0], locals := locs25', jvmHeap := jh, heap := hp' } := rfl
+      rw [h25_27, Jvm.runJvm]
+      dsimp only [MacroCell_jbKt_containsAll_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI32?]
+      rw [hxSlt0]; simp only [Bool.false_eq_true, ↓reduceIte]
+      change Jvm.runJvm hlBridgeHooks (f + 24) MacroCell_jbKt_containsAll_prog
+          { pc := 28, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } = _
+      have h28_30 :
+          Jvm.runJvm hlBridgeHooks (f + 24) MacroCell_jbKt_containsAll_prog
+            { pc := 28, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } =
+          Jvm.runJvm hlBridgeHooks (f + 22) MacroCell_jbKt_containsAll_prog
+            { pc := 30, stack := [.i32 8, .i32 x], locals := locs25', jvmHeap := jh, heap := hp' } := rfl
+      rw [h28_30, Jvm.runJvm]
+      dsimp only [MacroCell_jbKt_containsAll_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI32?]
+      rw [hxSle8]; simp only [Bool.false_eq_true, ↓reduceIte]
+      change Jvm.runJvm hlBridgeHooks (f + 21) MacroCell_jbKt_containsAll_prog
+          { pc := 31, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } = _
+      have h31_36 :
+          Jvm.runJvm hlBridgeHooks (f + 21) MacroCell_jbKt_containsAll_prog
+            { pc := 31, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } =
+          Jvm.runJvm hlBridgeHooks (f + 19) MacroCell_jbKt_containsAll_prog
+            { pc := 36, stack := [.i32 1], locals := locs25', jvmHeap := jh, heap := hp' } := rfl
+      rw [h31_36, hl_run_ifeq_nonzero (by rfl) rfl rfl]
+      have h37_39 :
+          Jvm.runJvm hlBridgeHooks (f + 18) MacroCell_jbKt_containsAll_prog
+            { pc := 37, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } =
+          Jvm.runJvm hlBridgeHooks (f + 16) MacroCell_jbKt_containsAll_prog
+            { pc := 39, stack := [.i32 y, .i32 0], locals := locs25', jvmHeap := jh, heap := hp' } := rfl
+      rw [h37_39, Jvm.runJvm]
+      dsimp only [MacroCell_jbKt_containsAll_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI32?]
+      rw [hySlt0]; simp only [Bool.false_eq_true, ↓reduceIte]
+      change Jvm.runJvm hlBridgeHooks (f + 15) MacroCell_jbKt_containsAll_prog
+          { pc := 40, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } = _
+      have h40_42 :
+          Jvm.runJvm hlBridgeHooks (f + 15) MacroCell_jbKt_containsAll_prog
+            { pc := 40, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } =
+          Jvm.runJvm hlBridgeHooks (f + 13) MacroCell_jbKt_containsAll_prog
+            { pc := 42, stack := [.i32 8, .i32 y], locals := locs25', jvmHeap := jh, heap := hp' } := rfl
+      rw [h40_42, Jvm.runJvm]
+      dsimp only [MacroCell_jbKt_containsAll_prog, Jvm.stepInstr,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Jvm.JvmVal.asI32?]
+      rw [hySle8]; simp only [Bool.false_eq_true, ↓reduceIte]
+      change Jvm.runJvm hlBridgeHooks (f + 12) MacroCell_jbKt_containsAll_prog
+          { pc := 43, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } = _
+      have h43_48 :
+          Jvm.runJvm hlBridgeHooks (f + 12) MacroCell_jbKt_containsAll_prog
+            { pc := 43, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } =
+          Jvm.runJvm hlBridgeHooks (f + 10) MacroCell_jbKt_containsAll_prog
+            { pc := 48, stack := [.i32 1], locals := locs25', jvmHeap := jh, heap := hp' } := rfl
+      rw [h43_48, hl_run_ifeq_nonzero (by rfl) rfl rfl]
+      have h49_52 :
+          Jvm.runJvm hlBridgeHooks (f + 9) MacroCell_jbKt_containsAll_prog
+            { pc := 49, stack := [], locals := locs25', jvmHeap := jh, heap := hp' } =
+          Jvm.runJvm hlBridgeHooks (f + 7) MacroCell_jbKt_containsAll_prog
+            { pc := 52, stack := [.i32 1], locals := locs25', jvmHeap := jh, heap := hp' } := rfl
+      rw [h49_52, Jvm.runJvm]
+      dsimp only [MacroCell_jbKt_containsAll_prog, List.getElem?_cons_zero, List.getElem?_cons_succ]
+      rw [hl_iteNonZero]
+      have hnz1 : hlBridgeHooks.isZero? (.i32 1) = some false := rfl
+      rw [hnz1]; dsimp only
+      rfl
+    let mask : UInt64 := (1 : UInt64) <<< UInt64.ofNat (Algorithm.mortonIndex x.toNat y.toNat)
+    let masked : UInt64 := leaf &&& mask
+    let cmpRes : UInt32 :=
+      if masked == 0 then 0 else if masked.toBitVec.slt 0#64 then 4294967295 else 1
+    let locs69 := Jvm.setLocal locs25' 7 (.i64 mask)
+    have h67_76 : ∀ (f : Nat),
+        Jvm.runJvm hlBridgeHooks (f + 9) MacroCell_jbKt_containsAll_prog
+          { pc := 67, stack := [.i32 (y * 8 + x), .ext .maskArr], locals := locs25', jvmHeap := jh, heap := hp' } =
+        Jvm.runJvm hlBridgeHooks f MacroCell_jbKt_containsAll_prog
+          { pc := 76, stack := [.i32 cmpRes], locals := locs69, jvmHeap := jh, heap := hp' } := by
+      intro f
+      rw [hl_run_nonbranch_step (by rfl) rfl (hl_mask_get_step 67 x y hx hy locs25' jh hp')]
+      have h68_70 :
+          Jvm.runJvm hlBridgeHooks (f + 8) MacroCell_jbKt_containsAll_prog
+            { pc := 68, stack := [.i64 mask], locals := locs25', jvmHeap := jh, heap := hp' } =
+          Jvm.runJvm hlBridgeHooks (f + 6) MacroCell_jbKt_containsAll_prog
+            { pc := 70, stack := [], locals := locs69, jvmHeap := jh, heap := hp' } := rfl
+      rw [h68_70]
+      have hl0' : locs69 0 = .i64 leaf := by simp [locs69, locs25', Jvm.setLocal, h0]
+      rw [hl_run_nonbranch_step (by rfl) rfl (hl_step_lload hl0')]
+      rfl
+    unfold leafContainsAllSpec
+    have hFuel : 60 * (p :: rest).length + 10 + extra =
+        (60 * rest.length + 10 + (extra + 3) + 1) + 56 := by
+      simp [List.length]; omega
+    rw [hFuel]
+    rw [show 60 * rest.length + 10 + (extra + 3) + 1 + 56 =
+          (60 * rest.length + 10 + (extra + 3) + 37) + 20 by omega, h5_25]
+    rw [show 60 * rest.length + 10 + (extra + 3) + 37 =
+          (60 * rest.length + 10 + (extra + 3) + 10) + 27 by omega, h25_67]
+    rw [show 60 * rest.length + 10 + (extra + 3) + 10 =
+          (60 * rest.length + 10 + (extra + 3) + 1) + 9 by omega, h67_76]
+    by_cases hzero : masked == 0
+    · have hbitFalse : ((leaf &&& mask) != 0) = false := by
+        change (!(masked == 0)) = false; rw [hzero]; rfl
+      have hspecFalse : (if ((leaf &&& mask) != 0) = true then leafContainsAllSpec leaf rest else false) = false := by
+        rw [hbitFalse]; rfl
+      change _ = some (Jvm.JvmVal.i32 (if (if ((leaf &&& mask) != 0) = true then leafContainsAllSpec leaf rest else false) = true then 1 else 0))
+      rw [hspecFalse]
+      have hcmp0 : cmpRes = 0 := by simp [cmpRes, hzero]
+      rw [hcmp0, Jvm.runJvm]
+      dsimp only [MacroCell_jbKt_containsAll_prog, List.getElem?_cons_zero, List.getElem?_cons_succ]
+      rw [hl_iteNonZero]
+      have hz : hlBridgeHooks.isZero? (.i32 0) = some true := rfl
+      rw [hz]; dsimp only
+      have hf2 : 60 * rest.length + 10 + (extra + 3) = (60 * rest.length + 11 + extra) + 2 := by omega
+      rw [hf2]; rfl
+    · have hzeroF : (masked == 0) = false := Bool.eq_false_iff.mpr hzero
+      have hbitTrue : ((leaf &&& mask) != 0) = true := by
+        change (!(masked == 0)) = true; rw [hzeroF]; rfl
+      have hspecTrue : (if ((leaf &&& mask) != 0) = true then leafContainsAllSpec leaf rest else false) =
+          leafContainsAllSpec leaf rest := by
+        rw [hbitTrue]; rfl
+      change _ = some (Jvm.JvmVal.i32 (if (if ((leaf &&& mask) != 0) = true then leafContainsAllSpec leaf rest else false) = true then 1 else 0))
+      rw [hspecTrue]
+      have hcmpNz : hlBridgeHooks.isZero? (.i32 cmpRes) = some false := by
+        dsimp only [cmpRes]; rw [hzeroF]; simp only [Bool.false_eq_true, ↓reduceIte]
+        cases masked.toBitVec.slt 0#64 <;> rfl
+      rw [Jvm.runJvm]
+      dsimp only [MacroCell_jbKt_containsAll_prog, List.getElem?_cons_zero, List.getElem?_cons_succ]
+      rw [hl_iteNonZero, hcmpNz]; dsimp only
+      exact leafContainsAll_loop rest (extra + 3) leaf locs69 jh hp'
+        (by simp [locs69, locs25', Jvm.setLocal, h0])
+        (by simp [locs69, locs25', Jvm.setLocal, h4])
+        (by simp [hp', hlGetIter, hlSetIter])
+        hrestBounds
+
+theorem macroCell_leafContainsAll_equiv (leaf : UInt64) (targets : List UInt64)
+    (hbounds : ∀ p ∈ targets, (unpackIntOffsetX p).toNat < 8 ∧ (unpackIntOffsetY p).toNat < 8) :
+    Jvm.runJvm hlBridgeHooks (60 * targets.length + 15) MacroCell_jbKt_containsAll_prog
+      (initHLState [(0, .i64 leaf), (2, .ext (.offsetList targets))]) =
+    some (.i32 (if leafContainsAllSpec leaf targets then 1 else 0)) := by
+  have hinit : ∀ f,
+      Jvm.runJvm hlBridgeHooks (f + 5) MacroCell_jbKt_containsAll_prog
+        (initHLState [(0, .i64 leaf), (2, .ext (.offsetList targets))]) =
+      Jvm.runJvm hlBridgeHooks f MacroCell_jbKt_containsAll_prog
+        { pc := 5, stack := [],
+          locals := Jvm.setLocal (Jvm.setLocal
+            (initHLState [(0, .i64 leaf), (2, .ext (.offsetList targets))]).locals
+            3 (.i32 0)) 4 (.ext (.iterRef 0)),
+          jvmHeap := {},
+          heap := { iters := [(0, targets.map (fun p => .ext (.boxedOffset p)))], nextIterId := 1 } } :=
+    fun _ => rfl
+  rw [show 60 * targets.length + 15 = (60 * targets.length + 10 + 0) + 5 by omega, hinit]
+  exact leafContainsAll_loop targets 0 leaf _ {} _ rfl rfl (by simp [hlGetIter]) hbounds
+
 theorem macroCell_leafContainsAll_nil_equiv (leaf : UInt64) :
     Jvm.runJvm hlBridgeHooks 30 MacroCell_jbKt_containsAll_prog
       (initHLState [(0, .i64 leaf), (2, .ext (.offsetList []))]) =
     some (.i32 1) := rfl
 
-theorem macroCell_leafContainsAll_single_equiv :
-    let t := packIntOffset 3 2
-    Jvm.runJvm hlBridgeHooks 120 MacroCell_jbKt_containsAll_prog
-      (initHLState [(0, .i64 ((1 : UInt64) <<< 19)), (2, .ext (.offsetList [t]))]) =
-      some (.i32 1) ∧
-    Jvm.runJvm hlBridgeHooks 120 MacroCell_jbKt_containsAll_prog
-      (initHLState [(0, .i64 0), (2, .ext (.offsetList [t]))]) =
-      some (.i32 0) :=
-  ⟨rfl, rfl⟩
+theorem macroCell_leafContainsAll_single_equiv (leaf : UInt64) (x y : Nat) (hx : x < 8) (hy : y < 8) :
+    let t := packIntOffset (UInt32.ofNat x) (UInt32.ofNat y)
+    let mask : UInt64 := (1 : UInt64) <<< UInt64.ofNat (Algorithm.mortonIndex x y)
+    Jvm.runJvm hlBridgeHooks 75 MacroCell_jbKt_containsAll_prog
+      (initHLState [(0, .i64 leaf), (2, .ext (.offsetList [t]))]) =
+    some (.i32 (if (leaf &&& mask) != 0 then 1 else 0)) := by
+  dsimp only
+  have hux : (unpackIntOffsetX (packIntOffset (UInt32.ofNat x) (UInt32.ofNat y))).toNat = x := by
+    have hall : ∀ (a b : Fin 8),
+        (unpackIntOffsetX (packIntOffset (UInt32.ofNat a.val) (UInt32.ofNat b.val))).toNat = a.val := by decide
+    exact hall ⟨x, hx⟩ ⟨y, hy⟩
+  have huy : (unpackIntOffsetY (packIntOffset (UInt32.ofNat x) (UInt32.ofNat y))).toNat = y := by
+    have hall : ∀ (a b : Fin 8),
+        (unpackIntOffsetY (packIntOffset (UInt32.ofNat a.val) (UInt32.ofNat b.val))).toNat = b.val := by decide
+    exact hall ⟨x, hx⟩ ⟨y, hy⟩
+  have hb : ∀ p ∈ [packIntOffset (UInt32.ofNat x) (UInt32.ofNat y)],
+      (unpackIntOffsetX p).toNat < 8 ∧ (unpackIntOffsetY p).toNat < 8 := by
+    intro p hp; simp at hp; subst hp; omega
+  have h := macroCell_leafContainsAll_equiv leaf [packIntOffset (UInt32.ofNat x) (UInt32.ofNat y)] hb
+  simp only [List.length_singleton, leafContainsAllSpec, hux, huy] at h
+  cases hcond : ((leaf &&& ((1 : UInt64) <<< UInt64.ofNat (Algorithm.mortonIndex x y))) != 0)
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h ⊢; exact h
+  · simp only [hcond, ↓reduceIte] at h ⊢; exact h
 
 theorem macroCell_containsAll_empty_targets_equiv (lv : UInt32) (sz : UInt64) (tag : Nat) :
     Jvm.runJvm hlBridgeHooks 12 MacroCell_jbKt_containsAll_1_prog
@@ -1567,10 +2515,10 @@ theorem macroCell_containsAll_empty_targets_equiv (lv : UInt32) (sz : UInt64) (t
 set_option maxHeartbeats 1500000 in
 theorem macroCell_containsAll_level4_nonEmpty_equiv :
     let cell := HLBridgeExt.level4
-      ((1 : UInt64) <<< 0)   -- NW (0,0)
-      ((1 : UInt64) <<< 9)   -- NE (1,1) -> global (9,1)
-      ((1 : UInt64) <<< 18)  -- SW (2,2) -> global (2,10)
-      ((1 : UInt64) <<< 63)  -- SE (7,7) -> global (15,15)
+      ((1 : UInt64) <<< 0)   -- NW (0,0) -> Morton bit 0
+      ((1 : UInt64) <<< 3)   -- NE (1,1) -> global (9,1), Morton bit 3
+      ((1 : UInt64) <<< 12)  -- SW (2,2) -> global (2,10), Morton bit 12
+      ((1 : UInt64) <<< 63)  -- SE (7,7) -> global (15,15), Morton bit 63
       4
     let allPresent := [packIntOffset 0 0, packIntOffset 9 1, packIntOffset 2 10, packIntOffset 15 15]
     let withMissing := [packIntOffset 0 0, packIntOffset 14 15]
@@ -1996,7 +2944,8 @@ theorem hashLifeCellState_toString_equiv (cells : List UInt64) :
     let (addr, jh) := ({} : Jvm.JvmHeap HLBridgeExt).alloc
       (.instance hlStateCls [("aliveCells", .ext (.offsetSet cells))])
     Jvm.runJvm hlBridgeHooks 15 HashLifeCellState_toString_prog
-      (initHLState [(0, .heapRef addr)] {} jh) = some (.str "HashLifeCellState(...)") := rfl
+      (initHLState [(0, .heapRef addr)] {} jh) =
+      some (.str ("HashLifeCellState(" ++ formatOffsetSet cells ++ ")")) := rfl
 
 theorem hashLifeCellState_clinit_equiv :
     Jvm.runJvm hlBridgeHooks 5 HashLifeCellState_clinit_prog (initHLState []) = some .unit := rfl

@@ -1003,7 +1003,11 @@ private theorem parseUInt32At_pc18 (cls : String)
         rw [runJvmResFast_aastore (idx := 5) hk5 (by decide) (by simp [a6_5, a6_4, a6_3, a6_2, a6_1, a6_0])]
         change runJvmResFast _ _ _ _ ⟨_, _, _, k6, hp⟩ = _
         heap_step_blk (parseUInt32AtProg cls)
-        rw [runJvmResFast_aastore (idx := 1) hk6_get (by decide) (by decide)]
+        rw [runJvmResFast_aastore (idx := 1) hk6_get (by decide) (by decide)
+          (hcompat := by
+            have hk6_self : k6.get? (jh.objects.size + 1) = some (.objArray "java/lang/Object" a6_6) :=
+              jvmHeap_get?_set_self hk5
+            simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte, hk6_self, Option.isSome_some])]
         rw [runJvmResFast_stepResHeapChunk 120]
         (conv => lhs; arg 1; jvm_whnf_blk)
         rw [afterResBlockChunk_done], by
@@ -1264,7 +1268,11 @@ private theorem parseInt32At_pc52 (cls : String)
           rw [runJvmResFast_aastore (idx := 5) hk5 (by decide) (by simp [a6_5, a6_4, a6_3, a6_2, a6_1, a6_0])]
           change runJvmResFast _ _ _ _ ⟨_, _, _, k6, hp⟩ = _
           heap_step_blk (parseInt32AtProg cls)
-          rw [runJvmResFast_aastore (idx := 1) hk6_get (by decide) (by decide)]
+          rw [runJvmResFast_aastore (idx := 1) hk6_get (by decide) (by decide)
+            (hcompat := by
+              have hk6_self : k6.get? (jh.objects.size + 1) = some (.objArray "java/lang/Object" a6_6) :=
+                jvmHeap_get?_set_self hk5
+              simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte, hk6_self, Option.isSome_some])]
           rw [runJvmResFast_stepResHeapChunk 120]
           (conv => lhs; arg 1; jvm_whnf_blk)
           rw [afterResBlockChunk_done], by
@@ -1367,7 +1375,11 @@ private theorem parseInt32At_pc52 (cls : String)
           rw [runJvmResFast_aastore (idx := 5) hk5 (by decide) (by simp [a6_5, a6_4, a6_3, a6_2, a6_1, a6_0])]
           change runJvmResFast _ _ _ _ ⟨_, _, _, k6, hp⟩ = _
           heap_step_blk (parseInt32AtProg cls)
-          rw [runJvmResFast_aastore (idx := 1) hk6_get (by decide) (by decide)]
+          rw [runJvmResFast_aastore (idx := 1) hk6_get (by decide) (by decide)
+            (hcompat := by
+              have hk6_self : k6.get? (jh.objects.size + 1) = some (.objArray "java/lang/Object" a6_6) :=
+                jvmHeap_get?_set_self hk5
+              simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte, hk6_self, Option.isSome_some])]
           rw [runJvmResFast_stepResHeapChunk 120]
           (conv => lhs; arg 1; jvm_whnf_blk)
           rw [afterResBlockChunk_done], by

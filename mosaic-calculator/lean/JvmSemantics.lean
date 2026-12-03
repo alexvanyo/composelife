@@ -268,16 +268,9 @@ private def checkCalcCast (cls : String) (v : JvmVal) : Option JvmVal :=
   | "java/lang/Object", .ext _ => some v
   | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
 
-private def singletonLambdaFnTag? (method : String) : Option String :=
-  match method with
-  | "getLambda$125313259$ComposeLife_mosaic_calculator" =>
-    some "ComposableSingletons$CalculatorScreenKt.lambda_125313259$lambda$0"
-  | "getLambda$9509460$ComposeLife_mosaic_calculator" =>
-    some "ComposableSingletons$CalculatorScreenKt.lambda_9509460$lambda$0"
-  | "getLambda$2033009011$ComposeLife_mosaic_calculator" =>
-    some "ComposableSingletons$CalculatorScreenKt.lambda_2033009011$lambda$0"
-  | "getLambda$-238458734$ComposeLife_mosaic_calculator" =>
-    some "ComposableSingletons$CalculatorScreenKt.lambda__238458734$lambda$0"
+private def extractCalcModHandler? : JvmVal → Option (Option Nat)
+  | .ext (.modifier h?) => some h?
+  | .null => some none
   | _ => none
 
 private def stepComposerInterface (st : JvmState) (method _desc : String) :
@@ -515,34 +508,41 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
             .ext (.closureRef cid) :: .ext (.modifier _) :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .ext (.modifier (some cid)) :: rest })
         | "com/jakewharton/mosaic/ui/Text", "Text-cbmis8g", _,
-            _dflt :: _ch :: .ext .composer :: _a6 :: _a5 :: _a4 :: _a3 :: _a2 :: _mod :: .str text :: rest =>
-          let heap' := emitMosaicNode st.heap (.text text)
-          .inl (some { st with pc := st.pc + 1, stack := rest, heap := heap' })
+            _dflt :: _ch :: .ext .composer :: _a6 :: _a5 :: _a4 :: _a3 :: _a2 :: modV :: .str text :: rest =>
+          match extractCalcModHandler? modV with
+          | some _ =>
+            let heap' := emitMosaicNode st.heap (.text text)
+            .inl (some { st with pc := st.pc + 1, stack := rest, heap := heap' })
+          | none => .inr none
         | "com/jakewharton/mosaic/ui/Row", "Row", _,
             _dflt :: _ch :: .ext .composer :: .ext (.closureRef cid) :: _align :: _arr :: modV :: rest =>
-          let handler? := match modV with | .ext (.modifier h?) => h? | _ => none
-          let stOpen : JvmState := { st with heap := { st.heap with nodeStack := ([], handler?) :: st.heap.nodeStack } }
-          match invokeClosure stOpen cid [.ext .unit, .ext .composer, .i32 6] with
-          | some (_res, stBody) =>
-            match stBody.heap.nodeStack with
-            | (children, h?) :: parentFrames =>
-              let stPopped := { stBody with heap := { stBody.heap with nodeStack := parentFrames } }
-              let heapFinal := emitMosaicNode stPopped.heap (.row children h?)
-              .inl (some { stPopped with pc := st.pc + 1, stack := rest, heap := heapFinal })
-            | [] => .inr none
+          match extractCalcModHandler? modV with
+          | some handler? =>
+            let stOpen : JvmState := { st with heap := { st.heap with nodeStack := ([], handler?) :: st.heap.nodeStack } }
+            match invokeClosure stOpen cid [.ext .unit, .ext .composer, .i32 6] with
+            | some (_res, stBody) =>
+              match stBody.heap.nodeStack with
+              | (children, h?) :: parentFrames =>
+                let stPopped := { stBody with heap := { stBody.heap with nodeStack := parentFrames } }
+                let heapFinal := emitMosaicNode stPopped.heap (.row children h?)
+                .inl (some { stPopped with pc := st.pc + 1, stack := rest, heap := heapFinal })
+              | [] => .inr none
+            | none => .inr none
           | none => .inr none
         | "com/jakewharton/mosaic/ui/Column", "Column", _,
             _dflt :: _ch :: .ext .composer :: .ext (.closureRef cid) :: _align :: _arr :: modV :: rest =>
-          let handler? := match modV with | .ext (.modifier h?) => h? | _ => none
-          let stOpen : JvmState := { st with heap := { st.heap with nodeStack := ([], handler?) :: st.heap.nodeStack } }
-          match invokeClosure stOpen cid [.ext .unit, .ext .composer, .i32 6] with
-          | some (_res, stBody) =>
-            match stBody.heap.nodeStack with
-            | (children, h?) :: parentFrames =>
-              let stPopped := { stBody with heap := { stBody.heap with nodeStack := parentFrames } }
-              let heapFinal := emitMosaicNode stPopped.heap (.column children h?)
-              .inl (some { stPopped with pc := st.pc + 1, stack := rest, heap := heapFinal })
-            | [] => .inr none
+          match extractCalcModHandler? modV with
+          | some handler? =>
+            let stOpen : JvmState := { st with heap := { st.heap with nodeStack := ([], handler?) :: st.heap.nodeStack } }
+            match invokeClosure stOpen cid [.ext .unit, .ext .composer, .i32 6] with
+            | some (_res, stBody) =>
+              match stBody.heap.nodeStack with
+              | (children, h?) :: parentFrames =>
+                let stPopped := { stBody with heap := { stBody.heap with nodeStack := parentFrames } }
+                let heapFinal := emitMosaicNode stPopped.heap (.column children h?)
+                .inl (some { stPopped with pc := st.pc + 1, stack := rest, heap := heapFinal })
+              | [] => .inr none
+            | none => .inr none
           | none => .inr none
         | nCls, _, _, stackNow =>
           let nArgs := (Jvm.parseMethodParamTags desc).length

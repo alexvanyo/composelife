@@ -382,19 +382,19 @@ private theorem traceEnabled_startRestart (m : Compose.ComposerModel JvmVal) (k 
 
 private theorem traceEnabled_startDefaults (m : Compose.ComposerModel JvmVal) :
     (Compose.startDefaults m).traceEnabled = m.traceEnabled := by
-  dsimp only [Compose.startDefaults]
+  dsimp only [Compose.startDefaults, Compose.startDefaults?]
   cases m.groupStack <;> rfl
 
 private theorem traceEnabled_skipToGroupEnd (m : Compose.ComposerModel JvmVal) :
     (Compose.skipToGroupEnd m).traceEnabled = m.traceEnabled := by
-  dsimp only [Compose.skipToGroupEnd]
+  dsimp only [Compose.skipToGroupEnd, Compose.skipToGroupEnd?]
   cases m.groupStack with
   | nil => rfl
   | cons f _ => dsimp only; cases f.inDefaults <;> rfl
 
 private theorem traceEnabled_endDefaults (m : Compose.ComposerModel JvmVal) :
     (Compose.endDefaults m).traceEnabled = m.traceEnabled := by
-  dsimp only [Compose.endDefaults]
+  dsimp only [Compose.endDefaults, Compose.endDefaults?]
   cases m.groupStack <;> rfl
 
 private theorem traceEnabled_allocMutable (m : Compose.ComposerModel JvmVal) (v : JvmVal) :
@@ -402,24 +402,24 @@ private theorem traceEnabled_allocMutable (m : Compose.ComposerModel JvmVal) (v 
 
 private theorem traceEnabled_readRemember (m : Compose.ComposerModel JvmVal) :
     (Compose.readRememberSlot m).2.traceEnabled = m.traceEnabled := by
-  dsimp only [Compose.readRememberSlot]
+  dsimp only [Compose.readRememberSlot, Compose.readRememberSlot?]
   cases m.groupStack with
   | nil => rfl
   | cons _ _ => dsimp only; split <;> rfl
 
 private theorem traceEnabled_writeRemember (m : Compose.ComposerModel JvmVal) (v : JvmVal) :
     (Compose.writeRememberSlot m v).traceEnabled = m.traceEnabled := by
-  dsimp only [Compose.writeRememberSlot]
+  dsimp only [Compose.writeRememberSlot, Compose.writeRememberSlot?]
   cases m.groupStack with
   | nil => rfl
   | cons _ _ => dsimp only; split <;> rfl
 
 private theorem traceEnabled_endRestartGroup (m : Compose.ComposerModel JvmVal) :
     (Compose.endRestartGroup m).2.traceEnabled = m.traceEnabled := by
-  dsimp only [Compose.endRestartGroup]
+  dsimp only [Compose.endRestartGroup, Compose.endRestartGroup?]
   cases m.groupStack with
   | nil => rfl
-  | cons _ _ => dsimp only; split <;> rfl
+  | cons f _ => dsimp only; cases f.kind <;> rfl
 
 private theorem traceEnabled_setGroupRestartClosure (m : Compose.ComposerModel JvmVal)
     (p : Compose.GroupPath) (c : JvmVal) :

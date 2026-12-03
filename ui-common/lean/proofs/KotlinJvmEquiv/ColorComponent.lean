@@ -36,12 +36,11 @@ def rgbCompVal : RgbComponent → CcVal
   | .blue => .str "com/alexvanyo/composelife/ui/util/ColorComponent$RgbIntComponent$Blue"
 
 /--
-Hooks for `ColorComponentKt`:
+Base hooks for `ColorComponentKt` leaf methods:
 - `Color` (`ULong` / `Long`) is represented by its 32-bit ARGB payload in the low 32 bits (`toArgb-8_81llA`
   returns `color.toUInt32`; `ColorKt.Color(r, g, b, a)` returns `(packArgb r g b a).toUInt64`).
-- `ColorComponentKt.get-DxMtmZc` delegates to `getColorComponent`.
 -/
-def colorCompHooks : Jvm.JvmHooks Empty Unit where
+def colorCompBaseHooks : Jvm.JvmHooks Empty Unit where
   checkCast cls v :=
     match cls, v with
     | "com/alexvanyo/composelife/ui/util/ColorComponent$RgbIntComponent",
@@ -71,21 +70,28 @@ def colorCompHooks : Jvm.JvmHooks Empty Unit where
       | some vr, some vg, some vb, some va =>
         .inl (some { st with pc := st.pc + 1, stack := .i64 (packArgb vr vg vb va).toUInt64 :: rest })
       | _, _, _, _ => .inr none
-    | "com/alexvanyo/composelife/ui/util/ColorComponentKt", "get-DxMtmZc",
-        "(JLcom/alexvanyo/composelife/ui/util/ColorComponent$RgbIntComponent;)I",
-        comp :: c :: rest =>
-      match c.asI64? with
-      | some vc =>
-        match comp with
-        | .str "com/alexvanyo/composelife/ui/util/ColorComponent$RgbIntComponent$Red" =>
-          .inl (some { st with pc := st.pc + 1, stack := .i32 (getColorComponent vc.toUInt32 .red) :: rest })
-        | .str "com/alexvanyo/composelife/ui/util/ColorComponent$RgbIntComponent$Green" =>
-          .inl (some { st with pc := st.pc + 1, stack := .i32 (getColorComponent vc.toUInt32 .green) :: rest })
-        | .str "com/alexvanyo/composelife/ui/util/ColorComponent$RgbIntComponent$Blue" =>
-          .inl (some { st with pc := st.pc + 1, stack := .i32 (getColorComponent vc.toUInt32 .blue) :: rest })
-        | _ => .inr none
-      | none => .inr none
     | _, _, _, _ => .inr none
+
+/--
+Full hooks for `ColorComponentKt`: dispatches `ColorComponentKt.get-DxMtmZc` directly to the lifted
+`ColorComponentKt_get_prog` bytecode rather than stubbing with the Lean specification.
+-/
+def colorCompHooks : Jvm.JvmHooks Empty Unit :=
+  { colorCompBaseHooks with
+    stepInvokeStatic := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "com/alexvanyo/composelife/ui/util/ColorComponentKt", "get-DxMtmZc",
+          "(JLcom/alexvanyo/composelife/ui/util/ColorComponent$RgbIntComponent;)I",
+          comp :: c :: rest =>
+        match c.asI64? with
+        | some vc =>
+          match Jvm.runJvmRes colorCompBaseHooks 40 ColorComponentKt_get_prog
+              (initCcState [(0, .i64 vc), (2, comp)] st.jvmHeap) with
+          | some (retVal, endSt) =>
+            .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, jvmHeap := endSt.jvmHeap })
+          | none => .inr none
+        | none => .inr none
+      | _, _, _, _ => colorCompBaseHooks.stepInvokeStatic st cls method desc }
 
 /-! ### Channel extractors -/
 
@@ -112,7 +118,7 @@ set_option maxRecDepth 4000
 private theorem cc_hiteZ (v : CcVal) (t e : Option CcVal) :
     colorCompHooks.iteZero? v t e =
       match colorCompHooks.isZero? v with | some true => t | some false => e | none => none := by
-  dsimp only [colorCompHooks]
+  dsimp only [colorCompHooks, colorCompBaseHooks]
   cases v.asI32? with
   | none => rfl
   | some x => cases h : (x == 0) <;> simp [h, Jvm.defaultIteVal] <;> split <;> rfl
@@ -120,7 +126,7 @@ private theorem cc_hiteZ (v : CcVal) (t e : Option CcVal) :
 private theorem cc_hiteNZ (v : CcVal) (t e : Option CcVal) :
     colorCompHooks.iteNonZero? v t e =
       match colorCompHooks.isZero? v with | some true => e | some false => t | none => none := by
-  dsimp only [colorCompHooks]
+  dsimp only [colorCompHooks, colorCompBaseHooks]
   cases v.asI32? with
   | none => rfl
   | some x => cases h : (x == 0) <;> simp [h, Jvm.defaultIteVal] <;> split <;> rfl

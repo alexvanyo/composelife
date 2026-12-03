@@ -1678,6 +1678,11 @@ theorem collectAsState_terminalFailure_traps (resolveProg : (String × String ×
 @[simp] theorem RsVal.toJvmVal_isRef (v : RsVal) : v.toJvmVal.isRef = true := by
   cases v <;> rfl
 
+theorem RsVal.toJvmVal_objCompat (hooks : Jvm.JvmHooks RsExt RsHeap)
+    (jh : Jvm.JvmHeap RsExt) (v : RsVal) :
+    Jvm.isArrayElemCompat hooks jh "java/lang/Object" v.toJvmVal = true := by
+  cases v <;> rfl
+
 @[simp] theorem RsVal.toJvmVal_isNull (v : RsVal) : v.toJvmVal.isNull = false := by
   cases v <;> rfl
 
@@ -1965,7 +1970,7 @@ theorem runJvmResFast_collection_add {hooks : Jvm.JvmHooks RsExt RsHeap}
     {elem : JvmVal} {elems : Array JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
     (hb : ListBackedBy jh listAddr arrAddr elems)
-    (href : elem.isRef = true) :
+    (hcompat : Jvm.isArrayElemCompat hooks jh "java/lang/Object" elem = true) :
     let jh' := jh.set arrAddr (.objArray "java/lang/Object" (elems.push elem))
     Jvm.runJvmResFast hooks (f + 1) prog pc
         (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" :: rest)
@@ -1974,8 +1979,6 @@ theorem runJvmResFast_collection_add {hooks : Jvm.JvmHooks RsExt RsHeap}
         ⟨pc + 1, .i32 1 :: stk, locs, jh', hp⟩ := by
   refine runJvmResFast_of_step _ rfl (by simp) ?_ rfl
   rcases hb with ⟨_, _, _, hgl, hga⟩
-  have hcompat : Jvm.isArrayElemCompat hooks jh "java/lang/Object" elem = true := by
-    cases elem <;> simp_all [Jvm.isArrayElemCompat, Jvm.JvmVal.isRef]
   have hf1 : List.find? (fun x : String × JvmVal => x.fst == "arr") [("arr", .heapRef arrAddr)] =
       some ("arr", .heapRef arrAddr) := rfl
   rw [stepInstr_invokeinterface]
@@ -2545,7 +2548,7 @@ theorem runJvmResFast_filter_loop {resolveProg : (String × String × String) �
         rw [this, hOtherLoc listSlot hSlots.2.2.1 hSlots.2.2.2.1, hLocList]
       rw [runJvmResFast_aload hLoc1List]
       rw [runJvmResFast_aload (v := .ext (.res states[i])) (by simp [Jvm.setLocal])]
-      rw [runJvmResFast_collection_add hb (href := rfl)]
+      rw [runJvmResFast_collection_add hb (hcompat := rfl)]
       rw [runJvmResFast_pop]
       rw [runJvmResFast_iinc_add1 hLoc1Idx]
       rw [Jvm.runJvmResFast_goto]
@@ -2704,7 +2707,7 @@ theorem runJvmResFast_mapFailure_loop {resolveProg : (String × String × String
     rw [runJvmResFast_failure_getThrowable]
     rw [runJvmResFast_aload (v := .heapRef outListAddr) (by simp [Jvm.setLocal, hSlots.2.2.2.2])]
     rw [runJvmResFast_swap (hca := rfl) (hcb := rfl)]
-    rw [runJvmResFast_collection_add hOutAfterNext (href := rfl)]
+    rw [runJvmResFast_collection_add hOutAfterNext (hcompat := rfl)]
     rw [runJvmResFast_pop]
     rw [Jvm.runJvmResFast_goto]
     have hAdd1 : UInt32.ofNat i + 1 = UInt32.ofNat (i + 1) := by simp [UInt32.ofNat_add]
@@ -2878,7 +2881,7 @@ theorem runJvmResFast_mapSuccess_loop {resolveProg : (String × String × String
     rw [runJvmResFast_success_getValue]
     rw [runJvmResFast_aload (v := .heapRef outListAddr) (by simp [Jvm.setLocal, hSlots.2.2.2.2])]
     rw [runJvmResFast_swap (hca := RsVal.toJvmVal_isCat2 vs[i]) (hcb := rfl)]
-    rw [runJvmResFast_collection_add hOutAfterNext (href := RsVal.toJvmVal_isRef vs[i])]
+    rw [runJvmResFast_collection_add hOutAfterNext (hcompat := RsVal.toJvmVal_objCompat _ _ vs[i])]
     rw [runJvmResFast_pop]
     rw [Jvm.runJvmResFast_goto]
     have hAdd1 : UInt32.ofNat i + 1 = UInt32.ofNat (i + 1) := by simp [UInt32.ofNat_add]

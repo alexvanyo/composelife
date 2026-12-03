@@ -322,7 +322,11 @@ theorem cellCursorStart___redArg_equiv
     heap_step_blk f_Algorithm_FlatHashLifeArena_cellCursorStart___redArg_prog
     rw [runJvmResFast_invokespecial_step (hs := stepSpecial_cellFrameNode_init)]
     dsimp only
-    rw [runJvmResFast_aastore (hget := hget0) (hslt := by decide) (hlt := by decide)]
+    rw [runJvmResFast_aastore (hget := hget0) (hslt := by decide) (hlt := by decide)
+      (hcompat := by
+        simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte]
+        rw [show (h0.alloc nodeObj).2.get? h0.objects.size = some nodeObj from jvmHeap_get?_alloc_self _ _]
+        rfl)]
     rw [hsz0]
     rw [show (#[.boxedInt 1, .null, .null] : Array JvmVal).set (UInt32.toNat 1) (.heapRef (jh.objects.size + 1)) =
         #[.boxedInt 1, .heapRef (jh.objects.size + 1), .null] from rfl]
@@ -339,7 +343,12 @@ theorem cellCursorStart___redArg_equiv
     split_res_fuel 3
     heap_step_blk f_Algorithm_FlatHashLifeArena_cellCursorStart___redArg_prog
     dsimp only
-    rw [runJvmResFast_aastore (hget := hget3) (hslt := by decide) (hlt := by simp)]
+    rw [runJvmResFast_aastore (hget := hget3) (hslt := by decide) (hlt := by simp)
+      (hcompat := by
+        simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte]
+        rw [show h2.get? (jh.objects.size + 2) = some nilObj by
+          dsimp only [h2]; rw [← hsz1]; exact jvmHeap_get?_alloc_self _ _]
+        rfl)]
     rw [show (#[.boxedInt 1, .heapRef (jh.objects.size + 1), .null] : Array JvmVal).set (UInt32.toNat 2)
         (.heapRef (jh.objects.size + 2)) =
         #[.boxedInt 1, .heapRef (jh.objects.size + 1), .heapRef (jh.objects.size + 2)] from rfl]
@@ -380,9 +389,16 @@ theorem cellCursorStart___redArg_equiv
   simp [harr0, harr1, harr2, hdec2, decodeCellFrame, hh3_1, nodeObj, List.lookup]
 
 private theorem U64ListRep.isCompat {jh jh' : Jvm.JvmHeap AlgExt} {v : JvmVal} {xs : List UInt64}
-    (h : U64ListRep jh v xs) :
+    (h : U64ListRep jh v xs)
+    (hsz : jh.objects.size ≤ jh'.objects.size := by simp [Jvm.JvmHeap.alloc, Jvm.JvmHeap.set]) :
     Jvm.isArrayElemCompat algHooks jh' "java/lang/Object" v = true := by
-  cases h <;> rfl
+  cases h with
+  | nil addr hget =>
+    have hlt : addr < jh'.objects.size := Nat.lt_of_lt_of_le (Jvm.jvmHeap_get?_some_lt hget) hsz
+    simp [Jvm.isArrayElemCompat, Jvm.JvmHeap.get?, Array.getElem?_eq_getElem hlt]
+  | cons addr _ _ _ hget _ =>
+    have hlt : addr < jh'.objects.size := Nat.lt_of_lt_of_le (Jvm.jvmHeap_get?_some_lt hget) hsz
+    simp [Jvm.isArrayElemCompat, Jvm.JvmHeap.get?, Array.getElem?_eq_getElem hlt]
 
 /-! ### relativeKeysLoop -/
 

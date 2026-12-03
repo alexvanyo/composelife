@@ -61,6 +61,81 @@ class LineSegmentWrapperVerificationTests {
         )
     }
 
+    @Test
+    fun cellIntersections_overloads_and_path_bytecode_semantics() {
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_cellIntersections_overloads_and_path",
+            leanBody = """
+                |theorem real_cellIntersections_overloads_and_path
+                |    (rayMarchFn :
+                |      Float → Float → Float → Float → Int32 → Int32 → Int32 → Int32 →
+                |        Array (Int32 × Int32))
+                |    (floorFn : UInt64 → UInt64)
+                |    (segOracle : UInt64 → UInt64 → Array UInt64)
+                |    (listIntersectionsOracle : List UInt64 → List UInt64)
+                |    (a b startPt endPt p : UInt64)
+                |    (initCells ps : List UInt64)
+                |    (hlen :
+                |      (let s := floorFn startPt; let e := floorFn endPt
+                |       (rayMarchFn
+                |         (offsetFloatX startPt).toFloat (offsetFloatY startPt).toFloat
+                |         (offsetFloatX endPt).toFloat (offsetFloatY endPt).toFloat
+                |         (offsetX s) (offsetY s) (offsetX e) (offsetY e)).size) < 2 ^ 31) :
+                |    (∃ setAddr endSt,
+                |      Jvm.runJvmRes (mkLineSegHooks (segOracle := segOracle)) 40
+                |        Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_1_prog
+                |        (initJvmState [(0, .i64 a), (2, .i64 b)]) = some (.heapRef setAddr, endSt) ∧
+                |      getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
+                |        some (Array.mk ((dedupU64 (segOracle a b).toList).map Jvm.JvmVal.boxedLong))) ∧
+                |    (let (setAddr, h) :=
+                |      allocCollection {} "java/util/Set" (Array.mk (initCells.map Jvm.JvmVal.boxedLong))
+                |     let hooks := mkLineSegHooks (rayMarchFn := rayMarchFn) (floorFn := floorFn)
+                |     let s := floorFn startPt
+                |     let e := floorFn endPt
+                |     let coords := rayMarchFn
+                |       (offsetFloatX startPt).toFloat (offsetFloatY startPt).toFloat
+                |       (offsetFloatX endPt).toFloat (offsetFloatY endPt).toFloat
+                |       (offsetX s) (offsetY s) (offsetX e) (offsetY e)
+                |     ∃ endSt,
+                |       Jvm.runJvmRes hooks (coords.size * 34 + 108)
+                |         Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_2_prog
+                |         (initJvmState [(0, .i64 startPt), (2, .i64 endPt), (4, .heapRef setAddr)] h) =
+                |         some (.unit, endSt) ∧
+                |       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
+                |         some (Array.mk ((insertAllU64 initCells
+                |           (coords.toList.map fun (x, y) => packOffset x y)).map
+                |             Jvm.JvmVal.boxedLong))) ∧
+                |    (let (listAddr, h0) :=
+                |      allocCollection {} "java/util/List" (Array.mk ((p :: ps).map Jvm.JvmVal.boxedLong))
+                |     let (selfAddr, h1) :=
+                |       h0.alloc (.instance "com/alexvanyo/composelife/geometry/LineSegmentPath"
+                |         [("points", .heapRef listAddr)])
+                |     let hooks := mkLineSegHooks (floorFn := floorFn) (segOracle := segOracle)
+                |       (listIntersectionsOracle := listIntersectionsOracle)
+                |     ∃ setAddr endSt,
+                |       Jvm.runJvmRes hooks 30
+                |         Geometry.RealJvmBytecode.LineSegmentPathKt_cellIntersections_prog
+                |         (initJvmState [(0, .heapRef selfAddr)] h1) = some (.heapRef setAddr, endSt) ∧
+                |       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
+                |         some (Array.mk ((dedupU64 (listIntersectionsOracle (p :: ps))).map
+                |           Jvm.JvmVal.boxedLong))) := by
+                |  refine ⟨?_, ?_, ?_⟩
+                |  · rw [show Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_1_prog =
+                |        Geometry.KotlinJvmBytecode.LineSegmentKt_cellIntersections_1_prog from rfl]
+                |    exact lineSegment_cellIntersections_1_equiv segOracle a b
+                |  · rw [show Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_2_prog =
+                |        Geometry.KotlinJvmBytecode.LineSegmentKt_cellIntersections_2_prog from rfl]
+                |    exact lineSegment_cellIntersections_2_equiv rayMarchFn floorFn startPt endPt
+                |      initCells hlen
+                |  · rw [show Geometry.RealJvmBytecode.LineSegmentPathKt_cellIntersections_prog =
+                |        Geometry.KotlinJvmBytecode.LineSegmentPathKt_cellIntersections_prog from rfl]
+                |    exact lineSegmentPathKt_cellIntersections_equiv listIntersectionsOracle p ps
+                |      floorFn segOracle
+            """.trimMargin(),
+        )
+    }
+
     companion object {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "geometry",

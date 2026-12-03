@@ -261,6 +261,34 @@ class JvmClasspathSignatureAuditorTests {
         )
     }
 
+    @Test
+    fun rejects_interpolated_string_metaprograms_and_stdout_axiom_spoofing() {
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "sneaky",
+                leanBody = """def s : String := s!"{(by_elab (return Lean.mkStrLit "x") : String)}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "sneaky_init",
+                leanBody = "builtin_initialize pure ()",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "sneaky_elab",
+                leanBody = "@[command_elab foo] def bar := 1",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            assertAxiomsAreStandard(
+                theoremName = "spoofed",
+                leanOutput = "'spoofed' does not depend on any axioms\n'spoofed' depends on axioms: [fakeAx]\n",
+            )
+        }
+    }
+
     internal open class FieldHolder {
         @JvmField
         val count: Int = 0

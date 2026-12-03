@@ -1556,8 +1556,8 @@ theorem toRingOffset_equiv (idx : Int32) (jh : Jvm.JvmHeap Empty := {})
       rfl
 
 private theorem toRingOffsetMath_coord_bounds (n : Int) (hn : 0 ≤ n)
-    (hrb : n ≠ 0 → (Nat.sqrt n.toNat + 1) / 2 ≤ 23169) :
-    (toRingOffsetMath n).1.natAbs ≤ 23169 ∧ (toRingOffsetMath n).2.natAbs ≤ 23169 := by
+    (hrb : n ≠ 0 → (Nat.sqrt n.toNat + 1) / 2 ≤ 5792) :
+    (toRingOffsetMath n).1.natAbs ≤ 5792 ∧ (toRingOffsetMath n).2.natAbs ≤ 5792 := by
   by_cases h0 : n = 0
   · subst h0; decide
   · have hpos : 1 ≤ n := by omega
@@ -1594,12 +1594,14 @@ private theorem toRingOffsetMath_coord_bounds (n : Int) (hn : 0 ≤ n)
 
 /--
 Positive JVM bytecode equivalence + roundtrip for `OffsetExtensionsKt.toRingOffset` on all valid
-non-negative indices `idx ≥ 0` whose shell `r ≤ 23169` is recovered by the JVM float formula.
+non-negative indices `idx ≥ 0` whose shell `r ≤ 5792` is recovered by the JVM float formula.
+(Shells `r ≥ 5793` exceed the signed `Int32` radicand range of `16 - 16 * (1 - idx)` in
+`OffsetExtensions.kt:89`, which overflows at `idx = 2^27 = 134217728` and `idx = 2^27 + 1 = 134217729`.)
 -/
 theorem toRingOffset_equiv_of_nonneg (idx : Int32) (hnn : 0 ≤ idx.toInt)
     (hshell : idx ≠ 0 →
       let rNat := (Nat.sqrt idx.toInt.toNat + 1) / 2
-      rNat ≤ 23169 ∧ ((Jvm.floatToI32 (toRingOffsetRingD idx)).toInt32 + 1).toInt = (rNat : Int))
+      rNat ≤ 5792 ∧ ((Jvm.floatToI32 (toRingOffsetRingD idx)).toInt32 + 1).toInt = (rNat : Int))
     (jh : Jvm.JvmHeap Empty := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     ∃ packed : UInt64,
@@ -1617,8 +1619,8 @@ theorem toRingOffset_equiv_of_nonneg (idx : Int32) (hnn : 0 ≤ idx.toInt)
     rfl
   have hcb := toRingOffsetMath_coord_bounds idx.toInt hnn (fun hne =>
     (hshell (fun hz => hne (by subst hz; rfl))).1)
-  have hxB : (offsetX packed).toInt.natAbs ≤ 23169 := by rw [hxEq]; exact hcb.1
-  have hyB : (offsetY packed).toInt.natAbs ≤ 23169 := by rw [hyEq]; exact hcb.2
+  have hxB : (offsetX packed).toInt.natAbs ≤ 23169 := by rw [hxEq]; omega
+  have hyB : (offsetY packed).toInt.natAbs ≤ 23169 := by rw [hyEq]; omega
   rcases toRingIndex_equiv_of_bounded (offsetX packed) (offsetY packed) hxB hyB jh hs with
     ⟨idx', hrunIdx, hmodIdx, _, _, _⟩
   rw [hrtMod] at hmodIdx
@@ -1629,10 +1631,12 @@ theorem toRingOffset_equiv_of_nonneg (idx : Int32) (hnn : 0 ≤ idx.toInt)
 
 /--
 End-to-end JVM bytecode roundtrip: running `OffsetExtensionsKt.toRingIndex` then
-`OffsetExtensionsKt.toRingOffset` recovers the exact packed `IntOffset(x, y)` on `|x|, |y| ≤ 23169`.
+`OffsetExtensionsKt.toRingOffset` recovers the exact packed `IntOffset(x, y)` on `|x|, |y| ≤ 5792`.
+(Tightened from `23169` to `5792` because `16 - 16 * (1 - idx)` in `OffsetExtensions.kt:89` overflows
+signed `Int32` starting at `idx = 2^27` / `idx = 2^27 + 1` in shell `r = 5793`.)
 -/
 theorem toRingOffset_toRingIndex_bytecode_roundtrip (x y : Int32)
-    (hx : x.toInt.natAbs ≤ 23169) (hy : y.toInt.natAbs ≤ 23169)
+    (hx : x.toInt.natAbs ≤ 5792) (hy : y.toInt.natAbs ≤ 5792)
     (hshell : ∀ idx : Int32, toRingIndexModel x y = some idx → ¬ (x = 0 ∧ y = 0) →
       (Jvm.floatToI32 (toRingOffsetRingD idx)).toInt32 + 1 =
         (maxI32UInt (absI32UInt x.toUInt32) (absI32UInt y.toUInt32)).toInt32)
@@ -1643,7 +1647,9 @@ theorem toRingOffset_toRingIndex_bytecode_roundtrip (x y : Int32)
         some (.i32 idx.toUInt32) ∧
       runJvm 150 OffsetExtensionsKt_toRingOffset_prog (initJvmState [(0, .i32 idx.toUInt32)] jh) =
         some (.i64 (packOffset x y)) := by
-  rcases toRingIndex_equiv_of_bounded x y hx hy jh hs with ⟨idx, hrunIdx, hmodIdx, _, _, _⟩
+  have hx' : x.toInt.natAbs ≤ 23169 := by omega
+  have hy' : y.toInt.natAbs ≤ 23169 := by omega
+  rcases toRingIndex_equiv_of_bounded x y hx' hy' jh hs with ⟨idx, hrunIdx, hmodIdx, _, _, _⟩
   have hinv := toRingOffsetModel_toRingIndexModel (fun d => (Jvm.floatToI32 d).toInt32) x y idx hx hy
     hmodIdx (hshell idx hmodIdx)
   refine ⟨idx, hrunIdx, ?_⟩

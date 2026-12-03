@@ -17,5 +17,6 @@
 import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.Preferences
+import proofs.KotlinJvmEquiv.PreferencesTraps
 
 #audit_jvm_equiv_axioms Preferences.KotlinJvmVerification Preferences.KotlinJvmBytecode

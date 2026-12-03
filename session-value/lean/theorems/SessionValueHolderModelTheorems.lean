@@ -14,6 +14,7 @@
  * limitations under the License.
  -/
 
+import SessionValueDefs
 import models.SessionValueHolderModel
 import proofs.SessionValueHolderModelProofs
 
@@ -37,6 +38,11 @@ theorem removeStaleUpdates_length_le {α : Type} (info : LocalSessionInfo)
     (xs : List (SessionValue α × SessionValue α)) :
     (removeStaleUpdates info xs).length ≤ xs.length :=
   removeStaleUpdates_length_le_Impl info xs
+
+theorem removeStaleUpdates_eq_pruneStaleUpdates {α : Type} (info : LocalSessionInfo)
+    (xs : List (SessionValue α × SessionValue α)) :
+    removeStaleUpdates info xs = SessionValue.pruneStaleUpdates info xs :=
+  removeStaleUpdates_eq_pruneStaleUpdates_Impl info xs
 
 theorem mappedSessionValue_id {α : Type} (sv : SessionValue α) :
     mappedSessionValue sv id = sv :=

@@ -22,4 +22,5 @@ import proofs.KotlinJvmEquiv.InteractableCellUi
 import proofs.KotlinJvmEquiv.CellsOverlaysAndRendererUi
 import proofs.KotlinJvmEquiv.SelectionHandleUi
 
+set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiCells.KotlinJvmVerification UiCells.KotlinJvmBytecode

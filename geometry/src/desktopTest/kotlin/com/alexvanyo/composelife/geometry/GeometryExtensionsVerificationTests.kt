@@ -178,6 +178,35 @@ class GeometryExtensionsVerificationTests {
         )
     }
 
+    @Test
+    fun floor_and_sideOfLine_bytecode_semantics() {
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_floor_and_sideOfLine_semantics",
+            leanBody = """
+                |theorem real_floor_and_sideOfLine_semantics (o point startPt endPt : UInt64) :
+                |    (∃ packed : UInt64,
+                |      runJvm 55 Geometry.RealJvmBytecode.GeometryExtensionsKt_floor_prog
+                |        (initJvmState [(0, .i64 o)]) = some (.i64 packed) ∧
+                |      offsetX packed = float32ToInt32Model (offsetFloatX o).toFloat.floor.toFloat32 ∧
+                |      offsetY packed = float32ToInt32Model (offsetFloatY o).toFloat.floor.toFloat32) ∧
+                |    (∃ s : Float32,
+                |      runJvm 200 Geometry.RealJvmBytecode.GeometryExtensionsKt_sideOfLine_prog
+                |        (initJvmState [(0, .i64 point), (2, .i64 startPt), (4, .i64 endPt)]) =
+                |        some (.f32 s) ∧
+                |      (s.isNaN = true ∨ (s == 0.0) = true ∨ s = (-1.0 : Float32) ∨ s = (1.0 : Float32))) := by
+                |  have hprogF : Geometry.RealJvmBytecode.GeometryExtensionsKt_floor_prog =
+                |      Geometry.KotlinJvmBytecode.GeometryExtensionsKt_floor_prog := rfl
+                |  have hprogS : Geometry.RealJvmBytecode.GeometryExtensionsKt_sideOfLine_prog =
+                |      Geometry.KotlinJvmBytecode.GeometryExtensionsKt_sideOfLine_prog := rfl
+                |  rw [hprogF, hprogS]
+                |  exact ⟨⟨floorModel o, floor_equiv o, offsetX_floorModel o, offsetY_floorModel o⟩,
+                |    ⟨sideOfLineModel point startPt endPt, sideOfLine_equiv point startPt endPt,
+                |      sideOfLineModel_range point startPt endPt⟩⟩
+            """.trimMargin(),
+        )
+    }
+
     companion object {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "geometry",
@@ -190,6 +219,8 @@ class GeometryExtensionsVerificationTests {
                 "GeometryExtensionsKt_getMooreNeighbors_prog",
                 "GeometryExtensionsKt_getVonNeumannNeighbors_prog",
                 "GeometryExtensionsKt_clinit_prog",
+                "GeometryExtensionsKt_floor_prog",
+                "GeometryExtensionsKt_sideOfLine_prog",
             ),
             defaultImports = listOf(
                 "JvmSemantics",

@@ -1018,8 +1018,30 @@ private fun buildComposeRuntimeDifferentialDriver(flagSamples: List<Int>): Strin
     appendLine(
         "  if shouldExecute? r1 false 0 != some false then throw (IO.userError \"clean unchanged group must skip\")",
     )
-    appendLine("  if shouldExecute? r1 false 1 != some true then throw (IO.userError \"force bit must execute\")")
+    appendLine(
+        "  if shouldExecute? r1 false 1 != some false then " +
+            "throw (IO.userError \"flags&1 must not force skip\")",
+    )
+    appendLine(
+        "  if shouldExecute? r1 true 0 != some true then throw (IO.userError \"parametersChanged must execute\")",
+    )
     appendLine("  let (_, r2) := endRestartGroup (skipToGroupEnd r1)")
+    appendLine("  -- Verify replace group switch prunes nested descendant groups (no zombie resurrection)")
+    appendLine("  let zn0 := startReplaceGroup (· == ·) (beginRecompose m8) 500")
+    appendLine("  let znChild := startRestartGroup zn0 600")
+    appendLine("  let (_, znChild1) := readRememberSlot znChild")
+    appendLine("  let znChild2 := writeRememberSlot znChild1 777")
+    appendLine("  let (_, znChildEnd) := endRestartGroup znChild2")
+    appendLine("  let some znAEnd := endReplaceGroup znChildEnd | throw (IO.userError \"znA endReplaceGroup failed\")")
+    appendLine("  let znB := startReplaceGroup (· == ·) (beginRecompose znAEnd) 501")
+    appendLine("  let some znBEnd := endReplaceGroup znB | throw (IO.userError \"znB endReplaceGroup failed\")")
+    appendLine("  let znA2 := startReplaceGroup (· == ·) (beginRecompose znBEnd) 500")
+    appendLine("  let znChildAgain := startRestartGroup znA2 600")
+    appendLine("  let (zombieVal, _) := readRememberSlot znChildAgain")
+    appendLine(
+        "  if zombieVal != none then " +
+            "throw (IO.userError \"descendant zombie group resurrected\")",
+    )
     appendLine("  -- Snapshot MutableState mutation must mark reader group dirty")
     appendLine("  let some w1 := writeMutableState (· == ·) r2 sid 8")
     appendLine("    | throw (IO.userError \"writeMutableState failed\")")

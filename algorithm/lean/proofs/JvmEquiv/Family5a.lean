@@ -4764,7 +4764,9 @@ private theorem step_parseMC_alloc_finish {f outerAddr innerAddr : Nat}
       st'.heap = hp := by
   rw [parseMC_drop_699]
   step1; dsimp only; rw [hl30]
-  rw [runJvmResFast_aastore hgetOut (by decide) (by decide), mc_outer2_eq]
+  rw [runJvmResFast_aastore hgetOut (by decide) (by decide)
+    (hcompat := by simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte, hgetIn, Option.isSome_some]),
+    mc_outer2_eq]
   step1; step1; step1
   dsimp only [setLocal]; simp only [↓reduceIte]
   rw [hl29]

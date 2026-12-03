@@ -41,6 +41,7 @@ class BackstackStateVerificationTests {
             "models.BackstackStateModel",
             "theorems.BackstackStateModelTheorems",
             "proofs.KotlinJvmEquiv.BackstackState",
+            "proofs.KotlinJvmEquiv.BackstackSerializer",
         ),
         defaultOpens = listOf(
             "Navigation",
@@ -59,16 +60,63 @@ class BackstackStateVerificationTests {
             ownerClass = BackstackStateVerificationTests::class.java,
             theoremName = "live_backstackEntry_verified",
             leanBody = """
-                |theorem live_backstackEntry_verified (val prev : BsVal) (id : String) :
+                |theorem live_backstackEntry_verified
+                |    (val prev : BsVal) (id idA idB valA valB : String)
+                |    (hne : (idB == idA) = false) :
                 |    $equalityGoals ∧
                 |    (let (addr, h0) := ({} : Jvm.JvmHeap BsExt).alloc
                 |      (.instance "com/alexvanyo/composelife/navigation/BackstackEntry"
                 |        [("value", val), ("previous", prev), ("id", .ext (.uuid id))])
                 |     Jvm.runJvm bsHooks 10 RealJvmBytecode.BackstackEntry_getId_prog
-                |       (initBsSt [(0, .heapRef addr)] h0) = some (.ext (.uuid id))) := by
+                |       (initBsSt [(0, .heapRef addr)] h0) = some (.ext (.uuid id))) ∧
+                |    (let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc
+                |      (.instance "com/alexvanyo/composelife/navigation/BackstackEntry"
+                |        [("id", .ext (.uuid idA)), ("previous", .null)])
+                |     let (mAddr, h1) := allocMap h0 "java/util/Map" #[(.ext (.uuid idA), .heapRef e0)]
+                |     let (cAddr, h2) := h1.alloc
+                |      (.instance "com/alexvanyo/composelife/navigation/MutableBackstackNavigationController"
+                |        [("entryMap", .heapRef mAddr), ("currentEntryId", .ext (.uuid idA))])
+                |     (∃ endSt,
+                |       Jvm.runJvmRes bsHooks 40
+                |         RealJvmBytecode.MutableBackstackNavigationControllerKt_withExpectedActor_prog
+                |         (initBsSt [(0, .heapRef cAddr), (1, .ext (.uuid idA)), (2, .ext (.fn2 "block"))] h2) =
+                |         some (.i32 (if withExpectedActorModel idA (some idA) then 1 else 0), endSt) ∧
+                |       endSt.heap.blockInvoked = true) ∧
+                |     (∃ endSt,
+                |       Jvm.runJvmRes bsHooks 40
+                |         RealJvmBytecode.MutableBackstackNavigationControllerKt_withExpectedActor_prog
+                |         (initBsSt [(0, .heapRef cAddr), (1, .ext (.uuid idB)), (2, .ext (.fn2 "block"))] h2) =
+                |         some (.i32 (if withExpectedActorModel idA (some idB) then 1 else 0), endSt) ∧
+                |       endSt.heap.blockInvoked = false)) ∧
+                |    (let (eRoot, h0) := ({} : Jvm.JvmHeap BsExt).alloc
+                |      (.instance "com/alexvanyo/composelife/navigation/BackstackEntry"
+                |        [("id", .ext (.uuid idA)), ("previous", .null), ("value", .str valA)])
+                |     let (eChild, h1) := h0.alloc
+                |      (.instance "com/alexvanyo/composelife/navigation/BackstackEntry"
+                |        [("id", .ext (.uuid idB)), ("previous", .heapRef eRoot), ("value", .str valB)])
+                |     let (mAddr, h2) := allocMap h1 "java/util/Map"
+                |      #[(.ext (.uuid idB), .heapRef eChild), (.ext (.uuid idA), .heapRef eRoot)]
+                |     ∃ listAddr midSt mapAddr endSt e0 e1,
+                |       Jvm.runJvmRes bsHooks 80 RealJvmBytecode.BackstackStateKt_BackstackMapSerializer_lambda_0_prog
+                |         (initBsSt [(0, .ext (.fn1 "conv")), (1, .heapRef mAddr)] h2) =
+                |         some (.heapRef listAddr, midSt) ∧
+                |       Jvm.runJvmRes bsHooks 120 RealJvmBytecode.BackstackStateKt_BackstackMapSerializer_lambda_1_prog
+                |         (initBsSt [(0, .heapRef listAddr)] midSt.jvmHeap) = some (.heapRef mapAddr, endSt) ∧
+                |       getMapEntries? endSt.jvmHeap mapAddr =
+                |         some #[(.ext (.uuid idA), .heapRef e0), (.ext (.uuid idB), .heapRef e1)]) := by
                 |  rw [show RealJvmBytecode.BackstackEntry_getId_prog =
-                |    KotlinJvmBytecode.BackstackEntry_getId_prog from rfl]
-                |  exact ⟨$equalityProofs, backstackEntry_getId_equiv val prev id⟩
+                |        KotlinJvmBytecode.BackstackEntry_getId_prog from rfl,
+                |      show RealJvmBytecode.MutableBackstackNavigationControllerKt_withExpectedActor_prog =
+                |        KotlinJvmBytecode.MutableBackstackNavigationControllerKt_withExpectedActor_prog from rfl,
+                |      show RealJvmBytecode.BackstackStateKt_BackstackMapSerializer_lambda_0_prog =
+                |        KotlinJvmBytecode.BackstackStateKt_BackstackMapSerializer_lambda_0_prog from rfl,
+                |      show RealJvmBytecode.BackstackStateKt_BackstackMapSerializer_lambda_1_prog =
+                |        KotlinJvmBytecode.BackstackStateKt_BackstackMapSerializer_lambda_1_prog from rfl]
+                |  have ⟨_, hActorMatch, hActorMismatch⟩ := controller_withExpectedActor_equiv idA idB hne
+                |  obtain ⟨listAddr, midSt, mapAddr, endSt, e0, e1, hSer, hDeser, hMap, _⟩ :=
+                |    backstackMapSerializer_roundtrip_equiv idA idB valA valB hne
+                |  exact ⟨$equalityProofs, backstackEntry_getId_equiv val prev id,
+                |    ⟨hActorMatch, hActorMismatch⟩, ⟨listAddr, midSt, mapAddr, endSt, e0, e1, hSer, hDeser, hMap⟩⟩
             """.trimMargin(),
         )
     }

@@ -14,15 +14,40 @@
  * limitations under the License.
  -/
 
-import proofs.KotlinJvmEquiv.InfoItemSkipFTUi
+import proofs.KotlinJvmEquiv.InfoItemSkipFFUi
 
 namespace UiApp.KotlinJvmVerification
+open UiApp.KotlinJvmBytecode
 open UiApp.InfoItemUiModel
+open ComposeJvm
 
 set_option maxRecDepth 8000
 set_option maxHeartbeats 1600000
 
+private theorem infoPass1_tf (s : String) :
+    (Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
+        CellUniverseInfoItemKt_InfoItem_prog 0
+        CellUniverseInfoItemKt_InfoItem_prog (infoInitState true false s)).map
+      (fun p => (p.1, beginRecomposeHeap p.2.heap, p.2.jvmHeap)) =
+      some (.unit, infoPass1HeapTrue false s, {}) := rfl
+
+private theorem infoPass2_tf (s : String) :
+    (Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
+        CellUniverseInfoItemKt_InfoItem_prog 0
+        CellUniverseInfoItemKt_InfoItem_prog (infoInitState true false s (infoPass1HeapTrue false s) {})).map
+      (fun p => (p.1, p.2.heap.skipped, p.2.heap.rootNodes, beginRecomposeHeap p.2.heap, p.2.jvmHeap)) =
+      some (.unit, true, [], infoPass2HeapTrue false s, {}) := rfl
+
+private theorem infoPass3_tf (s : String) :
+    (Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
+        CellUniverseInfoItemKt_InfoItem_prog 0
+        CellUniverseInfoItemKt_InfoItem_prog (infoInitState false false s (infoPass2HeapTrue false s) {})).map
+      (fun p => (p.1, p.2.heap.skipped, p.2.heap.rootNodes)) =
+      some (.unit, false, infoItemUi false false s) := rfl
+
 theorem infoRunThreePass_tf (s : String) :
-    infoRunThreePass true false s = some (.unit, .unit, .unit, true, [], false, infoItemUi false false s) := rfl
+    infoRunThreePass true false s = some (.unit, .unit, .unit, true, [], false, infoItemUi false false s) :=
+  infoRunThreePass_of_parts true false s (infoPass1HeapTrue false s) (infoPass2HeapTrue false s) {} {}
+    (infoPass1_tf s) (infoPass2_tf s) (infoPass3_tf s)
 
 end UiApp.KotlinJvmVerification

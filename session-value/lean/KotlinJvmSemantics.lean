@@ -27,7 +27,9 @@ inductive LambdaCapture where
   | none
   | fn2 (id : Nat)
   | listRef (id : Nat)
+  | listLambda (tag : String) (listId : Nat)
   | svAndFn2 (sv : SessionValue Nat) (fnId : Nat)
+  | svAndListLambda (sv : SessionValue Nat) (tag : String) (listId : Nat)
   deriving DecidableEq, Repr, Inhabited
 
 /-- Domain extension values for handwritten Kotlin bytecode in `:session-value`. -/
@@ -65,8 +67,8 @@ def advanceUuid (u : Uuid) : Uuid :=
 structure HolderHeap where
   nextRandomUuid : Uuid := ⟨0, 0⟩
   fn1Eval : Nat → Nat → Nat := fun _ x => x
-  lastUpstreamUpdate : Option (SessionValue Nat × SessionValue Nat) := none
-  lastHolderSetValue : Option (Nat × Uuid) := none
+  lastUpstreamUpdate : Option (Nat × SessionValue Nat × SessionValue Nat) := none
+  lastHolderSetValue : Option (Nat × Nat × Uuid) := none
   holderSv : Nat → SessionValue Nat := fun _ => ⟨⟨0, 0⟩, ⟨0, 0⟩, 0⟩
   holderInfo : Nat → LocalSessionInfo := fun _ => .inactive ⟨0, 0⟩ ⟨0, 0⟩
   updateQueues : Nat → List (SessionValue Nat × SessionValue Nat) := fun _ => []
@@ -311,20 +313,6 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/runtime/ComposerKt", "traceEventEnd", "()V", rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
-    | "androidx/compose/runtime/saveable/RememberSerializableKt", "rememberSerializable",
-        "([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;",
-        _ :: _ :: _ :: .ext (.lambda tag _) :: _ :: _ :: _ :: rest =>
-      if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$0$0:()Landroidx/compose/runtime/snapshots/SnapshotStateList;" then
-        let lid := st.heap.nextListId
-        .inl (some {
-          st with
-          pc := st.pc + 1
-          stack := .ext (.mutableListRef lid) :: rest
-          heap := { st.heap with nextListId := lid + 1 }
-        })
-      else
-        let res := st.heap.rememberedHolder.getD (.ext (.holderRef 0))
-        .inl (some { st with pc := st.pc + 1, stack := res :: rest })
     | "androidx/compose/runtime/EffectsKt", "LaunchedEffect",
         "(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V",
         _ :: .ext (.composer _) :: .ext .launchedEffectBlock :: .ext (.uuid key) :: rest =>
@@ -356,10 +344,6 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
         .ext (.kSerializer sid) ::
           .ext (.companion "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate") :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.kSerializer (sid + 2)) :: rest })
-    | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion", "serializer",
-        "(Lkotlin/jvm/functions/Function2;Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;",
-        .ext (.kSerializer sid) :: _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.kSerializer (sid + 10)) :: rest })
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate",
         "getUpstreamSessionIdBeforeLocalSession", "()Lkotlin/uuid/Uuid;",
         .ext (.surrogate upBefore _ _ _) :: rest =>
@@ -425,9 +409,9 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
         .ext (.obj x) :: .ext (.fn1 fid) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.obj (st.heap.fn1Eval fid x)) :: rest })
     | "kotlin/jvm/functions/Function2", "invoke", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-        .ext (.sv newSv) :: .ext (.sv expSv) :: .ext (.fn2 _) :: rest =>
+        .ext (.sv newSv) :: .ext (.sv expSv) :: .ext (.fn2 fnId) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext .unitObj :: rest,
-                           heap := { st.heap with lastUpstreamUpdate := some (expSv, newSv) } })
+                           heap := { st.heap with lastUpstreamUpdate := some (fnId, expSv, newSv) } })
     | "kotlinx/serialization/KSerializer", "getDescriptor", "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
         .ext (.kSerializer sid) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.serialDescriptor s!"kser:{sid}") :: rest })
@@ -450,9 +434,9 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
       .inl (some { st with pc := st.pc + 1, stack := .ext (.info (st.heap.holderInfo hid)) :: rest })
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolder", "setValue",
         "(Ljava/lang/Object;Lkotlin/uuid/Uuid;)V",
-        .ext (.uuid vid) :: .ext (.obj v) :: .ext (.holderRef _) :: rest =>
+        .ext (.uuid vid) :: .ext (.obj v) :: .ext (.holderRef hid) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest,
-                           heap := { st.heap with lastHolderSetValue := some (v, vid) } })
+                           heap := { st.heap with lastHolderSetValue := some (hid, v, vid) } })
     | "androidx/compose/runtime/Composer", "changed", "(Ljava/lang/Object;)Z", _ :: _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .bool st.heap.composerChanged :: rest })
     | "androidx/compose/runtime/Composer", "changedInstance", "(Ljava/lang/Object;)Z", _ :: _ :: rest =>
@@ -469,8 +453,8 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
         .ext (.fn2 fnId) :: .ext (.sv sv) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.svAndFn2 sv fnId)) :: rest })
     | "LambdaMetafactory", "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function0;",
-        .ext (.lambda _ _) :: .ext (.sv _) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name .none) :: rest })
+        .ext (.lambda innerTag (.listRef lid)) :: .ext (.sv sv) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.svAndListLambda sv innerTag lid)) :: rest })
     | "LambdaMetafactory", "()Lkotlin/jvm/functions/Function0;", rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name .none) :: rest })
     | "LambdaMetafactory", "(Landroidx/compose/runtime/snapshots/SnapshotStateList;)Lkotlin/jvm/functions/Function2;",
@@ -479,7 +463,47 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
     | "LambdaMetafactory", "(Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function1;",
         .ext (.fn2 fnId) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.fn2 fnId)) :: rest })
+    | "LambdaMetafactory", "(Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function1;",
+        .ext (.lambda innerTag (.listRef lid)) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.listLambda innerTag lid)) :: rest })
     | _, _, _ => .inr none
+
+def runResolvedSub (subHooks : Jvm.JvmHooks HolderExt HolderHeap) (subFuel : Nat)
+    (resolveProg : String → Option (List JvmInstr)) (key : String)
+    (args : List (Nat × HVal)) (st : HState) (rest : List HVal) (pushRet : Bool) :
+    Sum (Option HState) (Option HVal) :=
+  match resolveProg key with
+  | some prog =>
+    match Jvm.runJvmRes subHooks subFuel prog (initHolderJvmState args st.heap st.jvmHeap) with
+    | some (retVal, endSt) =>
+      .inl (some {
+        st with
+        pc := st.pc + 1
+        stack := if pushRet then retVal :: rest else rest
+        heap := endSt.heap
+        jvmHeap := endSt.jvmHeap
+      })
+    | none => .inr none
+  | none => .inr none
+
+theorem runResolvedSub_some {subHooks : Jvm.JvmHooks HolderExt HolderHeap} {subFuel : Nat}
+    {resolveProg : String → Option (List JvmInstr)} {key : String}
+    {args : List (Nat × HVal)} {st : HState} {rest : List HVal} {pushRet : Bool}
+    {prog : List JvmInstr} {retVal : HVal} {endSt : HState}
+    (hres : resolveProg key = some prog)
+    (hrun : Jvm.runJvmRes subHooks subFuel prog (initHolderJvmState args st.heap st.jvmHeap) = some (retVal, endSt)) :
+    runResolvedSub subHooks subFuel resolveProg key args st rest pushRet =
+    .inl (some {
+      st with
+      pc := st.pc + 1
+      stack := if pushRet then retVal :: rest else rest
+      heap := endSt.heap
+      jvmHeap := endSt.jvmHeap
+    }) := by
+  unfold runResolvedSub
+  rw [hres]
+  dsimp only
+  rw [hrun]
 
 /-- Fuel/depth-bounded recursive dispatch hooks for cross-method calls within `:session-value`. -/
 def mkHolderHooksDepth (resolveProg : String → Option (List JvmInstr)) (depth subFuel : Nat) :
@@ -487,199 +511,157 @@ def mkHolderHooksDepth (resolveProg : String → Option (List JvmInstr)) (depth 
   match depth with
   | 0 => holderBaseHooks
   | d + 1 =>
-    let subHooks := mkHolderHooksDepth resolveProg d subFuel
     { holderBaseHooks with
       stepInvokeSpecial := fun st cls method desc =>
-        match cls, method, desc, st.stack with
-        | "com/alexvanyo/composelife/sessionvalue/MappedSessionValueHolder", "<init>",
-            "(Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
-            fFrom :: fTo :: holder :: recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv), (1, holder), (2, fTo), (3, fFrom)] st.heap st.jvmHeap) with
-            | some (_, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "<init>",
-            "(Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
-            locVal :: locId :: setUp :: upVal :: upBefore :: recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv), (1, upBefore), (2, upVal), (3, setUp), (4, locId), (5, locVal)] st.heap st.jvmHeap) with
-            | some (_, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "getSurrogate",
-            "()Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;",
-            recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv)] st.heap st.jvmHeap) with
-            | some (retVal, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion", "<init>", "()V",
-            recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv)] st.heap st.jvmHeap) with
-            | some (_, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion$serializer$$inlined$SurrogatingSerializer$1",
-            "<init>",
-            "(Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
-            toSurr :: fromSurr :: surrSer :: serialName :: recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv), (1, serialName), (2, surrSer), (3, fromSurr), (4, toSurr)] st.heap st.jvmHeap) with
-            | some (_, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | _, _, _, _ => holderBaseHooks.stepInvokeSpecial st cls method desc
+        let call? : Option (String × List (Nat × HVal) × List HVal × Bool) :=
+          match cls, method, desc, st.stack with
+          | "com/alexvanyo/composelife/sessionvalue/MappedSessionValueHolder", "<init>",
+              "(Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
+              fFrom :: fTo :: holder :: recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc, [(0, recv), (1, holder), (2, fTo), (3, fFrom)], rest, false)
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "<init>",
+              "(Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
+              locVal :: locId :: setUp :: upVal :: upBefore :: recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc,
+              [(0, recv), (1, upBefore), (2, upVal), (3, setUp), (4, locId), (5, locVal)], rest, false)
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "getSurrogate",
+              "()Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;",
+              recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc, [(0, recv)], rest, true)
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion", "<init>", "()V",
+              recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc, [(0, recv)], rest, false)
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion$serializer$$inlined$SurrogatingSerializer$1",
+              "<init>",
+              "(Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
+              toSurr :: fromSurr :: surrSer :: serialName :: recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc,
+              [(0, recv), (1, serialName), (2, surrSer), (3, fromSurr), (4, toSurr)], rest, false)
+          | _, _, _, _ => none
+        match call? with
+        | some (key, args, rest, pushRet) =>
+          runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg key args st rest pushRet
+        | none => holderBaseHooks.stepInvokeSpecial st cls method desc
       stepInvokeStatic := fun st cls method desc =>
         match cls, method, desc, st.stack with
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueSaverKt", "Saver",
-            "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue$Companion;Lkotlinx/serialization/KSerializer;)Landroidx/compose/runtime/saveable/Saver;",
-            ser :: comp :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, comp), (1, ser)] st.heap st.jvmHeap) with
-            | some (retVal, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt", "rememberSessionValueHolder",
-            "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;",
-            ch :: comp :: ser :: setUp :: up :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, up), (1, setUp), (2, ser), (3, comp), (4, ch)] st.heap st.jvmHeap) with
-            | some (retVal, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt", "rememberAsyncSessionValueHolder",
-            "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function3;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;",
-            ch :: comp :: ser :: setUp :: up :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, up), (1, setUp), (2, ser), (3, comp), (4, ch)] st.heap st.jvmHeap) with
-            | some (retVal, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | _, _, _, _ => holderBaseHooks.stepInvokeStatic st cls method desc
+        | "androidx/compose/runtime/saveable/RememberSerializableKt", "rememberSerializable",
+            "([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;",
+            _ :: _ :: .ext (.composer _) :: .ext (.lambda tag cap) :: _ :: serVal :: _ :: rest =>
+          let serOk : Bool :=
+            match serVal with
+            | .ext (.kSerializer _) => true
+            | .heapRef serAddr =>
+              match st.jvmHeap.get? serAddr with
+              | some (.instance objCls _) => holderIsSubtypeOf objCls "kotlinx/serialization/KSerializer"
+              | _ => false
+            | _ => false
+          if !serOk then .inr none
+          else if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$0$0:()Landroidx/compose/runtime/snapshots/SnapshotStateList;" then
+            runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+              "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$0$0:()Landroidx/compose/runtime/snapshots/SnapshotStateList;"
+              [] st rest true
+          else
+            match st.heap.rememberedHolder with
+            | some res => .inl (some { st with pc := st.pc + 1, stack := res :: rest })
+            | none =>
+              if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder$lambda$0$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;" then
+                let initArgs? : Option (SessionValue Nat × HVal) :=
+                  match cap with
+                  | .svAndFn2 sv fnId => some (sv, .ext (.fn2 fnId))
+                  | .svAndListLambda sv innerTag lid => some (sv, .ext (.lambda innerTag (.listRef lid)))
+                  | _ => none
+                match initArgs? with
+                | some (sv, setUpVal) =>
+                  runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+                    "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder$lambda$0$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
+                    [(0, .ext (.sv sv)), (1, setUpVal)] st rest true
+                | none => .inr none
+              else .inr none
+        | _, _, _, _ =>
+          let call? : Option (String × List (Nat × HVal) × List HVal) :=
+            match cls, method, desc, st.stack with
+            | "com/alexvanyo/composelife/sessionvalue/SessionValueSaverKt", "Saver",
+                "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue$Companion;Lkotlinx/serialization/KSerializer;)Landroidx/compose/runtime/saveable/Saver;",
+                ser :: comp :: rest =>
+              some (cls ++ "." ++ method ++ ":" ++ desc, [(0, comp), (1, ser)], rest)
+            | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt", "rememberSessionValueHolder",
+                "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;",
+                ch :: comp :: ser :: setUp :: up :: rest =>
+              some (cls ++ "." ++ method ++ ":" ++ desc, [(0, up), (1, setUp), (2, ser), (3, comp), (4, ch)], rest)
+            | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt", "rememberAsyncSessionValueHolder",
+                "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function3;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;",
+                ch :: comp :: ser :: setUp :: up :: rest =>
+              some (cls ++ "." ++ method ++ ":" ++ desc, [(0, up), (1, setUp), (2, ser), (3, comp), (4, ch)], rest)
+            | _, _, _, _ => none
+          match call? with
+          | some (key, args, rest) =>
+            runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg key args st rest true
+          | none => holderBaseHooks.stepInvokeStatic st cls method desc
       stepInvokeVirtual := fun st cls method desc =>
-        match cls, method, desc, st.stack with
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "getState",
-            "()Lcom/alexvanyo/composelife/sessionvalue/SessionValueState;", recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv)] st.heap st.jvmHeap) with
-            | some (retVal, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "setState",
-            "(Lcom/alexvanyo/composelife/sessionvalue/SessionValueState;)V", newSt :: recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv), (1, newSt)] st.heap st.jvmHeap) with
-            | some (_, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "getSetUpstreamSessionValue",
-            "()Lkotlin/jvm/functions/Function2;", recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv)] st.heap st.jvmHeap) with
-            | some (retVal, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "setSetUpstreamSessionValue",
-            "(Lkotlin/jvm/functions/Function2;)V", fn :: recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv), (1, fn)] st.heap st.jvmHeap) with
-            | some (_, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "setValueFromUpstream",
-            "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V", up :: recv :: rest =>
-          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
-          | some prog =>
-            match Jvm.runJvmRes subHooks subFuel prog
-              (initHolderJvmState [(0, recv), (1, up)] st.heap st.jvmHeap) with
-            | some (_, endSt) =>
-              .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-            | none => .inr none
-          | none => .inr none
-        | _, _, _, _ => holderBaseHooks.stepInvokeVirtual st cls method desc
+        let call? : Option (String × List (Nat × HVal) × List HVal × Bool) :=
+          match cls, method, desc, st.stack with
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion", "serializer",
+              "(Lkotlin/jvm/functions/Function2;Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;",
+              ser :: setUp :: comp :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc, [(0, comp), (1, setUp), (2, ser)], rest, true)
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "getState",
+              "()Lcom/alexvanyo/composelife/sessionvalue/SessionValueState;", recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc, [(0, recv)], rest, true)
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "setState",
+              "(Lcom/alexvanyo/composelife/sessionvalue/SessionValueState;)V", newSt :: recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc, [(0, recv), (1, newSt)], rest, false)
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "getSetUpstreamSessionValue",
+              "()Lkotlin/jvm/functions/Function2;", recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc, [(0, recv)], rest, true)
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "setSetUpstreamSessionValue",
+              "(Lkotlin/jvm/functions/Function2;)V", fn :: recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc, [(0, recv), (1, fn)], rest, false)
+          | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "setValueFromUpstream",
+              "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V", up :: recv :: rest =>
+            some (cls ++ "." ++ method ++ ":" ++ desc, [(0, recv), (1, up)], rest, false)
+          | _, _, _, _ => none
+        match call? with
+        | some (key, args, rest, pushRet) =>
+          runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg key args st rest pushRet
+        | none => holderBaseHooks.stepInvokeVirtual st cls method desc
       stepInvokeInterface := fun st cls method desc =>
         match cls, method, desc, st.stack with
         | "com/alexvanyo/composelife/sessionvalue/SessionValueHolder", "getInfo",
             "()Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo;", .heapRef addr :: rest =>
           match st.jvmHeap.get? addr with
           | some (.instance "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl" _) =>
-            match resolveProg "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl.getInfo:()Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo;" with
-            | some prog =>
-              match Jvm.runJvmRes subHooks subFuel prog (initHolderJvmState [(0, .heapRef addr)] st.heap st.jvmHeap) with
-              | some (retVal, endSt) =>
-                .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-              | none => .inr none
-            | none => .inr none
+            runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+              "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl.getInfo:()Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo;"
+              [(0, .heapRef addr)] st rest true
           | _ => .inr none
         | "kotlin/jvm/functions/Function1", "invoke", "(Ljava/lang/Object;)Ljava/lang/Object;",
             arg :: .ext (.lambda tag cap) :: rest =>
           if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion.serializer$lambda$0:(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;" then
-            match cap, resolveProg "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion.serializer$lambda$0:(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;" with
-            | .fn2 fnId, some prog =>
-              match Jvm.runJvmRes subHooks subFuel prog (initHolderJvmState [(0, .ext (.fn2 fnId)), (1, arg)] st.heap st.jvmHeap) with
-              | some (retVal, endSt) =>
-                .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-              | none => .inr none
-            | _, _ => .inr none
-          else if tag == "SessionValueHolderImpl$Companion$serializer$1" then
-            match resolveProg "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl.access$getSurrogate:(Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;" with
-            | some prog =>
-              match Jvm.runJvmRes subHooks subFuel prog (initHolderJvmState [(0, arg)] st.heap st.jvmHeap) with
-              | some (retVal, endSt) =>
-                .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-              | none => .inr none
+            let setUpVal? : Option HVal :=
+              match cap with
+              | .fn2 fnId => some (.ext (.fn2 fnId))
+              | .listLambda innerTag lid => some (.ext (.lambda innerTag (.listRef lid)))
+              | _ => none
+            match setUpVal? with
+            | some setUpVal =>
+              runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+                "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion.serializer$lambda$0:(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
+                [(0, setUpVal), (1, arg)] st rest true
             | none => .inr none
+          else if tag == "SessionValueHolderImpl$Companion$serializer$1" then
+            runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+              "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl.access$getSurrogate:(Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;"
+              [(0, arg)] st rest true
           else .inr none
         | "kotlin/jvm/functions/Function2", "invoke", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
             arg2 :: arg1 :: .ext (.lambda tag cap) :: rest =>
           if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$1$0:(Landroidx/compose/runtime/snapshots/SnapshotStateList;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Lkotlin/Unit;" then
-            match cap, resolveProg "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$1$0:(Landroidx/compose/runtime/snapshots/SnapshotStateList;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Lkotlin/Unit;" with
-            | .listRef lid, some prog =>
-              match Jvm.runJvmRes subHooks subFuel prog
-                  (initHolderJvmState [(0, .ext (.mutableListRef lid)), (1, arg1), (2, arg2)] st.heap st.jvmHeap) with
-              | some (retVal, endSt) =>
-                .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
-              | none => .inr none
-            | _, _ => .inr none
+            match cap with
+            | .listRef lid =>
+              runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+                "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$1$0:(Landroidx/compose/runtime/snapshots/SnapshotStateList;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Lkotlin/Unit;"
+                [(0, .ext (.mutableListRef lid)), (1, arg1), (2, arg2)] st rest true
+            | _ => .inr none
           else .inr none
         | _, _, _, _ => holderBaseHooks.stepInvokeInterface st cls method desc }
 
@@ -699,5 +681,37 @@ def mkHolderHooks2 (resolveProg : String → Option (List JvmInstr)) (subFuel : 
 def mkHolderHooks3 (resolveProg : String → Option (List JvmInstr)) (subFuel : Nat) :
     Jvm.JvmHooks HolderExt HolderHeap :=
   mkHolderHooksDepth resolveProg 3 subFuel
+
+theorem stepInstr_mkHolderHooksDepth_rememberSessionValueHolder
+    (resolveProg : String → Option (List JvmInstr)) (d subFuel : Nat)
+    (st : HState) (up setUp ser comp ch : HVal) (rest : List HVal)
+    (hstack : st.stack = ch :: comp :: ser :: setUp :: up :: rest) :
+    Jvm.stepInstr (mkHolderHooksDepth resolveProg (d + 1) subFuel)
+      (.invokestatic "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt" "rememberSessionValueHolder"
+        "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;")
+      st =
+    runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+      "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;"
+      [(0, up), (1, setUp), (2, ser), (3, comp), (4, ch)] st rest true := by
+  rcases st with ⟨pc, stk, locs, jh, hp⟩
+  simp only at hstack
+  subst hstack
+  rfl
+
+theorem stepInstr_mkHolderHooksDepth_rememberAsyncSessionValueHolder
+    (resolveProg : String → Option (List JvmInstr)) (d subFuel : Nat)
+    (st : HState) (up setUp ser comp ch : HVal) (rest : List HVal)
+    (hstack : st.stack = ch :: comp :: ser :: setUp :: up :: rest) :
+    Jvm.stepInstr (mkHolderHooksDepth resolveProg (d + 1) subFuel)
+      (.invokestatic "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt" "rememberAsyncSessionValueHolder"
+        "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function3;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;")
+      st =
+    runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+      "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function3;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;"
+      [(0, up), (1, setUp), (2, ser), (3, comp), (4, ch)] st rest true := by
+  rcases st with ⟨pc, stk, locs, jh, hp⟩
+  simp only at hstack
+  subst hstack
+  rfl
 
 end SessionValue.KotlinJvmSemantics

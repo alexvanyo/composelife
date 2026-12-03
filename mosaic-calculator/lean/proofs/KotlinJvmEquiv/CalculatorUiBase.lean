@@ -491,13 +491,13 @@ theorem runFast_isTraceInProgress {d f pc fuel : Nat} {prog rest : List JvmInstr
   rfl
 
 theorem runFast_text {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {dflt ch a6 a5 a4 a3 a2 modV : JvmVal} {txt : String}
+    {dflt ch a6 a5 a4 a3 a2 : JvmVal} {txt : String}
     {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "com/jakewharton/mosaic/ui/Text" "Text-cbmis8g"
           "(Ljava/lang/String;Lcom/jakewharton/mosaic/modifier/Modifier;IIIIILandroidx/compose/runtime/Composer;II)V" :: rest)
-        ⟨pc, dflt :: ch :: .ext .composer :: a6 :: a5 :: a4 :: a3 :: a2 :: modV :: .str txt :: stack,
+        ⟨pc, dflt :: ch :: .ext .composer :: a6 :: a5 :: a4 :: a3 :: a2 :: .null :: .str txt :: stack,
           locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
         ⟨pc + 1, stack, locs, jh, emitMosaicNode hp (.text txt)⟩ := by

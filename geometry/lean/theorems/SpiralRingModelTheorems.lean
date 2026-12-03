@@ -57,12 +57,14 @@ theorem toRingIndexMath_toRingOffsetMath (n : Int) (hn : 0 ≤ n) :
   toRingIndexMath_toRingOffsetMath_Impl n hn
 
 /-- 32-bit model roundtrip: `toRingOffsetModel` succeeds, agrees with `toRingOffsetMath`, and inverts into
-`toRingIndexModel` for all non-negative indices whose shell `r ≤ 23169` is recovered by `d2i`. -/
+`toRingIndexModel` for all non-negative indices whose shell `r ≤ 5792` is recovered by `d2i`.
+(Shells `r ≥ 5793` exceed the signed `Int32` radicand range of `16 - 16 * (1 - idx)` in
+`OffsetExtensions.kt:89`, which overflows at `idx = 2^27 = 134217728` and `idx = 2^27 + 1 = 134217729`.) -/
 theorem toRingOffsetModel_eq_math_and_roundtrip
     (d2i : Float → Int32) (idx : Int32) (hnn : 0 ≤ idx.toInt)
     (hshell : idx ≠ 0 →
       let rNat := (Nat.sqrt idx.toInt.toNat + 1) / 2
-      rNat ≤ 23169 ∧ (d2i (toRingOffsetRingD idx) + 1).toInt = (rNat : Int)) :
+      rNat ≤ 5792 ∧ (d2i (toRingOffsetRingD idx) + 1).toInt = (rNat : Int)) :
     ∃ packed : UInt64,
       toRingOffsetModel d2i idx = some packed ∧
       (offsetX packed).toInt = (toRingOffsetMath idx.toInt).1 ∧
@@ -70,11 +72,13 @@ theorem toRingOffsetModel_eq_math_and_roundtrip
       toRingIndexModel (offsetX packed) (offsetY packed) = some idx :=
   toRingOffsetModel_eq_math_and_roundtrip_Impl d2i idx hnn hshell
 
-/-- 32-bit model left-inverse: `toRingOffsetModel` inverts `toRingIndexModel` on `|x|, |y| ≤ 23169`
-whenever `d2i` recovers the Chebyshev shell `max(|x|, |y|)`. -/
+/-- 32-bit model left-inverse: `toRingOffsetModel` inverts `toRingIndexModel` on `|x|, |y| ≤ 5792`
+whenever `d2i` recovers the Chebyshev shell `max(|x|, |y|)`.
+(Tightened from `23169` to `5792` because `16 - 16 * (1 - idx)` in `OffsetExtensions.kt:89` overflows
+signed `Int32` starting at `idx = 2^27` / `idx = 2^27 + 1` in shell `r = 5793`.) -/
 theorem toRingOffsetModel_toRingIndexModel
     (d2i : Float → Int32) (x y idx : Int32)
-    (hx : x.toInt.natAbs ≤ 23169) (hy : y.toInt.natAbs ≤ 23169)
+    (hx : x.toInt.natAbs ≤ 5792) (hy : y.toInt.natAbs ≤ 5792)
     (hidx : toRingIndexModel x y = some idx)
     (hshell : ¬ (x = 0 ∧ y = 0) →
       d2i (toRingOffsetRingD idx) + 1 =

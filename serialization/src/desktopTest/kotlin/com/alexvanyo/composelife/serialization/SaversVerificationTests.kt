@@ -190,6 +190,35 @@ class SaversVerificationTests {
         )
     }
 
+    @Test
+    fun sealedEnumSaver_restore_oob_traps_bytecode() {
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_sealedEnumSaver_restore_oob_traps",
+            leanBody = """
+                |theorem real_sealedEnumSaver_restore_oob_traps
+                |    (seId : Nat) (ordIn ordOob : UInt32) (hp : SerHeap) (jh : Jvm.JvmHeap SerExt)
+                |    (hnonneg : ordIn.toBitVec.slt 0#32 = false)
+                |    (hlt : ordIn.toNat < hp.sealedLen seId)
+                |    (hoob : ordOob.toBitVec.slt 0#32 = true ∨ hp.sealedLen seId ≤ ordOob.toNat) :
+                |    Jvm.runJvm serBaseHooks 15
+                |      Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog
+                |      (initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ordIn)] hp jh) =
+                |      some (.ext (.payload (hp.sealedGet seId ordIn))) ∧
+                |    Jvm.runJvm serBaseHooks 15
+                |      Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog
+                |      (initSerJvmState [(0, .ext (.sealedEnum seId)), (1, .boxedInt ordOob)] hp jh) =
+                |      none := by
+                |  have hprog :
+                |      Serialization.RealJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog =
+                |      Serialization.KotlinJvmBytecode.SealedEnumSaverKt_sealedEnumSaver_lambda_1_prog := rfl
+                |  rw [hprog]
+                |  exact ⟨sealedEnumSaver_restore_equiv seId ordIn hp jh hnonneg hlt,
+                |    sealedEnumSaver_restore_oob_traps seId ordOob hp jh hoob⟩
+            """.trimMargin(),
+        )
+    }
+
     companion object {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "serialization",

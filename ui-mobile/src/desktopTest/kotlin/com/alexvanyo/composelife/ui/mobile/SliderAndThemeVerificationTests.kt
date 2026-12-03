@@ -91,14 +91,8 @@ class SliderAndThemeVerificationTests {
                 |    (st : DarkThemeStateCase) (systemDark alreadyApplied darkTheme : Bool) (changed : UInt32) :
                 |    UiMobile.RealJvmBytecode.ThemeKt_clinit_prog =
                 |      UiMobile.KotlinJvmBytecode.ThemeKt_clinit_prog ∧
-                |    UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_prog =
-                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_prog ∧
-                |    UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_0_prog =
-                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_0_prog ∧
                 |    UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_1_prog =
                 |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_1_prog ∧
-                |    UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_2_prog =
-                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_2_prog ∧
                 |    UiMobile.RealJvmBytecode.ThemeKt_getLocalAppliedComposeLifeTheme_annotations_prog =
                 |      UiMobile.KotlinJvmBytecode.ThemeKt_getLocalAppliedComposeLifeTheme_annotations_prog ∧
                 |    UiMobile.RealJvmBytecode.ThemeKt_LocalAppliedComposeLifeTheme_lambda_0_prog =
@@ -124,15 +118,59 @@ class SliderAndThemeVerificationTests {
                 |            [.custom "MaterialTheme"
                 |              [("colorScheme", if darkTheme then "dark" else "light"),
                 |               ("typography", "default")] []
-                |              [.text "userContent" []]]])) := by
+                |              [.text "userContent" []]]])) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes sliderThemeWrapperHooks 150
+                |        UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_prog
+                |        (initComposeState
+                |          [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0)),
+                |           (2, .ext .composer), (3, .i32 0)]
+                |          { user := { darkState := st, systemDark := systemDark } }) =
+                |        some (.unit, endSt) ∧
+                |      endSt.heap.rootNodes =
+                |        [.custom "CompositionLocalProvider" [("applied", "true")] []
+                |          [.custom "MaterialTheme"
+                |            [("colorScheme", if expectedShouldUseDarkTheme st systemDark then "dark" else "light"),
+                |             ("typography", "default")] []
+                |            [.text "userContent" []]]]) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes sliderThemeBaseHooks 30
+                |        UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_0_prog
+                |        (initComposeState
+                |          [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0)),
+                |           (2, .i32 changed), (3, .ext .composer)]) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.recomposeCalls = 1 ∧
+                |      endSt.heap.recomposeArgs =
+                |        [[.ext (.user .prefsProvider), .ext (.lambda "userContent" 0), .ext .composer,
+                |          .i32 (Compose.updateChangedFlags (changed ||| 1))]]) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes sliderThemeBaseHooks 30
+                |        UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_2_prog
+                |        (initComposeState
+                |          [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0)),
+                |           (2, .i32 changed), (3, .ext .composer)]) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.recomposeCalls = 1 ∧
+                |      endSt.heap.recomposeArgs =
+                |        [[.i32 (if darkTheme then 1 else 0), .ext (.lambda "userContent" 0), .ext .composer,
+                |          .i32 (Compose.updateChangedFlags (changed ||| 1))]]) := by
+                |  have heq0 : UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_prog := rfl
                 |  have heq1 : UiMobile.RealJvmBytecode.ThemeKt_shouldUseDarkTheme_prog =
                 |      UiMobile.KotlinJvmBytecode.ThemeKt_shouldUseDarkTheme_prog := rfl
                 |  have heq2 : UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_1_prog =
                 |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_1_prog := rfl
-                |  rw [heq1, heq2]
+                |  have heqL0 : UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_0_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_0_prog := rfl
+                |  have heqL2 : UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_2_prog =
+                |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_2_prog := rfl
+                |  rw [heq0, heq1, heq2, heqL0, heqL2]
                 |  have ⟨endSt, hr, hn, _⟩ := theme_composeLifeTheme_idempotent_equiv alreadyApplied darkTheme
-                |  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-                |    theme_shouldUseDarkTheme_equiv st systemDark, ⟨endSt, hr, hn⟩⟩
+                |  have ⟨hWrap, _, _, _, hLam0, hLam2⟩ :=
+                |    theme_wrapper_and_helpers_equiv st systemDark darkTheme changed
+                |  exact ⟨rfl, rfl, rfl, rfl,
+                |    theme_shouldUseDarkTheme_equiv st systemDark, ⟨endSt, hr, hn⟩, hWrap, hLam0, hLam2⟩
             """.trimMargin(),
         )
     }

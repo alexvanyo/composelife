@@ -33,31 +33,57 @@ class SerializerBridgeVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_serializerBridge_bytecode_equiv",
             leanBody = """
-                |theorem real_serializerBridge_bytecode_equiv (env : SerBridgeEnv) (cp : UInt32) (off key : UInt64) :
-                |    Jvm.runJvm (sbHooks env) 20 Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_codePointToChar_prog
+                |theorem real_serializerBridge_bytecode_equiv
+                |    (env : SerBridgeEnv) (cp cached : UInt32) (nId : Nat)
+                |    (cells keys : List UInt64) (hlenC : cells.length < 2 ^ 31)
+                |    (hndK : keys.Nodup) (hlenK : keys.length < 2 ^ 31) :
+                |    Jvm.runJvm (sbHooks env) 20
+                |      Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_codePointToChar_prog
                 |      (initSBState [(0, .i32 cp)]) = some (.i32 (codePointToCharModel cp)) ∧
                 |    (∃ arrAddr endSt,
-                |      Jvm.runJvmRes (sbHooks env) 120 Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_toLeanCells_prog
-                |        (initSBState [(0, .ext (.offsetSet [off]))]) =
+                |      Jvm.runJvmRes (sbHooks env) (46 * cells.length + 23)
+                |        Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_toLeanCells_prog
+                |        (initSBState [(0, .ext (.offsetSet cells))]) =
                 |        some (.heapRef arrAddr, endSt) ∧
-                |      endSt.jvmHeap.get? arrAddr = some (.longArray #[leanCellKeyFromOffset off])) ∧
-                |    (let (arrAddr, jh0) := ({} : Jvm.JvmHeap SerBridgeExt).alloc (.longArray #[key])
+                |      endSt.jvmHeap.get? arrAddr =
+                |        some (.longArray (cells.map leanCellKeyFromOffset).toArray)) ∧
+                |    (let (arrAddr, jh0) := ({} : Jvm.JvmHeap SerBridgeExt).alloc (.longArray (Array.mk keys))
                 |     ∃ setAddr endSt,
-                |      Jvm.runJvmRes (sbHooks env) 120
+                |      Jvm.runJvmRes (sbHooks env) (45 * keys.length + 20)
                 |        Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog
                 |        (initSBState [(0, .heapRef arrAddr)] {} jh0) =
                 |        some (.heapRef setAddr, endSt) ∧
-                |      sbGetHashSet? endSt.heap setAddr = some [offsetFromLeanCellKey key]) := by
+                |      sbGetHashSet? endSt.heap setAddr = some (keys.map offsetFromLeanCellKey)) ∧
+                |    (let (entriesAddr, jh0a) :=
+                |       ({} : Jvm.JvmHeap SerBridgeExt).alloc (.instance "java/util/ArrayList" [])
+                |     let (kidsAddr, jh0b) := jh0a.alloc (.intArray (Array.replicate 16 0))
+                |     let (entryIdsAddr, jh0c) := jh0b.alloc (.instance "java/util/LinkedHashMap" [])
+                |     let (dagAddr, jh0) := jh0c.alloc (.instance "com/alexvanyo/composelife/model/MacrocellDag"
+                |       [("entries", .heapRef entriesAddr), ("kids", .heapRef kidsAddr),
+                |        ("entryIds", .heapRef entryIdsAddr)])
+                |     let (kCached, jh1) := jh0.alloc
+                |       (.instance "com/alexvanyo/composelife/model/MacrocellDag${'$'}IdentityKey"
+                |         [("node", .ext (.macroCell (.level4 nId)))])
+                |     let hp1 : SerBridgeHeap := {
+                |       lists := [(entriesAddr, #[])],
+                |       maps := [(entryIdsAddr, [(.heapRef kCached, .ext (.boxedUInt cached))])],
+                |     }
+                |     Jvm.runJvm (sbHooks env) 40 Algorithm.RealJvmBytecode.MacrocellDag_add_prog
+                |       (initSBState [(0, .heapRef dagAddr), (1, .ext (.macroCell (.level4 nId)))] hp1 jh1) =
+                |       some (.i32 cached)) := by
                 |  have h1 : Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_codePointToChar_prog =
                 |      Algorithm.KotlinJvmBytecode.FixedFormatCellStateSerializerKt_codePointToChar_prog := rfl
                 |  have h2 : Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_toLeanCells_prog =
                 |      Algorithm.KotlinJvmBytecode.FixedFormatCellStateSerializerKt_toLeanCells_prog := rfl
                 |  have h3 : Algorithm.RealJvmBytecode.FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog =
                 |      Algorithm.KotlinJvmBytecode.FixedFormatCellStateSerializerKt_leanCellsToOffsets_prog := rfl
-                |  rw [h1, h2, h3]
+                |  have h4 : Algorithm.RealJvmBytecode.MacrocellDag_add_prog =
+                |      Algorithm.KotlinJvmBytecode.MacrocellDag_add_prog := rfl
+                |  rw [h1, h2, h3, h4]
                 |  exact ⟨serializer_codePointToChar_equiv env cp,
-                |    serializer_toLeanCells_single_equiv env off,
-                |    serializer_leanCellsToOffsets_single_equiv env key⟩
+                |    serializer_toLeanCells_equiv env cells hlenC,
+                |    serializer_leanCellsToOffsets_equiv env keys hndK hlenK,
+                |    serializer_macrocellDag_add_hit_equiv env cached nId⟩
             """.trimMargin(),
         )
     }
