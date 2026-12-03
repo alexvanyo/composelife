@@ -65,6 +65,11 @@ def getField? (jh : Jvm.JvmHeap LayExt) (addr : Nat) (field : String) : Option L
   | some (.instance _ fields) => fields.lookup field
   | _ => none
 
+def linkedHashMapPut : List (Nat × UInt64) → Nat → UInt64 → List (Nat × UInt64)
+  | [], k, o => [(k, o)]
+  | (k', o') :: rest, k, o =>
+    if k' == k then (k, o) :: rest else (k', o') :: linkedHashMapPut rest k o
+
 def layBaseHooks : Jvm.JvmHooks LayExt LayHeap where
   beqExt a b := a == b
   isSubtypeOf sub sup :=
@@ -97,10 +102,12 @@ def layBaseHooks : Jvm.JvmHooks LayExt LayHeap where
         .inl (some { st with pc := st.pc + 1, stack := rest })
       else .inr none
     | "java/util/LinkedHashMap", "<init>", "()V", .heapRef addr :: rest =>
-      let h' := { st.jvmHeap with
-        objects := Array.mk (st.jvmHeap.objects.toList.set addr
-          (.instance "java/util/LinkedHashMap" [("entries", .ext (.anchorMap []))])) }
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      match st.jvmHeap.get? addr with
+      | some (.instance "java/util/LinkedHashMap" _) =>
+        let h' := st.jvmHeap.set addr
+          (.instance "java/util/LinkedHashMap" [("entries", .ext (.anchorMap []))])
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      | _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
@@ -172,13 +179,19 @@ def layBaseHooks : Jvm.JvmHooks LayExt LayHeap where
       .inl (some { st with pc := st.pc + 1, stack := .i64 sz :: rest })
     | "java/util/Map", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
         .ext (.boxedOffset o) :: .ext (.anchorKey k) :: .heapRef addr :: rest =>
-      match getField? st.jvmHeap addr "entries" with
-      | some (.ext (.anchorMap xs)) =>
-        let xs' := (k, o) :: xs.filter (fun p => p.1 != k)
-        let h' := { st.jvmHeap with
-          objects := Array.mk (st.jvmHeap.objects.toList.set addr
-            (.instance "java/util/LinkedHashMap" [("entries", .ext (.anchorMap xs'))])) }
-        .inl (some { st with pc := st.pc + 1, stack := .null :: rest, jvmHeap := h' })
+      match st.jvmHeap.get? addr with
+      | some (.instance "java/util/LinkedHashMap" fields) =>
+        match fields.lookup "entries" with
+        | some (.ext (.anchorMap xs)) =>
+          let prev : LVal :=
+            match xs.lookup k with
+            | some old => .ext (.boxedOffset old)
+            | none => .null
+          let xs' := linkedHashMapPut xs k o
+          let h' := st.jvmHeap.set addr
+            (.instance "java/util/LinkedHashMap" [("entries", .ext (.anchorMap xs'))])
+          .inl (some { st with pc := st.pc + 1, stack := prev :: rest, jvmHeap := h' })
+        | _ => .inr none
       | _ => .inr none
     | "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;",
         .ext (.anchorKey k) :: .ext (.anchorMap xs) :: rest =>
@@ -200,12 +213,13 @@ def layBaseHooks : Jvm.JvmHooks LayExt LayHeap where
         .inl (some { st with pc := st.pc + 1, stack := .bool (!xs.isEmpty) :: rest })
       | _ => .inr none
     | "java/util/Iterator", "next", "()Ljava/lang/Object;", .heapRef addr :: rest =>
-      match getField? st.jvmHeap addr "rem" with
-      | some (.ext (.entryIter ((k, o) :: xs))) =>
-        let h' := { st.jvmHeap with
-          objects := Array.mk (st.jvmHeap.objects.toList.set addr
-            (.instance "Iter" [("rem", .ext (.entryIter xs))])) }
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.mapEntry k o) :: rest, jvmHeap := h' })
+      match st.jvmHeap.get? addr with
+      | some (.instance "Iter" fields) =>
+        match fields.lookup "rem" with
+        | some (.ext (.entryIter ((k, o) :: xs))) =>
+          let h' := st.jvmHeap.set addr (.instance "Iter" [("rem", .ext (.entryIter xs))])
+          .inl (some { st with pc := st.pc + 1, stack := .ext (.mapEntry k o) :: rest, jvmHeap := h' })
+        | _ => .inr none
       | _ => .inr none
     | "java/util/Map$Entry", "getKey", "()Ljava/lang/Object;", .ext (.mapEntry k _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.anchorKey k) :: rest })

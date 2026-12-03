@@ -102,7 +102,8 @@ theorem controller_getCanNavigateBack_equiv (idA idB : String) (hne : (idA == id
 
 /-- Verifies `withExpectedActor` symbolically over arbitrary distinct UUIDs `idA`, `idB` for
 `null`, matching actor (`some idA`), and mismatched actor (`some idB`), asserting BOTH
-the boolean return value against `withExpectedActorModel` AND `endSt.heap.blockInvoked`! -/
+the boolean return value against `withExpectedActorModel`, `endSt.heap.blockInvoked`,
+AND the exact receiver/entry arguments recorded in `endSt.heap.blockInvokedArgs`! -/
 theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA) = false) :
     (let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null)])
      let (mAddr, h1) := allocMap h0 "java/util/Map" #[(.ext (.uuid idA), .heapRef e0)]
@@ -111,7 +112,8 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
        Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog
          (initBsSt [(0, .heapRef cAddr), (1, .null), (2, .ext (.fn2 "block"))] h2) =
          some (.i32 (if withExpectedActorModel idA none then 1 else 0), endSt) ∧
-       endSt.heap.blockInvoked = true) ∧
+       endSt.heap.blockInvoked = true ∧
+       endSt.heap.blockInvokedArgs = some (.heapRef cAddr, .heapRef e0)) ∧
     (let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null)])
      let (mAddr, h1) := allocMap h0 "java/util/Map" #[(.ext (.uuid idA), .heapRef e0)]
      let (cAddr, h2) := h1.alloc (.instance ctrlCls [("entryMap", .heapRef mAddr), ("currentEntryId", .ext (.uuid idA))])
@@ -119,7 +121,8 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
        Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog
          (initBsSt [(0, .heapRef cAddr), (1, .ext (.uuid idA)), (2, .ext (.fn2 "block"))] h2) =
          some (.i32 (if withExpectedActorModel idA (some idA) then 1 else 0), endSt) ∧
-       endSt.heap.blockInvoked = true) ∧
+       endSt.heap.blockInvoked = true ∧
+       endSt.heap.blockInvokedArgs = some (.heapRef cAddr, .heapRef e0)) ∧
     (let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null)])
      let (mAddr, h1) := allocMap h0 "java/util/Map" #[(.ext (.uuid idA), .heapRef e0)]
      let (cAddr, h2) := h1.alloc (.instance ctrlCls [("entryMap", .heapRef mAddr), ("currentEntryId", .ext (.uuid idA))])
@@ -127,7 +130,8 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
        Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog
          (initBsSt [(0, .heapRef cAddr), (1, .ext (.uuid idB)), (2, .ext (.fn2 "block"))] h2) =
          some (.i32 (if withExpectedActorModel idA (some idB) then 1 else 0), endSt) ∧
-       endSt.heap.blockInvoked = false) := by
+       endSt.heap.blockInvoked = false ∧
+       endSt.heap.blockInvokedArgs = none) := by
   dsimp only [allocMap, Jvm.JvmHeap.alloc]
   let h2 : Jvm.JvmHeap BsExt :=
     { objects := #[.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null)],
@@ -159,11 +163,12 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
           ⟨16, [.heapRef 3, .heapRef 3, .ext (.fn2 "block")], st0.locals, h2, {}⟩ := rfl
     change ∃ endSt,
       Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog st0 =
-        some (.i32 1, endSt) ∧ endSt.heap.blockInvoked = true
+        some (.i32 1, endSt) ∧ endSt.heap.blockInvoked = true ∧
+        endSt.heap.blockInvokedArgs = some (.heapRef 3, .heapRef 0)
     rw [h0to16,
         Jvm.runJvmRes_nonbranch bsHooks 28 MutableBackstackNavigationControllerKt_withExpectedActor_prog _ _ rfl rfl,
         hStepGetCur]
-    exact ⟨_, rfl, rfl⟩
+    exact ⟨_, rfl, rfl, rfl⟩
   · let st0 := initBsSt [(0, .heapRef 3), (1, .ext (.uuid idA)), (2, .ext (.fn2 "block"))] h2
     have h0to11 : Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog st0 =
         Jvm.runJvmRes bsHooks 29 MutableBackstackNavigationControllerKt_withExpectedActor_prog
@@ -174,7 +179,8 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
     rw [hModelEq]
     change ∃ endSt,
       Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog st0 =
-        some (.i32 1, endSt) ∧ endSt.heap.blockInvoked = true
+        some (.i32 1, endSt) ∧ endSt.heap.blockInvoked = true ∧
+        endSt.heap.blockInvokedArgs = some (.heapRef 3, .heapRef 0)
     rw [h0to11, runJvmRes_step_areEqual_bs bsHooks rfl 28 _ _ _ _ [] rfl rfl, hEqSelf]
     have h12to16 : Jvm.runJvmRes bsHooks 28 MutableBackstackNavigationControllerKt_withExpectedActor_prog
         ⟨12, [.bool true], st0.locals, h2, {}⟩ =
@@ -183,7 +189,7 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
     rw [h12to16,
         Jvm.runJvmRes_nonbranch bsHooks 23 MutableBackstackNavigationControllerKt_withExpectedActor_prog _ _ rfl rfl,
         hStepGetCur]
-    exact ⟨_, rfl, rfl⟩
+    exact ⟨_, rfl, rfl, rfl⟩
   · let st0 := initBsSt [(0, .heapRef 3), (1, .ext (.uuid idB)), (2, .ext (.fn2 "block"))] h2
     have h0to11 : Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog st0 =
         Jvm.runJvmRes bsHooks 29 MutableBackstackNavigationControllerKt_withExpectedActor_prog
@@ -193,9 +199,10 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
     rw [hModelNe]
     change ∃ endSt,
       Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog st0 =
-        some (.i32 0, endSt) ∧ endSt.heap.blockInvoked = false
+        some (.i32 0, endSt) ∧ endSt.heap.blockInvoked = false ∧
+        endSt.heap.blockInvokedArgs = none
     rw [h0to11, runJvmRes_step_areEqual_bs bsHooks rfl 28 _ _ _ _ [] rfl rfl, hNeExt]
-    exact ⟨_, rfl, rfl⟩
+    exact ⟨_, rfl, rfl, rfl⟩
 
 private abbrev popUpToIdLamTag : String :=
   "REF_invokeStatic com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.popUpTo$lambda$0:(Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/navigation/BackstackEntry;)Z"

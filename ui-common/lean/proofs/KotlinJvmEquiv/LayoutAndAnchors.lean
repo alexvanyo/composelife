@@ -139,8 +139,28 @@ theorem anchorsConfig_at_equiv (xs : List (Nat × UInt64)) (k : Nat) (o : UInt64
         (initLayJvmState [(0, .heapRef 0), (1, .ext (.anchorKey k)), (2, .i64 o)] hp jh) =
         some (.unit, endSt) ∧
       getField? endSt.jvmHeap 1 "entries" =
-        some (.ext (.anchorMap ((k, o) :: xs.filter (fun p => p.1 != k)))) :=
-  ⟨_, rfl, rfl⟩
+        some (.ext (.anchorMap (linkedHashMapPut xs k o))) := by
+  dsimp only
+  let st0 := initLayJvmState [(0, .heapRef 0), (1, .ext (.anchorKey k)), (2, .i64 o)] hp
+    { objects := #[
+        .instance "com/alexvanyo/composelife/ui/util/DraggableAnchors2DConfig" [("anchors", .heapRef 1)],
+        .instance "java/util/LinkedHashMap" [("entries", .ext (.anchorMap xs))]
+      ] }
+  let jh' : Jvm.JvmHeap LayExt :=
+    { objects := #[
+        .instance "com/alexvanyo/composelife/ui/util/DraggableAnchors2DConfig" [("anchors", .heapRef 1)],
+        .instance "java/util/LinkedHashMap" [("entries", .ext (.anchorMap (linkedHashMapPut xs k o)))]
+      ] }
+  let prev : LVal := match xs.lookup k with | some old => .ext (.boxedOffset old) | none => .null
+  have h1 : Jvm.runJvmRes layBaseHooks 20 DraggableAnchors2DConfig_at_prog st0 =
+      Jvm.runJvmRes layBaseHooks 14 DraggableAnchors2DConfig_at_prog
+        { st0 with pc := 6, stack := [prev], jvmHeap := jh' } := rfl
+  change ∃ endSt, Jvm.runJvmRes layBaseHooks 20 DraggableAnchors2DConfig_at_prog st0 =
+      some (.unit, endSt) ∧ getField? endSt.jvmHeap 1 "entries" =
+      some (.ext (.anchorMap (linkedHashMapPut xs k o)))
+  rw [h1]
+  dsimp only [prev]
+  cases xs.lookup k <;> exact ⟨_, rfl, rfl⟩
 
 /-! ### `MapDraggableAnchors2D` -/
 

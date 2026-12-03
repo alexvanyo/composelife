@@ -105,7 +105,7 @@ theorem runJvmRes_step_invokestatic (hooks : Jvm.JvmHooks PrefExt Unit)
   rw [hstep]
 
 private theorem runJvmRes_step_periodParse (fuel : Nat) (prog : List JvmInstr) (st : PState)
-    (s : String) (rest : List PVal) (hValid : isValidIsoPeriod s = true)
+    (s : String) (rest : List PVal) (hValid : isCanonicalIsoPeriod s = true)
     (hinstr : prog[st.pc]? =
       some (.invokevirtual "kotlinx/datetime/DateTimePeriod$Companion" "parse"
         "(Ljava/lang/String;)Lkotlinx/datetime/DateTimePeriod;"))
@@ -116,13 +116,13 @@ private theorem runJvmRes_step_periodParse (fuel : Nat) (prog : List JvmInstr) (
   simp only at hinstr hstack
   subst hstack
   refine runJvmRes_step_invokevirtual prefBaseHooks fuel prog _ _ _ _ _ hinstr ?_
-  change (if isValidIsoPeriod s = true then
-    Sum.inl (some (⟨pc + 1, .ext (.period s) :: rest, locs, jh, hp⟩ : PState)) else Sum.inr none) = _
-  rw [hValid]
-  rfl
+  change (match parseIsoPeriod? s with
+    | some canon => Sum.inl (some (⟨pc + 1, .ext (.period canon) :: rest, locs, jh, hp⟩ : PState))
+    | none => Sum.inr none) = _
+  rw [parseIsoPeriod?_of_isCanonicalIsoPeriod s hValid]
 
 private theorem runJvmRes_step_uuidParse (fuel : Nat) (prog : List JvmInstr) (st : PState)
-    (s : String) (rest : List PVal) (hValid : isValidUuid s = true)
+    (s : String) (rest : List PVal) (hValid : isCanonicalUuid s = true)
     (hinstr : prog[st.pc]? =
       some (.invokevirtual "kotlin/uuid/Uuid$Companion" "parse" "(Ljava/lang/String;)Lkotlin/uuid/Uuid;"))
     (hstack : st.stack = .str s :: .ext .uuidCompanion :: rest) :
@@ -132,10 +132,10 @@ private theorem runJvmRes_step_uuidParse (fuel : Nat) (prog : List JvmInstr) (st
   simp only at hinstr hstack
   subst hstack
   refine runJvmRes_step_invokevirtual prefBaseHooks fuel prog _ _ _ _ _ hinstr ?_
-  change (if isValidUuid s = true then
-    Sum.inl (some (⟨pc + 1, .ext (.uuid s) :: rest, locs, jh, hp⟩ : PState)) else Sum.inr none) = _
-  rw [hValid]
-  rfl
+  change (match parseUuid? s with
+    | some canon => Sum.inl (some (⟨pc + 1, .ext (.uuid canon) :: rest, locs, jh, hp⟩ : PState))
+    | none => Sum.inr none) = _
+  rw [parseUuid?_of_isCanonicalUuid s hValid]
 
 private theorem runJvmRes_step_areEqual_ext (hooks : Jvm.JvmHooks PrefExt Unit)
     (hbeq : hooks.beqExt = prefBeqExt)
@@ -160,7 +160,7 @@ private theorem runJvmRes_step_areEqual_ext (hooks : Jvm.JvmHooks PrefExt Unit)
   simp only [Jvm.JvmVal.beqVal, hbeq, prefBeqExt_eq_beq]
 
 private theorem runJvmRes_dateTimePeriod_toResolved_some (fuel : Nat) (hf : 25 ≤ fuel)
-    (s : String) (hValid : isValidIsoPeriod s = true) (jh : Jvm.JvmHeap PrefExt)
+    (s : String) (hValid : isCanonicalIsoPeriod s = true) (jh : Jvm.JvmHeap PrefExt)
     (hstat : jh.statics = [] ∨ jh.statics = prefWhenMappingsHeap.statics := by exact .inl rfl) :
     ∃ endSt,
       Jvm.runJvmRes prefBaseHooks fuel DateTimePeriodExtensionsKt_toResolved_prog
@@ -192,7 +192,7 @@ private theorem runJvmRes_dateTimePeriod_toResolved_some (fuel : Nat) (hf : 25 �
     exact ⟨_, rfl, rfl⟩
 
 private theorem runJvmRes_uuid_toResolved_some (fuel : Nat) (hf : 25 ≤ fuel)
-    (s : String) (hValid : isValidUuid s = true) (jh : Jvm.JvmHeap PrefExt)
+    (s : String) (hValid : isCanonicalUuid s = true) (jh : Jvm.JvmHeap PrefExt)
     (hstat : jh.statics = [] ∨ jh.statics = prefWhenMappingsHeap.statics := by exact .inl rfl) :
     ∃ endSt,
       Jvm.runJvmRes prefBaseHooks fuel UUIDExtensionsKt_toResolved_prog
@@ -297,15 +297,15 @@ private theorem runJvmRes_dateTimePeriod_toResolved_invalid (fuel : Nat) (hf : 2
           locals := setLocal (setLocal (setLocal (setLocal st0.locals
             1 (.str s)) 2 (.ext .periodCompanion)) 3 (.str s)) 4 (.i32 0)
           stack := [.str s, .ext .periodCompanion] } =
-      (if isValidIsoPeriod s = true then
+      (match parseIsoPeriod? s with
+      | some canon =>
         .inl (some { st0 with
           pc := 16
           locals := setLocal (setLocal (setLocal (setLocal st0.locals
             1 (.str s)) 2 (.ext .periodCompanion)) 3 (.str s)) 4 (.i32 0)
-          stack := [.ext (.period s)] })
-      else .inr none) := rfl
-  rw [hstep, hInvalid]
-  rfl
+          stack := [.ext (.period canon)] })
+      | none => .inr none) := rfl
+  rw [hstep, parseIsoPeriod?_eq_none_of_invalid hInvalid]
 
 theorem runJvmRes_uuid_toResolved_invalid (fuel : Nat) (hf : 20 ≤ fuel)
     (s : String) (hInvalid : isValidUuid s = false) (jh : Jvm.JvmHeap PrefExt)
@@ -332,15 +332,15 @@ theorem runJvmRes_uuid_toResolved_invalid (fuel : Nat) (hf : 20 ≤ fuel)
           locals := setLocal (setLocal (setLocal (setLocal st0.locals
             1 (.str s)) 2 (.ext .uuidCompanion)) 3 (.str s)) 4 (.i32 0)
           stack := [.str s, .ext .uuidCompanion] } =
-      (if isValidUuid s = true then
+      (match parseUuid? s with
+      | some canon =>
         .inl (some { st0 with
           pc := 16
           locals := setLocal (setLocal (setLocal (setLocal st0.locals
             1 (.str s)) 2 (.ext .uuidCompanion)) 3 (.str s)) 4 (.i32 0)
-          stack := [.ext (.uuid s)] })
-      else .inr none) := rfl
-  rw [hstep, hInvalid]
-  rfl
+          stack := [.ext (.uuid canon)] })
+      | none => .inr none) := rfl
+  rw [hstep, parseUuid?_eq_none_of_invalid hInvalid]
 
 /-! ### Leaf codecs: `CurrentShapeKt`, `ToolConfigKt`, `DateTimePeriodExtensionsKt`, `UUIDExtensionsKt`, `LoadedComposeLifePreferencesKt` -/
 
@@ -362,7 +362,7 @@ theorem toolConfig_toProto_equiv (t : ToolConfigModel) :
     some (.ext (.toolProto t.toProto)) := by
   cases t <;> rfl
 
-theorem dateTimePeriod_toResolved_some_equiv (s : String) (hValid : isValidIsoPeriod s = true) :
+theorem dateTimePeriod_toResolved_some_equiv (s : String) (hValid : isCanonicalIsoPeriod s = true) :
     Jvm.runJvm prefBaseHooks 35 DateTimePeriodExtensionsKt_toResolved_prog
       (initPrefJvmState [(0, .ext (.periodProto s))] {}) =
     some (.ext (.period s)) := by
@@ -393,7 +393,7 @@ theorem dateTimePeriod_toProto_equiv (s : String) :
     some (.ext (.periodProto s)) := by
   rfl
 
-theorem uuid_toResolved_some_equiv (s : String) (hValid : isValidUuid s = true) :
+theorem uuid_toResolved_some_equiv (s : String) (hValid : isCanonicalUuid s = true) :
     Jvm.runJvm prefBaseHooks 30 UUIDExtensionsKt_toResolved_prog
       (initPrefJvmState [(0, .ext (.uuidProto s))] {}) =
     some (.ext (.uuid s)) := by
@@ -438,7 +438,7 @@ theorem loadedPrefs_getCurrentShape_equiv (lp : LoadedPrefsModel) :
 theorem step_uuid_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
     (hstat : hooks.stepInvokeStatic = prefHooks.stepInvokeStatic)
     (fuel : Nat) (prog : List JvmInstr) (st : PState) (s : String) (rest : List PVal)
-    (hValid : isValidUuid s = true)
+    (hValid : isCanonicalUuid s = true)
     (hstatJ : st.jvmHeap.statics = [] ∨ st.jvmHeap.statics = prefWhenMappingsHeap.statics := by exact .inl rfl)
     (hinstr : prog[st.pc]? =
       some (.invokestatic "com/alexvanyo/composelife/preferences/UUIDExtensionsKt" "toResolved"
@@ -462,7 +462,7 @@ theorem step_uuid_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
 theorem step_period_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
     (hstat : hooks.stepInvokeStatic = prefHooks.stepInvokeStatic)
     (fuel : Nat) (prog : List JvmInstr) (st : PState) (s : String) (rest : List PVal)
-    (hValid : isValidIsoPeriod s = true)
+    (hValid : isCanonicalIsoPeriod s = true)
     (hstatJ : st.jvmHeap.statics = [] ∨ st.jvmHeap.statics = prefWhenMappingsHeap.statics := by exact .inl rfl)
     (hinstr : prog[st.pc]? =
       some (.invokestatic "com/alexvanyo/composelife/preferences/DateTimePeriodExtensionsKt" "toResolved"
@@ -683,7 +683,7 @@ private theorem step_sessionValue_init_period (hooks : Jvm.JvmHooks PrefExt Unit
 
 private theorem runJvmRes_getRoundRectangleSessionValue (p : PreferencesProtoModel) (sid vid : String)
     (hsid : p.roundRectangleSessionId = some sid) (hvid : p.roundRectangleValueId = some vid)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
     (jh : Jvm.JvmHeap PrefExt) (fuel : Nat) (hf : 50 ≤ fuel)
     (hstat : jh.statics = [] ∨ jh.statics = prefWhenMappingsHeap.statics := by exact .inl rfl) :
     ∃ endSt,
@@ -756,8 +756,8 @@ private theorem runJvmRes_getRoundRectangleSessionValue (p : PreferencesProtoMod
 
 private theorem runJvmRes_getSyncPeriodSessionValue (p : PreferencesProtoModel) (sid vid : String)
     (hsid : p.syncPeriodSessionId = some sid) (hvid : p.syncPeriodValueId = some vid)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true)
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
     (jh : Jvm.JvmHeap PrefExt) (fuel : Nat) (hf : 50 ≤ fuel)
     (hstat : jh.statics = [] ∨ jh.statics = prefWhenMappingsHeap.statics := by exact .inl rfl) :
     ∃ endSt,
@@ -834,7 +834,7 @@ private theorem runJvmRes_getSyncPeriodSessionValue (p : PreferencesProtoModel) 
       rw [show k + 50 = (k + 44) + 6 by omega, h1]
       exact ⟨_, hAfterPeriod "PT24H" rfl, rfl⟩
     | some spVal =>
-      have hV : isValidIsoPeriod spVal = true := hspValid spVal rfl
+      have hV : isCanonicalIsoPeriod spVal = true := hspValid spVal rfl
       have h0 : ∀ n, Jvm.runJvmRes prefHooks (n + 2)
             DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks n
@@ -856,8 +856,8 @@ private theorem runJvmRes_getSyncPeriodSessionValue (p : PreferencesProtoModel) 
 
 private theorem runJvmRes_getPruningPeriodSessionValue (p : PreferencesProtoModel) (sid vid : String)
     (hsid : p.pruningPeriodSessionId = some sid) (hvid : p.pruningPeriodValueId = some vid)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
     (jh : Jvm.JvmHeap PrefExt) (fuel : Nat) (hf : 50 ≤ fuel)
     (hstat : jh.statics = [] ∨ jh.statics = prefWhenMappingsHeap.statics := by exact .inl rfl) :
     ∃ endSt,
@@ -933,7 +933,7 @@ private theorem runJvmRes_getPruningPeriodSessionValue (p : PreferencesProtoMode
       rw [show k + 50 = (k + 44) + 6 by omega, h1]
       exact ⟨_, hAfterPeriod "PT24H", rfl⟩
     | some ppVal =>
-      have hV : isValidIsoPeriod ppVal = true := hppValid ppVal rfl
+      have hV : isCanonicalIsoPeriod ppVal = true := hppValid ppVal rfl
       have h0 : ∀ n, Jvm.runJvmRes prefHooks (n + 2)
             DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks n
@@ -955,7 +955,7 @@ private theorem runJvmRes_getPruningPeriodSessionValue (p : PreferencesProtoMode
 
 theorem getRoundRectangleSessionValue_equiv (p : PreferencesProtoModel) (sid vid : String)
     (hsid : p.roundRectangleSessionId = some sid) (hvid : p.roundRectangleValueId = some vid)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getRoundRectangleSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) =
     some (.ext (.svRR ⟨sid, vid, resolveRoundRectangle p.roundRectangle⟩)) := by
@@ -965,8 +965,8 @@ theorem getRoundRectangleSessionValue_equiv (p : PreferencesProtoModel) (sid vid
 theorem getSyncPeriodSessionValue_equiv (p : PreferencesProtoModel) (sp sid vid : String)
     (hsp : p.syncPeriod = some sp) (hsid : p.syncPeriodSessionId = some sid)
     (hvid : p.syncPeriodValueId = some vid)
-    (hspValid : isValidIsoPeriod sp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hspValid : isCanonicalIsoPeriod sp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) =
     some (.ext (.svPeriod ⟨sid, vid, sp⟩)) := by
@@ -977,7 +977,7 @@ theorem getSyncPeriodSessionValue_equiv (p : PreferencesProtoModel) (sp sid vid 
 theorem getSyncPeriodSessionValue_none_equiv (p : PreferencesProtoModel) (sid vid : String)
     (hsp : p.syncPeriod = none) (hsid : p.syncPeriodSessionId = some sid)
     (hvid : p.syncPeriodValueId = some vid)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) =
     some (.ext (.svPeriod ⟨sid, vid, "PT24H"⟩)) := by
@@ -988,8 +988,8 @@ theorem getSyncPeriodSessionValue_none_equiv (p : PreferencesProtoModel) (sid vi
 theorem getPruningPeriodSessionValue_equiv (p : PreferencesProtoModel) (pp sid vid : String)
     (hpp : p.pruningPeriod = some pp) (hsid : p.pruningPeriodSessionId = some sid)
     (hvid : p.pruningPeriodValueId = some vid)
-    (hppValid : isValidIsoPeriod pp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hppValid : isCanonicalIsoPeriod pp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) =
     some (.ext (.svPeriod ⟨sid, vid, pp⟩)) := by
@@ -1000,7 +1000,7 @@ theorem getPruningPeriodSessionValue_equiv (p : PreferencesProtoModel) (pp sid v
 theorem getPruningPeriodSessionValue_none_equiv (p : PreferencesProtoModel) (sid vid : String)
     (hpp : p.pruningPeriod = none) (hsid : p.pruningPeriodSessionId = some sid)
     (hvid : p.pruningPeriodValueId = some vid)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) =
     some (.ext (.svPeriod ⟨sid, vid, "PT24H"⟩)) := by
@@ -1010,7 +1010,7 @@ theorem getPruningPeriodSessionValue_none_equiv (p : PreferencesProtoModel) (sid
 
 private theorem runJvmRes_access_getRoundRectangleSessionValue (p : PreferencesProtoModel) (sid vid : String)
     (hsid : p.roundRectangleSessionId = some sid) (hvid : p.roundRectangleValueId = some vid)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
     (jh : Jvm.JvmHeap PrefExt) (fuel : Nat) (hf : 10 ≤ fuel)
     (hstat : jh.statics = [] ∨ jh.statics = prefWhenMappingsHeap.statics := by exact .inl rfl) :
     ∃ endSt,
@@ -1041,8 +1041,8 @@ private theorem runJvmRes_access_getRoundRectangleSessionValue (p : PreferencesP
 
 private theorem runJvmRes_access_getSyncPeriodSessionValue (p : PreferencesProtoModel) (sid vid : String)
     (hsid : p.syncPeriodSessionId = some sid) (hvid : p.syncPeriodValueId = some vid)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true)
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
     (jh : Jvm.JvmHeap PrefExt) (fuel : Nat) (hf : 10 ≤ fuel)
     (hstat : jh.statics = [] ∨ jh.statics = prefWhenMappingsHeap.statics := by exact .inl rfl) :
     ∃ endSt,
@@ -1079,8 +1079,8 @@ private theorem runJvmRes_access_getSyncPeriodSessionValue (p : PreferencesProto
 
 private theorem runJvmRes_access_getPruningPeriodSessionValue (p : PreferencesProtoModel) (sid vid : String)
     (hsid : p.pruningPeriodSessionId = some sid) (hvid : p.pruningPeriodValueId = some vid)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
     (jh : Jvm.JvmHeap PrefExt) (fuel : Nat) (hf : 10 ≤ fuel)
     (hstat : jh.statics = [] ∨ jh.statics = prefWhenMappingsHeap.statics := by exact .inl rfl) :
     ∃ endSt,
@@ -1117,7 +1117,7 @@ private theorem runJvmRes_access_getPruningPeriodSessionValue (p : PreferencesPr
 
 theorem access_getRoundRectangleSessionValue_equiv (p : PreferencesProtoModel) (sid vid : String)
     (hsid : p.roundRectangleSessionId = some sid) (hvid : p.roundRectangleValueId = some vid)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     Jvm.runJvm prefHooks2 10 DefaultComposeLifePreferencesKt_access_getRoundRectangleSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) =
     some (.ext (.svRR ⟨sid, vid, resolveRoundRectangle p.roundRectangle⟩)) := by
@@ -1128,8 +1128,8 @@ theorem access_getRoundRectangleSessionValue_equiv (p : PreferencesProtoModel) (
 theorem access_getSyncPeriodSessionValue_equiv (p : PreferencesProtoModel) (sp sid vid : String)
     (hsp : p.syncPeriod = some sp) (hsid : p.syncPeriodSessionId = some sid)
     (hvid : p.syncPeriodValueId = some vid)
-    (hspValid : isValidIsoPeriod sp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hspValid : isCanonicalIsoPeriod sp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     Jvm.runJvm prefHooks2 10 DefaultComposeLifePreferencesKt_access_getPatternCollectionsSynchronizationPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) =
     some (.ext (.svPeriod ⟨sid, vid, sp⟩)) := by
@@ -1140,8 +1140,8 @@ theorem access_getSyncPeriodSessionValue_equiv (p : PreferencesProtoModel) (sp s
 theorem access_getPruningPeriodSessionValue_equiv (p : PreferencesProtoModel) (pp sid vid : String)
     (hpp : p.pruningPeriod = some pp) (hsid : p.pruningPeriodSessionId = some sid)
     (hvid : p.pruningPeriodValueId = some vid)
-    (hppValid : isValidIsoPeriod pp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hppValid : isCanonicalIsoPeriod pp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     Jvm.runJvm prefHooks2 10 DefaultComposeLifePreferencesKt_access_getCellStatePruningPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) =
     some (.ext (.svPeriod ⟨sid, vid, pp⟩)) := by
@@ -1390,11 +1390,11 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
     (hrrSid : p.roundRectangleSessionId = some rrSid) (hrrVid : p.roundRectangleValueId = some rrVid)
     (hsyncSid : p.syncPeriodSessionId = some syncSid) (hsyncVid : p.syncPeriodValueId = some syncVid)
     (hpruneSid : p.pruningPeriodSessionId = some pruneSid) (hpruneVid : p.pruningPeriodValueId = some pruneVid)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
-    (hrrSidV : isValidUuid rrSid = true) (hrrVidV : isValidUuid rrVid = true)
-    (hsyncSidV : isValidUuid syncSid = true) (hsyncVidV : isValidUuid syncVid = true)
-    (hpruneSidV : isValidUuid pruneSid = true) (hpruneVidV : isValidUuid pruneVid = true)
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
+    (hrrSidV : isCanonicalUuid rrSid = true) (hrrVidV : isCanonicalUuid rrVid = true)
+    (hsyncSidV : isCanonicalUuid syncSid = true) (hsyncVidV : isCanonicalUuid syncVid = true)
+    (hpruneSidV : isCanonicalUuid pruneSid = true) (hpruneVidV : isCanonicalUuid pruneVid = true)
     (qas : List QuickAccessSettingModel) (origQa : List QuickAccessSettingProtoModel)
     (l10 l11 l13 l15 : PVal) (fuel : Nat) (hf : 130 ≤ fuel) :
     ∃ endSt,
@@ -1559,11 +1559,11 @@ private theorem runJvmRes_toLoadedComposeLifePreferences (p : PreferencesProtoMo
     (hrrSid : p.roundRectangleSessionId = some rrSid) (hrrVid : p.roundRectangleValueId = some rrVid)
     (hsyncSid : p.syncPeriodSessionId = some syncSid) (hsyncVid : p.syncPeriodValueId = some syncVid)
     (hpruneSid : p.pruningPeriodSessionId = some pruneSid) (hpruneVid : p.pruningPeriodValueId = some pruneVid)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
-    (hrrSidV : isValidUuid rrSid = true) (hrrVidV : isValidUuid rrVid = true)
-    (hsyncSidV : isValidUuid syncSid = true) (hsyncVidV : isValidUuid syncVid = true)
-    (hpruneSidV : isValidUuid pruneSid = true) (hpruneVidV : isValidUuid pruneVid = true) :
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
+    (hrrSidV : isCanonicalUuid rrSid = true) (hrrVidV : isCanonicalUuid rrVid = true)
+    (hsyncSidV : isCanonicalUuid syncSid = true) (hsyncVidV : isCanonicalUuid syncVid = true)
+    (hpruneSidV : isCanonicalUuid pruneSid = true) (hpruneVidV : isCanonicalUuid pruneVid = true) :
     ∃ endSt,
       Jvm.runJvmRes prefHooks2 (37 * p.quickAccessSettings.length + 170)
         DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
@@ -1611,11 +1611,11 @@ theorem toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
     (hrrSid : p.roundRectangleSessionId = some rrSid) (hrrVid : p.roundRectangleValueId = some rrVid)
     (hsyncSid : p.syncPeriodSessionId = some syncSid) (hsyncVid : p.syncPeriodValueId = some syncVid)
     (hpruneSid : p.pruningPeriodSessionId = some pruneSid) (hpruneVid : p.pruningPeriodValueId = some pruneVid)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
-    (hrrSidV : isValidUuid rrSid = true) (hrrVidV : isValidUuid rrVid = true)
-    (hsyncSidV : isValidUuid syncSid = true) (hsyncVidV : isValidUuid syncVid = true)
-    (hpruneSidV : isValidUuid pruneSid = true) (hpruneVidV : isValidUuid pruneVid = true) :
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
+    (hrrSidV : isCanonicalUuid rrSid = true) (hrrVidV : isCanonicalUuid rrVid = true)
+    (hsyncSidV : isCanonicalUuid syncSid = true) (hsyncVidV : isCanonicalUuid syncVid = true)
+    (hpruneSidV : isCanonicalUuid pruneSid = true) (hpruneVidV : isCanonicalUuid pruneVid = true) :
     Jvm.runJvm prefHooks2 (37 * p.quickAccessSettings.length + 170)
       DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) =
@@ -1633,11 +1633,11 @@ theorem access_toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
     (hrrSid : p.roundRectangleSessionId = some rrSid) (hrrVid : p.roundRectangleValueId = some rrVid)
     (hsyncSid : p.syncPeriodSessionId = some syncSid) (hsyncVid : p.syncPeriodValueId = some syncVid)
     (hpruneSid : p.pruningPeriodSessionId = some pruneSid) (hpruneVid : p.pruningPeriodValueId = some pruneVid)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
-    (hrrSidV : isValidUuid rrSid = true) (hrrVidV : isValidUuid rrVid = true)
-    (hsyncSidV : isValidUuid syncSid = true) (hsyncVidV : isValidUuid syncVid = true)
-    (hpruneSidV : isValidUuid pruneSid = true) (hpruneVidV : isValidUuid pruneVid = true) :
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
+    (hrrSidV : isCanonicalUuid rrSid = true) (hrrVidV : isCanonicalUuid rrVid = true)
+    (hsyncSidV : isCanonicalUuid syncSid = true) (hsyncVidV : isCanonicalUuid syncVid = true)
+    (hpruneSidV : isCanonicalUuid pruneSid = true) (hpruneVidV : isCanonicalUuid pruneVid = true) :
     Jvm.runJvm (mkPrefHooks3 prefResolveProg (37 * p.quickAccessSettings.length + 170) 120) 10
       DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) =
@@ -2191,7 +2191,7 @@ set_option maxHeartbeats 600000 in
 theorem transform_setRoundRectangleConfig_cas_none_equiv
     (p : PreferencesProtoModel) (sid vid : String) (newSv : PrefSessionValue RoundRectangleModel)
     (hsid : p.roundRectangleSessionId = some sid) (hvid : p.roundRectangleValueId = some vid)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 80 PreferencesProtoTransform_setRoundRectangleConfig_prog
         (initPrefJvmState [(0, .heapRef 0), (1, .null), (2, .ext (.svRR newSv))] (mkTransformHeap p)) =
@@ -2244,7 +2244,7 @@ set_option maxHeartbeats 600000 in
 theorem transform_setRoundRectangleConfig_cas_match_equiv
     (p : PreferencesProtoModel) (sid vid : String) (newSv : PrefSessionValue RoundRectangleModel)
     (hsid : p.roundRectangleSessionId = some sid) (hvid : p.roundRectangleValueId = some vid)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     let oldSv : PrefSessionValue RoundRectangleModel := ⟨sid, vid, resolveRoundRectangle p.roundRectangle⟩
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 80 PreferencesProtoTransform_setRoundRectangleConfig_prog
@@ -2307,7 +2307,7 @@ theorem transform_setRoundRectangleConfig_cas_mismatch_equiv
     (p : PreferencesProtoModel) (sid vid : String)
     (expSv newSv : PrefSessionValue RoundRectangleModel)
     (hsid : p.roundRectangleSessionId = some sid) (hvid : p.roundRectangleValueId = some vid)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
     (hne : (expSv == ⟨sid, vid, resolveRoundRectangle p.roundRectangle⟩) = false) :
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 40 PreferencesProtoTransform_setRoundRectangleConfig_prog
@@ -2352,8 +2352,8 @@ theorem transform_setSyncPeriod_cas_none_equiv
     (p : PreferencesProtoModel) (sp sid vid : String) (newSv : PrefSessionValue String)
     (hsp : p.syncPeriod = some sp) (hsid : p.syncPeriodSessionId = some sid)
     (hvid : p.syncPeriodValueId = some vid)
-    (hspValid : isValidIsoPeriod sp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hspValid : isCanonicalIsoPeriod sp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 80 PreferencesProtoTransform_setPatternCollectionsSynchronizationPeriod_prog
         (initPrefJvmState [(0, .heapRef 0), (1, .null), (2, .ext (.svPeriod newSv))] (mkTransformHeap p)) =
@@ -2404,8 +2404,8 @@ theorem transform_setSyncPeriod_cas_match_equiv
     (p : PreferencesProtoModel) (sp sid vid : String) (newSv : PrefSessionValue String)
     (hsp : p.syncPeriod = some sp) (hsid : p.syncPeriodSessionId = some sid)
     (hvid : p.syncPeriodValueId = some vid)
-    (hspValid : isValidIsoPeriod sp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hspValid : isCanonicalIsoPeriod sp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     let oldSv : PrefSessionValue String := ⟨sid, vid, sp⟩
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 80 PreferencesProtoTransform_setPatternCollectionsSynchronizationPeriod_prog
@@ -2471,8 +2471,8 @@ theorem transform_setSyncPeriod_cas_mismatch_equiv
     (p : PreferencesProtoModel) (sp sid vid : String) (expSv newSv : PrefSessionValue String)
     (hsp : p.syncPeriod = some sp) (hsid : p.syncPeriodSessionId = some sid)
     (hvid : p.syncPeriodValueId = some vid)
-    (hspValid : isValidIsoPeriod sp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true)
+    (hspValid : isCanonicalIsoPeriod sp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
     (hne : (expSv == ⟨sid, vid, sp⟩) = false) :
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 40 PreferencesProtoTransform_setPatternCollectionsSynchronizationPeriod_prog
@@ -2520,8 +2520,8 @@ theorem transform_setPruningPeriod_cas_none_equiv
     (p : PreferencesProtoModel) (pp sid vid : String) (newSv : PrefSessionValue String)
     (hpp : p.pruningPeriod = some pp) (hsid : p.pruningPeriodSessionId = some sid)
     (hvid : p.pruningPeriodValueId = some vid)
-    (hppValid : isValidIsoPeriod pp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hppValid : isCanonicalIsoPeriod pp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 80 PreferencesProtoTransform_setCellStatePruningPeriod_prog
         (initPrefJvmState [(0, .heapRef 0), (1, .null), (2, .ext (.svPeriod newSv))] (mkTransformHeap p)) =
@@ -2572,8 +2572,8 @@ theorem transform_setPruningPeriod_cas_match_equiv
     (p : PreferencesProtoModel) (pp sid vid : String) (newSv : PrefSessionValue String)
     (hpp : p.pruningPeriod = some pp) (hsid : p.pruningPeriodSessionId = some sid)
     (hvid : p.pruningPeriodValueId = some vid)
-    (hppValid : isValidIsoPeriod pp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true) :
+    (hppValid : isCanonicalIsoPeriod pp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true) :
     let oldSv : PrefSessionValue String := ⟨sid, vid, pp⟩
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 80 PreferencesProtoTransform_setCellStatePruningPeriod_prog
@@ -2639,8 +2639,8 @@ theorem transform_setPruningPeriod_cas_mismatch_equiv
     (p : PreferencesProtoModel) (pp sid vid : String) (expSv newSv : PrefSessionValue String)
     (hpp : p.pruningPeriod = some pp) (hsid : p.pruningPeriodSessionId = some sid)
     (hvid : p.pruningPeriodValueId = some vid)
-    (hppValid : isValidIsoPeriod pp = true)
-    (hsidValid : isValidUuid sid = true) (hvidValid : isValidUuid vid = true)
+    (hppValid : isCanonicalIsoPeriod pp = true)
+    (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
     (hne : (expSv == ⟨sid, vid, pp⟩) = false) :
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 40 PreferencesProtoTransform_setCellStatePruningPeriod_prog

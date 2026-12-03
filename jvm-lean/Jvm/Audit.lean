@@ -352,6 +352,8 @@ private def isAlwaysThrowingProg (env : Environment) (progName : Name) : Bool :=
 open Lean Meta in
 private def fnUsesItsArgM (env : Environment) (fn : Expr) (depth : Nat := 3) : MetaM Bool := do
   let fn' ← stripTrivialWrappers fn
+  if fn'.isAppOf ``Function.const then
+    return false
   match fn' with
   | .lam _ _ body _ =>
     let reduced ← Core.betaReduce body
@@ -443,10 +445,50 @@ private def isBareExistentialFVar (e : Expr) (exFVars : Array FVarId) : Bool :=
   | _ => false
 
 open Lean Meta in
+/-- Positive structural check that an `Option` expression is definitely `Option.some _` along every branch.
+Rejects `none`, stuck `if b then none else none`, vacuous `r <|> none`, and bare existential `fvar`s. -/
+private partial def isDefinitelySomeM (env : Environment) (e : Expr)
+    (exFVars : Array FVarId := #[]) (depth : Nat := 6) : MetaM Bool := do
+  let eW ← whnfSafeNoExec env e
+  if isBareExistentialFVar eW exFVars then return false
+  if isOptionSomeExpr eW then return true
+  if isOptionNoneExpr eW then return false
+  match depth with
+  | 0 => return false
+  | d + 1 =>
+    if eW.isAppOfArity ``Option.map 4 then
+      isDefinitelySomeM env (eW.getArg! 3) exFVars d
+    else if eW.isAppOfArity ``ite 5 then
+      return (← isDefinitelySomeM env (eW.getArg! 3) exFVars d) &&
+        (← isDefinitelySomeM env (eW.getArg! 4) exFVars d)
+    else if eW.isAppOfArity ``dite 5 then
+      let okT ← lambdaBoundedTelescope (eW.getArg! 3) 1 fun _ b => isDefinitelySomeM env b exFVars d
+      let okE ← lambdaBoundedTelescope (eW.getArg! 4) 1 fun _ b => isDefinitelySomeM env b exFVars d
+      return okT && okE
+    else if eW.isAppOfArity ``cond 4 then
+      return (← isDefinitelySomeM env (eW.getArg! 2) exFVars d) &&
+        (← isDefinitelySomeM env (eW.getArg! 3) exFVars d)
+    else
+      match eW.getAppFn.constName? >>= (Lean.Meta.Match.Extension.getMatcherInfo? env ·) with
+      | some info =>
+        let args := eW.getAppArgs
+        let numAlts := info.altNumParams.size
+        let firstAlt := info.getFirstAltPos
+        if numAlts == 0 || firstAlt + numAlts > args.size then return false
+        let mut allSome := true
+        for i in List.range numAlts do
+          let ok? ← withAltBody args[firstAlt + i]! info.altNumParams[i]! fun body =>
+            isDefinitelySomeM env body exFVars d
+          allSome := allSome && ok?.getD false
+        return allSome
+      | none => return false
+
+open Lean Meta in
 /-- Checks whether a conclusion expression proves a non-trivial, non-`none` execution equation for `progName`.
-Rejects `True`, `Or`, reflexive `Eq x x` (including `id`-wrapped), `= none` (including `id none`), `fuel = 0`
-(including `0 + 0`), non-zero initial `pc`, single/multi-binder `∃ r, exec = r`, subexpression `prog` spoofing,
-bogus `instrs` in `*Fast` calls, and multi-arm `match`/`if` with ground constructor discriminants or `True` arms. -/
+Rejects `True`, `Or`, reflexive `Eq x x` (including `id`-wrapped), `= none` (including `if b then none else none`),
+`fuel = 0` (including `0 + 0`), non-zero initial `pc`, single/multi-binder `∃ r, exec = r` (including `r <|> none`),
+subexpression `prog` spoofing, bogus `instrs` in `*Fast` calls, and multi-arm `match`/`if` with ground constructor
+discriminants, compound-discriminant trap arms, or `True` arms. -/
 private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (progName : Name)
     (exFVars : Array FVarId := #[]) : MetaM Bool := do
   let e := e.consumeMData
@@ -477,16 +519,14 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
       if lhs == rhs then return false
       else if ← isDirectExecOfM env lhs progName then
         let rhsW ← whnfSafeNoExec env rhs
-        return rhsW != lhs && !isOptionNoneExpr rhsW && !isBareExistentialFVar rhsW exFVars
+        return rhsW != lhs && (← isDefinitelySomeM env rhsW exFVars)
       else if ← isDirectExecOfM env rhs progName then
         let lhsW ← whnfSafeNoExec env lhs
-        return lhsW != rhs && !isOptionNoneExpr lhsW && !isBareExistentialFVar lhsW exFVars
+        return lhsW != rhs && (← isDefinitelySomeM env lhsW exFVars)
       else if ← isNonConstOptionMapExecOfM env lhs progName then
-        let rhsW ← whnfSafeNoExec env rhs
-        return isOptionSomeExpr rhsW
+        isDefinitelySomeM env rhs exFVars
       else if ← isNonConstOptionMapExecOfM env rhs progName then
-        let lhsW ← whnfSafeNoExec env lhs
-        return isOptionSomeExpr lhsW
+        isDefinitelySomeM env lhs exFVars
       else
         return false
     else
@@ -502,28 +542,37 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
             conclusionProvesExecOfM env body progName exFVars).getD false
         else
           let mut discrsNonGround := true
+          let mut discrsAllFVars := true
           for i in List.range info.numDiscrs do
             let pos := firstDiscr + i
             if pos ≥ args.size then
               discrsNonGround := false
+              discrsAllFVars := false
             else
-              let dW ← whnfSafeNoExec env args[pos]!
+              let rawDiscr := args[pos]!.consumeMData
+              if !rawDiscr.isFVar then
+                discrsAllFVars := false
+              let dW ← whnfSafeNoExec env rawDiscr
               if isGroundCtorApp env dW then
                 discrsNonGround := false
           if !discrsNonGround then return false
           let mut allValid := true
           let mut anyExec := false
+          let mut usedTrapArm := false
           for i in List.range numAlts do
             let res? ← withAltBody args[firstAlt + i]! info.altNumParams[i]! fun body => do
               let provesExec ← conclusionProvesExecOfM env body progName exFVars
               let provesTrap ← conclusionProvesTrapOfM env body progName
-              return (provesExec, provesExec || provesTrap)
+              let isTrapOnly := !provesExec && provesTrap && !body.consumeMData.isConstOf ``False
+              return (provesExec, provesExec || provesTrap, isTrapOnly)
             match res? with
-            | some (pe, ok) =>
+            | some (pe, ok, trapOnly) =>
               anyExec := anyExec || pe
               allValid := allValid && ok
+              usedTrapArm := usedTrapArm || trapOnly
             | none =>
               allValid := false
+          if usedTrapArm && !discrsAllFVars then return false
           return allValid && anyExec
       | none => return false
 
@@ -546,12 +595,122 @@ def provesExecutionOfM (ty : Expr) (progName : Name) : MetaM Bool := do
     else
       return false
 
+open Lean Meta in
+private def auditCountDescArgs (desc : String) : Nat :=
+  let rec go : List Char → Bool → Nat → Nat
+    | [], _, acc => acc
+    | ')' :: _, _, acc => acc
+    | ';' :: rest, true, acc => go rest false (acc + 1)
+    | _ :: rest, true, acc => go rest true acc
+    | 'L' :: rest, false, acc => go rest true acc
+    | '[' :: rest, false, acc => go rest false acc
+    | _ :: rest, false, acc => go rest false (acc + 1)
+  match desc.toList with
+  | '(' :: rest => go rest false 0
+  | _ => 0
+
+open Lean Meta in
+private def auditParseSamArity (desc : String) : Option Nat :=
+  let rec afterRparen : List Char → List Char
+    | [] => []
+    | ')' :: rest => rest
+    | _ :: rest => afterRparen rest
+  match String.ofList (afterRparen desc.toList) with
+  | "Lkotlin/jvm/functions/Function0;" => some 0
+  | "Lkotlin/jvm/functions/Function1;" => some 1
+  | "Lkotlin/jvm/functions/Function2;" => some 2
+  | "Lkotlin/jvm/functions/Function3;" => some 3
+  | "Lkotlin/jvm/functions/Function4;" => some 4
+  | "Lkotlin/jvm/functions/Function5;" => some 5
+  | "Lkotlin/jvm/functions/Function6;" => some 6
+  | _ => none
+
+open Lean Meta in
+private def extractStrLit? (e : Expr) : Option String :=
+  match e.consumeMData with
+  | .lit (.strVal s) => some s
+  | _ => none
+
+open Lean Meta in
+private partial def collectProgCallSites (e : Expr) (acc : Array (String × String × String × Bool)) :
+    Array (String × String × String × Bool) :=
+  let e := e.consumeMData
+  let fn := e.getAppFn.consumeMData
+  let args := e.getAppArgs
+  let acc :=
+    match fn.constName?, args.size with
+    | some (.str _ "invokestatic"), 3
+    | some (.str _ "invokevirtual"), 3
+    | some (.str _ "invokeinterface"), 3
+    | some (.str _ "invokespecial"), 3 =>
+      match extractStrLit? args[0]!, extractStrLit? args[1]!, extractStrLit? args[2]! with
+      | some cls, some method, some desc => acc.push (cls, method, desc, false)
+      | _, _, _ => acc
+    | some (.str _ "invokedynamic"), 3 =>
+      match extractStrLit? args[0]!, extractStrLit? args[2]! with
+      | some bsmKind, some desc =>
+        let acc := acc.push ("<invokedynamic>", bsmKind, desc, false)
+        if bsmKind == "LambdaMetafactory" then
+          acc.push ("<invokedynamic-packed>", bsmKind, desc, true)
+        else acc
+      | _, _ => acc
+    | _, _ => acc
+  match e with
+  | .app f a => collectProgCallSites a (collectProgCallSites f acc)
+  | .lam _ _ b _ => collectProgCallSites b acc
+  | .letE _ _ v b _ => collectProgCallSites b (collectProgCallSites v acc)
+  | _ => acc
+
+open Lean Meta in
+private unsafe def evalArityFnUnsafe (arityName : Name) : MetaM (String → String → String → Option Nat) :=
+  let ty := mkForall `cls .default (mkConst ``String)
+    (mkForall `method .default (mkConst ``String)
+      (mkForall `desc .default (mkConst ``String)
+        (mkApp (mkConst ``Option [0]) (mkConst ``Nat))))
+  evalExpr (String → String → String → Option Nat) ty (mkConst arityName)
+
+open Lean Meta in
+@[implemented_by evalArityFnUnsafe]
+private opaque evalArityFn (arityName : Name) : MetaM (String → String → String → Option Nat)
+
+open Lean Elab Command in
+/-- Verifies that every call site in every lifted `*_prog` under `bytecodePrefix` agrees with
+`liftedDescArity` (when present) on `countDescArgs` / SAM arity. Evaluates `liftedDescArity` in
+the Lean VM so even >80-byte descriptors and large tables are audited in O(1) without kernel
+string expansion or recursion-depth issues. -/
+private def auditLiftedDescArity (bytecodePrefix : Name) : CommandElabM Unit := do
+  let env ← getEnv
+  let arityName := Name.str bytecodePrefix "liftedDescArity"
+  unless env.contains arityName do return
+  let mut sites : Std.HashSet (String × String × String × Bool) := {}
+  for (n, ci) in env.constants.toList do
+    unless bytecodePrefix.isPrefixOf n do continue
+    let .defnInfo info := ci | continue
+    if n.isInternal || !n.toString.endsWith "_prog" then continue
+    for site in collectProgCallSites info.value #[] do
+      sites := sites.insert site
+  let arityFn ← liftTermElabM (evalArityFn arityName)
+  for (cls, method, desc, isPacked) in sites do
+    let expected? : Option Nat :=
+      if isPacked then (auditParseSamArity desc).map fun a => auditCountDescArgs desc * 16 + a
+      else some (auditCountDescArgs desc)
+    let mismatch? : Option String :=
+      match arityFn cls method desc, expected? with
+      | some got, some exp =>
+        if got != exp then some s!"expected {exp}, got {got}" else none
+      | some got, none =>
+        some s!"expected none, got some {got}"
+      | none, _ => none
+    if let some err := mismatch? then
+      logError m!"{arityName} soundness mismatch for ({cls}, {method}, {desc}): {err}"
+
 open Lean Elab Command in
 /-- Audits all JVM equivalence theorems in `verifNs` and ensures every `_prog` in `bytecodeNs` is covered. -/
 elab "#audit_jvm_equiv_axioms" verifNs:ident bytecodeNs:ident : command => do
   let env ← getEnv
   let verifPrefix := verifNs.getId
   let bytecodePrefix := bytecodeNs.getId
+  auditLiftedDescArity bytecodePrefix
   let mut count := 0
   let mut provenProgs : NameSet := {}
   let mut bytecodeProgs := 0

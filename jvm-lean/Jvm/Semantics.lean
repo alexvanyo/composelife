@@ -489,20 +489,8 @@ def lookupswitchTarget (key : UInt32) (cases : List (Int32 × Nat)) (defaultTarg
   | some (_, t) => t
   | none => defaultTarget
 
-def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
+@[simp] def defaultClassIsSubtypeOf (subCls supCls : String) : Bool :=
   subCls == supCls || supCls == "java/lang/Object" ||
-  match subCls.toList with
-  | '[' :: _ =>
-    isArraySubtypeOf
-      (fun a b =>
-        a == b || b == "java/lang/Object" ||
-        match a, b with
-        | "java/lang/String", "java/lang/CharSequence" => true
-        | "java/lang/String", "java/io/Serializable" => true
-        | "java/lang/String", "java/lang/Comparable" => true
-        | _, _ => false)
-      subCls supCls
-  | _ =>
   match subCls, supCls with
   | "java/util/ArrayList", "java/util/AbstractList" => true
   | "java/util/ArrayList", "java/util/AbstractCollection" => true
@@ -549,6 +537,12 @@ def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
   | "java/lang/Long", "java/lang/constant/ConstantDesc" => true
   | "java/lang/Number", "java/io/Serializable" => true
   | _, _ => false
+
+def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
+  subCls == supCls || supCls == "java/lang/Object" ||
+  match subCls.toList with
+  | '[' :: _ => isArraySubtypeOf defaultClassIsSubtypeOf subCls supCls
+  | _ => defaultClassIsSubtypeOf subCls supCls
 
 def defaultCheckInstanceOf {Ext : Type} (extFn : String → Ext → Bool) (cls : String) (v : JvmVal Ext) : Bool :=
   match v with

@@ -72,7 +72,7 @@ def fullscreenHooks
           let listRes? : Option (List UiNode × Jvm.JvmHeap FullscreenExt × FullscreenHeap) :=
             if sl then
               match listLam with
-              | .ext (.composableLambda _ t capId) =>
+              | .ext (.composableLambda _ t capId _) =>
                 match getLambda? st.heap capId with
                 | some (_, caps) => runSlot t caps st.jvmHeap st.heap
                 | none => none
@@ -84,7 +84,7 @@ def fullscreenHooks
             let detailRes? : Option (List UiNode × Jvm.JvmHeap FullscreenExt × FullscreenHeap) :=
               if sd then
                 match detailLam with
-                | .ext (.composableLambda _ t capId) =>
+                | .ext (.composableLambda _ t capId _) =>
                   match getLambda? hp1 capId with
                   | some (_, caps) => runSlot t caps jh1 hp1
                   | none => none

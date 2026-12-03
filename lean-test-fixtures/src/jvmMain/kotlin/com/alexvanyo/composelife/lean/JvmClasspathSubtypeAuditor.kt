@@ -28,7 +28,7 @@ private const val SUBTYPE_PROJECT_CLASS_PREFIX = "com/alexvanyo/composelife/"
 private val subtypeSectionBoundaryPattern = Regex(
     """(?m)(?:^|\b)(?:""" +
         """(?:private\s+|protected\s+)?(?:def|theorem|abbrev|structure|inductive|namespace|end)\s+[A-Za-z0-9_.']+|""" +
-        """(?:[A-Za-z0-9_]*[Ii]sSubtypeOf|stepGetField|stepPutField|""" +
+        """(?:[A-Za-z0-9_]*[Ii]sSubtype(?:Of)?|stepGetField|stepPutField|""" +
         """[A-Za-z0-9_]*[Ss]tepInvoke(?:Static|Virtual|Interface|Special)|""" +
         """[A-Za-z0-9_]*[Rr]esolveStatic|userGetStatic|checkInstanceOf|checkCast|stepNewClass)\b[^:=\n]*:=""" +
         """)""",
@@ -115,17 +115,14 @@ internal fun auditSubtypeEdgesAndFields(
 }
 
 private fun auditSingleSubtypeEdge(context: ClasspathAuditContext, edge: HookedSubtypeEdge) {
-    val hierarchy = collectClassHierarchy(context.classLoader, edge.subClassName, context.classCache)
-    if (hierarchy == null) {
-        if (context.requireProjectClassesOnClasspath && edge.subClassName.startsWith(SUBTYPE_PROJECT_CLASS_PREFIX)) {
-            assertNotNull(
-                hierarchy,
-                "Subtype hook in ${context.sourceLabel} references project class `${edge.subClassName}` " +
-                    "(<: `${edge.superClassName}`), which was not found on the live classpath.",
-            )
-        }
-        return
-    }
+    val hierarchy = resolveAuditedHierarchy(
+        classLoader = context.classLoader,
+        internalClassName = edge.subClassName,
+        classCache = context.classCache,
+        requireProjectClassesOnClasspath = context.requireProjectClassesOnClasspath,
+        missingMessage = "Subtype hook in ${context.sourceLabel} references `${edge.subClassName}` " +
+            "(<: `${edge.superClassName}`), which was not found on the live classpath.",
+    ) ?: return
     val actualSupertypes = hierarchy.map { it.thisInternalName }.toSet()
     assertTrue(
         edge.superClassName in actualSupertypes,
@@ -135,19 +132,14 @@ private fun auditSingleSubtypeEdge(context: ClasspathAuditContext, edge: HookedS
 }
 
 private fun auditSingleInstanceField(context: ClasspathAuditContext, ref: HookedInstanceFieldRef) {
-    val hierarchy = collectClassHierarchy(context.classLoader, ref.internalClassName, context.classCache)
-    if (hierarchy == null) {
-        if (context.requireProjectClassesOnClasspath &&
-            ref.internalClassName.startsWith(SUBTYPE_PROJECT_CLASS_PREFIX)
-        ) {
-            assertNotNull(
-                hierarchy,
-                "Instance field hook in ${context.sourceLabel} references project class `${ref.internalClassName}` " +
-                    "(field `${ref.fieldName}`), which was not found on the live classpath.",
-            )
-        }
-        return
-    }
+    val hierarchy = resolveAuditedHierarchy(
+        classLoader = context.classLoader,
+        internalClassName = ref.internalClassName,
+        classCache = context.classCache,
+        requireProjectClassesOnClasspath = context.requireProjectClassesOnClasspath,
+        missingMessage = "Instance field hook in ${context.sourceLabel} references `${ref.internalClassName}` " +
+            "(field `${ref.fieldName}`), which was not found on the live classpath.",
+    ) ?: return
     val fields = hierarchy.flatMap { it.fields }
     val matching = fields.filter { it.name == ref.fieldName && !it.isStatic }
     assertTrue(
@@ -169,7 +161,7 @@ internal fun extractHookedSubtypeEdges(leanSource: String): List<HookedSubtypeEd
         when {
             header.contains("Supertypes") -> extractSupertypeListEdges(slice, edges)
 
-            header.contains("SubtypeOf") ||
+            header.contains("Subtype", ignoreCase = true) ||
                 header.contains("checkInstanceOf", ignoreCase = true) ||
                 header.contains("checkCast", ignoreCase = true) -> extractIsSubtypeOfEdges(slice, edges)
         }

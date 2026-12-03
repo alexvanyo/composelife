@@ -566,6 +566,13 @@ private def sbMapGetStep (jh : Jvm.JvmHeap SerBridgeExt) (hp : SerBridgeHeap)
     sbMapLookupStep jh hp key entries
   | _, _ => none
 
+/-- Pure model of the HashSet deduplication accumulator in `leanCellsToOffsets`. -/
+def sbHashSetAcc (acc : List UInt64) : List UInt64 → List UInt64
+  | [] => acc
+  | k :: ks =>
+    let p := offsetFromLeanCellKey k
+    sbHashSetAcc (if acc.contains p then acc else acc ++ [p]) ks
+
 def sbHooks (env : SerBridgeEnv := {}) : Jvm.JvmHooks SerBridgeExt SerBridgeHeap :=
   mkSimpleHooks
     (isSubtypeOf := sbIsSubtype)
@@ -1289,7 +1296,7 @@ def sbHooks (env : SerBridgeEnv := {}) : Jvm.JvmHooks SerBridgeExt SerBridgeHeap
           "([J)Ljava/util/Set;", [.heapRef arrAddr] =>
         match st.jvmHeap.get? arrAddr with
         | some (.longArray ks) =>
-          some (some (.ext (.offsetSet (ks.toList.map offsetFromLeanCellKey))), st.jvmHeap, st.heap)
+          some (some (.ext (.offsetSet (sbHashSetAcc [] ks.toList))), st.jvmHeap, st.heap)
         | _ => none
       | "com/alexvanyo/composelife/model/CellStateKt", "CellState",
           "(Ljava/util/Set;)Lcom/alexvanyo/composelife/model/CellState;", [.ext (.offsetSet cells)] =>
@@ -1858,13 +1865,6 @@ theorem serializer_toLeanCells_equiv (env : SerBridgeEnv) (cells : List UInt64)
   refine ⟨0, endSt, Jvm.runJvmRes_of_runJvmResFast0 (sbHooks env) _ _ _ _ rfl (hpre.trans hloop), ?_⟩
   simpa using hget
 
-/-- Pure model of the HashSet deduplication accumulator in `leanCellsToOffsets`. -/
-def sbHashSetAcc (acc : List UInt64) : List UInt64 → List UInt64
-  | [] => acc
-  | k :: ks =>
-    let p := offsetFromLeanCellKey k
-    sbHashSetAcc (if acc.contains p then acc else acc ++ [p]) ks
-
 private theorem sb_offsetFromLeanCellKey_eq (key : UInt64) :
     offsetFromLeanCellKey key = key := by
   unfold offsetFromLeanCellKey packIntOffset
@@ -2152,7 +2152,7 @@ theorem serializer_plaintext_equiv (env : SerBridgeEnv) (s : String) (lines : Li
          some (.heapRef addr, endSt) ∧
        sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Plaintext")) ∧
        sbGetField? endSt.jvmHeap addr "cellState" =
-         some (.ext (.cellState (keys.map offsetFromLeanCellKey))) ∧
+         some (.ext (.cellState (sbHashSetAcc [] keys))) ∧
        sbGetListField? endSt addr "warnings" = some #[
          .ext (.paramMsg (.blankLine li1)),
          .ext (.paramMsg (.shortLine li2)),
@@ -2211,7 +2211,7 @@ theorem serializer_life106_equiv (env : SerBridgeEnv) (s hdrLine badLine : Strin
          (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l106SerCls)) =
          some (.heapRef addr, endSt) ∧
        sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Life106")) ∧
-       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState (keys.map offsetFromLeanCellKey))) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState (sbHashSetAcc [] keys))) ∧
        sbGetListField? endSt addr "warnings" = some #[]) ∧
     -- Status.EmptyFile -> Successful with empty cellState and emptyFile warning
     (let empEnv : SerBridgeEnv := { env with
@@ -2299,7 +2299,7 @@ theorem serializer_life105_equiv (env : SerBridgeEnv) (s wLine hdrLine errLine :
          (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer l105SerCls)) =
          some (.heapRef addr, endSt) ∧
        sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "Life105")) ∧
-       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState (keys.map offsetFromLeanCellKey))) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState (sbHashSetAcc [] keys))) ∧
        sbGetListField? endSt addr "warnings" = some #[
          .ext (.paramMsg .emptyFile),
          .ext (.paramMsg (.unexpectedInput wLine wLi wCi))
@@ -2525,7 +2525,7 @@ theorem serializer_rle_equiv (env : SerBridgeEnv) (s wInp hdrLine errInp : Strin
          (initSBState [(0, .heapRef 0), (1, .ext (.lineSeq lines))] {} (allocSer rleSerCls)) =
          some (.heapRef addr, endSt) ∧
        sbGetField? endSt.jvmHeap addr "format" = some (.ext (.formatObj "RLE")) ∧
-       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState (keys.map offsetFromLeanCellKey))) ∧
+       sbGetField? endSt.jvmHeap addr "cellState" = some (.ext (.cellState (sbHashSetAcc [] keys))) ∧
        sbGetListField? endSt addr "warnings" = some #[
          .ext (.paramMsg .emptyFile),
          .ext (.paramMsg (.unexpectedInput wInp wLi wCi))

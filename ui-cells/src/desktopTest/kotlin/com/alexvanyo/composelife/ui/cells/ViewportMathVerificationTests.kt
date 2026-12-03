@@ -32,7 +32,9 @@ class ViewportMathVerificationTests {
             theoremName = "real_viewport_math_bytecode_equiv",
             leanBody = """
 |theorem real_viewport_math_bytecode_equiv
-|    (px x lo hi : Float32) (anchor pos winTopLeft : UInt64)
+|    (px x lo hi : Float32)
+|    (hne : ({ lo := lo, hi := hi } : FloatRangeModel).isEmpty = false)
+|    (anchor pos winTopLeft : UInt64)
 |    (offsetMinus : UInt64 → UInt64 → UInt64) (offsetTimes : UInt64 → Float32 → UInt64)
 |    (offsetDiv : UInt64 → Float32 → UInt64) (offsetRound : UInt64 → UInt64) :
 |    (UiCells.RealJvmBytecode.GridDraggableAnchors2d_init_prog =
@@ -169,7 +171,7 @@ class ViewportMathVerificationTests {
 |  · rw [hRng]
 |    exact mutableViewport_setScaleRange_bugfix_equiv.1
 |  · rw [hSc]
-|    exact mutableViewport_setScale_clamps_equiv x lo hi
+|    exact mutableViewport_setScale_clamps_equiv x lo hi hne
             """.trimMargin(),
         )
     }

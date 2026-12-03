@@ -16,84 +16,97 @@
 
 package com.alexvanyo.composelife.lean
 
-internal fun stripLeanCommentsAndStrings(source: String): String {
+internal fun stripLeanCommentsAndStrings(source: String): String =
+    stripLeanSource(source = source, preserveStrings = false)
+
+internal fun stripLeanCommentsPreservingStrings(source: String): String =
+    stripLeanSource(source = source, preserveStrings = true)
+
+private fun stripLeanSource(source: String, preserveStrings: Boolean): String {
     val out = StringBuilder(source.length)
     var i = 0
     while (i < source.length) {
-        i = when {
-            source.startsWith("--", i) -> skipLineComment(source, i, out)
-
-            source.startsWith("/-", i) -> skipBlockComment(source, i, out)
-
-            source.startsWith("'\\\"'", i) || source.startsWith("'\"'", i) -> {
-                val len = if (source[i + 1] == '\\') 4 else 3
-                repeat(len) { out.append(' ') }
-                i + len
-            }
-
-            isRawStringStart(source, i) -> scanRawString(source, i, out, preserve = false)
-
-            isInterpolatedStringStart(source, i) -> scanInterpolatedString(source, i, out)
-
-            source[i] == '"' -> skipDoubleQuotedString(source, i, out)
-
-            else -> {
-                out.append(source[i])
-                i + 1
-            }
+        val next = stepLeanToken(source, i, out, preserveStrings)
+        if (next > i) {
+            i = next
+        } else {
+            out.append(source[i])
+            i++
         }
     }
     return out.toString()
 }
 
-internal fun stripLeanCommentsPreservingStrings(source: String): String {
-    val out = StringBuilder(source.length)
-    var i = 0
-    while (i < source.length) {
-        i = when {
-            source.startsWith("--", i) -> skipLineComment(source, i, out)
+private fun stepLeanToken(source: String, i: Int, out: StringBuilder, preserveStrings: Boolean): Int = when {
+    source.startsWith("--", i) || source.startsWith("/-", i) -> skipComment(source, i, out)
 
-            source.startsWith("/-", i) -> skipBlockComment(source, i, out)
+    source[i] == '«' -> copyGuillemetIdent(source, i, out)
 
-            isRawStringStart(source, i) -> scanRawString(source, i, out, preserve = true)
-
-            source[i] == '"' -> copyQuotedString(source, i, out)
-
-            else -> {
-                out.append(source[i])
-                i + 1
-            }
+    source[i] == '\'' -> {
+        val end = findCharLiteralEnd(source, i)
+        if (end > i) {
+            for (idx in i until end) out.append(if (preserveStrings) source[idx] else ' ')
+            end
+        } else {
+            i
         }
     }
-    return out.toString()
+
+    source[i] == 'r' -> scanRawStringOrKeep(source, i, out, preserve = preserveStrings)
+
+    !preserveStrings && source[i] == '!' && source.getOrNull(i + 1) == '"' -> scanInterpolatedString(source, i, out)
+
+    source[i] == '"' -> scanDoubleQuotedString(source, i, out, preserve = preserveStrings)
+
+    else -> i
 }
 
-private fun isInterpolatedStringStart(source: String, start: Int): Boolean =
-    source[start] == '!' && start + 1 < source.length && source[start + 1] == '"'
+private fun copyGuillemetIdent(source: String, start: Int, out: StringBuilder): Int {
+    out.append(source[start])
+    var i = start + 1
+    while (i < source.length && source[i] != '\n') {
+        val ch = source[i]
+        out.append(ch)
+        i++
+        if (ch == '»') break
+    }
+    return i
+}
+
+private fun findCharLiteralEnd(source: String, start: Int): Int {
+    val prev = if (start > 0) source[start - 1] else ' '
+    val next = start + 1
+    val first = source.getOrNull(next)
+    val invalidStart = prev.isLetterOrDigit() || prev in "_'»" || first == null
+    if (invalidStart || first == '\n' || first == '\'') return start
+    val closeIdx = if (first == '\\') {
+        when (source.getOrNull(next + 1)) {
+            null, '\n' -> -1
+            'x' -> next + 4
+            'u' -> next + 6
+            else -> next + 2
+        }
+    } else {
+        next + 1
+    }
+    return if (closeIdx > next && source.getOrNull(closeIdx) == '\'') closeIdx + 1 else start
+}
 
 private fun scanInterpolatedString(source: String, start: Int, out: StringBuilder): Int {
     out.append("  ")
     var i = start + 2
     while (i < source.length) {
         val ch = source[i]
-        i = when {
-            ch == '\\' && i + 1 < source.length -> {
-                out.append(' ')
-                out.append(if (source[i + 1] == '\n') '\n' else ' ')
-                i + 2
-            }
-
-            ch == '{' -> scanInterpolatedExpr(source, i, out)
-
-            ch == '"' -> {
-                out.append(' ')
-                return i + 1
-            }
-
-            else -> {
-                out.append(if (ch == '\n') '\n' else ' ')
-                i + 1
-            }
+        if (ch == '\\' && i + 1 < source.length) {
+            out.append(' ')
+            out.append(if (source[i + 1] == '\n') '\n' else ' ')
+            i += 2
+        } else if (ch == '{') {
+            i = scanInterpolatedExpr(source, i, out)
+        } else {
+            out.append(if (ch == '\n') '\n' else ' ')
+            i++
+            if (ch == '"') break
         }
     }
     return i
@@ -104,14 +117,9 @@ private fun scanInterpolatedExpr(source: String, openBrace: Int, out: StringBuil
     var i = openBrace + 1
     var depth = 1
     while (i < source.length && depth > 0) {
+        val next = stepLeanToken(source, i, out, preserveStrings = false)
         i = when {
-            source.startsWith("--", i) -> skipLineComment(source, i, out)
-
-            source.startsWith("/-", i) -> skipBlockComment(source, i, out)
-
-            isInterpolatedStringStart(source, i) -> scanInterpolatedString(source, i, out)
-
-            source[i] == '"' -> skipDoubleQuotedString(source, i, out)
+            next > i -> next
 
             source[i] == '{' -> {
                 depth++
@@ -134,16 +142,15 @@ private fun scanInterpolatedExpr(source: String, openBrace: Int, out: StringBuil
     return i
 }
 
-private fun skipLineComment(source: String, start: Int, out: StringBuilder): Int {
-    var i = start
-    while (i < source.length && source[i] != '\n') {
-        out.append(' ')
-        i++
+private fun skipComment(source: String, start: Int, out: StringBuilder): Int {
+    if (source.startsWith("--", start)) {
+        var j = start
+        while (j < source.length && source[j] != '\n') {
+            out.append(' ')
+            j++
+        }
+        return j
     }
-    return i
-}
-
-private fun skipBlockComment(source: String, start: Int, out: StringBuilder): Int {
     var i = start + 2
     var depth = 1
     out.append("  ")
@@ -170,17 +177,28 @@ private fun skipBlockComment(source: String, start: Int, out: StringBuilder): In
     return i
 }
 
-private fun skipDoubleQuotedString(source: String, start: Int, out: StringBuilder): Int {
-    out.append(' ')
+private fun scanDoubleQuotedString(source: String, start: Int, out: StringBuilder, preserve: Boolean): Int {
+    out.append(if (preserve) '"' else ' ')
     var i = start + 1
     while (i < source.length) {
         val ch = source[i]
         if (ch == '\\' && i + 1 < source.length) {
-            out.append(' ')
-            out.append(if (source[i + 1] == '\n') '\n' else ' ')
+            if (preserve) {
+                out.append(ch).append(source[i + 1])
+            } else {
+                out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
+            }
             i += 2
         } else {
-            out.append(if (ch == '\n' && ch != '"') '\n' else ' ')
+            out.append(
+                if (preserve) {
+                    ch
+                } else if (ch == '\n') {
+                    '\n'
+                } else {
+                    ' '
+                },
+            )
             i++
             if (ch == '"') break
         }
@@ -188,51 +206,27 @@ private fun skipDoubleQuotedString(source: String, start: Int, out: StringBuilde
     return i
 }
 
-private fun isRawStringStart(source: String, start: Int): Boolean {
-    val precededByIdent = start > 0 && (source[start - 1].isLetterOrDigit() || source[start - 1] == '_')
-    if (source[start] != 'r' || precededByIdent) return false
-    var i = start + 1
-    while (i < source.length && source[i] == '#') {
-        i++
-    }
-    return i < source.length && source[i] == '"'
-}
-
-private fun scanRawString(source: String, start: Int, out: StringBuilder, preserve: Boolean): Int {
+private fun scanRawStringOrKeep(source: String, start: Int, out: StringBuilder, preserve: Boolean): Int {
+    val prev = if (start > 0) source[start - 1] else ' '
     var i = start + 1
     var hashes = 0
     while (i < source.length && source[i] == '#') {
         hashes++
         i++
     }
-    val openingEnd = i + 1
-    if (preserve) out.append(source, start, openingEnd) else repeat(hashes + 2) { out.append(' ') }
-    i = openingEnd
+    if (prev.isLetterOrDigit() || prev == '_' || source.getOrNull(i) != '"') return start
+    val openLen = hashes + 2
+    if (preserve) out.append(source, start, start + openLen) else repeat(openLen) { out.append(' ') }
+    i++
     val closing = "\"" + "#".repeat(hashes)
     while (i < source.length) {
         if (source.startsWith(closing, i)) {
             if (preserve) out.append(closing) else repeat(closing.length) { out.append(' ') }
-            return i + closing.length
+            i += closing.length
+            break
         }
         out.append(if (preserve || source[i] == '\n') source[i] else ' ')
         i++
-    }
-    return i
-}
-
-private fun copyQuotedString(source: String, start: Int, out: StringBuilder): Int {
-    out.append('"')
-    var i = start + 1
-    while (i < source.length) {
-        val ch = source[i]
-        out.append(ch)
-        if (ch == '\\' && i + 1 < source.length) {
-            out.append(source[i + 1])
-            i += 2
-        } else {
-            i++
-            if (ch == '"') break
-        }
     }
     return i
 }

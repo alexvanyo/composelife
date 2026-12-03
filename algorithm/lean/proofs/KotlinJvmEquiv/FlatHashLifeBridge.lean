@@ -297,6 +297,7 @@ inductive FlatBridgeExt where
   | cellState (cells : List UInt64) (sizeOverride : Option UInt32)
   | offsetSet (cells : List UInt64) (sizeOverride : Option UInt32)
   | boxedOffset (packed : UInt64)
+  | boxedInt (v : UInt32)
   | boxedUInt (v : UInt32)
   | boxedULong (v : UInt64)
   | macroCell (id : Nat)
@@ -566,8 +567,9 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
       | .cellNode _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
       | .macroCell _, "com/alexvanyo/composelife/model/MacroCell" => some (.ext e)
       | .boxedOffset _, "androidx/compose/ui/unit/IntOffset" => some (.ext e)
-      | .boxedUInt _, "kotlin/UInt"
-      | .boxedUInt _, "java/lang/Number" => some (.ext e)
+      | .boxedInt _, "java/lang/Integer"
+      | .boxedInt _, "java/lang/Number" => some (.ext e)
+      | .boxedUInt _, "kotlin/UInt" => some (.ext e)
       | .boxedULong _, "kotlin/ULong" => some (.ext e)
       | .pairVal _ _, "kotlin/Pair" => some (.ext e)
       | .offsetSet _ _, "java/lang/Iterable"
@@ -639,7 +641,7 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
           [ar, .i32 _, .i32 _, .i64 _, .i64 _, .i64 _, .i64 _] =>
         if isArenaVal st.jvmHeap ar then
           let (x, y, rid) := st.heap.importLevel4Res
-          some (some (.ext (.pairVal (.boxedUInt x) (.pairVal (.boxedUInt y) (.boxedUInt rid)))), st.jvmHeap, st.heap)
+          some (some (.ext (.pairVal (.boxedInt x) (.pairVal (.boxedInt y) (.boxedUInt rid)))), st.jvmHeap, st.heap)
         else none
       | "com/alexvanyo/composelife/algorithm/FlatHashLifeArena", "importMacroCellNode-9bvu2Wk",
           [ar, mc, .i32 _, .i32 _, .i32 _, .i32 _] =>
@@ -719,7 +721,7 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
         some (some (.ext a), st.jvmHeap, st.heap)
       | "kotlin/Pair", "component2", [.ext (.pairVal _ b)] =>
         some (some (.ext b), st.jvmHeap, st.heap)
-      | "java/lang/Number", "intValue", [.ext (.boxedUInt v)] =>
+      | "java/lang/Number", "intValue", [.ext (.boxedInt v)] =>
         some (some (.i32 v), st.jvmHeap, st.heap)
       | "kotlin/UInt", "unbox-impl", [.ext (.boxedUInt v)] =>
         some (some (.i32 v), st.jvmHeap, st.heap)
