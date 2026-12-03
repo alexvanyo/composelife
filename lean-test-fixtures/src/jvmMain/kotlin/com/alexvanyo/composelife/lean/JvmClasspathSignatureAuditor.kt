@@ -76,7 +76,7 @@ private val nestedClassArmPattern = Regex(
 )
 
 private val nestedMethodArmPattern = Regex(
-    """\|\s*"([^"]+)"(?:\s*,\s*"(\([^")]*\)[^"]*)")?(?:\s*,\s*[^=\n]*)?\s*=>""",
+    """(?m)^\s*\|\s*"([^"]+)"(?:\s*,\s*"(\([^")]*\)[^"]*)")?""",
 )
 
 private val staticFieldArmPattern = Regex(
@@ -226,10 +226,8 @@ private fun auditMethodRefAgainstLiveClass(
     val matchingKind = when (ref.kind) {
         HookInvokeKind.STATIC -> matchingName.filter { it.isStatic }
 
-        HookInvokeKind.VIRTUAL, HookInvokeKind.SPECIAL -> matchingName.filter { !it.isStatic }
-
-        // Kotlin default-interface/static bridges may appear as static or virtual on the interface.
-        HookInvokeKind.INTERFACE -> matchingName
+        HookInvokeKind.VIRTUAL, HookInvokeKind.SPECIAL, HookInvokeKind.INTERFACE ->
+            matchingName.filter { !it.isStatic }
     }
     assertTrue(
         matchingKind.isNotEmpty(),

@@ -66,12 +66,6 @@ structure ComposerModel (Val : Type) where
 def ComposerModel.initial {Val : Type} (inserting : Bool := true) : ComposerModel Val :=
   { inserting := inserting }
 
-private def listSetAt {α : Type} : List α → Nat → α → List α
-  | [], 0, v => [v]
-  | [], n + 1, v => v :: listSetAt [] n v
-  | _ :: xs, 0, v => v :: xs
-  | x :: xs, n + 1, v => x :: listSetAt xs n v
-
 private def beqInt32 (a b : Int32) : Bool :=
   Nat.beq a.toBitVec.toNat b.toBitVec.toNat
 

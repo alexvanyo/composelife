@@ -41,7 +41,9 @@ class InfoItemUiVerificationTests {
                 |           (4, .ext .composer), (5, .i32 0), (6, .i32 0)]
                 |          { user := { isChecked := isChecked, labelText := labelText } }) =
                 |        some (.unit, endSt) ∧
-                |      endSt.heap.rootNodes = infoItemUi isEditing isChecked labelText) ∧
+                |      endSt.heap.rootNodes = infoItemUi isEditing isChecked labelText ∧
+                |      endSt.heap.user.lastTextEditingArg =
+                |        (if isEditing || isChecked then some isEditing else none)) ∧
                 |    (∃ endSt,
                 |      Jvm.runJvmRes infoBaseHooks 20
                 |        UiApp.RealJvmBytecode.CellUniverseInfoItemKt_InfoItem_lambda_0_0_0_prog

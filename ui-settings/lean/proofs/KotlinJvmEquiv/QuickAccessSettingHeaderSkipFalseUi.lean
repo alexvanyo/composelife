@@ -24,15 +24,20 @@ open ComposeJvm
 set_option maxRecDepth 8000
 set_option maxHeartbeats 600000
 
-def qahCheckPass1 (isFavorite hasOpen : Bool) :
+def qahProjPass1 (r : Option (QahVal × Jvm.JvmState QahExt QahHeap)) :
     Option (Compose.GroupPath × Bool × Bool × List QahVal) :=
-  match Jvm.runJvmResFast (qahHooks qahExecMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog 0
-      QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog (qahInitState isFavorite hasOpen) with
+  match r with
   | some (.unit, st1) =>
     match st1.heap.composer.groups with
     | g :: _ => some (g.path, g.dirty, st1.heap.composer.traceEnabled, g.slots.take 4)
     | [] => none
   | _ => none
+
+def qahCheckPass1 (isFavorite hasOpen : Bool) :
+    Option (Compose.GroupPath × Bool × Bool × List QahVal) :=
+  qahProjPass1
+    (Jvm.runJvmResFast (qahHooks qahExecMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog 0
+      QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog (qahInitState isFavorite hasOpen))
 
 def qahExpectedPass1 (isFavorite hasOpen : Bool) :
     Compose.GroupPath × Bool × Bool × List QahVal :=

@@ -61,7 +61,7 @@ theorem quickAccessSettingHeader_skipping_soundness (isFavorite hasOpen : Bool) 
     · exact qahCheckPass1_false_true
     · exact qahCheckPass1_true_false
     · exact qahCheckPass1_true_true
-  unfold qahCheckPass1 qahExpectedPass1 at heval
+  unfold qahCheckPass1 qahProjPass1 qahExpectedPass1 at heval
   cases h1 : Jvm.runJvmResFast (qahHooks qahExecMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog 0
       QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog (qahInitState isFavorite hasOpen) with
   | none => simp [h1] at heval

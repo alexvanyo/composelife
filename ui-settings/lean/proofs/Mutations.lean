@@ -76,6 +76,6 @@ theorem mutation_fullscreenPane_failingSlot_failsClosed :
       [.aload 0, .aload 1, .iconst 0,
        .invokeinterface "kotlin/jvm/functions/Function2" "invoke" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
        .areturn]
-    Jvm.runJvmRes hooks 10 prog (initComposeState [(0, .ext (.lambda "slot" 0)), (1, .ext .composer)]) = none := rfl
+    Jvm.runJvmRes hooks 10 prog (initComposeState [(0, .ext (.lambda "slot" 0 2)), (1, .ext .composer)]) = none := rfl
 
 end UiSettings.Mutations

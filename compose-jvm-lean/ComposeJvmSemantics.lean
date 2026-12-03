@@ -150,8 +150,8 @@ inductive ComposeExt (UserExt : Type) where
   | iconVector (name : String)
   | toggleableState (name : String)
   | role (name : String)
-  | lambda (target : String) (captureId : Nat)
-  | composableLambda (key : UInt32) (target : String) (captureId : Nat)
+  | lambda (target : String) (captureId : Nat) (arity : Nat := 0)
+  | composableLambda (key : UInt32) (target : String) (captureId : Nat) (arity : Nat := 2)
   | composeUiNodeCompanion
   | composeUiNodeSetter (name : String)
   | composeUiNodeConstructor
@@ -292,8 +292,8 @@ def extractMods {UserExt : Type} : Jvm.JvmVal (ComposeExt UserExt) → List ModA
 def extractStr? {UserExt : Type} : Jvm.JvmVal (ComposeExt UserExt) → Option String
   | .str s => some s
   | .allocRef cls => some cls
-  | .ext (.lambda t _) => some t
-  | .ext (.composableLambda _ t _) => some t
+  | .ext (.lambda t _ _) => some t
+  | .ext (.composableLambda _ t _ _) => some t
   | _ => none
 
 /-- Fail-closed boolean extraction from `.i32` or `.bool`. -/
@@ -426,17 +426,30 @@ private def functionInterfaceArity? : String → Option Nat
   | "kotlin/jvm/functions/Function2" => some 2
   | "kotlin/jvm/functions/Function3" => some 3
   | "kotlin/jvm/functions/Function4" => some 4
+  | "kotlin/jvm/functions/Function5" => some 5
+  | "kotlin/jvm/functions/Function6" => some 6
   | _ => none
 
-/-- Check whether a plain or `@Composable` lambda can be cast to `cls` in O(1) kernel-safe time.
-    `@Composable` lambdas always take at least `(Composer, Int)` and therefore reject `Function0`/`Function1`. -/
-private def lambdaCastCompatible (isComposable : Bool) (cls : String) : Bool :=
-  if cls == "kotlin/reflect/KFunction" then true
-  else if isComposable && cls == "androidx/compose/runtime/internal/ComposableLambda" then true
-  else
-    match functionInterfaceArity? cls with
-    | some arity => if isComposable then arity ≥ 2 else true
-    | none => false
+/-- Extract the SAM `kotlin/jvm/functions/FunctionN` arity from an `invokedynamic` descriptor in O(N) kernel time
+    directly over UTF-8 bytes (`String.toByteArray.data.toList`) without UTF-8 decoding overhead. -/
+private def extractLambdaArity? (desc : String) : Option Nat :=
+  let rec afterRparen : List UInt8 → List UInt8
+    | [] => []
+    | b :: rest => if b == 41 then rest else afterRparen rest
+  -- ASCII bytes for "Lkotlin/jvm/functions/Function<d>;"
+  match afterRparen desc.toByteArray.data.toList with
+  | [76, 107, 111, 116, 108, 105, 110, 47, 106, 118, 109, 47,
+     102, 117, 110, 99, 116, 105, 111, 110, 115, 47,
+     70, 117, 110, 99, 116, 105, 111, 110, d, 59] =>
+    if d == 48 then some 0
+    else if d == 49 then some 1
+    else if d == 50 then some 2
+    else if d == 51 then some 3
+    else if d == 52 then some 4
+    else if d == 53 then some 5
+    else if d == 54 then some 6
+    else none
+  | _ => none
 
 /-- Check whether an `Arrangement` tag supports horizontal / vertical / both orientation interfaces. -/
 private def arrangementCastCompatible (name cls : String) : Bool :=
@@ -459,6 +472,9 @@ def checkCastComposeExt {UserExt : Type}
   if cls == "java/lang/Object" then some (.ext e)
   else
     match e, cls with
+    | .composer, "androidx/compose/runtime/Composer" => some (.ext e)
+    | .applier, "androidx/compose/runtime/Applier" => some (.ext e)
+    | .scopeUpdateScope _, "androidx/compose/runtime/ScopeUpdateScope" => some (.ext e)
     | .modifier _, "androidx/compose/ui/Modifier" => some (.ext e)
     | .arrangement name, cls =>
       if arrangementCastCompatible name cls then some (.ext e) else none
@@ -477,18 +493,20 @@ def checkCastComposeExt {UserExt : Type}
     | .coroutineScope, "kotlinx/coroutines/CoroutineScope" => some (.ext e)
     | .toggleableState _, "androidx/compose/ui/state/ToggleableState"
     | .toggleableState _, "java/lang/Enum" => some (.ext e)
-    | .lambda _ _, cls =>
-      if lambdaCastCompatible false cls then some (.ext e) else none
-    | .composableLambda _ _ _, cls =>
-      if lambdaCastCompatible true cls then some (.ext e) else none
+    | .lambda _ _ arity, cls =>
+      if functionInterfaceArity? cls == some arity then some (.ext e) else none
+    | .composableLambda _ _ _ arity, cls =>
+      if cls == "androidx/compose/runtime/internal/ComposableLambda" ||
+         (arity ≥ 2 && functionInterfaceArity? cls == some arity) then some (.ext e)
+      else none
     | .user u, cls => userCheckCast cls u
     | _, _ => none
 
 private def beqFloatCompose (a b : Float32) : Bool :=
-  (a.isNaN && b.isNaN) || a == b
+  a == b
 
 private def beqDoubleCompose (a b : Float) : Bool :=
-  (a.isNaN && b.isNaN) || a == b
+  a == b
 
 def beqComposeStructVal {UserExt : Type} [DecidableEq UserExt] :
     Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Bool
@@ -503,9 +521,10 @@ def beqComposeStruct {UserExt : Type} [DecidableEq UserExt]
   a.equalsModeled jh (fun _ => true) && b.equalsModeled jh (fun _ => true) &&
     beqComposeStructVal a b
 
+/-- Reference-identity comparison for `Composer.changedInstance` (`!==` on JVM references;
+    never structurally equates distinct `.str` or `.pair` values). -/
 def beqComposeRef {UserExt : Type} [DecidableEq UserExt] :
     Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Bool
-  | .pair a1 a2, .pair b1 b2 => beqComposeRef a1 b1 && beqComposeRef a2 b2
   | a, b =>
     match Jvm.JvmVal.refEq? (fun x y => some (x == y)) a b with
     | some eq => eq
@@ -516,13 +535,12 @@ def beqComposeRef {UserExt : Type} [DecidableEq UserExt] :
       | .f32 x, .f32 y => beqFloatCompose x y
       | .f64 x, .f64 y => beqDoubleCompose x y
       | .bool x, .bool y => x == y
-      | .str x, .str y => x == y
       | _, _ => false
 
 /-- Build `Jvm.JvmHooks` with full Compose runtime + Material3/Foundation UI tree semantics,
     plus pluggable module-specific callbacks for user classes, lambdas, and custom composables. -/
 def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
-    (isSubtypeOf : String → String → Bool := fun a b => a == b || b == "java/lang/Object")
+    (isSubtypeOf : String → String → Bool := Jvm.defaultIsSubtypeOf)
     (userInstanceOf : UserExt → String → Bool := fun _ _ => false)
     (userCheckCast : String → UserExt → Option (Jvm.JvmVal (ComposeExt UserExt)) := fun _ _ => none)
     (descArity : String → String → String → Option Nat := fun _ _ _ => none)
@@ -555,7 +573,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
       (jh : Jvm.JvmHeap (ComposeExt UserExt)) (hp : ComposeHeap UserExt UserHeap) :
       Option (Jvm.JvmHeap (ComposeExt UserExt) × ComposeHeap UserExt UserHeap) :=
     match lamVal with
-    | .ext (.composableLambda _ target capId) | .ext (.lambda target capId) =>
+    | .ext (.composableLambda _ target capId _) | .ext (.lambda target capId _) =>
       let caps := match getLambda? hp capId with | some (_, cs) => cs | none => []
       invokeComposableLambda target caps extraArgs jh hp
     | _ => none
@@ -564,7 +582,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
       match v with
       | .ext .applier => cls == "androidx/compose/runtime/Applier"
       | .ext (.user u) => userInstanceOf u cls
-      | .ext _ => false
+      | .ext e => (checkCastComposeExt (fun _ _ => none) cls e).isSome
       | _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
     checkCast := fun cls v =>
       match v with
@@ -604,13 +622,21 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
       | ⟨pc, stk, locs, jh, hp⟩ =>
         match bsmKind with
         | "LambdaMetafactory" =>
-          let nCaps := (descArity "<invokedynamic>" bsmKind desc).getD (countDescArgs desc)
-          match popArgs nCaps stk with
+          let pair? : Option (Nat × Nat) :=
+            match descArity "<invokedynamic-packed>" bsmKind desc with
+            | some packed => some (packed / 16, packed % 16)
+            | none =>
+              (extractLambdaArity? desc).map fun arity =>
+                ((descArity "<invokedynamic>" bsmKind desc).getD (countDescArgs desc), arity)
+          match pair? with
           | none => .inr none
-          | some (caps, rest) =>
-            match allocLambda hp bsmArg caps with
-            | (id, hp') =>
-              .inl (some ⟨pc + 1, .ext (.lambda bsmArg id) :: rest, locs, jh, hp'⟩)
+          | some (nCaps, arity) =>
+            match popArgs nCaps stk with
+            | none => .inr none
+            | some (caps, rest) =>
+              match allocLambda hp bsmArg caps with
+              | (id, hp') =>
+                .inl (some ⟨pc + 1, .ext (.lambda bsmArg id arity) :: rest, locs, jh, hp'⟩)
         | _ => .inr none
     stepInvokeInterface := fun st cls method desc =>
       match st with
@@ -708,13 +734,13 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             match extractMods? m1, extractMods? m2 with
             | some ms1, some ms2 => some (some (.ext (.modifier (ms1 ++ ms2))), jh, hp)
             | _, _ => none
-          | "kotlin/jvm/functions/Function2", "invoke", [fnVal@(.ext (.lambda _ _)), a1, a2]
-          | "kotlin/jvm/functions/Function2", "invoke", [fnVal@(.ext (.composableLambda _ _ _)), a1, a2] =>
+          | "kotlin/jvm/functions/Function2", "invoke", [fnVal@(.ext (.lambda _ _ 2)), a1, a2]
+          | "kotlin/jvm/functions/Function2", "invoke", [fnVal@(.ext (.composableLambda _ _ _ 2)), a1, a2] =>
             match evalComposeLambda fnVal [a1, a2] jh hp with
             | some (jh', hp') => some (some (.ext .unitObj), jh', hp')
             | none => none
-          | "kotlin/jvm/functions/Function3", "invoke", [fnVal@(.ext (.lambda _ _)), a1, a2, a3]
-          | "kotlin/jvm/functions/Function3", "invoke", [fnVal@(.ext (.composableLambda _ _ _)), a1, a2, a3] =>
+          | "kotlin/jvm/functions/Function3", "invoke", [fnVal@(.ext (.lambda _ _ 3)), a1, a2, a3]
+          | "kotlin/jvm/functions/Function3", "invoke", [fnVal@(.ext (.composableLambda _ _ _ 3)), a1, a2, a3] =>
             match evalComposeLambda fnVal [a1, a2, a3] jh hp with
             | some (jh', hp') => some (some (.ext .unitObj), jh', hp')
             | none => none
@@ -854,9 +880,12 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (some (.ext .coroutineScope), jh, hp)
           | "androidx/compose/runtime/RecomposeScopeImplKt", "updateChangedFlags", [.i32 flags] =>
             some (some (.i32 (Compose.updateChangedFlags flags)), jh, hp)
-          | "androidx/compose/runtime/SnapshotStateKt", "mutableStateOf$default", [initial, _, _, _] =>
-            match Compose.allocMutableState hp.composer initial with
-            | (sid, comp') => some (some (.ext (.stateRef sid)), jh, { hp with composer := comp' })
+          | "androidx/compose/runtime/SnapshotStateKt", "mutableStateOf$default",
+              [initial, _, .i32 mask, handler] =>
+            if handler.isNull && (mask &&& 2) != 0 then
+              match Compose.allocMutableState hp.composer initial with
+              | (sid, comp') => some (some (.ext (.stateRef sid)), jh, { hp with composer := comp' })
+            else none
           | "androidx/compose/runtime/Updater", "constructor-impl", [c] =>
             some (some c, jh, hp)
           | "androidx/compose/runtime/Updater", "reconcile-impl", _ =>
@@ -873,11 +902,13 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               | _, _ => none
             hp'?.map fun hp' => (none, jh, hp')
           | "androidx/compose/runtime/internal/ComposableLambdaKt", "rememberComposableLambda",
-              [.i32 key, _, .ext (.lambda target capId), _, _] =>
-            some (some (.ext (.composableLambda key target capId)), jh, hp)
+              [.i32 key, _, .ext (.lambda target capId arity), _, _] =>
+            if arity ≥ 2 then some (some (.ext (.composableLambda key target capId arity)), jh, hp)
+            else none
           | "androidx/compose/runtime/internal/ComposableLambdaKt", "composableLambdaInstance",
-              [.i32 key, _, .ext (.lambda target capId)] =>
-            some (some (.ext (.composableLambda key target capId)), jh, hp)
+              [.i32 key, _, .ext (.lambda target capId arity)] =>
+            if arity ≥ 2 then some (some (.ext (.composableLambda key target capId arity)), jh, hp)
+            else none
           | "androidx/compose/ui/ComposedModifierKt", "materializeModifier", [_, modVal] =>
             some (some modVal, jh, hp)
           | "androidx/compose/ui/unit/Dp", "constructor-impl", [v] =>
@@ -1225,7 +1256,7 @@ def recomposeComposeUi {UserExt UserHeap : Type} [Inhabited UserHeap]
     Option (Jvm.JvmVal (ComposeExt UserExt) × Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)) :=
   let hpRecomp := beginRecomposeHeap st.heap
   match Compose.rootRestartClosure? hpRecomp.composer with
-  | some (.ext (.lambda target capId)) =>
+  | some (.ext (.lambda target capId 2)) =>
     match getLambda? hpRecomp capId, resolveRestartProg target with
     | some (_, caps), some prog =>
       let st0 := initComposeState (argsToLocalSlots (caps ++ [.ext .composer, .i32 0])) hpRecomp st.jvmHeap
@@ -1243,7 +1274,7 @@ theorem recomposeComposeUi_sound {UserExt UserHeap : Type} [Inhabited UserHeap]
     {ret : Jvm.JvmVal (ComposeExt UserExt)}
     (h : recomposeComposeUi hooks resolveRestartProg fuel st = some (ret, endSt)) :
     ∃ target capId t' caps prog,
-      Compose.rootRestartClosure? (beginRecomposeHeap st.heap).composer = some (.ext (.lambda target capId)) ∧
+      Compose.rootRestartClosure? (beginRecomposeHeap st.heap).composer = some (.ext (.lambda target capId 2)) ∧
       getLambda? (beginRecomposeHeap st.heap) capId = some (t', caps) ∧
       resolveRestartProg target = some prog ∧
       Jvm.runJvmRes hooks fuel prog

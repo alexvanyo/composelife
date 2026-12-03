@@ -229,19 +229,17 @@ class ProgressivePeriodUntilVerificationTests {
                 |    (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ listAddr1 ≠ listAddr2 ∨ tz1 ≠ tz2)
                 |    (htKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ tlistAddr1 ≠ tlistAddr2)
                 |    (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = [])
-                |    (hlist2_after : ∀ jh', HasTimeStaticsClean jh' →
-                |      jh'.get? listAddr2 =
-                |        some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]) ∧
-                |      jh'.get? arrAddr2 =
-                |        some (.objArray "kotlinx/datetime/DateTimeUnit"
-                |          (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray))
-                |    (htlist2_after : ∀ jh', HasTimeStaticsClean jh' →
-                |      jh'.get? tlistAddr2 =
-                |        some (.instance "java/util/ArrayList" [("arr", .heapRef tarrAddr2)]) ∧
-                |      jh'.get? tarrAddr2 =
-                |        some (.objArray "kotlinx/datetime/DateTimeUnit${'$'}TimeBased"
-                |          (tunits2.map fun u =>
-                |            Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray)) :
+                |    (hlist2 : jh.get? listAddr2 =
+                |      some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]))
+                |    (harr2 : jh.get? arrAddr2 =
+                |      some (.objArray "kotlinx/datetime/DateTimeUnit"
+                |        (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray))
+                |    (htlist2 : jht.get? tlistAddr2 =
+                |      some (.instance "java/util/ArrayList" [("arr", .heapRef tarrAddr2)]))
+                |    (htarr2 : jht.get? tarrAddr2 =
+                |      some (.objArray "kotlinx/datetime/DateTimeUnit${'$'}TimeBased"
+                |        (tunits2.map fun u =>
+                |          Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray)) :
                 |    (let pairs1 := units1.map fun u =>
                 |      (u, periodUntilWithUnitModel (hp.untilTz start1 (hp.clockNow hp.clockReads) u tz1) u)
                 |     let pairs2 := units2.map fun u =>
@@ -293,12 +291,12 @@ class ProgressivePeriodUntilVerificationTests {
                 |    progressivePeriodUntil_changedKey_recompose_equiv resolveProg hext d subFuel 220 hd
                 |      (Nat.le_refl _) start1 start2 clockId1 clockId2 units1 units2 tz1 tz2 changed1 changed2
                 |      hne1 hlen1 hfuel1 hne2 hlen2 hfuel2 hp hNotMin1 hNotMin2 listAddr1 arrAddr1 listAddr2
-                |      arrAddr2 jh hc hlist1 harr1 hKeyChanged hgroups hstack hlist2_after
+                |      arrAddr2 jh hc hlist1 harr1 hKeyChanged hgroups hstack hlist2 harr2
                 |  obtain ⟨trp1, trp2, f1, f2, thm1, thm2, thr1, thr2, -, threads, -, -, thnid, thgst⟩ :=
                 |    progressivePeriodUntil_1_changedKey_recompose_equiv resolveProg hext d subFuel 220 hd
                 |      (Nat.le_refl _) start1 start2 clockId1 clockId2 tunits1 tunits2 changed1 changed2
                 |      htne1 htlen1 htfuel1 htne2 htlen2 htfuel2 hp htNotMin1 htNotMin2 tlistAddr1 tarrAddr1
-                |      tlistAddr2 tarrAddr2 jht hct htlist1 htarr1 htKeyChanged hgroups hstack htlist2_after
+                |      tlistAddr2 tarrAddr2 jht hct htlist1 htarr1 htKeyChanged hgroups hstack htlist2 htarr2
                 |  exact ⟨⟨rp1, rp2, e1, e2, hm1, hm2, hr1, hr2, hreads, hnid, hgst⟩,
                 |    ⟨trp1, trp2, f1, f2, thm1, thm2, thr1, thr2, threads, thnid, thgst⟩⟩
             """.trimMargin(),
