@@ -119,6 +119,49 @@ class OffsetExtensionsVerificationTests {
         )
     }
 
+    @Test
+    fun toRingOffset_symbolic_roundtrip_and_trapping_bytecode() {
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_toRingOffset_symbolic_roundtrip_and_trapping",
+            leanBody = """
+                |theorem real_toRingOffset_symbolic_roundtrip_and_trapping
+                |    (idx idxBad x y : Int32) (hnn : 0 ≤ idx.toInt)
+                |    (hshellIdx : idx ≠ 0 →
+                |      let rNat := (Nat.sqrt idx.toInt.toNat + 1) / 2
+                |      rNat ≤ 5792 ∧
+                |        ((Jvm.floatToI32 (toRingOffsetRingD idx)).toInt32 + 1).toInt = (rNat : Int))
+                |    (hx : x.toInt.natAbs ≤ 5792) (hy : y.toInt.natAbs ≤ 5792)
+                |    (hshellXY : ∀ i : Int32, toRingIndexModel x y = some i → ¬ (x = 0 ∧ y = 0) →
+                |      (Jvm.floatToI32 (toRingOffsetRingD i)).toInt32 + 1 =
+                |        (maxI32UInt (absI32UInt x.toUInt32) (absI32UInt y.toUInt32)).toInt32)
+                |    (hnone : toRingOffsetModel (fun d => (Jvm.floatToI32 d).toInt32) idxBad = none) :
+                |    (∃ packed : UInt64,
+                |      runJvm 150 Geometry.RealJvmBytecode.OffsetExtensionsKt_toRingOffset_prog
+                |        (initJvmState [(0, .i32 idx.toUInt32)]) = some (.i64 packed) ∧
+                |      (offsetX packed).toInt = (toRingOffsetMath idx.toInt).1 ∧
+                |      (offsetY packed).toInt = (toRingOffsetMath idx.toInt).2 ∧
+                |      runJvm 120 Geometry.RealJvmBytecode.OffsetExtensionsKt_toRingIndex_prog
+                |        (initJvmState [(0, .i64 packed)]) = some (.i32 idx.toUInt32)) ∧
+                |    (∃ i : Int32,
+                |      runJvm 120 Geometry.RealJvmBytecode.OffsetExtensionsKt_toRingIndex_prog
+                |        (initJvmState [(0, .i64 (packOffset x y))]) = some (.i32 i.toUInt32) ∧
+                |      runJvm 150 Geometry.RealJvmBytecode.OffsetExtensionsKt_toRingOffset_prog
+                |        (initJvmState [(0, .i32 i.toUInt32)]) = some (.i64 (packOffset x y))) ∧
+                |    runJvm 150 Geometry.RealJvmBytecode.OffsetExtensionsKt_toRingOffset_prog
+                |      (initJvmState [(0, .i32 idxBad.toUInt32)]) = none := by
+                |  have hprogI : Geometry.RealJvmBytecode.OffsetExtensionsKt_toRingIndex_prog =
+                |      Geometry.KotlinJvmBytecode.OffsetExtensionsKt_toRingIndex_prog := rfl
+                |  have hprogO : Geometry.RealJvmBytecode.OffsetExtensionsKt_toRingOffset_prog =
+                |      Geometry.KotlinJvmBytecode.OffsetExtensionsKt_toRingOffset_prog := rfl
+                |  rw [hprogI, hprogO]
+                |  exact ⟨toRingOffset_equiv_of_nonneg idx hnn hshellIdx,
+                |    toRingOffset_toRingIndex_bytecode_roundtrip x y hx hy hshellXY,
+                |    toRingOffset_traps_of_model_none idxBad hnone⟩
+            """.trimMargin(),
+        )
+    }
+
     companion object {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "geometry",

@@ -2466,7 +2466,11 @@ private theorem parseBlockHeader_retSome
       norm_fuel
       step_drop 6
       rw [runJvmResFast_aload, setLocal_self]; norm_fuel
-      rw [runJvmResFast_aastore (idx := 1) (hget := hgo1) (hslt := by decide) (hlt := by decide)]
+      rw [runJvmResFast_aastore (idx := 1) (hget := hgo1) (hslt := by decide) (hlt := by decide)
+        (hcompat := by
+          have hgi6 : jhi6.get? jho1.objects.size = some (.objArray "java/lang/Object" ai6) :=
+            jvmHeap_get?_set_self hgi5
+          simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte, hgi6, Option.isSome_some])]
       rw [show ao1.set (1 : UInt32).toNat (.heapRef jho1.objects.size) (by decide) = ao2 from rfl,
         show jhi6.set jh.objects.size (.objArray "java/lang/Object" ao2) = jhFin from rfl]
       norm_fuel
@@ -6627,7 +6631,16 @@ private theorem deserializeLife105_ruleN
             heap_step_nonbranch_chunks
             rw [runJvmResFast_arraylength_obj (hget := harr1c)]
             heap_step_nonbranch_chunks
-            rw [runJvmResFast_aastore (hget := hw1c) (hslt := by decide) (hlt := by decide)]
+            rw [runJvmResFast_aastore (hget := hw1c) (hslt := by decide) (hlt := by decide)
+              (hcompat := by
+                have hgetw : jh1c.get? warnAddr = some warnObj := by
+                  dsimp only [jh1c, jh1b, jh1a, warnAddr]
+                  rw [jvmHeap_get?_alloc_lt _ _ (by simp [Jvm.JvmHeap.alloc]; omega),
+                    jvmHeap_get?_alloc_lt _ _ (by simp [Jvm.JvmHeap.alloc]),
+                    jvmHeap_get?_alloc_self]
+                simp only [Jvm.isArrayElemCompat, beq_self_eq_true, ↓reduceIte]
+                change (jh1c.get? warnAddr).isSome = true
+                rw [hgetw]; rfl)]
             rw [show jh1c.set wAddr (.objArray "java/lang/Object"
                 ((#[JvmVal.null]).set ((#[] : Array JvmVal).size.toUInt32).toNat
                   (.heapRef warnAddr) (by decide))) = jh2 from rfl]

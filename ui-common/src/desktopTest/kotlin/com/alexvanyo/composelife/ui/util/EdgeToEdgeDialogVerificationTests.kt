@@ -34,7 +34,7 @@ class EdgeToEdgeDialogVerificationTests {
                 |theorem real_edgeToEdgeDialog_equiv
                 |    (useDefaultProps : Bool) (propsTag : String) (changed defMask : UInt32) :
                 |    let propsArg : DialogVal := if useDefaultProps then .null else .ext (.user (.dialogProps "custom"))
-                |    let expectedProps : String := if useDefaultProps then "default" else "custom"
+                |    let expectedProps : String := if useDefaultProps then defaultDialogPropsTag else "custom"
                 |    (∃ endSt,
                 |      Jvm.runJvmRes dialogHooks 180
                 |        UiCommon.RealJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_prog
@@ -60,7 +60,8 @@ class EdgeToEdgeDialogVerificationTests {
                 |      UiCommon.KotlinJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_prog := rfl
                 |  have heq0 :
                 |      UiCommon.RealJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog =
-                |      UiCommon.KotlinJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog := rfl
+                |      UiCommon.KotlinJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog :=
+                |    rfl
                 |  rw [heq, heq0]
                 |  have ⟨endSt, hr, hn, _⟩ := edgeToEdgeDialog_delegation_equiv useDefaultProps
                 |  have ⟨sr, hrr, hcr, _⟩ := edgeToEdgeDialog_recompose_equiv propsTag changed defMask

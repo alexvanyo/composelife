@@ -37,14 +37,86 @@ inductive CellUiUserExt where
   | semanticsReceiver
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap tracking click callbacks and full canvas `drawRoundRect` parameters. -/
+/-- Domain heap tracking canvas size (`drawWidthBits`, `drawHeightBits`), click callbacks, and full `drawRoundRect` geometry. -/
 structure CellUiUserHeap where
+  drawWidthBits : UInt32 := (100.0 : Float32).toBits
+  drawHeightBits : UInt32 := (100.0 : Float32).toBits
   toggledTo : Option Bool := none
   drawnColor : Option UInt64 := none
   drawnTopLeft : Option UInt64 := none
   drawnSize : Option UInt64 := none
   drawnCornerRadius : Option UInt64 := none
   deriving DecidableEq, Repr, Inhabited
+
+/-- Pack two 32-bit IEEE-754 float bit patterns into a Compose 64-bit value class (`Size` / `Offset` / `CornerRadius`). -/
+def packU32Pair (a b : UInt32) : UInt64 :=
+  (a.toUInt64 <<< 32) ||| b.toUInt64
+
+private theorem packU32Pair_hi (a b : UInt32) : (packU32Pair a b >>> 32).toUInt32 = a := by
+  apply UInt32.eq_of_toBitVec_eq; ext i hi
+  unfold packU32Pair
+  simp [BitVec.getElem_setWidth, show 32 + i < 64 by omega, hi]
+
+private theorem packU32Pair_hiSshr (a b : UInt32) :
+    (UInt64.ofBitVec ((packU32Pair a b).toBitVec.sshiftRight 32)).toUInt32 = a := by
+  apply UInt32.eq_of_toBitVec_eq; ext i hi
+  unfold packU32Pair
+  simp [BitVec.getLsbD_sshiftRight, show 32 + i < 64 by omega, show ¬(64 ≤ i) by omega,
+    show ¬(32 + i < 32) by omega, hi]
+
+private theorem packU32Pair_lo (a b : UInt32) : (packU32Pair a b &&& 4294967295).toUInt32 = b := by
+  apply UInt32.eq_of_toBitVec_eq; ext i hi
+  unfold packU32Pair
+  simp
+  intro _
+  change Nat.testBit (4294967295 % 2^32) i = true
+  have h1 : 4294967295 % 2^32 = 2^32 - 1 := by decide
+  rw [h1, Nat.testBit_two_pow_sub_one]; exact decide_eq_true hi
+
+private theorem packU32Pair_loRaw (a b : UInt32) : (packU32Pair a b).toUInt32 = b := by
+  apply UInt32.eq_of_toBitVec_eq; ext i hi
+  unfold packU32Pair
+  simp
+
+private theorem packU32Pair_signExtend (a b : UInt32) :
+    ((UInt64.ofBitVec (a.toBitVec.signExtend 64)) <<< 32) |||
+      ((UInt64.ofBitVec (b.toBitVec.signExtend 64)) &&& 4294967295) = packU32Pair a b := by
+  apply UInt64.eq_of_toBitVec_eq; ext i hi
+  unfold packU32Pair
+  by_cases h32 : i < 32
+  · simp [BitVec.getElem_signExtend, h32]
+    intro _
+    change Nat.testBit (4294967295 % 2^64) i = true
+    have h1 : 4294967295 % 2^64 = 2^32 - 1 := by decide
+    rw [h1, Nat.testBit_two_pow_sub_one]; exact decide_eq_true h32
+  · have hsub : i - 32 < 32 := by omega
+    have hm : (4294967295#64)[i] = false := by
+      change Nat.testBit (4294967295 % 2^64) i = false
+      have h1 : 4294967295 % 2^64 = 2^32 - 1 := by decide
+      rw [h1, Nat.testBit_two_pow_sub_one]; exact decide_eq_false h32
+    have hlsb : b.toBitVec.getLsbD i = false := BitVec.getLsbD_of_ge b.toBitVec i (by omega)
+    simp [BitVec.getElem_signExtend, h32, hsub, hm, hlsb]
+
+/-- Expected `topLeft` `Offset` passed to `drawRoundRect`:
+    `Offset(size.width * (1 - sizeFraction) / 2, size.height * (1 - sizeFraction) / 2)`. -/
+def expectedCellTopLeft (drawWidthBits drawHeightBits : UInt32) (sizeFraction : Float32) : UInt64 :=
+  let w := Float32.ofBits drawWidthBits
+  let h := Float32.ofBits drawHeightBits
+  packU32Pair
+    (w * (Float32.ofBits 1065353216 - sizeFraction) / Float32.ofBits 1073741824).toBits
+    (h * (Float32.ofBits 1065353216 - sizeFraction) / Float32.ofBits 1073741824).toBits
+
+/-- Expected `size` passed to `drawRoundRect`: `Size(size.width * sizeFraction, size.height * sizeFraction)`. -/
+def expectedCellSize (drawWidthBits drawHeightBits : UInt32) (sizeFraction : Float32) : UInt64 :=
+  packU32Pair
+    (Float32.ofBits drawWidthBits * sizeFraction).toBits
+    (Float32.ofBits drawHeightBits * sizeFraction).toBits
+
+/-- Expected `cornerRadius` passed to `drawRoundRect`:
+    `CornerRadius(size.width * sizeFraction * cornerFraction)` (symmetric x & y). -/
+def expectedCellCornerRadius (drawWidthBits : UInt32) (sizeFraction cornerFraction : Float32) : UInt64 :=
+  let r := (Float32.ofBits drawWidthBits * sizeFraction * cornerFraction).toBits
+  packU32Pair r r
 
 abbrev CellUiExt := ComposeExt CellUiUserExt
 abbrev CellUiHeap := ComposeHeap CellUiUserExt CellUiUserHeap
@@ -117,8 +189,8 @@ def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
       match cls, method, args with
       | "kotlin/jvm/functions/Function1", "invoke", [.ext (.user .onValueChangeFn), .boxedBool b] =>
         some (some (.ext .unitObj), st.jvmHeap, { st.heap with user := { st.heap.user with toggledTo := some b } })
-      | "androidx/compose/ui/graphics/drawscope/DrawScope", "getSize-NH-jbRc", _ =>
-        some (some (.i64 0), st.jvmHeap, st.heap)
+      | "androidx/compose/ui/graphics/drawscope/DrawScope", "getSize-NH-jbRc", [.ext .drawScope] =>
+        some (some (.i64 (packU32Pair st.heap.user.drawWidthBits st.heap.user.drawHeightBits)), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
@@ -296,19 +368,104 @@ theorem interactableCell_semantics_lambdas_equiv (drawState : CellDrawState) (de
       endSt.heap.toggleState = some drawState.toggleableStateName) := by
   cases drawState <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
-/-- UI Theorem 4: Canvas draw lambda (`lambda$3$0`) draws the exact theme color for `Alive`/`PendingAlive`/`PendingDead`
-    across symbolic `sizeFraction` and `cornerFraction`, and draws nothing (`drawnColor = none`) when `Dead`. -/
+private def drawLambdaRawTopLeft (wBits hBits : UInt32) (sf : Float32) : UInt64 :=
+  let sz := packU32Pair wBits hBits
+  let ox := Float32.ofBits (UInt64.ofBitVec (sz.toBitVec.sshiftRight 32)).toUInt32 *
+    (Float32.ofBits 1065353216 - sf) / Float32.ofBits 1073741824
+  let oy := Float32.ofBits (sz &&& 4294967295).toUInt32 *
+    (Float32.ofBits 1065353216 - sf) / Float32.ofBits 1073741824
+  ((UInt64.ofBitVec (ox.toBits.toBitVec.signExtend 64)) <<< 32) |||
+    ((UInt64.ofBitVec (oy.toBits.toBitVec.signExtend 64)) &&& 4294967295)
+
+private def drawLambdaRawSize (wBits hBits : UInt32) (sf : Float32) : UInt64 :=
+  let sz := packU32Pair wBits hBits
+  packU32Pair
+    (Float32.ofBits (sz >>> 32).toUInt32 * sf).toBits
+    (Float32.ofBits sz.toUInt32 * sf).toBits
+
+private def drawLambdaRawCornerRadius (wBits hBits : UInt32) (sf cf : Float32) : UInt64 :=
+  let sz := packU32Pair wBits hBits
+  let r := Float32.ofBits (UInt64.ofBitVec (sz.toBitVec.sshiftRight 32)).toUInt32 * sf * cf
+  ((UInt64.ofBitVec (r.toBits.toBitVec.signExtend 64)) <<< 32) |||
+    ((UInt64.ofBitVec (r.toBits.toBitVec.signExtend 64)) &&& 4294967295)
+
+private theorem drawLambdaRawTopLeft_eq (wBits hBits : UInt32) (sf : Float32) :
+    drawLambdaRawTopLeft wBits hBits sf = expectedCellTopLeft wBits hBits sf := by
+  dsimp only [drawLambdaRawTopLeft, expectedCellTopLeft]
+  rw [packU32Pair_hiSshr, packU32Pair_lo, packU32Pair_signExtend]
+
+private theorem drawLambdaRawSize_eq (wBits hBits : UInt32) (sf : Float32) :
+    drawLambdaRawSize wBits hBits sf = expectedCellSize wBits hBits sf := by
+  dsimp only [drawLambdaRawSize, expectedCellSize]
+  rw [packU32Pair_hi, packU32Pair_loRaw]
+
+private theorem drawLambdaRawCornerRadius_eq (wBits hBits : UInt32) (sf cf : Float32) :
+    drawLambdaRawCornerRadius wBits hBits sf cf = expectedCellCornerRadius wBits sf cf := by
+  dsimp only [drawLambdaRawCornerRadius, expectedCellCornerRadius]
+  rw [packU32Pair_hiSshr, packU32Pair_signExtend]
+
+private def runDrawLambdaCheck (drawState : CellDrawState)
+    (wBits hBits : UInt32) (sf cf : Float32) :
+    Option (CellUiVal × Option UInt64 × Option UInt64 × Option UInt64 × Option UInt64) :=
+  match Jvm.runJvmResFast cellUiHooks 250 InteractableCellKt_InteractableCell_lambda_3_0_prog 0
+      InteractableCellKt_InteractableCell_lambda_3_0_prog
+      (initComposeState
+        [(0, .ext (.user (.drawState drawState))),
+         (1, .i64 cellAliveColor), (3, .i64 cellPendingAliveColor), (5, .i64 cellPendingDeadColor),
+         (7, .ext (.user (.roundRectShape sf cf))), (8, .ext .drawScope)]
+        { user := { drawWidthBits := wBits, drawHeightBits := hBits } }) with
+  | some (r, endSt) =>
+    some (r, endSt.heap.user.drawnColor, endSt.heap.user.drawnTopLeft,
+      endSt.heap.user.drawnSize, endSt.heap.user.drawnCornerRadius)
+  | none => none
+
+/-- UI Theorem 4: Canvas draw lambda (`lambda$3$0`) draws the exact theme color AND exact `drawRoundRect`
+    geometry (`topLeft`, `size`, `cornerRadius`) for `Alive`/`PendingAlive`/`PendingDead` across symbolic
+    `drawWidthBits`, `drawHeightBits`, `sizeFraction`, and `cornerFraction`, and draws nothing when `Dead`. -/
 theorem interactableCell_draw_lambda_equiv (drawState : CellDrawState)
-    (sizeFraction cornerFraction : Float32) :
+    (drawWidthBits drawHeightBits : UInt32) (sizeFraction cornerFraction : Float32) :
     ∃ endSt,
       Jvm.runJvmRes cellUiHooks 250 InteractableCellKt_InteractableCell_lambda_3_0_prog
         (initComposeState
           [(0, .ext (.user (.drawState drawState))),
            (1, .i64 cellAliveColor), (3, .i64 cellPendingAliveColor), (5, .i64 cellPendingDeadColor),
-           (7, .ext (.user (.roundRectShape sizeFraction cornerFraction))), (8, .ext .drawScope)]) =
+           (7, .ext (.user (.roundRectShape sizeFraction cornerFraction))), (8, .ext .drawScope)]
+          { user := { drawWidthBits := drawWidthBits, drawHeightBits := drawHeightBits } }) =
         some (.ext .unitObj, endSt) ∧
-      endSt.heap.user.drawnColor = drawState.drawnColor? cellAliveColor cellPendingAliveColor cellPendingDeadColor := by
-  cases drawState <;> exact ⟨_, rfl, rfl⟩
+      endSt.heap.user.drawnColor =
+        drawState.drawnColor? cellAliveColor cellPendingAliveColor cellPendingDeadColor ∧
+      endSt.heap.user.drawnTopLeft =
+        (if drawState == .dead then none else some (expectedCellTopLeft drawWidthBits drawHeightBits sizeFraction)) ∧
+      endSt.heap.user.drawnSize =
+        (if drawState == .dead then none else some (expectedCellSize drawWidthBits drawHeightBits sizeFraction)) ∧
+      endSt.heap.user.drawnCornerRadius =
+        (if drawState == .dead then none
+         else some (expectedCellCornerRadius drawWidthBits sizeFraction cornerFraction)) := by
+  have heval : runDrawLambdaCheck drawState drawWidthBits drawHeightBits sizeFraction cornerFraction =
+      some (.ext .unitObj,
+        drawState.drawnColor? cellAliveColor cellPendingAliveColor cellPendingDeadColor,
+        if drawState == .dead then none else some (drawLambdaRawTopLeft drawWidthBits drawHeightBits sizeFraction),
+        if drawState == .dead then none else some (drawLambdaRawSize drawWidthBits drawHeightBits sizeFraction),
+        if drawState == .dead then none
+        else some (drawLambdaRawCornerRadius drawWidthBits drawHeightBits sizeFraction cornerFraction)) := by
+    cases drawState <;> rfl
+  unfold runDrawLambdaCheck at heval
+  cases hr : Jvm.runJvmResFast cellUiHooks 250 InteractableCellKt_InteractableCell_lambda_3_0_prog 0
+      InteractableCellKt_InteractableCell_lambda_3_0_prog
+      (initComposeState
+        [(0, .ext (.user (.drawState drawState))),
+         (1, .i64 cellAliveColor), (3, .i64 cellPendingAliveColor), (5, .i64 cellPendingDeadColor),
+         (7, .ext (.user (.roundRectShape sizeFraction cornerFraction))), (8, .ext .drawScope)]
+        { user := { drawWidthBits := drawWidthBits, drawHeightBits := drawHeightBits } }) with
+  | none => simp [hr] at heval
+  | some p =>
+    rcases p with ⟨r, endSt⟩
+    simp only [hr, Option.some.injEq, Prod.mk.injEq] at heval
+    rcases heval with ⟨rfl, hcol, htl, hsz, hcr⟩
+    rw [drawLambdaRawTopLeft_eq] at htl
+    rw [drawLambdaRawSize_eq] at hsz
+    rw [drawLambdaRawCornerRadius_eq] at hcr
+    exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl hr, hcol, htl, hsz, hcr⟩
 
 /-- UI Theorem 5: `updateScope` recomposition lambda (`lambda$4`) forwards exact parameters +
     `updateChangedFlags (changed ||| 1)` + `defMask`. -/

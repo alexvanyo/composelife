@@ -79,7 +79,62 @@ theorem crossfade_delegates_to_animatedContent_equiv (label : String) (useDefaul
       endSt.heap.updateScopeLambda.isSome = true := by
   cases useDefaultKey <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
 
-/-- UI Theorem 2: `Crossfade`'s default `contentKey` lambda (`lambda$0$0`) is the exact identity function,
+private def crossfadeInitState (label : String) (useDefaultKey : Bool)
+    (hp : CrossfadeHeap := { user := () }) (jh : Jvm.JvmHeap CrossfadeExt := {}) :
+    Jvm.JvmState CrossfadeExt CrossfadeHeap :=
+  let keyArg : CrossfadeVal := if useDefaultKey then .null else .ext (.lambda "customKey" 0)
+  let defMask : UInt32 := if useDefaultKey then 4 else 0
+  initComposeState
+    [(0, .ext (.user (.targetState label))), (1, .ext (.modifier [])),
+     (2, keyArg), (3, .ext (.lambda "content" 0)),
+     (4, .ext .composer), (5, .i32 0), (6, .i32 defMask)]
+    hp jh
+
+private def runCrossfadeSkip (useDefaultKey : Bool) :
+    Option (CrossfadeVal × CrossfadeVal × Bool × List UiNode) :=
+  match Jvm.runJvmResFast crossfadeHooks 250 CrossfadeKt_Crossfade_prog 0
+      CrossfadeKt_Crossfade_prog (crossfadeInitState "stateA" useDefaultKey) with
+  | none => none
+  | some (r1, st1) =>
+    match Jvm.runJvmResFast crossfadeHooks 250 CrossfadeKt_Crossfade_prog 0
+        CrossfadeKt_Crossfade_prog
+        (crossfadeInitState "stateA" useDefaultKey (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+    | none => none
+    | some (r2, st2) => some (r1, r2, st2.heap.skipped, st2.heap.rootNodes)
+
+/-- UI Theorem 2: Slot-table recomposition skipping soundness for `Crossfade`. -/
+theorem crossfade_skipping_soundness (useDefaultKey : Bool) :
+    ∃ st1 st2,
+      Jvm.runJvmRes crossfadeHooks 250 CrossfadeKt_Crossfade_prog
+        (crossfadeInitState "stateA" useDefaultKey) = some (.unit, st1) ∧
+      Jvm.runJvmRes crossfadeHooks 250 CrossfadeKt_Crossfade_prog
+        (crossfadeInitState "stateA" useDefaultKey (beginRecomposeHeap st1.heap) st1.jvmHeap) =
+        some (.unit, st2) ∧
+      st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
+  have heval : runCrossfadeSkip useDefaultKey = some (.unit, .unit, true, []) := by
+    cases useDefaultKey <;> rfl
+  unfold runCrossfadeSkip at heval
+  cases h1 : Jvm.runJvmResFast crossfadeHooks 250 CrossfadeKt_Crossfade_prog 0
+      CrossfadeKt_Crossfade_prog (crossfadeInitState "stateA" useDefaultKey) with
+  | none => simp [h1] at heval
+  | some p1 =>
+    cases p1 with
+    | mk r1 st1 =>
+      simp only [h1] at heval
+      cases h2 : Jvm.runJvmResFast crossfadeHooks 250 CrossfadeKt_Crossfade_prog 0
+          CrossfadeKt_Crossfade_prog
+          (crossfadeInitState "stateA" useDefaultKey (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+      | none => simp [h2] at heval
+      | some p2 =>
+        cases p2 with
+        | mk r2 st2 =>
+          simp only [h2, Option.some.injEq, Prod.mk.injEq] at heval
+          rcases heval with ⟨rfl, rfl, hsk, hn⟩
+          exact ⟨st1, st2,
+            Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h1,
+            Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h2, hsk, hn⟩
+
+/-- UI Theorem 3: `Crossfade`'s default `contentKey` lambda (`lambda$0$0`) is the exact identity function,
     and `updateScope` (`lambda$1`) re-invokes `Crossfade` forwarding exact parameters,
     `updateChangedFlags(changed ||| 1)`, and `$default`. -/
 theorem crossfade_defaultKey_and_recompose_equiv (v : CrossfadeVal) (label : String) (changed defMask : UInt32) :

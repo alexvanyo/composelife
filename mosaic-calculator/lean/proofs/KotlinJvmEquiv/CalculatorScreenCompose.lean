@@ -235,19 +235,19 @@ private theorem runFast_isTraceInProgress' (d subFuel f pc pc0 : Nat)
 
 private theorem runFast_text' (d subFuel f pc pc0 : Nat)
     {prog rest : List JvmInstr} {txt : String}
-    {modV a2 a3 a4 a5 a6 chV dfltV : JvmVal}
+    {a2 a3 a4 a5 a6 chV dfltV : JvmVal}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) subFuel) (f + 1) prog pc
         (.invokestatic "com/jakewharton/mosaic/ui/Text" "Text-cbmis8g"
           "(Ljava/lang/String;Lcom/jakewharton/mosaic/modifier/Modifier;IIIIILandroidx/compose/runtime/Composer;II)V" :: rest)
-        ⟨pc0, dfltV :: chV :: .ext .composer :: a6 :: a5 :: a4 :: a3 :: a2 :: modV :: .str txt :: stk,
+        ⟨pc0, dfltV :: chV :: .ext .composer :: a6 :: a5 :: a4 :: a3 :: a2 :: .null :: .str txt :: stk,
           locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, stk, locs, jh, emitMosaicNode hp (.text txt)⟩ := by
   have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) subFuel)
       (.invokestatic "com/jakewharton/mosaic/ui/Text" "Text-cbmis8g"
         "(Ljava/lang/String;Lcom/jakewharton/mosaic/modifier/Modifier;IIIIILandroidx/compose/runtime/Composer;II)V")
-      ⟨pc, dfltV :: chV :: .ext .composer :: a6 :: a5 :: a4 :: a3 :: a2 :: modV :: .str txt :: stk,
+      ⟨pc, dfltV :: chV :: .ext .composer :: a6 :: a5 :: a4 :: a3 :: a2 :: .null :: .str txt :: stk,
         locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, stk, locs, jh, emitMosaicNode hp (.text txt)⟩) := rfl
   exact Jvm.runJvmResFast_step_of_stepInstr (mkCalcHooks calcProgLookup (d + 1) subFuel) rfl (by simp) hs rfl
@@ -1338,14 +1338,14 @@ local macro "peel_loc" : tactic =>
 
 private theorem traceEnabled_readRemember (m : Compose.ComposerModel JvmVal) :
     (Compose.readRememberSlot m).2.traceEnabled = m.traceEnabled := by
-  dsimp only [Compose.readRememberSlot]
+  dsimp only [Compose.readRememberSlot, Compose.readRememberSlot?]
   cases m.groupStack with
   | nil => rfl
   | cons _ _ => dsimp only; split <;> rfl
 
 private theorem traceEnabled_writeRemember (m : Compose.ComposerModel JvmVal) (v : JvmVal) :
     (Compose.writeRememberSlot m v).traceEnabled = m.traceEnabled := by
-  dsimp only [Compose.writeRememberSlot]
+  dsimp only [Compose.writeRememberSlot, Compose.writeRememberSlot?]
   cases m.groupStack with
   | nil => rfl
   | cons _ _ => dsimp only; split <;> rfl
@@ -1416,7 +1416,7 @@ private theorem groupStack_head_checkChanged (m : Compose.ComposerModel JvmVal) 
     ∃ f rest, (Compose.checkChangedSlot (Jvm.JvmVal.beqVal beqCalcExt) m v).2.groupStack = f :: rest ∧
       f.path = p ∧ f.kind = .restart := by
   rcases h with ⟨f, rest, hgs, hp, hk⟩
-  dsimp only [Compose.checkChangedSlot]
+  dsimp only [Compose.checkChangedSlot, Compose.checkChangedSlot?]
   rw [hgs]
   exact ⟨_, rest, rfl, hp, hk⟩
 
@@ -1424,7 +1424,7 @@ private theorem groupStack_head_readRemember (m : Compose.ComposerModel JvmVal)
     (p : Compose.GroupPath) (h : ∃ f rest, m.groupStack = f :: rest ∧ f.path = p ∧ f.kind = .restart) :
     ∃ f rest, (Compose.readRememberSlot m).2.groupStack = f :: rest ∧ f.path = p ∧ f.kind = .restart := by
   rcases h with ⟨f, rest, hgs, hp, hk⟩
-  dsimp only [Compose.readRememberSlot]
+  dsimp only [Compose.readRememberSlot, Compose.readRememberSlot?]
   rw [hgs]
   dsimp only
   split
@@ -1435,7 +1435,7 @@ private theorem groupStack_head_writeRemember (m : Compose.ComposerModel JvmVal)
     (p : Compose.GroupPath) (h : ∃ f rest, m.groupStack = f :: rest ∧ f.path = p ∧ f.kind = .restart) :
     ∃ f rest, (Compose.writeRememberSlot m v).groupStack = f :: rest ∧ f.path = p ∧ f.kind = .restart := by
   rcases h with ⟨f, rest, hgs, hp, hk⟩
-  dsimp only [Compose.writeRememberSlot]
+  dsimp only [Compose.writeRememberSlot, Compose.writeRememberSlot?]
   rw [hgs]
   dsimp only
   split
@@ -1446,7 +1446,7 @@ private theorem endRestartGroup_fst_readRemember (m : Compose.ComposerModel JvmV
     (p : Compose.GroupPath) (h : ∃ f rest, m.groupStack = f :: rest ∧ f.path = p ∧ f.kind = .restart) :
     (Compose.endRestartGroup (Compose.readRememberSlot m).2).1 = some p := by
   rcases groupStack_head_readRemember m p h with ⟨f, rest, hgs, hp, hk⟩
-  dsimp only [Compose.endRestartGroup]
+  dsimp only [Compose.endRestartGroup, Compose.endRestartGroup?]
   rw [hgs]
   simp [hp, hk]
 
@@ -1454,7 +1454,7 @@ private theorem endRestartGroup_fst_writeRemember (m : Compose.ComposerModel Jvm
     (p : Compose.GroupPath) (h : ∃ f rest, m.groupStack = f :: rest ∧ f.path = p ∧ f.kind = .restart) :
     (Compose.endRestartGroup (Compose.writeRememberSlot m v)).1 = some p := by
   rcases groupStack_head_writeRemember m v p h with ⟨f, rest, hgs, hp, hk⟩
-  dsimp only [Compose.endRestartGroup]
+  dsimp only [Compose.endRestartGroup, Compose.endRestartGroup?]
   rw [hgs]
   simp [hp, hk]
 

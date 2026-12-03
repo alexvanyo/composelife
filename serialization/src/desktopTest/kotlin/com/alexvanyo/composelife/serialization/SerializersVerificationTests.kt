@@ -309,6 +309,146 @@ class SerializersVerificationTests {
         )
     }
 
+    @Test
+    fun serializers_bridges_surrogating_init_and_short_array_trap_bytecode() {
+        val surrCls = "com/alexvanyo/composelife/serialization/" +
+            "SurrogatingSerializerKt\$SurrogatingSerializer\$1"
+        val cfrCls = "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer"
+        val ioCls = "com/alexvanyo/composelife/serialization/IntOffsetSerializer"
+        val offCls = "com/alexvanyo/composelife/serialization/OffsetSerializer"
+        val rectCls = "com/alexvanyo/composelife/serialization/RectSerializer"
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_serializers_bridges_surrogating_and_traps",
+            leanBody = """
+                |theorem real_serializers_bridges_surrogating_and_traps
+                |    (self : SerVal) (cfrAddr ioAddr offAddr rectAddr surrAddr : Nat)
+                |    (cfrFields ioFields offFields rectFields surrFields : List (String × SerVal))
+                |    (encId decId surrId fromId toId : Nat)
+                |    (serialName descName : String) (descVal : SerVal)
+                |    (cfr : ClosedFloatRangeModel) (v : UInt64) (ox oy l t ri b : Float32)
+                |    (rect : RectModel) (hp hpShort : SerHeap) (jh : Jvm.JvmHeap SerExt)
+                |    (hcfr : jh.get? cfrAddr = some (.instance "$cfrCls" cfrFields))
+                |    (hio : jh.get? ioAddr = some (.instance "$ioCls" ioFields))
+                |    (hoff : jh.get? offAddr = some (.instance "$offCls" offFields))
+                |    (hrect : jh.get? rectAddr = some (.instance "$rectCls" rectFields))
+                |    (hstat : HasRectSerializerStatics jh)
+                |    (hdecOff : hp.decodedLong = packFloats ox oy)
+                |    (harrRect : hp.decodedFloatArray = #[l, t, ri, b])
+                |    (hshort : hpShort.decodedFloatArray.size < 4)
+                |    (hsurrObj : jh.get? surrAddr =
+                |      some (.instance "$surrCls" (("descriptor", descVal) :: surrFields))) :
+                |    Jvm.runJvm serHooks 20
+                |      Serialization.RealJvmBytecode.ClosedFloatRangeSerializer_deserialize_1_prog
+                |      (initSerJvmState [(0, .heapRef cfrAddr), (1, .ext (.decoder decId))] hp jh) =
+                |      some (.ext (.closedFloatRange (deserializeClosedFloatRange hp.decodedLong))) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes serHooks 20
+                |        Serialization.RealJvmBytecode.ClosedFloatRangeSerializer_serialize_1_prog
+                |        (initSerJvmState
+                |          [(0, .heapRef cfrAddr), (1, .ext (.encoder encId)),
+                |           (2, .ext (.closedFloatRange cfr))] hp jh) = some (.unit, endSt) ∧
+                |      endSt.heap.encodedLong = some (serializeClosedFloatRange cfr)) ∧
+                |    Jvm.runJvm serHooks 20
+                |      Serialization.RealJvmBytecode.IntOffsetSerializer_deserialize_1_prog
+                |      (initSerJvmState [(0, .heapRef ioAddr), (1, .ext (.decoder decId))] hp jh) =
+                |      some (.ext (.boxedIntOffset hp.decodedLong)) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes serHooks 20
+                |        Serialization.RealJvmBytecode.IntOffsetSerializer_serialize_1_prog
+                |        (initSerJvmState
+                |          [(0, .heapRef ioAddr), (1, .ext (.encoder encId)),
+                |           (2, .ext (.boxedIntOffset v))] hp jh) = some (.unit, endSt) ∧
+                |      endSt.heap.encodedLong = some v) ∧
+                |    Jvm.runJvm serHooks 20
+                |      Serialization.RealJvmBytecode.OffsetSerializer_deserialize_1_prog
+                |      (initSerJvmState [(0, .heapRef offAddr), (1, .ext (.decoder decId))] hp jh) =
+                |      some (.ext (.boxedOffset (packFloats ox oy))) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes serHooks 20
+                |        Serialization.RealJvmBytecode.OffsetSerializer_serialize_1_prog
+                |        (initSerJvmState
+                |          [(0, .heapRef offAddr), (1, .ext (.encoder encId)),
+                |           (2, .ext (.boxedOffset (packFloats ox oy)))] hp jh) =
+                |        some (.unit, endSt) ∧
+                |      endSt.heap.encodedLong = some (packFloats ox oy)) ∧
+                |    Jvm.runJvm serHooks 20
+                |      Serialization.RealJvmBytecode.RectSerializer_deserialize_1_prog
+                |      (initSerJvmState [(0, .heapRef rectAddr), (1, .ext (.decoder decId))] hp jh) =
+                |      some (.ext (.rect { left := l, top := t, right := ri, bottom := b })) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes serHooks 20
+                |        Serialization.RealJvmBytecode.RectSerializer_serialize_1_prog
+                |        (initSerJvmState
+                |          [(0, .heapRef rectAddr), (1, .ext (.encoder encId)),
+                |           (2, .ext (.rect rect))] hp jh) = some (.unit, endSt) ∧
+                |      endSt.heap.encodedFloatArray = some (serializeRect rect)) ∧
+                |    (let selfAddr := jh.objects.size
+                |     let jh0 := (jh.alloc (.instance "$surrCls" [])).2
+                |     ∃ endSt,
+                |       Jvm.runJvmRes serBaseHooks 30
+                |         Serialization.RealJvmBytecode.SurrogatingSerializerKt_SurrogatingSerializer_1_init_prog
+                |         (initSerJvmState
+                |           [(0, .heapRef selfAddr), (1, .str serialName),
+                |            (2, .ext (.surrogateSer surrId descName)),
+                |            (3, .ext (.fn1 fromId)), (4, .ext (.fn1 toId))] hp jh0) =
+                |         some (.unit, endSt) ∧
+                |       endSt.jvmHeap.get? selfAddr =
+                |         some (.instance "$surrCls"
+                |           [("descriptor", .ext (.serialDescriptor serialName (some descName))),
+                |            ("${'$'}convertToSurrogate", .ext (.fn1 toId)),
+                |            ("${'$'}convertFromSurrogate", .ext (.fn1 fromId)),
+                |            ("${'$'}surrogateSerializer",
+                |              .ext (.surrogateSer surrId descName))])) ∧
+                |    Jvm.runJvm serBaseHooks 10
+                |      Serialization.RealJvmBytecode.SurrogatingSerializerKt_SurrogatingSerializer_1_getDescriptor_prog
+                |      (initSerJvmState [(0, .heapRef surrAddr)] hp jh) = some descVal ∧
+                |    Jvm.runJvmRes serBaseHooks 80
+                |      Serialization.RealJvmBytecode.RectSerializer_deserialize_prog
+                |      (initSerJvmState [(0, self), (1, .ext (.decoder decId))] hpShort jh) =
+                |      none := by
+                |  have hb1 : Serialization.RealJvmBytecode.ClosedFloatRangeSerializer_deserialize_1_prog =
+                |      Serialization.KotlinJvmBytecode.ClosedFloatRangeSerializer_deserialize_1_prog := rfl
+                |  have hb2 : Serialization.RealJvmBytecode.ClosedFloatRangeSerializer_serialize_1_prog =
+                |      Serialization.KotlinJvmBytecode.ClosedFloatRangeSerializer_serialize_1_prog := rfl
+                |  have hb3 : Serialization.RealJvmBytecode.IntOffsetSerializer_deserialize_1_prog =
+                |      Serialization.KotlinJvmBytecode.IntOffsetSerializer_deserialize_1_prog := rfl
+                |  have hb4 : Serialization.RealJvmBytecode.IntOffsetSerializer_serialize_1_prog =
+                |      Serialization.KotlinJvmBytecode.IntOffsetSerializer_serialize_1_prog := rfl
+                |  have hb5 : Serialization.RealJvmBytecode.OffsetSerializer_deserialize_1_prog =
+                |      Serialization.KotlinJvmBytecode.OffsetSerializer_deserialize_1_prog := rfl
+                |  have hb6 : Serialization.RealJvmBytecode.OffsetSerializer_serialize_1_prog =
+                |      Serialization.KotlinJvmBytecode.OffsetSerializer_serialize_1_prog := rfl
+                |  have hb7 : Serialization.RealJvmBytecode.RectSerializer_deserialize_1_prog =
+                |      Serialization.KotlinJvmBytecode.RectSerializer_deserialize_1_prog := rfl
+                |  have hb8 : Serialization.RealJvmBytecode.RectSerializer_serialize_1_prog =
+                |      Serialization.KotlinJvmBytecode.RectSerializer_serialize_1_prog := rfl
+                |  have hs1 :
+                |    Serialization.RealJvmBytecode.SurrogatingSerializerKt_SurrogatingSerializer_1_init_prog =
+                |    Serialization.KotlinJvmBytecode.SurrogatingSerializerKt_SurrogatingSerializer_1_init_prog :=
+                |    rfl
+                |  have hs2 :
+                |    Serialization.RealJvmBytecode.SurrogatingSerializerKt_SurrogatingSerializer_1_getDescriptor_prog =
+                |    Serialization.KotlinJvmBytecode.SurrogatingSerializerKt_SurrogatingSerializer_1_getDescriptor_prog
+                |    := rfl
+                |  have hrd : Serialization.RealJvmBytecode.RectSerializer_deserialize_prog =
+                |      Serialization.KotlinJvmBytecode.RectSerializer_deserialize_prog := rfl
+                |  rw [hb1, hb2, hb3, hb4, hb5, hb6, hb7, hb8, hs1, hs2, hrd]
+                |  exact ⟨closedFloatRangeSerializer_deserialize_1_equiv cfrAddr cfrFields decId hp jh hcfr,
+                |    closedFloatRangeSerializer_serialize_1_equiv cfrAddr cfrFields encId cfr hp jh hcfr,
+                |    intOffsetSerializer_deserialize_1_equiv ioAddr ioFields decId hp jh hio,
+                |    intOffsetSerializer_serialize_1_equiv ioAddr ioFields encId v hp jh hio,
+                |    offsetSerializer_deserialize_1_equiv offAddr offFields decId ox oy hp jh hoff hdecOff,
+                |    offsetSerializer_serialize_1_equiv offAddr offFields encId ox oy hp jh hoff,
+                |    rectSerializer_deserialize_1_equiv rectAddr rectFields decId l t ri b hp jh hrect hstat harrRect,
+                |    rectSerializer_serialize_1_equiv rectAddr rectFields encId rect hp jh hrect hstat,
+                |    surrogatingSerializer_init_equiv serialName descName surrId fromId toId hp jh,
+                |    surrogatingSerializer_getDescriptor_equiv surrAddr descVal surrFields hp jh hsurrObj,
+                |    rectSerializer_deserialize_short_array_traps self decId hpShort jh hstat hshort⟩
+            """.trimMargin(),
+        )
+    }
+
     companion object {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "serialization",
