@@ -848,6 +848,7 @@ theorem runFast_call_periodUntilWithProgressiveUnits {resolveProg : String → O
       periodUntilWithProgressiveUnitsModel
           (units.map fun u => (u, periodUntilWithUnitModel (hp.untilTz start other u tz) u)) = some resPair ∧
       HasTimeStaticsClean jh' ∧
+      (∀ a < jh.objects.size, jh'.get? a = jh.get? a) ∧
       ∀ (f pc pc0 : Nat) (prog rest : List JvmInstr) (stk : List JvmVal) (locs : Nat → JvmVal),
         Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (f + 1) prog pc
             (.invokestatic "com/alexvanyo/composelife/timeutil/PeriodUntilKt" "periodUntilWithProgressiveUnits"
@@ -857,10 +858,10 @@ theorem runFast_call_periodUntilWithProgressiveUnits {resolveProg : String → O
               locs, jh, hp⟩ =
           Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) f prog (pc + 1) rest
             ⟨pc + 1, .pair (.ext (.timeUnit resPair.1)) (.ext (.period resPair.2)) :: stk, locs, jh', hp⟩ := by
-  obtain ⟨resPair, endSt, hmod, hrun, hcEnd, hhp⟩ :=
+  obtain ⟨resPair, endSt, hmod, hrun, hcEnd, hhp, hpres⟩ :=
     periodUntilWithProgressiveUnits_equiv resolveProg hext d1 subFuel subFuel hd1 hsf start other units tz
       hneUnits hlen31 hfuel hp hNotMin listAddr arrAddr jh hc hlist harr
-  refine ⟨resPair, endSt.jvmHeap, hmod, hcEnd, ?_⟩
+  refine ⟨resPair, endSt.jvmHeap, hmod, hcEnd, hpres, ?_⟩
   intro f pc pc0 prog rest stk locs
   have hprog : resolveProg
       "PeriodUntilKt.periodUntilWithProgressiveUnits:(Lkotlin/time/Instant;Lkotlin/time/Instant;Ljava/util/List;Lkotlinx/datetime/TimeZone;)Lkotlin/Pair;" =
@@ -902,6 +903,7 @@ theorem runFast_call_periodUntilWithProgressiveUnits_1 {resolveProg : String →
       periodUntilWithProgressiveUnitsTimeModel
           (units.map fun u => (u, periodUntilWithUnitTimeModel (hp.untilTime start other u) u)) = some resPair ∧
       HasTimeStaticsClean jh' ∧
+      (∀ a < jh.objects.size, jh'.get? a = jh.get? a) ∧
       ∀ (f pc pc0 : Nat) (prog rest : List JvmInstr) (stk : List JvmVal) (locs : Nat → JvmVal),
         Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (f + 1) prog pc
             (.invokestatic "com/alexvanyo/composelife/timeutil/PeriodUntilKt" "periodUntilWithProgressiveUnits"
@@ -910,10 +912,10 @@ theorem runFast_call_periodUntilWithProgressiveUnits_1 {resolveProg : String →
           Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) f prog (pc + 1) rest
             ⟨pc + 1, .pair (.ext (.timeUnit (.timeBased resPair.1))) (.ext (.period resPair.2)) :: stk, locs, jh',
               hp⟩ := by
-  obtain ⟨resPair, endSt, hmod, hrun, hcEnd, hhp⟩ :=
+  obtain ⟨resPair, endSt, hmod, hrun, hcEnd, hhp, hpres⟩ :=
     periodUntilWithProgressiveUnits_1_equiv resolveProg hext d1 subFuel subFuel hd1 hsf start other units
       hneUnits hlen31 hfuel hp hNotMin listAddr arrAddr jh hc hlist harr
-  refine ⟨resPair, endSt.jvmHeap, hmod, hcEnd, ?_⟩
+  refine ⟨resPair, endSt.jvmHeap, hmod, hcEnd, hpres, ?_⟩
   intro f pc pc0 prog rest stk locs
   have hprog : resolveProg
       "PeriodUntilKt.periodUntilWithProgressiveUnits:(Lkotlin/time/Instant;Lkotlin/time/Instant;Ljava/util/List;)Lkotlin/Pair;" =
@@ -1239,6 +1241,7 @@ theorem progressivePeriodUntil_freshOrReset_equiv (resolveProg : String → Opti
           (3, .ext (.timeZone tz)), (4, .ext .composer), (5, .i32 changed)] hp jh) =
         some (unitPairVal resPair.1 resPair.2, endSt) ∧
       HasTimeStaticsClean endSt.jvmHeap ∧
+      (∀ a < jh.objects.size, endSt.jvmHeap.get? a = jh.get? a) ∧
       endSt.heap.clockReads = hp.clockReads + 1 ∧
       endSt.heap.clockNow = hp.clockNow ∧
       endSt.heap.untilTz = hp.untilTz ∧
@@ -1257,7 +1260,7 @@ theorem progressivePeriodUntil_freshOrReset_equiv (resolveProg : String → Opti
   dsimp only at hgroups hstack hNotMin ⊢
   subst hstack
   let dk := progressivePeriodUntilDataKey start clockId listAddr tz
-  obtain ⟨resPair, jh', hmod, hc', hcall⟩ :=
+  obtain ⟨resPair, jh', hmod, hc', hpres', hcall⟩ :=
     runFast_call_periodUntilWithProgressiveUnits hext (d1 := d1) (by omega) (by omega) hneUnits hlen31 hfuel
       (other := now reads)
       (hp := ⟨⟨ins, [⟨(787717454 : UInt32).toInt32, dk, []⟩],
@@ -1316,7 +1319,7 @@ theorem progressivePeriodUntil_freshOrReset_equiv (resolveProg : String → Opti
   trw [runFast_traceEnd rfl]
   all_goals first
     | (with_unfolding_all rfl)
-    | exact ⟨hc', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | exact ⟨hc', hpres', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Instant.progressivePeriodUntil(clock, unitProgression, timeZone)` on its first composition returns the
 progressive model's `(unit, period)` pair for one clock reading. The domain conditions are those of
@@ -1349,7 +1352,7 @@ theorem progressivePeriodUntil_initialComposition_equiv (resolveProg : String �
       endSt.heap.composer.stateCells =
         (hp.composer.nextStateId, unitPairVal resPair.1 resPair.2) :: hp.composer.stateCells ∧
       endSt.heap.composer.groupStack = [] := by
-  obtain ⟨resPair, endSt, _, hmod, hrun, hc', hreads, _, _, _, hcl, _, hcells, _, hgst⟩ :=
+  obtain ⟨resPair, endSt, _, hmod, hrun, hc', _, hreads, _, _, _, hcl, _, hcells, _, hgst⟩ :=
     progressivePeriodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start clockId units tz changed
       hneUnits hlen31 hfuel hp hNotMin listAddr arrAddr jh hc hlist harr (Or.inl hgroups) hstack
   exact ⟨resPair, endSt, hmod, hrun, hc', hreads, hcl, hcells, hgst⟩
@@ -1380,6 +1383,7 @@ theorem progressivePeriodUntil_1_freshOrReset_equiv (resolveProg : String → Op
           (3, .ext .composer), (4, .i32 changed)] hp jh) =
         some (unitTimePairVal resPair.1 resPair.2, endSt) ∧
       HasTimeStaticsClean endSt.jvmHeap ∧
+      (∀ a < jh.objects.size, endSt.jvmHeap.get? a = jh.get? a) ∧
       endSt.heap.clockReads = hp.clockReads + 1 ∧
       endSt.heap.clockNow = hp.clockNow ∧
       endSt.heap.untilTz = hp.untilTz ∧
@@ -1398,7 +1402,7 @@ theorem progressivePeriodUntil_1_freshOrReset_equiv (resolveProg : String → Op
   dsimp only at hgroups hstack hNotMin ⊢
   subst hstack
   let dk := progressivePeriodUntil1DataKey start clockId listAddr
-  obtain ⟨resPair, jh', hmod, hc', hcall⟩ :=
+  obtain ⟨resPair, jh', hmod, hc', hpres', hcall⟩ :=
     runFast_call_periodUntilWithProgressiveUnits_1 hext (d1 := d1) (by omega) (by omega) hneUnits hlen31 hfuel
       (other := now reads)
       (hp := ⟨⟨ins, [⟨(251854803 : UInt32).toInt32, dk, []⟩],
@@ -1453,7 +1457,7 @@ theorem progressivePeriodUntil_1_freshOrReset_equiv (resolveProg : String → Op
   trw [runFast_traceEnd rfl]
   all_goals first
     | (with_unfolding_all rfl)
-    | exact ⟨hc', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | exact ⟨hc', hpres', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Instant.progressivePeriodUntil(clock, unitProgression: List<TimeBased>)` on its first composition. The domain
 conditions are those of `periodUntilWithProgressiveUnits_1_equiv`. -/
@@ -1486,7 +1490,7 @@ theorem progressivePeriodUntil_1_initialComposition_equiv (resolveProg : String 
       endSt.heap.composer.stateCells =
         (hp.composer.nextStateId, unitTimePairVal resPair.1 resPair.2) :: hp.composer.stateCells ∧
       endSt.heap.composer.groupStack = [] := by
-  obtain ⟨resPair, endSt, _, hmod, hrun, hc', hreads, _, _, _, hcl, _, hcells, _, hgst⟩ :=
+  obtain ⟨resPair, endSt, _, hmod, hrun, hc', _, hreads, _, _, _, hcl, _, hcells, _, hgst⟩ :=
     progressivePeriodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start clockId units changed
       hneUnits hlen31 hfuel hp hNotMin listAddr arrAddr jh hc hlist harr (Or.inl hgroups) hstack
   exact ⟨resPair, endSt, hmod, hrun, hc', hreads, hcl, hcells, hgst⟩
@@ -1890,11 +1894,10 @@ theorem progressivePeriodUntil_changedKey_recompose_equiv (resolveProg : String 
         (units1.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray))
     (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ listAddr1 ≠ listAddr2 ∨ tz1 ≠ tz2)
     (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = [])
-    (hlist2_after : ∀ jh', HasTimeStaticsClean jh' →
-      jh'.get? listAddr2 = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]) ∧
-      jh'.get? arrAddr2 =
-        some (.objArray "kotlinx/datetime/DateTimeUnit"
-          (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray)) :
+    (hlist2 : jh.get? listAddr2 = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]))
+    (harr2 : jh.get? arrAddr2 =
+      some (.objArray "kotlinx/datetime/DateTimeUnit"
+        (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray)) :
     let pairs1 := units1.map fun u =>
       (u, periodUntilWithUnitModel (hp.untilTz start1 (hp.clockNow hp.clockReads) u tz1) u)
     let pairs2 := units2.map fun u =>
@@ -1919,7 +1922,7 @@ theorem progressivePeriodUntil_changedKey_recompose_equiv (resolveProg : String 
         (hp.composer.nextStateId + 1, unitPairVal resPair2.1 resPair2.2) :: endSt1.heap.composer.stateCells ∧
       endSt2.heap.composer.nextStateId = hp.composer.nextStateId + 2 ∧
       endSt2.heap.composer.groupStack = [] := by
-  obtain ⟨resPair1, endSt1, _, hmod1, hrun1, hc1, hreads1, hnow1, hutz1, _, _, hgrp1, _, hnid1, hgst1⟩ :=
+  obtain ⟨resPair1, endSt1, _, hmod1, hrun1, hc1, hpres1, hreads1, hnow1, hutz1, _, _, hgrp1, _, hnid1, hgst1⟩ :=
     progressivePeriodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start1 clockId1 units1 tz1
       changed1 hne1 hlen1 hfuel1 hp hNotMin1 listAddr1 arrAddr1 jh hc hlist1 harr1 (Or.inl hgroups) hstack
   have hgrp1' : endSt1.heap.composer.groups = [] ∨
@@ -1933,10 +1936,18 @@ theorem progressivePeriodUntil_changedKey_recompose_equiv (resolveProg : String 
         u := by
     rw [hreads1, hnow1, hutz1]
     exact hNotMin2
-  obtain ⟨hlist2, harr2⟩ := hlist2_after endSt1.jvmHeap hc1
-  obtain ⟨resPair2, endSt2, _, hmod2, hrun2, hc2, hreads2, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
+  have hlist2' : endSt1.jvmHeap.get? listAddr2 =
+      some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]) := by
+    rw [hpres1 listAddr2 (Array.getElem?_eq_some_iff.mp hlist2).1]
+    exact hlist2
+  have harr2' : endSt1.jvmHeap.get? arrAddr2 =
+      some (.objArray "kotlinx/datetime/DateTimeUnit"
+        (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray) := by
+    rw [hpres1 arrAddr2 (Array.getElem?_eq_some_iff.mp harr2).1]
+    exact harr2
+  obtain ⟨resPair2, endSt2, _, hmod2, hrun2, hc2, _, hreads2, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
     progressivePeriodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start2 clockId2 units2 tz2
-      changed2 hne2 hlen2 hfuel2 endSt1.heap hNotMin2' listAddr2 arrAddr2 endSt1.jvmHeap hc1 hlist2 harr2
+      changed2 hne2 hlen2 hfuel2 endSt1.heap hNotMin2' listAddr2 arrAddr2 endSt1.jvmHeap hc1 hlist2' harr2'
       hgrp1' hgst1
   simp only [hreads1, hnow1, hutz1] at hmod2
   simp only [hreads1, hnid1, Nat.add_assoc] at hreads2 hcells2 hnid2
@@ -1964,11 +1975,10 @@ theorem progressivePeriodUntil_1_changedKey_recompose_equiv (resolveProg : Strin
         (units1.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray))
     (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ listAddr1 ≠ listAddr2)
     (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = [])
-    (hlist2_after : ∀ jh', HasTimeStaticsClean jh' →
-      jh'.get? listAddr2 = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]) ∧
-      jh'.get? arrAddr2 =
-        some (.objArray "kotlinx/datetime/DateTimeUnit$TimeBased"
-          (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray)) :
+    (hlist2 : jh.get? listAddr2 = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]))
+    (harr2 : jh.get? arrAddr2 =
+      some (.objArray "kotlinx/datetime/DateTimeUnit$TimeBased"
+        (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray)) :
     let pairs1 := units1.map fun u =>
       (u, periodUntilWithUnitTimeModel (hp.untilTime start1 (hp.clockNow hp.clockReads) u) u)
     let pairs2 := units2.map fun u =>
@@ -1993,7 +2003,7 @@ theorem progressivePeriodUntil_1_changedKey_recompose_equiv (resolveProg : Strin
         (hp.composer.nextStateId + 1, unitTimePairVal resPair2.1 resPair2.2) :: endSt1.heap.composer.stateCells ∧
       endSt2.heap.composer.nextStateId = hp.composer.nextStateId + 2 ∧
       endSt2.heap.composer.groupStack = [] := by
-  obtain ⟨resPair1, endSt1, _, hmod1, hrun1, hc1, hreads1, hnow1, _, hutm1, _, hgrp1, _, hnid1, hgst1⟩ :=
+  obtain ⟨resPair1, endSt1, _, hmod1, hrun1, hc1, hpres1, hreads1, hnow1, _, hutm1, _, hgrp1, _, hnid1, hgst1⟩ :=
     progressivePeriodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start1 clockId1 units1
       changed1 hne1 hlen1 hfuel1 hp hNotMin1 listAddr1 arrAddr1 jh hc hlist1 harr1 (Or.inl hgroups) hstack
   have hgrp1' : endSt1.heap.composer.groups = [] ∨
@@ -2007,10 +2017,18 @@ theorem progressivePeriodUntil_1_changedKey_recompose_equiv (resolveProg : Strin
           (endSt1.heap.untilTime start2 (endSt1.heap.clockNow endSt1.heap.clockReads) u) u) u := by
     rw [hreads1, hnow1, hutm1]
     exact hNotMin2
-  obtain ⟨hlist2, harr2⟩ := hlist2_after endSt1.jvmHeap hc1
-  obtain ⟨resPair2, endSt2, _, hmod2, hrun2, hc2, hreads2, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
+  have hlist2' : endSt1.jvmHeap.get? listAddr2 =
+      some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]) := by
+    rw [hpres1 listAddr2 (Array.getElem?_eq_some_iff.mp hlist2).1]
+    exact hlist2
+  have harr2' : endSt1.jvmHeap.get? arrAddr2 =
+      some (.objArray "kotlinx/datetime/DateTimeUnit$TimeBased"
+        (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray) := by
+    rw [hpres1 arrAddr2 (Array.getElem?_eq_some_iff.mp harr2).1]
+    exact harr2
+  obtain ⟨resPair2, endSt2, _, hmod2, hrun2, hc2, _, hreads2, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
     progressivePeriodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start2 clockId2 units2
-      changed2 hne2 hlen2 hfuel2 endSt1.heap hNotMin2' listAddr2 arrAddr2 endSt1.jvmHeap hc1 hlist2 harr2
+      changed2 hne2 hlen2 hfuel2 endSt1.heap hNotMin2' listAddr2 arrAddr2 endSt1.jvmHeap hc1 hlist2' harr2'
       hgrp1' hgst1
   simp only [hreads1, hnow1, hutm1] at hmod2
   simp only [hreads1, hnid1, Nat.add_assoc] at hreads2 hcells2 hnid2

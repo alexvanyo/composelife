@@ -90,18 +90,21 @@ def qahHooks
         | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString", "$stable" =>
           some (.i32 0)
         | _, _ => none)
-    (userInvokeSpecial := fun st cls method _ _ =>
-      match cls, method with
-      | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt", "<init>" =>
-        some (none, st.jvmHeap, st.heap)
-      | _, _ => none)
+    (userInvokeSpecial := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt", "<init>", [recv] =>
+        if recv.isRef && !recv.isNull then some (none, st.jvmHeap, st.heap) else none
+      | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getAddSettingToQuickAccess", _ =>
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getAddSettingToQuickAccess",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "AddSettingToQuickAccess"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getRemoveSettingFromQuickAccess", _ =>
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getRemoveSettingFromQuickAccess",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "RemoveSettingFromQuickAccess"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getOpenInSettings", _ =>
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getOpenInSettings",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "OpenInSettings"))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt",
           "parameterizedStringResource", [.ext (.user (.paramStr k)), _, _] =>
@@ -112,15 +115,15 @@ def qahHooks
     (userInvokeVirtual := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
-          "getLambda$1125326365$ComposeLife_ui_settings", _ =>
+          "getLambda$1125326365$ComposeLife_ui_settings", [.ext (.user .singletonsObj)] =>
         match allocLambda st.heap qahSing1125Sig [] with
         | (id, hp') => some (some (.ext (.composableLambda 1125326365 qahSing1125Sig id)), st.jvmHeap, hp')
       | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
-          "getLambda$-768061621$ComposeLife_ui_settings", _ =>
+          "getLambda$-768061621$ComposeLife_ui_settings", [.ext (.user .singletonsObj)] =>
         match allocLambda st.heap qahSingNeg768Sig [] with
-        | (id, hp') => some (some (.ext (.composableLambda 3526905675 qahSingNeg768Sig id)), st.jvmHeap, hp')
+        | (id, hp') => some (some (.ext (.composableLambda 3526905675 qahSingNeg768Sig id 3)), st.jvmHeap, hp')
       | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
-          "getLambda$994310481$ComposeLife_ui_settings", _ =>
+          "getLambda$994310481$ComposeLife_ui_settings", [.ext (.user .singletonsObj)] =>
         match allocLambda st.heap qahSing994Sig [] with
         | (id, hp') => some (some (.ext (.composableLambda 994310481 qahSing994Sig id)), st.jvmHeap, hp')
       | _, _, _ => none)
@@ -329,7 +332,7 @@ theorem quickAccessSettingHeader_updateScope_lambda_equiv (isFavorite hasOpen : 
       Jvm.runJvm qahBaseHooks 10
         ComposableSingletons_QuickAccessSettingHeaderKt_getLambda__768061621_ComposeLife_ui_settings_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
-        some (.ext (.composableLambda 3526905675 qahSingNeg768Sig 1)) ∧
+        some (.ext (.composableLambda 3526905675 qahSingNeg768Sig 1 3)) ∧
       Jvm.runJvm qahBaseHooks 10
         ComposableSingletons_QuickAccessSettingHeaderKt_getLambda_994310481_ComposeLife_ui_settings_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =

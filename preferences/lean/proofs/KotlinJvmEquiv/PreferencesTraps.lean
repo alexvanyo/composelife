@@ -133,7 +133,7 @@ theorem getRoundRectangleSessionValue_invalid_sid_traps (p : PreferencesProtoMod
     exact step_uuid_toResolved_invalid_traps 43 _ _ sid [] hInvalid rfl rfl rfl
 
 theorem getRoundRectangleSessionValue_missing_vid_traps (p : PreferencesProtoModel) (sid : String)
-    (hsid : p.roundRectangleSessionId = some sid) (hsidValid : isValidUuid sid = true)
+    (hsid : p.roundRectangleSessionId = some sid) (hsidValid : isCanonicalUuid sid = true)
     (hvid : p.roundRectangleValueId = none) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getRoundRectangleSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -176,7 +176,7 @@ theorem getRoundRectangleSessionValue_missing_vid_traps (p : PreferencesProtoMod
     rfl
 
 theorem getRoundRectangleSessionValue_invalid_vid_traps (p : PreferencesProtoModel) (sid vid : String)
-    (hsid : p.roundRectangleSessionId = some sid) (hsidValid : isValidUuid sid = true)
+    (hsid : p.roundRectangleSessionId = some sid) (hsidValid : isCanonicalUuid sid = true)
     (hvid : p.roundRectangleValueId = some vid) (hInvalid : isValidUuid vid = false) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getRoundRectangleSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -219,7 +219,7 @@ theorem getRoundRectangleSessionValue_invalid_vid_traps (p : PreferencesProtoMod
     exact step_uuid_toResolved_invalid_traps 37 _ _ vid [] hInvalid rfl rfl rfl
 
 theorem getSyncPeriodSessionValue_missing_sid_traps (p : PreferencesProtoModel)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
     (hsid : p.syncPeriodSessionId = none) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -254,7 +254,7 @@ theorem getSyncPeriodSessionValue_missing_sid_traps (p : PreferencesProtoModel)
             { st0 with pc := 6, locals := setLocal st0.locals 1 (.ext (.period "PT24H")), stack := [.null] } := rfl
       rw [h1]; exact hAfter "PT24H"
     | some spVal =>
-      have hV : isValidIsoPeriod spVal = true := hspValid spVal rfl
+      have hV : isCanonicalIsoPeriod spVal = true := hspValid spVal rfl
       have h0 : Jvm.runJvmRes prefHooks 50
           DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks 48
@@ -271,7 +271,7 @@ theorem getSyncPeriodSessionValue_missing_sid_traps (p : PreferencesProtoModel)
       rw [h1]; exact hAfter spVal
 
 theorem getSyncPeriodSessionValue_invalid_sid_traps (p : PreferencesProtoModel) (sid : String)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
     (hsid : p.syncPeriodSessionId = some sid) (hInvalid : isValidUuid sid = false) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -292,7 +292,7 @@ theorem getSyncPeriodSessionValue_invalid_sid_traps (p : PreferencesProtoModel) 
       rw [h1]
       exact step_uuid_toResolved_invalid_traps 43 _ _ sid [] hInvalid rfl rfl rfl
     | some spVal =>
-      have hV : isValidIsoPeriod spVal = true := hspValid spVal rfl
+      have hV : isCanonicalIsoPeriod spVal = true := hspValid spVal rfl
       have h0 : Jvm.runJvmRes prefHooks 50
           DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks 48
@@ -310,8 +310,8 @@ theorem getSyncPeriodSessionValue_invalid_sid_traps (p : PreferencesProtoModel) 
       exact step_uuid_toResolved_invalid_traps 43 _ _ sid [] hInvalid rfl rfl rfl
 
 theorem getSyncPeriodSessionValue_missing_vid_traps (p : PreferencesProtoModel) (sid : String)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
-    (hsid : p.syncPeriodSessionId = some sid) (hsidValid : isValidUuid sid = true)
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
+    (hsid : p.syncPeriodSessionId = some sid) (hsidValid : isCanonicalUuid sid = true)
     (hvid : p.syncPeriodValueId = none) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -357,7 +357,7 @@ theorem getSyncPeriodSessionValue_missing_vid_traps (p : PreferencesProtoModel) 
             { st0 with pc := 6, locals := setLocal st0.locals 1 (.ext (.period "PT24H")), stack := [.ext (.uuidProto sid)] } := rfl
       rw [h1]; exact hAfter "PT24H"
     | some spVal =>
-      have hV : isValidIsoPeriod spVal = true := hspValid spVal rfl
+      have hV : isCanonicalIsoPeriod spVal = true := hspValid spVal rfl
       have h0 : Jvm.runJvmRes prefHooks 50
           DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks 48
@@ -374,8 +374,8 @@ theorem getSyncPeriodSessionValue_missing_vid_traps (p : PreferencesProtoModel) 
       rw [h1]; exact hAfter spVal
 
 theorem getSyncPeriodSessionValue_invalid_vid_traps (p : PreferencesProtoModel) (sid vid : String)
-    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
-    (hsid : p.syncPeriodSessionId = some sid) (hsidValid : isValidUuid sid = true)
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isCanonicalIsoPeriod sp = true)
+    (hsid : p.syncPeriodSessionId = some sid) (hsidValid : isCanonicalUuid sid = true)
     (hvid : p.syncPeriodValueId = some vid) (hInvalid : isValidUuid vid = false) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -413,7 +413,7 @@ theorem getSyncPeriodSessionValue_invalid_vid_traps (p : PreferencesProtoModel) 
             { st0 with pc := 6, locals := setLocal st0.locals 1 (.ext (.period "PT24H")), stack := [.ext (.uuidProto sid)] } := rfl
       rw [h1]; exact hAfter "PT24H"
     | some spVal =>
-      have hV : isValidIsoPeriod spVal = true := hspValid spVal rfl
+      have hV : isCanonicalIsoPeriod spVal = true := hspValid spVal rfl
       have h0 : Jvm.runJvmRes prefHooks 50
           DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks 48
@@ -430,7 +430,7 @@ theorem getSyncPeriodSessionValue_invalid_vid_traps (p : PreferencesProtoModel) 
       rw [h1]; exact hAfter spVal
 
 theorem getPruningPeriodSessionValue_missing_sid_traps (p : PreferencesProtoModel)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
     (hsid : p.pruningPeriodSessionId = none) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -465,7 +465,7 @@ theorem getPruningPeriodSessionValue_missing_sid_traps (p : PreferencesProtoMode
             { st0 with pc := 6, locals := setLocal st0.locals 1 (.ext (.period "PT24H")), stack := [.null] } := rfl
       rw [h1]; exact hAfter "PT24H"
     | some ppVal =>
-      have hV : isValidIsoPeriod ppVal = true := hppValid ppVal rfl
+      have hV : isCanonicalIsoPeriod ppVal = true := hppValid ppVal rfl
       have h0 : Jvm.runJvmRes prefHooks 50
           DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks 48
@@ -482,7 +482,7 @@ theorem getPruningPeriodSessionValue_missing_sid_traps (p : PreferencesProtoMode
       rw [h1]; exact hAfter ppVal
 
 theorem getPruningPeriodSessionValue_invalid_sid_traps (p : PreferencesProtoModel) (sid : String)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
     (hsid : p.pruningPeriodSessionId = some sid) (hInvalid : isValidUuid sid = false) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -511,7 +511,7 @@ theorem getPruningPeriodSessionValue_invalid_sid_traps (p : PreferencesProtoMode
       rw [h1]
       exact step_uuid_toResolved_invalid_traps 43 _ _ sid [] hInvalid rfl rfl rfl
     | some ppVal =>
-      have hV : isValidIsoPeriod ppVal = true := hppValid ppVal rfl
+      have hV : isCanonicalIsoPeriod ppVal = true := hppValid ppVal rfl
       have h0 : Jvm.runJvmRes prefHooks 50
           DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks 48
@@ -529,8 +529,8 @@ theorem getPruningPeriodSessionValue_invalid_sid_traps (p : PreferencesProtoMode
       exact step_uuid_toResolved_invalid_traps 43 _ _ sid [] hInvalid rfl rfl rfl
 
 theorem getPruningPeriodSessionValue_missing_vid_traps (p : PreferencesProtoModel) (sid : String)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
-    (hsid : p.pruningPeriodSessionId = some sid) (hsidValid : isValidUuid sid = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
+    (hsid : p.pruningPeriodSessionId = some sid) (hsidValid : isCanonicalUuid sid = true)
     (hvid : p.pruningPeriodValueId = none) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -576,7 +576,7 @@ theorem getPruningPeriodSessionValue_missing_vid_traps (p : PreferencesProtoMode
             { st0 with pc := 6, locals := setLocal st0.locals 1 (.ext (.period "PT24H")), stack := [.ext (.uuidProto sid)] } := rfl
       rw [h1]; exact hAfter "PT24H"
     | some ppVal =>
-      have hV : isValidIsoPeriod ppVal = true := hppValid ppVal rfl
+      have hV : isCanonicalIsoPeriod ppVal = true := hppValid ppVal rfl
       have h0 : Jvm.runJvmRes prefHooks 50
           DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks 48
@@ -593,8 +593,8 @@ theorem getPruningPeriodSessionValue_missing_vid_traps (p : PreferencesProtoMode
       rw [h1]; exact hAfter ppVal
 
 theorem getPruningPeriodSessionValue_invalid_vid_traps (p : PreferencesProtoModel) (sid vid : String)
-    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
-    (hsid : p.pruningPeriodSessionId = some sid) (hsidValid : isValidUuid sid = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isCanonicalIsoPeriod pp = true)
+    (hsid : p.pruningPeriodSessionId = some sid) (hsidValid : isCanonicalUuid sid = true)
     (hvid : p.pruningPeriodValueId = some vid) (hInvalid : isValidUuid vid = false) :
     Jvm.runJvm prefHooks 50 DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] {}) = none := by
@@ -632,7 +632,7 @@ theorem getPruningPeriodSessionValue_invalid_vid_traps (p : PreferencesProtoMode
             { st0 with pc := 6, locals := setLocal st0.locals 1 (.ext (.period "PT24H")), stack := [.ext (.uuidProto sid)] } := rfl
       rw [h1]; exact hAfter "PT24H"
     | some ppVal =>
-      have hV : isValidIsoPeriod ppVal = true := hppValid ppVal rfl
+      have hV : isCanonicalIsoPeriod ppVal = true := hppValid ppVal rfl
       have h0 : Jvm.runJvmRes prefHooks 50
           DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog st0 =
           Jvm.runJvmRes prefHooks 48

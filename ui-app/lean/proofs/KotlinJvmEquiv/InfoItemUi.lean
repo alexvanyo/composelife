@@ -37,10 +37,12 @@ inductive InfoUserExt where
   | semanticsReceiver
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap for `CellUniverseInfoItemKt`: tracks mutable `isChecked` state & label text. -/
+/-- Domain heap for `CellUniverseInfoItemKt`: tracks mutable `isChecked` state, label text,
+    and the `isEditing` boolean passed to `CellUniverseInfoItemContent.text(isEditing)`. -/
 structure InfoUserHeap where
   isChecked : Bool := false
   labelText : String := ""
+  lastTextEditingArg : Option Bool := none
   deriving DecidableEq, Repr, Inhabited
 
 abbrev InfoExt := ComposeExt InfoUserExt
@@ -82,11 +84,11 @@ def infoHooks
       | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "INSTANCE" =>
         some (.ext (.user .singletonsObj))
       | _, _ => st.jvmHeap.getStatic? cls field)
-    (userInvokeSpecial := fun st cls method _ _ =>
-      match cls, method with
-      | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "<init>" =>
-        some (none, st.jvmHeap, st.heap)
-      | _, _ => none)
+    (userInvokeSpecial := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "<init>", [recv] =>
+        if recv.isRef && !recv.isNull then some (none, st.jvmHeap, st.heap) else none
+      | _, _, _ => none)
     (userInvokeVirtual := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent", "isChecked",
@@ -103,14 +105,16 @@ def infoHooks
           "getLambda$1574566822$ComposeLife_ui_app", [.ext (.user .singletonsObj)] =>
         let id := st.heap.nextLambdaId
         let hp' := { st.heap with lambdas := (id, infoSingletonLamSig, []) :: st.heap.lambdas, nextLambdaId := id + 1 }
-        some (some (.ext (.composableLambda 1574566822 infoSingletonLamSig id)), st.jvmHeap, hp')
+        some (some (.ext (.composableLambda 1574566822 infoSingletonLamSig id 3)), st.jvmHeap, hp')
       | _, _, _ => none)
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/util/TargetState", "getCurrent", [.ext (.user (.targetState cur))] =>
         some (some (.boxedBool cur), st.jvmHeap, st.heap)
-      | "kotlin/jvm/functions/Function3", "invoke", [.ext (.user .textFn), _, _, _] =>
-        some (some (.str st.heap.user.labelText), st.jvmHeap, st.heap)
+      | "kotlin/jvm/functions/Function3", "invoke",
+          [.ext (.user .textFn), .boxedBool b, .ext .composer, _] =>
+        some (some (.str st.heap.user.labelText), st.jvmHeap,
+          { st.heap with user := { st.heap.user with lastTextEditingArg := some b } })
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
@@ -122,7 +126,7 @@ def infoHooks
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
           [.ext (.user (.targetState cur)), modVal, _, _, _, _, _, _, _, lamVal, _, _, _] =>
         match extractMods? modVal, lamVal with
-        | some ms, .ext (.composableLambda _ _ capId) | some ms, .ext (.lambda _ capId) =>
+        | some ms, .ext (.composableLambda _ _ capId _) | some ms, .ext (.lambda _ capId _) =>
           match getLambda? st.heap capId with
           | some (t', cs) =>
             match runAnimContent t' cs cur st.jvmHeap st.heap with
@@ -135,7 +139,7 @@ def infoHooks
       | "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt", "AnimatedVisibility",
           [_, .ext (.user (.targetState vis)), modVal, _, _, lamVal, _, _, _] =>
         match extractMods? modVal, lamVal with
-        | some ms, .ext (.composableLambda _ _ capId) =>
+        | some ms, .ext (.composableLambda _ _ capId _) =>
           if vis then
             match getLambda? st.heap capId with
             | some (t', cs) =>
@@ -317,39 +321,53 @@ theorem info_lam0_equiv (isEditing isChecked : Bool) (labelText : String) :
   · exact info_lam0_tf labelText
   · exact info_lam0_tt labelText
 
+private def runInfoItemUi (fuel : Nat) (prog : List Jvm.JvmInstr)
+    (initSt : Jvm.JvmState InfoExt InfoHeap) :
+    Option (InfoVal × List UiNode × Option Bool × Bool × Bool) :=
+  (Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) fuel prog 0 prog initSt).map
+    fun p => (p.1, p.2.heap.rootNodes, p.2.heap.user.lastTextEditingArg, p.2.heap.skipped,
+      p.2.heap.updateScopeLambda.isSome)
+
 private theorem infoItem_ui_tree_case (isEditing isChecked : Bool) (labelText : String)
-    (h : runComposeUi (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
-      CellUniverseInfoItemKt_InfoItem_prog (infoInitState isEditing isChecked labelText) =
-      some (.unit, infoItemUi isEditing isChecked labelText, false, true)) :
+    (h : runInfoItemUi 300 CellUniverseInfoItemKt_InfoItem_prog (infoInitState isEditing isChecked labelText) =
+      some (.unit, infoItemUi isEditing isChecked labelText,
+        if isEditing || isChecked then some isEditing else none, false, true)) :
     ∃ endSt,
       Jvm.runJvmRes (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
         CellUniverseInfoItemKt_InfoItem_prog (infoInitState isEditing isChecked labelText) =
         some (.unit, endSt) ∧
-      endSt.heap.rootNodes = infoItemUi isEditing isChecked labelText :=
-  runComposeUi_ui (sk := false) (hasUpd := true) rfl h
+      endSt.heap.rootNodes = infoItemUi isEditing isChecked labelText ∧
+      endSt.heap.user.lastTextEditingArg = (if isEditing || isChecked then some isEditing else none) := by
+  unfold runInfoItemUi at h
+  cases hr : Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
+      CellUniverseInfoItemKt_InfoItem_prog 0 CellUniverseInfoItemKt_InfoItem_prog
+      (infoInitState isEditing isChecked labelText) with
+  | none => simp [hr] at h
+  | some p =>
+    rcases p with ⟨ret, st⟩
+    simp only [hr, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+    rcases h with ⟨rfl, htree, harg, _, _⟩
+    exact ⟨st, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hr, htree, harg⟩
 
 private theorem infoItem_ui_ff (s : String) :
-    runComposeUi (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
-      CellUniverseInfoItemKt_InfoItem_prog (infoInitState false false s) =
-      some (.unit, infoItemUi false false s, false, true) := rfl
+    runInfoItemUi 300 CellUniverseInfoItemKt_InfoItem_prog (infoInitState false false s) =
+      some (.unit, infoItemUi false false s, none, false, true) := rfl
 
 private theorem infoItem_ui_ft (s : String) :
-    runComposeUi (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
-      CellUniverseInfoItemKt_InfoItem_prog (infoInitState false true s) =
-      some (.unit, infoItemUi false true s, false, true) := rfl
+    runInfoItemUi 300 CellUniverseInfoItemKt_InfoItem_prog (infoInitState false true s) =
+      some (.unit, infoItemUi false true s, some false, false, true) := rfl
 
 private theorem infoItem_ui_tf (s : String) :
-    runComposeUi (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
-      CellUniverseInfoItemKt_InfoItem_prog (infoInitState true false s) =
-      some (.unit, infoItemUi true false s, false, true) := rfl
+    runInfoItemUi 300 CellUniverseInfoItemKt_InfoItem_prog (infoInitState true false s) =
+      some (.unit, infoItemUi true false s, some true, false, true) := rfl
 
 private theorem infoItem_ui_tt (s : String) :
-    runComposeUi (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
-      CellUniverseInfoItemKt_InfoItem_prog (infoInitState true true s) =
-      some (.unit, infoItemUi true true s, false, true) := rfl
+    runInfoItemUi 300 CellUniverseInfoItemKt_InfoItem_prog (infoInitState true true s) =
+      some (.unit, infoItemUi true true s, some true, false, true) := rfl
 
 /-- UI Theorem 1: End-to-end `InfoItem` bytecode composes all lifted child lambdas (threading JVM/Compose heaps),
-    guards `AnimatedVisibility` child emission on `isEditing || isChecked`, and emits the exact `infoItemUi` tree
+    guards `AnimatedVisibility` child emission on `isEditing || isChecked`, passes the exact `isEditing` boolean
+    to `CellUniverseInfoItemContent.text(isEditing)`, and emits the exact `infoItemUi` tree
     for all `(isEditing, isChecked)` states and symbolic `labelText : String`. -/
 theorem infoItem_ui_tree_equiv (isEditing isChecked : Bool) (labelText : String) :
     ∃ endSt,
@@ -361,7 +379,8 @@ theorem infoItem_ui_tree_equiv (isEditing isChecked : Bool) (labelText : String)
            (4, .ext .composer), (5, .i32 0), (6, .i32 0)]
           { user := { isChecked := isChecked, labelText := labelText } }) =
         some (.unit, endSt) ∧
-      endSt.heap.rootNodes = infoItemUi isEditing isChecked labelText := by
+      endSt.heap.rootNodes = infoItemUi isEditing isChecked labelText ∧
+      endSt.heap.user.lastTextEditingArg = (if isEditing || isChecked then some isEditing else none) := by
   cases isEditing <;> cases isChecked
   · exact infoItem_ui_tree_case false false labelText (infoItem_ui_ff labelText)
   · exact infoItem_ui_tree_case false true labelText (infoItem_ui_ft labelText)
@@ -397,7 +416,7 @@ theorem infoItem_ui_properties (isEditing isChecked : Bool) (labelText : String)
       UiNode.existsNode
         (fun | .checkbox ch none _ => ch == isChecked | _ => false)
         endSt.heap.rootNodes = isEditing := by
-  have ⟨endSt, hrun, htree⟩ := infoItem_ui_tree_equiv isEditing isChecked labelText
+  have ⟨endSt, hrun, htree, _⟩ := infoItem_ui_tree_equiv isEditing isChecked labelText
   refine ⟨endSt, hrun, ?_, ?_, ?_, ?_⟩
   · rw [htree]; exact infoItem_visible_iff_editing_or_checked isEditing isChecked labelText
   · rw [htree]; cases isEditing <;> cases isChecked <;> rfl
@@ -505,7 +524,7 @@ theorem infoItem_semantics_and_updateScope_lambdas_equiv
       Jvm.runJvm infoBaseHooks 10
         ComposableSingletons_CellUniverseInfoItemKt_getLambda_1574566822_ComposeLife_ui_app_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
-        some (.ext (.composableLambda 1574566822 infoSingletonLamSig 0))) := by
+        some (.ext (.composableLambda 1574566822 infoSingletonLamSig 0 3))) := by
   cases isEditing <;> exact ⟨rfl, ⟨_, rfl, rfl, rfl⟩, rfl, ⟨_, rfl, rfl⟩⟩
 
 end UiApp.KotlinJvmVerification

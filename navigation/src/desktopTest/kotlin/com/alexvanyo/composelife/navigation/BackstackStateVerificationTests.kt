@@ -81,13 +81,15 @@ class BackstackStateVerificationTests {
                 |         RealJvmBytecode.MutableBackstackNavigationControllerKt_withExpectedActor_prog
                 |         (initBsSt [(0, .heapRef cAddr), (1, .ext (.uuid idA)), (2, .ext (.fn2 "block"))] h2) =
                 |         some (.i32 (if withExpectedActorModel idA (some idA) then 1 else 0), endSt) ∧
-                |       endSt.heap.blockInvoked = true) ∧
+                |       endSt.heap.blockInvoked = true ∧
+                |       endSt.heap.blockInvokedArgs = some (.heapRef cAddr, .heapRef e0)) ∧
                 |     (∃ endSt,
                 |       Jvm.runJvmRes bsHooks 40
                 |         RealJvmBytecode.MutableBackstackNavigationControllerKt_withExpectedActor_prog
                 |         (initBsSt [(0, .heapRef cAddr), (1, .ext (.uuid idB)), (2, .ext (.fn2 "block"))] h2) =
                 |         some (.i32 (if withExpectedActorModel idA (some idB) then 1 else 0), endSt) ∧
-                |       endSt.heap.blockInvoked = false)) ∧
+                |       endSt.heap.blockInvoked = false ∧
+                |       endSt.heap.blockInvokedArgs = none)) ∧
                 |    (let (eRoot, h0) := ({} : Jvm.JvmHeap BsExt).alloc
                 |      (.instance "com/alexvanyo/composelife/navigation/BackstackEntry"
                 |        [("id", .ext (.uuid idA)), ("previous", .null), ("value", .str valA)])

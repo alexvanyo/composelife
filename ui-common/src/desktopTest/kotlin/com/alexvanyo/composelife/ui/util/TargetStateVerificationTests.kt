@@ -153,54 +153,52 @@ class TargetStateVerificationTests {
                 |    (hpm : p.equalsModeled jh (fun e => beqUiExt e e) = true)
                 |    (hcm' : (if (mask &&& 1) == 0 then c else cOld).equalsModeled jh (fun e => beqUiExt e e) = true)
                 |    (hpm' : (if (mask &&& 2) == 0 then p else pOld).equalsModeled jh (fun e => beqUiExt e e) = true) :
-                |    (match Jvm.JvmVal.beqVal beqUiExt c p with
-                |     | false =>
-                |       ∃ st',
-                |         Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel UiCommon.RealJvmBytecode.TargetState_InProgress_copy_prog
-                |             (initUiJvmState [(0, thisVal), (1, c), (2, p), (3, .f32 pr), (4, m)] hp jh) =
-                |           some (.heapRef jh.objects.size, st') ∧
-                |         HasInProgressFields st'.jvmHeap jh.objects.size c p pr m ∧ st'.heap = hp
-                |     | true =>
-                |       Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel UiCommon.RealJvmBytecode.TargetState_InProgress_copy_prog
-                |           (initUiJvmState [(0, thisVal), (1, c), (2, p), (3, .f32 pr), (4, m)] hp jh) = none) ∧
-                |    (match Jvm.JvmVal.beqVal beqUiExt
-                |        (if (mask &&& 1) == 0 then c else cOld) (if (mask &&& 2) == 0 then p else pOld) with
-                |     | false =>
-                |       ∃ st',
-                |         Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 3) sf) fuel
-                |             UiCommon.RealJvmBytecode.TargetState_InProgress_copy_default_prog
-                |             (initUiJvmState [(0, .heapRef addr), (1, c), (2, p), (3, .f32 pr), (4, m),
-                |               (5, .i32 mask), (6, handler)] hp jh) =
-                |           some (.heapRef jh.objects.size, st') ∧
-                |         HasInProgressFields st'.jvmHeap jh.objects.size
-                |           (if (mask &&& 1) == 0 then c else cOld) (if (mask &&& 2) == 0 then p else pOld)
-                |           (if (mask &&& 4) == 0 then pr else prOld) (if (mask &&& 8) == 0 then m else mOld) ∧
-                |         st'.heap = hp
-                |     | true =>
-                |       Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 3) sf) fuel
-                |           UiCommon.RealJvmBytecode.TargetState_InProgress_copy_default_prog
-                |           (initUiJvmState [(0, .heapRef addr), (1, c), (2, p), (3, .f32 pr), (4, m),
-                |             (5, .i32 mask), (6, handler)] hp jh) = none) := by
+                |    (∃ st',
+                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel UiCommon.RealJvmBytecode.TargetState_InProgress_copy_prog
+                |          (initUiJvmState [(0, thisVal), (1, .i32 0), (2, .i32 1), (3, .f32 pr), (4, m)] hp jh) =
+                |        some (.heapRef jh.objects.size, st') ∧
+                |      HasInProgressFields st'.jvmHeap jh.objects.size (.i32 0) (.i32 1) pr m ∧ st'.heap = hp) ∧
+                |    (Jvm.JvmVal.beqVal beqUiExt c p = false →
+                |      ∃ st',
+                |        Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel UiCommon.RealJvmBytecode.TargetState_InProgress_copy_prog
+                |            (initUiJvmState [(0, thisVal), (1, c), (2, p), (3, .f32 pr), (4, m)] hp jh) =
+                |          some (.heapRef jh.objects.size, st') ∧
+                |        HasInProgressFields st'.jvmHeap jh.objects.size c p pr m ∧ st'.heap = hp) ∧
+                |    (Jvm.JvmVal.beqVal beqUiExt c p = true →
+                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel UiCommon.RealJvmBytecode.TargetState_InProgress_copy_prog
+                |          (initUiJvmState [(0, thisVal), (1, c), (2, p), (3, .f32 pr), (4, m)] hp jh) = none) ∧
+                |    (Jvm.JvmVal.beqVal beqUiExt
+                |        (if (mask &&& 1) == 0 then c else cOld) (if (mask &&& 2) == 0 then p else pOld) = false →
+                |      ∃ st',
+                |        Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 3) sf) fuel
+                |            UiCommon.RealJvmBytecode.TargetState_InProgress_copy_default_prog
+                |            (initUiJvmState [(0, .heapRef addr), (1, c), (2, p), (3, .f32 pr), (4, m),
+                |              (5, .i32 mask), (6, handler)] hp jh) =
+                |          some (.heapRef jh.objects.size, st') ∧
+                |        HasInProgressFields st'.jvmHeap jh.objects.size
+                |          (if (mask &&& 1) == 0 then c else cOld) (if (mask &&& 2) == 0 then p else pOld)
+                |          (if (mask &&& 4) == 0 then pr else prOld) (if (mask &&& 8) == 0 then m else mOld) ∧
+                |        st'.heap = hp) ∧
+                |    (Jvm.JvmVal.beqVal beqUiExt
+                |        (if (mask &&& 1) == 0 then c else cOld) (if (mask &&& 2) == 0 then p else pOld) = true →
+                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 3) sf) fuel
+                |          UiCommon.RealJvmBytecode.TargetState_InProgress_copy_default_prog
+                |          (initUiJvmState [(0, .heapRef addr), (1, c), (2, p), (3, .f32 pr), (4, m),
+                |            (5, .i32 mask), (6, handler)] hp jh) = none) := by
                 |  have hC : UiCommon.RealJvmBytecode.TargetState_InProgress_copy_prog = UiCommon.KotlinJvmBytecode.TargetState_InProgress_copy_prog := rfl
                 |  have hD : UiCommon.RealJvmBytecode.TargetState_InProgress_copy_default_prog =
                 |      UiCommon.KotlinJvmBytecode.TargetState_InProgress_copy_default_prog := rfl
                 |  rw [hC, hD]
-                |  constructor
-                |  · cases hcp : Jvm.JvmVal.beqVal beqUiExt c p with
-                |    | false =>
-                |      exact copy_valid_equiv resolveProg d sf fuel hext hsf (by omega)
-                |        thisVal c p pr m jh hp hcp hcm hpm
-                |    | true =>
-                |      exact copy_trap_equiv resolveProg d sf fuel hext hsf (by omega)
-                |        thisVal c p pr m jh hp hcp hcm hpm
-                |  · cases hcp' : Jvm.JvmVal.beqVal beqUiExt
-                |        (if (mask &&& 1) == 0 then c else cOld) (if (mask &&& 2) == 0 then p else pOld) with
-                |    | false =>
-                |      exact copy_default_valid_equiv resolveProg d sf fuel hext hsf hf hi
-                |        c p pr m mask handler hp hcp' hcm' hpm'
-                |    | true =>
-                |      exact copy_default_trap_equiv resolveProg d sf fuel hext hsf hf hi
-                |        c p pr m mask handler hp hcp' hcm' hpm'
+                |  exact ⟨copy_valid_equiv resolveProg d sf fuel hext hsf (by omega)
+                |      thisVal (.i32 0) (.i32 1) pr m jh hp rfl rfl rfl,
+                |    fun hcp => copy_valid_equiv resolveProg d sf fuel hext hsf (by omega)
+                |      thisVal c p pr m jh hp hcp hcm hpm,
+                |    fun hcp => copy_trap_equiv resolveProg d sf fuel hext hsf (by omega)
+                |      thisVal c p pr m jh hp hcp hcm hpm,
+                |    fun hcp' => copy_default_valid_equiv resolveProg d sf fuel hext hsf hf hi
+                |      c p pr m mask handler hp hcp' hcm' hpm',
+                |    fun hcp' => copy_default_trap_equiv resolveProg d sf fuel hext hsf hf hi
+                |      c p pr m mask handler hp hcp' hcm' hpm'⟩
             """.trimMargin(),
         )
     }

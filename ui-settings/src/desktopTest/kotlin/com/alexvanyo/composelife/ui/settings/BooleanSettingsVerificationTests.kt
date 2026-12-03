@@ -32,8 +32,10 @@ class BooleanSettingsVerificationTests {
             methodBase = "DisableAGSLUi",
             label = "DisableAGSL",
             setterName = "setDisableAGSL",
+            appliedSetterName = "setDisabledAGSL",
             onCheckedSig = "disableAGSLOnCheckedSig",
             equivTheorem = "disableAGSLUi_all_equiv",
+            innerEquivTheorem = "disableAGSLUi_inner_setter_equiv",
         )
     }
 
@@ -44,8 +46,10 @@ class BooleanSettingsVerificationTests {
             methodBase = "DisableOpenGLUi",
             label = "DisableOpenGL",
             setterName = "setDisableOpenGL",
+            appliedSetterName = "setDisableOpenGL",
             onCheckedSig = "disableOpenGLOnCheckedSig",
             equivTheorem = "disableOpenGLUi_all_equiv",
+            innerEquivTheorem = "disableOpenGLUi_inner_setter_equiv",
         )
     }
 
@@ -56,8 +60,10 @@ class BooleanSettingsVerificationTests {
             methodBase = "DoNotKeepProcessUi",
             label = "DoNotKeepProcess",
             setterName = "setDoNotKeepProcess",
+            appliedSetterName = "setDoNotKeepProcess",
             onCheckedSig = "doNotKeepProcessOnCheckedSig",
             equivTheorem = "doNotKeepProcessUi_all_equiv",
+            innerEquivTheorem = "doNotKeepProcessUi_inner_setter_equiv",
         )
     }
 
@@ -68,8 +74,10 @@ class BooleanSettingsVerificationTests {
             methodBase = "EnableWindowShapeClippingUi",
             label = "EnableWindowShapeClipping",
             setterName = "setEnableWindowShapeClipping",
+            appliedSetterName = "setEnableWindowShapeClipping",
             onCheckedSig = "enableWindowShapeClippingOnCheckedSig",
             equivTheorem = "enableWindowShapeClippingUi_all_equiv",
+            innerEquivTheorem = "enableWindowShapeClippingUi_inner_setter_equiv",
         )
     }
 
@@ -80,34 +88,59 @@ class BooleanSettingsVerificationTests {
             methodBase = "ClipboardWatchingOnboardingCompletedUi",
             label = "ClipboardWatchingOnboardingCompleted",
             setterName = "setCompletedClipboardWatchingOnboarding",
+            appliedSetterName = "setCompletedClipboardWatchingOnboarding",
             onCheckedSig = "clipboardOnboardingOnCheckedSig",
             equivTheorem = "clipboardOnboardingUi_all_equiv",
+            innerEquivTheorem = "clipboardOnboardingUi_inner_setter_equiv",
         )
     }
 
+    @Suppress("LongParameterList")
     private fun verifyToggleSpec(
         className: String,
         methodBase: String,
         label: String,
         setterName: String,
+        appliedSetterName: String,
         onCheckedSig: String,
         equivTheorem: String,
+        innerEquivTheorem: String,
     ) {
         val progMain = "${className}_${methodBase}_prog"
         val prog1 = "${className}_${methodBase}_1_prog"
         val progLam1 = "${className}_${methodBase}_lambda_1_prog"
         val progLam20 = "${className}_${methodBase}_lambda_2_0_prog"
         val progLam3 = "${className}_${methodBase}_lambda_3_prog"
-        val allProgs = listOf(progMain, prog1, progLam1, progLam20, progLam3)
+        val progFnInvoke = "${className}_${methodBase}_1_1_invoke_prog"
+        val progFnInvoke1 = "${className}_${methodBase}_1_1_invoke_1_prog"
+        val progSuspInit = "${className}_${methodBase}_3_1_1_init_prog"
+        val progSuspInvoke = "${className}_${methodBase}_3_1_1_invokeSuspend_prog"
+        val allProgs = listOf(
+            progMain,
+            prog1,
+            progLam1,
+            progLam20,
+            progLam3,
+            progFnInvoke,
+            progFnInvoke1,
+            progSuspInit,
+            progSuspInvoke,
+        )
         val eqLines = allProgs.mapIndexed { idx, p ->
             """
                 |  have heq$idx : UiSettings.RealJvmBytecode.$p =
                 |      UiSettings.KotlinJvmBytecode.$p := rfl
             """.trimMargin()
         }.joinToString("\n")
+        val fnCls = "com/alexvanyo/composelife/ui/settings/$className\$$methodBase\$1\$1"
+        val suspCls = "com/alexvanyo/composelife/ui/settings/$className\$$methodBase\$3\$1\$1"
         val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "ui-settings",
             classResourcePath = "com/alexvanyo/composelife/ui/settings/$className.class",
+            extraClassResourcePaths = listOf(
+                "$fnCls.class",
+                "$suspCls.class",
+            ),
             realBytecodeNamespace = "UiSettings.RealJvmBytecode",
             instrType = "Jvm.JvmInstr",
             requiredProgs = allProgs,
@@ -144,12 +177,23 @@ class BooleanSettingsVerificationTests {
                 |           (2, .i32 (if v then 1 else 0))]) =
                 |        some (.ext .unitObj, endSt) ∧
                 |      endSt.heap.user.launchedSetter = some "$setterName" ∧
-                |      endSt.heap.user.launchedArg = some (if v then "true" else "false")) := by
+                |      endSt.heap.user.launchedArg = some (if v then "true" else "false")) ∧
+                |    (let jh0 := mkBoolInnerHeap "$fnCls" "$suspCls"
+                |     ∃ st1 st2,
+                |       Jvm.runJvmRes boolSettingInnerHooks 30 UiSettings.RealJvmBytecode.$progSuspInit
+                |         (initComposeState [(0, .heapRef 1), (1, .heapRef 0),
+                |           (2, .i32 (if v then 1 else 0)), (3, .null)] default jh0) =
+                |         some (.unit, st1) ∧
+                |       Jvm.runJvmRes boolSettingInnerHooks 60 UiSettings.RealJvmBytecode.$progSuspInvoke
+                |         (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] st1.heap st1.jvmHeap) =
+                |         some (.ext .unitObj, st2) ∧
+                |       st2.heap.user.appliedSetter = some "$appliedSetterName" ∧
+                |       st2.heap.user.appliedArg = some (if v then "true" else "false")) := by
                 |$eqLines
-                |  have _ := And.intro heq0 (And.intro heq2 heq4)
-                |  rw [heq1, heq3]
+                |  have _ := And.intro heq0 (And.intro heq2 (And.intro heq4 (And.intro heq5 heq6)))
+                |  rw [heq1, heq3, heq7, heq8]
                 |  have ⟨⟨endSt, hr, hn, _⟩, hlam20, _⟩ := $equivTheorem v 0 0
-                |  exact ⟨⟨endSt, hr, hn⟩, hlam20⟩
+                |  exact ⟨⟨endSt, hr, hn⟩, hlam20, $innerEquivTheorem v⟩
             """.trimMargin(),
         )
     }

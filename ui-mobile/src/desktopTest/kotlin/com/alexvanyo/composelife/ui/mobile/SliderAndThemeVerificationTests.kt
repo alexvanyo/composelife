@@ -106,7 +106,7 @@ class SliderAndThemeVerificationTests {
                 |      Jvm.runJvmRes (sliderThemeHooks themeExecProviderBody) 250
                 |        UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_1_prog
                 |        (initComposeState
-                |          [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0)),
+                |          [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
                 |           (2, .ext .composer), (3, .i32 0)]
                 |          { user := { themeAlreadyApplied := alreadyApplied } }) =
                 |        some (.unit, endSt) ∧
@@ -123,7 +123,7 @@ class SliderAndThemeVerificationTests {
                 |      Jvm.runJvmRes sliderThemeWrapperHooks 150
                 |        UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_prog
                 |        (initComposeState
-                |          [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0)),
+                |          [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0 2)),
                 |           (2, .ext .composer), (3, .i32 0)]
                 |          { user := { darkState := st, systemDark := systemDark } }) =
                 |        some (.unit, endSt) ∧
@@ -137,23 +137,23 @@ class SliderAndThemeVerificationTests {
                 |      Jvm.runJvmRes sliderThemeBaseHooks 30
                 |        UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_0_prog
                 |        (initComposeState
-                |          [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0)),
+                |          [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0 2)),
                 |           (2, .i32 changed), (3, .ext .composer)]) =
                 |        some (.ext .unitObj, endSt) ∧
                 |      endSt.heap.recomposeCalls = 1 ∧
                 |      endSt.heap.recomposeArgs =
-                |        [[.ext (.user .prefsProvider), .ext (.lambda "userContent" 0), .ext .composer,
+                |        [[.ext (.user .prefsProvider), .ext (.lambda "userContent" 0 2), .ext .composer,
                 |          .i32 (Compose.updateChangedFlags (changed ||| 1))]]) ∧
                 |    (∃ endSt,
                 |      Jvm.runJvmRes sliderThemeBaseHooks 30
                 |        UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_lambda_2_prog
                 |        (initComposeState
-                |          [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0)),
+                |          [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
                 |           (2, .i32 changed), (3, .ext .composer)]) =
                 |        some (.ext .unitObj, endSt) ∧
                 |      endSt.heap.recomposeCalls = 1 ∧
                 |      endSt.heap.recomposeArgs =
-                |        [[.i32 (if darkTheme then 1 else 0), .ext (.lambda "userContent" 0), .ext .composer,
+                |        [[.i32 (if darkTheme then 1 else 0), .ext (.lambda "userContent" 0 2), .ext .composer,
                 |          .i32 (Compose.updateChangedFlags (changed ||| 1))]]) := by
                 |  have heq0 : UiMobile.RealJvmBytecode.ThemeKt_ComposeLifeTheme_prog =
                 |      UiMobile.KotlinJvmBytecode.ThemeKt_ComposeLifeTheme_prog := rfl

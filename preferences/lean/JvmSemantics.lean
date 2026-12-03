@@ -214,11 +214,11 @@ def parseCanonicalSeconds (cs : List Char) : Bool × List Char :=
       | _ => (false, cs)
     | _ => (false, cs)
 
-/-- Canonical ISO-8601 duration/period validity predicate matching `kotlinx.datetime.DateTimePeriod`:
+/-- Canonical ISO-8601 duration/period predicate matching `kotlinx.datetime.DateTimePeriod`:
 every accepted string `s` is accepted by `DateTimePeriod.parse(s)` without overflow and round-trips
 identically through `DateTimePeriod.toString()` (`DateTimePeriod.parse(s).toString() == s`). -/
-def isValidIsoPeriod (s : String) : Bool :=
-  if s == "PT0S" then
+def isCanonicalIsoPeriod (s : String) : Bool :=
+  if s == "P0D" then
     true
   else
     let body := match s.toList with
@@ -241,9 +241,194 @@ def isValidIsoPeriod (s : String) : Bool :=
         (hasH || hasMi || hasS) && cs7.isEmpty
       | _ => false
 
+private def parseSignedNatPart : List Char → Option (Int × Nat × List Char)
+  | '+' :: c :: rest =>
+    if isAsciiDigit c then
+      let (n, rem) := takeDigitsAux (c.toNat - '0'.toNat) rest
+      some (1, n, rem)
+    else none
+  | '-' :: c :: rest =>
+    if isAsciiDigit c then
+      let (n, rem) := takeDigitsAux (c.toNat - '0'.toNat) rest
+      some (-1, n, rem)
+    else none
+  | c :: rest =>
+    if isAsciiDigit c then
+      let (n, rem) := takeDigitsAux (c.toNat - '0'.toNat) rest
+      some (1, n, rem)
+    else none
+  | [] => none
+
+private def takeFracDigits (count : Nat) (acc : Nat) : List Char → Option (Nat × List Char)
+  | c :: rest =>
+    if isAsciiDigit c then
+      if count < 9 then
+        takeFracDigits (count + 1) (acc * 10 + (c.toNat - '0'.toNat)) rest
+      else
+        none
+    else if count == 0 then
+      none
+    else
+      some (acc * (10 ^ (9 - count)), c :: rest)
+  | [] =>
+    if count == 0 then none
+    else some (acc * (10 ^ (9 - count)), [])
+
+private def inInt32Bounds (v : Int) : Bool :=
+  decide (-2147483648 ≤ v ∧ v ≤ 2147483647)
+
+private def inInt64Bounds (v : Int) : Bool :=
+  decide (-9223372036854775808 ≤ v ∧ v ≤ 9223372036854775807)
+
+private def pad9Nat (n : Nat) : String :=
+  let s := toString n
+  String.ofList (List.replicate (9 - s.length) '0') ++ s
+
+private def formatNormalizedIsoPeriod (totalMonths days totalNanos : Int) : String :=
+  if totalMonths == 0 && days == 0 && totalNanos == 0 then
+    "P0D"
+  else
+    let allNonPos := decide (totalMonths ≤ 0 ∧ days ≤ 0 ∧ totalNanos ≤ 0)
+    let (pref, tm, d, tn) :=
+      if allNonPos then ("-", -totalMonths, -days, -totalNanos)
+      else ("", totalMonths, days, totalNanos)
+    let years := tm.tdiv 12
+    let months := tm.tmod 12
+    let hours := tn.tdiv 3600000000000
+    let rem1 := tn.tmod 3600000000000
+    let minutes := rem1.tdiv 60000000000
+    let rem2 := rem1.tmod 60000000000
+    let seconds := rem2.tdiv 1000000000
+    let nanos := rem2.tmod 1000000000
+    let datePart :=
+      (if years != 0 then s!"{years}Y" else "") ++
+      (if months != 0 then s!"{months}M" else "") ++
+      (if d != 0 then s!"{d}D" else "")
+    let secPart :=
+      if seconds == 0 && nanos == 0 then ""
+      else if nanos == 0 then s!"{seconds}S"
+      else if seconds == 0 && nanos < 0 then s!"-0.{pad9Nat nanos.natAbs}S"
+      else s!"{seconds}.{pad9Nat nanos.natAbs}S"
+    let timePart :=
+      (if hours != 0 then s!"{hours}H" else "") ++
+      (if minutes != 0 then s!"{minutes}M" else "") ++
+      secPart
+    pref ++ "P" ++ datePart ++ (if timePart.isEmpty then "" else "T" ++ timePart)
+
+private def parseIsoCompsAux :
+    Nat → Int → Bool → Nat → Bool → Bool → Int → Int → Int → List Char → Option String
+  | 0, _, _, _, _, _, _, _, _, _ => none
+  | _ + 1, _, inTime, _, hasAny, hasTimeAny, tm, d, tn, [] =>
+    if hasAny && (!inTime || hasTimeAny) then
+      some (formatNormalizedIsoPeriod tm d tn)
+    else
+      none
+  | fuel + 1, overallSgn, inTime, _, hasAny, _, tm, d, tn, 'T' :: rest =>
+    if !inTime then
+      parseIsoCompsAux fuel overallSgn true 4 hasAny false tm d tn rest
+    else
+      none
+  | fuel + 1, overallSgn, inTime, minRank, _, _, tm, d, tn, cs =>
+    match parseSignedNatPart cs with
+    | none => none
+    | some (compSgn, intVal, rem) =>
+      if intVal > 9223372036854775807 then none
+      else
+        let sgn : Int := overallSgn * compSgn
+        let iv : Int := Int.ofNat intVal
+        if !inTime then
+          match rem with
+          | 'Y' :: rest =>
+            let tm' := tm + sgn * (iv * 12)
+            if minRank ≤ 0 && inInt32Bounds tm' then
+              parseIsoCompsAux fuel overallSgn false 1 true false tm' d tn rest
+            else none
+          | 'M' :: rest =>
+            let tm' := tm + sgn * iv
+            if minRank ≤ 1 && inInt32Bounds tm' then
+              parseIsoCompsAux fuel overallSgn false 2 true false tm' d tn rest
+            else none
+          | 'W' :: rest =>
+            let d' := d + sgn * (iv * 7)
+            if minRank ≤ 2 && inInt32Bounds d' then
+              parseIsoCompsAux fuel overallSgn false 3 true false tm d' tn rest
+            else none
+          | 'D' :: rest =>
+            let d' := d + sgn * iv
+            if minRank ≤ 3 && inInt32Bounds d' then
+              parseIsoCompsAux fuel overallSgn false 4 true false tm d' tn rest
+            else none
+          | _ => none
+        else
+          match rem with
+          | 'H' :: rest =>
+            let tn' := tn + sgn * (iv * 3600000000000)
+            if minRank ≤ 4 && inInt64Bounds tn' then
+              parseIsoCompsAux fuel overallSgn true 5 true true tm d tn' rest
+            else none
+          | 'M' :: rest =>
+            let tn' := tn + sgn * (iv * 60000000000)
+            if minRank ≤ 5 && inInt64Bounds tn' then
+              parseIsoCompsAux fuel overallSgn true 6 true true tm d tn' rest
+            else none
+          | 'S' :: rest =>
+            let tn' := tn + sgn * (iv * 1000000000)
+            if minRank ≤ 6 && inInt64Bounds tn' then
+              parseIsoCompsAux fuel overallSgn true 7 true true tm d tn' rest
+            else none
+          | '.' :: fracRest | ',' :: fracRest =>
+            if minRank ≤ 6 then
+              match takeFracDigits 0 0 fracRest with
+              | some (fracNanos, 'S' :: rest) =>
+                let tn' := tn + sgn * (iv * 1000000000 + Int.ofNat fracNanos)
+                if inInt64Bounds tn' then
+                  parseIsoCompsAux fuel overallSgn true 7 true true tm d tn' rest
+                else none
+              | _ => none
+            else none
+          | _ => none
+
+/-- Faithful ISO-8601 parser for `kotlinx.datetime.DateTimePeriod.parse(s)` covering both
+canonical and non-canonical durations (weeks `W`, carrying `P12M`/`PT60S`, fractional seconds
+`PT0.5S`, zero periods `P0D`, explicit `+` signs, etc.), returning the normalized `toString()` form. -/
+def parseNonCanonicalIsoPeriod? (s : String) : Option String :=
+  match s.toList with
+  | '+' :: 'P' :: rest => parseIsoCompsAux (rest.length + 1) 1 false 0 false false 0 0 0 rest
+  | '-' :: 'P' :: rest => parseIsoCompsAux (rest.length + 1) (-1) false 0 false false 0 0 0 rest
+  | 'P' :: rest => parseIsoCompsAux (rest.length + 1) 1 false 0 false false 0 0 0 rest
+  | _ => none
+
+/-- Full parser for `kotlinx.datetime.DateTimePeriod.parse(s)`: canonical inputs round-trip
+identically; non-canonical valid ISO-8601 inputs normalize to `toString()`; invalid inputs return `none`. -/
+def parseIsoPeriod? (s : String) : Option String :=
+  if isCanonicalIsoPeriod s then some s
+  else parseNonCanonicalIsoPeriod? s
+
+/-- Sound validity predicate for `kotlinx.datetime.DateTimePeriod.parse(s)`. -/
+def isValidIsoPeriod (s : String) : Bool :=
+  (parseIsoPeriod? s).isSome
+
+theorem parseIsoPeriod?_of_isCanonicalIsoPeriod (s : String) (h : isCanonicalIsoPeriod s = true) :
+    parseIsoPeriod? s = some s := by
+  simp [parseIsoPeriod?, h]
+
+theorem parseIsoPeriod?_eq_none_of_invalid {s : String} (h : isValidIsoPeriod s = false) :
+    parseIsoPeriod? s = none := by
+  unfold isValidIsoPeriod at h
+  cases hp : parseIsoPeriod? s with
+  | none => rfl
+  | some _ => simp [hp] at h
+
 /-- Canonical lowercase hexadecimal digit predicate (`'0'`..`'9'`, `'a'`..`'f'`). -/
 def isLowerHexDigitChar (c : Char) : Bool :=
   ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f')
+
+/-- Case-insensitive hexadecimal digit predicate (`'0'`..`'9'`, `'a'`..`'f'`, `'A'`..`'F'`). -/
+def isHexDigitChar (c : Char) : Bool :=
+  isLowerHexDigitChar c || ('A' ≤ c && c ≤ 'F')
+
+def toLowerHexChar (c : Char) : Char :=
+  if 'A' ≤ c && c ≤ 'F' then Char.ofNat (c.toNat + 32) else c
 
 def isValidUuidChars : Nat → List Char → Bool
   | _, [] => true
@@ -251,34 +436,117 @@ def isValidUuidChars : Nat → List Char → Bool
     (if i == 8 || i == 13 || i == 18 || i == 23 then c == '-' else isLowerHexDigitChar c) &&
     isValidUuidChars (i + 1) rest
 
-/-- Canonical lowercase 36-char hyphenated UUID validity predicate (`8-4-4-4-12` lowercase hex),
+def isValidHyphenatedUuidChars : Nat → List Char → Bool
+  | _, [] => true
+  | i, c :: rest =>
+    (if i == 8 || i == 13 || i == 18 || i == 23 then c == '-' else isHexDigitChar c) &&
+    isValidHyphenatedUuidChars (i + 1) rest
+
+/-- Canonical lowercase 36-char hyphenated UUID predicate (`8-4-4-4-12` lowercase hex),
 so `kotlin.uuid.Uuid.parse(s).toString() == s` holds on the real JVM for every accepted string. -/
-def isValidUuid (s : String) : Bool :=
+def isCanonicalUuid (s : String) : Bool :=
   let cs := s.toList
   cs.length == 36 && isValidUuidChars 0 cs
 
+/-- Faithful parser for `kotlin.uuid.Uuid.parse(s)`: accepts BOTH 36-char hex-and-dash
+(case-insensitive) and 32-char hex (case-insensitive), normalizing to canonical lowercase
+`8-4-4-4-12`, and returning `none` iff `Uuid.parse(s)` throws `IllegalArgumentException`. -/
+def parseUuid? (s : String) : Option String :=
+  let cs := s.toList
+  if cs.length == 36 && isValidHyphenatedUuidChars 0 cs then
+    some (String.ofList (cs.map toLowerHexChar))
+  else if cs.length == 32 && cs.all isHexDigitChar then
+    let lower := cs.map toLowerHexChar
+    let p1 := lower.take 8
+    let p2 := (lower.drop 8).take 4
+    let p3 := (lower.drop 12).take 4
+    let p4 := (lower.drop 16).take 4
+    let p5 := lower.drop 20
+    some (String.ofList (p1 ++ ['-'] ++ p2 ++ ['-'] ++ p3 ++ ['-'] ++ p4 ++ ['-'] ++ p5))
+  else
+    none
+
+/-- Sound validity predicate for `kotlin.uuid.Uuid.parse(s)`. -/
+def isValidUuid (s : String) : Bool :=
+  (parseUuid? s).isSome
+
+private theorem isValidHyphenatedUuidChars_of_canonical :
+    ∀ (i : Nat) (cs : List Char), isValidUuidChars i cs = true →
+      isValidHyphenatedUuidChars i cs = true ∧ cs.map toLowerHexChar = cs
+  | _, [], _ => ⟨rfl, rfl⟩
+  | i, c :: rest, h => by
+    simp only [isValidUuidChars, Bool.and_eq_true] at h
+    obtain ⟨hc, hrest⟩ := h
+    obtain ⟨hrest1, hrest2⟩ := isValidHyphenatedUuidChars_of_canonical (i + 1) rest hrest
+    have hpair : (if i == 8 || i == 13 || i == 18 || i == 23 then c == '-' else isHexDigitChar c) = true ∧
+        toLowerHexChar c = c := by
+      split at hc
+      · rename_i hdash
+        simp only [hdash, ↓reduceIte]
+        have hceq : c = '-' := beq_iff_eq.mp hc
+        subst hceq
+        exact ⟨rfl, rfl⟩
+      · rename_i hnd
+        simp only [hnd, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨by simp [isHexDigitChar, hc], ?_⟩
+        unfold toLowerHexChar
+        unfold isLowerHexDigitChar at hc
+        have hnotUpper : ¬ ('A' ≤ c ∧ c ≤ 'F') := by
+          simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc
+          intro ⟨h1, h2⟩
+          have h9 : '9'.val.toNat = 57 := rfl
+          have hA : 'A'.val.toNat = 65 := rfl
+          have hF : 'F'.val.toNat = 70 := rfl
+          have ha0 : 'a'.val.toNat = 97 := rfl
+          rcases hc with ⟨ha, hb⟩ | ⟨ha, hb⟩ <;>
+            simp only [Char.le_def, UInt32.le_iff_toNat_le] at ha hb h1 h2 <;>
+            omega
+        simp [hnotUpper]
+    exact ⟨by unfold isValidHyphenatedUuidChars; rw [hpair.1, hrest1]; rfl, by simp [hpair.2, hrest2]⟩
+
+theorem parseUuid?_of_isCanonicalUuid (s : String) (h : isCanonicalUuid s = true) :
+    parseUuid? s = some s := by
+  unfold isCanonicalUuid at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨hlen, hchars⟩ := h
+  obtain ⟨hhyp, hmap⟩ := isValidHyphenatedUuidChars_of_canonical 0 s.toList hchars
+  unfold parseUuid?
+  simp [hlen, hhyp, hmap, String.ofList_toList]
+
+theorem parseUuid?_eq_none_of_invalid {s : String} (h : isValidUuid s = false) :
+    parseUuid? s = none := by
+  unfold isValidUuid at h
+  cases hp : parseUuid? s with
+  | none => rfl
+  | some _ => simp [hp] at h
+
 theorem isValidIsoPeriod_examples :
-    isValidIsoPeriod "PT0S" = true ∧
-    isValidIsoPeriod "PT24H" = true ∧
-    isValidIsoPeriod "P1Y2M3DT4H5M6S" = true ∧
-    isValidIsoPeriod "-PT1H30M0.000000005S" = true ∧
+    parseIsoPeriod? "PT0S" = some "P0D" ∧
+    parseIsoPeriod? "PT24H" = some "PT24H" ∧
+    parseIsoPeriod? "P1Y2M3DT4H5M6S" = some "P1Y2M3DT4H5M6S" ∧
+    parseIsoPeriod? "-PT1H30M0.000000005S" = some "-PT1H30M0.000000005S" ∧
+    parseIsoPeriod? "P1W" = some "P7D" ∧
+    parseIsoPeriod? "P12M" = some "P1Y" ∧
+    parseIsoPeriod? "PT60M" = some "PT1H" ∧
+    parseIsoPeriod? "PT60S" = some "PT1M" ∧
+    parseIsoPeriod? "PT0.5S" = some "PT0.500000000S" ∧
+    parseIsoPeriod? "P0D" = some "P0D" ∧
+    parseIsoPeriod? "+PT1H" = some "PT1H" ∧
     isValidIsoPeriod "" = false ∧
     isValidIsoPeriod "P+++" = false ∧
     isValidIsoPeriod "P123" = false ∧
     isValidIsoPeriod "PTT" = false ∧
     isValidIsoPeriod "P" = false ∧
-    isValidIsoPeriod "PT" = false ∧
-    isValidIsoPeriod "P12M" = false ∧
-    isValidIsoPeriod "PT60M" = false ∧
-    isValidIsoPeriod "PT60S" = false ∧
-    isValidIsoPeriod "P1W" = false := by
+    isValidIsoPeriod "PT" = false := by
   decide
 
 theorem isValidUuid_examples :
-    isValidUuid "01234567-89ab-cdef-0123-456789abcdef" = true ∧
-    isValidUuid "01234567-89AB-CDEF-0123-456789ABCDEF" = false ∧
-    isValidUuid "0123456789abcdef0123456789abcdef" = false ∧
-    isValidUuid "" = false := by
+    parseUuid? "01234567-89ab-cdef-0123-456789abcdef" = some "01234567-89ab-cdef-0123-456789abcdef" ∧
+    parseUuid? "01234567-89AB-CDEF-0123-456789ABCDEF" = some "01234567-89ab-cdef-0123-456789abcdef" ∧
+    parseUuid? "0123456789abcdef0123456789abcdef" = some "01234567-89ab-cdef-0123-456789abcdef" ∧
+    parseUuid? "0123456789ABCDEF0123456789ABCDEF" = some "01234567-89ab-cdef-0123-456789abcdef" ∧
+    isValidUuid "" = false ∧
+    isValidUuid "not-a-uuid" = false := by
   decide
 
 /-- Format a 7-field `DateTimePeriod` (non-negative components) as an ISO-8601 period string. -/
@@ -288,7 +556,7 @@ def formatIsoDateTimePeriod (y mo d h mi s : UInt32) (ns : UInt64) : Option Stri
      ns >= 0x8000000000000000 then
     none
   else if y == 0 && mo == 0 && d == 0 && h == 0 && mi == 0 && s == 0 && ns == 0 then
-    some "PT0S"
+    some "P0D"
   else
     let datePart :=
       (if y != 0 then s!"{y.toNat}Y" else "") ++
@@ -751,10 +1019,9 @@ def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "kotlinx/datetime/DateTimePeriod$Companion", "parse", "(Ljava/lang/String;)Lkotlinx/datetime/DateTimePeriod;",
         .str s :: .ext .periodCompanion :: rest =>
-      if isValidIsoPeriod s then
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.period s) :: rest })
-      else
-        .inr none
+      match parseIsoPeriod? s with
+      | some canon => .inl (some { st with pc := st.pc + 1, stack := .ext (.period canon) :: rest })
+      | none => .inr none
     | "kotlinx/datetime/DateTimePeriod", "toString", "()Ljava/lang/String;", .ext (.period s) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "com/alexvanyo/composelife/preferences/proto/UUIDProto", "getValue_", "()Ljava/lang/String;",
@@ -762,10 +1029,9 @@ def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "kotlin/uuid/Uuid$Companion", "parse", "(Ljava/lang/String;)Lkotlin/uuid/Uuid;",
         .str s :: .ext .uuidCompanion :: rest =>
-      if isValidUuid s then
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid s) :: rest })
-      else
-        .inr none
+      match parseUuid? s with
+      | some canon => .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid canon) :: rest })
+      | none => .inr none
     | "kotlin/uuid/Uuid", "toString", "()Ljava/lang/String;", .ext (.uuid s) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getCurrentShapeType",

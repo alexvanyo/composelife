@@ -86,7 +86,7 @@ def avOuterHooks
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
           [.ext (.user (.targetState vis)), modVal, _, _, _, _, _, _, _, lamVal, _, _, _] =>
         match extractMods? modVal, lamVal with
-        | some ms, .ext (.composableLambda _ target capId) =>
+        | some ms, .ext (.composableLambda _ target capId _) =>
           match getLambda? st.heap capId with
           | some (_, caps) =>
             match runInner target caps vis st.jvmHeap st.heap with
@@ -106,7 +106,7 @@ def avExecInnerLambda (contentNodes : List UiNode) (target : String) (caps : Lis
   match caps with
   | [contentLam] =>
     match contentLam with
-    | .ext (.lambda _ _) | .ext (.composableLambda _ _ _) =>
+    | .ext (.lambda _ _ _) | .ext (.composableLambda _ _ _ _) =>
       let innerHp : AvHeap := { hp with frameStack := [], rootNodes := [], user := { contentNodes := contentNodes } }
       let prog? : Option (List Jvm.JvmInstr) :=
         if target == avLambda0Sig then some AnimatedVisibilityKt_AnimatedVisibility_lambda_0_prog
@@ -136,7 +136,7 @@ theorem animatedVisibility_lambda0_ui_equiv (isVisible : Bool) (contentNodes : L
     ∃ endSt,
       Jvm.runJvmRes avLeafHooks 100 AnimatedVisibilityKt_AnimatedVisibility_lambda_0_prog
         (initComposeState
-          [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if isVisible then 1 else 0)),
+          [(0, .ext (.lambda "contentSlot" 0 2)), (1, .i32 (if isVisible then 1 else 0)),
            (2, .ext .composer), (3, .i32 0)]
           (avLambdaInitHeap contentNodes)) =
         some (.ext .unitObj, endSt) ∧
@@ -149,7 +149,7 @@ theorem columnAnimatedVisibility_lambda2_ui_equiv (isVisible : Bool) (contentNod
     ∃ endSt,
       Jvm.runJvmRes avLeafHooks 100 AnimatedVisibilityKt_AnimatedVisibility_lambda_2_prog
         (initComposeState
-          [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if isVisible then 1 else 0)),
+          [(0, .ext (.lambda "contentSlot" 0 2)), (1, .i32 (if isVisible then 1 else 0)),
            (2, .ext .composer), (3, .i32 0)]
           (avLambdaInitHeap contentNodes)) =
         some (.ext .unitObj, endSt) ∧
@@ -164,7 +164,7 @@ theorem animatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : List U
         (initComposeState
           [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
            (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-           (4, .ext (.lambda "contentSlot" 0)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]) =
+           (4, .ext (.lambda "contentSlot" 0 2)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = [.animatedVisibility vis [] (animatedVisibilityInnerUi vis contentNodes)] ∧
       endSt.heap.updateScopeLambda.isSome = true := by
@@ -178,7 +178,7 @@ theorem columnAnimatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : 
         (initComposeState
           [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
            (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
-           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
+           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0 2)),
            (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = [.animatedVisibility vis [] (columnAnimatedVisibilityInnerUi vis contentNodes)] ∧
@@ -190,7 +190,7 @@ private def avTopInitState (vis : Bool) (hp : AvHeap := { user := default })
   initComposeState
     [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
      (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-     (4, .ext (.lambda "contentSlot" 0)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]
+     (4, .ext (.lambda "contentSlot" 0 2)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]
     hp jh
 
 private def avColInitState (vis : Bool) (hp : AvHeap := { user := default })
@@ -198,7 +198,7 @@ private def avColInitState (vis : Bool) (hp : AvHeap := { user := default })
   initComposeState
     [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
      (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
-     (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
+     (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0 2)),
      (6, .ext .composer), (7, .i32 0), (8, .i32 0)]
     hp jh
 
@@ -332,25 +332,25 @@ theorem animatedVisibility_updateScope_lambdas_equiv (vis : Bool) (changed defMa
         (initComposeState
           [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
            (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-           (4, .ext (.lambda "contentSlot" 0)), (5, .i32 changed), (6, .i32 defMask), (7, .ext .composer)]) =
+           (4, .ext (.lambda "contentSlot" 0 2)), (5, .i32 changed), (6, .i32 defMask), (7, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
         [[.ext (.user (.targetState vis)), .ext (.modifier []), .ext (.alignment "TopStart"),
-          .ext .animationSpec, .ext (.lambda "contentSlot" 0), .ext .composer,
+          .ext .animationSpec, .ext (.lambda "contentSlot" 0 2), .ext .composer,
           .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) ∧
     (∃ endSt,
       Jvm.runJvmRes avLeafHooks 30 AnimatedVisibilityKt_AnimatedVisibility_lambda_3_prog
         (initComposeState
           [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
            (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
-           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
+           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0 2)),
            (6, .i32 changed), (7, .i32 defMask), (8, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
         [[.ext .columnScope, .ext (.user (.targetState vis)), .ext (.modifier []),
-          .ext (.alignment "TopStart"), .ext .animationSpec, .ext (.lambda "contentSlot" 0),
+          .ext (.alignment "TopStart"), .ext .animationSpec, .ext (.lambda "contentSlot" 0 2),
           .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) :=
   ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 

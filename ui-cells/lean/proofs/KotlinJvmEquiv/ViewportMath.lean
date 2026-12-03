@@ -63,13 +63,14 @@ def ucGetField? (h : Jvm.JvmHeap VpExt) (addr : Nat) (cls field : String) : Opti
   | some obj => obj.getField? ucIsSubtype cls field
   | none => none
 
-private def ucSetField (h : Jvm.JvmHeap VpExt) (addr : Nat) (cls field : String) (v : VpVal) : Jvm.JvmHeap VpExt :=
+private def ucSetField? (h : Jvm.JvmHeap VpExt) (addr : Nat) (cls field : String) (v : VpVal) :
+    Option (Jvm.JvmHeap VpExt) :=
   match h.get? addr with
   | some obj =>
     match obj.setField ucIsSubtype cls field v with
-    | some obj' => h.set addr obj'
-    | none => h
-  | none => h
+    | some obj' => some (h.set addr obj')
+    | none => none
+  | none => none
 
 def packI32Pair (x y : Int32) : UInt64 :=
   (x.toUInt32.toUInt64 <<< 32) ||| y.toUInt32.toUInt64
@@ -151,21 +152,31 @@ def mkViewportBaseHooks
           .inl (some { st with pc := st.pc + 1, stack := rest })
         else .inr none
     | "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl$Companion", "<init>",
-        "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V", _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+        "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V", _ :: recv :: rest =>
+      if recv.isRef && !recv.isNull then
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
     | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "<init>",
         "(JFLkotlin/jvm/internal/DefaultConstructorMarker;)V",
         _ :: sc :: off :: .heapRef addr :: rest =>
-      let h1 := ucSetField st.jvmHeap addr vpCls "offset" off
-      let h2 := ucSetField h1 addr vpCls "scale" sc
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h2 })
+      match ucSetField? st.jvmHeap addr vpCls "offset" off with
+      | some h1 =>
+        match ucSetField? h1 addr vpCls "scale" sc with
+        | some h2 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h2 })
+        | none => .inr none
+      | none => .inr none
     | "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl$Surrogate", "<init>",
         "(JFLkotlin/ranges/ClosedRange;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
         _ :: rng :: sc :: off :: .heapRef addr :: rest =>
-      let h1 := ucSetField st.jvmHeap addr surrCls "offset" off
-      let h2 := ucSetField h1 addr surrCls "scale" sc
-      let h3 := ucSetField h2 addr surrCls "scaleRange" rng
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
+      match ucSetField? st.jvmHeap addr surrCls "offset" off with
+      | some h1 =>
+        match ucSetField? h1 addr surrCls "scale" sc with
+        | some h2 =>
+          match ucSetField? h2 addr surrCls "scaleRange" rng with
+          | some h3 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
+          | none => .inr none
+        | none => .inr none
+      | none => .inr none
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
@@ -177,7 +188,8 @@ def mkViewportBaseHooks
       .inl (some { st with pc := st.pc + 1, stack := .i64 v :: rest })
     | "androidx/compose/ui/geometry/Offset", "unbox-impl", "()J", .ext (.boxedOffset v) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 v :: rest })
-    | "androidx/compose/ui/geometry/Offset$Companion", "getZero-F1C5BW0", "()J", _ :: rest =>
+    | "androidx/compose/ui/geometry/Offset$Companion", "getZero-F1C5BW0", "()J",
+        .allocRef "androidx/compose/ui/geometry/Offset$Companion" :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 0 :: rest })
     | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "getOffset-F1C5BW0", "()J",
         .heapRef addr :: rest =>
@@ -213,16 +225,18 @@ def mkViewportBaseHooks
       | none => .inr none
     | "androidx/compose/runtime/MutableState", "setValue", "(Ljava/lang/Object;)V",
         v :: .heapRef sAddr :: rest =>
-      let h' := ucSetField st.jvmHeap sAddr "MutableState" "value" v
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      match ucSetField? st.jvmHeap sAddr "MutableState" "value" v with
+      | some h' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      | none => .inr none
     | "androidx/compose/runtime/FloatState", "getFloatValue", "()F", .heapRef sAddr :: rest =>
       match ucGetField? st.jvmHeap sAddr "MutableFloatState" "value" with
       | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
       | none => .inr none
     | "androidx/compose/runtime/MutableFloatState", "setFloatValue", "(F)V",
         v :: .heapRef sAddr :: rest =>
-      let h' := ucSetField st.jvmHeap sAddr "MutableFloatState" "value" v
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      match ucSetField? st.jvmHeap sAddr "MutableFloatState" "value" v with
+      | some h' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      | none => .inr none
     | "kotlin/ranges/ClosedRange", "isEmpty", "()Z", .heapRef rAddr :: rest =>
       match ucGetField? st.jvmHeap rAddr "FloatRange" "lo", ucGetField? st.jvmHeap rAddr "FloatRange" "hi" with
       | some (.f32 lo), some (.f32 hi) =>
@@ -288,23 +302,33 @@ def mkViewportBaseHooks
         .inl (some { st with pc := st.pc + 1, stack := .i32 (ieeeFloat32Compare va vb) :: rest })
       | _, _ => .inr none
     | "com/alexvanyo/composelife/model/CellWindow", "getTopLeft-nOcc-ac", "(Landroidx/compose/ui/unit/IntRect;)J",
-        _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .i64 winTopLeft :: rest })
+        recv :: rest =>
+      if recv.isRef && !recv.isNull then
+        .inl (some { st with pc := st.pc + 1, stack := .i64 winTopLeft :: rest })
+      else .inr none
     | "com/alexvanyo/composelife/model/CellWindow", "toString-impl", "(Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String;",
-        _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .str "CW" :: rest })
+        recv :: rest =>
+      if recv.isRef && !recv.isNull then
+        .inl (some { st with pc := st.pc + 1, stack := .str "CW" :: rest })
+      else .inr none
     | "com/alexvanyo/composelife/model/CellWindow", "hashCode-impl", "(Landroidx/compose/ui/unit/IntRect;)I",
-        _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .i32 winHash :: rest })
+        recv :: rest =>
+      if recv.isRef && !recv.isNull then
+        .inl (some { st with pc := st.pc + 1, stack := .i32 winHash :: rest })
+      else .inr none
     | "com/alexvanyo/composelife/model/CellWindow", "equals-impl0",
         "(Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/IntRect;)Z",
-        _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .i32 (if winEq then 1 else 0) :: rest })
+        b :: a :: rest =>
+      if a.isRef && !a.isNull && b.isRef && !b.isNull then
+        .inl (some { st with pc := st.pc + 1, stack := .i32 (if winEq then 1 else 0) :: rest })
+      else .inr none
     | "androidx/compose/runtime/SnapshotStateKt", "mutableStateOf$default",
         "(Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;",
-        _ :: _ :: _ :: v :: rest =>
-      let (addr, h') := allocMutableState st.jvmHeap v
-      .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        handler :: .i32 mask :: _ :: v :: rest =>
+      if handler.isNull && (mask &&& 2) != 0 then
+        let (addr, h') := allocMutableState st.jvmHeap v
+        .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+      else .inr none
     | "androidx/compose/runtime/PrimitiveSnapshotStateKt", "mutableFloatStateOf",
         "(F)Landroidx/compose/runtime/MutableFloatState;", v :: rest =>
       match v.asF32? with
@@ -324,7 +348,9 @@ def mkViewportBaseHooks
         .heapRef rAddr :: .ext (.boxedFloat x) :: rest =>
       match ucGetField? st.jvmHeap rAddr "FloatRange" "lo", ucGetField? st.jvmHeap rAddr "FloatRange" "hi" with
       | some (.f32 lo), some (.f32 hi) =>
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedFloat (coerceInFloatRange x { lo := lo, hi := hi })) :: rest })
+        if ({ lo := lo, hi := hi } : FloatRangeModel).isEmpty then .inr none
+        else
+          .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedFloat (coerceInFloatRange x { lo := lo, hi := hi })) :: rest })
       | _, _ => .inr none
     | "com/alexvanyo/composelife/ui/cells/CellWindowViewportStateKt", "getScale",
         "(Lcom/alexvanyo/composelife/ui/cells/CellWindowViewportState;)F", .heapRef addr :: rest =>
@@ -646,8 +672,9 @@ theorem mutableViewport_setScaleRange_bugfix_equiv :
        ucGetField? endSt.jvmHeap p3.1 "MutableFloatState" "value" = some (.f32 (2.0 : Float32))) :=
   ⟨rfl, rfl, rfl, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
-/-- Symbolic `setScale` verification for arbitrary `x` and arbitrary `FloatRangeModel` (`lo`, `hi`). -/
-theorem mutableViewport_setScale_clamps_equiv (x lo hi : Float32) :
+/-- Symbolic `setScale` verification for arbitrary `x` and non-empty `FloatRangeModel` (`lo`, `hi`). -/
+theorem mutableViewport_setScale_clamps_equiv (x lo hi : Float32)
+    (hne : ({ lo := lo, hi := hi } : FloatRangeModel).isEmpty = false) :
     let p0 := allocFloatRange {} lo hi
     let p1 := allocMutableState p0.2 (.heapRef p0.1)
     let p2 := allocMutableFloatState p1.2 (1.0 : Float32)
@@ -657,8 +684,61 @@ theorem mutableViewport_setScale_clamps_equiv (x lo hi : Float32) :
       Jvm.runJvmRes viewportHooks 30 MutableCellWindowViewportStateImpl_setScale_prog
         (initVpState [(0, .heapRef p3.1), (1, .f32 x)] p3.2) = some (.unit, endSt) ∧
       ucGetField? endSt.jvmHeap p2.1 "MutableFloatState" "value" =
-        some (.f32 (coerceInFloatRange x { lo := lo, hi := hi })) :=
-  ⟨_, rfl, rfl⟩
+        some (.f32 (coerceInFloatRange x { lo := lo, hi := hi })) := by
+  dsimp only
+  let p0 := allocFloatRange {} lo hi
+  let p1 := allocMutableState p0.2 (.heapRef p0.1)
+  let p2 := allocMutableFloatState p1.2 (1.0 : Float32)
+  let p3 := p2.2.alloc (.instance vpImplCls
+    [("_scaleRange$delegate", .heapRef p1.1), ("_scale$delegate", .heapRef p2.1)])
+  let st0 := initVpState [(0, .heapRef p3.1), (1, .f32 x)] p3.2
+  have h0to6 : Jvm.runJvmRes viewportHooks 30 MutableCellWindowViewportStateImpl_setScale_prog st0 =
+      Jvm.runJvmRes viewportHooks 24 MutableCellWindowViewportStateImpl_setScale_prog
+        { st0 with pc := 6, stack := [.heapRef p0.1, .ext (.boxedFloat x), .heapRef p3.1] } := rfl
+  let st7 : VpState :=
+    { st0 with pc := 7, stack := [.ext (.boxedFloat (coerceInFloatRange x { lo := lo, hi := hi })), .heapRef p3.1] }
+  have hstep6 : Jvm.stepInstr viewportHooks
+      (.invokestatic "kotlin/ranges/RangesKt" "coerceIn"
+        "(Ljava/lang/Comparable;Lkotlin/ranges/ClosedRange;)Ljava/lang/Comparable;")
+      { st0 with pc := 6, stack := [.heapRef p0.1, .ext (.boxedFloat x), .heapRef p3.1] } =
+      if ({ lo := lo, hi := hi } : FloatRangeModel).isEmpty then .inr none else .inl (some st7) := rfl
+  change ∃ endSt, Jvm.runJvmRes viewportHooks 30 MutableCellWindowViewportStateImpl_setScale_prog st0 =
+      some (.unit, endSt) ∧ ucGetField? endSt.jvmHeap p2.1 "MutableFloatState" "value" =
+      some (.f32 (coerceInFloatRange x { lo := lo, hi := hi }))
+  rw [h0to6, Jvm.runJvmRes_nonbranch viewportHooks 23 _ _ _ rfl rfl, hstep6, hne]
+  exact ⟨_, rfl, rfl⟩
+
+/-- Soundness trap: `setScale` traps (`none`, matching Kotlin `RangesKt.coerceIn` throwing
+    `IllegalArgumentException`) whenever the backing `FloatRangeModel` is empty (`lo > hi` or `NaN`). -/
+theorem mutableViewport_setScale_emptyRange_traps (x lo hi : Float32)
+    (hemp : ({ lo := lo, hi := hi } : FloatRangeModel).isEmpty = true) :
+    let p0 := allocFloatRange {} lo hi
+    let p1 := allocMutableState p0.2 (.heapRef p0.1)
+    let p2 := allocMutableFloatState p1.2 (1.0 : Float32)
+    let p3 := p2.2.alloc (.instance vpImplCls
+      [("_scaleRange$delegate", .heapRef p1.1), ("_scale$delegate", .heapRef p2.1)])
+    Jvm.runJvmRes viewportHooks 30 MutableCellWindowViewportStateImpl_setScale_prog
+      (initVpState [(0, .heapRef p3.1), (1, .f32 x)] p3.2) = none := by
+  dsimp only
+  let p0 := allocFloatRange {} lo hi
+  let p1 := allocMutableState p0.2 (.heapRef p0.1)
+  let p2 := allocMutableFloatState p1.2 (1.0 : Float32)
+  let p3 := p2.2.alloc (.instance vpImplCls
+    [("_scaleRange$delegate", .heapRef p1.1), ("_scale$delegate", .heapRef p2.1)])
+  let st0 := initVpState [(0, .heapRef p3.1), (1, .f32 x)] p3.2
+  have h0to6 : Jvm.runJvmRes viewportHooks 30 MutableCellWindowViewportStateImpl_setScale_prog st0 =
+      Jvm.runJvmRes viewportHooks 24 MutableCellWindowViewportStateImpl_setScale_prog
+        { st0 with pc := 6, stack := [.heapRef p0.1, .ext (.boxedFloat x), .heapRef p3.1] } := rfl
+  let st7 : VpState :=
+    { st0 with pc := 7, stack := [.ext (.boxedFloat (coerceInFloatRange x { lo := lo, hi := hi })), .heapRef p3.1] }
+  have hstep6 : Jvm.stepInstr viewportHooks
+      (.invokestatic "kotlin/ranges/RangesKt" "coerceIn"
+        "(Ljava/lang/Comparable;Lkotlin/ranges/ClosedRange;)Ljava/lang/Comparable;")
+      { st0 with pc := 6, stack := [.heapRef p0.1, .ext (.boxedFloat x), .heapRef p3.1] } =
+      if ({ lo := lo, hi := hi } : FloatRangeModel).isEmpty then .inr none else .inl (some st7) := rfl
+  change Jvm.runJvmRes viewportHooks 30 MutableCellWindowViewportStateImpl_setScale_prog st0 = none
+  rw [h0to6, Jvm.runJvmRes_nonbranch viewportHooks 23 _ _ _ rfl rfl, hstep6, hemp]
+  rfl
 
 /-- Read the current offset value from a `MutableCellWindowViewportStateImpl` heap instance via `_offset$delegate`. -/
 def vpReadOffset? (h : Jvm.JvmHeap VpExt) (addr : Nat) : Option VpVal :=

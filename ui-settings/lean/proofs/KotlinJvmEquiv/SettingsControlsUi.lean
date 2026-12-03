@@ -45,15 +45,20 @@ inductive SettingsCtrlUserExt where
   | darkOptionsList
   | suspendBlock (setter : String) (arg : String)
   | jobObj
+  | coroutineSuspended
+  | continuation
+  | kfunc2 (name : String)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap tracking preferences values and launched coroutine setter/value updates. -/
+/-- Domain heap tracking preferences values and launched/applied coroutine setter/value updates. -/
 structure SettingsCtrlUserHeap where
   algPref : AlgorithmChoice := .hashLife
   darkPref : DarkThemeChoice := .followSystem
   clipPref : Bool := true
   launchedSetter : Option String := none
   launchedArg : Option String := none
+  appliedSetter : Option String := none
+  appliedArg : Option String := none
   deriving DecidableEq, Repr, Inhabited
 
 abbrev SettingsCtrlExt := ComposeExt SettingsCtrlUserExt
@@ -69,10 +74,24 @@ def settingsCtrlHooksWith
       fun _ args jh hp => some (none, jh, recordRecompose hp args)) :
     Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
   mkComposeHooks
+    (isSubtypeOf := fun a b =>
+      a == b || b == "java/lang/Object" ||
+      ((b == "kotlin/reflect/KFunction" || b == "kotlin/jvm/functions/Function2") &&
+        (a == "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$3$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$3$1$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$3$1$1")) ||
+      (b == "kotlin/coroutines/Continuation" &&
+        (a == "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$3$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$3$1$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$3$1$1")))
     (userCheckCast := fun cls u =>
       match u, cls with
       | .algOption _, "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationDropdownOption"
       | .algOption _, "com/alexvanyo/composelife/ui/mobile/component/DropdownOption" => some (.ext (.user u))
+      | .algType _, "com/alexvanyo/composelife/preferences/AlgorithmType" => some (.ext (.user u))
       | .darkOption _, "com/alexvanyo/composelife/ui/settings/DarkThemeConfigDropdownOption"
       | .darkOption _, "com/alexvanyo/composelife/ui/mobile/component/DropdownOption" => some (.ext (.user u))
       | .darkType _, "com/alexvanyo/composelife/preferences/DarkThemeConfig" => some (.ext (.user u))
@@ -83,6 +102,10 @@ def settingsCtrlHooksWith
       | .darkOptionsList, "java/util/List"
       | .darkOptionsList, "kotlinx/collections/immutable/ImmutableList" => some (.ext (.user u))
       | .suspendBlock _ _, "kotlin/jvm/functions/Function2" => some (.ext (.user u))
+      | .kfunc2 _, "kotlin/reflect/KFunction"
+      | .kfunc2 _, "kotlin/jvm/functions/Function2" => some (.ext (.user u))
+      | .composeLifePrefs, "com/alexvanyo/composelife/preferences/ComposeLifePreferences" => some (.ext (.user u))
+      | .continuation, "kotlin/coroutines/Continuation" => some (.ext (.user u))
       | _, _ => none)
     (descArity := liftedDescArity)
     (userGetStatic := fun _ cls field _ =>
@@ -144,44 +167,92 @@ def settingsCtrlHooksWith
       | _, _, _ => none)
     (userInvokeSpecial := fun st cls method _ args =>
       match cls, method, args with
-      | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1", "<init>", _ =>
-        some (some (.ext (.lambda "setAlgorithmChoice" 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$1$1", "<init>", _ =>
-        some (some (.ext (.lambda "setDarkThemeConfig" 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$1$1", "<init>", _ =>
-        some (some (.ext (.lambda "setEnableClipboardWatching" 0)), st.jvmHeap, st.heap)
+      | "kotlin/coroutines/jvm/internal/SuspendLambda", "<init>", [.heapRef _, .i32 _, _] =>
+        some (none, st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1", "<init>",
+          [recv, .ext (.user .composeLifePrefs)] =>
+        if recv.isRef && !recv.isNull then
+          some (some (.ext (.user (.kfunc2 "setAlgorithmChoice"))), st.jvmHeap, st.heap)
+        else none
+      | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$1$1", "<init>",
+          [recv, .ext (.user .composeLifePrefs)] =>
+        if recv.isRef && !recv.isNull then
+          some (some (.ext (.user (.kfunc2 "setDarkThemeConfig"))), st.jvmHeap, st.heap)
+        else none
+      | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$1$1", "<init>",
+          [recv, .ext (.user .composeLifePrefs)] =>
+        if recv.isRef && !recv.isNull then
+          some (some (.ext (.user (.kfunc2 "setEnableClipboardWatching"))), st.jvmHeap, st.heap)
+        else none
       | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$3$1$1", "<init>",
           [recv, setVal, .ext (.user (.algOption c)), _] =>
-        if recv.isNull then none
-        else (extractStr? setVal).map fun setterStr =>
-          (some (.ext (.user (.suspendBlock setterStr c.optionName))), st.jvmHeap, st.heap)
+        if !recv.isRef || recv.isNull then none
+        else
+          let setter? := match setVal with | .ext (.user (.kfunc2 s)) => some s | _ => extractStr? setVal
+          setter?.map fun setterStr =>
+            (some (.ext (.user (.suspendBlock setterStr c.optionName))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$3$1$1$1", "<init>",
           [recv, setVal, .ext (.user (.darkOption c)), _] =>
-        if recv.isNull then none
-        else (extractStr? setVal).map fun setterStr =>
-          (some (.ext (.user (.suspendBlock setterStr c.optionName))), st.jvmHeap, st.heap)
+        if !recv.isRef || recv.isNull then none
+        else
+          let setter? := match setVal with | .ext (.user (.kfunc2 s)) => some s | _ => extractStr? setVal
+          setter?.map fun setterStr =>
+            (some (.ext (.user (.suspendBlock setterStr c.optionName))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$3$1$1", "<init>",
           [recv, setVal, bVal, _] =>
-        if recv.isNull then none
-        else match extractStr? setVal, extractBool? bVal with
-        | some setterStr, some b =>
-          some (some (.ext (.user (.suspendBlock setterStr (if b then "true" else "false")))), st.jvmHeap, st.heap)
-        | _, _ => none
+        if !recv.isRef || recv.isNull then none
+        else
+          let setter? := match setVal with | .ext (.user (.kfunc2 s)) => some s | _ => extractStr? setVal
+          match setter?, extractBool? bVal with
+          | some setterStr, some b =>
+            some (some (.ext (.user (.suspendBlock setterStr (if b then "true" else "false")))), st.jvmHeap, st.heap)
+          | _, _ => none
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getAlgorithmImplementation", _ =>
+      | "kotlin/coroutines/intrinsics/IntrinsicsKt", "getCOROUTINE_SUSPENDED", [] =>
+        some (some (.ext (.user .coroutineSuspended)), st.jvmHeap, st.heap)
+      | "kotlin/ResultKt", "throwOnFailure", [.ext .unitObj] =>
+        some (none, st.jvmHeap, st.heap)
+      | "kotlin/coroutines/jvm/internal/Boxing", "boxBoolean", [bVal] =>
+        (extractBool? bVal).map fun b => (some (.boxedBool b), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setAlgorithmChoice",
+          [.ext (.user .composeLifePrefs), .ext (.user (.algType c)), cont] =>
+        if !cont.isRef || cont.isNull then none
+        else some (some (.ext .unitObj), st.jvmHeap,
+          { st.heap with user := { st.heap.user with
+            appliedSetter := some "setAlgorithmChoice", appliedArg := some c.optionName } })
+      | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setDarkThemeConfig",
+          [.ext (.user .composeLifePrefs), .ext (.user (.darkType c)), cont] =>
+        if !cont.isRef || cont.isNull then none
+        else some (some (.ext .unitObj), st.jvmHeap,
+          { st.heap with user := { st.heap.user with
+            appliedSetter := some "setDarkThemeConfig", appliedArg := some c.optionName } })
+      | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setEnableClipboardWatching",
+          [.ext (.user .composeLifePrefs), bVal, cont] =>
+        if !cont.isRef || cont.isNull then none
+        else (extractBool? bVal).map fun b =>
+          (some (.ext .unitObj), st.jvmHeap,
+            { st.heap with user := { st.heap.user with
+              appliedSetter := some "setEnableClipboardWatching",
+              appliedArg := some (if b then "true" else "false") } })
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getAlgorithmImplementation",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "AlgorithmImplementation"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getDarkThemeConfig", _ =>
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getDarkThemeConfig",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "DarkThemeConfig"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getEnableClipboardWatching", _ =>
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getEnableClipboardWatching",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "EnableClipboardWatching"))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt",
           "parameterizedStringResource", [.ext (.user (.paramStr k)), _, _] =>
         some (some (.str k), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUi_desktopKt", "get_values", _ =>
+      | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUi_desktopKt", "get_values",
+          [.ext (.user .algOptionCompanion)] =>
         some (some (.ext (.user .algOptionsList)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUi_desktopKt", "get_values", _ =>
+      | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUi_desktopKt", "get_values",
+          [.ext (.user .darkOptionCompanion)] =>
         some (some (.ext (.user .darkOptionsList)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/mobile/component/TextFieldDropdownKt", "TextFieldDropdown",
           [labelVal, curVal, allVals, cbVal, modVal, _, _, _] =>
@@ -367,6 +438,30 @@ theorem darkThemeConfigUi_setValue_launches (choice : DarkThemeChoice) :
       endSt.heap.user.launchedArg = some choice.optionName := by
   cases choice <;> exact ⟨_, rfl, rfl, rfl⟩
 
+private theorem darkThemeConfigUi_wrapper_followSystem :
+    runComposeUi settingsCtrlWrapperHooks 220 DarkThemeConfigUiKt_DarkThemeConfigUi_prog
+      (initComposeState
+        [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)),
+         (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+        { user := { darkPref := .followSystem } }) =
+      some (.unit, darkThemeConfigUiTree .followSystem, false, true) := rfl
+
+private theorem darkThemeConfigUi_wrapper_dark :
+    runComposeUi settingsCtrlWrapperHooks 220 DarkThemeConfigUiKt_DarkThemeConfigUi_prog
+      (initComposeState
+        [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)),
+         (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+        { user := { darkPref := .dark } }) =
+      some (.unit, darkThemeConfigUiTree .dark, false, true) := rfl
+
+private theorem darkThemeConfigUi_wrapper_light :
+    runComposeUi settingsCtrlWrapperHooks 220 DarkThemeConfigUiKt_DarkThemeConfigUi_prog
+      (initComposeState
+        [(0, .ext (.user .prefsHolder)), (1, .ext (.user .composeLifePrefs)),
+         (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+        { user := { darkPref := .light } }) =
+      some (.unit, darkThemeConfigUiTree .light, false, true) := rfl
+
 /-- Context-receiver wrapper overload executes lifted `DarkThemeConfigUi_1_prog` end-to-end,
     and both `updateScope` lambdas forward exact parameters, `updateChangedFlags`, and `$default`. -/
 theorem darkThemeConfigUi_wrapper_and_recompose (choice : DarkThemeChoice) (changed defMask : UInt32) :
@@ -398,7 +493,13 @@ theorem darkThemeConfigUi_wrapper_and_recompose (choice : DarkThemeChoice) (chan
       endSt.heap.recomposeArgs =
         [[.ext (.user (.darkType choice)), .ext (.lambda "setDark" 0), .ext (.modifier []),
           .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) := by
-  cases choice <;> exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+  cases choice
+  · exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl darkThemeConfigUi_wrapper_followSystem,
+      ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+  · exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl darkThemeConfigUi_wrapper_dark,
+      ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+  · exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl darkThemeConfigUi_wrapper_light,
+      ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 /-! ### Area 4: `EnableClipboardWatchingUiKt` -/
 

@@ -34,9 +34,12 @@ inductive BoolSettingUserExt where
   | composeLifePrefs
   | suspendBlock (setter : String) (arg : String)
   | jobObj
+  | coroutineSuspended
+  | continuation
+  | kfunc2 (name : String)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap tracking each of the 5 boolean preferences independently plus launched setter/value. -/
+/-- Domain heap tracking each of the 5 boolean preferences independently plus launched/applied setter and value. -/
 structure BoolSettingUserHeap where
   disableAGSL : Bool := false
   disableOpenGL : Bool := false
@@ -45,6 +48,8 @@ structure BoolSettingUserHeap where
   completedClipboardWatchingOnboarding : Bool := false
   launchedSetter : Option String := none
   launchedArg : Option String := none
+  appliedSetter : Option String := none
+  appliedArg : Option String := none
   deriving DecidableEq, Repr, Inhabited
 
 abbrev BoolSettingExt := ComposeExt BoolSettingUserExt
@@ -88,10 +93,20 @@ def boolSettingHooksWith
          a == "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1" ||
          a == "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1" ||
          a == "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1")) ||
+      (b == "kotlin/coroutines/Continuation" &&
+        (a == "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1" ||
+         a == "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1" ||
          a == "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1")))
     (userCheckCast := fun cls u =>
       match u, cls with
       | .suspendBlock _ _, "kotlin/jvm/functions/Function2" => some (.ext (.user u))
+      | .kfunc2 _, "kotlin/reflect/KFunction"
+      | .kfunc2 _, "kotlin/jvm/functions/Function2" => some (.ext (.user u))
+      | .composeLifePrefs, "com/alexvanyo/composelife/preferences/ComposeLifePreferences" => some (.ext (.user u))
+      | .continuation, "kotlin/coroutines/Continuation" => some (.ext (.user u))
       | _, _ => none)
     (descArity := liftedDescArity)
     (userGetStatic := fun _ cls field _ =>
@@ -127,37 +142,103 @@ def boolSettingHooksWith
       | _, _, _ => none)
     (userInvokeSpecial := fun st cls method _ args =>
       match cls, method, args with
-      | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1", "<init>", _ =>
-        some (some (.ext (.lambda "setDisableAGSL" 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1", "<init>", _ =>
-        some (some (.ext (.lambda "setDisableOpenGL" 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1", "<init>", _ =>
-        some (some (.ext (.lambda "setDoNotKeepProcess" 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1", "<init>", _ =>
-        some (some (.ext (.lambda "setEnableWindowShapeClipping" 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1", "<init>", _ =>
-        some (some (.ext (.lambda "setCompletedClipboardWatchingOnboarding" 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1", "<init>", [_, setVal, bVal, _]
-      | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1", "<init>", [_, setVal, bVal, _]
-      | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1", "<init>", [_, setVal, bVal, _]
-      | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1", "<init>", [_, setVal, bVal, _]
-      | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1", "<init>", [_, setVal, bVal, _] =>
-        match extractStr? setVal, extractBool? bVal with
-        | some setterStr, some b =>
-          some (some (.ext (.user (.suspendBlock setterStr (if b then "true" else "false")))), st.jvmHeap, st.heap)
-        | _, _ => none
+      | "kotlin/coroutines/jvm/internal/SuspendLambda", "<init>", [.heapRef _, .i32 _, _] =>
+        some (none, st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1", "<init>",
+          [recv, .ext (.user .composeLifePrefs)] =>
+        if recv.isRef && !recv.isNull then
+          some (some (.ext (.user (.kfunc2 "setDisableAGSL"))), st.jvmHeap, st.heap)
+        else none
+      | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1", "<init>",
+          [recv, .ext (.user .composeLifePrefs)] =>
+        if recv.isRef && !recv.isNull then
+          some (some (.ext (.user (.kfunc2 "setDisableOpenGL"))), st.jvmHeap, st.heap)
+        else none
+      | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1", "<init>",
+          [recv, .ext (.user .composeLifePrefs)] =>
+        if recv.isRef && !recv.isNull then
+          some (some (.ext (.user (.kfunc2 "setDoNotKeepProcess"))), st.jvmHeap, st.heap)
+        else none
+      | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1", "<init>",
+          [recv, .ext (.user .composeLifePrefs)] =>
+        if recv.isRef && !recv.isNull then
+          some (some (.ext (.user (.kfunc2 "setEnableWindowShapeClipping"))), st.jvmHeap, st.heap)
+        else none
+      | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1", "<init>",
+          [recv, .ext (.user .composeLifePrefs)] =>
+        if recv.isRef && !recv.isNull then
+          some (some (.ext (.user (.kfunc2 "setCompletedClipboardWatchingOnboarding"))), st.jvmHeap, st.heap)
+        else none
+      | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1", "<init>", [recv, setVal, bVal, _]
+      | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1", "<init>", [recv, setVal, bVal, _]
+      | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1", "<init>", [recv, setVal, bVal, _]
+      | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1", "<init>", [recv, setVal, bVal, _]
+      | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1", "<init>", [recv, setVal, bVal, _] =>
+        if !recv.isRef || recv.isNull then none
+        else
+          let setter? := match setVal with | .ext (.user (.kfunc2 s)) => some s | _ => extractStr? setVal
+          match setter?, extractBool? bVal with
+          | some setterStr, some b =>
+            some (some (.ext (.user (.suspendBlock setterStr (if b then "true" else "false")))), st.jvmHeap, st.heap)
+          | _, _ => none
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getDisableAGSL", _ =>
+      | "kotlin/coroutines/intrinsics/IntrinsicsKt", "getCOROUTINE_SUSPENDED", [] =>
+        some (some (.ext (.user .coroutineSuspended)), st.jvmHeap, st.heap)
+      | "kotlin/ResultKt", "throwOnFailure", [.ext .unitObj] =>
+        some (none, st.jvmHeap, st.heap)
+      | "kotlin/coroutines/jvm/internal/Boxing", "boxBoolean", [bVal] =>
+        (extractBool? bVal).map fun b => (some (.boxedBool b), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setDisabledAGSL",
+          [.ext (.user .composeLifePrefs), bVal, cont] =>
+        if !cont.isRef || cont.isNull then none
+        else (extractBool? bVal).map fun b =>
+          (some (.ext .unitObj), st.jvmHeap,
+            { st.heap with user := { st.heap.user with
+              appliedSetter := some "setDisabledAGSL", appliedArg := some (if b then "true" else "false") } })
+      | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setDisableOpenGL",
+          [.ext (.user .composeLifePrefs), bVal, cont] =>
+        if !cont.isRef || cont.isNull then none
+        else (extractBool? bVal).map fun b =>
+          (some (.ext .unitObj), st.jvmHeap,
+            { st.heap with user := { st.heap.user with
+              appliedSetter := some "setDisableOpenGL", appliedArg := some (if b then "true" else "false") } })
+      | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setDoNotKeepProcess",
+          [.ext (.user .composeLifePrefs), bVal, cont] =>
+        if !cont.isRef || cont.isNull then none
+        else (extractBool? bVal).map fun b =>
+          (some (.ext .unitObj), st.jvmHeap,
+            { st.heap with user := { st.heap.user with
+              appliedSetter := some "setDoNotKeepProcess", appliedArg := some (if b then "true" else "false") } })
+      | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setEnableWindowShapeClipping",
+          [.ext (.user .composeLifePrefs), bVal, cont] =>
+        if !cont.isRef || cont.isNull then none
+        else (extractBool? bVal).map fun b =>
+          (some (.ext .unitObj), st.jvmHeap,
+            { st.heap with user := { st.heap.user with
+              appliedSetter := some "setEnableWindowShapeClipping", appliedArg := some (if b then "true" else "false") } })
+      | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setCompletedClipboardWatchingOnboarding",
+          [.ext (.user .composeLifePrefs), bVal, cont] =>
+        if !cont.isRef || cont.isNull then none
+        else (extractBool? bVal).map fun b =>
+          (some (.ext .unitObj), st.jvmHeap,
+            { st.heap with user := { st.heap.user with
+              appliedSetter := some "setCompletedClipboardWatchingOnboarding", appliedArg := some (if b then "true" else "false") } })
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getDisableAGSL",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "DisableAGSL"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getDisableOpenGL", _ =>
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getDisableOpenGL",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "DisableOpenGL"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getDoNotKeepProcess", _ =>
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getDoNotKeepProcess",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "DoNotKeepProcess"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getEnableWindowShapeClipping", _ =>
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getEnableWindowShapeClipping",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "EnableWindowShapeClipping"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getClipboardWatchingOnboardingCompleted", _ =>
+      | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getClipboardWatchingOnboardingCompleted",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "ClipboardWatchingOnboardingCompleted"))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt",
           "parameterizedStringResource", [.ext (.user (.paramStr k)), _, _] =>
@@ -598,5 +679,425 @@ theorem clipboardOnboardingUi_skipping_soundness (v : Bool) :
   cases v
   · exact boolToggleSkip_of_eval _ _ false clipboardOnboardingSkip_false
   · exact boolToggleSkip_of_eval _ _ true clipboardOnboardingSkip_true
+
+/-- Hooks executing the lifted `$3$1$1.invokeSuspend` -> `$1$1.invoke(Object, Object)` ->
+    `$1$1.invoke(boolean, Continuation)` -> `ComposeLifePreferencesKt.set*` bytecode chain. -/
+def boolSettingInnerHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+  let base := boolSettingHooks
+  let stepVirt (st : Jvm.JvmState BoolSettingExt BoolSettingHeap) (cls method desc : String) :=
+    match cls, method, desc, st.stack with
+    | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1", "invoke",
+        "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
+      match Jvm.runJvmRes base 30 DisableAGSLUiKt_DisableAGSLUi_1_1_invoke_prog
+          (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
+      | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+      | none => .inr none
+    | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1", "invoke",
+        "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
+      match Jvm.runJvmRes base 30 DisableOpenGLUiKt_DisableOpenGLUi_1_1_invoke_prog
+          (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
+      | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+      | none => .inr none
+    | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1", "invoke",
+        "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
+      match Jvm.runJvmRes base 30 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_invoke_prog
+          (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
+      | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+      | none => .inr none
+    | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1", "invoke",
+        "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
+      match Jvm.runJvmRes base 30 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_invoke_prog
+          (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
+      | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+      | none => .inr none
+    | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1", "invoke",
+        "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
+      match Jvm.runJvmRes base 30
+          ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_1_invoke_prog
+          (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
+      | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+      | none => .inr none
+    | _, _, _, _ => base.stepInvokeVirtual st cls method desc
+  let midHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+    { base with stepInvokeVirtual := stepVirt }
+  { midHooks with
+    stepInvokeInterface := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "kotlin/jvm/functions/Function2", "invoke",
+          "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+          cont :: arg1 :: .heapRef fnAddr :: rest =>
+        let prog? : Option (List Jvm.JvmInstr) :=
+          match st.jvmHeap.get? fnAddr with
+          | some (.instance "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1" _) =>
+            some DisableAGSLUiKt_DisableAGSLUi_1_1_invoke_1_prog
+          | some (.instance "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1" _) =>
+            some DisableOpenGLUiKt_DisableOpenGLUi_1_1_invoke_1_prog
+          | some (.instance "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1" _) =>
+            some DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_invoke_1_prog
+          | some (.instance "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1" _) =>
+            some EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_invoke_1_prog
+          | some (.instance "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1" _) =>
+            some ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_1_invoke_1_prog
+          | _ => none
+        match prog? with
+        | some prog =>
+          match Jvm.runJvmRes midHooks 30 prog
+              (initComposeState [(0, .heapRef fnAddr), (1, arg1), (2, cont)] st.heap st.jvmHeap) with
+          | some (ret, endSt) =>
+            .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+          | none => .inr none
+        | none => base.stepInvokeInterface st cls method desc
+      | _, _, _, _ => base.stepInvokeInterface st cls method desc }
+
+/-- Helper executing a lifted `$3$1$1.<init>` followed by `$3$1$1.invokeSuspend` against a `$1$1` setter reference. -/
+def mkBoolInnerHeap (fnCls suspCls : String) : Jvm.JvmHeap BoolSettingExt :=
+  { objects := #[
+      .instance fnCls [("receiver", .ext (.user .composeLifePrefs))],
+      .instance suspCls [("label", .i32 0)]
+    ] }
+
+/-- Inner class bytecode verification for all 5 boolean settings:
+    each `$3$1$1.<init>` + `$3$1$1.invokeSuspend` -> `$1$1.invoke` chain forwards the exact un-inverted `v`
+    to the exact `ComposeLifePreferencesKt.set*` target. -/
+theorem disableAGSLUi_inner_setter_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1"
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingInnerHooks 30 DisableAGSLUiKt_DisableAGSLUi_3_1_1_init_prog
+        (initComposeState [(0, .heapRef 1), (1, .heapRef 0), (2, .i32 (if v then 1 else 0)), (3, .null)] default jh0) =
+        some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingInnerHooks 60 DisableAGSLUiKt_DisableAGSLUi_3_1_1_invokeSuspend_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] st1.heap st1.jvmHeap) =
+        some (.ext .unitObj, st2) ∧
+      st2.heap.user.appliedSetter = some "setDisabledAGSL" ∧
+      st2.heap.user.appliedArg = some (if v then "true" else "false") := by
+  cases v <;> exact ⟨_, _, rfl, rfl, rfl, rfl⟩
+
+theorem disableOpenGLUi_inner_setter_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1"
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingInnerHooks 30 DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_init_prog
+        (initComposeState [(0, .heapRef 1), (1, .heapRef 0), (2, .i32 (if v then 1 else 0)), (3, .null)] default jh0) =
+        some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingInnerHooks 60 DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_invokeSuspend_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] st1.heap st1.jvmHeap) =
+        some (.ext .unitObj, st2) ∧
+      st2.heap.user.appliedSetter = some "setDisableOpenGL" ∧
+      st2.heap.user.appliedArg = some (if v then "true" else "false") := by
+  cases v <;> exact ⟨_, _, rfl, rfl, rfl, rfl⟩
+
+theorem doNotKeepProcessUi_inner_setter_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1"
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingInnerHooks 30 DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_init_prog
+        (initComposeState [(0, .heapRef 1), (1, .heapRef 0), (2, .i32 (if v then 1 else 0)), (3, .null)] default jh0) =
+        some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingInnerHooks 60 DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_invokeSuspend_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] st1.heap st1.jvmHeap) =
+        some (.ext .unitObj, st2) ∧
+      st2.heap.user.appliedSetter = some "setDoNotKeepProcess" ∧
+      st2.heap.user.appliedArg = some (if v then "true" else "false") := by
+  cases v <;> exact ⟨_, _, rfl, rfl, rfl, rfl⟩
+
+theorem enableWindowShapeClippingUi_inner_setter_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1"
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingInnerHooks 30 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_init_prog
+        (initComposeState [(0, .heapRef 1), (1, .heapRef 0), (2, .i32 (if v then 1 else 0)), (3, .null)] default jh0) =
+        some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingInnerHooks 60
+        EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_invokeSuspend_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] st1.heap st1.jvmHeap) =
+        some (.ext .unitObj, st2) ∧
+      st2.heap.user.appliedSetter = some "setEnableWindowShapeClipping" ∧
+      st2.heap.user.appliedArg = some (if v then "true" else "false") := by
+  cases v <;> exact ⟨_, _, rfl, rfl, rfl, rfl⟩
+
+theorem clipboardOnboardingUi_inner_setter_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1"
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingInnerHooks 30
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_init_prog
+        (initComposeState [(0, .heapRef 1), (1, .heapRef 0), (2, .i32 (if v then 1 else 0)), (3, .null)] default jh0) =
+        some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingInnerHooks 60
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_invokeSuspend_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] st1.heap st1.jvmHeap) =
+        some (.ext .unitObj, st2) ∧
+      st2.heap.user.appliedSetter = some "setCompletedClipboardWatchingOnboarding" ∧
+      st2.heap.user.appliedArg = some (if v then "true" else "false") := by
+  cases v <;> exact ⟨_, _, rfl, rfl, rfl, rfl⟩
+
+/-- End-to-end coroutine dispatch hooks covering `$3$1$1.create`, `$3$1$1.invoke`, and `$3$1$1.invoke(Object, Object)`. -/
+def boolSettingCoroutineHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+  let inner := boolSettingInnerHooks
+  let initProg? (cls : String) : Option (List Jvm.JvmInstr) :=
+    match cls with
+    | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1" =>
+      some DisableAGSLUiKt_DisableAGSLUi_3_1_1_init_prog
+    | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1" =>
+      some DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_init_prog
+    | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1" =>
+      some DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_init_prog
+    | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1" =>
+      some EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_init_prog
+    | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1" =>
+      some ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_init_prog
+    | _ => none
+  let createProg? (cls : String) : Option (List Jvm.JvmInstr) :=
+    match cls with
+    | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1" =>
+      some DisableAGSLUiKt_DisableAGSLUi_3_1_1_create_prog
+    | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1" =>
+      some DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_create_prog
+    | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1" =>
+      some DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_create_prog
+    | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1" =>
+      some EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_create_prog
+    | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1" =>
+      some ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_create_prog
+    | _ => none
+  let suspendProg? (cls : String) : Option (List Jvm.JvmInstr) :=
+    match cls with
+    | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1" =>
+      some DisableAGSLUiKt_DisableAGSLUi_3_1_1_invokeSuspend_prog
+    | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1" =>
+      some DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_invokeSuspend_prog
+    | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1" =>
+      some DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_invokeSuspend_prog
+    | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1" =>
+      some EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_invokeSuspend_prog
+    | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1" =>
+      some ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_invokeSuspend_prog
+    | _ => none
+  let invokeProg? (cls : String) : Option (List Jvm.JvmInstr) :=
+    match cls with
+    | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1" =>
+      some DisableAGSLUiKt_DisableAGSLUi_3_1_1_invoke_prog
+    | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1" =>
+      some DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_invoke_prog
+    | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1" =>
+      some DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_invoke_prog
+    | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1" =>
+      some EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_invoke_prog
+    | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1" =>
+      some ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_invoke_prog
+    | _ => none
+  let createHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+    { inner with
+      stepNewClass := fun st cls =>
+        if (initProg? cls).isSome then
+          let (addr, jh') := st.jvmHeap.alloc (.instance cls [("label", .i32 0)])
+          .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh' })
+        else inner.stepNewClass st cls
+      stepInvokeSpecial := fun st cls method desc =>
+        match method, initProg? cls, st.stack with
+        | "<init>", some prog, cont :: bVal :: setVal :: recv :: rest =>
+          match Jvm.runJvmRes inner 30 prog
+              (initComposeState [(0, recv), (1, setVal), (2, bVal), (3, cont)] st.heap st.jvmHeap) with
+          | some (_, endSt) =>
+            .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+          | none => .inr none
+        | _, _, _ => inner.stepInvokeSpecial st cls method desc }
+  let invokeHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+    { createHooks with
+      stepInvokeVirtual := fun st cls method desc =>
+        match method, desc, st.stack with
+        | "create", "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;",
+            cont :: arg0 :: recv :: rest =>
+          match createProg? cls with
+          | some prog =>
+            match Jvm.runJvmRes createHooks 30 prog
+                (initComposeState [(0, recv), (1, arg0), (2, cont)] st.heap st.jvmHeap) with
+            | some (ret, endSt) =>
+              .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+            | none => .inr none
+          | none => createHooks.stepInvokeVirtual st cls method desc
+        | "invokeSuspend", "(Ljava/lang/Object;)Ljava/lang/Object;", arg0 :: recv :: rest =>
+          match suspendProg? cls with
+          | some prog =>
+            match Jvm.runJvmRes inner 60 prog
+                (initComposeState [(0, recv), (1, arg0)] st.heap st.jvmHeap) with
+            | some (ret, endSt) =>
+              .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+            | none => .inr none
+          | none => createHooks.stepInvokeVirtual st cls method desc
+        | _, _, _ => createHooks.stepInvokeVirtual st cls method desc }
+  { invokeHooks with
+    stepInvokeVirtual := fun st cls method desc =>
+      match method, desc, st.stack with
+      | "invoke", "(Lkotlinx/coroutines/CoroutineScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+          cont :: scope :: recv :: rest =>
+        match invokeProg? cls with
+        | some prog =>
+          match Jvm.runJvmRes invokeHooks 60 prog
+              (initComposeState [(0, recv), (1, scope), (2, cont)] st.heap st.jvmHeap) with
+          | some (ret, endSt) =>
+            .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+          | none => .inr none
+        | none => invokeHooks.stepInvokeVirtual st cls method desc
+      | _, _, _ => invokeHooks.stepInvokeVirtual st cls method desc }
+
+/-- Direct coverage of `$1$1.invoke`, `$1$1.invoke(Object, Object)`, `$3$1$1.create`, `$3$1$1.invoke`,
+    and `$3$1$1.invoke(Object, Object)` for all 5 boolean settings. -/
+theorem disableAGSLUi_inner_bridges_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1"
+    let jh1 : Jvm.JvmHeap BoolSettingExt :=
+      { objects := #[
+          .instance "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1"
+            [("receiver", .ext (.user .composeLifePrefs))],
+          .instance "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1"
+            [("$setDisableAGSL", .heapRef 0), ("$disabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
+        ] }
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DisableAGSLUiKt_DisableAGSLUi_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisabledAGSL" ∧
+        st.heap.user.appliedArg = some (if v then "true" else "false")) ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DisableAGSLUiKt_DisableAGSLUi_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 0), (1, .boxedBool v), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisabledAGSL") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DisableAGSLUiKt_DisableAGSLUi_3_1_1_create_prog
+        (initComposeState [(0, .heapRef 1), (1, .null), (2, .ext (.user .continuation))] default jh1) =
+        some (.heapRef 2, st)) ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 DisableAGSLUiKt_DisableAGSLUi_3_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisabledAGSL") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 DisableAGSLUiKt_DisableAGSLUi_3_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisabledAGSL" ∧
+        st.heap.user.appliedArg = some (if v then "true" else "false")) := by
+  cases v <;> exact ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+theorem disableOpenGLUi_inner_bridges_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1"
+    let jh1 : Jvm.JvmHeap BoolSettingExt :=
+      { objects := #[
+          .instance "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1"
+            [("receiver", .ext (.user .composeLifePrefs))],
+          .instance "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1"
+            [("$setDisableOpenGL", .heapRef 0), ("$disabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
+        ] }
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DisableOpenGLUiKt_DisableOpenGLUi_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisableOpenGL") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DisableOpenGLUiKt_DisableOpenGLUi_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 0), (1, .boxedBool v), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisableOpenGL") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_create_prog
+        (initComposeState [(0, .heapRef 1), (1, .null), (2, .ext (.user .continuation))] default jh1) =
+        some (.heapRef 2, st)) ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisableOpenGL") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisableOpenGL" ∧
+        st.heap.user.appliedArg = some (if v then "true" else "false")) := by
+  cases v <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+theorem doNotKeepProcessUi_inner_bridges_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1"
+    let jh1 : Jvm.JvmHeap BoolSettingExt :=
+      { objects := #[
+          .instance "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1"
+            [("receiver", .ext (.user .composeLifePrefs))],
+          .instance "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1"
+            [("$setDoNotKeepProcess", .heapRef 0), ("$disabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
+        ] }
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDoNotKeepProcess") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 0), (1, .boxedBool v), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDoNotKeepProcess") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_create_prog
+        (initComposeState [(0, .heapRef 1), (1, .null), (2, .ext (.user .continuation))] default jh1) =
+        some (.heapRef 2, st)) ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDoNotKeepProcess") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDoNotKeepProcess" ∧
+        st.heap.user.appliedArg = some (if v then "true" else "false")) := by
+  cases v <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+theorem enableWindowShapeClippingUi_inner_bridges_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1"
+    let jh1 : Jvm.JvmHeap BoolSettingExt :=
+      { objects := #[
+          .instance "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1"
+            [("receiver", .ext (.user .composeLifePrefs))],
+          .instance "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1"
+            [("$setEnableWindowShapeClipping", .heapRef 0), ("$enabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
+        ] }
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setEnableWindowShapeClipping") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 0), (1, .boxedBool v), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setEnableWindowShapeClipping") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_create_prog
+        (initComposeState [(0, .heapRef 1), (1, .null), (2, .ext (.user .continuation))] default jh1) =
+        some (.heapRef 2, st)) ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setEnableWindowShapeClipping") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setEnableWindowShapeClipping" ∧
+        st.heap.user.appliedArg = some (if v then "true" else "false")) := by
+  cases v <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+theorem clipboardOnboardingUi_inner_bridges_equiv (v : Bool) :
+    let jh0 := mkBoolInnerHeap
+      "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1"
+    let jh1 : Jvm.JvmHeap BoolSettingExt :=
+      { objects := #[
+          .instance "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1"
+            [("receiver", .ext (.user .composeLifePrefs))],
+          .instance "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1"
+            [("$setCompletedClipboardWatchingOnboarding", .heapRef 0), ("$disabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
+        ] }
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setCompletedClipboardWatchingOnboarding") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 0), (1, .boxedBool v), (2, .ext (.user .continuation))] default jh0) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setCompletedClipboardWatchingOnboarding") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_create_prog
+        (initComposeState [(0, .heapRef 1), (1, .null), (2, .ext (.user .continuation))] default jh1) =
+        some (.heapRef 2, st)) ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_invoke_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setCompletedClipboardWatchingOnboarding") ∧
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_invoke_1_prog
+        (initComposeState [(0, .heapRef 1), (1, .ext .coroutineScope), (2, .ext (.user .continuation))] default jh1) =
+        some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setCompletedClipboardWatchingOnboarding" ∧
+        st.heap.user.appliedArg = some (if v then "true" else "false")) := by
+  cases v <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 end UiSettings.KotlinJvmVerification

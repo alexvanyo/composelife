@@ -804,10 +804,18 @@ def lift_method(
             lifted.append(f".{op} {lean_str_lit(owner)} {lean_str_lit(member)} {lean_str_lit(desc)}")
         elif op == "invokedynamic":
             bsm_idx, member, desc = parse_invokedynamic_ref(arg)
-            bsm_kind, bsm_arg = method.bootstrap_methods.get(bsm_idx, (member, ""))
+            if bsm_idx not in method.bootstrap_methods:
+                raise ValueError(
+                    f"Missing BootstrapMethods entry #{bsm_idx} for invokedynamic {member}:{desc} "
+                    f"in {method.owner_internal}.{method.name}"
+                )
+            bsm_kind, bsm_arg = method.bootstrap_methods[bsm_idx]
             if collected_arities is not None:
                 descs = collected_arities.setdefault(("<invokedynamic>", bsm_kind), {})
                 descs[desc] = descs.get(desc, 0) + 1
+                if bsm_kind == "LambdaMetafactory" and parse_sam_arity(desc) is not None:
+                    sam_descs = collected_arities.setdefault(("<invokedynamic-packed>", bsm_kind), {})
+                    sam_descs[desc] = sam_descs.get(desc, 0) + 1
             lifted.append(
                 f".invokedynamic {lean_str_lit(bsm_kind)} {lean_str_lit(bsm_arg)} {lean_str_lit(desc)}"
             )
@@ -815,6 +823,20 @@ def lift_method(
             raise ValueError(f"Unsupported JVM opcode: {op} {arg}")
 
     return lifted
+
+
+def parse_sam_arity(desc: str) -> int | None:
+    """Returns N if `desc` has return type `Lkotlin/jvm/functions/FunctionN;` for N in 0..6."""
+    idx = desc.find(")")
+    if idx < 0:
+        return None
+    ret = desc[idx + 1:]
+    prefix = "Lkotlin/jvm/functions/Function"
+    if ret.startswith(prefix) and ret.endswith(";"):
+        digit = ret[len(prefix):-1]
+        if len(digit) == 1 and "0" <= digit <= "6":
+            return int(digit)
+    return None
 
 
 def strip_kotlin_mangle(jvm_name: str) -> str:
@@ -1009,9 +1031,36 @@ def generate_lean_bytecode_file(
             )
             owner_arms: list[str] = []
             for owner, descs in ordered_owners:
+                if owner == "<invokedynamic-packed>":
+                    packed_vals = {
+                        count_desc_args(d) * 16 + a
+                        for d in descs
+                        if (a := parse_sam_arity(d)) is not None
+                    }
+                    max_desc_len = max(len(d) for d in descs)
+                    if len(packed_vals) == 1 and max_desc_len > 80:
+                        owner_arms.append(
+                            f"    | {lean_str_lit(owner)} => some {next(iter(packed_vals))}"
+                        )
+                    else:
+                        uses_desc = True
+                        owner_arms.append(f"    | {lean_str_lit(owner)} =>")
+                        owner_arms.append("      match desc with")
+                        for desc, _ in sorted(
+                            descs.items(), key=lambda kv: (len(kv[0]), -kv[1], kv[0])
+                        ):
+                            sam_arity = parse_sam_arity(desc)
+                            if sam_arity is not None:
+                                packed = count_desc_args(desc) * 16 + sam_arity
+                                owner_arms.append(
+                                    f"      | {lean_str_lit(desc)} => some {packed}"
+                                )
+                        owner_arms.append("      | _ => none")
+                    continue
                 arities = {count_desc_args(d) for d in descs}
                 max_desc_len = max(len(d) for d in descs)
                 if len(arities) == 1 and max_desc_len > 80:
+                    # Verified against `countDescArgs` on every lifted call site by `Jvm.Audit`.
                     owner_arms.append(f"    | {lean_str_lit(owner)} => some {next(iter(arities))}")
                 elif len(arities) == 1:
                     uses_desc = True
@@ -1024,7 +1073,7 @@ def generate_lean_bytecode_file(
                     uses_desc = True
                     owner_arms.append(f"    | {lean_str_lit(owner)} =>")
                     owner_arms.append("      match desc with")
-                    for desc, _ in sorted(descs.items(), key=lambda kv: (-kv[1], len(kv[0]), kv[0])):
+                    for desc, _ in sorted(descs.items(), key=lambda kv: (len(kv[0]), -kv[1], kv[0])):
                         owner_arms.append(f"      | {lean_str_lit(desc)} => some {count_desc_args(desc)}")
                     owner_arms.append("      | _ => none")
             if owner_arms:

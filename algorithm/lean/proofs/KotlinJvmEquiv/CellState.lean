@@ -155,7 +155,7 @@ private def csCheckCastNonHeap (cls : String) (v : CsVal) : Option CsVal :=
     if cls == "java/lang/String" || cls == "java/lang/CharSequence" ||
        cls == "java/lang/Object" || cls == "java/io/Serializable" ||
        cls == "java/lang/Comparable" then some v else none
-  | _ => if cls == "java/lang/Object" then some v else none
+  | _ => if cls == "java/lang/Object" && v.isRef then some v else none
 
 /-- Core hooks for `CellState`, `CellStateKt`, and `CellStateImpl`, parameterized by an optional
 `CellState.offsetBy--gyyYBs` dispatcher so `mkCellStateHooks` can execute lifted `CellState_offsetBy_prog`. -/
@@ -214,9 +214,9 @@ def mkCellStateCoreHooks
         .inl (some { st with pc := st.pc + 1, stack := rest })
       else .inr none
     | "com/alexvanyo/composelife/model/CellStateImpl", "<init>", "(Ljava/util/Set;)V",
-        setRef :: .heapRef addr :: rest =>
-      if csHasInstanceType st.jvmHeap addr csImplCls && !setRef.isNull then
-        let h' := csSetField st.jvmHeap addr csImplCls "aliveCells" setRef
+        .heapRef sAddr :: .heapRef addr :: rest =>
+      if csHasInstanceType st.jvmHeap addr csImplCls && csHasInstanceType st.jvmHeap sAddr "java/util/Set" then
+        let h' := csSetField st.jvmHeap addr csImplCls "aliveCells" (.heapRef sAddr)
         .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
       else .inr none
     | "java/util/ArrayList", "<init>", "(I)V", cap :: .heapRef addr :: rest =>
@@ -267,37 +267,55 @@ def mkCellStateCoreHooks
         [("left", .i32 0), ("top", .i32 0), ("right", .i32 0), ("bottom", .i32 0)])
       .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
     | "java/lang/Object", "hashCode", "()I", v :: rest =>
-      if v.isNull then .inr none
-      else .inl (some { st with pc := st.pc + 1, stack := .i32 (hashCodeFn v) :: rest })
+      if v.isRef && !v.isNull then
+        .inl (some { st with pc := st.pc + 1, stack := .i32 (hashCodeFn v) :: rest })
+      else .inr none
     | _, _, _, _ => .inr none
   stepInvokeInterface st cls method desc :=
     match cls, method, desc, st.stack with
     | "java/util/Set", "isEmpty", "()Z", .heapRef addr :: rest =>
-      match getCsCol? st.jvmHeap addr with
-      | some elems =>
-        .inl (some { st with pc := st.pc + 1, stack := .i32 (if elems.isEmpty then 1 else 0) :: rest })
-      | none => .inr none
+      if csHasInstanceType st.jvmHeap addr "java/util/Set" then
+        match getCsCol? st.jvmHeap addr with
+        | some elems =>
+          .inl (some { st with pc := st.pc + 1, stack := .i32 (if elems.isEmpty then 1 else 0) :: rest })
+        | none => .inr none
+      else .inr none
     | "java/util/Set", "size", "()I", .heapRef addr :: rest =>
-      match getCsCol? st.jvmHeap addr with
-      | some elems =>
-        .inl (some { st with pc := st.pc + 1, stack := .i32 (UInt32.ofNat elems.size) :: rest })
-      | none => .inr none
+      if csHasInstanceType st.jvmHeap addr "java/util/Set" then
+        match getCsCol? st.jvmHeap addr with
+        | some elems =>
+          .inl (some { st with pc := st.pc + 1, stack := .i32 (UInt32.ofNat elems.size) :: rest })
+        | none => .inr none
+      else .inr none
     | "java/util/Set", "contains", "(Ljava/lang/Object;)Z", elem :: .heapRef addr :: rest =>
-      match getCsCol? st.jvmHeap addr with
-      | some elems =>
-        .inl (some { st with pc := st.pc + 1, stack := .i32 (if arrayContainsVal elems elem then 1 else 0) :: rest })
-      | none => .inr none
+      if csHasInstanceType st.jvmHeap addr "java/util/Set" then
+        match getCsCol? st.jvmHeap addr with
+        | some elems =>
+          .inl (some { st with pc := st.pc + 1, stack := .i32 (if arrayContainsVal elems elem then 1 else 0) :: rest })
+        | none => .inr none
+      else .inr none
     | "java/util/Set", "containsAll", "(Ljava/util/Collection;)Z",
         .heapRef otherAddr :: .heapRef addr :: rest =>
-      match getCsCol? st.jvmHeap addr, getCsCol? st.jvmHeap otherAddr with
-      | some a, some b =>
-        .inl (some { st with pc := st.pc + 1, stack := .i32 (if arrayContainsAll a b then 1 else 0) :: rest })
-      | _, _ => .inr none
+      if csHasInstanceType st.jvmHeap addr "java/util/Set" &&
+         csHasInstanceType st.jvmHeap otherAddr "java/util/Collection" then
+        match getCsCol? st.jvmHeap addr, getCsCol? st.jvmHeap otherAddr with
+        | some a, some b =>
+          .inl (some { st with pc := st.pc + 1, stack := .i32 (if arrayContainsAll a b then 1 else 0) :: rest })
+        | _, _ => .inr none
+      else .inr none
     | "java/util/Collection", "add", "(Ljava/lang/Object;)Z", elem :: .heapRef addr :: rest =>
       match getCsCol? st.jvmHeap addr with
       | some elems =>
-        let h' := setCsCol st.jvmHeap addr (Array.mk (elems.toList ++ [elem]))
-        .inl (some { st with pc := st.pc + 1, stack := .i32 1 :: rest, jvmHeap := h' })
+        if csHasInstanceType st.jvmHeap addr "java/util/Set" then
+          if arrayContainsVal elems elem then
+            .inl (some { st with pc := st.pc + 1, stack := .i32 0 :: rest })
+          else
+            let h' := setCsCol st.jvmHeap addr (Array.mk (elems.toList ++ [elem]))
+            .inl (some { st with pc := st.pc + 1, stack := .i32 1 :: rest, jvmHeap := h' })
+        else if csHasInstanceType st.jvmHeap addr "java/util/List" then
+          let h' := setCsCol st.jvmHeap addr (Array.mk (elems.toList ++ [elem]))
+          .inl (some { st with pc := st.pc + 1, stack := .i32 1 :: rest, jvmHeap := h' })
+        else .inr none
       | none => .inr none
     | "java/lang/Iterable", "iterator", "()Ljava/util/Iterator;", .heapRef colAddr :: rest =>
       if (getCsCol? st.jvmHeap colAddr).isSome then

@@ -489,9 +489,9 @@ theorem holderImplCompanion_serializer_equiv (fnId serId : Nat) (hp : HolderHeap
       getField? endSt.jvmHeap 0 "$convertFromSurrogate" =
         some (.ext (.lambda
           "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion.serializer$lambda$0:(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
-          (.fn2 fnId))) ∧
+          (.fn2 fnId) 1)) ∧
       getField? endSt.jvmHeap 0 "$convertToSurrogate" =
-        some (.ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none)) := by
+        some (.ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none 1)) := by
   exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem surrogatingSerializer_init_equiv (serialName : String) (serId fnId : Nat) (hp : HolderHeap) :
@@ -500,8 +500,8 @@ theorem surrogatingSerializer_init_equiv (serialName : String) (serId fnId : Nat
           "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion$serializer$$inlined$SurrogatingSerializer$1" []] }
     let fromLam : HVal := .ext (.lambda
       "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion.serializer$lambda$0:(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
-      (.fn2 fnId))
-    let toLam : HVal := .ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none)
+      (.fn2 fnId) 1)
+    let toLam : HVal := .ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none 1)
     ∃ endSt,
       Jvm.runJvmRes holderBaseHooks 25
         SessionValueHolderImpl_Companion_serializer__inlined_SurrogatingSerializer_1_init_prog
@@ -530,7 +530,7 @@ theorem surrogatingSerializer_deserialize_equiv
     (serId fnId : Nat) (hp : HolderHeap) :
     let fromLam : HVal := .ext (.lambda
       "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion.serializer$lambda$0:(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
-      (.fn2 fnId))
+      (.fn2 fnId) 1)
     let jh : Jvm.JvmHeap HolderExt :=
       { objects := #[.instance
           "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion$serializer$$inlined$SurrogatingSerializer$1"
@@ -548,7 +548,7 @@ theorem surrogatingSerializer_deserialize_equiv
 
 theorem surrogatingSerializer_serialize_equiv
     (s : State Nat) (serId fnId : Nat) (hp : HolderHeap) :
-    let toLam : HVal := .ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none)
+    let toLam : HVal := .ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none 1)
     let jh : Jvm.JvmHeap HolderExt :=
       { objects := #[
           .instance "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl"
@@ -579,8 +579,8 @@ theorem surrogatingSerializer_roundtrip_equiv
     (s : State Nat) (serId fnId : Nat) (hp : HolderHeap) :
     let fromLam : HVal := .ext (.lambda
       "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion.serializer$lambda$0:(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
-      (.fn2 fnId))
-    let toLam : HVal := .ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none)
+      (.fn2 fnId) 1)
+    let toLam : HVal := .ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none 1)
     let jh : Jvm.JvmHeap HolderExt :=
       { objects := #[
           .instance "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl"

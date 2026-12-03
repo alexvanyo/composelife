@@ -152,15 +152,15 @@ def navBarHooks
           [.ext (.user (.backstackEntry tab))] =>
         some (some (.ext (.user (.tabDest tab))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
-          "getLambda$1867934115$ComposeLife_ui_app", _, _ =>
+          "getLambda$1867934115$ComposeLife_ui_app", _, [.ext (.user .singletonsObj)] =>
         let (id, hp') := allocLambda st.heap navSingSpeedSig []
         some (some (.ext (.composableLambda 1867934115 navSingSpeedSig id)), st.jvmHeap, hp')
       | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
-          "getLambda$1605994714$ComposeLife_ui_app", _, _ =>
+          "getLambda$1605994714$ComposeLife_ui_app", _, [.ext (.user .singletonsObj)] =>
         let (id, hp') := allocLambda st.heap navSingEditSig []
         some (some (.ext (.composableLambda 1605994714 navSingEditSig id)), st.jvmHeap, hp')
       | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
-          "getLambda$-476556645$ComposeLife_ui_app", _, _ =>
+          "getLambda$-476556645$ComposeLife_ui_app", _, [.ext (.user .singletonsObj)] =>
         let (id, hp') := allocLambda st.heap navSingSettingsSig []
         some (some (.ext (.composableLambda 3818410651 navSingSettingsSig id)), st.jvmHeap, hp')
       | cls, "invoke", "()V", [selfVal] =>
@@ -178,15 +178,20 @@ def navBarHooks
       | _, _, _, _ => none)
     (userInvokeSpecial := fun st cls method _ args =>
       match cls, method, args with
-      | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "<init>", _ =>
-        some (none, st.jvmHeap, st.heap)
-      | cls, "<init>", [.heapRef addr, recv] =>
+      | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "<init>", [recv] =>
+        if recv.isRef && !recv.isNull then some (none, st.jvmHeap, st.heap) else none
+      | cls, "<init>", [.heapRef addr, recv@(.ext (.user (.actionCardState _)))] =>
         if cls == speedClickCls || cls == editClickCls || cls == settingsClickCls then
-          let jh' := st.jvmHeap.set addr (.instance cls [("receiver", recv)])
-          some (none, jh', st.heap)
+          match st.jvmHeap.get? addr with
+          | some (.instance instCls _) =>
+            if instCls == cls then
+              let jh' := st.jvmHeap.set addr (.instance cls [("receiver", recv)])
+              some (none, jh', st.heap)
+            else none
+          | _ => none
         else none
-      | cls, "<init>", [.allocRef _, _] =>
-        if cls == speedClickCls || cls == editClickCls || cls == settingsClickCls then
+      | cls, "<init>", [.allocRef allocCls, .ext (.user (.actionCardState _))] =>
+        if allocCls == cls && (cls == speedClickCls || cls == editClickCls || cls == settingsClickCls) then
           some (none, st.jvmHeap, st.heap)
         else none
       | _, _, _ => none)
@@ -195,13 +200,17 @@ def navBarHooks
       | "com/alexvanyo/composelife/navigation/NavigationStateKt", "getCurrentEntry",
           [.ext (.user (.inlineNavState tab))] =>
         some (some (.ext (.user (.backstackEntry tab))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/util/WindowInsetsExtensionsKt", "getZero", _ =>
+      | "com/alexvanyo/composelife/ui/util/WindowInsetsExtensionsKt", "getZero",
+          [.ext (.windowInsets "Companion")] =>
         some (some (.ext (.windowInsets "Zero")), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getSpeed", _ =>
+      | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getSpeed",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "Speed"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getEdit", _ =>
+      | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getEdit",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "Edit"))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getSettings", _ =>
+      | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt", "getSettings",
+          [.ext (.user .stringsSingleton)] =>
         some (some (.ext (.user (.paramStr "Settings"))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt",
           "parameterizedStringResource", [.ext (.user (.paramStr k)), _, _] =>

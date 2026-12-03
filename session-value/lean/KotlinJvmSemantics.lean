@@ -55,7 +55,7 @@ inductive HolderExt where
   | unitObj
   | mutableStateRef (addr : Nat)
   | mutableListRef (id : Nat)
-  | lambda (target : String) (cap : LambdaCapture := .none)
+  | lambda (target : String) (cap : LambdaCapture := .none) (arity : Nat := 0)
   | launchedEffectBlock
   deriving Inhabited
 
@@ -73,6 +73,7 @@ structure HolderHeap where
   holderInfo : Nat → LocalSessionInfo := fun _ => .inactive ⟨0, 0⟩ ⟨0, 0⟩
   updateQueues : Nat → List (SessionValue Nat × SessionValue Nat) := fun _ => []
   nextListId : Nat := 0
+  rememberedList : Option Nat := none
   rememberedHolder : Option (Jvm.JvmVal HolderExt) := none
   composerChanged : Bool := true
   composerRemembered : Option (Jvm.JvmVal HolderExt) := none
@@ -142,7 +143,7 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
   beqRefExt a b :=
     match a, b with
     | .composerEmpty, .composerEmpty => some true
-    | .composerEmpty, .lambda _ _ | .lambda _ _, .composerEmpty => some false
+    | .composerEmpty, .lambda _ _ _ | .lambda _ _ _, .composerEmpty => some false
     | .composerEmpty, .launchedEffectBlock | .launchedEffectBlock, .composerEmpty => some false
     | _, _ => none
   checkCast cls v :=
@@ -152,11 +153,11 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
     | "com/alexvanyo/composelife/sessionvalue/SessionValue", .ext (.sv _) => some v
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolder", .ext (.holderRef _) => some v
     | "kotlin/jvm/functions/Function1", .ext (.fn1 _) => some v
-    | "kotlin/jvm/functions/Function1", .ext (.lambda _ _) => some v
+    | "kotlin/jvm/functions/Function1", .ext (.lambda _ _ 1) => some v
     | "kotlin/jvm/functions/Function2", .ext (.fn2 _) => some v
-    | "kotlin/jvm/functions/Function2", .ext (.lambda _ _) => some v
+    | "kotlin/jvm/functions/Function2", .ext (.lambda _ _ 2) => some v
     | "kotlin/jvm/functions/Function2", .ext .launchedEffectBlock => some v
-    | "kotlin/jvm/functions/Function0", .ext (.lambda _ _) => some v
+    | "kotlin/jvm/functions/Function0", .ext (.lambda _ _ 0) => some v
     | "kotlin/Pair", .pair _ _ => some v
     | "java/util/Collection", .ext (.mutableListRef _) => some v
     | "androidx/compose/runtime/snapshots/SnapshotStateList", .ext (.mutableListRef _) => some v
@@ -171,7 +172,7 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate", "Companion" =>
       some (.ext (.companion "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate"))
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion$serializer$1", "INSTANCE" =>
-      some (.ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none))
+      some (.ext (.lambda "SessionValueHolderImpl$Companion$serializer$1" .none 1))
     | "androidx/compose/runtime/Composer", "Companion" =>
       some (.ext (.companion "androidx/compose/runtime/Composer"))
     | _, _ => st.jvmHeap.getStatic? cls field
@@ -180,7 +181,7 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
   stepInvokeSpecial st cls method desc :=
     match cls, method, desc, st.stack with
-    | "java/lang/Object", "<init>", "()V", _ :: rest =>
+    | "java/lang/Object", "<init>", "()V", .heapRef _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion", "<init>",
         "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V", _ :: .heapRef addr :: rest =>
@@ -301,10 +302,10 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
         _ :: _ :: _ :: .ext (.kSerializer sid) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.saver sid) :: rest })
     | "androidx/compose/runtime/ComposerKt", "sourceInformationMarkerStart",
-        "(Landroidx/compose/runtime/Composer;ILjava/lang/String;)V", _ :: _ :: _ :: rest =>
+        "(Landroidx/compose/runtime/Composer;ILjava/lang/String;)V", .str _ :: .i32 _ :: .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/runtime/ComposerKt", "sourceInformationMarkerEnd",
-        "(Landroidx/compose/runtime/Composer;)V", _ :: rest =>
+        "(Landroidx/compose/runtime/Composer;)V", .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/runtime/ComposerKt", "isTraceInProgress", "()Z", rest =>
       .inl (some { st with pc := st.pc + 1, stack := .bool false :: rest })
@@ -402,7 +403,10 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
       | none => .inr none
     | "androidx/compose/runtime/MutableState", "setValue", "(Ljava/lang/Object;)V",
         v :: .ext (.mutableStateRef addr) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := putField st.jvmHeap addr "value" v })
+      match st.jvmHeap.get? addr with
+      | some (.instance "MutableState" _) =>
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := putField st.jvmHeap addr "value" v })
+      | _ => .inr none
     | "java/util/Collection", "isEmpty", "()Z", .ext (.mutableListRef lid) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .bool (st.heap.updateQueues lid).isEmpty :: rest })
     | "kotlin/jvm/functions/Function1", "invoke", "(Ljava/lang/Object;)Ljava/lang/Object;",
@@ -437,35 +441,36 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
         .ext (.uuid vid) :: .ext (.obj v) :: .ext (.holderRef hid) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest,
                            heap := { st.heap with lastHolderSetValue := some (hid, v, vid) } })
-    | "androidx/compose/runtime/Composer", "changed", "(Ljava/lang/Object;)Z", _ :: _ :: rest =>
+    | "androidx/compose/runtime/Composer", "changed", "(Ljava/lang/Object;)Z", _ :: .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .bool st.heap.composerChanged :: rest })
-    | "androidx/compose/runtime/Composer", "changedInstance", "(Ljava/lang/Object;)Z", _ :: _ :: rest =>
+    | "androidx/compose/runtime/Composer", "changedInstance", "(Ljava/lang/Object;)Z", _ :: .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .bool st.heap.composerChanged :: rest })
-    | "androidx/compose/runtime/Composer", "rememberedValue", "()Ljava/lang/Object;", _ :: rest =>
+    | "androidx/compose/runtime/Composer", "rememberedValue", "()Ljava/lang/Object;", .ext (.composer _) :: rest =>
       let rv := st.heap.composerRemembered.getD (.ext .composerEmpty)
       .inl (some { st with pc := st.pc + 1, stack := rv :: rest })
-    | "androidx/compose/runtime/Composer", "updateRememberedValue", "(Ljava/lang/Object;)V", v :: _ :: rest =>
+    | "androidx/compose/runtime/Composer", "updateRememberedValue", "(Ljava/lang/Object;)V",
+        v :: .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composerUpdated := some v } })
     | _, _, _, _ => .inr none
   stepInvokeDynamic st bsm name desc :=
     match bsm, desc, st.stack with
     | "LambdaMetafactory", "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function0;",
         .ext (.fn2 fnId) :: .ext (.sv sv) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.svAndFn2 sv fnId)) :: rest })
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.svAndFn2 sv fnId) 0) :: rest })
     | "LambdaMetafactory", "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function0;",
-        .ext (.lambda innerTag (.listRef lid)) :: .ext (.sv sv) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.svAndListLambda sv innerTag lid)) :: rest })
+        .ext (.lambda innerTag (.listRef lid) 2) :: .ext (.sv sv) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.svAndListLambda sv innerTag lid) 0) :: rest })
     | "LambdaMetafactory", "()Lkotlin/jvm/functions/Function0;", rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name .none) :: rest })
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name .none 0) :: rest })
     | "LambdaMetafactory", "(Landroidx/compose/runtime/snapshots/SnapshotStateList;)Lkotlin/jvm/functions/Function2;",
         .ext (.mutableListRef lid) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.listRef lid)) :: rest })
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.listRef lid) 2) :: rest })
     | "LambdaMetafactory", "(Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function1;",
         .ext (.fn2 fnId) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.fn2 fnId)) :: rest })
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.fn2 fnId) 1) :: rest })
     | "LambdaMetafactory", "(Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function1;",
-        .ext (.lambda innerTag (.listRef lid)) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.listLambda innerTag lid)) :: rest })
+        .ext (.lambda innerTag (.listRef lid) 2) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda name (.listLambda innerTag lid) 1) :: rest })
     | _, _, _ => .inr none
 
 def runResolvedSub (subHooks : Jvm.JvmHooks HolderExt HolderHeap) (subFuel : Nat)
@@ -546,7 +551,7 @@ def mkHolderHooksDepth (resolveProg : String → Option (List JvmInstr)) (depth 
         match cls, method, desc, st.stack with
         | "androidx/compose/runtime/saveable/RememberSerializableKt", "rememberSerializable",
             "([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;",
-            _ :: _ :: .ext (.composer _) :: .ext (.lambda tag cap) :: _ :: serVal :: _ :: rest =>
+            _ :: _ :: .ext (.composer _) :: .ext (.lambda tag cap 0) :: _ :: serVal :: _ :: rest =>
           let serOk : Bool :=
             match serVal with
             | .ext (.kSerializer _) => true
@@ -557,9 +562,12 @@ def mkHolderHooksDepth (resolveProg : String → Option (List JvmInstr)) (depth 
             | _ => false
           if !serOk then .inr none
           else if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$0$0:()Landroidx/compose/runtime/snapshots/SnapshotStateList;" then
-            runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
-              "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$0$0:()Landroidx/compose/runtime/snapshots/SnapshotStateList;"
-              [] st rest true
+            match st.heap.rememberedList with
+            | some lid => .inl (some { st with pc := st.pc + 1, stack := .ext (.mutableListRef lid) :: rest })
+            | none =>
+              runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+                "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$0$0:()Landroidx/compose/runtime/snapshots/SnapshotStateList;"
+                [] st rest true
           else
             match st.heap.rememberedHolder with
             | some res => .inl (some { st with pc := st.pc + 1, stack := res :: rest })
@@ -568,7 +576,7 @@ def mkHolderHooksDepth (resolveProg : String → Option (List JvmInstr)) (depth 
                 let initArgs? : Option (SessionValue Nat × HVal) :=
                   match cap with
                   | .svAndFn2 sv fnId => some (sv, .ext (.fn2 fnId))
-                  | .svAndListLambda sv innerTag lid => some (sv, .ext (.lambda innerTag (.listRef lid)))
+                  | .svAndListLambda sv innerTag lid => some (sv, .ext (.lambda innerTag (.listRef lid) 2))
                   | _ => none
                 match initArgs? with
                 | some (sv, setUpVal) =>
@@ -635,12 +643,12 @@ def mkHolderHooksDepth (resolveProg : String → Option (List JvmInstr)) (depth 
               [(0, .heapRef addr)] st rest true
           | _ => .inr none
         | "kotlin/jvm/functions/Function1", "invoke", "(Ljava/lang/Object;)Ljava/lang/Object;",
-            arg :: .ext (.lambda tag cap) :: rest =>
+            arg :: .ext (.lambda tag cap 1) :: rest =>
           if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion.serializer$lambda$0:(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;" then
             let setUpVal? : Option HVal :=
               match cap with
               | .fn2 fnId => some (.ext (.fn2 fnId))
-              | .listLambda innerTag lid => some (.ext (.lambda innerTag (.listRef lid)))
+              | .listLambda innerTag lid => some (.ext (.lambda innerTag (.listRef lid) 2))
               | _ => none
             match setUpVal? with
             | some setUpVal =>
@@ -654,7 +662,7 @@ def mkHolderHooksDepth (resolveProg : String → Option (List JvmInstr)) (depth 
               [(0, arg)] st rest true
           else .inr none
         | "kotlin/jvm/functions/Function2", "invoke", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-            arg2 :: arg1 :: .ext (.lambda tag cap) :: rest =>
+            arg2 :: arg1 :: .ext (.lambda tag cap 2) :: rest =>
           if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$1$0:(Landroidx/compose/runtime/snapshots/SnapshotStateList;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Lkotlin/Unit;" then
             match cap with
             | .listRef lid =>

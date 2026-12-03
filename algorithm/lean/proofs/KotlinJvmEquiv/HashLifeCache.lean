@@ -123,7 +123,7 @@ private def cCheckCastNonHeap (cls : String) (v : CacheVal) : Option CacheVal :=
     if cls == "java/lang/String" || cls == "java/lang/CharSequence" ||
        cls == "java/lang/Object" || cls == "java/io/Serializable" ||
        cls == "java/lang/Comparable" then some v else none
-  | _ => if cls == "java/lang/Object" then some v else none
+  | _ => if cls == "java/lang/Object" && v.isRef then some v else none
 
 /-- Hooks for `Cache` and `Equivalence.{Wrapper, FixedWrapper, ReusableWrapper}`. -/
 def mkCacheHooks

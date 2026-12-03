@@ -15,6 +15,7 @@
  -/
 
 import proofs.KotlinJvmEquiv.QuickAccessSettingHeaderSkipFalseUi
+import proofs.KotlinJvmEquiv.QuickAccessSettingHeaderUiFT1
 
 namespace UiSettings.KotlinJvmVerification
 open UiSettings.KotlinJvmBytecode
@@ -24,7 +25,14 @@ open ComposeJvm
 set_option maxRecDepth 8000
 set_option maxHeartbeats 600000
 
+private theorem qahCheckPass1_ft_half2 :
+    qahProjPass1
+      (Jvm.runJvmResFast (qahHooks qahExecMid) 222 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog 356
+        (QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog.drop 356) (qahUiOpenMidState false)) =
+      some (qahExpectedPass1 false true) := rfl
+
 theorem qahCheckPass1_false_true :
-    qahCheckPass1 false true = some (qahExpectedPass1 false true) := rfl
+    qahCheckPass1 false true = some (qahExpectedPass1 false true) :=
+  (congrArg qahProjPass1 (qah_ui_tree_ft_half1 222)).trans qahCheckPass1_ft_half2
 
 end UiSettings.KotlinJvmVerification

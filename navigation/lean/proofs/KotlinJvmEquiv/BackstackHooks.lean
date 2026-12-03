@@ -33,6 +33,7 @@ inductive BsCap where
   | str (s : String)
   | uuid (id : String)
   | fn1 (tag : String)
+  | kfn (tag : String)
   | heapRef (addr : Nat)
   | i32 (n : UInt32)
   | null
@@ -89,6 +90,7 @@ inductive NavCallRecord where
 and recorded `BackstackNavigationKt` mutator calls with all arguments and lambda captures. -/
 structure BsHeap where
   blockInvoked : Bool := false
+  blockInvokedArgs : Option (Jvm.JvmVal BsExt × Jvm.JvmVal BsExt) := none
   rememberedSlots : List (Jvm.JvmVal BsExt) := []
   writtenRemembered : List (Jvm.JvmVal BsExt) := []
   lastNavCall : Option NavCallRecord := none
@@ -152,13 +154,13 @@ def bsHeapGetField? (h : Jvm.JvmHeap BsExt) (addr : Nat) (cls field : String) : 
   | some obj => obj.getField? bsIsSubtype cls field
   | none => none
 
-def bsHeapSetField (h : Jvm.JvmHeap BsExt) (addr : Nat) (cls field : String) (v : BsVal) : Jvm.JvmHeap BsExt :=
+def bsHeapSetField? (h : Jvm.JvmHeap BsExt) (addr : Nat) (cls field : String) (v : BsVal) : Option (Jvm.JvmHeap BsExt) :=
   match h.get? addr with
   | some obj =>
     match obj.setField bsIsSubtype cls field v with
-    | some obj' => bsSetHeapAt h addr obj'
-    | none => h
-  | none => h
+    | some obj' => some (bsSetHeapAt h addr obj')
+    | none => none
+  | none => none
 
 def bsValEq : BsVal → BsVal → Bool
   | .str a, .str b => a == b
@@ -290,6 +292,7 @@ private def valToBsCap : BsVal → BsCap
   | .str s => .str s
   | .ext (.uuid id) => .uuid id
   | .ext (.fn1 tag _) => .fn1 tag
+  | .ext (.kfn tag _) => .kfn tag
   | .heapRef addr => .heapRef addr
   | .i32 n => .i32 n
   | .null => .null
@@ -369,17 +372,25 @@ def mkBsBaseHooks
         .inl (some { st with pc := st.pc + 1, stack := rest })
       | "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V", _ :: .heapRef _ :: rest =>
         .inl (some { st with pc := st.pc + 1, stack := rest })
-      | "java/util/LinkedHashMap", "<init>", "(I)V", cap :: .heapRef _ :: rest =>
-        match cap.asI32? with
-        | some _ => .inl (some { st with pc := st.pc + 1, stack := rest })
-        | none => .inr none
+      | "java/util/LinkedHashMap", "<init>", "(I)V", cap :: .heapRef addr :: rest =>
+        match cap.asI32?, st.jvmHeap.get? addr with
+        | some c, some (.instance "java/util/LinkedHashMap" _) =>
+          if !c.toBitVec.slt 0#32 then
+            .inl (some { st with pc := st.pc + 1, stack := rest })
+          else .inr none
+        | _, _ => .inr none
       | "com/alexvanyo/composelife/navigation/BackstackEntry", "<init>",
           "(Ljava/lang/Object;Lcom/alexvanyo/composelife/navigation/BackstackEntry;Lkotlin/uuid/Uuid;)V",
           .ext (.uuid id) :: prev :: val :: .heapRef addr :: rest =>
-        let h1 := bsHeapSetField st.jvmHeap addr entryCls "value" val
-        let h2 := bsHeapSetField h1 addr entryCls "previous" prev
-        let h3 := bsHeapSetField h2 addr entryCls "id" (.ext (.uuid id))
-        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
+        match bsHeapSetField? st.jvmHeap addr entryCls "value" val with
+        | some h1 =>
+          match bsHeapSetField? h1 addr entryCls "previous" prev with
+          | some h2 =>
+            match bsHeapSetField? h2 addr entryCls "id" (.ext (.uuid id)) with
+            | some h3 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
+            | none => .inr none
+          | none => .inr none
+        | none => .inr none
       | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1", "<init>",
           "(Lcom/alexvanyo/composelife/navigation/BackstackEntry;Lkotlin/coroutines/Continuation;)V",
           _ :: _ :: .heapRef _ :: rest =>
@@ -387,24 +398,39 @@ def mkBsBaseHooks
       | "com/alexvanyo/composelife/navigation/BackstackEntrySurrogate", "<init>",
           "(Lkotlin/uuid/Uuid;Lkotlin/uuid/Uuid;Ljava/lang/Object;)V",
           surr :: prevId :: id :: .heapRef addr :: rest =>
-        let h1 := bsHeapSetField st.jvmHeap addr surrCls "id" id
-        let h2 := bsHeapSetField h1 addr surrCls "previousId" prevId
-        let h3 := bsHeapSetField h2 addr surrCls "surrogate" surr
-        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
+        match bsHeapSetField? st.jvmHeap addr surrCls "id" id with
+        | some h1 =>
+          match bsHeapSetField? h1 addr surrCls "previousId" prevId with
+          | some h2 =>
+            match bsHeapSetField? h2 addr surrCls "surrogate" surr with
+            | some h3 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
+            | none => .inr none
+          | none => .inr none
+        | none => .inr none
       | "com/alexvanyo/composelife/navigation/BackstackStateKt$BackstackMapSerializer$$inlined$SurrogatingSerializer$1",
           "<init>", "(Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
           toSurr :: fromSurr :: surrSer :: serialName :: .heapRef addr :: rest =>
-        let h1 := bsHeapSetField st.jvmHeap addr surrSerCls "serialName" serialName
-        let h2 := bsHeapSetField h1 addr surrSerCls "$surrogateSerializer" surrSer
-        let h3 := bsHeapSetField h2 addr surrSerCls "$convertFromSurrogate" fromSurr
-        let h4 := bsHeapSetField h3 addr surrSerCls "$convertToSurrogate" toSurr
-        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h4 })
+        match bsHeapSetField? st.jvmHeap addr surrSerCls "serialName" serialName with
+        | some h1 =>
+          match bsHeapSetField? h1 addr surrSerCls "$surrogateSerializer" surrSer with
+          | some h2 =>
+            match bsHeapSetField? h2 addr surrSerCls "$convertFromSurrogate" fromSurr with
+            | some h3 =>
+              match bsHeapSetField? h3 addr surrSerCls "$convertToSurrogate" toSurr with
+              | some h4 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h4 })
+              | none => .inr none
+            | none => .inr none
+          | none => .inr none
+        | none => .inr none
       | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
           "<init>", "(Ljava/util/Map;Landroidx/compose/runtime/MutableState;)V",
           curIdState :: entryMap :: .heapRef addr :: rest =>
-        let h1 := bsHeapSetField st.jvmHeap addr ctrlImplCls "entryMap" entryMap
-        let h2 := bsHeapSetField h1 addr ctrlImplCls "$currentEntryId$delegate" curIdState
-        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h2 })
+        match bsHeapSetField? st.jvmHeap addr ctrlImplCls "entryMap" entryMap with
+        | some h1 =>
+          match bsHeapSetField? h1 addr ctrlImplCls "$currentEntryId$delegate" curIdState with
+          | some h2 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h2 })
+          | none => .inr none
+        | none => .inr none
       | _, _, _, _ => .inr none
     stepInvokeVirtual := fun st cls method desc =>
       match cls, method, desc, st.stack with
@@ -426,11 +452,12 @@ def mkBsBaseHooks
         .inl (some { st with pc := st.pc + 1, stack := .ext (.kser "BackstackEntrySurrogateSerializer") :: rest })
       | "androidx/compose/runtime/snapshots/SnapshotStateMap", "putAll", "(Ljava/util/Map;)V",
           .heapRef srcMap :: .heapRef dstMap :: rest =>
-        match getMapEntries? st.jvmHeap srcMap with
-        | some entries =>
+        match getMapEntries? st.jvmHeap srcMap,
+              bsHeapGetField? st.jvmHeap dstMap "androidx/compose/runtime/snapshots/SnapshotStateMap" "entries" with
+        | some entries, some (.heapRef _) =>
           let h' := entries.toList.foldl (fun acc (k, v) => mapPut acc dstMap k v) st.jvmHeap
           .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
-        | none => .inr none
+        | _, _ => .inr none
       | "com/alexvanyo/composelife/navigation/BackstackEntry", "getId", "()Lkotlin/uuid/Uuid;",
           .heapRef addr :: rest =>
         match bsHeapGetField? st.jvmHeap addr entryCls "id" with
@@ -484,8 +511,9 @@ def mkBsBaseHooks
         | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
         | none => .inr none
       | "androidx/compose/runtime/MutableState", "setValue", "(Ljava/lang/Object;)V", v :: .heapRef sAddr :: rest =>
-        let h' := bsHeapSetField st.jvmHeap sAddr "androidx/compose/runtime/MutableState" "value" v
-        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+        match bsHeapSetField? st.jvmHeap sAddr "androidx/compose/runtime/MutableState" "value" v with
+        | some h' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+        | none => .inr none
       | "com/alexvanyo/composelife/navigation/NavigationState", "getCurrentEntryId", "()Lkotlin/uuid/Uuid;",
           .heapRef addr :: rest =>
         match bsHeapGetField? st.jvmHeap addr ctrlCls "currentEntryId" with
@@ -500,9 +528,10 @@ def mkBsBaseHooks
         | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
         | none => .inr none
       | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationController", "setCurrentEntryId",
-          "(Lkotlin/uuid/Uuid;)V", id :: .heapRef addr :: rest =>
-        let h' := bsHeapSetField st.jvmHeap addr ctrlCls "currentEntryId" id
-        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          "(Lkotlin/uuid/Uuid;)V", .ext (.uuid id) :: .heapRef addr :: rest =>
+        match bsHeapSetField? st.jvmHeap addr ctrlCls "currentEntryId" (.ext (.uuid id)) with
+        | some h' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+        | none => .inr none
       | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationController", "getEntryMap",
           "()Ljava/util/Map;", .heapRef addr :: rest =>
         match bsHeapGetField? st.jvmHeap addr ctrlCls "entryMap" with
@@ -593,8 +622,11 @@ def mkBsBaseHooks
         else
           .inl (some { st with pc := st.pc + 1, stack := surrConvert arg :: rest })
       | "kotlin/jvm/functions/Function2", "invoke", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-          _ :: _ :: .ext (.fn2 _ _) :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := blockResult :: rest, heap := { st.heap with blockInvoked := true } })
+          arg2 :: arg1 :: .ext (.fn2 _ _) :: rest =>
+        .inl (some { st with
+          pc := st.pc + 1
+          stack := blockResult :: rest
+          heap := { st.heap with blockInvoked := true, blockInvokedArgs := some (arg1, arg2) } })
       | "com/alexvanyo/composelife/navigation/BackstackValueSurrogate", "createFromSurrogate",
           "(Lcom/alexvanyo/composelife/navigation/BackstackEntry;)Ljava/lang/Object;",
           prev :: .ext (.surrogate s) :: rest =>
@@ -626,16 +658,6 @@ def mkBsBaseHooks
       | "com/alexvanyo/composelife/serialization/UuidSaverKt", "getUuidSaver",
           "()Landroidx/compose/runtime/saveable/Saver;", rest =>
         .inl (some { st with pc := st.pc + 1, stack := .ext (.saver "UuidSaver") :: rest })
-      | "androidx/compose/runtime/saveable/RememberSaveableKt", "rememberSaveable",
-          "([Ljava/lang/Object;Landroidx/compose/runtime/saveable/Saver;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/MutableState;",
-          _ :: .ext (.composer _) :: .ext (.fn0 _ _) :: .ext (.saver _) :: _ :: rest =>
-        let (sAddr, h') := st.jvmHeap.alloc (.instance "androidx/compose/runtime/MutableState" [("value", .ext (.uuid "a"))])
-        .inl (some { st with pc := st.pc + 1, stack := .heapRef sAddr :: rest, jvmHeap := h' })
-      | "androidx/compose/runtime/saveable/RememberSerializableKt", "rememberSerializable",
-          "([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;",
-          _ :: _ :: .ext (.composer _) :: .ext (.fn0 _ _) :: _ :: _ :: _ :: rest =>
-        let (mAddr, h') := allocMap st.jvmHeap "java/util/Map" #[]
-        .inl (some { st with pc := st.pc + 1, stack := .heapRef mAddr :: rest, jvmHeap := h' })
       | "androidx/compose/runtime/SnapshotStateKt", "mutableStateOf$default",
           "(Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;",
           _ :: _ :: _ :: v :: rest =>
@@ -701,7 +723,12 @@ def mkBsBaseHooks
       | "kotlin/collections/CollectionsKt", "build", "(Ljava/util/List;)Ljava/util/List;", .heapRef l :: rest =>
         .inl (some { st with pc := st.pc + 1, stack := .heapRef l :: rest })
       | "kotlin/collections/CollectionsKt", "toMutableSet", "(Ljava/lang/Iterable;)Ljava/util/Set;", .heapRef s :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := .heapRef s :: rest })
+        match getColl? st.jvmHeap s "java/lang/Iterable" with
+        | some elems =>
+          let dedup := elems.toList.foldl (fun acc x => if acc.any (bsValEq · x) then acc else acc ++ [x]) []
+          let (setAddr, h') := allocColl st.jvmHeap "java/util/Set" (Array.mk dedup)
+          .inl (some { st with pc := st.pc + 1, stack := .heapRef setAddr :: rest, jvmHeap := h' })
+        | none => .inr none
       | "kotlin/collections/CollectionsKt", "first", "(Ljava/lang/Iterable;)Ljava/lang/Object;",
           .heapRef addr :: rest =>
         match getColl? st.jvmHeap addr "java/lang/Iterable" with
@@ -739,6 +766,48 @@ def mkBsBaseHooks
       | _, _, _, _ => .inr none
   }
 
+def bsSerOk (jh : Jvm.JvmHeap BsExt) (serVal : BsVal) : Bool :=
+  match serVal with
+  | .ext (.kser _) => true
+  | .heapRef serAddr =>
+    match jh.get? serAddr with
+    | some (.instance objCls _) => bsIsSubtype objCls "kotlinx/serialization/KSerializer"
+    | _ => false
+  | _ => false
+
+private def stepRememberFallback (baseHooks : Jvm.JvmHooks BsExt BsHeap) (subFuel : Nat)
+    (st : BsState) (cls method desc : String) : Sum (Option BsState) (Option BsVal) :=
+  match cls, method, desc, st.stack with
+  | "androidx/compose/runtime/saveable/RememberSerializableKt", "rememberSerializable",
+      "([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;",
+      _ :: _ :: .ext (.composer _) :: .ext (.fn0 tag caps) :: _ :: serVal :: _ :: rest =>
+    if !bsSerOk st.jvmHeap serVal then .inr none
+    else if tag == "REF_invokeStatic com/alexvanyo/composelife/navigation/BackstackStateKt.rememberBackstackMap$lambda$1$0:(Ljava/util/List;)Ljava/util/Map;" then
+      match caps with
+      | [.heapRef listAddr] =>
+        let subSt := initBsSt [(0, .heapRef listAddr)] st.jvmHeap st.heap
+        match Jvm.runJvmRes baseHooks subFuel BackstackStateKt_rememberBackstackMap_lambda_1_0_prog subSt with
+        | some (retVal, endSt) =>
+          .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+        | none => .inr none
+      | _ => .inr none
+    else .inr none
+  | "androidx/compose/runtime/saveable/RememberSaveableKt", "rememberSaveable",
+      "([Ljava/lang/Object;Landroidx/compose/runtime/saveable/Saver;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/MutableState;",
+      _ :: .ext (.composer _) :: .ext (.fn0 tag caps) :: .ext (.saver _) :: _ :: rest =>
+    if tag == "REF_invokeStatic com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.rememberMutableBackstackNavigationController$lambda$1$0:(Ljava/util/List;)Landroidx/compose/runtime/MutableState;" then
+      match caps with
+      | [.heapRef listAddr] =>
+        let subSt := initBsSt [(0, .heapRef listAddr)] st.jvmHeap st.heap
+        match Jvm.runJvmRes baseHooks subFuel
+            MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_lambda_1_0_prog subSt with
+        | some (retVal, endSt) =>
+          .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+        | none => .inr none
+      | _ => .inr none
+    else .inr none
+  | _, _, _, _ => baseHooks.stepInvokeStatic st cls method desc
+
 /-- Fuel-bounded recursive hooks for `BackstackEntry`, `MutableBackstackNavigationControllerKt`,
 and `BackstackStateKt`, dispatching intra-module static calls to lifted bytecode. -/
 def mkBackstackStateHooks
@@ -757,6 +826,8 @@ def mkBackstackStateHooks
   | d + 1 =>
     { baseHooks with
       stepInvokeStatic := fun st cls method desc =>
+        let innerHooks := mkBackstackStateHooks d subFuel randomUuid backstackNavResult predResult
+          surrConvert surrRestore blockResult
         match bsResolveProg cls method desc with
         | some (prog, nArgs, isVoid) =>
           if st.stack.length < nArgs then .inr none
@@ -764,19 +835,13 @@ def mkBackstackStateHooks
             let args := (st.stack.take nArgs).reverse
             let rest := st.stack.drop nArgs
             let subSt := initBsSt (bsLinearLocals 0 args) st.jvmHeap st.heap
-            let innerHooks := mkBackstackStateHooks d subFuel randomUuid backstackNavResult predResult
-              surrConvert surrRestore blockResult
-            let subRes :=
-              if method == "rememberBackstackMap" then
-                Jvm.runJvmResFast innerHooks subFuel prog 0 prog subSt
-              else
-                Jvm.runJvmRes innerHooks subFuel prog subSt
+            let subRes := Jvm.runJvmRes innerHooks subFuel prog subSt
             match subRes with
             | some (retVal, endSt) =>
               let stk' := if isVoid then rest else retVal :: rest
               .inl (some { st with pc := st.pc + 1, stack := stk', jvmHeap := endSt.jvmHeap, heap := endSt.heap })
             | none => .inr none
-        | none => baseHooks.stepInvokeStatic st cls method desc }
+        | none => stepRememberFallback baseHooks subFuel st cls method desc }
 
 abbrev bsHooks : Jvm.JvmHooks BsExt BsHeap := mkBackstackStateHooks
 
@@ -957,7 +1022,7 @@ theorem exists_of_runJvmResFast_eq {hooks : Jvm.JvmHooks BsExt BsHeap} {fuel : N
 theorem stepInstr_mkBackstackStateHooks_resolved (d subFuel : Nat)
     (st : BsState) (cls method desc : String) (prog : List Jvm.JvmInstr) (nArgs : Nat) (isVoid : Bool)
     (hres : bsResolveProg cls method desc = some (prog, nArgs, isVoid))
-    (hnotfast : (method == "rememberBackstackMap") = false)
+    (_hnotfast : (method == "rememberBackstackMap") = false := by rfl)
     (hlen : st.stack.length ≥ nArgs)
     (subSt : BsState)
     (retVal : BsVal) (endSt : BsState)
@@ -983,30 +1048,26 @@ theorem stepInstr_mkBackstackStateHooks_resolved (d subFuel : Nat)
         let rest := st.stack.drop nArgs
         let subSt' := initBsSt (bsLinearLocals 0 args) st.jvmHeap st.heap
         let innerHooks := mkBackstackStateHooks d subFuel
-        let subRes :=
-          if method == "rememberBackstackMap" then
-            Jvm.runJvmResFast innerHooks subFuel prog 0 prog subSt'
-          else
-            Jvm.runJvmRes innerHooks subFuel prog subSt'
+        let subRes := Jvm.runJvmRes innerHooks subFuel prog subSt'
         match subRes with
         | some (retVal, endSt) =>
           let stk' := if isVoid then rest else retVal :: rest
           Sum.inl (some { st with pc := st.pc + 1, stack := stk', jvmHeap := endSt.jvmHeap, heap := endSt.heap })
         | none => Sum.inr none
-    | none => (mkBsBaseHooks).stepInvokeStatic st cls method desc) = _
+    | none => stepRememberFallback mkBsBaseHooks subFuel st cls method desc) = _
   rw [hres]
   dsimp only
-  simp only [hnotlt, hnotfast, Bool.false_eq_true, ↓reduceIte]
+  simp only [hnotlt, ↓reduceIte]
   rw [← hsub, hrun]
 
 theorem stepInstr_mkBackstackStateHooks_resolved_fast (d subFuel : Nat)
     (st : BsState) (cls method desc : String) (prog : List Jvm.JvmInstr) (nArgs : Nat) (isVoid : Bool)
     (hres : bsResolveProg cls method desc = some (prog, nArgs, isVoid))
-    (hfast : (method == "rememberBackstackMap") = true)
+    (_hfast : (method == "rememberBackstackMap") = true)
     (hlen : st.stack.length ≥ nArgs)
     (subSt : BsState)
     (retVal : BsVal) (endSt : BsState)
-    (hrun : Jvm.runJvmResFast (mkBackstackStateHooks d subFuel) subFuel prog 0 prog subSt = some (retVal, endSt))
+    (hrun : Jvm.runJvmRes (mkBackstackStateHooks d subFuel) subFuel prog subSt = some (retVal, endSt))
     (hsub : subSt = initBsSt (bsLinearLocals 0 (st.stack.take nArgs).reverse) st.jvmHeap st.heap := by rfl)
     (hHook : Jvm.stepInstr (mkBackstackStateHooks (d + 1) subFuel) (.invokestatic cls method desc) st =
       (mkBackstackStateHooks (d + 1) subFuel).stepInvokeStatic st cls method desc := by rfl) :
@@ -1028,21 +1089,48 @@ theorem stepInstr_mkBackstackStateHooks_resolved_fast (d subFuel : Nat)
         let rest := st.stack.drop nArgs
         let subSt' := initBsSt (bsLinearLocals 0 args) st.jvmHeap st.heap
         let innerHooks := mkBackstackStateHooks d subFuel
-        let subRes :=
-          if method == "rememberBackstackMap" then
-            Jvm.runJvmResFast innerHooks subFuel prog 0 prog subSt'
-          else
-            Jvm.runJvmRes innerHooks subFuel prog subSt'
+        let subRes := Jvm.runJvmRes innerHooks subFuel prog subSt'
         match subRes with
         | some (retVal, endSt) =>
           let stk' := if isVoid then rest else retVal :: rest
           Sum.inl (some { st with pc := st.pc + 1, stack := stk', jvmHeap := endSt.jvmHeap, heap := endSt.heap })
         | none => Sum.inr none
-    | none => (mkBsBaseHooks).stepInvokeStatic st cls method desc) = _
+    | none => stepRememberFallback mkBsBaseHooks subFuel st cls method desc) = _
   rw [hres]
   dsimp only
-  simp only [hnotlt, hfast, ↓reduceIte]
+  simp only [hnotlt, ↓reduceIte]
   rw [← hsub, hrun]
+
+theorem stepInstr_mkBackstackStateHooks_rememberSerializable_map (d subFuel : Nat)
+    (st : BsState) (c : Nat) (listAddr : Nat) (serVal arrVal : BsVal) (v1 v2 v3 : BsVal) (rest : List BsVal)
+    (hstk : st.stack = v1 :: v2 :: .ext (.composer c) ::
+      .ext (.fn0 "REF_invokeStatic com/alexvanyo/composelife/navigation/BackstackStateKt.rememberBackstackMap$lambda$1$0:(Ljava/util/List;)Ljava/util/Map;" [.heapRef listAddr]) ::
+      v3 :: serVal :: arrVal :: rest)
+    (hser : bsSerOk st.jvmHeap serVal = true)
+    (retVal : BsVal) (endSt : BsState)
+    (hrun : Jvm.runJvmRes mkBsBaseHooks subFuel BackstackStateKt_rememberBackstackMap_lambda_1_0_prog
+      (initBsSt [(0, .heapRef listAddr)] st.jvmHeap st.heap) = some (retVal, endSt)) :
+    Jvm.stepInstr (mkBackstackStateHooks (d + 1) subFuel)
+      (.invokestatic "androidx/compose/runtime/saveable/RememberSerializableKt" "rememberSerializable"
+        "([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;")
+      st =
+    .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap }) := by
+  rcases st with ⟨pc, stk, locs, jh, hp⟩
+  have hHook :
+      Jvm.stepInstr (mkBackstackStateHooks (d + 1) subFuel)
+        (.invokestatic "androidx/compose/runtime/saveable/RememberSerializableKt" "rememberSerializable"
+          "([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;")
+        ⟨pc, stk, locs, jh, hp⟩ =
+      stepRememberFallback mkBsBaseHooks subFuel ⟨pc, stk, locs, jh, hp⟩
+        "androidx/compose/runtime/saveable/RememberSerializableKt" "rememberSerializable"
+        "([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;" :=
+    rfl
+  rw [hHook]
+  simp only at hstk hser hrun
+  subst hstk
+  unfold stepRememberFallback
+  dsimp only
+  simp only [hser, Bool.not_true, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, hrun]
 
 theorem mapLookup_single_uuid (id : String) (v : BsVal) :
     mapLookup? #[(.ext (.uuid id), v)] (.ext (.uuid id)) = some v := by

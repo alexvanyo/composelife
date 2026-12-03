@@ -70,7 +70,10 @@ internal fun buildKernelAxiomAuditSnippet(spec: JvmBytecodeVerificationSpec, the
     |  unless ci matches .thmInfo _ do
     |    _root_.Lean.throwError m!"Declaration {thmName} must be a theorem, not an axiom or definition."
     |  let ns : _root_.Lean.Name := `${spec.realBytecodeNamespace}
-    |  let realProgs := ci.type.getUsedConstants.filter (fun c => ns.isPrefixOf c)
+    |  let some realModIdx := env.getModuleIdx? `RealJvmBytecode |
+    |    _root_.Lean.throwError m!"Expected RealJvmBytecode module in environment."
+    |  let realProgs := ci.type.getUsedConstants.filter (fun c =>
+    |    ns.isPrefixOf c && env.getModuleIdxFor? c == some realModIdx && c.toString.endsWith "_prog")
     |  unless ← realProgs.anyM (_root_.Jvm.provesExecutionOfM ci.type) do
     |    _root_.Lean.throwError
     |      m!"Theorem {thmName} must conclude non-trivially about running (`runJvm*`) lifted real bytecode under {ns}."

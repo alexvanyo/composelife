@@ -93,24 +93,26 @@ def cellsOverlayHooks
       | "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType$Canvas", "INSTANCE" =>
         some (.ext (.user (.implType .canvas)))
       | _, _ => none)
-    (userInvokeInterface := fun st cls method _ _ =>
-      match cls, method with
-      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder", "getPreferences" =>
+    (userInvokeInterface := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder", "getPreferences",
+          [.ext (.user .prefsHolder)] =>
         some (some (.ext (.user .prefsObj)), st.jvmHeap, st.heap)
-      | _, _ => none)
-    (userInvokeVirtual := fun st cls method _ _ =>
-      match cls, method with
-      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getDisableAGSL" =>
+      | _, _, _ => none)
+    (userInvokeVirtual := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getDisableAGSL",
+          [.ext (.user .prefsObj)] =>
         some (some (.i32 (if st.heap.user.disableAGSL then 1 else 0)), st.jvmHeap, st.heap)
-      | _, _ => none)
+      | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRect-n-J9OG0$default",
-          _ :: .i64 color :: _ :: _ :: .f32 alpha :: _ =>
+          .ext .drawScope :: .i64 color :: _ :: _ :: .f32 alpha :: _ =>
         some (none, st.jvmHeap,
           { st.heap with user := { st.heap.user with rectColor := some color, rectAlpha := some alpha } })
       | "com/alexvanyo/composelife/ui/cells/DashedDrawingKt", "drawSymmetricDashedRect-3IgeMak$default",
-          _ :: .i64 color :: .f32 strokeW :: .heapRef arrAddr :: .f32 phase :: _ =>
+          .ext .drawScope :: .i64 color :: .f32 strokeW :: .heapRef arrAddr :: .f32 phase :: _ =>
         let intervals? : Option (List Float32) :=
           match st.jvmHeap.get? arrAddr with
           | some (.floatArray arr) => some arr.toList
@@ -127,7 +129,8 @@ def cellsOverlayHooks
         | none => none
       | "com/alexvanyo/composelife/ui/cells/SelectingBoxKt", "SelectingBox-iJQMabo", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
-      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesKt", "getCurrentShape", _ =>
+      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesKt", "getCurrentShape",
+          [.ext (.user .prefsObj)] =>
         some (some (.ext (.user .shapeObj)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/cells/NonInteractableCells_skikoKt", "computeImplementationType", args =>
         runComputeImpl args st.jvmHeap st.heap

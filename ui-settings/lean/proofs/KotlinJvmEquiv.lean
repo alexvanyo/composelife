@@ -21,6 +21,7 @@ import proofs.KotlinJvmEquiv.QuickAccessSettingHeaderUi
 import proofs.KotlinJvmEquiv.QuickAccessSettingHeaderTraceUi
 import proofs.KotlinJvmEquiv.QuickAccessSettingHeaderLifecycleUi
 import proofs.KotlinJvmEquiv.SettingsControlsUi
+import proofs.KotlinJvmEquiv.SettingsControlsInnerUi
 import proofs.KotlinJvmEquiv.BooleanSettingsUi
 import proofs.KotlinJvmEquiv.FullscreenSettingsPaneUi
 

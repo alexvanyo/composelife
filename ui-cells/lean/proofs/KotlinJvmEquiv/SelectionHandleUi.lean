@@ -69,24 +69,24 @@ def selHandleHooksWith
       | "androidx/compose/runtime/State", "getValue", [.ext (.user (.dpState d))] =>
         some (some (.ext (.user (.dpState d))), st.jvmHeap, st.heap)
       | _, _, _ => none)
-    (userInvokeSpecial := fun st cls method _ _ =>
-      match cls, method with
-      | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt", "<init>" =>
-        some (none, st.jvmHeap, st.heap)
-      | _, _ => none)
+    (userInvokeSpecial := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt", "<init>", [recv] =>
+        if recv.isRef && !recv.isNull then some (none, st.jvmHeap, st.heap) else none
+      | _, _, _ => none)
     (userInvokeVirtual := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/ui/unit/Dp", "unbox-impl", [.ext (.user (.dpState d))] =>
         some (some (.f32 d), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt",
-          "getLambda$-1272467086$ComposeLife_ui_cells", _ =>
+          "getLambda$-1272467086$ComposeLife_ui_cells", [.ext (.user .singletonsObj)] =>
         some (some (.ext (.composableLambda 3022500210 selHandleSingletonLamSig 0)), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/animation/core/AnimateAsStateKt", "animateDpAsState-AjpBEmI", .f32 d :: _ =>
         some (some (.ext (.user (.dpState d))), st.jvmHeap, st.heap)
-      | "androidx/compose/foundation/shape/RoundedCornerShapeKt", "getCircleShape", _ =>
+      | "androidx/compose/foundation/shape/RoundedCornerShapeKt", "getCircleShape", [] =>
         some (some (.ext (.user .circleShape)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$0", args =>
         runDpGetter SelectionHandleKt_SelectionHandle_FNF3uiM_lambda_0_0_prog args st.jvmHeap st.heap
@@ -95,7 +95,7 @@ def selHandleHooksWith
       | "androidx/compose/material3/SurfaceKt", "Surface-T9BRK9s",
           [modVal, shapeVal, .i64 color, _, _, .f32 elev, _, contentVal, _, _, _] =>
         match extractMods? modVal, contentVal with
-        | some baseMods, .ext (.composableLambda _ t _) | some baseMods, .ext (.lambda t _) =>
+        | some baseMods, .ext (.composableLambda _ t _ _) | some baseMods, .ext (.lambda t _ _) =>
           match runSurfaceContent t st.jvmHeap st.heap with
           | some (children, jh', hp') =>
             let shapeNm := match shapeVal with | .ext (.user .circleShape) => "CircleShape" | _ => ""

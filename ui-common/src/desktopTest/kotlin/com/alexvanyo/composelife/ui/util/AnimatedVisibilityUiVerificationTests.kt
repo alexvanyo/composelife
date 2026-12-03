@@ -39,7 +39,7 @@ class AnimatedVisibilityUiVerificationTests {
                 |        (initComposeState
                 |          [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
                 |           (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-                |           (4, .ext (.lambda "contentSlot" 0)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]) =
+                |           (4, .ext (.lambda "contentSlot" 0 2)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        [.animatedVisibility vis [] (animatedVisibilityInnerUi vis contentNodes)] ∧
@@ -50,7 +50,7 @@ class AnimatedVisibilityUiVerificationTests {
                 |        (initComposeState
                 |          [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
                 |           (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
-                |           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
+                |           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0 2)),
                 |           (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
@@ -60,7 +60,7 @@ class AnimatedVisibilityUiVerificationTests {
                 |      Jvm.runJvmRes avLeafHooks 100
                 |        UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_0_prog
                 |        (initComposeState
-                |          [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if vis then 1 else 0)),
+                |          [(0, .ext (.lambda "contentSlot" 0 2)), (1, .i32 (if vis then 1 else 0)),
                 |           (2, .ext .composer), (3, .i32 0)]
                 |          (avLambdaInitHeap contentNodes)) =
                 |        some (.ext .unitObj, endSt) ∧
@@ -69,7 +69,7 @@ class AnimatedVisibilityUiVerificationTests {
                 |      Jvm.runJvmRes avLeafHooks 100
                 |        UiCommon.RealJvmBytecode.AnimatedVisibilityKt_AnimatedVisibility_lambda_2_prog
                 |        (initComposeState
-                |          [(0, .ext (.lambda "contentSlot" 0)), (1, .i32 (if vis then 1 else 0)),
+                |          [(0, .ext (.lambda "contentSlot" 0 2)), (1, .i32 (if vis then 1 else 0)),
                 |           (2, .ext .composer), (3, .i32 0)]
                 |          (avLambdaInitHeap contentNodes)) =
                 |        some (.ext .unitObj, endSt) ∧
@@ -80,7 +80,7 @@ class AnimatedVisibilityUiVerificationTests {
                 |        (initComposeState
                 |          [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
                 |           (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-                |           (4, .ext (.lambda "contentSlot" 0)), (5, .i32 changed), (6, .i32 defMask),
+                |           (4, .ext (.lambda "contentSlot" 0 2)), (5, .i32 changed), (6, .i32 defMask),
                 |           (7, .ext .composer)]) =
                 |        some (.ext .unitObj, endSt) ∧
                 |      endSt.heap.recomposeCalls = 1) ∧
@@ -90,7 +90,7 @@ class AnimatedVisibilityUiVerificationTests {
                 |        (initComposeState
                 |          [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
                 |           (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
-                |           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0)),
+                |           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0 2)),
                 |           (6, .i32 changed), (7, .i32 defMask), (8, .ext .composer)]) =
                 |        some (.ext .unitObj, endSt) ∧
                 |      endSt.heap.recomposeCalls = 1) := by
