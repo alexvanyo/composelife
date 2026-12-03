@@ -31,7 +31,12 @@ class UiUtilVerificationTests {
             ownerClass = javaClass,
             theoremName = "real_nonNegativeDouble_nan_guard",
             leanBody = """
-                |theorem real_nonNegativeDouble_nan_guard :
+                |theorem real_nonNegativeDouble_nan_guard
+                |    (v : UInt64)
+                |    (s t : UInt32 × UInt32 × UInt32 × UInt32)
+                |    (lerpInt : UInt32 → UInt32 → Float32 → UInt32)
+                |    (frac : Float32)
+                |    (a b : Float32 × Float32 × Float32 × Float32) :
                 |    UiCommon.RealJvmBytecode.NonNegativeDouble_init_prog =
                 |      UiCommon.KotlinJvmBytecode.NonNegativeDouble_init_prog ∧
                 |    UiCommon.RealJvmBytecode.NonNegativeDouble_getKeyboardOptions_prog =
@@ -46,8 +51,6 @@ class UiUtilVerificationTests {
                 |      UiCommon.KotlinJvmBytecode.NonNegativeLong_init_prog ∧
                 |    UiCommon.RealJvmBytecode.NonNegativeLong_getKeyboardOptions_prog =
                 |      UiCommon.KotlinJvmBytecode.NonNegativeLong_getKeyboardOptions_prog ∧
-                |    UiCommon.RealJvmBytecode.NonNegativeLong_transformInput_prog =
-                |      UiCommon.KotlinJvmBytecode.NonNegativeLong_transformInput_prog ∧
                 |    UiCommon.RealJvmBytecode.NonNegativeLong_applySemantics_prog =
                 |      UiCommon.KotlinJvmBytecode.NonNegativeLong_applySemantics_prog ∧
                 |    UiCommon.RealJvmBytecode.NonNegativeLong_clinit_prog =
@@ -58,46 +61,104 @@ class UiUtilVerificationTests {
                 |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_prog ∧
                 |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_init_prog =
                 |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_init_prog ∧
-                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getLeft_prog =
-                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getLeft_prog ∧
-                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getTop_prog =
-                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getTop_prog ∧
-                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getRight_prog =
-                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getRight_prog ∧
-                |    UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getBottom_prog =
-                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getBottom_prog ∧
                 |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_prog =
                 |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_prog ∧
                 |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_init_prog =
                 |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_init_prog ∧
-                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog =
-                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog ∧
-                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateTopPadding_prog =
-                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateTopPadding_prog ∧
-                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateRightPadding_prog =
-                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateRightPadding_prog ∧
-                |    UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateBottomPadding_prog =
-                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateBottomPadding_prog ∧
-                |    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc
+                |    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc
                 |       (.instance "TextFieldBuffer" [("text", .str "NaN"), ("reverted", .i32 0)])
                 |     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (0.0 / 0.0))) 50
                 |       UiCommon.RealJvmBytecode.NonNegativeDouble_transformInput_prog
                 |       (Jvm.initJvmState [(0, .allocRef "com/alexvanyo/composelife/ui/util/NonNegativeDouble"),
                 |         (1, .heapRef buf)] (.i32 0) () h) = some (.unit, endSt) ∧
                 |       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
-                |    (let (buf, h) := ({} : Jvm.JvmHeap Empty).alloc
+                |    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc
+                |       (.instance "TextFieldBuffer" [("text", .str "-1.5"), ("reverted", .i32 0)])
+                |     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some (-1.5))) 50
+                |       UiCommon.RealJvmBytecode.NonNegativeDouble_transformInput_prog
+                |       (Jvm.initJvmState [(0, .allocRef "com/alexvanyo/composelife/ui/util/NonNegativeDouble"),
+                |         (1, .heapRef buf)] (.i32 0) () h) = some (.unit, endSt) ∧
+                |       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 1)) ∧
+                |    (let (buf, h) := ({} : Jvm.JvmHeap UtilExt).alloc
                 |       (.instance "TextFieldBuffer" [("text", .str "3.5"), ("reverted", .i32 0)])
                 |     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some 3.5)) 50
                 |       UiCommon.RealJvmBytecode.NonNegativeDouble_transformInput_prog
                 |       (Jvm.initJvmState [(0, .allocRef "com/alexvanyo/composelife/ui/util/NonNegativeDouble"),
                 |         (1, .heapRef buf)] (.i32 0) () h) = some (.unit, endSt) ∧
-                |       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) := by
-                |  rw [show UiCommon.RealJvmBytecode.NonNegativeDouble_transformInput_prog =
-                |      UiCommon.KotlinJvmBytecode.NonNegativeDouble_transformInput_prog from rfl]
-                |  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-                |    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+                |       utilGetField? endSt.jvmHeap buf "TextFieldBuffer" "reverted" = some (.i32 0)) ∧
+                |    (let alloc := ({} : Jvm.JvmHeap UtilExt).alloc
+                |       (.instance "TextFieldBuffer" [("text", .str "x"), ("reverted", .i32 0)])
+                |     ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseLong := fun _ => some v)) 40
+                |       UiCommon.RealJvmBytecode.NonNegativeLong_transformInput_prog
+                |       (Jvm.initJvmState [(0, .allocRef "com/alexvanyo/composelife/ui/util/NonNegativeLong"),
+                |         (1, .heapRef alloc.1)] (.i32 0) () alloc.2) = some (.unit, endSt) ∧
+                |       utilGetField? endSt.jvmHeap alloc.1 "TextFieldBuffer" "reverted" =
+                |         some (.i32 (if v.toBitVec.slt 0#64 then 1 else 0))) ∧
+                |    (let alloc := ({} : Jvm.JvmHeap UtilExt).alloc
+                |       (.instance "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt${'$'}lerp${'$'}1"
+                |         [("${'$'}start", .allocRef "start"), ("${'$'}stop", .allocRef "stop"),
+                |          ("${'$'}fraction", .f32 frac)])
+                |     let hooks := mkUiUtilHooks (insetsStart := s) (insetsStop := t) (lerpInt := lerpInt)
+                |     Jvm.runJvm hooks 25 UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getLeft_prog
+                |       (Jvm.initJvmState [(0, .heapRef alloc.1), (1, .allocRef "D"), (2, .allocRef "LD")]
+                |         (.i32 0) () alloc.2) = some (.i32 (lerpInt s.1 t.1 frac)) ∧
+                |     Jvm.runJvm hooks 25 UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getTop_prog
+                |       (Jvm.initJvmState [(0, .heapRef alloc.1), (1, .allocRef "D")]
+                |         (.i32 0) () alloc.2) = some (.i32 (lerpInt s.2.1 t.2.1 frac)) ∧
+                |     Jvm.runJvm hooks 25 UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getRight_prog
+                |       (Jvm.initJvmState [(0, .heapRef alloc.1), (1, .allocRef "D"), (2, .allocRef "LD")]
+                |         (.i32 0) () alloc.2) = some (.i32 (lerpInt s.2.2.1 t.2.2.1 frac)) ∧
+                |     Jvm.runJvm hooks 25 UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getBottom_prog
+                |       (Jvm.initJvmState [(0, .heapRef alloc.1), (1, .allocRef "D")]
+                |         (.i32 0) () alloc.2) = some (.i32 (lerpInt s.2.2.2 t.2.2.2 frac))) ∧
+                |    (let alloc := ({} : Jvm.JvmHeap UtilExt).alloc
+                |       (.instance "com/alexvanyo/composelife/ui/util/PaddingValuesExtensionsKt${'$'}plus${'$'}1"
+                |         [("${'$'}this_plus", .allocRef "a"), ("${'$'}other", .allocRef "b")])
+                |     let hooks := mkUiUtilHooks (padA := a) (padB := b)
+                |     Jvm.runJvm hooks 30
+                |       UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog
+                |       (Jvm.initJvmState [(0, .heapRef alloc.1), (1, .allocRef "LD")]
+                |         (.i32 0) () alloc.2) = some (.f32 (a.1 + b.1 + (0.0 : Float32))) ∧
+                |     Jvm.runJvm hooks 30
+                |       UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateTopPadding_prog
+                |       (Jvm.initJvmState [(0, .heapRef alloc.1)]
+                |         (.i32 0) () alloc.2) = some (.f32 (a.2.1 + b.2.1 + (0.0 : Float32))) ∧
+                |     Jvm.runJvm hooks 30
+                |       UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateRightPadding_prog
+                |       (Jvm.initJvmState [(0, .heapRef alloc.1), (1, .allocRef "LD")]
+                |         (.i32 0) () alloc.2) = some (.f32 (a.2.2.1 + b.2.2.1 + (0.0 : Float32))) ∧
+                |     Jvm.runJvm hooks 30
+                |       UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateBottomPadding_prog
+                |       (Jvm.initJvmState [(0, .heapRef alloc.1)]
+                |         (.i32 0) () alloc.2) = some (.f32 (a.2.2.2 + b.2.2.2 + (0.0 : Float32)))) := by
+                |  rw [
+                |    show UiCommon.RealJvmBytecode.NonNegativeDouble_transformInput_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeDouble_transformInput_prog from rfl,
+                |    show UiCommon.RealJvmBytecode.NonNegativeLong_transformInput_prog =
+                |      UiCommon.KotlinJvmBytecode.NonNegativeLong_transformInput_prog from rfl,
+                |    show UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getLeft_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getLeft_prog from rfl,
+                |    show UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getTop_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getTop_prog from rfl,
+                |    show UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getRight_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getRight_prog from rfl,
+                |    show UiCommon.RealJvmBytecode.WindowInsetsLerpKt_lerp_1_getBottom_prog =
+                |      UiCommon.KotlinJvmBytecode.WindowInsetsLerpKt_lerp_1_getBottom_prog from rfl,
+                |    show UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateLeftPadding_prog from rfl,
+                |    show UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateTopPadding_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateTopPadding_prog from rfl,
+                |    show UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateRightPadding_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateRightPadding_prog from rfl,
+                |    show UiCommon.RealJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateBottomPadding_prog =
+                |      UiCommon.KotlinJvmBytecode.PaddingValuesExtensionsKt_plus_1_calculateBottomPadding_prog from rfl]
+                |  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                 |    nonNegativeDouble_transformInput_equiv.2.2.1,
-                |    nonNegativeDouble_transformInput_equiv.2.2.2.2.2.2.2⟩
+                |    nonNegativeDouble_transformInput_equiv.2.2.2.1,
+                |    nonNegativeDouble_transformInput_equiv.2.2.2.2.2.2.2,
+                |    nonNegativeLong_transformInput_symbolic v,
+                |    windowInsetsLerp_1_sides_equiv s t lerpInt frac,
+                |    paddingValues_plus_1_sides_equiv a b⟩
             """.trimMargin(),
         )
     }

@@ -83,28 +83,27 @@ theorem mutant_platformSlider_steps_detected :
     some [UiNode.custom "Slider" [("steps", "5")] [] []] at h'
   simp at h'
 
-/-- Mutant: flipping `ComposeLifeTheme`'s `darkTheme` bit swaps `"dark"` vs `"light"` colorScheme. -/
+/-- Mutant: flipping `ComposeLifeTheme`'s `ColorScheme` argument swaps `"dark"` vs `"light"` colorScheme. -/
 theorem mutant_theme_darkFlag_detected :
-    let hooks : Jvm.JvmHooks (ComposeExt Unit) (ComposeHeap Unit Unit) :=
+    let hooks : Jvm.JvmHooks (ComposeExt String) (ComposeHeap String Unit) :=
       mkComposeHooks
         (userInvokeStatic := fun st cls method _ args =>
           match cls, method, args with
           | "androidx/compose/material3/MaterialThemeKt", "MaterialTheme",
-              [darkVal, _, _, _, _, _, _] =>
-            (extractBool? darkVal).map fun b =>
-              (none, st.jvmHeap,
-                emitNode st.heap (.custom "MaterialTheme" [("colorScheme", if b then "dark" else "light")] [] []))
+              [.ext (.user schemeTag), _, _, _, _, _, _] =>
+            some (none, st.jvmHeap,
+              emitNode st.heap (.custom "MaterialTheme" [("colorScheme", schemeTag)] [] []))
           | _, _, _ => none)
-    let mkProg (d : UInt32) : List Jvm.JvmInstr :=
-      [.iconst d, .aconstNull, .aconstNull, .aconstNull, .aconstNull, .iconst 0, .iconst 0,
+    let prog : List Jvm.JvmInstr :=
+      [.aload 0, .aconstNull, .aconstNull, .aconstNull, .aconstNull, .iconst 0, .iconst 0,
        .invokestatic "androidx/compose/material3/MaterialThemeKt" "MaterialTheme"
          ("(Landroidx/compose/material3/ColorScheme;Landroidx/compose/material3/Shapes;" ++
           "Landroidx/compose/material3/Typography;Lkotlin/jvm/functions/Function2;" ++
           "Landroidx/compose/runtime/Composer;II)V"),
        .vreturn]
-    runComposeUi hooks 20 (mkProg 1) (initComposeState []) ≠
-      runComposeUi hooks 20 (mkProg 0) (initComposeState []) := by
-  intro hooks mkProg h
+    runComposeUi hooks 20 prog (initComposeState [(0, .ext (.user "dark"))]) ≠
+      runComposeUi hooks 20 prog (initComposeState [(0, .ext (.user "light"))]) := by
+  intro hooks prog h
   have h' := congrArg (Option.map (fun r => r.2.1)) h
   change some [UiNode.custom "MaterialTheme" [("colorScheme", "dark")] [] []] =
     some [UiNode.custom "MaterialTheme" [("colorScheme", "light")] [] []] at h'

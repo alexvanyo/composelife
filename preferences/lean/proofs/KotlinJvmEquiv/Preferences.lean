@@ -95,7 +95,7 @@ private theorem runJvmRes_step_invokevirtual (hooks : Jvm.JvmHooks PrefExt Unit)
   dsimp only
   rw [hstep]
 
-private theorem runJvmRes_step_invokestatic (hooks : Jvm.JvmHooks PrefExt Unit)
+theorem runJvmRes_step_invokestatic (hooks : Jvm.JvmHooks PrefExt Unit)
     (fuel : Nat) (prog : List JvmInstr) (st st' : PState) (cls method desc : String)
     (hinstr : prog[st.pc]? = some (.invokestatic cls method desc))
     (hstep : Jvm.stepInstr hooks (.invokestatic cls method desc) st = .inl (some st')) :
@@ -247,6 +247,101 @@ private theorem runJvm_of_runJvmRes {hooks : Jvm.JvmHooks PrefExt Unit} {fuel : 
   rw [hEq, h]
   rfl
 
+theorem runJvm_none_of_runJvmRes_none {hooks : Jvm.JvmHooks PrefExt Unit} {fuel : Nat}
+    {prog : List JvmInstr} {st : PState}
+    (h : Jvm.runJvmRes hooks fuel prog st = none)
+    (hiteZ : ∀ v t e, hooks.iteZero? v t e =
+      match hooks.isZero? v with | some true => t | some false => e | none => none := by
+        intro v t e
+        dsimp [prefBaseHooks, prefHooks, prefHooks2, prefHooks3, mkPrefHooks, mkPrefHooks2, mkPrefHooks3,
+          Jvm.JvmHooks.iteZero?, Jvm.JvmHooks.isZero?]
+        cases hv : Jvm.JvmVal.asI32? v with
+        | none => rfl
+        | some x => by_cases hx : (x == 0) = true <;> simp [Jvm.defaultIteVal, hx] <;> split <;> rfl)
+    (hiteNZ : ∀ v t e, hooks.iteNonZero? v t e =
+      match hooks.isZero? v with | some true => e | some false => t | none => none := by
+        intro v t e
+        dsimp [prefBaseHooks, prefHooks, prefHooks2, prefHooks3, mkPrefHooks, mkPrefHooks2, mkPrefHooks3,
+          Jvm.JvmHooks.iteNonZero?, Jvm.JvmHooks.isZero?]
+        cases hv : Jvm.JvmVal.asI32? v with
+        | none => rfl
+        | some x => by_cases hx : (x == 0) = true <;> simp [Jvm.defaultIteVal, hx] <;> split <;> rfl) :
+    Jvm.runJvm hooks fuel prog st = none := by
+  have hEq := Jvm.runJvm_eq_runJvmRes hooks hiteZ hiteNZ fuel prog st
+  rw [hEq, h]
+  rfl
+
+private theorem runJvmRes_dateTimePeriod_toResolved_invalid (fuel : Nat) (hf : 20 ≤ fuel)
+    (s : String) (hInvalid : isValidIsoPeriod s = false) (jh : Jvm.JvmHeap PrefExt)
+    (hstat : jh.statics = [] := by rfl) :
+    Jvm.runJvmRes prefBaseHooks fuel DateTimePeriodExtensionsKt_toResolved_prog
+      (initPrefJvmState [(0, .ext (.periodProto s))] jh) = none := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  rcases jh with ⟨objs, statics⟩
+  simp only at hstat; subst hstat
+  let st0 := initPrefJvmState [(0, .ext (.periodProto s))] ⟨objs, []⟩
+  have h0 : Jvm.runJvmRes prefBaseHooks (k + 20) DateTimePeriodExtensionsKt_toResolved_prog st0 =
+      Jvm.runJvmRes prefBaseHooks (k + 5) DateTimePeriodExtensionsKt_toResolved_prog
+        { st0 with
+          pc := 15
+          locals := setLocal (setLocal (setLocal (setLocal st0.locals
+            1 (.str s)) 2 (.ext .periodCompanion)) 3 (.str s)) 4 (.i32 0)
+          stack := [.str s, .ext .periodCompanion] } := rfl
+  rw [h0, Jvm.runJvmRes_nonbranch prefBaseHooks (k + 4) DateTimePeriodExtensionsKt_toResolved_prog _ _ rfl rfl]
+  have hstep :
+      Jvm.stepInstr prefBaseHooks
+        (.invokevirtual "kotlinx/datetime/DateTimePeriod$Companion" "parse"
+          "(Ljava/lang/String;)Lkotlinx/datetime/DateTimePeriod;")
+        { st0 with
+          pc := 15
+          locals := setLocal (setLocal (setLocal (setLocal st0.locals
+            1 (.str s)) 2 (.ext .periodCompanion)) 3 (.str s)) 4 (.i32 0)
+          stack := [.str s, .ext .periodCompanion] } =
+      (if isValidIsoPeriod s = true then
+        .inl (some { st0 with
+          pc := 16
+          locals := setLocal (setLocal (setLocal (setLocal st0.locals
+            1 (.str s)) 2 (.ext .periodCompanion)) 3 (.str s)) 4 (.i32 0)
+          stack := [.ext (.period s)] })
+      else .inr none) := rfl
+  rw [hstep, hInvalid]
+  rfl
+
+theorem runJvmRes_uuid_toResolved_invalid (fuel : Nat) (hf : 20 ≤ fuel)
+    (s : String) (hInvalid : isValidUuid s = false) (jh : Jvm.JvmHeap PrefExt)
+    (hstat : jh.statics = [] := by rfl) :
+    Jvm.runJvmRes prefBaseHooks fuel UUIDExtensionsKt_toResolved_prog
+      (initPrefJvmState [(0, .ext (.uuidProto s))] jh) = none := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  rcases jh with ⟨objs, statics⟩
+  simp only at hstat; subst hstat
+  let st0 := initPrefJvmState [(0, .ext (.uuidProto s))] ⟨objs, []⟩
+  have h0 : Jvm.runJvmRes prefBaseHooks (k + 20) UUIDExtensionsKt_toResolved_prog st0 =
+      Jvm.runJvmRes prefBaseHooks (k + 5) UUIDExtensionsKt_toResolved_prog
+        { st0 with
+          pc := 15
+          locals := setLocal (setLocal (setLocal (setLocal st0.locals
+            1 (.str s)) 2 (.ext .uuidCompanion)) 3 (.str s)) 4 (.i32 0)
+          stack := [.str s, .ext .uuidCompanion] } := rfl
+  rw [h0, Jvm.runJvmRes_nonbranch prefBaseHooks (k + 4) UUIDExtensionsKt_toResolved_prog _ _ rfl rfl]
+  have hstep :
+      Jvm.stepInstr prefBaseHooks
+        (.invokevirtual "kotlin/uuid/Uuid$Companion" "parse" "(Ljava/lang/String;)Lkotlin/uuid/Uuid;")
+        { st0 with
+          pc := 15
+          locals := setLocal (setLocal (setLocal (setLocal st0.locals
+            1 (.str s)) 2 (.ext .uuidCompanion)) 3 (.str s)) 4 (.i32 0)
+          stack := [.str s, .ext .uuidCompanion] } =
+      (if isValidUuid s = true then
+        .inl (some { st0 with
+          pc := 16
+          locals := setLocal (setLocal (setLocal (setLocal st0.locals
+            1 (.str s)) 2 (.ext .uuidCompanion)) 3 (.str s)) 4 (.i32 0)
+          stack := [.ext (.uuid s)] })
+      else .inr none) := rfl
+  rw [hstep, hInvalid]
+  rfl
+
 /-! ### Leaf codecs: `CurrentShapeKt`, `ToolConfigKt`, `DateTimePeriodExtensionsKt`, `UUIDExtensionsKt`, `LoadedComposeLifePreferencesKt` -/
 
 theorem currentShape_toResolved_equiv (or : Option RoundRectangleModel) :
@@ -274,11 +369,17 @@ theorem dateTimePeriod_toResolved_some_equiv (s : String) (hValid : isValidIsoPe
   obtain ⟨_, h, _⟩ := runJvmRes_dateTimePeriod_toResolved_some 35 (by omega) s hValid {}
   exact runJvm_of_runJvmRes h
 
+theorem dateTimePeriod_toResolved_invalid_traps (s : String) (hInvalid : isValidIsoPeriod s = false) :
+    Jvm.runJvm prefBaseHooks 35 DateTimePeriodExtensionsKt_toResolved_prog
+      (initPrefJvmState [(0, .ext (.periodProto s))] {}) =
+    none :=
+  runJvm_none_of_runJvmRes_none (runJvmRes_dateTimePeriod_toResolved_invalid 35 (by omega) s hInvalid {})
+
 theorem dateTimePeriod_toResolved_empty_traps :
     Jvm.runJvm prefBaseHooks 35 DateTimePeriodExtensionsKt_toResolved_prog
       (initPrefJvmState [(0, .ext (.periodProto ""))] {}) =
-    none := by
-  rfl
+    none :=
+  dateTimePeriod_toResolved_invalid_traps "" rfl
 
 theorem dateTimePeriod_toResolved_null_equiv :
     Jvm.runJvm prefBaseHooks 35 DateTimePeriodExtensionsKt_toResolved_prog
@@ -299,11 +400,17 @@ theorem uuid_toResolved_some_equiv (s : String) (hValid : isValidUuid s = true) 
   obtain ⟨_, h, _⟩ := runJvmRes_uuid_toResolved_some 30 (by omega) s hValid {}
   exact runJvm_of_runJvmRes h
 
+theorem uuid_toResolved_invalid_traps (s : String) (hInvalid : isValidUuid s = false) :
+    Jvm.runJvm prefBaseHooks 30 UUIDExtensionsKt_toResolved_prog
+      (initPrefJvmState [(0, .ext (.uuidProto s))] {}) =
+    none :=
+  runJvm_none_of_runJvmRes_none (runJvmRes_uuid_toResolved_invalid 30 (by omega) s hInvalid {})
+
 theorem uuid_toResolved_empty_traps :
     Jvm.runJvm prefBaseHooks 30 UUIDExtensionsKt_toResolved_prog
       (initPrefJvmState [(0, .ext (.uuidProto ""))] {}) =
-    none := by
-  rfl
+    none :=
+  uuid_toResolved_invalid_traps "" rfl
 
 theorem uuid_toResolved_null_equiv :
     Jvm.runJvm prefBaseHooks 30 UUIDExtensionsKt_toResolved_prog
@@ -328,7 +435,7 @@ theorem loadedPrefs_getCurrentShape_equiv (lp : LoadedPrefsModel) :
 
 /-! ### `DefaultComposeLifePreferencesKt` session-value getters & `toLoadedComposeLifePreferences` -/
 
-private theorem step_uuid_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
+theorem step_uuid_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
     (hstat : hooks.stepInvokeStatic = prefHooks.stepInvokeStatic)
     (fuel : Nat) (prog : List JvmInstr) (st : PState) (s : String) (rest : List PVal)
     (hValid : isValidUuid s = true)
@@ -352,7 +459,7 @@ private theorem step_uuid_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
     | none => Sum.inr none) = _
   rw [hU]; dsimp only; rw [hUHeap]
 
-private theorem step_period_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
+theorem step_period_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
     (hstat : hooks.stepInvokeStatic = prefHooks.stepInvokeStatic)
     (fuel : Nat) (prog : List JvmInstr) (st : PState) (s : String) (rest : List PVal)
     (hValid : isValidIsoPeriod s = true)
@@ -376,7 +483,7 @@ private theorem step_period_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
     | none => Sum.inr none) = _
   rw [hP]; dsimp only; rw [hPHeap]
 
-private def pushRoundRectObj (jh : Jvm.JvmHeap PrefExt) : Jvm.JvmHeap PrefExt :=
+def pushRoundRectObj (jh : Jvm.JvmHeap PrefExt) : Jvm.JvmHeap PrefExt :=
   { jh with objects := jh.objects.push (.instance "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" []) }
 
 private def pushSessionValueObj (jh : Jvm.JvmHeap PrefExt) : Jvm.JvmHeap PrefExt :=
@@ -496,7 +603,7 @@ private theorem runJvmRes_currentShape_toResolved_gen (or : Option RoundRectangl
     dsimp only [optRRToVal]
     rw [h0 112, h14 111]; rfl
 
-private theorem step_currentShape_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
+theorem step_currentShape_toResolved_call (hooks : Jvm.JvmHooks PrefExt Unit)
     (hstat : hooks.stepInvokeStatic = prefHooks.stepInvokeStatic)
     (fuel : Nat) (prog : List JvmInstr) (st : PState) (or : Option RoundRectangleModel) (rest : List PVal)
     (hinstr : prog[st.pc]? =
@@ -1184,6 +1291,96 @@ private theorem toLoaded_qa_loop
       refine ⟨remFuel, l10', l11', l13', l15', by simp; omega, ?_⟩
       simpa [List.filterMap, hres, List.append_assoc] using hTail
 
+private def toLoadedLoc10 (p : PreferencesProtoModel) (qas : List QuickAccessSettingModel)
+    (origQa : List QuickAccessSettingProtoModel) (l10 l11 l13 l15 : PVal) : Nat → PVal :=
+  let loc0 := qaLoopLocals p origQa l10 l11 l13 l15
+  let loc1 := setLocal loc0 1 (.ext (.qaModelSet qas.eraseDups))
+  let loc2 := setLocal loc1 2 (.ext (.alg (resolveAlgorithm p.algorithm)))
+  let loc3 := setLocal loc2 3 (.ext (.shapeType (resolveCurrentShapeType p.currentShapeType)))
+  let loc4 := setLocal loc3 4 (.ext (.dark (resolveDarkThemeConfig p.darkThemeConfig)))
+  let loc7 := setLocal (setLocal (setLocal loc4 5 (.bool p.disableAGSL)) 6 (.bool p.disableOpenGL)) 7 (.bool p.doNotKeepProcess)
+  let loc8 := setLocal loc7 8 (.ext (.tool (resolveTouchToolConfig p.touchToolConfig)))
+  let loc9 := setLocal loc8 9 (.ext (.tool (resolveStylusOrMouseToolConfig p.stylusToolConfig)))
+  setLocal loc9 10 (.ext (.tool (resolveStylusOrMouseToolConfig p.mouseToolConfig)))
+
+private theorem toLoaded_body_enums (p : PreferencesProtoModel)
+    (qas : List QuickAccessSettingModel) (origQa : List QuickAccessSettingProtoModel)
+    (l10 l11 l13 l15 : PVal) (n : Nat) :
+    Jvm.runJvmRes prefHooks2 (n + 81) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 99, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15,
+        jvmHeap := qaLoopHeap qas [], heap := () } =
+    Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 255, stack := [], locals := toLoadedLoc10 p qas origQa l10 l11 l13 l15,
+        jvmHeap := qaLoopHeap qas [], heap := () } := by
+  let loc0 := qaLoopLocals p origQa l10 l11 l13 l15
+  let loc1 := setLocal loc0 1 (.ext (.qaModelSet qas.eraseDups))
+  have h1 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 7) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 99, stack := [], locals := loc0, jvmHeap := qaLoopHeap qas [], heap := () } =
+      Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 106, stack := [], locals := loc1, jvmHeap := qaLoopHeap qas [], heap := () } := fun _ => rfl
+  let loc2 := setLocal loc1 2 (.ext (.alg (resolveAlgorithm p.algorithm)))
+  have h2 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 106, stack := [], locals := loc1, jvmHeap := qaLoopHeap qas [], heap := () } =
+      Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 130, stack := [], locals := loc2, jvmHeap := qaLoopHeap qas [], heap := () } := by
+    intro m
+    cases p with
+    | mk alg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => cases alg <;> rfl
+  let loc3 := setLocal loc2 3 (.ext (.shapeType (resolveCurrentShapeType p.currentShapeType)))
+  have h3 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 10) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 130, stack := [], locals := loc2, jvmHeap := qaLoopHeap qas [], heap := () } =
+      Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 144, stack := [], locals := loc3, jvmHeap := qaLoopHeap qas [], heap := () } := by
+    intro m
+    cases p with
+    | mk _ cst _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => cases cst <;> rfl
+  let loc4 := setLocal loc3 4 (.ext (.dark (resolveDarkThemeConfig p.darkThemeConfig)))
+  have h4 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 144, stack := [], locals := loc3, jvmHeap := qaLoopHeap qas [], heap := () } =
+      Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 165, stack := [], locals := loc4, jvmHeap := qaLoopHeap qas [], heap := () } := by
+    intro m
+    cases p with
+    | mk _ _ _ _ _ darkCfg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => cases darkCfg <;> rfl
+  let loc7 := setLocal (setLocal (setLocal loc4 5 (.bool p.disableAGSL)) 6 (.bool p.disableOpenGL)) 7 (.bool p.doNotKeepProcess)
+  have h5 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 9) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 165, stack := [], locals := loc4, jvmHeap := qaLoopHeap qas [], heap := () } =
+      Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 174, stack := [], locals := loc7, jvmHeap := qaLoopHeap qas [], heap := () } := fun _ => rfl
+  let loc8 := setLocal loc7 8 (.ext (.tool (resolveTouchToolConfig p.touchToolConfig)))
+  have h6 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 174, stack := [], locals := loc7, jvmHeap := qaLoopHeap qas [], heap := () } =
+      Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 201, stack := [], locals := loc8, jvmHeap := qaLoopHeap qas [], heap := () } := by
+    intro m
+    cases p with
+    | mk _ _ _ _ _ _ _ _ _ _ tTouch _ _ _ _ _ _ _ _ _ _ _ _ => cases tTouch <;> rfl
+  let loc9 := setLocal loc8 9 (.ext (.tool (resolveStylusOrMouseToolConfig p.stylusToolConfig)))
+  have h7 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 201, stack := [], locals := loc8, jvmHeap := qaLoopHeap qas [], heap := () } =
+      Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 228, stack := [], locals := loc9, jvmHeap := qaLoopHeap qas [], heap := () } := by
+    intro m
+    cases p with
+    | mk _ _ _ _ _ _ _ _ _ _ _ tStylus _ _ _ _ _ _ _ _ _ _ _ => cases tStylus <;> rfl
+  let loc10 := setLocal loc9 10 (.ext (.tool (resolveStylusOrMouseToolConfig p.mouseToolConfig)))
+  have h8 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 228, stack := [], locals := loc9, jvmHeap := qaLoopHeap qas [], heap := () } =
+      Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 255, stack := [], locals := loc10, jvmHeap := qaLoopHeap qas [], heap := () } := by
+    intro m
+    cases p with
+    | mk _ _ _ _ _ _ _ _ _ _ _ _ tMouse _ _ _ _ _ _ _ _ _ _ => cases tMouse <;> rfl
+  rw [show n + 81 = (n + 74) + 7 by omega, h1,
+      show n + 74 = (n + 63) + 11 by omega, h2,
+      show n + 63 = (n + 53) + 10 by omega, h3,
+      show n + 53 = (n + 42) + 11 by omega, h4,
+      show n + 42 = (n + 33) + 9 by omega, h5,
+      show n + 33 = (n + 22) + 11 by omega, h6,
+      show n + 22 = (n + 11) + 11 by omega, h7,
+      h8]
+  rfl
+
 set_option maxHeartbeats 600000 in
 /-- Step through the post-loop straight-line body of `toLoadedComposeLifePreferences` (PC 99..end),
 quantifying over all enum variants (`alg`, `cst`, `darkCfg`, independent `tTouch`/`tStylus`/`tMouse`)
@@ -1208,65 +1405,7 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
         expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid with
         quickAccessSettings := qas.eraseDups }), endSt) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
-  let loc0 := qaLoopLocals p origQa l10 l11 l13 l15
-  let loc1 := setLocal loc0 1 (.ext (.qaModelSet qas.eraseDups))
-  have h1 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 7) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 99, stack := [], locals := loc0, jvmHeap := qaLoopHeap qas [], heap := () } =
-      Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 106, stack := [], locals := loc1, jvmHeap := qaLoopHeap qas [], heap := () } := fun _ => rfl
-  let loc2 := setLocal loc1 2 (.ext (.alg (resolveAlgorithm p.algorithm)))
-  have h2 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 106, stack := [], locals := loc1, jvmHeap := qaLoopHeap qas [], heap := () } =
-      Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 130, stack := [], locals := loc2, jvmHeap := qaLoopHeap qas [], heap := () } := by
-    intro n
-    cases p with
-    | mk alg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => cases alg <;> rfl
-  let loc3 := setLocal loc2 3 (.ext (.shapeType (resolveCurrentShapeType p.currentShapeType)))
-  have h3 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 10) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 130, stack := [], locals := loc2, jvmHeap := qaLoopHeap qas [], heap := () } =
-      Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 144, stack := [], locals := loc3, jvmHeap := qaLoopHeap qas [], heap := () } := by
-    intro n
-    cases p with
-    | mk _ cst _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => cases cst <;> rfl
-  let loc4 := setLocal loc3 4 (.ext (.dark (resolveDarkThemeConfig p.darkThemeConfig)))
-  have h4 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 144, stack := [], locals := loc3, jvmHeap := qaLoopHeap qas [], heap := () } =
-      Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 165, stack := [], locals := loc4, jvmHeap := qaLoopHeap qas [], heap := () } := by
-    intro n
-    cases p with
-    | mk _ _ _ _ _ darkCfg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => cases darkCfg <;> rfl
-  let loc7 := setLocal (setLocal (setLocal loc4 5 (.bool p.disableAGSL)) 6 (.bool p.disableOpenGL)) 7 (.bool p.doNotKeepProcess)
-  have h5 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 9) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 165, stack := [], locals := loc4, jvmHeap := qaLoopHeap qas [], heap := () } =
-      Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 174, stack := [], locals := loc7, jvmHeap := qaLoopHeap qas [], heap := () } := fun _ => rfl
-  let loc8 := setLocal loc7 8 (.ext (.tool (resolveTouchToolConfig p.touchToolConfig)))
-  have h6 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 174, stack := [], locals := loc7, jvmHeap := qaLoopHeap qas [], heap := () } =
-      Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 201, stack := [], locals := loc8, jvmHeap := qaLoopHeap qas [], heap := () } := by
-    intro n
-    cases p with
-    | mk _ _ _ _ _ _ _ _ _ _ tTouch _ _ _ _ _ _ _ _ _ _ _ _ => cases tTouch <;> rfl
-  let loc9 := setLocal loc8 9 (.ext (.tool (resolveStylusOrMouseToolConfig p.stylusToolConfig)))
-  have h7 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 201, stack := [], locals := loc8, jvmHeap := qaLoopHeap qas [], heap := () } =
-      Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 228, stack := [], locals := loc9, jvmHeap := qaLoopHeap qas [], heap := () } := by
-    intro n
-    cases p with
-    | mk _ _ _ _ _ _ _ _ _ _ _ tStylus _ _ _ _ _ _ _ _ _ _ _ => cases tStylus <;> rfl
-  let loc10 := setLocal loc9 10 (.ext (.tool (resolveStylusOrMouseToolConfig p.mouseToolConfig)))
-  have h8 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 228, stack := [], locals := loc9, jvmHeap := qaLoopHeap qas [], heap := () } =
-      Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 255, stack := [], locals := loc10, jvmHeap := qaLoopHeap qas [], heap := () } := by
-    intro n
-    cases p with
-    | mk _ _ _ _ _ _ _ _ _ _ _ _ tMouse _ _ _ _ _ _ _ _ _ _ => cases tMouse <;> rfl
+  let loc10 := toLoadedLoc10 p qas origQa l10 l11 l13 l15
   let loc14 := setLocal (setLocal (setLocal (setLocal loc10
     11 (.bool p.completedClipboardWatchingOnboarding))
     12 (.bool p.enableClipboardWatching))
@@ -1347,14 +1486,7 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
         Sum.inl (some ({ pc := 290, stack := retVal :: stkPrune, locals := loc14, jvmHeap := endSt.jvmHeap, heap := () } : PState))
       | none => Sum.inr none) = _
     rw [hPrune]
-  rw [show k + 130 = (k + 123) + 7 by omega, h1,
-      show k + 123 = (k + 112) + 11 by omega, h2,
-      show k + 112 = (k + 102) + 10 by omega, h3,
-      show k + 102 = (k + 91) + 11 by omega, h4,
-      show k + 91 = (k + 82) + 9 by omega, h5,
-      show k + 82 = (k + 71) + 11 by omega, h6,
-      show k + 71 = (k + 60) + 11 by omega, h7,
-      show k + 60 = (k + 49) + 11 by omega, h8,
+  rw [show k + 130 = (k + 49) + 81 by omega, toLoaded_body_enums,
       show k + 49 = (k + 30) + 19 by omega, h9,
       h10,
       show k + 29 = (k + 18) + 11 by omega, h11,
@@ -1422,11 +1554,7 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
   rw [Jvm.runJvmRes_nonbranch prefHooks2 (k + 13) _ _ _ rfl rfl, hStep290_gen _ hDescEq]
   rfl
 
-/-- Master theorem for `toLoadedComposeLifePreferences`: universally quantifies over arbitrary
-`p : PreferencesProtoModel` (independent touch/stylus/mouse tools, all 7 booleans, both
-`CurrentShapeTypeProto` variants, arbitrary `quickAccessSettings` list covering all 13 enum arms,
-and optional `roundRectangle`/`syncPeriod`/`pruningPeriod`). -/
-theorem toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
+private theorem runJvmRes_toLoadedComposeLifePreferences (p : PreferencesProtoModel)
     (rrSid rrVid syncSid syncVid pruneSid pruneVid : String)
     (hrrSid : p.roundRectangleSessionId = some rrSid) (hrrVid : p.roundRectangleValueId = some rrVid)
     (hsyncSid : p.syncPeriodSessionId = some syncSid) (hsyncVid : p.syncPeriodValueId = some syncVid)
@@ -1436,10 +1564,11 @@ theorem toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
     (hrrSidV : isValidUuid rrSid = true) (hrrVidV : isValidUuid rrVid = true)
     (hsyncSidV : isValidUuid syncSid = true) (hsyncVidV : isValidUuid syncVid = true)
     (hpruneSidV : isValidUuid pruneSid = true) (hpruneVidV : isValidUuid pruneVid = true) :
-    Jvm.runJvm prefHooks2 (37 * p.quickAccessSettings.length + 170)
-      DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) =
-    some (.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid))) := by
+    ∃ endSt,
+      Jvm.runJvmRes prefHooks2 (37 * p.quickAccessSettings.length + 170)
+        DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) =
+      some (.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid)), endSt) := by
   let st0 := initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap
   have hPrologue :
       Jvm.runJvmRes prefHooks2 (37 * p.quickAccessSettings.length + 170)
@@ -1469,29 +1598,84 @@ theorem toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
       hrrSidV hrrVidV hsyncSidV hsyncVidV hpruneSidV hpruneVidV
       (p.quickAccessSettings.filterMap resolveQuickAccessSetting) p.quickAccessSettings
       l10' l11' l13' l15' remFuel (by omega)
-  have hAll :
-      Jvm.runJvmRes prefHooks2 (37 * p.quickAccessSettings.length + 170)
-        DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog st0 =
-      some (.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid)), endSt) := by
-    rw [hPrologue, runJvmRes_step_locals_eq _ _ _ _ _ _ _ _ hLocEq, hLoop]
-    simpa [expectedLoadedPrefs] using hBody
+  refine ⟨endSt, ?_⟩
+  rw [hPrologue, runJvmRes_step_locals_eq _ _ _ _ _ _ _ _ hLocEq, hLoop]
+  simpa [expectedLoadedPrefs] using hBody
+
+/-- Master theorem for `toLoadedComposeLifePreferences`: universally quantifies over arbitrary
+`p : PreferencesProtoModel` (independent touch/stylus/mouse tools, all 7 booleans, both
+`CurrentShapeTypeProto` variants, arbitrary `quickAccessSettings` list covering all 13 enum arms,
+and optional `roundRectangle`/`syncPeriod`/`pruningPeriod`). -/
+theorem toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
+    (rrSid rrVid syncSid syncVid pruneSid pruneVid : String)
+    (hrrSid : p.roundRectangleSessionId = some rrSid) (hrrVid : p.roundRectangleValueId = some rrVid)
+    (hsyncSid : p.syncPeriodSessionId = some syncSid) (hsyncVid : p.syncPeriodValueId = some syncVid)
+    (hpruneSid : p.pruningPeriodSessionId = some pruneSid) (hpruneVid : p.pruningPeriodValueId = some pruneVid)
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
+    (hrrSidV : isValidUuid rrSid = true) (hrrVidV : isValidUuid rrVid = true)
+    (hsyncSidV : isValidUuid syncSid = true) (hsyncVidV : isValidUuid syncVid = true)
+    (hpruneSidV : isValidUuid pruneSid = true) (hpruneVidV : isValidUuid pruneVid = true) :
+    Jvm.runJvm prefHooks2 (37 * p.quickAccessSettings.length + 170)
+      DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) =
+    some (.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid))) := by
+  obtain ⟨_, hAll⟩ :=
+    runJvmRes_toLoadedComposeLifePreferences p rrSid rrVid syncSid syncVid pruneSid pruneVid
+      hrrSid hrrVid hsyncSid hsyncVid hpruneSid hpruneVid hspValid hppValid
+      hrrSidV hrrVidV hsyncSidV hsyncVidV hpruneSidV hpruneVidV
   exact runJvm_of_runJvmRes hAll
 
-theorem access_toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel) (lp : LoadedPrefsModel) :
-    Jvm.runJvm
-      { prefBaseHooks with
-        stepInvokeStatic := fun st cls method desc =>
-          match cls, method, desc, st.stack with
-          | "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferencesKt",
-              "toLoadedComposeLifePreferences",
-              "(Lcom/alexvanyo/composelife/preferences/proto/PreferencesProto;)Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences;",
-              .ext (.prefsProto _) :: rest =>
-            .inl (some { st with pc := st.pc + 1, stack := .ext (.loadedPrefs lp) :: rest })
-          | _, _, _, _ => prefBaseHooks.stepInvokeStatic st cls method desc }
-      10 DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog
-      (initPrefJvmState [(0, .ext (.prefsProto p))] {}) =
-    some (.ext (.loadedPrefs lp)) := by
-  rfl
+/-- Verifies `access$toLoadedComposeLifePreferences` by dispatching directly to the real lifted
+`DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog` bytecode (no stub). -/
+theorem access_toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
+    (rrSid rrVid syncSid syncVid pruneSid pruneVid : String)
+    (hrrSid : p.roundRectangleSessionId = some rrSid) (hrrVid : p.roundRectangleValueId = some rrVid)
+    (hsyncSid : p.syncPeriodSessionId = some syncSid) (hsyncVid : p.syncPeriodValueId = some syncVid)
+    (hpruneSid : p.pruningPeriodSessionId = some pruneSid) (hpruneVid : p.pruningPeriodValueId = some pruneVid)
+    (hspValid : ∀ sp, p.syncPeriod = some sp → isValidIsoPeriod sp = true)
+    (hppValid : ∀ pp, p.pruningPeriod = some pp → isValidIsoPeriod pp = true)
+    (hrrSidV : isValidUuid rrSid = true) (hrrVidV : isValidUuid rrVid = true)
+    (hsyncSidV : isValidUuid syncSid = true) (hsyncVidV : isValidUuid syncVid = true)
+    (hpruneSidV : isValidUuid pruneSid = true) (hpruneVidV : isValidUuid pruneVid = true) :
+    Jvm.runJvm (mkPrefHooks3 prefResolveProg (37 * p.quickAccessSettings.length + 170) 120) 10
+      DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog
+      (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) =
+    some (.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid))) := by
+  obtain ⟨endInner, hInner⟩ :=
+    runJvmRes_toLoadedComposeLifePreferences p rrSid rrVid syncSid syncVid pruneSid pruneVid
+      hrrSid hrrVid hsyncSid hsyncVid hpruneSid hpruneVid hspValid hppValid
+      hrrSidV hrrVidV hsyncSidV hsyncVidV hpruneSidV hpruneVidV
+  let hooks := mkPrefHooks3 prefResolveProg (37 * p.quickAccessSettings.length + 170) 120
+  let st0 := initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap
+  have hRes :
+      Jvm.runJvmRes hooks 10 DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog st0 =
+      some (.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid)),
+        { st0 with
+          pc := 2
+          stack := [.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid))]
+          jvmHeap := endInner.jvmHeap }) := by
+    have h0 : Jvm.runJvmRes hooks 10 DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog st0 =
+        Jvm.runJvmRes hooks 9 DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog
+          { st0 with pc := 1, stack := [.ext (.prefsProto p)] } := rfl
+    rw [h0]
+    have h1 : Jvm.runJvmRes hooks 9 DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog
+        { st0 with pc := 1, stack := [.ext (.prefsProto p)] } =
+        Jvm.runJvmRes hooks 8 DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog
+          { st0 with
+            pc := 2
+            stack := [.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid))]
+            jvmHeap := endInner.jvmHeap } := by
+      refine runJvmRes_step_invokestatic hooks 8 _ _ _ _ _ _ rfl ?_
+      change (match Jvm.runJvmRes prefHooks2 (37 * p.quickAccessSettings.length + 170)
+            DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+            (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) with
+        | some (retVal, endSt) =>
+          Sum.inl (some { st0 with pc := 2, stack := [retVal], jvmHeap := endSt.jvmHeap })
+        | none => Sum.inr none) = _
+      rw [hInner]
+    rw [h1]; rfl
+  exact runJvm_of_runJvmRes hRes
 
 /-! ### `PreferencesProtoTransform` -/
 
@@ -1503,7 +1687,7 @@ private def mkTransformHeap (p : PreferencesProtoModel) (lp : Option LoadedPrefs
     | none => baseFields
   { objects := #[.instance "com/alexvanyo/composelife/preferences/PreferencesProtoTransform" fields] }
 
-theorem transform_init_equiv (p : PreferencesProtoModel) (lp : LoadedPrefsModel) :
+theorem transform_init_equiv (p : PreferencesProtoModel) (f : PreferencesProtoModel → LoadedPrefsModel) :
     let jh : Jvm.JvmHeap PrefExt :=
       { prefWhenMappingsHeap with
         objects := (prefWhenMappingsHeap.objects.push
@@ -1516,14 +1700,14 @@ theorem transform_init_equiv (p : PreferencesProtoModel) (lp : LoadedPrefsModel)
             | "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferencesKt",
                 "access$toLoadedComposeLifePreferences",
                 "(Lcom/alexvanyo/composelife/preferences/proto/PreferencesProto;)Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences;",
-                .ext (.prefsProto _) :: rest =>
-              .inl (some { st with pc := st.pc + 1, stack := .ext (.loadedPrefs lp) :: rest })
+                .ext (.prefsProto arg) :: rest =>
+              .inl (some { st with pc := st.pc + 1, stack := .ext (.loadedPrefs (f arg)) :: rest })
             | _, _, _, _ => prefBaseHooks.stepInvokeStatic st cls method desc }
         25 PreferencesProtoTransform_init_prog
         (initPrefJvmState [(0, .heapRef 5), (1, .ext (.prefsProto p))] jh) =
         some (.unit, endSt) ∧
       getField? endSt.jvmHeap 5 "newPreferencesProto" = some (.ext (.prefsProto p)) ∧
-      getField? endSt.jvmHeap 5 "previousLoadedComposeLifePreferences" = some (.ext (.loadedPrefs lp)) := by
+      getField? endSt.jvmHeap 5 "previousLoadedComposeLifePreferences" = some (.ext (.loadedPrefs (f p))) := by
   exact ⟨_, rfl, rfl, rfl⟩
 
 theorem transform_getNew_equiv (p : PreferencesProtoModel) :

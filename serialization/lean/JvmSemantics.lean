@@ -44,7 +44,6 @@ inductive SerExt where
   | surrogateSer (id : Nat) (descName : String)
   | fn1 (id : Nat)
   | payload (v : SerPayload)
-  | boxedInt (v : UInt32)
   | sealedEnum (id : Nat)
   | enumValuesList (seId : Nat)
   | saverScope
@@ -102,7 +101,6 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => some v
     | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => some v
     | "androidx/compose/ui/geometry/Rect", .ext (.rect _) => some v
-    | "java/lang/Integer", .ext (.boxedInt _) => some v
     | "kotlinx/serialization/SerializationStrategy", .ext (.surrogateSer _ _) => some v
     | "kotlinx/serialization/DeserializationStrategy", .ext (.surrogateSer _ _) => some v
     | "kotlin/jvm/functions/Function1", .ext .uuidParseRef => some v
@@ -206,10 +204,6 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
       match v.asI64? with
       | some p => .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedOffset p) :: rest })
       | none => .inr none
-    | "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;", v :: rest =>
-      match v.asI32? with
-      | some n => .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedInt n) :: rest })
-      | none => .inr none
     | "androidx/compose/runtime/saveable/SaverKt", "Saver",
         "(Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Landroidx/compose/runtime/saveable/Saver;",
         restoreVal :: .ext (.lambda saveTarget saveCaps) :: rest =>
@@ -232,8 +226,6 @@ def serBaseHooks : Jvm.JvmHooks SerExt SerHeap where
     match cls, method, desc, st.stack with
     | "java/lang/Number", "floatValue", "()F", .ext (.boxedFloat f) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .f32 f :: rest })
-    | "java/lang/Integer", "intValue", "()I", .ext (.boxedInt n) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .i32 n :: rest })
     | "kotlin/uuid/Uuid", "toString", "()Ljava/lang/String;", .ext (.uuid s) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "androidx/compose/ui/unit/IntOffset", "unbox-impl", "()J", .ext (.boxedIntOffset p) :: rest =>

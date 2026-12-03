@@ -101,24 +101,30 @@ def boolSettingHooksWith
       | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString", "$stable" =>
         some (.i32 0)
       | _, _ => none)
-    (userInvokeInterface := fun st cls method _ _ =>
-      match cls, method with
-      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder", "getPreferences" =>
+    (userInvokeInterface := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder", "getPreferences",
+          [.ext (.user .prefsHolder)] =>
         some (some (.ext (.user .prefsObj)), st.jvmHeap, st.heap)
-      | _, _ => none)
-    (userInvokeVirtual := fun st cls method _ _ =>
-      match cls, method with
-      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getDisableAGSL" =>
+      | _, _, _ => none)
+    (userInvokeVirtual := fun st cls method _ args =>
+      match cls, method, args with
+      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getDisableAGSL",
+          [.ext (.user .prefsObj)] =>
         some (some (.i32 (if st.heap.user.disableAGSL then 1 else 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getDisableOpenGL" =>
+      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getDisableOpenGL",
+          [.ext (.user .prefsObj)] =>
         some (some (.i32 (if st.heap.user.disableOpenGL then 1 else 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getDoNotKeepProcess" =>
+      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getDoNotKeepProcess",
+          [.ext (.user .prefsObj)] =>
         some (some (.i32 (if st.heap.user.doNotKeepProcess then 1 else 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getEnableWindowShapeClipping" =>
+      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getEnableWindowShapeClipping",
+          [.ext (.user .prefsObj)] =>
         some (some (.i32 (if st.heap.user.enableWindowShapeClipping then 1 else 0)), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getCompletedClipboardWatchingOnboarding" =>
+      | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "getCompletedClipboardWatchingOnboarding",
+          [.ext (.user .prefsObj)] =>
         some (some (.i32 (if st.heap.user.completedClipboardWatchingOnboarding then 1 else 0)), st.jvmHeap, st.heap)
-      | _, _ => none)
+      | _, _, _ => none)
     (userInvokeSpecial := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1", "<init>", _ =>
@@ -165,7 +171,8 @@ def boolSettingHooksWith
             [("label", lbl), ("checked", chkStr), ("onCheckedChange", cbStr)] ms []
           some (none, st.jvmHeap, emitNode st.heap node)
         | _, _, _, _ => none
-      | "kotlinx/coroutines/BuildersKt", "launch$default", [_, _, _, .ext (.user (.suspendBlock setter arg)), _, _] =>
+      | "kotlinx/coroutines/BuildersKt", "launch$default",
+          [.ext .coroutineScope, _, _, .ext (.user (.suspendBlock setter arg)), _, _] =>
         some (some (.ext (.user .jobObj)), st.jvmHeap,
           { st.heap with user := { st.heap.user with launchedSetter := some setter, launchedArg := some arg } })
       | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt", "DisableAGSLUi", [a@(.i32 _), b, c, d, e, f]
@@ -438,5 +445,158 @@ theorem clipboardOnboardingUi_all_equiv (v : Bool) (changed defMask : UInt32) :
           .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) := by
   cases v <;> exact ⟨runComposeUi_ui_and_updateScope (sk := false) rfl rfl, ⟨_, rfl, rfl, rfl⟩,
     runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+/-! ### Slot-table recomposition skipping soundness for all 5 boolean settings UIs -/
+
+private def boolToggleInitState (setterName : String) (v : Bool)
+    (hp : BoolSettingHeap := { user := default }) (jh : Jvm.JvmHeap BoolSettingExt := {}) :
+    Jvm.JvmState BoolSettingExt BoolSettingHeap :=
+  initComposeState
+    [(0, .i32 (if v then 1 else 0)), (1, .ext (.lambda setterName 0)),
+     (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+    hp jh
+
+private def runBoolToggleSkip (prog : List Jvm.JvmInstr) (setterName : String) (v : Bool) :
+    Option (BoolSettingVal × BoolSettingVal × Bool × List UiNode) :=
+  match Jvm.runJvmResFast boolSettingHooks 320 prog 0 prog (boolToggleInitState setterName v) with
+  | none => none
+  | some (r1, st1) =>
+    match Jvm.runJvmResFast boolSettingHooks 320 prog 0 prog
+        (boolToggleInitState setterName v (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+    | none => none
+    | some (r2, st2) => some (r1, r2, st2.heap.skipped, st2.heap.rootNodes)
+
+private theorem boolToggleSkip_of_eval (prog : List Jvm.JvmInstr) (setterName : String) (v : Bool)
+    (heval : runBoolToggleSkip prog setterName v = some (.unit, .unit, true, [])) :
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingHooks 320 prog (boolToggleInitState setterName v) = some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingHooks 320 prog
+        (boolToggleInitState setterName v (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
+      st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
+  unfold runBoolToggleSkip at heval
+  cases h1 : Jvm.runJvmResFast boolSettingHooks 320 prog 0 prog (boolToggleInitState setterName v) with
+  | none => simp [h1] at heval
+  | some p1 =>
+    cases p1 with
+    | mk r1 st1 =>
+      simp only [h1] at heval
+      cases h2 : Jvm.runJvmResFast boolSettingHooks 320 prog 0 prog
+          (boolToggleInitState setterName v (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+      | none => simp [h2] at heval
+      | some p2 =>
+        cases p2 with
+        | mk r2 st2 =>
+          simp only [h2, Option.some.injEq, Prod.mk.injEq] at heval
+          rcases heval with ⟨rfl, rfl, hsk, hn⟩
+          exact ⟨st1, st2,
+            Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h1,
+            Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h2, hsk, hn⟩
+
+private theorem disableAGSLSkip_false :
+    runBoolToggleSkip DisableAGSLUiKt_DisableAGSLUi_1_prog "setDisableAGSL" false =
+      some (.unit, .unit, true, []) := rfl
+
+private theorem disableAGSLSkip_true :
+    runBoolToggleSkip DisableAGSLUiKt_DisableAGSLUi_1_prog "setDisableAGSL" true =
+      some (.unit, .unit, true, []) := rfl
+
+/-- 2-pass slot-table recomposition skipping soundness for `DisableAGSLUi`. -/
+theorem disableAGSLUi_skipping_soundness (v : Bool) :
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingHooks 320 DisableAGSLUiKt_DisableAGSLUi_1_prog
+        (boolToggleInitState "setDisableAGSL" v) = some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingHooks 320 DisableAGSLUiKt_DisableAGSLUi_1_prog
+        (boolToggleInitState "setDisableAGSL" v (beginRecomposeHeap st1.heap) st1.jvmHeap) =
+        some (.unit, st2) ∧
+      st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
+  cases v
+  · exact boolToggleSkip_of_eval _ _ false disableAGSLSkip_false
+  · exact boolToggleSkip_of_eval _ _ true disableAGSLSkip_true
+
+private theorem disableOpenGLSkip_false :
+    runBoolToggleSkip DisableOpenGLUiKt_DisableOpenGLUi_1_prog "setDisableOpenGL" false =
+      some (.unit, .unit, true, []) := rfl
+
+private theorem disableOpenGLSkip_true :
+    runBoolToggleSkip DisableOpenGLUiKt_DisableOpenGLUi_1_prog "setDisableOpenGL" true =
+      some (.unit, .unit, true, []) := rfl
+
+/-- 2-pass slot-table recomposition skipping soundness for `DisableOpenGLUi`. -/
+theorem disableOpenGLUi_skipping_soundness (v : Bool) :
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingHooks 320 DisableOpenGLUiKt_DisableOpenGLUi_1_prog
+        (boolToggleInitState "setDisableOpenGL" v) = some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingHooks 320 DisableOpenGLUiKt_DisableOpenGLUi_1_prog
+        (boolToggleInitState "setDisableOpenGL" v (beginRecomposeHeap st1.heap) st1.jvmHeap) =
+        some (.unit, st2) ∧
+      st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
+  cases v
+  · exact boolToggleSkip_of_eval _ _ false disableOpenGLSkip_false
+  · exact boolToggleSkip_of_eval _ _ true disableOpenGLSkip_true
+
+private theorem doNotKeepProcessSkip_false :
+    runBoolToggleSkip DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_prog "setDoNotKeepProcess" false =
+      some (.unit, .unit, true, []) := rfl
+
+private theorem doNotKeepProcessSkip_true :
+    runBoolToggleSkip DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_prog "setDoNotKeepProcess" true =
+      some (.unit, .unit, true, []) := rfl
+
+/-- 2-pass slot-table recomposition skipping soundness for `DoNotKeepProcessUi`. -/
+theorem doNotKeepProcessUi_skipping_soundness (v : Bool) :
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingHooks 320 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_prog
+        (boolToggleInitState "setDoNotKeepProcess" v) = some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingHooks 320 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_prog
+        (boolToggleInitState "setDoNotKeepProcess" v (beginRecomposeHeap st1.heap) st1.jvmHeap) =
+        some (.unit, st2) ∧
+      st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
+  cases v
+  · exact boolToggleSkip_of_eval _ _ false doNotKeepProcessSkip_false
+  · exact boolToggleSkip_of_eval _ _ true doNotKeepProcessSkip_true
+
+private theorem enableWindowShapeClippingSkip_false :
+    runBoolToggleSkip EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_prog
+      "setEnableWindowShapeClipping" false = some (.unit, .unit, true, []) := rfl
+
+private theorem enableWindowShapeClippingSkip_true :
+    runBoolToggleSkip EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_prog
+      "setEnableWindowShapeClipping" true = some (.unit, .unit, true, []) := rfl
+
+/-- 2-pass slot-table recomposition skipping soundness for `EnableWindowShapeClippingUi`. -/
+theorem enableWindowShapeClippingUi_skipping_soundness (v : Bool) :
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingHooks 320 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_prog
+        (boolToggleInitState "setEnableWindowShapeClipping" v) = some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingHooks 320 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_prog
+        (boolToggleInitState "setEnableWindowShapeClipping" v (beginRecomposeHeap st1.heap) st1.jvmHeap) =
+        some (.unit, st2) ∧
+      st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
+  cases v
+  · exact boolToggleSkip_of_eval _ _ false enableWindowShapeClippingSkip_false
+  · exact boolToggleSkip_of_eval _ _ true enableWindowShapeClippingSkip_true
+
+private theorem clipboardOnboardingSkip_false :
+    runBoolToggleSkip ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_prog
+      "setCompletedClipboardWatchingOnboarding" false = some (.unit, .unit, true, []) := rfl
+
+private theorem clipboardOnboardingSkip_true :
+    runBoolToggleSkip ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_prog
+      "setCompletedClipboardWatchingOnboarding" true = some (.unit, .unit, true, []) := rfl
+
+/-- 2-pass slot-table recomposition skipping soundness for `ClipboardWatchingOnboardingCompletedUi`. -/
+theorem clipboardOnboardingUi_skipping_soundness (v : Bool) :
+    ∃ st1 st2,
+      Jvm.runJvmRes boolSettingHooks 320
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_prog
+        (boolToggleInitState "setCompletedClipboardWatchingOnboarding" v) = some (.unit, st1) ∧
+      Jvm.runJvmRes boolSettingHooks 320
+        ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_prog
+        (boolToggleInitState "setCompletedClipboardWatchingOnboarding" v
+          (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
+      st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
+  cases v
+  · exact boolToggleSkip_of_eval _ _ false clipboardOnboardingSkip_false
+  · exact boolToggleSkip_of_eval _ _ true clipboardOnboardingSkip_true
 
 end UiSettings.KotlinJvmVerification

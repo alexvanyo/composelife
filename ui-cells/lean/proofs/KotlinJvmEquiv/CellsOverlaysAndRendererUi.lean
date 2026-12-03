@@ -67,7 +67,7 @@ abbrev CellsOverlayExt := ComposeExt CellsOverlayUserExt
 abbrev CellsOverlayHeap := ComposeHeap CellsOverlayUserExt CellsOverlayUserHeap
 abbrev CellsOverlayVal := Jvm.JvmVal CellsOverlayExt
 
-private def selBoxLam00Sig : String :=
+def selBoxLam00Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/cells/SelectingBoxKt.SelectingBox_iJQMabo$lambda$0$0:(JLandroidx/compose/ui/graphics/drawscope/DrawScope;)Lkotlin/Unit;"
 
 /-- Compose JVM hooks for `SelectingBoxKt` and `NonInteractableCells_skikoKt`:
@@ -193,7 +193,7 @@ private def runSelectingBoxCheck (useDefaultColor : Bool) (customColor : UInt64)
     and registers an `updateScope` recomposition lambda. -/
 theorem selectingBox_ui_tree_equiv (useDefaultColor : Bool) (customColor : UInt64) :
     let defMask : UInt32 := if useDefaultColor then 2 else 0
-    let expectedColor : UInt64 := if useDefaultColor then 0xFF625B71 else customColor
+    let expectedColor : UInt64 := if useDefaultColor then 0xFF625B7100000000 else customColor
     ∃ endSt,
       Jvm.runJvmRes cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog
         (initComposeState
@@ -205,7 +205,7 @@ theorem selectingBox_ui_tree_equiv (useDefaultColor : Bool) (customColor : UInt6
       hasCapturedLambda endSt.heap selBoxLam00Sig [.i64 expectedColor] = true := by
   have hcheck : runSelectingBoxCheck useDefaultColor customColor =
       some (.unit, [.canvas selBoxLam00Sig [.fillMaxSize none]], true,
-        some [.i64 (if useDefaultColor then 0xFF625B71 else customColor)]) := by
+        some [.i64 (if useDefaultColor then 0xFF625B7100000000 else customColor)]) := by
     cases useDefaultColor <;> rfl
   unfold runSelectingBoxCheck at hcheck
   cases hr : Jvm.runJvmResFast cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog 0
@@ -220,7 +220,7 @@ theorem selectingBox_ui_tree_equiv (useDefaultColor : Bool) (customColor : UInt6
       simp only [hr, Option.some.injEq, Prod.mk.injEq] at hcheck
       rcases hcheck with ⟨rfl, h1, h2, h3⟩
       have hcap : hasCapturedLambda endSt.heap selBoxLam00Sig
-          [.i64 (if useDefaultColor then 0xFF625B71 else customColor)] = true := by
+          [.i64 (if useDefaultColor then 0xFF625B7100000000 else customColor)] = true := by
         obtain ⟨⟨id, t, cs⟩, hmem, hfind⟩ := List.exists_of_findSome?_eq_some h3
         split at hfind
         · rename_i ht
@@ -317,5 +317,150 @@ theorem nonInteractable_sharedElement_and_recompose_equiv (isThumbnail : Bool)
           .i32 (if inOverlay then 1 else 0), .ext .composer,
           .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) := by
   cases isThumbnail <;> cases inOverlay <;> exact ⟨rfl, ⟨_, rfl, rfl, rfl⟩⟩
+
+private def selectingBoxRunTwoPass (useDefaultColor : Bool) :
+    Option (CellsOverlayVal × CellsOverlayVal × Bool × List UiNode) :=
+  let defMask : UInt32 := if useDefaultColor then 2 else 0
+  let st0 := initComposeState
+    [(0, .ext (.modifier [])), (1, .i64 0xFF12345600000000),
+     (3, .ext .composer), (4, .i32 0), (5, .i32 defMask)]
+  match Jvm.runJvmResFast cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog 0
+      SelectingBoxKt_SelectingBox_prog st0 with
+  | none => none
+  | some (r1, st1) =>
+    let st1' := initComposeState
+      [(0, .ext (.modifier [])), (1, .i64 0xFF12345600000000),
+       (3, .ext .composer), (4, .i32 0), (5, .i32 defMask)]
+      (beginRecomposeHeap st1.heap) st1.jvmHeap
+    match Jvm.runJvmResFast cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog 0
+        SelectingBoxKt_SelectingBox_prog st1' with
+    | none => none
+    | some (r2, st2) => some (r1, r2, st2.heap.skipped, st2.heap.rootNodes)
+
+/-- Two-pass recomposition skipping soundness for `SelectingBox`:
+    recomposing with unchanged inputs skips via `skipToGroupEnd` and emits no nodes. -/
+theorem selectingBox_skipping_soundness (useDefaultColor : Bool) :
+    let defMask : UInt32 := if useDefaultColor then 2 else 0
+    ∃ st1 st2,
+      Jvm.runJvmRes cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog
+        (initComposeState
+          [(0, .ext (.modifier [])), (1, .i64 0xFF12345600000000),
+           (3, .ext .composer), (4, .i32 0), (5, .i32 defMask)]) = some (.unit, st1) ∧
+      Jvm.runJvmRes cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog
+        (initComposeState
+          [(0, .ext (.modifier [])), (1, .i64 0xFF12345600000000),
+           (3, .ext .composer), (4, .i32 0), (5, .i32 defMask)]
+          (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
+      st2.heap.skipped = true ∧
+      st2.heap.rootNodes = [] := by
+  have heval : selectingBoxRunTwoPass useDefaultColor = some (.unit, .unit, true, []) := by
+    cases useDefaultColor <;> rfl
+  unfold selectingBoxRunTwoPass at heval
+  dsimp only at heval ⊢
+  cases h1 : Jvm.runJvmResFast cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog 0
+      SelectingBoxKt_SelectingBox_prog
+      (initComposeState
+        [(0, .ext (.modifier [])), (1, .i64 0xFF12345600000000),
+         (3, .ext .composer), (4, .i32 0), (5, .i32 (if useDefaultColor then 2 else 0))]) with
+  | none => simp [h1] at heval
+  | some p1 =>
+    rcases p1 with ⟨r1, st1⟩
+    simp only [h1] at heval
+    cases h2 : Jvm.runJvmResFast cellsOverlayBaseHooks 220 SelectingBoxKt_SelectingBox_prog 0
+        SelectingBoxKt_SelectingBox_prog
+        (initComposeState
+          [(0, .ext (.modifier [])), (1, .i64 0xFF12345600000000),
+           (3, .ext .composer), (4, .i32 0), (5, .i32 (if useDefaultColor then 2 else 0))]
+          (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+    | none => simp [h2] at heval
+    | some p2 =>
+      rcases p2 with ⟨r2, st2⟩
+      simp only [h2, Option.some.injEq, Prod.mk.injEq] at heval
+      rcases heval with ⟨rfl, rfl, hsk, hrn⟩
+      exact ⟨st1, st2,
+        Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl h1,
+        Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl h2,
+        hsk, hrn⟩
+
+private def platformNonInteractableRunTwoPass (disableAGSL isThumbnail : Bool) :
+    Option (CellsOverlayVal × CellsOverlayVal × Bool × List UiNode) :=
+  let mkSt (hp : CellsOverlayHeap) (jh : Jvm.JvmHeap CellsOverlayExt) :=
+    initComposeState
+      [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
+       (2, .ext (.user .gameState)), (3, .f32 16.0),
+       (4, .ext (.user .cellWindow)), (5, .i64 0),
+       (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
+       (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
+      hp jh
+  match Jvm.runJvmResFast cellsOverlayPlatformHooks 450
+      NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog 0
+      NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
+      (mkSt { user := { disableAGSL := disableAGSL } } {}) with
+  | none => none
+  | some (r1, st1) =>
+    match Jvm.runJvmResFast cellsOverlayPlatformHooks 450
+        NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog 0
+        NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
+        (mkSt (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+    | none => none
+    | some (r2, st2) => some (r1, r2, st2.heap.skipped, st2.heap.rootNodes)
+
+/-- Two-pass recomposition skipping soundness for `PlatformNonInteractableCells`:
+    recomposing with unchanged inputs skips via `skipToGroupEnd` and emits no nodes. -/
+theorem platformNonInteractableCells_skipping_soundness (disableAGSL isThumbnail : Bool) :
+    let mkSt (hp : CellsOverlayHeap) (jh : Jvm.JvmHeap CellsOverlayExt) :=
+      initComposeState
+        [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
+         (2, .ext (.user .gameState)), (3, .f32 16.0),
+         (4, .ext (.user .cellWindow)), (5, .i64 0),
+         (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
+         (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
+        hp jh
+    ∃ st1 st2,
+      Jvm.runJvmRes cellsOverlayPlatformHooks 450
+        NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
+        (mkSt { user := { disableAGSL := disableAGSL } } {}) = some (.unit, st1) ∧
+      Jvm.runJvmRes cellsOverlayPlatformHooks 450
+        NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
+        (mkSt (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
+      st2.heap.skipped = true ∧
+      st2.heap.rootNodes = [] := by
+  have heval : platformNonInteractableRunTwoPass disableAGSL isThumbnail = some (.unit, .unit, true, []) := by
+    cases disableAGSL <;> cases isThumbnail <;> rfl
+  unfold platformNonInteractableRunTwoPass at heval
+  dsimp only at heval ⊢
+  cases h1 : Jvm.runJvmResFast cellsOverlayPlatformHooks 450
+      NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog 0
+      NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
+      (initComposeState
+        [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
+         (2, .ext (.user .gameState)), (3, .f32 16.0),
+         (4, .ext (.user .cellWindow)), (5, .i64 0),
+         (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
+         (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
+        { user := { disableAGSL := disableAGSL } } {}) with
+  | none => simp [h1] at heval
+  | some p1 =>
+    rcases p1 with ⟨r1, st1⟩
+    simp only [h1] at heval
+    cases h2 : Jvm.runJvmResFast cellsOverlayPlatformHooks 450
+        NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog 0
+        NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
+        (initComposeState
+          [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
+           (2, .ext (.user .gameState)), (3, .f32 16.0),
+           (4, .ext (.user .cellWindow)), (5, .i64 0),
+           (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
+           (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
+          (beginRecomposeHeap st1.heap) st1.jvmHeap) with
+    | none => simp [h2] at heval
+    | some p2 =>
+      rcases p2 with ⟨r2, st2⟩
+      simp only [h2, Option.some.injEq, Prod.mk.injEq] at heval
+      rcases heval with ⟨rfl, rfl, hsk, hrn⟩
+      exact ⟨st1, st2,
+        Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl h1,
+        Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl h2,
+        hsk, hrn⟩
 
 end UiCells.KotlinJvmVerification

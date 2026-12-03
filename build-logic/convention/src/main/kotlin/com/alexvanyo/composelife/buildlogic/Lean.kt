@@ -320,15 +320,31 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
     fun check() {
         val tactic = Regex("""(?<![`.\w])bv_decide\??(?![`.\w])""")
         val axiom = Regex("""(?<![`.\w])axiom(?![`.\w])""")
+        val forbiddenNonTcbRules = listOf(
+            "set_option debug/trust" to Regex("""\bset_option\s+(?:debug|trust)\b"""),
+            "metaprogramming command (run_meta/run_elab/run_cmd/run_tac/by_elab)" to
+                Regex("""(?<![`.\w])(?:run_meta|run_elab|run_cmd|run_tac|by_elab)(?![`.\w])"""),
+            "unsafe declaration" to Regex("""(?<![`.\w])unsafe(?![`.\w])"""),
+            "builtin_initialize" to Regex("""(?<![`.\w])builtin_initialize(?![`.\w])"""),
+            "implemented_by/csimp/elab attribute" to Regex(
+                """(?:@\[|\battribute\s*\[)[^\]"]*\b""" +
+                    """(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|elab_as_elim)\b""",
+            ),
+            "extern attribute" to Regex("""(?:@\[|\battribute\s*\[)[^\]"]*\bextern\b"""),
+        )
+        val tcbAllowlist = setOf("jvm-lean/Jvm/Audit.lean", "jvm-lean/Jvm/Tactics.lean")
+        val kotlinCodegenExternAllowlist = setOf("session-value/lean/SessionValue/Basic.lean")
         val files = leanFiles.files.sortedBy { it.path }
         val strippedByFile = files.map { file ->
             file to stripLeanCommentsAndStrings(file.readText()).lines()
         }
-        fun matches(regex: Regex) = strippedByFile.flatMap { (file, lines) ->
-            lines.withIndex()
-                .filter { (_, line) -> regex.containsMatchIn(line) }
-                .map { (index, line) -> "${file.path}:${index + 1}: ${line.trim()}" }
-        }
+        fun matches(regex: Regex, predicate: (File) -> Boolean = { true }) = strippedByFile
+            .filter { (file, _) -> predicate(file) }
+            .flatMap { (file, lines) ->
+                lines.withIndex()
+                    .filter { (_, line) -> regex.containsMatchIn(line) }
+                    .map { (index, line) -> "${file.path}:${index + 1}: ${line.trim()}" }
+            }
         val uses = matches(tactic)
         if (uses.isNotEmpty()) {
             error(
@@ -339,6 +355,20 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
         val axioms = matches(axiom)
         if (axioms.isNotEmpty()) {
             error("Lean sources declare axioms, which master theorems may not depend on:\n" + axioms.joinToString("\n"))
+        }
+        for ((label, regex) in forbiddenNonTcbRules) {
+            val allowlist = if (label == "extern attribute") {
+                tcbAllowlist + kotlinCodegenExternAllowlist
+            } else {
+                tcbAllowlist
+            }
+            val hits = matches(regex) { file ->
+                val normalized = file.invariantSeparatorsPath
+                allowlist.none { normalized.endsWith(it) }
+            }
+            if (hits.isNotEmpty()) {
+                error("Lean sources use forbidden $label outside TCB allowlist:\n" + hits.joinToString("\n"))
+            }
         }
         val stamp = stampFile.get().asFile
         stamp.parentFile.mkdirs()
@@ -365,6 +395,8 @@ private fun stripLeanCommentsAndStringsImpl(source: String): String {
 
             isRawStringStart(source, i) -> skipRawString(source, i, out)
 
+            isInterpolatedStringStart(source, i) -> skipInterpolatedString(source, i, out)
+
             source[i] == '"' -> skipDoubleQuotedString(source, i, out)
 
             else -> {
@@ -374,6 +406,64 @@ private fun stripLeanCommentsAndStringsImpl(source: String): String {
         }
     }
     return out.toString()
+}
+
+private fun isInterpolatedStringStart(source: String, start: Int): Boolean =
+    source[start] == '!' && start + 1 < source.length && source[start + 1] == '"'
+
+private fun skipInterpolatedString(source: String, start: Int, out: StringBuilder): Int {
+    out.append("  ")
+    var i = start + 2
+    while (i < source.length) {
+        val ch = source[i]
+        if (ch == '\\' && i + 1 < source.length) {
+            out.append(' ')
+            out.append(if (source[i + 1] == '\n') '\n' else ' ')
+            i += 2
+        } else if (ch == '{') {
+            i = skipInterpolatedHole(source, i, out)
+        } else {
+            out.append(if (ch == '\n') '\n' else ' ')
+            i++
+            if (ch == '"') break
+        }
+    }
+    return i
+}
+
+private fun skipInterpolatedHole(source: String, openBraceIdx: Int, out: StringBuilder): Int {
+    out.append(' ')
+    var i = openBraceIdx + 1
+    var depth = 1
+    while (i < source.length && depth > 0) {
+        i = when {
+            source.startsWith("--", i) -> skipLineComment(source, i, out)
+
+            source.startsWith("/-", i) -> skipBlockComment(source, i, out)
+
+            isInterpolatedStringStart(source, i) -> skipInterpolatedString(source, i, out)
+
+            source[i] == '"' -> skipDoubleQuotedString(source, i, out)
+
+            source[i] == '{' -> {
+                depth++
+                out.append('{')
+                i + 1
+            }
+
+            source[i] == '}' -> {
+                depth--
+                out.append(if (depth == 0) ' ' else '}')
+                i + 1
+            }
+
+            else -> {
+                out.append(source[i])
+                i + 1
+            }
+        }
+    }
+    return i
 }
 
 private fun skipLineComment(source: String, start: Int, out: StringBuilder): Int {
@@ -433,8 +523,8 @@ private fun skipDoubleQuotedString(source: String, start: Int, out: StringBuilde
 }
 
 private fun isRawStringStart(source: String, start: Int): Boolean {
-    if (source[start] != 'r') return false
-    if (start > 0 && (source[start - 1].isLetterOrDigit() || source[start - 1] == '_')) return false
+    val prevIsIdent = start > 0 && (source[start - 1].isLetterOrDigit() || source[start - 1] == '_')
+    if (source[start] != 'r' || prevIsIdent) return false
     var i = start + 1
     while (i < source.length && source[i] == '#') {
         i++
@@ -600,6 +690,13 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
     }
 
     private fun verifyBytecodeTarget(target: BytecodeTargetSpec) {
+        val rootFile = File(target.workDir, target.rootProofFile)
+        val strippedRoot = stripLeanCommentsAndStringsImpl(rootFile.readText())
+        val auditRegex = Regex("""#audit_jvm_equiv_axioms\s+\S+\s+${Regex.escape(target.leanNamespace)}\b""")
+        check(auditRegex.containsMatchIn(strippedRoot)) {
+            "${rootFile.path} must invoke `#audit_jvm_equiv_axioms <VerifNs> ${target.leanNamespace}`."
+        }
+
         val bytecodeLeanFile = liftBytecode(target)
         val oleanFile = compileBytecodeOlean(target, bytecodeLeanFile)
 
@@ -664,23 +761,23 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         return bytecodeLeanFile
     }
 
-    /** Compiles the bytecode Lean file to its olean, unless the olean is newer than it and its dependencies. */
+    /** Compiles the bytecode Lean file to its olean, unless the content hash of it and its dependencies matches. */
     private fun compileBytecodeOlean(target: BytecodeTargetSpec, bytecodeLeanFile: File): File {
         val libLeanDir = File(target.workDir, ".lake/build/lib/lean")
         val oleanFile = File(target.workDir, target.oleanRelativePath)
         oleanFile.parentFile.mkdirs()
-        // The lifted file imports only `JvmSemantics` (and through it `Jvm.*`), never proof or other bytecode oleans.
-        val oleanDepMtime = maxOf(
-            bytecodeLeanFile.lastModified(),
-            maxOleanMtime(libLeanDir) { rel -> rel.startsWith("proofs/") || rel.endsWith("Bytecode.olean") },
-        )
-        if (!oleanFile.isFile || oleanFile.lastModified() <= oleanDepMtime) {
+        val hashFile = File(oleanFile.parentFile, "${oleanFile.name}.sha256")
+        val depFiles = listOf(bytecodeLeanFile) +
+            collectOleanFiles(libLeanDir) { rel -> rel.startsWith("proofs/") || rel.endsWith("Bytecode.olean") }
+        val inputHash = computeFilesSha256(depFiles)
+        if (!oleanFile.isFile || !hashFile.isFile || hashFile.readText() != inputHash) {
             execOperations.exec {
                 workingDir = target.workDir
                 commandLine(
                     "lake",
                     "env",
                     "lean",
+                    "-DwarningAsError=true",
                     "-j",
                     "2",
                     "-M",
@@ -691,8 +788,47 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                     bytecodeLeanFile.absolutePath,
                 )
             }
+            hashFile.writeText(inputHash)
         }
         return oleanFile
+    }
+
+    private fun computeSubmoduleBaseDepHash(
+        workDir: File,
+        jvmEquivDir: File,
+        proofsSubdirName: String,
+        bytecodeOlean: File,
+        libLeanDir: File,
+    ): String {
+        val lratDir = File(workDir, "proofs/lrat")
+        val lratFiles = if (lratDir.isDirectory) {
+            lratDir.walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
+        } else {
+            emptyList()
+        }
+        // Exclude this directory's own oleans, and those of the other bytecode-proof directory unless this one imports
+        // it: that directory is compiled later in the same task, so counting it would make every run look stale.
+        val importedSubdirs = jvmEquivDir.walkTopDown()
+            .filter { it.isFile && it.extension == "lean" }
+            .flatMap { file -> file.readLines().mapNotNull { proofsImportRegex.find(it)?.groupValues?.get(1) } }
+            .toSet()
+        val excludedPrefixes = (BYTECODE_PROOF_SUBDIRS - importedSubdirs + proofsSubdirName).map { "proofs/$it/" }
+        val otherOleans = collectOleanFiles(libLeanDir) { rel -> excludedPrefixes.any { rel.startsWith(it) } }
+        return computeFilesSha256(listOf(bytecodeOlean) + lratFiles + otherOleans)
+    }
+
+    private fun pruneStaleSubmoduleOleans(subOleanDir: File, moduleFiles: Map<String, File>) {
+        // Prune stale `.olean` / `.sha256` artifacts from deleted or renamed proof submodules.
+        subOleanDir.walkTopDown()
+            .filter { it.isFile && (it.extension == "olean" || it.name.endsWith(".olean.sha256")) }
+            .filter { file ->
+                val rel = file.relativeTo(subOleanDir).invariantSeparatorsPath
+                    .removeSuffix(".sha256")
+                    .removeSuffix(".olean")
+                    .replace('/', '.')
+                rel !in moduleFiles
+            }
+            .forEach { it.delete() }
     }
 
     private fun compileJvmEquivSubmodules(
@@ -705,31 +841,24 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         val subOleanDir = File(libLeanDir, "proofs/$proofsSubdirName")
         subOleanDir.mkdirs()
 
-        val lratDir = File(workDir, "proofs/lrat")
-        val lratMtime = if (lratDir.isDirectory) {
-            lratDir.walkTopDown().filter { it.isFile }.maxOfOrNull { it.lastModified() } ?: 0L
-        } else {
-            0L
-        }
-        // Exclude this directory's own oleans, and those of the other bytecode-proof directory unless this one imports
-        // it: that directory is compiled later in the same task, so counting it would make every run look stale.
-        val importedSubdirs = jvmEquivDir.walkTopDown()
-            .filter { it.isFile && it.extension == "lean" }
-            .flatMap { file -> file.readLines().mapNotNull { proofsImportRegex.find(it)?.groupValues?.get(1) } }
-            .toSet()
-        val excludedPrefixes = (BYTECODE_PROOF_SUBDIRS - importedSubdirs + proofsSubdirName).map { "proofs/$it/" }
-        val otherOleanMtime = maxOleanMtime(libLeanDir) { rel -> excludedPrefixes.any { rel.startsWith(it) } }
-        val baseDepMtime = maxOf(bytecodeOlean.lastModified(), lratMtime, otherOleanMtime)
+        val baseDepHash = computeSubmoduleBaseDepHash(
+            workDir = workDir,
+            jvmEquivDir = jvmEquivDir,
+            proofsSubdirName = proofsSubdirName,
+            bytecodeOlean = bytecodeOlean,
+            libLeanDir = libLeanDir,
+        )
 
-        val moduleFiles = jvmEquivDir.listFiles { file -> file.isFile && file.extension == "lean" }
-            ?.associateBy { it.nameWithoutExtension }
-            .orEmpty()
-        // Prune stale `.olean` artifacts from deleted or renamed proof submodules.
-        subOleanDir.listFiles { file -> file.isFile && file.extension == "olean" }
-            ?.filter { it.nameWithoutExtension !in moduleFiles }
-            ?.forEach { it.delete() }
+        val moduleFiles = jvmEquivDir.walkTopDown()
+            .filter { it.isFile && it.extension == "lean" }
+            .associateBy {
+                it.relativeTo(jvmEquivDir).invariantSeparatorsPath
+                    .removeSuffix(".lean")
+                    .replace('/', '.')
+            }
+        pruneStaleSubmoduleOleans(subOleanDir, moduleFiles)
         val escapedSubdir = Regex.escape(proofsSubdirName)
-        val importRegex = Regex("""^\s*import\s+proofs\.$escapedSubdir\.([A-Za-z0-9_]+)""")
+        val importRegex = Regex("""^\s*import\s+proofs\.$escapedSubdir\.([A-Za-z0-9_.]+)""")
         val deps = moduleFiles.mapValues { (_, file) ->
             file.readLines()
                 .mapNotNull { line -> importRegex.find(line)?.groupValues?.get(1) }
@@ -739,12 +868,14 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
 
         for (name in ordered) {
             val leanFile = moduleFiles.getValue(name)
-            val subOlean = File(subOleanDir, "$name.olean")
-            val depMtime = deps.getValue(name).maxOfOrNull { dep ->
-                File(subOleanDir, "$dep.olean").lastModified()
-            } ?: 0L
-            val requiredMtime = maxOf(leanFile.lastModified(), baseDepMtime, depMtime)
-            if (!subOlean.isFile || subOlean.lastModified() <= requiredMtime) {
+            val subOlean = File(subOleanDir, "${name.replace('.', '/')}.olean")
+            subOlean.parentFile.mkdirs()
+            val hashFile = File(subOlean.parentFile, "${subOlean.name}.sha256")
+            val depOleans = deps.getValue(name).map { dep ->
+                File(subOleanDir, "${dep.replace('.', '/')}.olean")
+            }
+            val inputHash = computeFilesSha256(listOf(leanFile) + depOleans, salt = baseDepHash)
+            if (!subOlean.isFile || !hashFile.isFile || hashFile.readText() != inputHash) {
                 execOperations.exec {
                     workingDir = workDir
                     commandLine(
@@ -762,6 +893,7 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                         leanFile.absolutePath,
                     )
                 }
+                hashFile.writeText(inputHash)
             }
         }
     }
@@ -771,9 +903,32 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         val proofsImportRegex = Regex("""^\s*import\s+proofs\.([A-Za-z0-9_]+)\.""")
     }
 
-    private fun maxOleanMtime(libLeanDir: File, excluded: (String) -> Boolean): Long = libLeanDir.walkTopDown()
-        .filter { it.isFile && it.extension == "olean" && !excluded(it.toRelativeString(libLeanDir)) }
-        .maxOfOrNull { it.lastModified() } ?: 0L
+    private fun collectOleanFiles(libLeanDir: File, excluded: (String) -> Boolean): List<File> =
+        if (!libLeanDir.isDirectory) {
+            emptyList()
+        } else {
+            libLeanDir.walkTopDown()
+                .filter { it.isFile && it.extension == "olean" && !excluded(it.toRelativeString(libLeanDir)) }
+                .sortedBy { it.path }
+                .toList()
+        }
+
+    private fun computeFilesSha256(files: List<File>, salt: String = ""): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        if (salt.isNotEmpty()) {
+            digest.update(salt.toByteArray())
+            digest.update(0)
+        }
+        for (file in files) {
+            digest.update(file.invariantSeparatorsPath.toByteArray())
+            digest.update(0)
+            if (file.isFile) {
+                digest.update(file.readBytes())
+            }
+            digest.update(0)
+        }
+        return java.util.HexFormat.of().formatHex(digest.digest())
+    }
 
     private fun topoSortModules(
         names: List<String>,

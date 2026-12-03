@@ -37,7 +37,7 @@ theorem actionCardNavBar_filled_icon_iff_selected (tab : ActionCardTab) (isEleva
 
 theorem actionCardNavBar_container_color (tab : ActionCardTab) (isElevated : Bool) :
     UiNode.existsNode
-      (fun | .navigationBar c _ _ => c == (if isElevated then 0xFF202020 else 0xFF101010) | _ => false)
+      (fun | .navigationBar c _ _ => c == (if isElevated then 0xFF20202000000000 else 0xFF10101000000000) | _ => false)
       (actionCardNavBarUi tab isElevated) = true :=
   actionCardNavBar_container_color_Impl tab isElevated
 
