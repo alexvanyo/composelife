@@ -250,6 +250,9 @@ class JvmClasspathSignatureAuditorTests {
         val extractedKeys = extracted.map { "${it.internalClassName}.${it.methodName}" }.toSet()
         assertTrue(
             "kotlin/jvm/internal/Intrinsics.areEqual" in extractedKeys &&
+                "kotlin/jvm/internal/Intrinsics.checkNotNull" in extractedKeys &&
+                "kotlin/jvm/internal/Intrinsics.checkNotNullParameter" in extractedKeys &&
+                "kotlin/NoWhenBranchMatchedException.<init>" in extractedKeys &&
                 "java/lang/Integer.compareUnsigned" in extractedKeys &&
                 "java/lang/StringBuilder.append" in extractedKeys,
             "Expected core hooks to be extracted from jvm-lean/Jvm/Semantics.lean, got: $extractedKeys",
@@ -285,6 +288,59 @@ class JvmClasspathSignatureAuditorTests {
             assertAxiomsAreStandard(
                 theoremName = "spoofed",
                 leanOutput = "'spoofed' does not depend on any axioms\n'spoofed' depends on axioms: [fakeAx]\n",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "guillemet_comment_spoof",
+                leanBody = """
+                    |private def «/-» : Nat := 0
+                    |axiom sneaky : False
+                    |private def «-/» : Nat := 0
+                """.trimMargin(),
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "guillemet_quote_spoof",
+                leanBody = """
+                    |private def «"» : Nat := 0
+                    |set_option debug.skipKernelTC true
+                    |private def «"»' : Nat := 0
+                """.trimMargin(),
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "interp_char_brace_spoof",
+                leanBody = """def s : String := s!"{let _ := '}'; by_elab (return Lean.mkStrLit "x")}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "interp_raw_brace_spoof",
+                leanBody = """def s : String := s!"{let _ := r#"}"#; by_elab (return Lean.mkStrLit "x")}"""",
+            )
+        }
+        assertAxiomsAreStandard(
+            theoremName = "multiline_ok",
+            leanOutput = """
+                |'multiline_ok' depends on axioms: [propext,
+                | Classical.choice,
+                | Quot.sound,
+                | Foo.bar._native.bv_decide.ax_1_5]
+            """.trimMargin(),
+        )
+        assertFailsWith<AssertionError> {
+            auditLeanHookSignatures(
+                classLoader = javaClass.classLoader,
+                leanSource = """
+                    |private def badIsSubtype (sub sup : String) : Bool :=
+                    |  match sub, sup with
+                    |  | "java/lang/Strng", "java/lang/Object" => true
+                    |  | _, _ => false
+                """.trimMargin(),
+                sourceLabel = "test-missing-java-subtype.lean",
             )
         }
     }

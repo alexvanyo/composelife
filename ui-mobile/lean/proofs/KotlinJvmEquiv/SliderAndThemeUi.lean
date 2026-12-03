@@ -150,9 +150,11 @@ def sliderThemeHooks
     (userInvokeSpecial := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/material3/SliderState", "<init>",
-          [_, .f32 initVal, .i32 steps, .ext (.user (.valueRangeObj rangeTag))] =>
+          [.allocRef "androidx/compose/material3/SliderState", .f32 initVal, .i32 steps,
+           .ext (.user (.valueRangeObj rangeTag))] =>
         some (some (.ext (.user (.sliderStateObj initVal.toBits steps rangeTag))), st.jvmHeap, st.heap)
-      | "androidx/compose/material3/Typography", "<init>", _ =>
+      | "androidx/compose/material3/Typography", "<init>",
+          .allocRef "androidx/compose/material3/Typography" :: _ =>
         some (some (.ext (.user (.typographyObj "default"))), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
@@ -179,7 +181,7 @@ def sliderThemeHooks
       | "androidx/compose/runtime/CompositionLocalKt", "compositionLocalOf$default", _ =>
         some (some (.ext (.user .localAppliedKey)), st.jvmHeap, st.heap)
       | "androidx/compose/runtime/CompositionLocalKt", "CompositionLocalProvider",
-          [.ext (.user (.provided b)), .ext (.composableLambda _ t capId), _, _] =>
+          [.ext (.user (.provided b)), .ext (.composableLambda _ t capId _), .ext .composer, _] =>
         match getLambda? st.heap capId with
         | some (_, caps) =>
           match runProviderBody t caps st.jvmHeap st.heap with
@@ -196,7 +198,7 @@ def sliderThemeHooks
             emitNode st.heap (.custom "MaterialTheme"
               [("colorScheme", tag), ("typography", typoTag)] [] [.text target []]))
         | none => none
-      | "androidx/compose/foundation/DarkThemeKt", "isSystemInDarkTheme", _ =>
+      | "androidx/compose/foundation/DarkThemeKt", "isSystemInDarkTheme", [.ext .composer, _] =>
         some (some (.i32 (if st.heap.user.systemDark then 1 else 0)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "getDarkThemeConfigState",
           [.ext (.user .composeLifePrefs)] =>
@@ -452,7 +454,7 @@ theorem theme_composeLifeTheme_idempotent_equiv (alreadyApplied darkTheme : Bool
     ∃ endSt,
       Jvm.runJvmRes (sliderThemeHooks themeExecProviderBody) 250 ThemeKt_ComposeLifeTheme_1_prog
         (initComposeState
-          [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0)),
+          [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
            (2, .ext .composer), (3, .i32 0)]
           { user := { themeAlreadyApplied := alreadyApplied } }) =
         some (.unit, endSt) ∧
@@ -472,7 +474,7 @@ private def runThemeSkip (alreadyApplied darkTheme : Bool) :
   let hooks := sliderThemeHooks themeExecProviderBody
   let initSt (hp : SliderThemeHeap) (jh : Jvm.JvmHeap SliderThemeExt) :=
     initComposeState
-      [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0)),
+      [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
        (2, .ext .composer), (3, .i32 0)]
       hp jh
   match Jvm.runJvmResFast hooks 250 ThemeKt_ComposeLifeTheme_1_prog 0
@@ -489,7 +491,7 @@ theorem theme_skipping_soundness (alreadyApplied darkTheme : Bool) :
     let hooks := sliderThemeHooks themeExecProviderBody
     let initSt (hp : SliderThemeHeap) (jh : Jvm.JvmHeap SliderThemeExt) :=
       initComposeState
-        [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0)),
+        [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
          (2, .ext .composer), (3, .i32 0)]
         hp jh
     ∃ st1 st2,
@@ -505,7 +507,7 @@ theorem theme_skipping_soundness (alreadyApplied darkTheme : Bool) :
   cases h1 : Jvm.runJvmResFast (sliderThemeHooks themeExecProviderBody) 250 ThemeKt_ComposeLifeTheme_1_prog 0
       ThemeKt_ComposeLifeTheme_1_prog
       (initComposeState
-        [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0)),
+        [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
          (2, .ext .composer), (3, .i32 0)]
         { user := { themeAlreadyApplied := alreadyApplied } } {}) with
   | none => simp [h1] at heval
@@ -516,7 +518,7 @@ theorem theme_skipping_soundness (alreadyApplied darkTheme : Bool) :
       cases h2 : Jvm.runJvmResFast (sliderThemeHooks themeExecProviderBody) 250 ThemeKt_ComposeLifeTheme_1_prog 0
           ThemeKt_ComposeLifeTheme_1_prog
           (initComposeState
-            [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0)),
+            [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
              (2, .ext .composer), (3, .i32 0)]
             (beginRecomposeHeap st1.heap) st1.jvmHeap) with
       | none => simp [h2] at heval
@@ -536,7 +538,7 @@ theorem theme_wrapper_and_helpers_equiv (st : DarkThemeStateCase) (systemDark da
     (∃ endSt,
       Jvm.runJvmRes sliderThemeWrapperHooks 150 ThemeKt_ComposeLifeTheme_prog
         (initComposeState
-          [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0)),
+          [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0 2)),
            (2, .ext .composer), (3, .i32 0)]
           { user := { darkState := st, systemDark := systemDark } }) =
         some (.unit, endSt) ∧
@@ -551,19 +553,19 @@ theorem theme_wrapper_and_helpers_equiv (st : DarkThemeStateCase) (systemDark da
     Jvm.runJvm sliderThemeBaseHooks 20 ThemeKt_clinit_prog (initComposeState []) = some .unit ∧
     (∃ endSt,
       Jvm.runJvmRes sliderThemeBaseHooks 30 ThemeKt_ComposeLifeTheme_lambda_0_prog
-        (initComposeState [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0)), (2, .i32 changed), (3, .ext .composer)]) =
+        (initComposeState [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0 2)), (2, .i32 changed), (3, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
-        [[.ext (.user .prefsProvider), .ext (.lambda "userContent" 0), .ext .composer,
+        [[.ext (.user .prefsProvider), .ext (.lambda "userContent" 0 2), .ext .composer,
           .i32 (Compose.updateChangedFlags (changed ||| 1))]]) ∧
     (∃ endSt,
       Jvm.runJvmRes sliderThemeBaseHooks 30 ThemeKt_ComposeLifeTheme_lambda_2_prog
-        (initComposeState [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0)), (2, .i32 changed), (3, .ext .composer)]) =
+        (initComposeState [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)), (2, .i32 changed), (3, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
-        [[.i32 (if darkTheme then 1 else 0), .ext (.lambda "userContent" 0), .ext .composer,
+        [[.i32 (if darkTheme then 1 else 0), .ext (.lambda "userContent" 0 2), .ext .composer,
           .i32 (Compose.updateChangedFlags (changed ||| 1))]]) := by
   cases st <;> cases systemDark <;>
     exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, rfl, rfl, rfl,

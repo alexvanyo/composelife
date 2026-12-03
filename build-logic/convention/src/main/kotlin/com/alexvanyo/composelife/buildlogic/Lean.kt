@@ -325,7 +325,11 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
             "metaprogramming command (run_meta/run_elab/run_cmd/run_tac/by_elab)" to
                 Regex("""(?<![`.\w])(?:run_meta|run_elab|run_cmd|run_tac|by_elab)(?![`.\w])"""),
             "unsafe declaration" to Regex("""(?<![`.\w])unsafe(?![`.\w])"""),
-            "builtin_initialize" to Regex("""(?<![`.\w])builtin_initialize(?![`.\w])"""),
+            "initialize/builtin_initialize" to Regex("""(?<![`.\w])(?:builtin_)?initialize(?![`.\w])"""),
+            "#eval/#exit command" to Regex("""#(?:eval|exit)\b"""),
+            "command elaborator" to Regex("""(?<![`.\w])elab(?:_rules)?\b(?:(?!(?:=>|:=))[\s\S])*?:\s*command\b"""),
+            "environment mutation API" to
+                Regex("""(?<![`.\w])(?:addDecl|addAndCompile|setEnv|modifyEnv)(?![`.\w])"""),
             "implemented_by/csimp/elab attribute" to Regex(
                 """(?:@\[|\battribute\s*\[)[^\]"]*\b""" +
                     """(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|elab_as_elim)\b""",
@@ -336,14 +340,16 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
         val kotlinCodegenExternAllowlist = setOf("session-value/lean/SessionValue/Basic.lean")
         val files = leanFiles.files.sortedBy { it.path }
         val strippedByFile = files.map { file ->
-            file to stripLeanCommentsAndStrings(file.readText()).lines()
+            file to stripLeanCommentsAndStrings(file.readText())
         }
         fun matches(regex: Regex, predicate: (File) -> Boolean = { true }) = strippedByFile
             .filter { (file, _) -> predicate(file) }
-            .flatMap { (file, lines) ->
-                lines.withIndex()
-                    .filter { (_, line) -> regex.containsMatchIn(line) }
-                    .map { (index, line) -> "${file.path}:${index + 1}: ${line.trim()}" }
+            .flatMap { (file, stripped) ->
+                regex.findAll(stripped).map { match ->
+                    val lineNum = stripped.substring(0, match.range.first).count { it == '\n' } + 1
+                    val snippet = match.value.replace(Regex("""\s+"""), " ").trim()
+                    "${file.path}:$lineNum: $snippet"
+                }.toList()
             }
         val uses = matches(tactic)
         if (uses.isNotEmpty()) {
@@ -357,14 +363,14 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
             error("Lean sources declare axioms, which master theorems may not depend on:\n" + axioms.joinToString("\n"))
         }
         for ((label, regex) in forbiddenNonTcbRules) {
-            val allowlist = if (label == "extern attribute") {
-                tcbAllowlist + kotlinCodegenExternAllowlist
-            } else {
-                tcbAllowlist
+            val allowlist = when (label) {
+                "extern attribute" -> tcbAllowlist + kotlinCodegenExternAllowlist
+                else -> tcbAllowlist
             }
             val hits = matches(regex) { file ->
                 val normalized = file.invariantSeparatorsPath
-                allowlist.none { normalized.endsWith(it) }
+                val isAxiomAuditCmd = label == "command elaborator" && normalized.endsWith("/AxiomAudit.lean")
+                !isAxiomAuditCmd && allowlist.none { normalized.endsWith(it) }
             }
             if (hits.isNotEmpty()) {
                 error("Lean sources use forbidden $label outside TCB allowlist:\n" + hits.joinToString("\n"))
@@ -376,182 +382,6 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
     }
 
     private fun stripLeanCommentsAndStrings(source: String): String = stripLeanCommentsAndStringsImpl(source)
-}
-
-private fun stripLeanCommentsAndStringsImpl(source: String): String {
-    val out = StringBuilder(source.length)
-    var i = 0
-    while (i < source.length) {
-        i = when {
-            source.startsWith("--", i) -> skipLineComment(source, i, out)
-
-            source.startsWith("/-", i) -> skipBlockComment(source, i, out)
-
-            source.startsWith("'\\\"'", i) || source.startsWith("'\"'", i) -> {
-                val len = if (source[i + 1] == '\\') 4 else 3
-                repeat(len) { out.append(' ') }
-                i + len
-            }
-
-            isRawStringStart(source, i) -> skipRawString(source, i, out)
-
-            isInterpolatedStringStart(source, i) -> skipInterpolatedString(source, i, out)
-
-            source[i] == '"' -> skipDoubleQuotedString(source, i, out)
-
-            else -> {
-                out.append(source[i])
-                i + 1
-            }
-        }
-    }
-    return out.toString()
-}
-
-private fun isInterpolatedStringStart(source: String, start: Int): Boolean =
-    source[start] == '!' && start + 1 < source.length && source[start + 1] == '"'
-
-private fun skipInterpolatedString(source: String, start: Int, out: StringBuilder): Int {
-    out.append("  ")
-    var i = start + 2
-    while (i < source.length) {
-        val ch = source[i]
-        if (ch == '\\' && i + 1 < source.length) {
-            out.append(' ')
-            out.append(if (source[i + 1] == '\n') '\n' else ' ')
-            i += 2
-        } else if (ch == '{') {
-            i = skipInterpolatedHole(source, i, out)
-        } else {
-            out.append(if (ch == '\n') '\n' else ' ')
-            i++
-            if (ch == '"') break
-        }
-    }
-    return i
-}
-
-private fun skipInterpolatedHole(source: String, openBraceIdx: Int, out: StringBuilder): Int {
-    out.append(' ')
-    var i = openBraceIdx + 1
-    var depth = 1
-    while (i < source.length && depth > 0) {
-        i = when {
-            source.startsWith("--", i) -> skipLineComment(source, i, out)
-
-            source.startsWith("/-", i) -> skipBlockComment(source, i, out)
-
-            isInterpolatedStringStart(source, i) -> skipInterpolatedString(source, i, out)
-
-            source[i] == '"' -> skipDoubleQuotedString(source, i, out)
-
-            source[i] == '{' -> {
-                depth++
-                out.append('{')
-                i + 1
-            }
-
-            source[i] == '}' -> {
-                depth--
-                out.append(if (depth == 0) ' ' else '}')
-                i + 1
-            }
-
-            else -> {
-                out.append(source[i])
-                i + 1
-            }
-        }
-    }
-    return i
-}
-
-private fun skipLineComment(source: String, start: Int, out: StringBuilder): Int {
-    var i = start
-    while (i < source.length && source[i] != '\n') {
-        out.append(' ')
-        i++
-    }
-    return i
-}
-
-private fun skipBlockComment(source: String, start: Int, out: StringBuilder): Int {
-    var i = start + 2
-    var depth = 1
-    out.append("  ")
-    while (i < source.length && depth > 0) {
-        when {
-            source.startsWith("/-", i) -> {
-                depth++
-                out.append("  ")
-                i += 2
-            }
-
-            source.startsWith("-/", i) -> {
-                depth--
-                out.append("  ")
-                i += 2
-            }
-
-            else -> {
-                out.append(if (source[i] == '\n') '\n' else ' ')
-                i++
-            }
-        }
-    }
-    return i
-}
-
-private fun skipDoubleQuotedString(source: String, start: Int, out: StringBuilder): Int {
-    out.append(' ')
-    var i = start + 1
-    while (i < source.length) {
-        val ch = source[i]
-        if (ch == '\\' && i + 1 < source.length) {
-            out.append(' ')
-            out.append(if (source[i + 1] == '\n') '\n' else ' ')
-            i += 2
-        } else {
-            out.append(if (ch == '\n' && ch != '"') '\n' else ' ')
-            i++
-            if (ch == '"') {
-                break
-            }
-        }
-    }
-    return i
-}
-
-private fun isRawStringStart(source: String, start: Int): Boolean {
-    val prevIsIdent = start > 0 && (source[start - 1].isLetterOrDigit() || source[start - 1] == '_')
-    if (source[start] != 'r' || prevIsIdent) return false
-    var i = start + 1
-    while (i < source.length && source[i] == '#') {
-        i++
-    }
-    return i < source.length && source[i] == '"'
-}
-
-private fun skipRawString(source: String, start: Int, out: StringBuilder): Int {
-    var i = start + 1
-    var hashes = 0
-    while (i < source.length && source[i] == '#') {
-        hashes++
-        i++
-    }
-    // Consume opening `r#*"`
-    repeat(hashes + 2) { out.append(' ') }
-    i++
-    val closing = "\"" + "#".repeat(hashes)
-    while (i < source.length) {
-        if (source.startsWith(closing, i)) {
-            repeat(closing.length) { out.append(' ') }
-            return i + closing.length
-        }
-        out.append(if (source[i] == '\n') '\n' else ' ')
-        i++
-    }
-    return i
 }
 
 @DisableCachingByDefault(because = "JVM bytecode verification runs Lean verification on compiled .class outputs")

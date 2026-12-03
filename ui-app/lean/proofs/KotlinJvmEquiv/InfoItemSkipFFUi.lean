@@ -109,8 +109,8 @@ def infoPass1HeapFT (s : String) : InfoHeap :=
               key := 1523818210
               slots :=
                 [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState false)),
-                 .ext (.modifier []), .ext (.lambda skipLam010Sig 1), .i32 0, .i32 0]
-              restartClosure? := some (.ext (.lambda skipLam1Sig 4)) }
+                 .ext (.modifier []), .ext (.lambda skipLam010Sig 1 1), .i32 0, .i32 0]
+              restartClosure? := some (.ext (.lambda skipLam1Sig 4 2)) }
           , { path := [(0, 1889443986), (0, 1523818210)], key := 1889443986 }
           , { path := [(1, -1712464900), (0, 1523818210)], key := -1712464900 }
           , { path := [(2, 1865839120), (0, 1523818210)], key := 1865839120 } ] }
@@ -122,7 +122,7 @@ def infoPass1HeapFT (s : String) : InfoHeap :=
       , (0, skipLam0Sig, [.ext (.user (.targetState false)), .ext (.user .contentObj)]) ]
     nextLambdaId := 5
     updateScopeLambda := some skipLam1Sig
-    user := { isChecked := true, labelText := s } }
+    user := { isChecked := true, labelText := s, lastTextEditingArg := some false } }
 
 def infoPass2HeapFT (s : String) : InfoHeap :=
   let hp1 := infoPass1HeapFT s
@@ -134,8 +134,8 @@ def infoPass2HeapFT (s : String) : InfoHeap :=
               key := 1523818210
               slots :=
                 [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState false)),
-                 .ext (.modifier []), .ext (.lambda skipLam010Sig 1), .i32 0, .i32 0]
-              restartClosure? := some (.ext (.lambda skipLam1Sig 5)) }
+                 .ext (.modifier []), .ext (.lambda skipLam010Sig 1 1), .i32 0, .i32 0]
+              restartClosure? := some (.ext (.lambda skipLam1Sig 5 2)) }
           , { path := [(0, 1889443986), (0, 1523818210)], key := 1889443986 }
           , { path := [(1, -1712464900), (0, 1523818210)], key := -1712464900 }
           , { path := [(2, 1865839120), (0, 1523818210)], key := 1865839120 } ] }
@@ -150,11 +150,11 @@ def infoPass1HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
               key := 1523818210
               slots :=
                 [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState true)),
-                 .ext (.modifier []), .ext (.lambda skipLam010Sig 2), .i32 1, .i32 1]
-              restartClosure? := some (.ext (.lambda skipLam1Sig 5)) }
+                 .ext (.modifier []), .ext (.lambda skipLam010Sig 2 1), .i32 1, .i32 1]
+              restartClosure? := some (.ext (.lambda skipLam1Sig 5 2)) }
           , { path := [(0, 1889079829), (0, 1523818210)]
               key := 1889079829
-              slots := [.ext (.user .contentObj), .ext (.lambda skipLam000Sig 1)] }
+              slots := [.ext (.user .contentObj), .ext (.lambda skipLam000Sig 1 0)] }
           , { path := [(1, -1712548507), (0, 1523818210)], key := -1712548507 }
           , { path := [(2, 1865591399), (0, 1523818210)], key := 1865591399 } ] }
     lambdas :=
@@ -166,7 +166,7 @@ def infoPass1HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
       , (0, skipLam0Sig, [.ext (.user (.targetState true)), .ext (.user .contentObj)]) ]
     nextLambdaId := 6
     updateScopeLambda := some skipLam1Sig
-    user := { isChecked := isChecked, labelText := s } }
+    user := { isChecked := isChecked, labelText := s, lastTextEditingArg := some true } }
 
 def infoPass2HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
   let hp1 := infoPass1HeapTrue isChecked s
@@ -178,11 +178,11 @@ def infoPass2HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
               key := 1523818210
               slots :=
                 [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState true)),
-                 .ext (.modifier []), .ext (.lambda skipLam010Sig 2), .i32 1, .i32 1]
-              restartClosure? := some (.ext (.lambda skipLam1Sig 6)) }
+                 .ext (.modifier []), .ext (.lambda skipLam010Sig 2 1), .i32 1, .i32 1]
+              restartClosure? := some (.ext (.lambda skipLam1Sig 6 2)) }
           , { path := [(0, 1889079829), (0, 1523818210)]
               key := 1889079829
-              slots := [.ext (.user .contentObj), .ext (.lambda skipLam000Sig 1)] }
+              slots := [.ext (.user .contentObj), .ext (.lambda skipLam000Sig 1 0)] }
           , { path := [(1, -1712548507), (0, 1523818210)], key := -1712548507 }
           , { path := [(2, 1865591399), (0, 1523818210)], key := 1865591399 } ] }
     lambdas := (6, skipLam1Sig, skipLam1Caps true) :: hp1.lambdas

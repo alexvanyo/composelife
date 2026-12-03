@@ -107,7 +107,7 @@ def deserHooks : Jvm.JvmHooks Empty Unit where
         .allocRef "com/alexvanyo/composelife/model/CellStateFormat$FixedFormat$Macrocell" => some v
     | "com/alexvanyo/composelife/model/CellStateFormat",
         .allocRef "com/alexvanyo/composelife/model/CellStateFormat$Unknown" => some v
-    | "java/lang/Object", _ => some v
+    | "java/lang/Object", v => if v.isRef then some v else none
     | _, _ => none
   resolveStatic _st cls field _desc :=
     match cls, field with

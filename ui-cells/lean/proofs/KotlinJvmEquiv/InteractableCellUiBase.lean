@@ -168,11 +168,14 @@ def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
       | _, _ => none)
     (userInvokeVirtual := fun st cls method _ args =>
       match cls, method, args with
-      | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "getAliveCellColor", _ =>
+      | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "getAliveCellColor",
+          [.ext (.user .themeObj), .ext .composer, _] =>
         some (some (.i64 cellAliveColor), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "getPendingAliveCellColor", _ =>
+      | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "getPendingAliveCellColor",
+          [.ext (.user .themeObj), .ext .composer, _] =>
         some (some (.i64 cellPendingAliveColor), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "getPendingDeadCellColor", _ =>
+      | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "getPendingDeadCellColor",
+          [.ext (.user .themeObj), .ext .composer, _] =>
         some (some (.i64 cellPendingDeadColor), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle", "getSizeFraction",
           [.ext (.user (.roundRectShape sf _))] =>
@@ -195,7 +198,7 @@ def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRoundRect-u-Aw5IA$default",
-          _ :: .i64 color :: .i64 topLeft :: .i64 sz :: .i64 cornerRad :: _ =>
+          .ext .drawScope :: .i64 color :: .i64 topLeft :: .i64 sz :: .i64 cornerRad :: _ =>
         some (none, st.jvmHeap,
           { st.heap with
             user := { st.heap.user with

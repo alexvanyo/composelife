@@ -2309,6 +2309,8 @@ theorem progressiveMapLoop_equiv (resolveProg : String → Option (List JvmInstr
           (acc ++ ((units.drop idx).map fun u =>
             unitPairVal u (periodUntilWithUnitModel (hp.untilTz start other u tz) u)).toArray)) ∧
         (HasTimeStaticsClean jh → HasTimeStaticsClean jhEnd) ∧
+        (∀ a, a ≠ itAddr → a ≠ newArrAddr → jhEnd.get? a = jh.get? a) ∧
+        jh.objects.size ≤ jhEnd.objects.size ∧
         locsEnd 8 = .heapRef newListAddr ∧
         newArrAddr < jhEnd.objects.size ∧ newListAddr < jhEnd.objects.size ∧
         Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (k + 3 + 25 * rem)
@@ -2328,7 +2330,7 @@ theorem progressiveMapLoop_equiv (resolveProg : String → Option (List JvmInstr
       (Array.getElem?_eq_some_iff.mp hnewArr).1
     have hnewListLt : newListAddr < jh.objects.size :=
       (Array.getElem?_eq_some_iff.mp hlist).1
-    refine ⟨jh, locs, hlist, ?_, fun hc => hc, hl8, hnewArrLt, hnewListLt, ?_⟩
+    refine ⟨jh, locs, hlist, ?_, fun hc => hc, fun _ _ _ => rfl, Nat.le_refl _, hl8, hnewArrLt, hnewListLt, ?_⟩
     · simp [List.drop_length, hnewArr]
     · have h1 : (UInt32.ofNat units.length).toNat = units.length := by
         simp [Nat.mod_eq_of_lt (by omega : units.length < 2 ^ 32)]
@@ -2418,11 +2420,18 @@ theorem progressiveMapLoop_equiv (resolveProg : String → Option (List JvmInstr
     have h3_1 : locs1 3 = .ext (.timeZone tz) := by simp [locs1, setLocal, hl3]
     have h8_1 : locs1 8 = .heapRef newListAddr := by simp [locs1, setLocal, hl8]
     have h10_1 : locs1 10 = .heapRef itAddr := by simp [locs1, setLocal, hl10]
-    obtain ⟨jhEnd, locsEnd, h1, h2, h3, h4, h5, h6, hrun_ih⟩ :=
+    obtain ⟨jhEnd, locsEnd, h1, h2, h3, hpres_ih, hsz_ih, h4, h5, h6, hrun_ih⟩ :=
       ih (idx + 1) (acc.push pairV) jh2 locs1 k (by omega) harr2 hit2 hlist2 hnewArr2
         h0_1 h1_1 h3_1 h8_1 h10_1 hne1 hne2 hne3 hne4 hne5 hlen31
+    have hsz2_eq : jh2.objects.size = jh.objects.size := by
+      dsimp only [jh2, jh1]
+      rw [jvmHeap_set_size, jvmHeap_set_size]
     refine ⟨jhEnd, locsEnd, h1, ?_, fun hc => h3 (jvmHeap_staticsClean_set (jvmHeap_staticsClean_set hc _ _) _ _),
-      h4, h5, h6, ?_⟩
+      fun a ha1 ha2 => by
+        rw [hpres_ih a ha1 ha2]
+        dsimp only [jh2, jh1]
+        rw [jvmHeap_get_set_ne ha2.symm, jvmHeap_get_set_ne ha1.symm],
+      by omega, h4, h5, h6, ?_⟩
     · rw [h2, List.drop_eq_getElem_cons hidx_lt]
       simp [u, p, pairV]
       rw [List.drop_eq_getElem_cons (i := idx)
@@ -2488,7 +2497,8 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
             PeriodUntilKt_periodUntilWithProgressiveUnits_prog 70 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 70)
             ⟨70, [], locs, jh, hp⟩ =
           some (unitPairVal resPair.1 resPair.2, endSt) ∧
-        HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
+        HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp ∧
+        (∀ a, a ≠ itAddr → endSt.jvmHeap.get? a = jh.get? a) := by
   intro rem
   induction rem with
   | zero =>
@@ -2540,7 +2550,7 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
     have hdrop : (pairs.drop pairs.length).find? isNonZeroUnitPair = none := by
       simp [List.drop_length]
     simp only [hdrop, Option.getD_none]
-    exact ⟨_, hres, hc, rfl⟩
+    exact ⟨_, hres, hc, rfl, fun _ _ => rfl⟩
   | succ r ih =>
     intro idx jh locs fuel hlen hfuel hc hlist harr hit hl4 hl8 hne1 hne2
     have hidx_lt : idx < pairs.length := by omega
@@ -2657,7 +2667,7 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
               (pairs.drop (idx + 1)).find? isNonZeroUnitPair := by
           rw [List.drop_eq_getElem_cons hidx_lt, hpr]
           simp [List.find?, heq_f]
-        obtain ⟨endSt, hih, hc_ih, hhp_ih⟩ :=
+        obtain ⟨endSt, hih, hc_ih, hhp_ih, hpres_ih⟩ :=
           ih (idx + 1) jh1 locsNext (fuel - 36) (by omega) (by omega) hc1 hlist1 harr1 hit1
             hl4' hl8' hne1 hne2
         obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' (by omega : 36 ≤ fuel)
@@ -2674,7 +2684,8 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
           have hk_eq : k = fuel - 36 := by omega
           rw [hk_eq]
           rfl
-        refine ⟨endSt, ?_, hc_ih, hhp_ih⟩
+        refine ⟨endSt, ?_, hc_ih, hhp_ih, fun a ha => by
+          rw [hpres_ih a ha]; dsimp only [jh1]; exact jvmHeap_get_set_ne ha.symm⟩
         simp only [hdrop_step]
         rw [hk, hloop, hih]
       · have htrue : (q != 0) = true := bne_iff_ne.mpr hq0
@@ -2701,7 +2712,8 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
           (conv => lhs; tactic => time_norm_run_args)
           rw [runFast_areturn]
           rfl
-        refine ⟨⟨135, [unitPairVal (.timeBased tu) p], locsNext, jh1, hp⟩, ?_, hc1, rfl⟩
+        refine ⟨⟨135, [unitPairVal (.timeBased tu) p], locsNext, jh1, hp⟩, ?_, hc1, rfl,
+          fun a ha => by dsimp only [jh1]; exact jvmHeap_get_set_ne ha.symm⟩
         simp only [hdrop_step, Option.getD_some]
         rw [hk, hret]
     | dateBased du =>
@@ -2762,7 +2774,7 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
               (pairs.drop (idx + 1)).find? isNonZeroUnitPair := by
           rw [List.drop_eq_getElem_cons hidx_lt, hpr]
           simp [List.find?, heq_f]
-        obtain ⟨endSt, hih, hc_ih, hhp_ih⟩ :=
+        obtain ⟨endSt, hih, hc_ih, hhp_ih, hpres_ih⟩ :=
           ih (idx + 1) jh1 locsNext (fuel - 37) (by omega) (by omega) hc1 hlist1 harr1 hit1
             hl4' hl8' hne1 hne2
         obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' (by omega : 37 ≤ fuel)
@@ -2779,7 +2791,8 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
           have hk_eq : k = fuel - 37 := by omega
           rw [hk_eq]
           rfl
-        refine ⟨endSt, ?_, hc_ih, hhp_ih⟩
+        refine ⟨endSt, ?_, hc_ih, hhp_ih, fun a ha => by
+          rw [hpres_ih a ha]; dsimp only [jh1]; exact jvmHeap_get_set_ne ha.symm⟩
         simp only [hdrop_step]
         rw [hk, hloop, hih]
       · have htrue : (q != 0) = true := bne_iff_ne.mpr hq0
@@ -2806,7 +2819,8 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
           (conv => lhs; tactic => time_norm_run_args)
           rw [runFast_areturn]
           rfl
-        refine ⟨⟨135, [unitPairVal (.dateBased du) p], locsNext, jh1, hp⟩, ?_, hc1, rfl⟩
+        refine ⟨⟨135, [unitPairVal (.dateBased du) p], locsNext, jh1, hp⟩, ?_, hc1, rfl,
+          fun a ha => by dsimp only [jh1]; exact jvmHeap_get_set_ne ha.symm⟩
         simp only [hdrop_step, Option.getD_some]
         rw [hk, hret]
 
@@ -2830,7 +2844,8 @@ theorem periodUntilWithProgressiveUnits_equiv (resolveProg : String → Option (
         (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.instant other)),
           (2, .heapRef listAddr), (3, .ext (.timeZone tz))] hp jh) =
         some (unitPairVal resPair.1 resPair.2, endSt) ∧
-      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
+      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp ∧
+      (∀ a < jh.objects.size, endSt.jvmHeap.get? a = jh.get? a) := by
   obtain ⟨d1, rfl⟩ := Nat.exists_eq_add_of_le' (by omega : 1 ≤ d)
   have hd1 : 2 ≤ d1 := by omega
   intro pairs
@@ -2892,8 +2907,9 @@ theorem periodUntilWithProgressiveUnits_equiv (resolveProg : String → Option (
   have hl10 : locs3' 10 = .heapRef itAddr := by simp [locs3', locs3, setLocal]
   have hc3 : HasTimeStaticsClean jh3 :=
     jvmHeap_staticsClean_alloc (jvmHeap_staticsClean_alloc (jvmHeap_staticsClean_alloc hc _) _) _
+  have hsz3 : jh3.objects.size = jh.objects.size + 3 := by simp [jh3, jh2, jh1, Jvm.JvmHeap.alloc]
   let kFind := fuel - 33 - (3 + 25 * units.length)
-  obtain ⟨jhEnd, locsEnd, hEndList, hEndArr, hcEnd, hlEnd8, hEndArrLt, hEndListLt, hMap⟩ :=
+  obtain ⟨jhEnd, locsEnd, hEndList, hEndArr, hcEnd, hpresMap, hszMap, hlEnd8, hEndArrLt, hEndListLt, hMap⟩ :=
     progressiveMapLoop_equiv resolveProg hext (d1 := d1) (subFuel := subFuel) (by omega) hsf start other units tz
       arrAddr newArrAddr newListAddr itAddr hp units.length 0 #[] jh3 locs3' kFind (by omega)
       harr_jh3 hit_jh3 hnewList_jh3 hnewArr_jh3 hl0 hl1 hl3 hl8 hl10
@@ -2923,7 +2939,7 @@ theorem periodUntilWithProgressiveUnits_equiv (resolveProg : String → Option (
     simp only [pairs, List.mem_map] at hmem
     obtain ⟨u, hu, rfl⟩ := hmem
     exact hNotMin u hu
-  obtain ⟨endSt, hFind, hcEndSt, hhpEndSt⟩ :=
+  obtain ⟨endSt, hFind, hcEndSt, hhpEndSt, hpresFind⟩ :=
     progressiveFindLoop_equiv resolveProg hext hd1 hsf pairs hnePairs hlenPairs31 hNotMinP
       newArrAddr newListAddr it2Addr hp pairs.length 0 jh4 locs4 (kFind - 12)
       (by omega) (by simp [pairs]; dsimp only [kFind]; omega) hc4 hlist_jh4 harr_jh4 hit_jh4
@@ -2977,7 +2993,16 @@ theorem periodUntilWithProgressiveUnits_equiv (resolveProg : String → Option (
     change Jvm.runJvmResFast _ (kFind - 12) _ 70 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 70)
       ⟨70, [], locs4, jh4, hp⟩ = _
     exact hFind
-  exact ⟨endSt, hmod, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hrun, hcEndSt, hhpEndSt⟩
+  have hpres : ∀ a < jh.objects.size, endSt.jvmHeap.get? a = jh.get? a := by
+    intro a ha
+    rw [hpresFind a (by omega)]
+    dsimp only [jh4]
+    rw [jvmHeap_get_alloc_lt jhEnd _ (by omega)]
+    rw [hpresMap a (by omega) (by omega)]
+    dsimp only [jh3, jh2, jh1]
+    rw [jvmHeap_get_alloc_lt jh2 _ (by omega), jvmHeap_get_alloc_lt jh1 _ (by omega),
+      jvmHeap_get_alloc_lt jh _ ha]
+  exact ⟨endSt, hmod, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hrun, hcEndSt, hhpEndSt, hpres⟩
 
 theorem progressiveMapLoopTime_equiv (resolveProg : String → Option (List JvmInstr))
     (hext : ExtendsTimeProgs resolveProg)
@@ -3008,6 +3033,8 @@ theorem progressiveMapLoopTime_equiv (resolveProg : String → Option (List JvmI
           (acc ++ ((units.drop idx).map fun u =>
             unitTimePairVal u (periodUntilWithUnitTimeModel (hp.untilTime start other u) u)).toArray)) ∧
         (HasTimeStaticsClean jh → HasTimeStaticsClean jhEnd) ∧
+        (∀ a, a ≠ itAddr → a ≠ newArrAddr → jhEnd.get? a = jh.get? a) ∧
+        jh.objects.size ≤ jhEnd.objects.size ∧
         locsEnd 7 = .heapRef newListAddr ∧
         newArrAddr < jhEnd.objects.size ∧ newListAddr < jhEnd.objects.size ∧
         Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (k + 3 + 24 * rem)
@@ -3027,7 +3054,7 @@ theorem progressiveMapLoopTime_equiv (resolveProg : String → Option (List JvmI
       (Array.getElem?_eq_some_iff.mp hnewArr).1
     have hnewListLt : newListAddr < jh.objects.size :=
       (Array.getElem?_eq_some_iff.mp hlist).1
-    refine ⟨jh, locs, hlist, ?_, fun hc => hc, hl7, hnewArrLt, hnewListLt, ?_⟩
+    refine ⟨jh, locs, hlist, ?_, fun hc => hc, fun _ _ _ => rfl, Nat.le_refl _, hl7, hnewArrLt, hnewListLt, ?_⟩
     · simp [List.drop_length, hnewArr]
     · have h1 : (UInt32.ofNat units.length).toNat = units.length := by
         simp [Nat.mod_eq_of_lt (by omega : units.length < 2 ^ 32)]
@@ -3118,11 +3145,18 @@ theorem progressiveMapLoopTime_equiv (resolveProg : String → Option (List JvmI
     have h1_1 : locs1 1 = .ext (.instant other) := by simp [locs1, setLocal, hl1]
     have h7_1 : locs1 7 = .heapRef newListAddr := by simp [locs1, setLocal, hl7]
     have h9_1 : locs1 9 = .heapRef itAddr := by simp [locs1, setLocal, hl9]
-    obtain ⟨jhEnd, locsEnd, h1, h2, h3, h4, h5, h6, hrun_ih⟩ :=
+    obtain ⟨jhEnd, locsEnd, h1, h2, h3, hpres_ih, hsz_ih, h4, h5, h6, hrun_ih⟩ :=
       ih (idx + 1) (acc.push pairV) jh2 locs1 k (by omega) harr2 hit2 hlist2 hnewArr2
         h0_1 h1_1 h7_1 h9_1 hne1 hne2 hne3 hne4 hne5 hlen31
+    have hsz2_eq : jh2.objects.size = jh.objects.size := by
+      dsimp only [jh2, jh1]
+      rw [jvmHeap_set_size, jvmHeap_set_size]
     refine ⟨jhEnd, locsEnd, h1, ?_, fun hc => h3 (jvmHeap_staticsClean_set (jvmHeap_staticsClean_set hc _ _) _ _),
-      h4, h5, h6, ?_⟩
+      fun a ha1 ha2 => by
+        rw [hpres_ih a ha1 ha2]
+        dsimp only [jh2, jh1]
+        rw [jvmHeap_get_set_ne ha2.symm, jvmHeap_get_set_ne ha1.symm],
+      by omega, h4, h5, h6, ?_⟩
     · rw [h2, List.drop_eq_getElem_cons hidx_lt]
       simp [u, p, pairV]
       rw [List.drop_eq_getElem_cons (i := idx)
@@ -3187,7 +3221,8 @@ theorem progressiveFindLoopTime_equiv (resolveProg : String → Option (List Jvm
             PeriodUntilKt_periodUntilWithProgressiveUnits_1_prog 66 (PeriodUntilKt_periodUntilWithProgressiveUnits_1_prog.drop 66)
             ⟨66, [], locs, jh, hp⟩ =
           some (unitTimePairVal resPair.1 resPair.2, endSt) ∧
-        HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
+        HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp ∧
+        (∀ a, a ≠ itAddr → endSt.jvmHeap.get? a = jh.get? a) := by
   intro rem
   induction rem with
   | zero =>
@@ -3239,7 +3274,7 @@ theorem progressiveFindLoopTime_equiv (resolveProg : String → Option (List Jvm
     have hdrop : (pairs.drop pairs.length).find? isNonZeroTimePair = none := by
       simp [List.drop_length]
     simp only [hdrop, Option.getD_none]
-    exact ⟨_, hres, hc, rfl⟩
+    exact ⟨_, hres, hc, rfl, fun _ _ => rfl⟩
   | succ r ih =>
     intro idx jh locs fuel hlen hfuel hc hlist harr hit hl3 hl7 hne1 hne2
     have hidx_lt : idx < pairs.length := by omega
@@ -3285,7 +3320,7 @@ theorem progressiveFindLoopTime_equiv (resolveProg : String → Option (List Jvm
         simp [List.find?, heq_f]
       have hfalse : ((0 : Int64) != 0) = false := by decide
       rw [hfalse] at hcmp
-      obtain ⟨endSt, hih, hc_ih, hhp_ih⟩ :=
+      obtain ⟨endSt, hih, hc_ih, hhp_ih, hpres_ih⟩ :=
         ih (idx + 1) jh1 locsNext (fuel - 28) (by omega) (by omega) hc1 hlist1 harr1 hit1
           hl3' hl7' hne1 hne2
       obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' (by omega : 28 ≤ fuel)
@@ -3324,7 +3359,8 @@ theorem progressiveFindLoopTime_equiv (resolveProg : String → Option (List Jvm
         time_step_blk
         rw [runFast_ifeq_zero]
         rfl
-      refine ⟨endSt, ?_, hc_ih, hhp_ih⟩
+      refine ⟨endSt, ?_, hc_ih, hhp_ih, fun a ha => by
+        rw [hpres_ih a ha]; dsimp only [jh1]; exact jvmHeap_get_set_ne ha.symm⟩
       simp only [hdrop_step]
       have hk_eq : fuel = k + 28 := by omega
       rw [hk_eq, hloop, show k = fuel - 28 by omega, hih]
@@ -3376,7 +3412,8 @@ theorem progressiveFindLoopTime_equiv (resolveProg : String → Option (List Jvm
         (conv => lhs; tactic => time_norm_run_args)
         rw [runFast_areturn]
         rfl
-      refine ⟨⟨106, [unitTimePairVal tu p], locsNext, jh1, hp⟩, ?_, hc1, rfl⟩
+      refine ⟨⟨106, [unitTimePairVal tu p], locsNext, jh1, hp⟩, ?_, hc1, rfl,
+        fun a ha => by dsimp only [jh1]; exact jvmHeap_get_set_ne ha.symm⟩
       simp only [hdrop_step, Option.getD_some]
       rw [hk, hret]
 
@@ -3401,7 +3438,8 @@ theorem periodUntilWithProgressiveUnits_1_equiv (resolveProg : String → Option
         (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.instant other)),
           (2, .heapRef listAddr)] hp jh) =
         some (unitTimePairVal resPair.1 resPair.2, endSt) ∧
-      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
+      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp ∧
+      (∀ a < jh.objects.size, endSt.jvmHeap.get? a = jh.get? a) := by
   obtain ⟨d1, rfl⟩ := Nat.exists_eq_add_of_le' (by omega : 1 ≤ d)
   have hd1 : 2 ≤ d1 := by omega
   intro pairs
@@ -3465,8 +3503,9 @@ theorem periodUntilWithProgressiveUnits_1_equiv (resolveProg : String → Option
   have hl9 : locs3' 9 = .heapRef itAddr := by simp [locs3', locs3, setLocal]
   have hc3 : HasTimeStaticsClean jh3 :=
     jvmHeap_staticsClean_alloc (jvmHeap_staticsClean_alloc (jvmHeap_staticsClean_alloc hc _) _) _
+  have hsz3 : jh3.objects.size = jh.objects.size + 3 := by simp [jh3, jh2, jh1, Jvm.JvmHeap.alloc]
   let kFind := fuel - 30 - (3 + 24 * units.length)
-  obtain ⟨jhEnd, locsEnd, hEndList, hEndArr, hcEnd, hlEnd7, hEndArrLt, hEndListLt, hMap⟩ :=
+  obtain ⟨jhEnd, locsEnd, hEndList, hEndArr, hcEnd, hpresMap, hszMap, hlEnd7, hEndArrLt, hEndListLt, hMap⟩ :=
     progressiveMapLoopTime_equiv resolveProg hext (d1 := d1) (subFuel := subFuel) (by omega) hsf start other units
       arrAddr newArrAddr newListAddr itAddr hp units.length 0 #[] jh3 locs3' kFind (by omega)
       harr_jh3 hit_jh3 hnewList_jh3 hnewArr_jh3 hl0 hl1 hl7 hl9
@@ -3496,7 +3535,7 @@ theorem periodUntilWithProgressiveUnits_1_equiv (resolveProg : String → Option
     simp only [pairs, List.mem_map] at hmem
     obtain ⟨u, hu, rfl⟩ := hmem
     exact hNotMin u hu
-  obtain ⟨endSt, hFind, hcEndSt, hhpEndSt⟩ :=
+  obtain ⟨endSt, hFind, hcEndSt, hhpEndSt, hpresFind⟩ :=
     progressiveFindLoopTime_equiv resolveProg hext hd1 hsf pairs hnePairs hlenPairs31 hNotMinP
       newArrAddr newListAddr it2Addr hp pairs.length 0 jh4 locs4 (kFind - 12)
       (by omega) (by simp [pairs]; dsimp only [kFind]; omega) hc4 hlist_jh4 harr_jh4 hit_jh4
@@ -3548,6 +3587,15 @@ theorem periodUntilWithProgressiveUnits_1_equiv (resolveProg : String → Option
     change Jvm.runJvmResFast _ (kFind - 12) _ 66 (PeriodUntilKt_periodUntilWithProgressiveUnits_1_prog.drop 66)
       ⟨66, [], locs4, jh4, hp⟩ = _
     exact hFind
-  exact ⟨endSt, hmod, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hrun, hcEndSt, hhpEndSt⟩
+  have hpres : ∀ a < jh.objects.size, endSt.jvmHeap.get? a = jh.get? a := by
+    intro a ha
+    rw [hpresFind a (by omega)]
+    dsimp only [jh4]
+    rw [jvmHeap_get_alloc_lt jhEnd _ (by omega)]
+    rw [hpresMap a (by omega) (by omega)]
+    dsimp only [jh3, jh2, jh1]
+    rw [jvmHeap_get_alloc_lt jh2 _ (by omega), jvmHeap_get_alloc_lt jh1 _ (by omega),
+      jvmHeap_get_alloc_lt jh _ ha]
+  exact ⟨endSt, hmod, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hrun, hcEndSt, hhpEndSt, hpres⟩
 
 end TimeUtil.KotlinJvmVerification

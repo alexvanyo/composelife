@@ -54,13 +54,14 @@ def utilGetField? (h : Jvm.JvmHeap UtilExt) (addr : Nat) (cls field : String) : 
   | some obj => obj.getField? utilIsSubtype cls field
   | none => none
 
-private def utilSetField (h : Jvm.JvmHeap UtilExt) (addr : Nat) (cls field : String) (v : UtilVal) : Jvm.JvmHeap UtilExt :=
+private def utilSetField? (h : Jvm.JvmHeap UtilExt) (addr : Nat) (cls field : String) (v : UtilVal) :
+    Option (Jvm.JvmHeap UtilExt) :=
   match h.get? addr with
   | some obj =>
     match obj.setField utilIsSubtype cls field v with
-    | some obj' => h.set addr obj'
-    | none => h
-  | none => h
+    | some obj' => some (h.set addr obj')
+    | none => none
+  | none => none
 
 /--
 Base hooks for `WindowInsetsLerpKt`, `PaddingValuesExtensionsKt`, `NonNegativeLong`, and `NonNegativeDouble`
@@ -109,23 +110,24 @@ def mkUiUtilBaseHooks
   stepInvokeSpecial st cls method desc :=
     match cls, method, desc, st.stack with
     | "java/lang/Object", "<init>", "()V", recv :: rest =>
-      if recv.isNull then .inr none
-      else .inl (some { st with pc := st.pc + 1, stack := rest })
+      if recv.isRef && !recv.isNull then .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
     | "com/alexvanyo/composelife/ui/util/NonNegativeLong", "<init>", "()V", recv :: rest =>
-      if recv.isNull then .inr none
-      else .inl (some { st with pc := st.pc + 1, stack := rest })
+      if recv.isRef && !recv.isNull then .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
     | "com/alexvanyo/composelife/ui/util/NonNegativeDouble", "<init>", "()V", recv :: rest =>
-      if recv.isNull then .inr none
-      else .inl (some { st with pc := st.pc + 1, stack := rest })
+      if recv.isRef && !recv.isNull then .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
     | "androidx/compose/foundation/text/input/InputTransformation", "applySemantics",
         "(Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;)V", _ :: recv :: rest =>
-      if recv.isNull then .inr none
-      else .inl (some { st with pc := st.pc + 1, stack := rest })
+      if recv.isRef && !recv.isNull then .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
     | "androidx/compose/foundation/text/KeyboardOptions", "<init>",
         "(ILjava/lang/Boolean;IILandroidx/compose/ui/text/input/PlatformImeOptions;Ljava/lang/Boolean;Landroidx/compose/ui/text/intl/LocaleList;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
         _ :: _ :: _ :: _ :: _ :: _ :: kt :: _ :: _ :: .heapRef addr :: rest =>
-      let h' := utilSetField st.jvmHeap addr "androidx/compose/foundation/text/KeyboardOptions" "keyboardType" kt
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      match utilSetField? st.jvmHeap addr "androidx/compose/foundation/text/KeyboardOptions" "keyboardType" kt with
+      | some h' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      | none => .inr none
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
@@ -142,8 +144,9 @@ def mkUiUtilBaseHooks
       | none => .inr none
     | "androidx/compose/foundation/text/input/TextFieldBuffer", "revertAllChanges", "()V",
         .heapRef bufAddr :: rest =>
-      let h' := utilSetField st.jvmHeap bufAddr "TextFieldBuffer" "reverted" (.i32 1)
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      match utilSetField? st.jvmHeap bufAddr "TextFieldBuffer" "reverted" (.i32 1) with
+      | some h' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      | none => .inr none
     | "java/lang/Object", "toString", "()Ljava/lang/String;", .str s :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "java/lang/Long", "longValue", "()J", .boxedLong v :: rest =>

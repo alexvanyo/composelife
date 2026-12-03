@@ -253,7 +253,8 @@ class PeriodUntilVerificationTests {
                 |          (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.instant other)),
                 |            (2, .heapRef listAddr), (3, .ext (.timeZone tz))] hp jh) =
                 |        some (unitPairVal resPair.1 resPair.2, endSt) ∧
-                |      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
+                |      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp ∧
+                |      (∀ a < jh.objects.size, endSt.jvmHeap.get? a = jh.get? a) := by
                 |  have hP : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_prog =
                 |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_prog := rfl
                 |  rw [hP]
@@ -290,7 +291,8 @@ class PeriodUntilVerificationTests {
                 |          (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.instant other)),
                 |            (2, .heapRef listAddr)] hp jh) =
                 |        some (unitTimePairVal resPair.1 resPair.2, endSt) ∧
-                |      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp := by
+                |      HasTimeStaticsClean endSt.jvmHeap ∧ endSt.heap = hp ∧
+                |      (∀ a < jh.objects.size, endSt.jvmHeap.get? a = jh.get? a) := by
                 |  have hP1 : TimeUtil.RealJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_1_prog =
                 |      TimeUtil.KotlinJvmBytecode.PeriodUntilKt_periodUntilWithProgressiveUnits_1_prog := rfl
                 |  rw [hP1]

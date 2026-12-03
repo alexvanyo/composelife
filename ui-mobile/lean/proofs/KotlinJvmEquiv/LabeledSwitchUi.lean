@@ -67,6 +67,26 @@ def labeledSwitchHooks : Jvm.JvmHooks LabeledSwitchExt LabeledSwitchHeap :=
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _ => none)
 
+private theorem labeledSwitch_ui_ff (label : String) :
+    runComposeUi labeledSwitchHooks 600 LabeledSwitchKt_LabeledSwitch_prog
+      (lsInitState label false false) =
+      some (.unit, labeledSwitchUi label false false "onCheckedChange" lsLam10Sig, false, true) := rfl
+
+private theorem labeledSwitch_ui_ft (label : String) :
+    runComposeUi labeledSwitchHooks 600 LabeledSwitchKt_LabeledSwitch_prog
+      (lsInitState label false true) =
+      some (.unit, labeledSwitchUi label false true "onCheckedChange" lsLam10Sig, false, true) := rfl
+
+private theorem labeledSwitch_ui_tf (label : String) :
+    runComposeUi labeledSwitchHooks 600 LabeledSwitchKt_LabeledSwitch_prog
+      (lsInitState label true false) =
+      some (.unit, labeledSwitchUi label true false "onCheckedChange" lsLam10Sig, false, true) := rfl
+
+private theorem labeledSwitch_ui_tt (label : String) :
+    runComposeUi labeledSwitchHooks 600 LabeledSwitchKt_LabeledSwitch_prog
+      (lsInitState label true true) =
+      some (.unit, labeledSwitchUi label true true "onCheckedChange" lsLam10Sig, false, true) := rfl
+
 /-- UI Theorem 1: `LabeledSwitch` emits the exact synchronized `Row(toggleable + clearAndSetSemantics)` +
     `Text` + `Switch` UI tree for ALL symbolic `label : String` and all `(checked, enabled)` combinations. -/
 theorem labeledSwitch_ui_tree_equiv (label : String) (checked enabled : Bool) :
@@ -77,7 +97,38 @@ theorem labeledSwitch_ui_tree_equiv (label : String) (checked enabled : Bool) :
       endSt.heap.rootNodes =
         labeledSwitchUi label checked enabled "onCheckedChange" lsLam10Sig ∧
       endSt.heap.updateScopeLambda.isSome = true := by
-  cases checked <;> cases enabled <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
+  cases checked with
+  | false =>
+    cases enabled with
+    | false => exact runComposeUi_ui_and_updateScope (sk := false) rfl (labeledSwitch_ui_ff label)
+    | true => exact runComposeUi_ui_and_updateScope (sk := false) rfl (labeledSwitch_ui_ft label)
+  | true =>
+    cases enabled with
+    | false => exact runComposeUi_ui_and_updateScope (sk := false) rfl (labeledSwitch_ui_tf label)
+    | true => exact runComposeUi_ui_and_updateScope (sk := false) rfl (labeledSwitch_ui_tt label)
+
+private def lsTraceHeap : LabeledSwitchHeap :=
+  { composer := { traceEnabled := true }, user := () }
+
+private theorem labeledSwitch_trace_ff (label : String) :
+    runComposeUi labeledSwitchHooks 620 LabeledSwitchKt_LabeledSwitch_prog
+      (lsInitState label false false lsTraceHeap) =
+      some (.unit, labeledSwitchUi label false false "onCheckedChange" lsLam10Sig, false, true) := rfl
+
+private theorem labeledSwitch_trace_ft (label : String) :
+    runComposeUi labeledSwitchHooks 620 LabeledSwitchKt_LabeledSwitch_prog
+      (lsInitState label false true lsTraceHeap) =
+      some (.unit, labeledSwitchUi label false true "onCheckedChange" lsLam10Sig, false, true) := rfl
+
+private theorem labeledSwitch_trace_tf (label : String) :
+    runComposeUi labeledSwitchHooks 620 LabeledSwitchKt_LabeledSwitch_prog
+      (lsInitState label true false lsTraceHeap) =
+      some (.unit, labeledSwitchUi label true false "onCheckedChange" lsLam10Sig, false, true) := rfl
+
+private theorem labeledSwitch_trace_tt (label : String) :
+    runComposeUi labeledSwitchHooks 620 LabeledSwitchKt_LabeledSwitch_prog
+      (lsInitState label true true lsTraceHeap) =
+      some (.unit, labeledSwitchUi label true true "onCheckedChange" lsLam10Sig, false, true) := rfl
 
 /-- UI Theorem 1b: `LabeledSwitch` with `traceEnabled = true` exercises `traceEventStart`/`traceEventEnd`
     and emits the exact same synchronized UI tree. -/
@@ -90,7 +141,15 @@ theorem labeledSwitch_traceEnabled_ui_equiv (label : String) (checked enabled : 
       endSt.heap.rootNodes =
         labeledSwitchUi label checked enabled "onCheckedChange" lsLam10Sig ∧
       endSt.heap.updateScopeLambda.isSome = true := by
-  cases checked <;> cases enabled <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
+  cases checked with
+  | false =>
+    cases enabled with
+    | false => exact runComposeUi_ui_and_updateScope (sk := false) rfl (labeledSwitch_trace_ff label)
+    | true => exact runComposeUi_ui_and_updateScope (sk := false) rfl (labeledSwitch_trace_ft label)
+  | true =>
+    cases enabled with
+    | false => exact runComposeUi_ui_and_updateScope (sk := false) rfl (labeledSwitch_trace_tf label)
+    | true => exact runComposeUi_ui_and_updateScope (sk := false) rfl (labeledSwitch_trace_tt label)
 
 /-- UI Theorem 2: `clearAndSetSemantics` lambda (`lambda$1$0`) sets `contentDescription = label`,
     and `updateScope` (`lambda$3`) re-invokes `LabeledSwitch` forwarding exact parameters,

@@ -23,9 +23,12 @@ import com.alexvanyo.composelife.preferences.proto.CurrentShapeTypeProto
 import com.alexvanyo.composelife.preferences.proto.DarkThemeConfigProto
 import com.alexvanyo.composelife.preferences.proto.QuickAccessSettingProto
 import com.alexvanyo.composelife.preferences.proto.ToolConfigProto
+import kotlinx.datetime.DateTimePeriod
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.uuid.Uuid
 
 /**
  * Standard `@Test` suite verifying preference proto codecs, `DefaultComposeLifePreferencesKt`,
@@ -110,6 +113,43 @@ class PreferencesVerificationTests {
     }
 
     @Test
+    fun uuidAndDateTimePeriod_parsers_match_real_jvm() {
+        val periodCases = listOf(
+            "PT0S" to "P0D",
+            "PT24H" to "PT24H",
+            "P1Y2M3DT4H5M6S" to "P1Y2M3DT4H5M6S",
+            "-PT1H30M0.000000005S" to "-PT1H30M0.000000005S",
+            "P1W" to "P7D",
+            "P12M" to "P1Y",
+            "PT60M" to "PT1H",
+            "PT60S" to "PT1M",
+            "PT0.5S" to "PT0.500000000S",
+            "P0D" to "P0D",
+            "+PT1H" to "PT1H",
+        )
+        for ((input, expected) in periodCases) {
+            assertEquals(expected, DateTimePeriod.parse(input).toString())
+        }
+        for (bad in listOf("", "P+++", "P123", "PTT", "P", "PT")) {
+            assertFailsWith<IllegalArgumentException> { DateTimePeriod.parse(bad) }
+        }
+        val expectedUuid = "01234567-89ab-cdef-0123-456789abcdef"
+        for (
+        input in listOf(
+            "01234567-89ab-cdef-0123-456789abcdef",
+            "01234567-89AB-CDEF-0123-456789ABCDEF",
+            "0123456789abcdef0123456789abcdef",
+            "0123456789ABCDEF0123456789ABCDEF",
+        )
+        ) {
+            assertEquals(expectedUuid, Uuid.parse(input).toString())
+        }
+        for (bad in listOf("", "not-a-uuid")) {
+            assertFailsWith<IllegalArgumentException> { Uuid.parse(bad) }
+        }
+    }
+
+    @Test
     fun preferencesCodecs_and_transform_bytecode_equiv() {
         val equalityGoals = allLiftedProgs.joinToString(" ∧\n    ") { prog ->
             "Preferences.RealJvmBytecode.$prog = Preferences.KotlinJvmBytecode.$prog"
@@ -121,7 +161,7 @@ class PreferencesVerificationTests {
             leanBody = """
                 |theorem real_preferences_bytecode_equiv
                 |    (r : RoundRectangleModel) (t : ToolConfigModel) (s : String)
-                |    (hUuid : isValidUuid s = true) (p : PreferencesProtoModel) (a : AlgorithmTypeModel) :
+                |    (hUuid : isCanonicalUuid s = true) (p : PreferencesProtoModel) (a : AlgorithmTypeModel) :
                 |    $equalityGoals ∧
                 |    Jvm.runJvm prefBaseHooks 25 Preferences.RealJvmBytecode.CurrentShapeKt_toProto_prog
                 |      (initPrefJvmState [(0, .ext (.rr r))] {}) = some (.ext (.rrProto r)) ∧
