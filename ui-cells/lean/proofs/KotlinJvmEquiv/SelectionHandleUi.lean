@@ -35,7 +35,7 @@ inductive SelHandleUserExt where
 abbrev SelHandleExt := ComposeExt SelHandleUserExt
 abbrev SelHandleHeap := ComposeHeap SelHandleUserExt Unit
 
-private def selHandleSingletonLamSig : String :=
+def selHandleSingletonLamSig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt.lambda__1272467086$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 /-- Active composer heap for standalone composable lambda invocation (inside an active parent group). -/
@@ -102,7 +102,7 @@ def selHandleHooksWith
             let props :=
               [ ("shape", shapeNm),
                 ("color", toString color),
-                ("isSecondaryColor", if color == 0xFF625B71 then "true" else "false") ]
+                ("isSecondaryColor", if color == 0xFF625B7100000000 then "true" else "false") ]
             let mods := baseMods ++ [.custom "shadowElevation" [toString elev.toBits]]
             some (none, jh', emitNode hp' (.custom "Surface" props mods children))
           | none => none
@@ -145,7 +145,7 @@ private def expectedSelectionHandleUi (isActive : Bool) (color : UInt64) : List 
     [.custom "Surface"
       [("shape", "CircleShape"),
        ("color", toString color),
-       ("isSecondaryColor", if color == 0xFF625B71 then "true" else "false")]
+       ("isSecondaryColor", if color == 0xFF625B7100000000 then "true" else "false")]
       [.sizeDp (Jvm.i32ToFloat32 (if isActive then 24 else 16)).toBits,
        .custom "shadowElevation" [toString (Jvm.i32ToFloat32 (if isActive then 4 else 0)).toBits]] []]]
 
@@ -160,11 +160,11 @@ private theorem selHandle_singleton_empty_equiv :
 
 /-- UI Theorem 1: `SelectionHandle` wraps a `CircleShape` `Surface` (content verified empty via lifted singleton)
     inside a `48.dp` touch-target `Box`, expanding from `16.dp / 0.dp` (inactive) to `24.dp / 4.dp` (active),
-    resolving `MaterialTheme.colorScheme.secondary` (`0xFF625B71`) when `defMask = 4` AND preserving arbitrary
+    resolving `MaterialTheme.colorScheme.secondary` (`0xFF625B7100000000`) when `defMask = 4` AND preserving arbitrary
     caller-supplied `customColor : UInt64` when `defMask = 0`. -/
 theorem selectionHandle_ui_tree_equiv (isActive useDefaultColor : Bool) (customColor : UInt64) :
     let defMask : UInt32 := if useDefaultColor then 4 else 0
-    let resolvedColor : UInt64 := if useDefaultColor then 0xFF625B71 else customColor
+    let resolvedColor : UInt64 := if useDefaultColor then 0xFF625B7100000000 else customColor
     ∃ endSt,
       Jvm.runJvmRes selHandleHooks 460 SelectionHandleKt_SelectionHandle_prog
         (initComposeState

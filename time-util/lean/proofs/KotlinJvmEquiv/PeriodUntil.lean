@@ -1012,15 +1012,14 @@ theorem runFast_arrayList_add {resolveProg : String → Option (List JvmInstr)}
     {jh : Jvm.JvmHeap TimeExt} {hp : TimeHeap}
     (hlist : jh.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]))
     (harr : jh.get? arrAddr = some (.objArray "java/lang/Object" elems))
-    (hcompat : v.isRef = true := by rfl) :
+    (hcompat : Jvm.isArrayElemCompat (mkTimeHooks resolveProg (d1 + 1) subFuel) jh "java/lang/Object" v = true := by rfl) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" :: rest)
         ⟨pc0, v :: .heapRef listAddr :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .i32 1 :: stk, locs, jh.set arrAddr (.objArray "java/lang/Object" (elems.push v)), hp⟩ := by
   refine Jvm.runJvmResFast_invokeinterface_step _ ?_
-  simp [Jvm.stepInvokeInterfaceGeneric, hlist, harr, Jvm.isArrayElemCompat]
-  cases v <;> simp [Jvm.JvmVal.isRef] at hcompat ⊢
+  simp [Jvm.stepInvokeInterfaceGeneric, hlist, harr, hcompat]
 
 theorem runFast_collections_last {resolveProg : String → Option (List JvmInstr)}
     {d1 subFuel f pc pc0 listAddr arrAddr : Nat} {arrCls : String} {elems : Array JvmVal}

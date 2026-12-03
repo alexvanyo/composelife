@@ -27,45 +27,72 @@ import kotlin.test.Test
 class BooleanSettingsVerificationTests {
     @Test
     fun disableAGSLUi_bytecode_equiv() {
-        verifyToggleSpec("DisableAGSLUiKt", "DisableAGSLUi", "DisableAGSL", "disableAGSLUi_all_equiv")
+        verifyToggleSpec(
+            className = "DisableAGSLUiKt",
+            methodBase = "DisableAGSLUi",
+            label = "DisableAGSL",
+            setterName = "setDisableAGSL",
+            onCheckedSig = "disableAGSLOnCheckedSig",
+            equivTheorem = "disableAGSLUi_all_equiv",
+        )
     }
 
     @Test
     fun disableOpenGLUi_bytecode_equiv() {
-        verifyToggleSpec("DisableOpenGLUiKt", "DisableOpenGLUi", "DisableOpenGL", "disableOpenGLUi_all_equiv")
+        verifyToggleSpec(
+            className = "DisableOpenGLUiKt",
+            methodBase = "DisableOpenGLUi",
+            label = "DisableOpenGL",
+            setterName = "setDisableOpenGL",
+            onCheckedSig = "disableOpenGLOnCheckedSig",
+            equivTheorem = "disableOpenGLUi_all_equiv",
+        )
     }
 
     @Test
     fun doNotKeepProcessUi_bytecode_equiv() {
         verifyToggleSpec(
-            "DoNotKeepProcessUiKt",
-            "DoNotKeepProcessUi",
-            "DoNotKeepProcess",
-            "doNotKeepProcessUi_all_equiv",
+            className = "DoNotKeepProcessUiKt",
+            methodBase = "DoNotKeepProcessUi",
+            label = "DoNotKeepProcess",
+            setterName = "setDoNotKeepProcess",
+            onCheckedSig = "doNotKeepProcessOnCheckedSig",
+            equivTheorem = "doNotKeepProcessUi_all_equiv",
         )
     }
 
     @Test
     fun enableWindowShapeClippingUi_bytecode_equiv() {
         verifyToggleSpec(
-            "EnableWindowShapeClippingUiKt",
-            "EnableWindowShapeClippingUi",
-            "EnableWindowShapeClipping",
-            "enableWindowShapeClippingUi_all_equiv",
+            className = "EnableWindowShapeClippingUiKt",
+            methodBase = "EnableWindowShapeClippingUi",
+            label = "EnableWindowShapeClipping",
+            setterName = "setEnableWindowShapeClipping",
+            onCheckedSig = "enableWindowShapeClippingOnCheckedSig",
+            equivTheorem = "enableWindowShapeClippingUi_all_equiv",
         )
     }
 
     @Test
     fun clipboardWatchingOnboardingCompletedUi_bytecode_equiv() {
         verifyToggleSpec(
-            "ClipboardWatchingOnboardingCompletedUiKt",
-            "ClipboardWatchingOnboardingCompletedUi",
-            "ClipboardWatchingOnboardingCompleted",
-            "clipboardOnboardingUi_all_equiv",
+            className = "ClipboardWatchingOnboardingCompletedUiKt",
+            methodBase = "ClipboardWatchingOnboardingCompletedUi",
+            label = "ClipboardWatchingOnboardingCompleted",
+            setterName = "setCompletedClipboardWatchingOnboarding",
+            onCheckedSig = "clipboardOnboardingOnCheckedSig",
+            equivTheorem = "clipboardOnboardingUi_all_equiv",
         )
     }
 
-    private fun verifyToggleSpec(className: String, methodBase: String, label: String, equivTheorem: String) {
+    private fun verifyToggleSpec(
+        className: String,
+        methodBase: String,
+        label: String,
+        setterName: String,
+        onCheckedSig: String,
+        equivTheorem: String,
+    ) {
         val progMain = "${className}_${methodBase}_prog"
         val prog1 = "${className}_${methodBase}_1_prog"
         val progLam1 = "${className}_${methodBase}_lambda_1_prog"
@@ -100,21 +127,29 @@ class BooleanSettingsVerificationTests {
             theoremName = "real_$equivTheorem",
             leanBody = """
                 |theorem real_$equivTheorem (v : Bool) :
-                |    ∃ endSt,
+                |    (∃ endSt,
                 |      Jvm.runJvmRes boolSettingHooks 320 UiSettings.RealJvmBytecode.$prog1
                 |        (initComposeState
-                |          [(0, .i32 (if v then 1 else 0)), (1, .ext (.lambda "set" 0)),
+                |          [(0, .i32 (if v then 1 else 0)), (1, .ext (.lambda "$setterName" 0)),
                 |           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        [.custom "LabeledSwitch"
                 |          [("label", "$label"), ("checked", if v then "true" else "false"),
-                |           ("onCheckedChange", "set")] [] []] := by
+                |           ("onCheckedChange", $onCheckedSig)] [] []]) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes boolSettingHooks 40 UiSettings.RealJvmBytecode.$progLam20
+                |        (initComposeState
+                |          [(0, .ext .coroutineScope), (1, .ext (.lambda "$setterName" 0)),
+                |           (2, .i32 (if v then 1 else 0))]) =
+                |        some (.ext .unitObj, endSt) ∧
+                |      endSt.heap.user.launchedSetter = some "$setterName" ∧
+                |      endSt.heap.user.launchedArg = some (if v then "true" else "false")) := by
                 |$eqLines
-                |  have _ := And.intro heq0 (And.intro heq2 (And.intro heq3 heq4))
-                |  rw [heq1]
-                |  have ⟨endSt, hr, hn, _⟩ := ($equivTheorem v 0 0).1
-                |  exact ⟨endSt, hr, hn⟩
+                |  have _ := And.intro heq0 (And.intro heq2 heq4)
+                |  rw [heq1, heq3]
+                |  have ⟨⟨endSt, hr, hn, _⟩, hlam20, _⟩ := $equivTheorem v 0 0
+                |  exact ⟨⟨endSt, hr, hn⟩, hlam20⟩
             """.trimMargin(),
         )
     }

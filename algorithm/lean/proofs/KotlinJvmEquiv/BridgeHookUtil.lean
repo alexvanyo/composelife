@@ -261,4 +261,39 @@ theorem mkSimpleHooks_stepInvokeInterface_some {Ext Heap : Type}
   dsimp only
   rw [hcall]
 
+theorem mkSimpleHooks_stepInvokeStatic_some {Ext Heap : Type}
+    {isSubtypeOf instanceOfExt checkCastExt beqRefExt getStatic invokeVirtual
+     invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt}
+    {st : Jvm.JvmState Ext Heap} {cls method desc : String}
+    {args rest : List (Jvm.JvmVal Ext)} {ret : Jvm.JvmVal Ext}
+    {jh' : Jvm.JvmHeap Ext} {hp' : Heap}
+    (hpop : popArgs (countDescArgs desc) st.stack = some (args, rest))
+    (hcall : invokeStatic st cls method desc args = some (some ret, jh', hp')) :
+    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt getStatic
+      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic
+      formatConcatArgExt).stepInvokeStatic st cls method desc =
+    .inl (some { st with
+      pc := st.pc + 1
+      stack := ret :: rest
+      jvmHeap := jh'
+      heap := hp' }) := by
+  dsimp only [mkSimpleHooks]
+  rw [hpop]
+  dsimp only
+  rw [hcall]
+
+/-- Format a Compose `IntOffset` (`UInt64`) as `"(x, y)"`, matching `IntOffset.toString()`. -/
+def formatPackedOffset (p : UInt64) : String :=
+  "(" ++ Jvm.i32ToDecimalString (p >>> 32).toUInt32 ++ ", " ++
+    Jvm.i32ToDecimalString p.toUInt32 ++ ")"
+
+private def joinBridgeStrings (sep : String) : List String → String
+  | [] => ""
+  | [x] => x
+  | x :: xs => x ++ sep ++ joinBridgeStrings sep xs
+
+/-- Format a `Set<IntOffset>` as `"[elem1, elem2, ...]"`, matching `AbstractCollection.toString()`. -/
+def formatOffsetSet (cells : List UInt64) : String :=
+  "[" ++ joinBridgeStrings ", " (cells.map formatPackedOffset) ++ "]"
+
 end Algorithm.KotlinJvmVerification

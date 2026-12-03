@@ -86,6 +86,28 @@ private def upsertGroup {Val : Type} (p : GroupPath) (k : Int32) (dataKey? : Opt
   | [] => [{ path := p, key := k, dataKey? := dataKey? }]
   | g :: gs => if beqGroupPath g.path p then g :: gs else g :: upsertGroup p k dataKey? gs
 
+private def isGroupPathSuffix (suffix : GroupPath) : GroupPath → Bool
+  | [] => beqGroupPath suffix []
+  | p@(_ :: rest) =>
+    if beqGroupPath suffix p then true else isGroupPathSuffix suffix rest
+
+private def filterOutSubtree {Val : Type} (oldPath : GroupPath) :
+    List (GroupEntry Val) → List (GroupEntry Val)
+  | [] => []
+  | entry :: rest =>
+    if isGroupPathSuffix oldPath entry.path then filterOutSubtree oldPath rest
+    else entry :: filterOutSubtree oldPath rest
+
+private def findSlotGroup? {Val : Type} (ord : Nat) (parentPath : GroupPath) :
+    List (GroupEntry Val) → Option (GroupEntry Val)
+  | [] => none
+  | g :: gs =>
+    match g.path with
+    | (o, _) :: rest =>
+      if Nat.beq o ord && beqGroupPath rest parentPath then some g
+      else findSlotGroup? ord parentPath gs
+    | [] => findSlotGroup? ord parentPath gs
+
 private def replaceGroupAtSlot {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
     (beqVal : Val → Val → Bool) (dataKey? : Option Val) :
     List (GroupEntry Val) → List (GroupEntry Val)
@@ -101,9 +123,30 @@ private def replaceGroupAtSlot {Val : Type} (ord : Nat) (parentPath : GroupPath)
           | some a, some b => beqVal a b
           | _, _ => false
         if sameKey && sameData then g :: gs
-        else { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } :: gs
+        else
+          let oldPath : GroupPath := (ord, oldK) :: parentPath
+          { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } ::
+            filterOutSubtree oldPath gs
       else g :: replaceGroupAtSlot ord parentPath k beqVal dataKey? gs
     | [] => g :: replaceGroupAtSlot ord parentPath k beqVal dataKey? gs
+
+private def pruneDescendantsOfReplacedSlot {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
+    (beqVal : Val → Val → Bool) (dataKey? : Option Val) (groups : List (GroupEntry Val)) :
+    List (GroupEntry Val) :=
+  match findSlotGroup? ord parentPath groups with
+  | some g =>
+    let sameKey := beqInt32 g.key k
+    let sameData :=
+      match g.dataKey?, dataKey? with
+      | none, none => true
+      | some a, some b => beqVal a b
+      | _, _ => false
+    if sameKey && sameData then groups
+    else
+      { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } ::
+        filterOutSubtree g.path groups
+  | none =>
+    replaceGroupAtSlot ord parentPath k beqVal dataKey? groups
 
 private def updateGroup {Val : Type} (p : GroupPath) (f : GroupEntry Val → GroupEntry Val) :
     List (GroupEntry Val) → List (GroupEntry Val)
@@ -135,11 +178,11 @@ def startRestartGroup {Val : Type} (m : ComposerModel Val) (key : Int32) : Compo
   { m1 with groups := groups', groupStack := frame :: m1.groupStack }
 
 /-- Enter a replace group (`Composer.startReplaceGroup`).
-If a different branch key occupied this slot ordinal on a prior pass, its remembered slots are cleared. -/
+If a different branch key occupied this slot ordinal on a prior pass, it and all its descendant groups are pruned. -/
 def startReplaceGroup {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val) (key : Int32) :
     ComposerModel Val :=
   let (ord, parentPath, childPath, m1) := allocChildPath m key
-  let groups' := replaceGroupAtSlot ord parentPath key beqVal none m1.groups
+  let groups' := pruneDescendantsOfReplacedSlot ord parentPath key beqVal none m1.groups
   let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .replace, cursor := 0 }
   { m1 with groups := groups', groupStack := frame :: m1.groupStack }
 
@@ -152,11 +195,11 @@ def endReplaceGroup {Val : Type} (m : ComposerModel Val) : Option (ComposerModel
   | [] => none
 
 /-- Enter a movable group (`Composer.startMovableGroup`).
-If either the key or `dataKey` changed since the prior pass, its remembered slots are cleared. -/
+If either the key or `dataKey` changed since the prior pass, it and all its descendant groups are pruned. -/
 def startMovableGroup {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val)
     (key : Int32) (dataKey : Val) : ComposerModel Val :=
   let (ord, parentPath, childPath, m1) := allocChildPath m key
-  let groups' := replaceGroupAtSlot ord parentPath key beqVal (some dataKey) m1.groups
+  let groups' := pruneDescendantsOfReplacedSlot ord parentPath key beqVal (some dataKey) m1.groups
   let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .movable, cursor := 0 }
   { m1 with groups := groups', groupStack := frame :: m1.groupStack }
 
@@ -180,24 +223,38 @@ def inDefaultsPhase {Val : Type} (m : ComposerModel Val) : Bool :=
   | f :: _ => f.inDefaults
   | [] => false
 
-/-- Compute `Composer.shouldExecute(parametersChanged, flags)`.
-Fails closed (`none`) when called outside an active group; honors `inserting`, `parametersChanged`,
-the force bit `(flags & 1) != 0`, and snapshot invalidation `g.dirty`. -/
-def shouldExecute? {Val : Type} (m : ComposerModel Val) (parametersChanged : Bool) (flags : Int32) :
+/-- Compute `Composer.shouldExecute(parametersChanged, flags)` matching AndroidX `GapComposer`/`LinkComposer`:
+fails closed (`none`) outside an active group; when not inserting, returns `parametersChanged || g.dirty`
+(independent of `flags & 1`, which in AndroidX only governs pausable-composition callback checks while inserting/reusing). -/
+def shouldExecute? {Val : Type} (m : ComposerModel Val) (parametersChanged : Bool) (_flags : Int32) :
     Option Bool :=
   match currentGroup? m with
-  | some g => some (m.inserting || parametersChanged || ((flags.toUInt32 &&& 1) != 0) || g.dirty)
+  | some g => some (m.inserting || parametersChanged || g.dirty)
   | none => none
+
+/-- Fail-closed `Composer.startDefaults`: returns `none` if no active group frame is open. -/
+def startDefaults? {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
+  match m.groupStack with
+  | f :: rest => some { m with groupStack := { f with inDefaults := true } :: rest }
+  | [] => none
 
 /-- Enter defaults sub-phase (`Composer.startDefaults`). -/
 def startDefaults {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
-  match m.groupStack with
-  | f :: rest => { m with groupStack := { f with inDefaults := true } :: rest }
-  | [] => m
+  (startDefaults? m).getD m
 
 /-- Query `Composer.getDefaultsInvalid`. True on initial insert or when a state read during defaults changed. -/
 def getDefaultsInvalid {Val : Type} (m : ComposerModel Val) : Bool :=
   m.inserting || ((currentGroup? m).map (·.defaultsDirty)).getD false
+
+/-- Fail-closed `Composer.endDefaults`: returns `none` if no active group frame is open or not in defaults. -/
+def endDefaults? {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
+  match m.groupStack with
+  | f :: rest =>
+    if f.inDefaults then
+      let groups' := updateGroup f.path (fun g => { g with defaultsDirty := false }) m.groups
+      some { m with groups := groups', groupStack := { f with inDefaults := false } :: rest }
+    else none
+  | [] => none
 
 /-- Leave defaults sub-phase (`Composer.endDefaults`), clearing `defaultsDirty` on the active group. -/
 def endDefaults {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
@@ -207,23 +264,33 @@ def endDefaults {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
     { m with groups := groups', groupStack := { f with inDefaults := false } :: rest }
   | [] => m
 
-/-- Skip remaining composition in defaults or body (`Composer.skipToGroupEnd`). -/
-def skipToGroupEnd {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
+/-- Fail-closed `Composer.skipToGroupEnd`: returns `none` if no active group frame is open. -/
+def skipToGroupEnd? {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    if f.inDefaults then m
-    else { m with groupStack := { f with skipped := true } :: rest }
-  | [] => m
+    if f.inDefaults then some m
+    else some { m with groupStack := { f with skipped := true } :: rest }
+  | [] => none
 
-/-- Exit current restart group (`Composer.endRestartGroup`) and return `(groupPath?, updatedComposer)`. -/
-def endRestartGroup {Val : Type} (m : ComposerModel Val) : Option GroupPath × ComposerModel Val :=
+/-- Skip remaining composition in defaults or body (`Composer.skipToGroupEnd`). -/
+def skipToGroupEnd {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
+  (skipToGroupEnd? m).getD m
+
+/-- Fail-closed `Composer.endRestartGroup`: returns `none` if the active stack is empty or not a restart group. -/
+def endRestartGroup? {Val : Type} (m : ComposerModel Val) : Option (GroupPath × ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
     if f.kind == .restart then
       let groups' := updateGroup f.path (fun g => { g with dirty := false }) m.groups
-      (some f.path, { m with groups := groups', groupStack := rest })
-    else (none, m)
-  | [] => (none, m)
+      some (f.path, { m with groups := groups', groupStack := rest })
+    else none
+  | [] => none
+
+/-- Exit current restart group (`Composer.endRestartGroup`) and return `(groupPath?, updatedComposer)`. -/
+def endRestartGroup {Val : Type} (m : ComposerModel Val) : Option GroupPath × ComposerModel Val :=
+  match endRestartGroup? m with
+  | some (p, m') => (some p, m')
+  | none => (none, m)
 
 /-- Attach restart closure to a group (`ScopeUpdateScope.updateScope`). -/
 def setGroupRestartClosure {Val : Type} (m : ComposerModel Val) (path : GroupPath) (closure : Val) :
@@ -255,19 +322,24 @@ private def checkChangedSlotInGroups {Val : Type} (beqVal : Val → Val → Bool
       match checkChangedSlotInGroups beqVal p cursor newVal gs with
       | (ch, gs') => (ch, g :: gs')
 
-/-- Check and update a `changed`/`changedInstance` slot; returns `(hasChanged, updatedComposer)`. -/
-def checkChangedSlot {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool)
-    (m : ComposerModel Val) (newVal : Val) : Bool × ComposerModel Val :=
+/-- Fail-closed `checkChangedSlot`: returns `none` if no active group frame is open. -/
+def checkChangedSlot? {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool)
+    (m : ComposerModel Val) (newVal : Val) : Option (Bool × ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
     match checkChangedSlotInGroups beqVal f.path f.cursor newVal m.groups with
     | (changed, groups') =>
       let f' := { f with cursor := f.cursor + 1 }
-      (changed, { m with groups := groups', groupStack := f' :: rest })
-  | [] => (true, m)
+      some (changed, { m with groups := groups', groupStack := f' :: rest })
+  | [] => none
 
-/-- Read current remember slot (`Composer.rememberedValue`), returning `none` when uninitialized (`Composer.Empty`). -/
-def readRememberSlot {Val : Type} (m : ComposerModel Val) : Option Val × ComposerModel Val :=
+/-- Check and update a `changed`/`changedInstance` slot; returns `(hasChanged, updatedComposer)`. -/
+def checkChangedSlot {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool)
+    (m : ComposerModel Val) (newVal : Val) : Bool × ComposerModel Val :=
+  (checkChangedSlot? beqVal m newVal).getD (true, m)
+
+/-- Fail-closed `readRememberSlot`: returns `none` if no active group frame or entry exists. -/
+def readRememberSlot? {Val : Type} (m : ComposerModel Val) : Option (Option Val × ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
     match findGroup? f.path m.groups with
@@ -275,12 +347,16 @@ def readRememberSlot {Val : Type} (m : ComposerModel Val) : Option Val × Compos
       let idx := f.cursor
       let val? := g.slots[idx]?
       let f' := { f with cursor := idx + 1, lastReadIdx? := some idx }
-      (val?, { m with groupStack := f' :: rest })
-    | none => (none, m)
-  | [] => (none, m)
+      some (val?, { m with groupStack := f' :: rest })
+    | none => none
+  | [] => none
 
-/-- Update the slot most recently read by `readRememberSlot` (`Composer.updateRememberedValue`). -/
-def writeRememberSlot {Val : Type} (m : ComposerModel Val) (val : Val) : ComposerModel Val :=
+/-- Read current remember slot (`Composer.rememberedValue`), returning `none` when uninitialized (`Composer.Empty`). -/
+def readRememberSlot {Val : Type} (m : ComposerModel Val) : Option Val × ComposerModel Val :=
+  (readRememberSlot? m).getD (none, m)
+
+/-- Fail-closed `writeRememberSlot`: returns `none` if no active group frame or pending `readRememberSlot`. -/
+def writeRememberSlot? {Val : Type} (m : ComposerModel Val) (val : Val) : Option (ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
     match f.lastReadIdx? with
@@ -288,9 +364,13 @@ def writeRememberSlot {Val : Type} (m : ComposerModel Val) (val : Val) : Compose
       let groups' := updateGroup f.path
         (fun g => { g with slots := setOrAppendSlot val g.slots idx })
         m.groups
-      { m with groups := groups', groupStack := { f with lastReadIdx? := none } :: rest }
-    | none => m
-  | [] => m
+      some { m with groups := groups', groupStack := { f with lastReadIdx? := none } :: rest }
+    | none => none
+  | [] => none
+
+/-- Update the slot most recently read by `readRememberSlot` (`Composer.updateRememberedValue`). -/
+def writeRememberSlot {Val : Type} (m : ComposerModel Val) (val : Val) : ComposerModel Val :=
+  (writeRememberSlot? m val).getD m
 
 /-- Allocate a new snapshot `MutableState` cell (`SnapshotStateKt.mutableStateOf$default`). -/
 def allocMutableState {Val : Type} (m : ComposerModel Val) (initial : Val) : Nat × ComposerModel Val :=

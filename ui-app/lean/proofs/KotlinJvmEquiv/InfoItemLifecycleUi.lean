@@ -14,6 +14,9 @@
  * limitations under the License.
  -/
 
+import proofs.KotlinJvmEquiv.InfoItemSkipFFUi
+import proofs.KotlinJvmEquiv.InfoItemSkipFTUi
+import proofs.KotlinJvmEquiv.InfoItemSkipTFUi
 import proofs.KotlinJvmEquiv.InfoItemSkipTTUi
 
 namespace UiApp.KotlinJvmVerification
@@ -26,17 +29,17 @@ open ComposeJvm
     `isEditing` does not skip and re-emits the updated tree. -/
 theorem infoItem_skipping_soundness (isEditing isChecked : Bool) (labelText : String) :
     ∃ st1 st2 st3,
-      Jvm.runJvmRes (infoHooks (fun _ _ _ _ => none) infoExecMid) 300
+      Jvm.runJvmRes (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
         CellUniverseInfoItemKt_InfoItem_prog
         (infoInitState isEditing isChecked labelText) =
         some (.unit, st1) ∧
-      Jvm.runJvmRes (infoHooks (fun _ _ _ _ => none) infoExecMid) 300
+      Jvm.runJvmRes (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
         CellUniverseInfoItemKt_InfoItem_prog
         (infoInitState isEditing isChecked labelText (beginRecomposeHeap st1.heap) st1.jvmHeap) =
         some (.unit, st2) ∧
       st2.heap.skipped = true ∧
       st2.heap.rootNodes = [] ∧
-      Jvm.runJvmRes (infoHooks (fun _ _ _ _ => none) infoExecMid) 300
+      Jvm.runJvmRes (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
         CellUniverseInfoItemKt_InfoItem_prog
         (infoInitState (!isEditing) isChecked labelText (beginRecomposeHeap st2.heap) st2.jvmHeap) =
         some (.unit, st3) ∧
@@ -51,21 +54,21 @@ theorem infoItem_skipping_soundness (isEditing isChecked : Bool) (labelText : St
     · exact infoRunThreePass_tt labelText
   unfold infoRunThreePass at heval
   dsimp only at heval ⊢
-  cases h1 : Jvm.runJvmResFast (infoHooks (fun _ _ _ _ => none) infoExecMid) 300
+  cases h1 : Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
       CellUniverseInfoItemKt_InfoItem_prog 0 CellUniverseInfoItemKt_InfoItem_prog
       (infoInitState isEditing isChecked labelText) with
   | none => simp [h1] at heval
   | some p1 =>
     rcases p1 with ⟨r1, st1⟩
     simp only [h1] at heval
-    cases h2 : Jvm.runJvmResFast (infoHooks (fun _ _ _ _ => none) infoExecMid) 300
+    cases h2 : Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
         CellUniverseInfoItemKt_InfoItem_prog 0 CellUniverseInfoItemKt_InfoItem_prog
         (infoInitState isEditing isChecked labelText (beginRecomposeHeap st1.heap) st1.jvmHeap) with
     | none => simp [h2] at heval
     | some p2 =>
       rcases p2 with ⟨r2, st2⟩
       simp only [h2] at heval
-      cases h3 : Jvm.runJvmResFast (infoHooks (fun _ _ _ _ => none) infoExecMid) 300
+      cases h3 : Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
           CellUniverseInfoItemKt_InfoItem_prog 0 CellUniverseInfoItemKt_InfoItem_prog
           (infoInitState (!isEditing) isChecked labelText (beginRecomposeHeap st2.heap) st2.jvmHeap) with
       | none => simp [h3] at heval
