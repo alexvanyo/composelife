@@ -108,7 +108,8 @@ class SliderAndThemeVerificationTests {
                 |        (initComposeState
                 |          [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
                 |           (2, .ext .composer), (3, .i32 0)]
-                |          { user := { themeAlreadyApplied := alreadyApplied } }) =
+                |          { lambdas := [(0, ("userContent", []))], nextLambdaId := 1,
+                |            user := { themeAlreadyApplied := alreadyApplied } }) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        (if alreadyApplied then

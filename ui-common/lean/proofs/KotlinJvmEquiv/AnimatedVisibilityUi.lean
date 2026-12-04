@@ -70,6 +70,8 @@ private def avLambda2Sig : String :=
 /-- Active composer heap for standalone composable lambda invocation (inside an active parent group). -/
 def avLambdaInitHeap (contentNodes : List UiNode) : AvHeap :=
   { composer := Compose.startRestartGroup {} 0
+    lambdas := [(0, ("contentSlot", []))]
+    nextLambdaId := 1
     user := { contentNodes := contentNodes } }
 
 /-- Compositional outer hooks for `AnimatedVisibility` and `ColumnScope.AnimatedVisibility`.
@@ -81,6 +83,7 @@ def avOuterHooks
     Jvm.JvmHooks AvExt AvHeap :=
   mkComposeHooks
     (descArity := liftedDescArity)
+    (userEqualsModeled := fun _ => true)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",

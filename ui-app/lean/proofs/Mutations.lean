@@ -109,6 +109,7 @@ theorem mutation_child_lambda_fail_closed_detectable :
        .invokeinterface "kotlin/jvm/functions/Function2" "invoke"
          "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", .areturn]
     let init := initComposeState [(0, .ext (.lambda "badChild" 0 2)), (1, .ext .composer)]
+      { lambdas := [(0, ("badChild", []))], nextLambdaId := 1, user := () }
     (Jvm.runJvmRes failClosedHooks 10 prog init).isSome ≠
       (Jvm.runJvmRes silentDropHooks 10 prog init).isSome := by
   decide

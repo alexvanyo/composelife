@@ -215,9 +215,9 @@ private theorem selHandle_pass2_skip_case (isActive : Bool) (customColor : UInt6
         (selHandleInitState isActive customColor 0 (beginRecomposeHeap hp1) jh1) = some (.unit, st2) ∧
       st2.heap.skipped = true ∧
       st2.heap.rootNodes = [] := by
-  cases hp1 with | mk comp fs rn lam nlam sk upd rc ra cd ts usr =>
+  cases hp1 with | mk comp fs rn lam nlam nis sk upd rc ra cd ts usr =>
   cases comp with | mk ins grps gs tco sc nsc tr =>
-  cases g with | mk gp gk gdk gsl gdi gdd grd gdr grc =>
+  cases g with | mk gp gk gdk gsl gdsl gdi gdd grd gdr grc =>
   dsimp only at hgrps hpath hdirty htrace hslots
   subst hgrps; subst hpath; subst hdirty; subst htrace; subst hslots
   have hcc : (customColor == customColor) = true := beq_self_eq_true customColor
@@ -225,15 +225,15 @@ private theorem selHandle_pass2_skip_case (isActive : Bool) (customColor : UInt6
   let g0 : Compose.GroupEntry (Jvm.JvmVal SelHandleExt) :=
     ⟨[(0, 1614444979)], gk, gdk,
       .i32 actI32 :: .ext (.modifier []) :: .i64 customColor :: restSlots,
-      false, gdd, grd, gdr, grc⟩
+      gdsl, false, gdd, grd, gdr, grc⟩
   let hp0 : SelHandleHeap :=
     ⟨⟨ins, g0 :: restGroups, gs, tco, sc, nsc, false⟩,
-      fs, rn, lam, nlam, sk, upd, rc, ra, cd, ts, usr⟩
+      fs, rn, lam, nlam, nis, sk, upd, rc, ra, cd, ts, usr⟩
   let hpMid : SelHandleHeap :=
     ⟨⟨false, g0 :: restGroups,
         [{ path := [(0, 1614444979)], key := 1614444979, kind := .restart, cursor := 3 }],
         1, sc, nsc, false⟩,
-      [], [], lam, nlam, false, upd, rc, ra, cd, ts, usr⟩
+      [], [], lam, nlam, nis, false, upd, rc, ra, cd, ts, usr⟩
   let locsMid : Nat → Jvm.JvmVal SelHandleExt :=
     Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
       (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (fun _ => .i32 0)

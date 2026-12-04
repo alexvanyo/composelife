@@ -471,7 +471,8 @@ class TargetStateVerificationTests {
                 |theorem real_single_and_not1_implement_semantics
                 |    (resolveProg : String → Option (List JvmInstr)) (hext : ExtendsUiProgs resolveProg)
                 |    (d sf : Nat) (hsf : 10 ≤ sf) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
-                |    (addr : Nat) (c : JvmVal) (b : Bool) (hs : HasSingleFields jh addr c)
+                |    (addr addr2 : Nat) (hne : addr ≠ addr2) (c c2 p2 m2 : JvmVal) (pr2 : Float32) (b : Bool)
+                |    (hs : HasSingleFields jh addr c) (hi2 : HasInProgressFields jh addr2 c2 p2 pr2 m2)
                 |    (hstat : jh.getStatic? "java/lang/Boolean" "TYPE" = none) :
                 |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 3
                 |        UiCommon.RealJvmBytecode.TargetState_Single_getCurrent_prog
@@ -481,6 +482,14 @@ class TargetStateVerificationTests {
                 |        UiCommon.RealJvmBytecode.TargetState_Single_component1_prog
                 |        (initUiJvmState [(0, .heapRef addr)] hp jh) =
                 |      some (c, st') ∧ st'.jvmHeap = jh ∧ st'.heap = hp) ∧
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 10
+                |        UiCommon.RealJvmBytecode.TargetState_Single_equals_prog
+                |        (initUiJvmState [(0, .heapRef addr), (1, .null)] hp jh) =
+                |      some (.i32 0, st') ∧ st'.jvmHeap = jh ∧ st'.heap = hp) ∧
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 10
+                |        UiCommon.RealJvmBytecode.TargetState_Single_equals_prog
+                |        (initUiJvmState [(0, .heapRef addr), (1, .heapRef addr2)] hp jh) =
+                |      some (.i32 0, st') ∧ st'.jvmHeap = jh ∧ st'.heap = hp) ∧
                 |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) 6
                 |        UiCommon.RealJvmBytecode.TargetStateKt_not_1_invoke_1_prog
                 |        (initUiJvmState [(0, .ext .notLambda), (1, .boxedBool b)] hp jh) =
@@ -517,9 +526,11 @@ class TargetStateVerificationTests {
                 |      UiCommon.KotlinJvmBytecode.TargetStateKt_not_1_invoke_1_prog := rfl
                 |  have h13 : UiCommon.RealJvmBytecode.TargetStateKt_not_1_clinit_prog =
                 |      UiCommon.KotlinJvmBytecode.TargetStateKt_not_1_clinit_prog := rfl
-                |  rw [h2, h3, h12, h13]
+                |  rw [h2, h3, h8, h12, h13]
                 |  exact ⟨single_getCurrent_equiv resolveProg d sf 3 (Nat.le_refl _) hs hp,
                 |    single_component1_equiv resolveProg d sf 3 (Nat.le_refl _) hs hp,
+                |    single_equals_null_equiv resolveProg d sf 10 (Nat.le_refl _) addr jh hp,
+                |    single_equals_inProgress_equiv resolveProg d sf 10 (Nat.le_refl _) hne hi2 hp,
                 |    not1_invoke_obj_equiv resolveProg d sf 6 hext (by omega) (Nat.le_refl _)
                 |      (.ext .notLambda) b jh hp,
                 |    not1_clinit_equiv resolveProg d sf 5 hext (by omega) (Nat.le_refl _) jh hp hstat⟩

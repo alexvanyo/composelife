@@ -62,7 +62,7 @@ theorem dispatchBranch_eq_evalBranchTarget' {α : Type}
         | some _ => cases h0 : v0.asI32? with
           | none => simp
           | some _ => simp; split <;> rfl); done)
-    | ((cases h1 : JvmVal.refEq? hooks.beqRefExt v1 v0 <;> simp <;> try (split <;> rfl)); done))
+    | ((cases h1 : JvmVal.refEq? hooks.beqRefExt v1 v0 hooks.extDisjointFromHeap <;> simp <;> try (split <;> rfl)); done))
 
 theorem evalBranchTarget_false_pc'
     {pc : Nat} {instr : JvmInstr} {stack : List (JvmVal Ext)} {nextPc : Nat} {s' : List (JvmVal Ext)}
@@ -75,7 +75,7 @@ theorem evalBranchTarget_false_pc'
       try (cases h0 : hooks.isZero? v0 <;> simp [h0] at hev)
       try (cases h0 : v0.asI32? <;> simp [h0] at hev)
       try (cases h1 : v1.asI32? <;> simp [h1] at hev)
-      try (cases h1 : JvmVal.refEq? hooks.beqRefExt v1 v0 <;> simp [h1] at hev)
+      try (cases h1 : JvmVal.refEq? hooks.beqRefExt v1 v0 hooks.extDisjointFromHeap <;> simp [h1] at hev)
       all_goals (try split at hev) <;> simp_all
 
 theorem runJvmRes_branch_of_evalBranchTarget'
@@ -130,9 +130,9 @@ theorem runJvmRes_branch_of_evalBranchTarget'
     cases ha : a.asI32? <;> cases hb : b.asI32? <;> simp [ha, hb]
     split <;> rfl
   · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
-    cases hc : JvmVal.refEq? hooks.beqRefExt a b with | none => simp [hc] | some c => cases c <;> simp [hc]
+    cases hc : JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with | none => simp [hc] | some c => cases c <;> simp [hc]
   · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
-    cases hc : JvmVal.refEq? hooks.beqRefExt a b with | none => simp [hc] | some c => cases c <;> simp [hc]
+    cases hc : JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with | none => simp [hc] | some c => cases c <;> simp [hc]
   · unfold stepInstr; rfl
   · rcases st.stack with _ | ⟨k, s⟩
     · rfl

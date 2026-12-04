@@ -78,6 +78,8 @@ def infoHooks
       Option (List UiNode × Jvm.JvmHeap InfoExt × InfoHeap)) :
     Jvm.JvmHooks InfoExt InfoHeap :=
   mkComposeHooks
+    (userEqualsModeled := fun _ => true)
+    (userRefEq? := fun a b => some (a == b))
     (descArity := liftedDescArity)
     (userGetStatic := fun st cls field _ =>
       match cls, field with

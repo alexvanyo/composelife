@@ -38,9 +38,9 @@ private theorem qah_pass2_skip (isFavorite hasOpen : Bool)
       Jvm.runJvmRes (qahHooks qahExecMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog
         (qahInitState isFavorite hasOpen (beginRecomposeHeap hp1) jh1) = some (.unit, st2) ∧
       st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
-  cases hp1 with | mk comp fs rn sk lam nlam upd rc ra usr =>
+  cases hp1 with | mk comp fs rn lam nlam nis sk upd rc ra cd ts usr =>
   cases comp with | mk ins grps gs tco sc nsc tr =>
-  cases g with | mk gp gk gdk gsl gdi gdd grd gdr grc =>
+  cases g with | mk gp gk gdk gsl gdsl gdi gdd grd gdr grc =>
   dsimp only at hgrps hpath hdirty htrace hslots
   subst hgrps; subst hpath; subst hdirty; subst htrace; subst hslots
   cases isFavorite <;> cases hasOpen <;>

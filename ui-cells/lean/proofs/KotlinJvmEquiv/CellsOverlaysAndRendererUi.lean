@@ -79,6 +79,8 @@ def cellsOverlayHooks
       Option (Option CellsOverlayVal × Jvm.JvmHeap CellsOverlayExt × CellsOverlayHeap) := fun _ _ _ => none) :
     Jvm.JvmHooks CellsOverlayExt CellsOverlayHeap :=
   mkComposeHooks
+    (userEqualsModeled := fun _ => true)
+    (userRefEq? := fun a b => some (a == b))
     (userCheckCast := fun cls u =>
       match u, cls with
       | .implType _, "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType" => some (.ext (.user u))

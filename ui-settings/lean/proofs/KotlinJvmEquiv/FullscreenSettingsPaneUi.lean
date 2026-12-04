@@ -53,6 +53,8 @@ def fullscreenHooks
       Option (List UiNode × Jvm.JvmHeap FullscreenExt × FullscreenHeap)) :
     Jvm.JvmHooks FullscreenExt FullscreenHeap :=
   mkComposeHooks
+    (userEqualsModeled := fun _ => true)
+    (userRefEq? := fun a b => some (a == b))
     (descArity := liftedDescArity)
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with

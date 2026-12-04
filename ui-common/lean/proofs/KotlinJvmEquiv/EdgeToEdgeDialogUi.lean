@@ -38,6 +38,7 @@ abbrev DialogVal := Jvm.JvmVal DialogExt
 def dialogHooks : Jvm.JvmHooks DialogExt DialogHeap :=
   mkComposeHooks
     (descArity := liftedDescArity)
+    (userEqualsModeled := fun _ => true)
     (userInvokeSpecial := fun st cls method desc args =>
       match cls, method, desc, args with
       | "androidx/compose/ui/window/DialogProperties", "<init>",

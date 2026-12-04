@@ -238,14 +238,14 @@ private theorem runFast_checkcast_fn3 {d f pc fuel : Nat} {prog rest : List JvmI
   rfl
 
 private theorem runFast_composableLambdaInstance {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {key tracked block : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
+    {key : UInt32} {tracked : JvmVal} {cid : Nat} {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "androidx/compose/runtime/internal/ComposableLambdaKt" "composableLambdaInstance"
           "(IZLjava/lang/Object;)Landroidx/compose/runtime/internal/ComposableLambda;" :: rest)
-        ⟨pc, block :: tracked :: key :: stack, locs, jh, hp⟩ =
+        ⟨pc, .ext (.closureRef cid) :: tracked :: .i32 key :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, block :: stack, locs, jh, hp⟩ := by
+        ⟨pc + 1, .ext (.closureRef cid) :: stack, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
   rfl
 
@@ -491,13 +491,13 @@ theorem runFast_isTraceInProgress {d f pc fuel : Nat} {prog rest : List JvmInstr
   rfl
 
 theorem runFast_text {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {dflt ch a6 a5 a4 a3 a2 : JvmVal} {txt : String}
+    {ch a6 a5 a4 a3 a2 : JvmVal} {txt : String}
     {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "com/jakewharton/mosaic/ui/Text" "Text-cbmis8g"
           "(Ljava/lang/String;Lcom/jakewharton/mosaic/modifier/Modifier;IIIIILandroidx/compose/runtime/Composer;II)V" :: rest)
-        ⟨pc, dflt :: ch :: .ext .composer :: a6 :: a5 :: a4 :: a3 :: a2 :: .null :: .str txt :: stack,
+        ⟨pc, .i32 126 :: ch :: .ext .composer :: a6 :: a5 :: a4 :: a3 :: a2 :: .null :: .str txt :: stack,
           locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
         ⟨pc + 1, stack, locs, jh, emitMosaicNode hp (.text txt)⟩ := by
@@ -1007,12 +1007,12 @@ theorem runFast_updateScope {d f pc fuel : Nat} {prog rest : List JvmInstr}
   rfl
 
 theorem runFast_mutableStateOfDefault {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {marker mask policy initial : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
+    {policy initial : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "mutableStateOf$default"
           "(Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;" :: rest)
-        ⟨pc, marker :: mask :: policy :: initial :: stack, locs, jh, hp⟩ =
+        ⟨pc, .null :: .i32 2 :: policy :: initial :: stack, locs, jh, hp⟩ =
       let r := Compose.allocMutableState hp.composer initial
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
         ⟨pc + 1, .ext (.stateRef r.1) :: stack, locs, jh, { hp with composer := r.2 }⟩ := by
@@ -1020,14 +1020,14 @@ theorem runFast_mutableStateOfDefault {d f pc fuel : Nat} {prog rest : List JvmI
   rfl
 
 theorem runFast_rememberComposableLambda {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {ch block tracked key : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
+    {ch tracked : JvmVal} {cid : Nat} {key : UInt32} {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "androidx/compose/runtime/internal/ComposableLambdaKt" "rememberComposableLambda"
           "(IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;" :: rest)
-        ⟨pc, ch :: .ext .composer :: block :: tracked :: key :: stack, locs, jh, hp⟩ =
+        ⟨pc, ch :: .ext .composer :: .ext (.closureRef cid) :: tracked :: .i32 key :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, block :: stack, locs, jh, hp⟩ := by
+        ⟨pc + 1, .ext (.closureRef cid) :: stack, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
   rfl
 
