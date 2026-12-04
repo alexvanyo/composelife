@@ -37,10 +37,10 @@ abbrev JvmState := Jvm.JvmState SvExt Unit
 namespace JvmVal
 export Jvm.JvmVal (i32 i64 f64 bool null unit uninit str allocRef pair ext isNull asI32? asI64? asF32? asF64?)
 
-def isTruthy : JvmVal → Bool
-  | .bool b => b
-  | .i32 v => v != 0
-  | _ => false
+def asBool? : JvmVal → Option Bool
+  | .bool b => some b
+  | .i32 v => some (v != 0)
+  | _ => none
 
 def isActive : JvmVal → Bool
   | .ext (.info (.active ..)) => true
@@ -103,7 +103,10 @@ def svHooks : Jvm.JvmHooks SvExt Unit where
     | .bool b => JvmVal.ite b jump fall
     | .i32 x => JvmVal.ite (!(x == 0)) jump fall
     | _ => none
-  ireturnVal := fun v => .bool (JvmVal.isTruthy v)
+  ireturnVal := fun v => match v with
+    | .bool b => .bool b
+    | .i32 x => .bool (x != 0)
+    | other => other
   stepNewClass := fun st cls =>
     match cls with
     | "com/alexvanyo/composelife/sessionvalue/SessionValue"
@@ -128,18 +131,14 @@ def svHooks : Jvm.JvmHooks SvExt Unit where
       | .null => false
       | .uninit => false
       | _ => base cls v
-  checkCast := fun cls v =>
-    match cls, v with
-    | _, .null => some .null
-    | "java/lang/Object", .uninit => none
-    | "java/lang/Object", .allocRef _ => none
-    | "java/lang/Object", _ => some v
-    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo", .ext (.info _) => some v
-    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active", .ext (.info (.active ..)) => some v
-    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive", .ext (.info (.inactive ..)) => some v
-    | "com/alexvanyo/composelife/sessionvalue/SessionValue", .ext (.sv _) => some v
-    | "com/alexvanyo/composelife/sessionvalue/SessionValueState", .ext (.st _) => some v
-    | "kotlin/Pair", .pair _ _ => some v
+  checkCast := Jvm.defaultCheckCast fun cls ext =>
+    match cls, ext with
+    | "java/lang/Object", _ => some (.ext ext)
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo", .info _ => some (.ext ext)
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active", .info (.active ..) => some (.ext ext)
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive", .info (.inactive ..) => some (.ext ext)
+    | "com/alexvanyo/composelife/sessionvalue/SessionValue", .sv _ => some (.ext ext)
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueState", .st _ => some (.ext ext)
     | _, _ => none
   stepInvokeVirtual := fun st cls method desc =>
     match cls, method, desc, st.stack with
@@ -200,11 +199,14 @@ def svHooks : Jvm.JvmHooks SvExt Unit where
         .ext (.uuid prev) :: upVal :: .ext (.uuid cur) ::
           .allocRef "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active" ::
           .allocRef "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active" :: rest =>
-      .inl (some {
-        st with
-        pc := st.pc + 1
-        stack := .ext (.info (.active cur (JvmVal.isTruthy upVal) prev)) :: rest
-      })
+      match JvmVal.asBool? upVal with
+      | some b =>
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := .ext (.info (.active cur b prev)) :: rest
+        })
+      | none => .inr none
     | "com/alexvanyo/composelife/sessionvalue/SessionValueState", "<init>",
         "(Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
         lv :: .ext (.uuid lid) :: .ext (.sv uv) :: .ext (.uuid ub) ::
