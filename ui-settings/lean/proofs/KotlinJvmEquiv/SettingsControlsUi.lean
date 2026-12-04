@@ -46,6 +46,7 @@ inductive SettingsCtrlUserExt where
   | suspendBlock (setter : String) (arg : String)
   | jobObj
   | coroutineSuspended
+  | resultFailure
   | continuation
   | kfunc2 (name : String)
   deriving DecidableEq, Repr, Inhabited
@@ -71,7 +72,8 @@ abbrev SettingsCtrlVal := Jvm.JvmVal SettingsCtrlExt
 def settingsCtrlHooksWith
     (runInner : String → List SettingsCtrlVal → Jvm.JvmHeap SettingsCtrlExt → SettingsCtrlHeap →
       Option (Option SettingsCtrlVal × Jvm.JvmHeap SettingsCtrlExt × SettingsCtrlHeap) :=
-      fun _ args jh hp => some (none, jh, recordRecompose hp args)) :
+      fun _ args jh hp => some (none, jh, recordRecompose hp args))
+    (suspendResult : Bool := false) :
     Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
   mkComposeHooks
     (isSubtypeOf := fun a b =>
@@ -219,20 +221,25 @@ def settingsCtrlHooksWith
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setAlgorithmChoice",
           [.ext (.user .composeLifePrefs), .ext (.user (.algType c)), cont] =>
         if !cont.isRef || cont.isNull then none
-        else some (some (.ext .unitObj), st.jvmHeap,
-          { st.heap with user := { st.heap.user with
-            appliedSetter := some "setAlgorithmChoice", appliedArg := some c.optionName } })
+        else
+          let retVal : SettingsCtrlVal := if suspendResult then .ext (.user .coroutineSuspended) else .ext .unitObj
+          some (some retVal, st.jvmHeap,
+            { st.heap with user := { st.heap.user with
+              appliedSetter := some "setAlgorithmChoice", appliedArg := some c.optionName } })
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setDarkThemeConfig",
           [.ext (.user .composeLifePrefs), .ext (.user (.darkType c)), cont] =>
         if !cont.isRef || cont.isNull then none
-        else some (some (.ext .unitObj), st.jvmHeap,
-          { st.heap with user := { st.heap.user with
-            appliedSetter := some "setDarkThemeConfig", appliedArg := some c.optionName } })
+        else
+          let retVal : SettingsCtrlVal := if suspendResult then .ext (.user .coroutineSuspended) else .ext .unitObj
+          some (some retVal, st.jvmHeap,
+            { st.heap with user := { st.heap.user with
+              appliedSetter := some "setDarkThemeConfig", appliedArg := some c.optionName } })
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setEnableClipboardWatching",
           [.ext (.user .composeLifePrefs), bVal, cont] =>
         if !cont.isRef || cont.isNull then none
         else (extractBool? bVal).map fun b =>
-          (some (.ext .unitObj), st.jvmHeap,
+          let retVal : SettingsCtrlVal := if suspendResult then .ext (.user .coroutineSuspended) else .ext .unitObj
+          (some retVal, st.jvmHeap,
             { st.heap with user := { st.heap.user with
               appliedSetter := some "setEnableClipboardWatching",
               appliedArg := some (if b then "true" else "false") } })
@@ -302,6 +309,28 @@ def settingsCtrlHooksWith
       | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt", "EnableClipboardWatchingUi", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)
+    (userRefEq? := fun a b =>
+      match a, b with
+      | .stringsSingleton, .stringsSingleton => some true
+      | .coroutineSuspended, .coroutineSuspended => some true
+      | .algType x, .algType y => some (x == y)
+      | .algOption x, .algOption y => some (x == y)
+      | .algOptionCompanion, .algOptionCompanion => some true
+      | .darkType x, .darkType y => some (x == y)
+      | .darkOption x, .darkOption y => some (x == y)
+      | .darkOptionCompanion, .darkOptionCompanion => some true
+      | .paramStr _, .paramStr _
+      | .prefsHolder, .prefsHolder
+      | .prefsObj, .prefsObj
+      | .composeLifePrefs, .composeLifePrefs
+      | .algOptionsList, .algOptionsList
+      | .darkOptionsList, .darkOptionsList
+      | .suspendBlock _ _, .suspendBlock _ _
+      | .jobObj, .jobObj
+      | .resultFailure, .resultFailure
+      | .continuation, .continuation
+      | .kfunc2 _, .kfunc2 _ => none
+      | _, _ => some false)
 
 /-- Base hooks for stateless settings control UIs and recomposition lambdas. -/
 def settingsCtrlHooks : Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=

@@ -1189,12 +1189,8 @@ private theorem runJvmResFast_checkcast_objArray_any {f pc pc0 addr : Nat}
     (hget : jh.get? addr = some (.objArray "java/lang/Object" elems)) :
     runJvmResFast (f + 1) prog pc (.checkcast "[Ljava/lang/Object;" :: rest)
         ⟨pc0, .heapRef addr :: stkRest, locs, jh, hp⟩ =
-      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, .heapRef addr :: stkRest, locs, jh, hp⟩ := by
-  apply runJvmResFast_checkcast_step
-  unfold Jvm.stepInstr Jvm.evalCheckCast Jvm.JvmHeap.checkCast Jvm.JvmHeap.checkInstanceOf
-  dsimp only
-  rw [hget]
-  simp [Jvm.HeapObj.matchesType, Jvm.isArraySubtypeOf, Jvm.jvmArrayTypeName]
+      runJvmResFast f prog (pc + 1) rest ⟨pc + 1, .heapRef addr :: stkRest, locs, jh, hp⟩ :=
+  runJvmResFast_checkcast_objArray hget rfl
 
 private theorem runJvmResFast_aaload_elem {f pc pc0 addr : Nat} {idx : UInt32}
     {prog rest : List JvmInstr} {cls : String} {elems : Array JvmVal} {val : JvmVal}
@@ -3134,7 +3130,9 @@ private theorem allFuelNoneAt_checkcast_objArray {prog rest : List JvmInstr} {pc
     unfold stepInstr Jvm.stepInstr Jvm.evalCheckCast Jvm.JvmHeap.checkCast Jvm.JvmHeap.checkInstanceOf
     dsimp only
     rw [hget]
-    simp [Jvm.HeapObj.matchesType, Jvm.isArraySubtypeOf, Jvm.jvmArrayTypeName]) hnext
+    have hm : Jvm.HeapObj.matchesType isSubtypeOf "[Ljava/lang/Object;" (.objArray "java/lang/Object" elems) = true :=
+      objArray_matches_objArr elems
+    simp [hm]) hnext
 
 private theorem allFuelNoneAt_aaload {prog rest : List JvmInstr} {pc addr : Nat}
     {cls : String} {elems : Array JvmVal} {idx : UInt32} {stkRest : List JvmVal}

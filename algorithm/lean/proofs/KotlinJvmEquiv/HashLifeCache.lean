@@ -999,6 +999,193 @@ theorem cache_prune_multi_equiv (k1 k2 : String) (hne : k1 ≠ k2)
     exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 cacheHooks 80 _ _ _ rfl hfast,
       by simp [h1, h2]; rfl, by simp [h1, h2]; rfl⟩
 
+private def mkCacheMArray (entries : List (String × CacheVal × Int64)) : Array CacheVal :=
+  Array.mk (entries.map fun e => .pair (.str e.1) e.2.1)
+
+private def mkCacheGArray (entries : List (String × CacheVal × Int64)) : Array CacheVal :=
+  Array.mk (entries.map fun e => .pair (.str e.1) (.boxedLong e.2.2.toUInt64))
+
+private theorem filter_not_mem_keys {α : Type} (xs : List (String × α)) (k : String)
+    (hnot : k ∉ xs.map Prod.fst) (f : String × α → CacheVal)
+    (hf : ∀ x ∈ xs, ∃ v, f x = .pair (.str x.1) v) :
+    (xs.map f).filter (fun e => match e with | .pair (.str ek) _ => ek != k | _ => true) = xs.map f := by
+  induction xs with
+  | nil => rfl
+  | cons hd tl ih =>
+    simp only [List.map_cons, List.mem_cons, not_or] at hnot
+    obtain ⟨v, hfv⟩ := hf hd (List.mem_cons_self ..)
+    have hne : (hd.1 != k) = true := Jvm.bne_true_of_ne' (Ne.symm hnot.1)
+    simp only [List.map_cons, List.filter_cons, hfv, hne, ↓reduceIte]
+    congr 1
+    exact ih hnot.2 (fun x hx => hf x (List.mem_cons_of_mem _ hx))
+
+private theorem mapRemoveKey_mkCacheMArray (kept tl : List (String × CacheVal × Int64))
+    (k : String) (v : CacheVal) (g : Int64)
+    (hk1 : k ∉ kept.map Prod.fst) (hk2 : k ∉ tl.map Prod.fst) :
+    mapRemoveKey (mkCacheMArray (kept ++ (k, v, g) :: tl)) k = mkCacheMArray (kept ++ tl) := by
+  unfold mapRemoveKey mkCacheMArray
+  simp only [List.map_append, List.map_cons, List.filter_append, List.filter_cons,
+    bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  congr 1
+  rw [filter_not_mem_keys kept k hk1 _ (fun x _ => ⟨x.2.1, rfl⟩),
+      filter_not_mem_keys tl k hk2 _ (fun x _ => ⟨x.2.1, rfl⟩)]
+
+private theorem mapRemoveKey_mkCacheGArray (kept tl : List (String × CacheVal × Int64))
+    (k : String) (v : CacheVal) (g : Int64)
+    (hk1 : k ∉ kept.map Prod.fst) (hk2 : k ∉ tl.map Prod.fst) :
+    mapRemoveKey (mkCacheGArray (kept ++ (k, v, g) :: tl)) k = mkCacheGArray (kept ++ tl) := by
+  unfold mapRemoveKey mkCacheGArray
+  simp only [List.map_append, List.map_cons, List.filter_append, List.filter_cons,
+    bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  congr 1
+  rw [filter_not_mem_keys kept k hk1 _ (fun x _ => ⟨.boxedLong x.2.2.toUInt64, rfl⟩),
+      filter_not_mem_keys tl k hk2 _ (fun x _ => ⟨.boxedLong x.2.2.toUInt64, rfl⟩)]
+
+private theorem mapLookup_mkCacheMArray_isCat2 (entries : List (String × CacheVal × Int64)) (k : String)
+    (hcat : ∀ e ∈ entries, e.2.1.isCat2 = false) :
+    ((mapLookup (mkCacheMArray entries) k).getD .null).isCat2 = false := by
+  unfold mapLookup mkCacheMArray
+  induction entries with
+  | nil => rfl
+  | cons hd tl ih =>
+    simp only [List.map_cons, List.find?_cons]
+    cases hb : (hd.1 == k)
+    · exact ih (fun e he => hcat e (List.mem_cons_of_mem _ he))
+    · simp only [Option.bind_some, Option.getD_some]
+      exact hcat hd (List.mem_cons_self ..)
+
+private theorem u32_add_one_sub_one (x : UInt32) : x + 1 - 1 = x := by
+  apply UInt32.eq_of_toBitVec_eq
+  bv_normalize
+
+private theorem cache_prune_loop_inductive (rem : List (String × CacheVal × Int64)) :
+    ∀ (kept : List (String × CacheVal × Int64)) (minGen : Int64) (lastKey : CacheVal)
+      (locs : Nat → CacheVal) (extra : Nat),
+      (kept ++ rem).length < 2 ^ 32 →
+      ((kept ++ rem).map Prod.fst).Nodup →
+      (∀ e ∈ kept ++ rem, e.2.1.isCat2 = false) →
+      locs 0 = .heapRef 4 →
+      locs 1 = .i64 minGen.toUInt64 →
+      locs 3 = .heapRef 5 →
+      ∃ endSt,
+        Jvm.runJvmResFast cacheHooks (24 * rem.length + 4 + extra) Cache_prune_prog 5 (Cache_prune_prog.drop 5)
+          ⟨5, [], locs,
+            pruneHeap (mkCacheMArray (kept ++ rem)) (mkCacheGArray (kept ++ rem))
+              (UInt32.ofNat kept.length) lastKey, ()⟩ =
+          some (.unit, endSt) ∧
+        getMapEntries? endSt.jvmHeap 1 =
+          some (mkCacheMArray (kept ++ rem.filter fun e => decide (¬(e.2.2 < minGen)))) ∧
+        getMapEntries? endSt.jvmHeap 3 =
+          some (mkCacheGArray (kept ++ rem.filter fun e => decide (¬(e.2.2 < minGen)))) := by
+  induction rem with
+  | nil =>
+    intro kept minGen lastKey locs extra hlen _ _ _ _ h3
+    have hidx : (UInt32.ofNat kept.length).toNat = kept.length :=
+      Nat.mod_eq_of_lt (by simpa using hlen)
+    have hge : ¬((UInt32.ofNat kept.length).toNat < (mkCacheGArray (kept ++ [])).size) := by
+      simp [mkCacheGArray, hidx]
+    exact ⟨_, by rw [show 24 * ([] : List _).length + 4 + extra = extra + 4 by simp; omega]; exact cache_prune_loop_done hge h3, rfl, rfl⟩
+  | cons hd tl ih =>
+    rcases hd with ⟨k, v, g⟩
+    intro kept minGen lastKey locs extra hlen hnodup hcat h0 h1 h3
+    have hidx : (UInt32.ofNat kept.length).toNat = kept.length :=
+      Nat.mod_eq_of_lt (by simp at hlen; omega)
+    have hlt : (UInt32.ofNat kept.length).toNat < (mkCacheGArray (kept ++ (k, v, g) :: tl)).size := by
+      simp [mkCacheGArray, hidx]
+    have hget : (mkCacheGArray (kept ++ (k, v, g) :: tl))[(UInt32.ofNat kept.length).toNat]? =
+        some (.pair (.str k) (.boxedLong g.toUInt64)) := by
+      simp [mkCacheGArray, hidx]
+    have hnodup' : (kept.map Prod.fst ++ k :: tl.map Prod.fst).Nodup := by
+      simpa [List.map_append] using hnodup
+    have hk_not_kept : k ∉ kept.map Prod.fst := by
+      intro hmem
+      have hd := List.nodup_append.mp hnodup'
+      exact hd.2.2 k hmem k (List.mem_cons_self ..) rfl
+    have hk_not_tl : k ∉ tl.map Prod.fst := by
+      have hd := List.nodup_append.mp hnodup'
+      exact (List.nodup_cons.mp hd.2.1).1
+    by_cases hg : g < minGen
+    · -- Evict `(k, v, g)`
+      have hnodup_next : ((kept ++ tl).map Prod.fst).Nodup := by
+        have hd := List.nodup_append.mp hnodup'
+        rw [List.map_append, List.nodup_append]
+        refine ⟨hd.1, (List.nodup_cons.mp hd.2.1).2, fun a ha b hb =>
+          hd.2.2 a ha b (List.mem_cons_of_mem _ hb)⟩
+      have hcat_next : ∀ e ∈ kept ++ tl, e.2.1.isCat2 = false := fun e he => by
+        apply hcat e
+        rcases List.mem_append.mp he with h | h
+        · exact List.mem_append_left _ h
+        · exact List.mem_append_right _ (List.mem_cons_of_mem _ h)
+      obtain ⟨endSt, hrun, hm, hgArr⟩ := ih kept minGen .null
+        (Jvm.setLocal locs 4 (.pair (.str k) (.boxedLong g.toUInt64))) (extra + 1)
+        (by simp at hlen ⊢; omega) hnodup_next hcat_next
+        (by simp [Jvm.setLocal, h0]) (by simp [Jvm.setLocal, h1]) (by simp [Jvm.setLocal, h3])
+      refine ⟨endSt, ?_, ?_, ?_⟩
+      · rw [show 24 * ((k, v, g) :: tl).length + 4 + extra = (24 * tl.length + 4 + extra) + 24 by simp; omega]
+        rw [cache_prune_step_evict hlt hget hg (mapLookup_mkCacheMArray_isCat2 _ k hcat) h0 h1 h3]
+        rw [mapRemoveKey_mkCacheMArray kept tl k v g hk_not_kept hk_not_tl,
+            mapRemoveKey_mkCacheGArray kept tl k v g hk_not_kept hk_not_tl,
+            u32_add_one_sub_one]
+        simpa [Nat.add_assoc] using hrun
+      · simpa [List.filter_cons, hg] using hm
+      · simpa [List.filter_cons, hg] using hgArr
+    · -- Retain `(k, v, g)`
+      have happ : kept ++ (k, v, g) :: tl = (kept ++ [(k, v, g)]) ++ tl := by simp
+      have hidx1 : UInt32.ofNat kept.length + 1 = UInt32.ofNat (kept ++ [(k, v, g)]).length := by
+        simp only [List.length_append, List.length_singleton]
+        apply UInt32.eq_of_toBitVec_eq; apply BitVec.eq_of_toNat_eq
+        change (kept.length % 4294967296 + 1) % 4294967296 = (kept.length + 1) % 4294967296
+        simp at hlen; omega
+      obtain ⟨endSt, hrun, hm, hgArr⟩ := ih (kept ++ [(k, v, g)]) minGen (.str k)
+        (Jvm.setLocal locs 4 (.pair (.str k) (.boxedLong g.toUInt64))) (extra + 10)
+        (by rw [← happ]; exact hlen) (by rw [← happ]; exact hnodup) (by rw [← happ]; exact hcat)
+        (by simp [Jvm.setLocal, h0]) (by simp [Jvm.setLocal, h1]) (by simp [Jvm.setLocal, h3])
+      refine ⟨endSt, ?_, ?_, ?_⟩
+      · rw [show 24 * ((k, v, g) :: tl).length + 4 + extra = (24 * tl.length + 4 + extra + 9) + 15 by simp; omega]
+        rw [cache_prune_step_retain hlt hget hg h1 h3]
+        rw [hidx1]
+        have hfuel : 24 * tl.length + 4 + extra + 9 + 1 = 24 * tl.length + 4 + (extra + 10) := by omega
+        rw [hfuel, happ]
+        exact hrun
+      · rw [List.filter_cons, decide_eq_true hg]; simpa [List.append_assoc] using hm
+      · rw [List.filter_cons, decide_eq_true hg]; simpa [List.append_assoc] using hgArr
+
+/-- Arbitrary-length inductive verification of `Cache.prune(minGen)`: for any `entries` list
+with distinct keys and non-category-2 values (length `< 2^32`), `Cache.prune` evicts every
+entry with `lastGen < minGen` and retains every entry with `¬(lastGen < minGen)` in order. -/
+theorem cache_prune_arbitrary_equiv (entries : List (String × CacheVal × Int64)) (minGen : Int64)
+    (hlen : entries.length < 2 ^ 32)
+    (hnodup : (entries.map Prod.fst).Nodup)
+    (hcat : ∀ e ∈ entries, e.2.1.isCat2 = false) :
+    let m0 := mkCacheMArray entries
+    let g0 := mkCacheGArray entries
+    let (mAddr, h0) := allocMap {} m0
+    let (gAddr, h1) := allocMap h0 g0
+    let (selfAddr, h2) := h1.alloc (.instance cacheCls
+      [("mutableMap", .heapRef mAddr), ("lastAccessedGenerationMap", .heapRef gAddr)])
+    let kept := entries.filter fun e => decide (¬(e.2.2 < minGen))
+    ∃ endSt,
+      Jvm.runJvmRes cacheHooks (24 * entries.length + 10) Cache_prune_prog
+        (initCacheState [(0, .heapRef selfAddr), (1, .i64 minGen.toUInt64)] h2) = some (.unit, endSt) ∧
+      getMapEntries? endSt.jvmHeap mAddr = some (mkCacheMArray kept) ∧
+      getMapEntries? endSt.jvmHeap gAddr = some (mkCacheGArray kept) := by
+  dsimp only
+  let m0 := mkCacheMArray entries
+  let g0 := mkCacheGArray entries
+  obtain ⟨endSt, hloop, hm, hg⟩ := cache_prune_loop_inductive entries [] minGen .null
+    (Jvm.setLocal (initCacheState [(0, .heapRef 4), (1, .i64 minGen.toUInt64)]
+      ((allocMap (allocMap {} m0).2 g0).2.alloc
+        (.instance cacheCls [("mutableMap", .heapRef (allocMap {} m0).1),
+          ("lastAccessedGenerationMap", .heapRef (allocMap (allocMap {} m0).2 g0).1)])).2).locals 3 (.heapRef 5))
+    1 (by simpa using hlen) (by simpa using hnodup) (by simpa using hcat) rfl rfl rfl
+  refine ⟨endSt, ?_, hm, hg⟩
+  apply Jvm.runJvmRes_of_runJvmResFast0 cacheHooks (24 * entries.length + 10) _ _ _ rfl
+  rw [show 24 * entries.length + 10 = (24 * entries.length + 4) + 6 by omega]
+  have he := cache_prune_enter (f := 24 * entries.length + 4) m0 g0 minGen
+  dsimp only at he
+  rw [he]
+  simpa [Nat.add_assoc] using hloop
+
 /-! ### Equivalence.Wrapper, FixedWrapper, ReusableWrapper -/
 
 theorem equivalence_wrapper_clinit_equiv :

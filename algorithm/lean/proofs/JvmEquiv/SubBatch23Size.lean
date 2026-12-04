@@ -18,6 +18,7 @@ import JvmBytecode
 import proofs.JvmEquiv.Infra
 import proofs.JvmEquiv.FlatInfra
 import proofs.JvmEquiv.SubBatch23
+import proofs.JvmEquiv.SubBatch23d
 
 namespace Algorithm.JvmVerification
 open Algorithm.JvmBytecode

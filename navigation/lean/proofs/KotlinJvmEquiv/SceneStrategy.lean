@@ -113,7 +113,7 @@ theorem sceneStrategy_access_then_jd_equiv (s1 s2 : Nat) (hp : SceneHeap) :
     some (.ext (.chainedStrategy s1 s2)) := rfl
 
 theorem sceneStrategy_then_lambda_first_equiv (s1 s2 scopeId sc1 : Nat) (xs : List (Nat × Nat))
-    (hp : SceneHeap) (h1 : hp.evalStrategy s1 xs = some sc1) :
+    (hp : SceneHeap) (h1 : hp.evalStrategy s1 scopeId xs = some sc1) :
     Jvm.runJvm sceneBaseHooks 35 SceneStrategy_then_lambda_0_prog
       (initSceneJvmState [(0, .ext (.strategy s1)), (1, .ext (.strategy s2)),
         (2, .ext (.scope scopeId)), (3, .ext (.entryList xs))] hp {}) =
@@ -126,18 +126,18 @@ theorem sceneStrategy_then_lambda_first_equiv (s1 s2 scopeId sc1 : Nat) (xs : Li
         { initSceneJvmState [(0, .ext (.strategy s1)), (1, .ext (.strategy s2)),
             (2, .ext (.scope scopeId)), (3, .ext (.entryList xs))] hp {} with
           pc := 15,
-          stack := [match hp.evalStrategy s1 xs with | some sc => .ext (.scene sc) | none => .null],
+          stack := [match hp.evalStrategy s1 scopeId xs with | some sc => .ext (.scene sc) | none => .null],
           locals := setLocal (setLocal (initSceneJvmState [(0, .ext (.strategy s1)), (1, .ext (.strategy s2)),
             (2, .ext (.scope scopeId)), (3, .ext (.entryList xs))] hp {}).locals 4 (.ext (.strategy s1))) 5 (.i32 0) } := rfl
   rw [hstep, h1]
   rfl
 
 theorem sceneStrategy_then_lambda_second_equiv (s1 s2 scopeId : Nat) (xs : List (Nat × Nat))
-    (hp : SceneHeap) (h1 : hp.evalStrategy s1 xs = none) :
+    (hp : SceneHeap) (h1 : hp.evalStrategy s1 scopeId xs = none) :
     Jvm.runJvm sceneBaseHooks 35 SceneStrategy_then_lambda_0_prog
       (initSceneJvmState [(0, .ext (.strategy s1)), (1, .ext (.strategy s2)),
         (2, .ext (.scope scopeId)), (3, .ext (.entryList xs))] hp {}) =
-    some (match hp.evalStrategy s2 xs with | some sc => .ext (.scene sc) | none => .null) := by
+    some (match hp.evalStrategy s2 scopeId xs with | some sc => .ext (.scene sc) | none => .null) := by
   have hstep :
       Jvm.runJvm sceneBaseHooks 35 SceneStrategy_then_lambda_0_prog
         (initSceneJvmState [(0, .ext (.strategy s1)), (1, .ext (.strategy s2)),
@@ -146,7 +146,7 @@ theorem sceneStrategy_then_lambda_second_equiv (s1 s2 scopeId : Nat) (xs : List 
         { initSceneJvmState [(0, .ext (.strategy s1)), (1, .ext (.strategy s2)),
             (2, .ext (.scope scopeId)), (3, .ext (.entryList xs))] hp {} with
           pc := 15,
-          stack := [match hp.evalStrategy s1 xs with | some sc => .ext (.scene sc) | none => .null],
+          stack := [match hp.evalStrategy s1 scopeId xs with | some sc => .ext (.scene sc) | none => .null],
           locals := setLocal (setLocal (initSceneJvmState [(0, .ext (.strategy s1)), (1, .ext (.strategy s2)),
             (2, .ext (.scope scopeId)), (3, .ext (.entryList xs))] hp {}).locals 4 (.ext (.strategy s1))) 5 (.i32 0) } := rfl
   rw [hstep, h1]
@@ -190,11 +190,12 @@ theorem sceneStrategyScope_clinit_equiv (hp : SceneHeap) :
 
 /-! ### `SinglePaneScene`, `SinglePaneSceneStrategy`, `SinglePaneSceneKt` -/
 
-private def mkSinglePaneObj (k eid ck : Nat) (prev entries : List (Nat × Nat)) : Jvm.HeapObj SceneExt :=
+private def mkSinglePaneObj (k eid ck : Nat) (prev entries : List (Nat × Nat)) (recvAddr : Nat := 0) :
+    Jvm.HeapObj SceneExt :=
   .instance "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene"
     [("key", .ext (.keyVal k)), ("entry", .ext (.navEntry eid ck)),
      ("previousEntries", .ext (.entryList prev)), ("entries", .ext (.entryList entries)),
-     ("content", .ext (.composableLambda contentLambdaTag))]
+     ("content", .ext (.composableLambda contentLambdaTag recvAddr))]
 
 private def mkSinglePaneHeap (k eid ck : Nat) (prev : List (Nat × Nat)) : Jvm.JvmHeap SceneExt :=
   { objects := #[mkSinglePaneObj k eid ck prev [(eid, ck)]] }
@@ -211,7 +212,7 @@ theorem singlePaneScene_init_equiv (k eid ck : Nat) (prev : List (Nat × Nat)) (
       getField? endSt.jvmHeap 0 "entry" = some (.ext (.navEntry eid ck)) ∧
       getField? endSt.jvmHeap 0 "previousEntries" = some (.ext (.entryList prev)) ∧
       getField? endSt.jvmHeap 0 "entries" = some (.ext (.entryList [(eid, ck)])) ∧
-      getField? endSt.jvmHeap 0 "content" = some (.ext (.composableLambda contentLambdaTag)) :=
+      getField? endSt.jvmHeap 0 "content" = some (.ext (.composableLambda contentLambdaTag 0)) :=
   ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem singlePaneScene_getters_equiv (k eid ck : Nat) (prev : List (Nat × Nat)) (hp : SceneHeap) :
@@ -225,7 +226,7 @@ theorem singlePaneScene_getters_equiv (k eid ck : Nat) (prev : List (Nat × Nat)
     Jvm.runJvm sceneBaseHooks 10 SinglePaneScene_getEntries_prog (initSceneJvmState [(0, .heapRef 0)] hp jh) =
       some (.ext (.entryList [(eid, ck)])) ∧
     Jvm.runJvm sceneBaseHooks 10 SinglePaneScene_getContent_prog (initSceneJvmState [(0, .heapRef 0)] hp jh) =
-      some (.ext (.composableLambda contentLambdaTag)) ∧
+      some (.ext (.composableLambda contentLambdaTag 0)) ∧
     Jvm.runJvm sceneBaseHooks 10 SinglePaneScene_component1_prog (initSceneJvmState [(0, .heapRef 0)] hp jh) =
       some (.ext (.keyVal k)) ∧
     Jvm.runJvm sceneBaseHooks 10 SinglePaneScene_component2_prog (initSceneJvmState [(0, .heapRef 0)] hp jh) =
@@ -397,7 +398,7 @@ theorem singlePaneScene_copy_equiv (k eid ck : Nat) (prev : List (Nat × Nat)) (
       getField? endSt.jvmHeap 1 "entry" = some (.ext (.navEntry eid ck)) ∧
       getField? endSt.jvmHeap 1 "previousEntries" = some (.ext (.entryList prev)) ∧
       getField? endSt.jvmHeap 1 "entries" = some (.ext (.entryList [(eid, ck)])) ∧
-      getField? endSt.jvmHeap 1 "content" = some (.ext (.composableLambda contentLambdaTag)) :=
+      getField? endSt.jvmHeap 1 "content" = some (.ext (.composableLambda contentLambdaTag 1)) :=
   ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Verifies `SinglePaneScene.copy$default` across ALL 8 bitmask combinations (`bKey`, `bEntry`, `bPrev` ∈ `Bool`),
@@ -421,7 +422,7 @@ theorem singlePaneScene_copy_default_equiv
       getField? endSt.jvmHeap 1 "entry" = some (.ext (.navEntry expEid expCk)) ∧
       getField? endSt.jvmHeap 1 "previousEntries" = some (.ext (.entryList expPrev)) ∧
       getField? endSt.jvmHeap 1 "entries" = some (.ext (.entryList [(expEid, expCk)])) ∧
-      getField? endSt.jvmHeap 1 "content" = some (.ext (.composableLambda contentLambdaTag)) := by
+      getField? endSt.jvmHeap 1 "content" = some (.ext (.composableLambda contentLambdaTag 1)) := by
   cases bKey <;> cases bEntry <;> cases bPrev <;> exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem singlePaneScene_content_lambda_equiv (k eid ck compId : Nat) (prev : List (Nat × Nat))
@@ -547,7 +548,7 @@ private theorem singlePaneSceneStrategy_calculateScene_run (scopeId eid ck : Nat
     simp [Jvm.JvmHeap.get?, jh1, outAddr]
   let outObj : Jvm.HeapObj SceneExt :=
     .instance "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene"
-      [("content", .ext (.composableLambda contentLambdaTag)),
+      [("content", .ext (.composableLambda contentLambdaTag outAddr)),
        ("entries", .ext (.entryList [(eid, ck)])),
        ("previousEntries", .ext (.entryList xs)),
        ("entry", .ext (.navEntry eid ck)),
@@ -608,7 +609,7 @@ private theorem singlePaneSceneStrategy_calculateScene_run (scopeId eid ck : Nat
       have his : sceneBaseHooks.isSubtypeOf = sceneIsSubtypeOf := rfl
       rw [his, hUpd]
     have hSetEq :
-        mkH [("content", .ext (.composableLambda contentLambdaTag)),
+        mkH [("content", .ext (.composableLambda contentLambdaTag outAddr)),
              ("entries", .ext (.entryList [(eid, ck)])),
              ("previousEntries", .ext (.entryList xs)),
              ("entry", .ext (.navEntry eid ck)),
@@ -669,7 +670,7 @@ private theorem singlePaneSceneStrategy_calculateScene_run (scopeId eid ck : Nat
         Jvm.runJvmRes sceneBaseHooks (n + 1) SinglePaneScene_init_prog
           ⟨29, [.heapRef outAddr, .i32 1, .i32 402453426, .heapRef outAddr], locsI, mkH fields, hp⟩ =
         Jvm.runJvmRes sceneBaseHooks n SinglePaneScene_init_prog
-          ⟨30, [.ext (.composableLambda contentLambdaTag), .i32 1, .i32 402453426, .heapRef outAddr], locsI, mkH fields, hp⟩ := by
+          ⟨30, [.ext (.composableLambda contentLambdaTag outAddr), .i32 1, .i32 402453426, .heapRef outAddr], locsI, mkH fields, hp⟩ := by
       intro n fields
       rw [Jvm.runJvmRes_nonbranch sceneBaseHooks n SinglePaneScene_init_prog _ _ rfl rfl]
       have hs : Jvm.stepInstr sceneBaseHooks
@@ -678,15 +679,15 @@ private theorem singlePaneSceneStrategy_calculateScene_run (scopeId eid ck : Nat
           ⟨29, [.heapRef outAddr, .i32 1, .i32 402453426, .heapRef outAddr], locsI, mkH fields, hp⟩ =
           match (mkH fields).get? outAddr with
           | some (.instance "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene" _) =>
-            .inl (some ⟨30, [.ext (.composableLambda contentLambdaTag), .i32 1, .i32 402453426, .heapRef outAddr], locsI, mkH fields, hp⟩)
+            .inl (some ⟨30, [.ext (.composableLambda contentLambdaTag outAddr), .i32 1, .i32 402453426, .heapRef outAddr], locsI, mkH fields, hp⟩)
           | _ => .inr none := rfl
       rw [hs, hGet fields]
       rfl
     have h30_32 : ∀ n jhX,
         Jvm.runJvmRes sceneBaseHooks (n + 2) SinglePaneScene_init_prog
-          ⟨30, [.ext (.composableLambda contentLambdaTag), .i32 1, .i32 402453426, .heapRef outAddr], locsI, jhX, hp⟩ =
+          ⟨30, [.ext (.composableLambda contentLambdaTag outAddr), .i32 1, .i32 402453426, .heapRef outAddr], locsI, jhX, hp⟩ =
         Jvm.runJvmRes sceneBaseHooks n SinglePaneScene_init_prog
-          ⟨32, [.ext (.composableLambda contentLambdaTag), .heapRef outAddr], locsI, jhX, hp⟩ :=
+          ⟨32, [.ext (.composableLambda contentLambdaTag outAddr), .heapRef outAddr], locsI, jhX, hp⟩ :=
       fun _ _ => rfl
     rw [hStep0_13 37,
         hPf 36 13 "key" "Ljava/lang/Object;" (.ext (.keyVal ck)) [] [] rfl rfl,
@@ -701,10 +702,10 @@ private theorem singlePaneSceneStrategy_calculateScene_run (scopeId eid ck : Nat
         h25_29 21,
         h29_30 20,
         h30_32 18,
-        hPf 17 32 "content" "Lkotlin/jvm/functions/Function2;" (.ext (.composableLambda contentLambdaTag)) _ [] rfl rfl]
+        hPf 17 32 "content" "Lkotlin/jvm/functions/Function2;" (.ext (.composableLambda contentLambdaTag outAddr)) _ [] rfl rfl]
     change Jvm.runJvmRes sceneBaseHooks 17 SinglePaneScene_init_prog
       ⟨33, [], locsI,
-        mkH [("content", .ext (.composableLambda contentLambdaTag)),
+        mkH [("content", .ext (.composableLambda contentLambdaTag outAddr)),
              ("entries", .ext (.entryList [(eid, ck)])),
              ("previousEntries", .ext (.entryList xs)),
              ("entry", .ext (.navEntry eid ck)),
@@ -768,7 +769,7 @@ theorem singlePaneSceneStrategy_calculateScene_empty_traps (scopeId : Nat) (hp :
     none := rfl
 
 theorem calculateSceneWithSinglePaneFallback_primary_equiv (sId scopeId scId : Nat) (xs : List (Nat × Nat))
-    (hp : SceneHeap) (h1 : hp.evalStrategy sId xs = some scId) :
+    (hp : SceneHeap) (h1 : hp.evalStrategy sId scopeId xs = some scId) :
     Jvm.runJvm sceneHooks2 25 SinglePaneSceneKt_calculateSceneWithSinglePaneFallback_prog
       (initSceneJvmState [(0, .ext (.strategy sId)), (1, .ext (.scope scopeId)), (2, .ext (.entryList xs))] hp {}) =
     some (.ext (.scene scId)) := by
@@ -778,12 +779,12 @@ theorem calculateSceneWithSinglePaneFallback_primary_equiv (sId scopeId scId : N
       Jvm.runJvm sceneHooks2 12 SinglePaneSceneKt_calculateSceneWithSinglePaneFallback_prog
         { initSceneJvmState [(0, .ext (.strategy sId)), (1, .ext (.scope scopeId)), (2, .ext (.entryList xs))] hp {} with
           pc := 13,
-          stack := [match hp.evalStrategy sId xs with | some sc => .ext (.scene sc) | none => .null] } := rfl
+          stack := [match hp.evalStrategy sId scopeId xs with | some sc => .ext (.scene sc) | none => .null] } := rfl
   rw [hstep, h1]
   rfl
 
 theorem calculateSceneWithSinglePaneFallback_fallback_equiv (sId scopeId eid ck : Nat) (xs : List (Nat × Nat))
-    (hp : SceneHeap) (hNone : hp.evalStrategy sId (xs ++ [(eid, ck)]) = none) :
+    (hp : SceneHeap) (hNone : hp.evalStrategy sId scopeId (xs ++ [(eid, ck)]) = none) :
     let entries := xs ++ [(eid, ck)]
     ∃ endSt,
       Jvm.runJvmRes sceneHooks2 35 SinglePaneSceneKt_calculateSceneWithSinglePaneFallback_prog
@@ -803,7 +804,7 @@ theorem calculateSceneWithSinglePaneFallback_fallback_equiv (sId scopeId eid ck 
       Jvm.runJvmRes sceneHooks2 22 SinglePaneSceneKt_calculateSceneWithSinglePaneFallback_prog
         { st0 with
           pc := 13
-          stack := [match hp.evalStrategy sId entries with | some sc => .ext (.scene sc) | none => .null] } := rfl
+          stack := [match hp.evalStrategy sId scopeId entries with | some sc => .ext (.scene sc) | none => .null] } := rfl
   have hstep2 :
       Jvm.runJvmRes sceneHooks2 22 SinglePaneSceneKt_calculateSceneWithSinglePaneFallback_prog
         { st0 with pc := 13, stack := [.null] } =

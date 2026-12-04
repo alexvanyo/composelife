@@ -16,213 +16,233 @@
 
 package com.alexvanyo.composelife.buildlogic
 
-internal fun stripLeanCommentsAndStringsImpl(source: String): String {
-    val out = StringBuilder(source.length)
-    var i = 0
-    while (i < source.length) {
-        val next = stepStrippedToken(source, i, out)
-        if (next > i) {
-            i = next
-        } else {
-            out.append(source[i])
-            i++
-        }
-    }
-    return out.toString()
-}
+internal fun stripLeanCommentsAndStringsImpl(source: String, allowMessageInterpolation: Boolean = false): String =
+    LeanBuildLogicSourceScanner(
+        source = source,
+        allowMessageInterpolation = allowMessageInterpolation,
+    ).strip()
 
-private fun stepStrippedToken(source: String, i: Int, out: StringBuilder): Int = when {
-    source.startsWith("--", i) -> skipLineComment(source, i, out)
+private class LeanBuildLogicSourceScanner(private val source: String, private val allowMessageInterpolation: Boolean) {
+    private val out = StringBuilder(source.length)
 
-    source.startsWith("/-", i) -> skipBlockComment(source, i, out)
-
-    source[i] == '«' -> copyGuillemetIdent(source, i, out)
-
-    source[i] == '\'' -> {
-        val end = findCharLiteralEnd(source, i)
-        if (end > i) {
-            repeat(end - i) { out.append(' ') }
-            end
-        } else {
-            i
-        }
-    }
-
-    isRawStringStart(source, i) -> skipRawString(source, i, out)
-
-    source[i] == '!' && i + 1 < source.length && source[i + 1] == '"' ->
-        skipInterpolatedString(source, i, out)
-
-    source[i] == '"' -> skipDoubleQuotedString(source, i, out)
-
-    else -> i
-}
-
-private fun copyGuillemetIdent(source: String, start: Int, out: StringBuilder): Int {
-    out.append(source[start])
-    var i = start + 1
-    while (i < source.length && source[i] != '\n') {
-        val ch = source[i]
-        out.append(ch)
-        i++
-        if (ch == '»') break
-    }
-    return i
-}
-
-private fun findCharLiteralEnd(source: String, start: Int): Int {
-    val prev = if (start > 0) source[start - 1] else ' '
-    val next = start + 1
-    val first = source.getOrNull(next)
-    val invalidStart = prev.isLetterOrDigit() || prev in "_'»" || first == null
-    if (invalidStart || first == '\n' || first == '\'') return start
-    val closeIdx = if (first == '\\') {
-        when (source.getOrNull(next + 1)) {
-            null, '\n' -> -1
-            'x' -> next + 4
-            'u' -> next + 6
-            else -> next + 2
-        }
-    } else {
-        next + 1
-    }
-    return if (closeIdx > next && source.getOrNull(closeIdx) == '\'') closeIdx + 1 else start
-}
-
-private fun skipInterpolatedString(source: String, start: Int, out: StringBuilder): Int {
-    out.append("  ")
-    var i = start + 2
-    while (i < source.length) {
-        val ch = source[i]
-        if (ch == '\\' && i + 1 < source.length) {
-            out.append(' ')
-            out.append(if (source[i + 1] == '\n') '\n' else ' ')
-            i += 2
-        } else if (ch == '{') {
-            i = skipInterpolatedHole(source, i, out)
-        } else {
-            out.append(if (ch == '\n') '\n' else ' ')
-            i++
-            if (ch == '"') break
-        }
-    }
-    return i
-}
-
-private fun skipInterpolatedHole(source: String, openBraceIdx: Int, out: StringBuilder): Int {
-    out.append(' ')
-    var i = openBraceIdx + 1
-    var depth = 1
-    while (i < source.length && depth > 0) {
-        val next = stepStrippedToken(source, i, out)
-        i = when {
-            next > i -> next
-
-            source[i] == '{' -> {
-                depth++
-                out.append('{')
-                i + 1
-            }
-
-            source[i] == '}' -> {
-                depth--
-                out.append(if (depth == 0) ' ' else '}')
-                i + 1
-            }
-
-            else -> {
+    fun strip(): String {
+        var i = 0
+        while (i < source.length) {
+            val next = stepToken(i)
+            if (next > i) {
+                i = next
+            } else {
                 out.append(source[i])
-                i + 1
-            }
-        }
-    }
-    return i
-}
-
-private fun skipLineComment(source: String, start: Int, out: StringBuilder): Int {
-    var i = start
-    while (i < source.length && source[i] != '\n') {
-        out.append(' ')
-        i++
-    }
-    return i
-}
-
-private fun skipBlockComment(source: String, start: Int, out: StringBuilder): Int {
-    var i = start + 2
-    var depth = 1
-    out.append("  ")
-    while (i < source.length && depth > 0) {
-        when {
-            source.startsWith("/-", i) -> {
-                depth++
-                out.append("  ")
-                i += 2
-            }
-
-            source.startsWith("-/", i) -> {
-                depth--
-                out.append("  ")
-                i += 2
-            }
-
-            else -> {
-                out.append(if (source[i] == '\n') '\n' else ' ')
                 i++
             }
         }
+        return out.toString()
     }
-    return i
-}
 
-private fun skipDoubleQuotedString(source: String, start: Int, out: StringBuilder): Int {
-    out.append(' ')
-    var i = start + 1
-    while (i < source.length) {
+    private fun isTokenStart(index: Int): Boolean {
+        if (index == 0) return true
+        val ch = source[index - 1]
+        val isIdRest = ch.isLetterOrDigit() ||
+            ch in "_'!?»" ||
+            ch in '\u1D62'..'\u1D6A' ||
+            ch in '\u2070'..'\u209F' ||
+            ch.category == CharCategory.OTHER_NUMBER ||
+            ch.category == CharCategory.MODIFIER_LETTER ||
+            ch.category == CharCategory.NON_SPACING_MARK
+        return !isIdRest && ch != '.'
+    }
+
+    private fun isInterpStart(i: Int): Boolean {
         val ch = source[i]
-        if (ch == '\\' && i + 1 < source.length) {
-            out.append(' ')
-            out.append(if (source[i + 1] == '\n') '\n' else ' ')
-            i += 2
-        } else {
-            out.append(if (ch == '\n' && ch != '"') '\n' else ' ')
+        val allowed = ch == 's' || (allowMessageInterpolation && (ch == 'm' || ch == 'f'))
+        return allowed && isTokenStart(i) && source.startsWith("!\"", i + 1)
+    }
+
+    private fun stepToken(i: Int): Int = when {
+        source.startsWith("--", i) || source.startsWith("/-", i) -> skipComment(i)
+        source[i] == '«' -> copyGuillemetIdent(i)
+        source[i] == '\'' -> skipCharLiteralOrKeep(i)
+        source[i] == 'r' -> skipRawStringOrKeep(i)
+        isInterpStart(i) -> skipInterpolatedString(i)
+        source[i] == '"' -> skipDoubleQuotedString(i)
+        else -> i
+    }
+
+    private fun copyGuillemetIdent(start: Int): Int {
+        out.append(source[start])
+        var i = start + 1
+        var closed = false
+        while (i < source.length && source[i] != '\n') {
+            val ch = source[i]
+            out.append(ch)
             i++
-            if (ch == '"') {
+            if (ch == '»') {
+                closed = true
                 break
             }
         }
+        check(closed) { "Unterminated Lean guillemet identifier." }
+        return i
     }
-    return i
-}
 
-private fun isRawStringStart(source: String, start: Int): Boolean {
-    val prevIsIdent = start > 0 && (source[start - 1].isLetterOrDigit() || source[start - 1] == '_')
-    if (source[start] != 'r' || prevIsIdent) return false
-    var i = start + 1
-    while (i < source.length && source[i] == '#') {
-        i++
-    }
-    return i < source.length && source[i] == '"'
-}
-
-private fun skipRawString(source: String, start: Int, out: StringBuilder): Int {
-    var i = start + 1
-    var hashes = 0
-    while (i < source.length && source[i] == '#') {
-        hashes++
-        i++
-    }
-    // Consume opening `r#*"`
-    repeat(hashes + 2) { out.append(' ') }
-    i++
-    val closing = "\"" + "#".repeat(hashes)
-    while (i < source.length) {
-        if (source.startsWith(closing, i)) {
-            repeat(closing.length) { out.append(' ') }
-            return i + closing.length
+    private fun skipCharLiteralOrKeep(start: Int): Int {
+        val next = start + 1
+        val first = source.getOrNull(next)
+        val invalid = !isTokenStart(start) || first == null
+        if (invalid || first == '\n' || first == '\'') return start
+        val closeIdx = if (first == '\\') {
+            when (source.getOrNull(next + 1)) {
+                null, '\n' -> -1
+                'x' -> next + 4
+                'u' -> next + 6
+                else -> next + 2
+            }
+        } else {
+            next + 1
         }
-        out.append(if (source[i] == '\n') '\n' else ' ')
-        i++
+        val end = if (closeIdx > next && source.getOrNull(closeIdx) == '\'') closeIdx + 1 else start
+        if (end > start) {
+            repeat(end - start) { out.append(' ') }
+        }
+        return end
     }
-    return i
+
+    private fun skipInterpolatedString(start: Int): Int {
+        out.append("   ")
+        var i = start + 3
+        var closed = false
+        while (i < source.length) {
+            val ch = source[i]
+            if (ch == '\\' && i + 1 < source.length) {
+                out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
+                i += 2
+            } else if (ch == '{') {
+                i = skipInterpolatedHole(i)
+            } else {
+                out.append(if (ch == '\n') '\n' else ' ')
+                i++
+                if (ch == '"') {
+                    closed = true
+                    break
+                }
+            }
+        }
+        check(closed) { "Unterminated Lean interpolated string literal." }
+        return i
+    }
+
+    private fun skipInterpolatedHole(openBraceIdx: Int): Int {
+        out.append(' ')
+        var i = openBraceIdx + 1
+        var depth = 1
+        while (i < source.length && depth > 0) {
+            val next = stepToken(i)
+            i = when {
+                next > i -> next
+
+                source[i] == '{' -> {
+                    depth++
+                    out.append('{')
+                    i + 1
+                }
+
+                source[i] == '}' -> {
+                    depth--
+                    out.append(if (depth == 0) ' ' else '}')
+                    i + 1
+                }
+
+                else -> {
+                    out.append(source[i])
+                    i + 1
+                }
+            }
+        }
+        check(depth == 0) { "Unterminated Lean string interpolation hole." }
+        return i
+    }
+
+    private fun skipComment(start: Int): Int {
+        if (source.startsWith("--", start)) {
+            var j = start
+            while (j < source.length && source[j] != '\n') {
+                out.append(' ')
+                j++
+            }
+            return j
+        }
+        var i = start + 2
+        var depth = 1
+        out.append("  ")
+        while (i < source.length && depth > 0) {
+            when {
+                source.startsWith("/-", i) -> {
+                    depth++
+                    out.append("  ")
+                    i += 2
+                }
+
+                source.startsWith("-/", i) -> {
+                    depth--
+                    out.append("  ")
+                    i += 2
+                }
+
+                else -> {
+                    out.append(if (source[i] == '\n') '\n' else ' ')
+                    i++
+                }
+            }
+        }
+        check(depth == 0) { "Unterminated Lean block comment." }
+        return i
+    }
+
+    private fun skipDoubleQuotedString(start: Int): Int {
+        out.append(' ')
+        var i = start + 1
+        var closed = false
+        while (i < source.length) {
+            val ch = source[i]
+            if (ch == '\\' && i + 1 < source.length) {
+                out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
+                i += 2
+            } else {
+                out.append(if (ch == '\n' && ch != '"') '\n' else ' ')
+                i++
+                if (ch == '"') {
+                    closed = true
+                    break
+                }
+            }
+        }
+        check(closed) { "Unterminated Lean string literal." }
+        return i
+    }
+
+    private fun skipRawStringOrKeep(start: Int): Int {
+        var i = start + 1
+        var hashes = 0
+        while (i < source.length && source[i] == '#') {
+            hashes++
+            i++
+        }
+        if (!isTokenStart(start) || source.getOrNull(i) != '"') return start
+        repeat(hashes + 2) { out.append(' ') }
+        i++
+        val closing = "\"" + "#".repeat(hashes)
+        var closed = false
+        while (i < source.length) {
+            if (source.startsWith(closing, i)) {
+                repeat(closing.length) { out.append(' ') }
+                i += closing.length
+                closed = true
+                break
+            }
+            out.append(if (source[i] == '\n') '\n' else ' ')
+            i++
+        }
+        check(closed) { "Unterminated Lean raw string literal." }
+        return i
+    }
 }

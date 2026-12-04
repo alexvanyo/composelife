@@ -43,15 +43,30 @@ private val forbiddenLeanBodyRules = listOf(
     "debug/trust option" to Regex("""\bset_option\s+(?:debug|trust)"""),
     "sorry" to Regex("""\bsorry\b"""),
     "admit" to Regex("""\badmit\b"""),
-    "implemented_by/extern/csimp/elab attribute" to
+    "implemented_by/extern/csimp/elab/tactic/init attribute" to
         Regex(
             """(?:@\[|\battribute\s*\[)[^\]"]*\b""" +
-                """(?:implemented_by|extern|csimp|command_elab|term_elab|tactic_elab|elab_as_elim)\b""",
+                """(?:implemented_by|extern|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
+                """tactic|macro|init|app_elaborator|builtin_command_elab|builtin_term_elab|""" +
+                """builtin_tactic|builtin_macro|builtin_init)\b""",
+        ),
+    "environment mutation API" to
+        Regex(
+            """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
+                """setEnv|modifyEnv|Environment\.add)(?![`\w])""",
         ),
 )
 
+private val rawKernelBypassPattern = Regex("""\b(?:debug\.skipKernelTC|debug\.byAsSorry|skipKernelTC|byAsSorry)\b""")
+
 internal fun validateLeanBody(theoremName: String, leanBody: String) {
+    assertFalse(
+        rawKernelBypassPattern.containsMatchIn(leanBody),
+        "Theorem $theoremName body references a forbidden kernel-bypass option.",
+    )
     val codeOnly = stripLeanCommentsAndStrings(leanBody)
+        .replace("«", "")
+        .replace("»", "")
     val matched = forbiddenLeanBodyRules.firstNotNullOfOrNull { (label, regex) ->
         if (regex.containsMatchIn(codeOnly)) label else null
     }
@@ -70,6 +85,7 @@ internal fun buildKernelAxiomAuditSnippet(spec: JvmBytecodeVerificationSpec, the
     |  unless ci matches .thmInfo _ do
     |    _root_.Lean.throwError m!"Declaration {thmName} must be a theorem, not an axiom or definition."
     |  let ns : _root_.Lean.Name := `${spec.realBytecodeNamespace}
+    |  _root_.Jvm.auditLiftedDescArityM ns
     |  let some realModIdx := env.getModuleIdx? `RealJvmBytecode |
     |    _root_.Lean.throwError m!"Expected RealJvmBytecode module in environment."
     |  let realProgs := ci.type.getUsedConstants.filter (fun c =>

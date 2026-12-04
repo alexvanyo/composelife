@@ -18,5 +18,6 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.PeriodUntil
 import proofs.KotlinJvmEquiv.PeriodUntilCompose
+import proofs.KotlinJvmEquiv.PeriodUntilCoroutines
 
 #audit_jvm_equiv_axioms TimeUtil.KotlinJvmVerification TimeUtil.KotlinJvmBytecode

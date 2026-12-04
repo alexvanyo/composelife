@@ -17,6 +17,7 @@
 import JvmBytecode
 import proofs.JvmEquiv.Infra
 import proofs.JvmEquiv.Batch2
+import proofs.JvmEquiv.FlatBounds
 
 namespace Algorithm.JvmVerification
 open Algorithm.JvmBytecode
@@ -85,7 +86,7 @@ private theorem u8_ext_u32 (b : UInt8) :
     UInt32.ofBitVec (BitVec.setWidth 32 b.toBitVec) = b.toUInt32 :=
   Jvm.u8_ext_u32 b
 
-private theorem u8_sext_toUInt8 (b : UInt8) :
+theorem u8_sext_toUInt8 (b : UInt8) :
     b.toInt8.toInt32.toUInt32.toUInt8 = b :=
   Jvm.u8_sext_toUInt8 b
 
@@ -642,7 +643,8 @@ private theorem stepStatic_ulongBox
 private theorem stepStatic_flat_getRemapCell
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(nodeId < a.remapCell.size.toUInt32) || (nodeId.toNat < 2147483648 && nodeId.toNat < a.remapCell.size)) = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_getRemapCell-Qn1smSk" "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
@@ -651,14 +653,18 @@ private theorem stepStatic_flat_getRemapCell
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_getRemapCell-Qn1smSk" "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
       match ar[id]? with
-      | some a => .inl (some ⟨pc + 1, .i32 (Algorithm.getRemapCell a nodeId) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+      | some a =>
+        if !(nodeId < a.remapCell.size.toUInt32) || (nodeId.toNat < 2147483648 && nodeId.toNat < a.remapCell.size) then
+          .inl (some ⟨pc + 1, .i32 (Algorithm.getRemapCell a nodeId) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_getCellStepRes
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(nodeId < a.cellCount) || (nodeId.toNat < 2147483648 && nodeId.toNat < a.cellStepRes.size)) = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_getCellStepRes-Qn1smSk" "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
@@ -667,14 +673,18 @@ private theorem stepStatic_flat_getCellStepRes
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_getCellStepRes-Qn1smSk" "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
       match ar[id]? with
-      | some a => .inl (some ⟨pc + 1, .i32 (Algorithm.getCellStepRes a nodeId) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+      | some a =>
+        if !(nodeId < a.cellCount) || (nodeId.toNat < 2147483648 && nodeId.toNat < a.cellStepRes.size) then
+          .inl (some ⟨pc + 1, .i32 (Algorithm.getCellStepRes a nodeId) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_centeredSubSubnodeSizeCell
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : arenaSubSubSizeOk a nodeId = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_centeredSubSubnodeSizeCell-Qn1smSk" "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)J" =
@@ -683,9 +693,12 @@ private theorem stepStatic_flat_centeredSubSubnodeSizeCell
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_centeredSubSubnodeSizeCell-Qn1smSk" "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)J" =
       match ar[id]? with
-      | some a => .inl (some ⟨pc + 1, .i64 (Algorithm.centeredSubSubnodeSizeCell a nodeId) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+      | some a =>
+        if arenaSubSubSizeOk a nodeId then
+          .inl (some ⟨pc + 1, .i64 (Algorithm.centeredSubSubnodeSizeCell a nodeId) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_computeLevel4NextGen
     {pc : Nat} {se sw ne nw : UInt64} {rest : List JvmVal} {locs : Nat → JvmVal}
@@ -701,7 +714,8 @@ private theorem stepStatic_flat_computeLevel4NextGen
 private theorem stepStatic_flat_centeredHorizontal
     {pc : Nat} {eId wId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : arenaCenteredHorizOk a wId eId = true) :
     stepInvokeStatic ⟨pc, .i32 eId :: .i32 wId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_centeredHorizontal-BltQuoY"
@@ -714,15 +728,18 @@ private theorem stepStatic_flat_centeredHorizontal
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.centeredHorizontal wId eId
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if arenaCenteredHorizOk a wId eId then
+          let (r, a') := a.centeredHorizontal wId eId
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_centeredVertical
     {pc : Nat} {sId nId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : arenaCenteredVertOk a nId sId = true) :
     stepInvokeStatic ⟨pc, .i32 sId :: .i32 nId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_centeredVertical-BltQuoY"
@@ -735,15 +752,18 @@ private theorem stepStatic_flat_centeredVertical
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.centeredVertical nId sId
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if arenaCenteredVertOk a nId sId then
+          let (r, a') := a.centeredVertical nId sId
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_centeredSubnode
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : arenaCenteredSubnodeOk a nodeId = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_centeredSubnode-Qn1smSk"
@@ -756,15 +776,18 @@ private theorem stepStatic_flat_centeredSubnode
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.centeredSubnode nodeId
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if arenaCenteredSubnodeOk a nodeId then
+          let (r, a') := a.centeredSubnode nodeId
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_centeredSubSubnode
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : arenaCenteredSubSubnodeOk a nodeId = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_centeredSubSubnode-Qn1smSk"
@@ -777,15 +800,18 @@ private theorem stepStatic_flat_centeredSubSubnode
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.centeredSubSubnode nodeId
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if arenaCenteredSubSubnodeOk a nodeId then
+          let (r, a') := a.centeredSubSubnode nodeId
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_quadrantNW
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(nodeId < a.cellCount) || arenaValidGraph a) = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_quadrantNW-Qn1smSk"
@@ -798,15 +824,18 @@ private theorem stepStatic_flat_quadrantNW
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.quadrantNW nodeId
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.quadrantNW nodeId
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_quadrantNE
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(nodeId < a.cellCount) || arenaValidGraph a) = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_quadrantNE-Qn1smSk"
@@ -819,15 +848,18 @@ private theorem stepStatic_flat_quadrantNE
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.quadrantNE nodeId
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.quadrantNE nodeId
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_quadrantSW
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(nodeId < a.cellCount) || arenaValidGraph a) = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_quadrantSW-Qn1smSk"
@@ -840,15 +872,18 @@ private theorem stepStatic_flat_quadrantSW
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.quadrantSW nodeId
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.quadrantSW nodeId
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_quadrantSE
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(nodeId < a.cellCount) || arenaValidGraph a) = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_quadrantSE-Qn1smSk"
@@ -861,15 +896,18 @@ private theorem stepStatic_flat_quadrantSE
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.quadrantSE nodeId
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.quadrantSE nodeId
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_stepLevel4
     {pc : Nat} {l4Id : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(l4Id < a.l4Count) || arenaL4IdxOk a l4Id) = true) :
     stepInvokeStatic ⟨pc, .i32 l4Id :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_stepLevel4-Qn1smSk"
@@ -882,15 +920,18 @@ private theorem stepStatic_flat_stepLevel4
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)J" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.stepLevel4 l4Id
-        .inl (some ⟨pc + 1, .i64 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if !(l4Id < a.l4Count) || arenaL4IdxOk a l4Id then
+          let (r, a') := a.stepLevel4 l4Id
+          .inl (some ⟨pc + 1, .i64 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_stepLevel5
     {pc : Nat} {nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(nodeId < a.cellCount) || arenaValidGraph a) = true) :
     stepInvokeStatic ⟨pc, .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_stepLevel5-Qn1smSk"
@@ -903,15 +944,18 @@ private theorem stepStatic_flat_stepLevel5
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;I)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.stepLevel5 nodeId
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.stepLevel5 nodeId
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_setRemapL4
     {pc : Nat} {val idx : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (idx.toNat < 2147483648 && idx.toNat < a.remapL4.size) = true) :
     stepInvokeStatic ⟨pc, .i32 val :: .i32 idx :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_setRemapL4-BltQuoY"
@@ -921,13 +965,19 @@ private theorem stepStatic_flat_setRemapL4
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_setRemapL4-BltQuoY"
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)V" =
-      .inl (updateArena ⟨pc, rest, locs, jh, ⟨ar, u64, asc⟩⟩ id (fun a => a.setRemapL4 idx val)) := rfl
-  rw [hfn, updateArena_eq_some har]
+      match ar[id]? with
+      | some a =>
+        if idx.toNat < 2147483648 && idx.toNat < a.remapL4.size then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set id (a.setRemapL4 idx val), u64, asc⟩⟩)
+        else .inr none
+      | none => .inr none := rfl
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_setRemapCell
     {pc : Nat} {val idx : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (idx.toNat < 2147483648 && idx.toNat < a.remapCell.size) = true) :
     stepInvokeStatic ⟨pc, .i32 val :: .i32 idx :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_setRemapCell-BltQuoY"
@@ -937,13 +987,19 @@ private theorem stepStatic_flat_setRemapCell
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_setRemapCell-BltQuoY"
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)V" =
-      .inl (updateArena ⟨pc, rest, locs, jh, ⟨ar, u64, asc⟩⟩ id (fun a => a.setRemapCell idx val)) := rfl
-  rw [hfn, updateArena_eq_some har]
+      match ar[id]? with
+      | some a =>
+        if idx.toNat < 2147483648 && idx.toNat < a.remapCell.size then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set id (a.setRemapCell idx val), u64, asc⟩⟩)
+        else .inr none
+      | none => .inr none := rfl
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_setCellStepRes
     {pc : Nat} {val idx : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (idx.toNat < 2147483648 && idx.toNat < a.cellStepRes.size) = true) :
     stepInvokeStatic ⟨pc, .i32 val :: .i32 idx :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_setCellStepRes-BltQuoY"
@@ -953,13 +1009,19 @@ private theorem stepStatic_flat_setCellStepRes
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_setCellStepRes-BltQuoY"
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)V" =
-      .inl (updateArena ⟨pc, rest, locs, jh, ⟨ar, u64, asc⟩⟩ id (fun a => a.setCellStepRes idx val)) := rfl
-  rw [hfn, updateArena_eq_some har]
+      match ar[id]? with
+      | some a =>
+        if idx.toNat < 2147483648 && idx.toNat < a.cellStepRes.size then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set id (a.setCellStepRes idx val), u64, asc⟩⟩)
+        else .inr none
+      | none => .inr none := rfl
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_setL4StepRes
     {pc : Nat} {val : UInt64} {idx : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (idx.toNat < 2147483648 && idx.toNat < a.l4StepRes.size && idx.toNat < a.l4HasRes.size) = true) :
     stepInvokeStatic ⟨pc, .i64 val :: .i32 idx :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_setL4StepRes-c82oGLE"
@@ -969,8 +1031,13 @@ private theorem stepStatic_flat_setL4StepRes
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_setL4StepRes-c82oGLE"
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;IJ)V" =
-      .inl (updateArena ⟨pc, rest, locs, jh, ⟨ar, u64, asc⟩⟩ id (fun a => a.setL4StepRes idx val)) := rfl
-  rw [hfn, updateArena_eq_some har]
+      match ar[id]? with
+      | some a =>
+        if idx.toNat < 2147483648 && idx.toNat < a.l4StepRes.size && idx.toNat < a.l4HasRes.size then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set id (a.setL4StepRes idx val), u64, asc⟩⟩)
+        else .inr none
+      | none => .inr none := rfl
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_setOverflow
     {pc : Nat} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
@@ -991,7 +1058,8 @@ private theorem stepStatic_flat_setOverflow
 private theorem stepStatic_flat_expandFrame
     {pc : Nat} {base nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : arenaExpandFrameOk a nodeId base = true) :
     stepInvokeStatic ⟨pc, .i32 base :: .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_expandFrame-BltQuoY"
@@ -1001,13 +1069,19 @@ private theorem stepStatic_flat_expandFrame
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_expandFrame-BltQuoY"
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)V" =
-      .inl (updateArena ⟨pc, rest, locs, jh, ⟨ar, u64, asc⟩⟩ id (fun a => a.expandFrame nodeId base)) := rfl
-  rw [hfn, updateArena_eq_some har]
+      match ar[id]? with
+      | some a =>
+        if arenaExpandFrameOk a nodeId base then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set id (a.expandFrame nodeId base), u64, asc⟩⟩)
+        else .inr none
+      | none => .inr none := rfl
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_initRemapL4Loop
     {pc : Nat} {limit i : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(i < limit) || (limit.toNat < 2147483648 && limit.toNat ≤ a.remapL4.size)) = true) :
     stepInvokeStatic ⟨pc, .i32 limit :: .i32 i :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_initRemapL4Loop-BltQuoY"
@@ -1017,13 +1091,19 @@ private theorem stepStatic_flat_initRemapL4Loop
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_initRemapL4Loop-BltQuoY"
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)V" =
-      .inl (updateArena ⟨pc, rest, locs, jh, ⟨ar, u64, asc⟩⟩ id (fun a => a.initRemapL4Loop i limit)) := rfl
-  rw [hfn, updateArena_eq_some har]
+      match ar[id]? with
+      | some a =>
+        if !(i < limit) || (limit.toNat < 2147483648 && limit.toNat ≤ a.remapL4.size) then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set id (a.initRemapL4Loop i limit), u64, asc⟩⟩)
+        else .inr none
+      | none => .inr none := rfl
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_initRemapCellLoop
     {pc : Nat} {limit i : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (!(i < limit) || (limit.toNat < 2147483648 && limit.toNat ≤ a.remapCell.size)) = true) :
     stepInvokeStatic ⟨pc, .i32 limit :: .i32 i :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_initRemapCellLoop-BltQuoY"
@@ -1033,13 +1113,19 @@ private theorem stepStatic_flat_initRemapCellLoop
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_initRemapCellLoop-BltQuoY"
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)V" =
-      .inl (updateArena ⟨pc, rest, locs, jh, ⟨ar, u64, asc⟩⟩ id (fun a => a.initRemapCellLoop i limit)) := rfl
-  rw [hfn, updateArena_eq_some har]
+      match ar[id]? with
+      | some a =>
+        if !(i < limit) || (limit.toNat < 2147483648 && limit.toNat ≤ a.remapCell.size) then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set id (a.initRemapCellLoop i limit), u64, asc⟩⟩)
+        else .inr none
+      | none => .inr none := rfl
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_stepCellSerialLoop
     {pc : Nat} {fuel limit sp : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : arenaStepSerialLoopOk a sp limit = true) :
     stepInvokeStatic ⟨pc, .i32 fuel :: .i32 limit :: .i32 sp :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_stepCellSerialLoop-7IvYBaQ"
@@ -1049,13 +1135,19 @@ private theorem stepStatic_flat_stepCellSerialLoop
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_stepCellSerialLoop-7IvYBaQ"
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;III)V" =
-      .inl (updateArena ⟨pc, rest, locs, jh, ⟨ar, u64, asc⟩⟩ id (fun a => a.stepCellSerialLoop sp limit fuel)) := rfl
-  rw [hfn, updateArena_eq_some har]
+      match ar[id]? with
+      | some a =>
+        if arenaStepSerialLoopOk a sp limit then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set id (a.stepCellSerialLoop sp limit fuel), u64, asc⟩⟩)
+        else .inr none
+      | none => .inr none := rfl
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_copyL4From
     {pc : Nat} {copyMemos l4Id : UInt32} {srcId dstId : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {dst src : Algorithm.FlatHashLifeArena} (hdst : ar[dstId]? = some dst) (hsrc : ar[srcId]? = some src) :
+    {dst src : Algorithm.FlatHashLifeArena} (hdst : ar[dstId]? = some dst) (hsrc : ar[srcId]? = some src)
+    (hok : arenaCopyL4Ok dst src l4Id = true) :
     stepInvokeStatic ⟨pc, .i32 copyMemos :: .i32 l4Id :: (.ext (.arenaRef srcId)) :: (.ext (.arenaRef dstId)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_copyL4From-BzPDsQc"
@@ -1068,16 +1160,19 @@ private theorem stepStatic_flat_copyL4From
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;IZ)I" =
       match ar[dstId]?, ar[srcId]? with
       | some dst, some src =>
-        let (r, dst') := dst.copyL4From src l4Id (copyMemos != 0)
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set dstId dst', u64, asc⟩⟩)
+        if arenaCopyL4Ok dst src l4Id then
+          let (r, dst') := dst.copyL4From src l4Id (copyMemos != 0)
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set dstId dst', u64, asc⟩⟩)
+        else .inr none
       | _, _ => .inr none := rfl
-  rw [hfn, hdst, hsrc]
+  rw [hfn, hdst, hsrc]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_copyCellFromLoop
     {pc : Nat} {fuel sp stackBase copyMemos : UInt32} {srcId dstId : Nat} {rest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)}
     {asc : List Algorithm.AsciiBytes} {dst src : Algorithm.FlatHashLifeArena}
-    (hdst : ar[dstId]? = some dst) (hsrc : ar[srcId]? = some src) :
+    (hdst : ar[dstId]? = some dst) (hsrc : ar[srcId]? = some src)
+    (hok : arenaCopyCellLoopOk dst src stackBase sp = true) :
     stepInvokeStatic ⟨pc, .i32 fuel :: .i32 sp :: .i32 stackBase :: .i32 copyMemos :: (.ext (.arenaRef srcId)) :: (.ext (.arenaRef dstId)) :: rest,
         locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
@@ -1092,10 +1187,12 @@ private theorem stepStatic_flat_copyCellFromLoop
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;ZIII)V" =
       match ar[dstId]?, ar[srcId]? with
       | some dst, some src =>
-        .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set dstId (dst.copyCellFromLoop src (copyMemos != 0) stackBase sp fuel),
-          u64, asc⟩⟩)
+        if arenaCopyCellLoopOk dst src stackBase sp then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set dstId (dst.copyCellFromLoop src (copyMemos != 0) stackBase sp fuel),
+            u64, asc⟩⟩)
+        else .inr none
       | _, _ => .inr none := rfl
-  rw [hfn, hdst, hsrc]
+  rw [hfn, hdst, hsrc]; dsimp only; rw [hok]; rfl
 
 private theorem stepVirtual_arena_canCopySubgraphFrom
     {pc : Nat} {srcId dstId : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
@@ -1312,7 +1409,8 @@ private theorem stepVirtual_arena_internLevel4
 private theorem stepStatic_flat_expandFrameIfNeeded
     {pc : Nat} {base nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : arenaExpandFrameIfNeededOk a nodeId base = true) :
     stepInvokeStatic ⟨pc, .i32 base :: .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_expandFrameIfNeeded-BltQuoY"
@@ -1322,13 +1420,19 @@ private theorem stepStatic_flat_expandFrameIfNeeded
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_expandFrameIfNeeded-BltQuoY"
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;II)V" =
-      .inl (updateArena ⟨pc, rest, locs, jh, ⟨ar, u64, asc⟩⟩ id (fun a => a.expandFrameIfNeeded nodeId base)) := rfl
-  rw [hfn, updateArena_eq_some har]
+      match ar[id]? with
+      | some a =>
+        if arenaExpandFrameIfNeededOk a nodeId base then
+          .inl (some ⟨pc + 1, rest, locs, jh, ⟨ar.set id (a.expandFrameIfNeeded nodeId base), u64, asc⟩⟩)
+        else .inr none
+      | none => .inr none := rfl
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_combineQuadrants
     {pc : Nat} {se sw ne nw lvl nodeId : UInt32} {id : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a) :
+    {a : Algorithm.FlatHashLifeArena} (har : ar[id]? = some a)
+    (hok : (nodeId.toNat < 2147483648 && nodeId.toNat < a.cellStepRes.size) = true) :
     stepInvokeStatic ⟨pc, .i32 se :: .i32 sw :: .i32 ne :: .i32 nw :: .i32 lvl :: .i32 nodeId :: (.ext (.arenaRef id)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_FlatHashLifeArena_combineQuadrants-t447iZE"
@@ -1341,15 +1445,18 @@ private theorem stepStatic_flat_combineQuadrants
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;IBIIII)I" =
       match ar[id]? with
       | some a =>
-        let (r, a') := a.combineQuadrants nodeId lvl.toUInt8 nw ne sw se
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        if nodeId.toNat < 2147483648 && nodeId.toNat < a.cellStepRes.size then
+          let (r, a') := a.combineQuadrants nodeId lvl.toUInt8 nw ne sw se
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set id a', u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, har]
+  rw [hfn, har]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_copyCellTryStep
     {pc : Nat} {copyMemos cellId : UInt32} {srcId dstId : Nat} {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena} {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes}
-    {dst src : Algorithm.FlatHashLifeArena} (hdst : ar[dstId]? = some dst) (hsrc : ar[srcId]? = some src) :
+    {dst src : Algorithm.FlatHashLifeArena} (hdst : ar[dstId]? = some dst) (hsrc : ar[srcId]? = some src)
+    (hok : arenaCopyCellTryStepOk dst src cellId = true) :
     stepInvokeStatic ⟨pc, .i32 copyMemos :: .i32 cellId :: (.ext (.arenaRef srcId)) :: (.ext (.arenaRef dstId)) :: rest, locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt"
       "f_Algorithm_copyCellTryStep-BzPDsQc"
@@ -1362,10 +1469,12 @@ private theorem stepStatic_flat_copyCellTryStep
       "(Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;Lcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;IZ)I" =
       match ar[dstId]?, ar[srcId]? with
       | some dst, some src =>
-        let (r, dst') := Algorithm.copyCellTryStep dst src cellId (copyMemos != 0)
-        .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set dstId dst', u64, asc⟩⟩)
+        if arenaCopyCellTryStepOk dst src cellId then
+          let (r, dst') := Algorithm.copyCellTryStep dst src cellId (copyMemos != 0)
+          .inl (some ⟨pc + 1, .i32 r :: rest, locs, jh, ⟨ar.set dstId dst', u64, asc⟩⟩)
+        else .inr none
       | _, _ => .inr none := rfl
-  rw [hfn, hdst, hsrc]
+  rw [hfn, hdst, hsrc]; dsimp only; rw [hok]; rfl
 
 private theorem stepStatic_flat_leafContains
     {pc : Nat} {y x : UInt32} {leaf : UInt64} {rest : List JvmVal} {locs : Nat → JvmVal}
@@ -1762,55 +1871,55 @@ private def flatInvokeLookup :
   | ``Jvm.JvmInstr.invokestatic, "kotlin/ULongArray", "get-s-VKNKU", "([JI)J" =>
     [(``stepStatic_ulongArrGetArena, 3), (``stepStatic_ulongArrGetU64, 3)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_getRemapCell-Qn1smSk", _ =>
-    [(``stepStatic_flat_getRemapCell, 1)]
+    [(``stepStatic_flat_getRemapCell, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_getCellStepRes-Qn1smSk", _ =>
-    [(``stepStatic_flat_getCellStepRes, 1)]
+    [(``stepStatic_flat_getCellStepRes, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_centeredSubSubnodeSizeCell-Qn1smSk", _ =>
-    [(``stepStatic_flat_centeredSubSubnodeSizeCell, 1)]
+    [(``stepStatic_flat_centeredSubSubnodeSizeCell, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_computeLevel4NextGen16x16WithUInt___at___00Algorithm_computeLevel4NextGen16x16UInt_spec__0-2jIhpxI", _ =>
     [(``stepStatic_flat_computeLevel4NextGen, 0)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_centeredHorizontal-BltQuoY", _ =>
-    [(``stepStatic_flat_centeredHorizontal, 1)]
+    [(``stepStatic_flat_centeredHorizontal, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_centeredVertical-BltQuoY", _ =>
-    [(``stepStatic_flat_centeredVertical, 1)]
+    [(``stepStatic_flat_centeredVertical, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_centeredSubnode-Qn1smSk", _ =>
-    [(``stepStatic_flat_centeredSubnode, 1)]
+    [(``stepStatic_flat_centeredSubnode, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_centeredSubSubnode-Qn1smSk", _ =>
-    [(``stepStatic_flat_centeredSubSubnode, 1)]
+    [(``stepStatic_flat_centeredSubSubnode, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_quadrantNW-Qn1smSk", _ =>
-    [(``stepStatic_flat_quadrantNW, 1)]
+    [(``stepStatic_flat_quadrantNW, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_quadrantNE-Qn1smSk", _ =>
-    [(``stepStatic_flat_quadrantNE, 1)]
+    [(``stepStatic_flat_quadrantNE, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_quadrantSW-Qn1smSk", _ =>
-    [(``stepStatic_flat_quadrantSW, 1)]
+    [(``stepStatic_flat_quadrantSW, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_quadrantSE-Qn1smSk", _ =>
-    [(``stepStatic_flat_quadrantSE, 1)]
+    [(``stepStatic_flat_quadrantSE, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_stepLevel4-Qn1smSk", _ =>
-    [(``stepStatic_flat_stepLevel4, 1)]
+    [(``stepStatic_flat_stepLevel4, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_stepLevel5-Qn1smSk", _ =>
-    [(``stepStatic_flat_stepLevel5, 1)]
+    [(``stepStatic_flat_stepLevel5, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_setRemapL4-BltQuoY", _ =>
-    [(``stepStatic_flat_setRemapL4, 1)]
+    [(``stepStatic_flat_setRemapL4, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_setRemapCell-BltQuoY", _ =>
-    [(``stepStatic_flat_setRemapCell, 1)]
+    [(``stepStatic_flat_setRemapCell, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_setCellStepRes-BltQuoY", _ =>
-    [(``stepStatic_flat_setCellStepRes, 1)]
+    [(``stepStatic_flat_setCellStepRes, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_setL4StepRes-c82oGLE", _ =>
-    [(``stepStatic_flat_setL4StepRes, 1)]
+    [(``stepStatic_flat_setL4StepRes, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_setOverflow", _ =>
     [(``stepStatic_flat_setOverflow, 1)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_expandFrame-BltQuoY", _ =>
-    [(``stepStatic_flat_expandFrame, 1)]
+    [(``stepStatic_flat_expandFrame, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_initRemapL4Loop-BltQuoY", _ =>
-    [(``stepStatic_flat_initRemapL4Loop, 1)]
+    [(``stepStatic_flat_initRemapL4Loop, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_initRemapCellLoop-BltQuoY", _ =>
-    [(``stepStatic_flat_initRemapCellLoop, 1)]
+    [(``stepStatic_flat_initRemapCellLoop, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_stepCellSerialLoop-7IvYBaQ", _ =>
-    [(``stepStatic_flat_stepCellSerialLoop, 1)]
+    [(``stepStatic_flat_stepCellSerialLoop, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_copyL4From-BzPDsQc", _ =>
-    [(``stepStatic_flat_copyL4From, 2)]
+    [(``stepStatic_flat_copyL4From, 5)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_copyCellFromLoop-sA3nruY", _ =>
-    [(``stepStatic_flat_copyCellFromLoop, 2)]
+    [(``stepStatic_flat_copyCellFromLoop, 5)]
   | ``Jvm.JvmInstr.invokevirtual, "com/alexvanyo/composelife/algorithm/FlatHashLifeArena", "canCopySubgraphFrom", _ =>
     [(``stepVirtual_arena_canCopySubgraphFrom, 2)]
   | ``Jvm.JvmInstr.invokevirtual, "com/alexvanyo/composelife/algorithm/FlatHashLifeArena", "getCellCount-pVg5ArA", _ =>
@@ -1884,11 +1993,11 @@ private def flatInvokeLookup :
   | ``Jvm.JvmInstr.invokestatic, "kotlin/UByteArray", "set-VurrAj0", "([BIB)V" =>
     [(``stepStatic_ubyteArrSet, 3)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_expandFrameIfNeeded-BltQuoY", _ =>
-    [(``stepStatic_flat_expandFrameIfNeeded, 1)]
+    [(``stepStatic_flat_expandFrameIfNeeded, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_FlatHashLifeArena_combineQuadrants-t447iZE", _ =>
-    [(``stepStatic_flat_combineQuadrants, 1)]
+    [(``stepStatic_flat_combineQuadrants, 4)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_copyCellTryStep-BzPDsQc", _ =>
-    [(``stepStatic_flat_copyCellTryStep, 2)]
+    [(``stepStatic_flat_copyCellTryStep, 5)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_leafContains-fMEO4hA", _ =>
     [(``stepStatic_flat_leafContains, 0)]
   | ``Jvm.JvmInstr.invokestatic, _, "f_Algorithm_makeCellNode", _ =>
@@ -1916,6 +2025,24 @@ private def flatInvokeLookup :
   | ``Jvm.JvmInstr.invokestatic, "com/alexvanyo/composelife/model/PlaintextLeanKt", "f_Algorithm_GrowBuf_push___redArg", _ =>
     [(``stepStatic_growBufPush_plain, 0)]
   | _, _, _, _ => []
+
+theorem internLevel4_size_l4StepRes (a : Algorithm.FlatHashLifeArena) (nw ne sw se : UInt64) :
+    (a.internLevel4 nw ne sw se).2.l4StepRes.size = a.l4StepRes.size := by
+  simp only [Algorithm.FlatHashLifeArena.internLevel4]
+  repeat' (split <;> try rfl)
+  simp
+
+theorem internLevel4_size_l4HasRes (a : Algorithm.FlatHashLifeArena) (nw ne sw se : UInt64) :
+    (a.internLevel4 nw ne sw se).2.l4HasRes.size = a.l4HasRes.size := by
+  simp only [Algorithm.FlatHashLifeArena.internLevel4]
+  repeat' (split <;> try rfl)
+  simp
+
+theorem internCellNode_size_cellStepRes (a : Algorithm.FlatHashLifeArena) (lvl : UInt8) (nw ne sw se : UInt32) :
+    (a.internCellNode lvl nw ne sw se).2.cellStepRes.size = a.cellStepRes.size := by
+  simp only [Algorithm.FlatHashLifeArena.internCellNode]
+  repeat' (split <;> try rfl)
+  simp
 
 theorem internLevel4_size_l4Ne (a : Algorithm.FlatHashLifeArena) (nw ne sw se : UInt64) :
     (a.internLevel4 nw ne sw se).2.l4Ne.size = a.l4Ne.size := by
@@ -1983,6 +2110,76 @@ theorem internCellNode_size_cellSe (a : Algorithm.FlatHashLifeArena) (lvl : UInt
   simp only [Algorithm.FlatHashLifeArena.internCellNode]
   repeat' (split <;> try rfl)
   simp
+
+theorem internLevel4_size_remapL4 (a : Algorithm.FlatHashLifeArena) (nw ne sw se : UInt64) :
+    (a.internLevel4 nw ne sw se).2.remapL4.size = a.remapL4.size := by
+  rw [(internLevel4_remap_eq a nw ne sw se).1]
+
+theorem internLevel4_size_remapCell (a : Algorithm.FlatHashLifeArena) (nw ne sw se : UInt64) :
+    (a.internLevel4 nw ne sw se).2.remapCell.size = a.remapCell.size := by
+  rw [(internLevel4_remap_eq a nw ne sw se).2]
+
+theorem internCellNode_size_remapL4 (a : Algorithm.FlatHashLifeArena) (lvl : UInt8) (nw ne sw se : UInt32) :
+    (a.internCellNode lvl nw ne sw se).2.remapL4.size = a.remapL4.size := by
+  rw [(internCellNode_remap_eq a lvl nw ne sw se).1]
+
+theorem internCellNode_size_remapCell (a : Algorithm.FlatHashLifeArena) (lvl : UInt8) (nw ne sw se : UInt32) :
+    (a.internCellNode lvl nw ne sw se).2.remapCell.size = a.remapCell.size := by
+  rw [(internCellNode_remap_eq a lvl nw ne sw se).2]
+
+theorem centeredSubnode_size_remapL4 (a : Algorithm.FlatHashLifeArena) (id : UInt32) :
+    (a.centeredSubnode id).2.remapL4.size = a.remapL4.size := by
+  simp only [Algorithm.FlatHashLifeArena.centeredSubnode]
+  split <;> try rfl
+  split <;> simp [internLevel4_size_remapL4, internCellNode_size_remapL4]
+
+theorem centeredHorizontal_size_remapL4 (a : Algorithm.FlatHashLifeArena) (w e : UInt32) :
+    (a.centeredHorizontal w e).2.remapL4.size = a.remapL4.size := by
+  simp only [Algorithm.FlatHashLifeArena.centeredHorizontal]
+  split <;> try rfl
+  split <;> simp [internLevel4_size_remapL4, internCellNode_size_remapL4]
+
+theorem centeredVertical_size_remapL4 (a : Algorithm.FlatHashLifeArena) (n s : UInt32) :
+    (a.centeredVertical n s).2.remapL4.size = a.remapL4.size := by
+  simp only [Algorithm.FlatHashLifeArena.centeredVertical]
+  split <;> try rfl
+  split <;> simp [internLevel4_size_remapL4, internCellNode_size_remapL4]
+
+theorem centeredSubSubnode_size_remapL4 (a : Algorithm.FlatHashLifeArena) (id : UInt32) :
+    (a.centeredSubSubnode id).2.remapL4.size = a.remapL4.size := by
+  simp only [Algorithm.FlatHashLifeArena.centeredSubSubnode]
+  split <;> try rfl
+  split <;> simp [internLevel4_size_remapL4, internCellNode_size_remapL4]
+
+theorem copyL4From_size_remapCell (dst src : Algorithm.FlatHashLifeArena) (l4Id : UInt32) (copyMemos : Bool) :
+    (dst.copyL4From src l4Id copyMemos).2.remapCell.size = dst.remapCell.size := by
+  unfold Algorithm.FlatHashLifeArena.copyL4From; dsimp +zetaHave only
+  split
+  · rfl
+  · split
+    · rfl
+    · split
+      · exact internLevel4_size_remapCell dst _ _ _ _
+      · split
+        · simp [Algorithm.FlatHashLifeArena.setL4StepRes, Algorithm.FlatHashLifeArena.setRemapL4,
+            internLevel4_size_remapCell]
+        · simp [Algorithm.FlatHashLifeArena.setRemapL4, internLevel4_size_remapCell]
+
+theorem copyL4From_size_cellStepRes (dst src : Algorithm.FlatHashLifeArena) (l4Id : UInt32) (copyMemos : Bool) :
+    (dst.copyL4From src l4Id copyMemos).2.cellStepRes.size = dst.cellStepRes.size := by
+  unfold Algorithm.FlatHashLifeArena.copyL4From; dsimp +zetaHave only
+  split
+  · rfl
+  · split
+    · rfl
+    · have hsz : (dst.internLevel4 src.l4Nw[l4Id.toNat]! src.l4Ne[l4Id.toNat]!
+          src.l4Sw[l4Id.toNat]! src.l4Se[l4Id.toNat]!).2.cellStepRes.size = dst.cellStepRes.size := by
+        unfold Algorithm.FlatHashLifeArena.internLevel4; dsimp +zetaHave only; repeat' (split <;> try rfl)
+      split
+      · exact hsz
+      · split
+        · simpa [Algorithm.FlatHashLifeArena.setL4StepRes, Algorithm.FlatHashLifeArena.setRemapL4] using hsz
+        · simpa [Algorithm.FlatHashLifeArena.setRemapL4] using hsz
 
 theorem internCellNode_size_cellLevel (a : Algorithm.FlatHashLifeArena) (lvl : UInt8) (nw ne sw se : UInt32) :
     (a.internCellNode lvl nw ne sw se).2.cellLevel.size = a.cellLevel.size := by
@@ -2130,8 +2327,15 @@ macro "flat_arr_lt" : tactic => `(tactic|
   | (dsimp only [getArenaU32, getArenaU64, getArenaU8]; assumption)
   | (simp only [getArenaU32, getArenaU64, getArenaU8,
        internLevel4_size_l4Ne, internLevel4_size_l4Sw, internLevel4_size_l4Se,
+       internLevel4_size_l4StepRes, internLevel4_size_l4HasRes,
+       internLevel4_size_remapL4, internLevel4_size_remapCell,
        internCellNode_size_cellNw, internCellNode_size_cellNe, internCellNode_size_cellSw,
-       internCellNode_size_cellSe, internCellNode_size_cellLevel,
+       internCellNode_size_cellSe, internCellNode_size_cellLevel, internCellNode_size_cellStepRes,
+       internCellNode_size_remapL4, internCellNode_size_remapCell,
+       centeredSubnode_size_remapL4, centeredHorizontal_size_remapL4,
+       centeredVertical_size_remapL4, centeredSubSubnode_size_remapL4,
+       copyL4From_size_remapCell, copyL4From_size_cellStepRes,
+       u8_sext_toUInt8,
        centeredSubnode_size_cellNw, centeredSubnode_size_cellNe, centeredSubnode_size_cellSw,
        centeredSubnode_size_cellSe, centeredSubnode_size_cellLevel,
        centeredHorizontal_size_cellNw, centeredHorizontal_size_cellNe, centeredHorizontal_size_cellSw,
@@ -2146,6 +2350,36 @@ macro "flat_arr_lt" : tactic => `(tactic|
        UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le,
        ui32_toNat_add_1, ui32_toNat_add_2, ui32_toNat_add_3, ui32_toNat_add_4] at *;
      omega))
+
+macro "flat_guard_ok" : tactic => `(tactic|
+  first
+  | assumption
+  | rfl
+  | decide
+  | (dsimp only [getArenaU32, getArenaU64, getArenaU8]; assumption)
+  | (simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
+       decide_eq_true_eq, decide_eq_false_iff_not,
+       getArenaU32, getArenaU64, getArenaU8,
+       Algorithm.FlatHashLifeArena.setRemapL4, Algorithm.FlatHashLifeArena.setRemapCell,
+       Algorithm.FlatHashLifeArena.setCellStepRes, Algorithm.FlatHashLifeArena.setL4StepRes,
+       Array.size_set!, Array.size_setIfInBounds,
+       internLevel4_size_l4Ne, internLevel4_size_l4Sw, internLevel4_size_l4Se,
+       internLevel4_size_l4StepRes, internLevel4_size_l4HasRes,
+       internLevel4_size_remapL4, internLevel4_size_remapCell,
+       internCellNode_size_cellNw, internCellNode_size_cellNe, internCellNode_size_cellSw,
+       internCellNode_size_cellSe, internCellNode_size_cellLevel, internCellNode_size_cellStepRes,
+       internCellNode_size_remapL4, internCellNode_size_remapCell,
+       centeredSubnode_size_remapL4, centeredHorizontal_size_remapL4,
+       centeredVertical_size_remapL4, centeredSubSubnode_size_remapL4,
+       copyL4From_size_remapCell, copyL4From_size_cellStepRes,
+       u8_sext_toUInt8,
+       UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le,
+       ui32_toNat_add_1, ui32_toNat_add_2, ui32_toNat_add_3, ui32_toNat_add_4];
+     first
+     | exact Or.inr (by assumption)
+     | exact Or.inl (by omega)
+     | exact Or.inr (by omega)
+     | omega))
 
 def tryStepFlatInvoke : Lean.Elab.Tactic.TacticM Bool := do
   let tgt := (← Lean.Elab.Tactic.getMainTarget).consumeMData
@@ -2194,6 +2428,10 @@ def tryStepFlatInvoke : Lean.Elab.Tactic.TacticM Bool := do
             Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId rfl)])))
         else if nHyps == 2 then
           Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId rfl rfl)])))
+        else if nHyps == 4 then
+          Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId rfl (by flat_guard_ok))])))
+        else if nHyps == 5 then
+          Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId rfl rfl (by flat_guard_ok))])))
         else
           Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; arg 2; rw [$bridgeId ($thmId rfl (by flat_arr_slt) (by flat_arr_lt))])))
       else
@@ -2209,6 +2447,10 @@ def tryStepFlatInvoke : Lean.Elab.Tactic.TacticM Bool := do
             Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId rfl)])))
         else if nHyps == 2 then
           Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId rfl rfl)])))
+        else if nHyps == 4 then
+          Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId rfl (by flat_guard_ok))])))
+        else if nHyps == 5 then
+          Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId rfl rfl (by flat_guard_ok))])))
         else
           Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; rw [$bridgeId ($thmId rfl (by flat_arr_slt) (by flat_arr_lt))])))
       Lean.Elab.Tactic.evalTactic (← `(tactic| (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)))

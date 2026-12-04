@@ -272,7 +272,8 @@ private theorem step_checkcastNumberBoxedInt
   refine Jvm.runJvmResFast_step_of_stepInstr (mkGeomHooks c d) rfl (by simp) ?_ rfl
   unfold Jvm.stepInstr Jvm.evalCheckCast
   dsimp only [mkGeomHooks, Jvm.defaultCheckCast, Jvm.defaultCheckInstanceOf]
-  simp [Jvm.defaultIsSubtypeOf]
+  have hsub : Jvm.defaultIsSubtypeOf "java/lang/Integer" "java/lang/Number" = true := by decide
+  simp [hsub]
 
 private theorem step_numberIntValueBoxedInt
     (hooks : Jvm.JvmHooks Empty Unit)

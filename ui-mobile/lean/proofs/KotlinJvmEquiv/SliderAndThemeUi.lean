@@ -161,8 +161,11 @@ def sliderThemeHooks
       match cls, method, args with
       | "androidx/compose/material3/SliderKt", "Slider",
           [.ext (.user (.sliderStateObj initValBits steps rangeTag)), onValChange, modVal, enVal, onFinished,
-           .ext (.user (.sliderColorsObj colorsTag)), .ext .interactionSource, _, _, _, _, _] =>
-        match extractStr? onValChange, extractMods? modVal, extractBool? enVal with
+           .ext (.user (.sliderColorsObj colorsTag)), .ext .interactionSource, _, _, .ext .composer, .i32 _,
+           .i32 defaultMask] =>
+        -- Bits 0..6 correspond to verified params (state, onValueChange, modifier, enabled, onFinished, colors, interactionSource).
+        if (defaultMask &&& 127) != 0 then none
+        else match extractStr? onValChange, extractMods? modVal, extractBool? enVal with
         | some cbStr, some ms, some en =>
           let finStr := match onFinished with | .null => "false" | _ => "true"
           let props :=
@@ -191,8 +194,11 @@ def sliderThemeHooks
           | none => none
         | none => none
       | "androidx/compose/material3/MaterialThemeKt", "MaterialTheme",
-          [.ext (.user (.colorSchemeTag tag)), _, .ext (.user (.typographyObj typoTag)), contentVal, _, _, _] =>
-        match extractStr? contentVal with
+          [.ext (.user (.colorSchemeTag tag)), _, .ext (.user (.typographyObj typoTag)), contentVal,
+           .ext .composer, .i32 _, .i32 defaultMask] =>
+        -- Bits 0 (colorScheme), 2 (typography), 3 (content) must not be defaulted -> mask 13.
+        if (defaultMask &&& 13) != 0 then none
+        else match extractStr? contentVal with
         | some target =>
           some (none, st.jvmHeap,
             emitNode st.heap (.custom "MaterialTheme"

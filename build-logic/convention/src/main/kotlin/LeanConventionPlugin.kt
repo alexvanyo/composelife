@@ -108,6 +108,7 @@ class LeanConventionPlugin :
         val checkLeanBvCheck = tasks.register("checkLeanBvCheck", CheckLeanBvCheckTask::class.java) {
             description = "Checks that Lean bit-level proofs use bv_check with stored certificates, not bv_decide"
             group = LifecycleBasePlugin.VERIFICATION_GROUP
+            repoRootPath.set(isolated.rootProject.projectDirectory.asFile.invariantSeparatorsPath)
             leanFiles.from(
                 leanExtension.leanDirectory.asFileTree.matching {
                     include("**/*.lean")
