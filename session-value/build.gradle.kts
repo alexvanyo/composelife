@@ -46,6 +46,8 @@ lean {
     packageName = "com.alexvanyo.composelife.sessionvalue"
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt\$rememberAsyncSessionValueHolder\$1\$1.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt\$rememberAsyncSessionValueHolder\$1\$1\$2.class",
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl.class",
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl\$Companion.class",
         "com/alexvanyo/composelife/sessionvalue/" +
