@@ -116,9 +116,12 @@ def JvmVal.beqVal {Ext : Type} (beqExt : Ext → Ext → Bool) : JvmVal Ext → 
   | .ext a, .ext b => beqExt a b
   | _, _ => false
 
-/-- Decidable reference identity for `if_acmpeq`/`if_acmpne`; `none` when identity cannot be decided soundly. -/
-def JvmVal.refEq? {Ext : Type} (beqRefExt : Ext → Ext → Option Bool) :
-    JvmVal Ext → JvmVal Ext → Option Bool
+/-- Decidable reference identity for `if_acmpeq`/`if_acmpne`; `none` when identity cannot be decided soundly.
+    When `extDisjointFromHeap e = true`, `.ext e` is guaranteed to be a JVM object distinct from every
+    heap-allocated `.heapRef` object (e.g., `Composer.Companion.Empty`). -/
+def JvmVal.refEq? {Ext : Type} (beqRefExt : Ext → Ext → Option Bool)
+    (a b : JvmVal Ext) (extDisjointFromHeap : Ext → Bool := fun _ => false) : Option Bool :=
+  match a, b with
   | .null, .null => some true
   | .null, v => if v.isRef then some false else none
   | v, .null => if v.isRef then some false else none
@@ -127,6 +130,7 @@ def JvmVal.refEq? {Ext : Type} (beqRefExt : Ext → Ext → Option Bool) :
   | .heapRef _, .str _ | .str _, .heapRef _
   | .heapRef _, .strArr _ | .strArr _, .heapRef _
   | .str _, .strArr _ | .strArr _, .str _ => some false
+  | .heapRef _, .ext e | .ext e, .heapRef _ => if extDisjointFromHeap e then some false else none
   | .ext a, .ext b => beqRefExt a b
   | _, _ => none
 
@@ -567,6 +571,7 @@ def defaultCheckCast {Ext : Type} (extFn : String → Ext → Option (JvmVal Ext
 structure JvmHooks (Ext Heap : Type) where
   beqExt : Ext → Ext → Bool := fun _ _ => false
   beqRefExt : Ext → Ext → Option Bool := fun _ _ => none
+  extDisjointFromHeap : Ext → Bool := fun _ => false
   iteVal : Bool → Option (JvmVal Ext) → Option (JvmVal Ext) → Option (JvmVal Ext) := defaultIteVal
   isZero? : JvmVal Ext → Option Bool := fun v => v.asI32?.map (· == 0)
   iteZero? : JvmVal Ext → Option (JvmVal Ext) → Option (JvmVal Ext) → Option (JvmVal Ext) :=
@@ -2528,7 +2533,7 @@ def runJvm {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
     | some (.if_acmpeq target) =>
       match st.stack with
       | b :: a :: rest =>
-        match JvmVal.refEq? hooks.beqRefExt a b with
+        match JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
         | some true => runJvm hooks fuel prog { st with pc := target, stack := rest }
         | some false => runJvm hooks fuel prog { st with pc := st.pc + 1, stack := rest }
         | none => none
@@ -2536,7 +2541,7 @@ def runJvm {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
     | some (.if_acmpne target) =>
       match st.stack with
       | b :: a :: rest =>
-        match JvmVal.refEq? hooks.beqRefExt a b with
+        match JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
         | some true => runJvm hooks fuel prog { st with pc := st.pc + 1, stack := rest }
         | some false => runJvm hooks fuel prog { st with pc := target, stack := rest }
         | none => none
@@ -2692,7 +2697,7 @@ def runJvmRes {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
     | some (.if_acmpeq target) =>
       match st.stack with
       | b :: a :: rest =>
-        match JvmVal.refEq? hooks.beqRefExt a b with
+        match JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
         | some true => runJvmRes hooks fuel prog { st with pc := target, stack := rest }
         | some false => runJvmRes hooks fuel prog { st with pc := st.pc + 1, stack := rest }
         | none => none
@@ -2700,7 +2705,7 @@ def runJvmRes {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
     | some (.if_acmpne target) =>
       match st.stack with
       | b :: a :: rest =>
-        match JvmVal.refEq? hooks.beqRefExt a b with
+        match JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
         | some true => runJvmRes hooks fuel prog { st with pc := st.pc + 1, stack := rest }
         | some false => runJvmRes hooks fuel prog { st with pc := target, stack := rest }
         | none => none

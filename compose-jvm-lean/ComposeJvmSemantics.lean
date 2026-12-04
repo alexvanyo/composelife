@@ -174,7 +174,7 @@ inductive ComposeExt (UserExt : Type) where
   | coroutineScope
   | emptyCoroutineContext
   | drawScope
-  | interactionSource
+  | interactionSource (id : Nat := 0)
   | animationSpec (dampingBits : UInt32 := 1065353216) (stiffnessBits : UInt32 := 1153138688)
       (visThresholdNull : Bool := true)
   | unitObj
@@ -190,6 +190,7 @@ structure ComposeHeap (UserExt UserHeap : Type) where
   rootNodes : List UiNode := []
   lambdas : List (Nat × String × List (Jvm.JvmVal (ComposeExt UserExt))) := []
   nextLambdaId : Nat := 0
+  nextInteractionSourceId : Nat := 1
   skipped : Bool := false
   updateScopeLambda : Option String := none
   recomposeCalls : Nat := 0
@@ -249,20 +250,12 @@ def mapTopFrame {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap)
   | f :: rest => some { hp with frameStack := fn f :: rest }
   | [] => none
 
-/-- Allocate a captured lambda entry in `ComposeHeap.lambdas`.
-Non-capturing lambdas (`captures = []`) reuse their singleton ID, mirroring JVM `LambdaMetafactory` caching. -/
+/-- Allocate a captured lambda entry in `ComposeHeap.lambdas` with a fresh ID. -/
 def allocLambda {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap)
     (target : String) (captures : List (Jvm.JvmVal (ComposeExt UserExt))) :
     Nat × ComposeHeap UserExt UserHeap :=
-  if captures.isEmpty then
-    match hp.lambdas.find? (fun p => p.2.2.isEmpty && p.2.1 == target) with
-    | some (existingId, _, _) => (existingId, hp)
-    | none =>
-      let id := hp.nextLambdaId
-      (id, { hp with lambdas := (id, target, []) :: hp.lambdas, nextLambdaId := id + 1 })
-  else
-    let id := hp.nextLambdaId
-    (id, { hp with lambdas := (id, target, captures) :: hp.lambdas, nextLambdaId := id + 1 })
+  let id := hp.nextLambdaId
+  (id, { hp with lambdas := (id, target, captures) :: hp.lambdas, nextLambdaId := id + 1 })
 
 /-- Look up a captured lambda's target name and captured arguments by ID. -/
 def getLambda? {UserExt UserHeap : Type} (hp : ComposeHeap UserExt UserHeap) (id : Nat) :
@@ -490,7 +483,7 @@ def checkCastComposeExt {UserExt : Type}
     | .windowInsets _, "androidx/compose/foundation/layout/WindowInsets" => some (.ext e)
     | .animationSpec _ _ _, "androidx/compose/animation/core/AnimationSpec"
     | .animationSpec _ _ _, "androidx/compose/animation/core/FiniteAnimationSpec" => some (.ext e)
-    | .interactionSource, "androidx/compose/foundation/interaction/MutableInteractionSource" => some (.ext e)
+    | .interactionSource _, "androidx/compose/foundation/interaction/MutableInteractionSource" => some (.ext e)
     | .stateRef _, "androidx/compose/runtime/State"
     | .stateRef _, "androidx/compose/runtime/MutableState"
     | .stateVal _, "androidx/compose/runtime/State" => some (.ext e)
@@ -514,6 +507,36 @@ private def beqFloatCompose (a b : Float32) : Bool :=
 private def beqDoubleCompose (a b : Float) : Bool :=
   a == b
 
+/-- Whether `Object.equals` on a `ComposeExt` value is faithfully modeled by derived `DecidableEq`.
+    Returns `false` for payloadless/opaque reference-equality Compose runtime objects
+    (`.tooltipState`, `.colorScheme`, `.coroutineScope`, `.drawScope`,
+    `.measurePolicy`, `.stateVal`, `.scopeUpdateScope`, etc.) and delegates `.user u` to `userEqualsModeled`. -/
+def composeExtEqualsModeled {UserExt : Type}
+    (userEqualsModeled : UserExt → Bool := fun _ => false) :
+    ComposeExt UserExt → Bool
+  | .modifier _ => true
+  | .alignment _ => true
+  | .arrangement _ => true
+  | .arrangementSpacedBy _ => true
+  | .iconVector _ => true
+  | .toggleableState _ => true
+  | .role _ => true
+  | .windowInsets _ => true
+  | .boxedColor _ => true
+  | .animationSpec _ _ _ => true
+  | .composerEmpty => true
+  | .rowScope => true
+  | .boxScope => true
+  | .columnScope => true
+  | .emptyCoroutineContext => true
+  | .unitObj => true
+  | .stateRef _ => true
+  | .interactionSource _ => true
+  | .lambda _ _ _ => true
+  | .composableLambda _ _ _ _ => true
+  | .user u => userEqualsModeled u
+  | _ => false
+
 def beqComposeStructVal {UserExt : Type} [DecidableEq UserExt] :
     Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Bool
   | .f32 a, .f32 b => beqFloatCompose a b
@@ -521,15 +544,38 @@ def beqComposeStructVal {UserExt : Type} [DecidableEq UserExt] :
   | .pair a1 a2, .pair b1 b2 => beqComposeStructVal a1 b1 && beqComposeStructVal a2 b2
   | a, b => Jvm.JvmVal.beqVal (fun x y => x == y) a b
 
+/-- Fail-closed structural equality for `Composer.changed`, `MutableState.setValue`, and `startMovableGroup`:
+    returns `none` whenever either operand has unmodeled `Object.equals` or when comparing two distinct
+    allocations of the same lambda target/arity (where JVM `LambdaMetafactory` caching could affect identity). -/
+def beqComposeStruct? {UserExt : Type} [DecidableEq UserExt]
+    (userEqualsModeled : UserExt → Bool := fun _ => false)
+    (jh : Jvm.JvmHeap (ComposeExt UserExt))
+    (a b : Jvm.JvmVal (ComposeExt UserExt)) : Option Bool :=
+  match a, b with
+  | .ext (.lambda t1 id1 a1), .ext (.lambda t2 id2 a2) =>
+    if id1 == id2 && t1 == t2 && a1 == a2 then some true
+    else if t1 != t2 || a1 != a2 then some false
+    else none
+  | .ext (.composableLambda k1 t1 id1 a1), .ext (.composableLambda k2 t2 id2 a2) =>
+    if id1 == id2 && k1 == k2 && t1 == t2 && a1 == a2 then some true
+    else if k1 != k2 || t1 != t2 || a1 != a2 then some false
+    else none
+  | _, _ =>
+    if a.equalsModeled jh (composeExtEqualsModeled userEqualsModeled) &&
+        b.equalsModeled jh (composeExtEqualsModeled userEqualsModeled) then
+      some (beqComposeStructVal a b)
+    else none
+
 def beqComposeStruct {UserExt : Type} [DecidableEq UserExt]
     (jh : Jvm.JvmHeap (ComposeExt UserExt))
-    (a b : Jvm.JvmVal (ComposeExt UserExt)) : Bool :=
-  a.equalsModeled jh (fun _ => true) && b.equalsModeled jh (fun _ => true) &&
-    beqComposeStructVal a b
+    (a b : Jvm.JvmVal (ComposeExt UserExt))
+    (userEqualsModeled : UserExt → Bool := fun _ => false) : Bool :=
+  (beqComposeStruct? userEqualsModeled jh a b).getD false
 
 /-- Reference-identity comparison on `ComposeExt`: returns `some` only for true JVM singletons,
-    uniquely ID'd closures/states, and distinct constructors; fails closed (`none`) on freshly
-    allocated structural/abstract values (non-empty `Modifier` chains, `spacedBy`, `animationSpec`, etc.). -/
+    same-ID closures/states, and distinct constructors; fails closed (`none`) on freshly
+    allocated structural/abstract values (non-empty `Modifier` chains, `spacedBy`, `measurePolicy`,
+    `animationSpec`, distinct allocations of the same lambda target, etc.). -/
 def composeExtRefEq? {UserExt : Type} [DecidableEq UserExt]
     (userRefEq? : UserExt → UserExt → Option Bool := fun _ _ => none) :
     ComposeExt UserExt → ComposeExt UserExt → Option Bool
@@ -547,19 +593,23 @@ def composeExtRefEq? {UserExt : Type} [DecidableEq UserExt]
   | .emptyCoroutineContext, .emptyCoroutineContext => some true
   | .unitObj, .unitObj => some true
   | .alignment a, .alignment b => some (a == b)
-  | .arrangement a, .arrangement b =>
-    if a == "spacedBy" || b == "spacedBy" then none else some (a == b)
+  | .arrangement a, .arrangement b => some (a == b)
   | .arrangementSpacedBy _, .arrangementSpacedBy _ => none
-  | .measurePolicy a, .measurePolicy b => some (a == b)
+  | .measurePolicy _, .measurePolicy _ => none
   | .iconVector a, .iconVector b => some (a == b)
   | .toggleableState a, .toggleableState b => some (a == b)
   | .role a, .role b => some (a == b)
   | .composeUiNodeSetter a, .composeUiNodeSetter b => some (a == b)
   | .windowInsets a, .windowInsets b => some (a == b)
   | .stateRef a, .stateRef b => some (a == b)
-  | .lambda t1 id1 a1, .lambda t2 id2 a2 => some (id1 == id2 && t1 == t2 && a1 == a2)
+  | .lambda t1 id1 a1, .lambda t2 id2 a2 =>
+    if id1 == id2 && t1 == t2 && a1 == a2 then some true
+    else if t1 != t2 || a1 != a2 then some false
+    else none
   | .composableLambda k1 t1 id1 a1, .composableLambda k2 t2 id2 a2 =>
-    some (id1 == id2 && k1 == k2 && t1 == t2 && a1 == a2)
+    if id1 == id2 && k1 == k2 && t1 == t2 && a1 == a2 then some true
+    else if k1 != k2 || t1 != t2 || a1 != a2 then some false
+    else none
   | .modifier [], .modifier [] => some true
   | .modifier [], .modifier (_ :: _) | .modifier (_ :: _), .modifier [] => some false
   | .modifier (_ :: _), .modifier (_ :: _) => none
@@ -572,27 +622,34 @@ def composeExtRefEq? {UserExt : Type} [DecidableEq UserExt]
   | .boxedColor _, .boxedColor _ => none
   | .coroutineScope, .coroutineScope => none
   | .drawScope, .drawScope => none
-  | .interactionSource, .interactionSource => none
+  | .interactionSource a, .interactionSource b => some (a == b)
   | .animationSpec _ _ _, .animationSpec _ _ _ => none
   | .user u1, .user u2 => userRefEq? u1 u2
   | _, _ => some false
 
-/-- Reference-identity comparison for `Composer.changedInstance` (`!==` on JVM references;
-    never structurally equates distinct `.str`, `.pair`, or freshly allocated `ComposeExt` values). -/
-def beqComposeRef {UserExt : Type} [DecidableEq UserExt]
+/-- Fail-closed reference-identity comparison for `Composer.changedInstance` (`!==` on JVM references):
+    returns `none` whenever reference identity cannot be soundly decided (instead of falsely claiming
+    `changed = true` on an identical non-singleton reference). -/
+def beqComposeRef? {UserExt : Type} [DecidableEq UserExt]
     (userRefEq? : UserExt → UserExt → Option Bool := fun _ _ => none) :
-    Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Bool
+    Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Option Bool
   | a, b =>
-    match Jvm.JvmVal.refEq? (composeExtRefEq? userRefEq?) a b with
-    | some eq => eq
+    match Jvm.JvmVal.refEq? (composeExtRefEq? userRefEq?) a b (fun | .composerEmpty => true | _ => false) with
+    | some eq => some eq
     | none =>
       match a, b with
-      | .i32 x, .i32 y => x == y
-      | .i64 x, .i64 y => x == y
-      | .f32 x, .f32 y => beqFloatCompose x y
-      | .f64 x, .f64 y => beqDoubleCompose x y
-      | .bool x, .bool y => x == y
-      | _, _ => false
+      | .i32 x, .i32 y => some (x == y)
+      | .i64 x, .i64 y => some (x == y)
+      | .f32 x, .f32 y => some (beqFloatCompose x y)
+      | .f64 x, .f64 y => some (beqDoubleCompose x y)
+      | .bool x, .bool y => some (x == y)
+      | _, _ => none
+
+/-- Reference-identity comparison helper returning `Bool`. -/
+def beqComposeRef {UserExt : Type} [DecidableEq UserExt]
+    (userRefEq? : UserExt → UserExt → Option Bool := fun _ _ => none)
+    (a b : Jvm.JvmVal (ComposeExt UserExt)) : Bool :=
+  (beqComposeRef? userRefEq? a b).getD false
 
 /-- Build `Jvm.JvmHooks` with full Compose runtime + Material3/Foundation UI tree semantics,
     plus pluggable module-specific callbacks for user classes, lambdas, and custom composables. -/
@@ -624,16 +681,20 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
       Jvm.JvmHeap (ComposeExt UserExt) → ComposeHeap UserExt UserHeap →
       Option (Jvm.JvmHeap (ComposeExt UserExt) × ComposeHeap UserExt UserHeap) :=
       fun _ _ _ _ _ => none)
-    (userRefEq? : UserExt → UserExt → Option Bool := fun _ _ => none) :
+    (userRefEq? : UserExt → UserExt → Option Bool := fun _ _ => none)
+    (userEqualsModeled : UserExt → Bool := fun _ => false) :
     Jvm.JvmHooks (ComposeExt UserExt) (ComposeHeap UserExt UserHeap) :=
   let evalComposeLambda (lamVal : Jvm.JvmVal (ComposeExt UserExt))
       (extraArgs : List (Jvm.JvmVal (ComposeExt UserExt)))
       (jh : Jvm.JvmHeap (ComposeExt UserExt)) (hp : ComposeHeap UserExt UserHeap) :
       Option (Jvm.JvmHeap (ComposeExt UserExt) × ComposeHeap UserExt UserHeap) :=
     match lamVal with
-    | .ext (.composableLambda _ target capId _) | .ext (.lambda target capId _) =>
-      let caps := match getLambda? hp capId with | some (_, cs) => cs | none => []
-      invokeComposableLambda target caps extraArgs jh hp
+    | .ext (.composableLambda _ target capId arity) | .ext (.lambda target capId arity) =>
+      if arity != extraArgs.length then none
+      else
+        match getLambda? hp capId with
+        | some (_, cs) => invokeComposableLambda target cs extraArgs jh hp
+        | none => none
     | _ => none
   { isSubtypeOf := isSubtypeOf
     checkInstanceOf := fun cls v =>
@@ -647,8 +708,12 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
       | .ext e => checkCastComposeExt userCheckCast cls e
       | .allocRef a => if isSubtypeOf a cls then some (.allocRef a) else none
       | _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
-    beqExt := fun a b => a == b
+    beqExt := fun a b =>
+      composeExtEqualsModeled userEqualsModeled a &&
+      composeExtEqualsModeled userEqualsModeled b &&
+      a == b
     beqRefExt := composeExtRefEq? userRefEq?
+    extDisjointFromHeap := fun | .composerEmpty => true | _ => false
     resolveStatic := fun st cls field desc =>
       match cls, field with
       | "kotlin/Unit", "INSTANCE" => some (.ext .unitObj)
@@ -712,14 +777,16 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             (Compose.endRestartGroup? hp.composer).map fun (p, comp') =>
               (some (.ext (.scopeUpdateScope p)), jh, { hp with composer := comp' })
           | "androidx/compose/runtime/Composer", "startReplaceGroup", [.ext .composer, .i32 key] =>
-            let comp' := Compose.startReplaceGroup (beqComposeStruct jh) hp.composer key.toInt32
+            let comp' := Compose.startReplaceGroup
+              (fun a b => beqComposeStruct jh a b userEqualsModeled) hp.composer key.toInt32
             some (none, jh, { hp with composer := comp' })
           | "androidx/compose/runtime/Composer", "endReplaceGroup", [.ext .composer] =>
             (Compose.endReplaceGroup hp.composer).map fun comp' =>
               (none, jh, { hp with composer := comp' })
           | "androidx/compose/runtime/Composer", "startMovableGroup", [.ext .composer, .i32 key, dataKey] =>
-            if dataKey.equalsModeled jh (fun _ => true) then
-              let comp' := Compose.startMovableGroup (beqComposeStruct jh) hp.composer key.toInt32 dataKey
+            if dataKey.equalsModeled jh (composeExtEqualsModeled userEqualsModeled) then
+              let comp' := Compose.startMovableGroup
+                (fun a b => beqComposeStruct jh a b userEqualsModeled) hp.composer key.toInt32 dataKey
               some (none, jh, { hp with composer := comp' })
             else none
           | "androidx/compose/runtime/Composer", "endMovableGroup", [.ext .composer] =>
@@ -737,11 +804,13 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/runtime/Composer", "startReusableNode", [.ext .composer] =>
             some (none, jh, hp)
           | "androidx/compose/runtime/Composer", "changed", [.ext .composer, v] =>
-            (Compose.checkChangedSlot? (beqComposeStruct jh) hp.composer v).map fun (changed, comp') =>
-              (some (.i32 (if changed then 1 else 0)), jh, { hp with composer := comp' })
+            (Compose.checkChangedSlotWith? (beqComposeStruct? userEqualsModeled jh) hp.composer v).map
+              fun (changed, comp') =>
+                (some (.i32 (if changed then 1 else 0)), jh, { hp with composer := comp' })
           | "androidx/compose/runtime/Composer", "changedInstance", [.ext .composer, v] =>
-            (Compose.checkChangedSlot? (beqComposeRef userRefEq?) hp.composer v).map fun (changed, comp') =>
-              (some (.i32 (if changed then 1 else 0)), jh, { hp with composer := comp' })
+            (Compose.checkChangedSlotWith? (beqComposeRef? userRefEq?) hp.composer v).map
+              fun (changed, comp') =>
+                (some (.i32 (if changed then 1 else 0)), jh, { hp with composer := comp' })
           | "androidx/compose/runtime/Composer", "shouldExecute", [.ext .composer, .i32 paramChanged, .i32 flags] =>
             (Compose.shouldExecute? hp.composer (paramChanged != 0) flags.toInt32).map fun res =>
               (some (.i32 (if res then 1 else 0)), jh, hp)
@@ -784,10 +853,11 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/runtime/MutableState", "setValue", [.ext (.stateRef sid), newVal] =>
             match Compose.readMutableState hp.composer sid with
             | some (oldVal, _) =>
-              if oldVal.equalsModeled jh (fun _ => true) && newVal.equalsModeled jh (fun _ => true) then
-                (Compose.writeMutableState (beqComposeStruct jh) hp.composer sid newVal).map fun comp' =>
+              match beqComposeStruct? userEqualsModeled jh oldVal newVal with
+              | some eq =>
+                (Compose.writeMutableState (fun _ _ => eq) hp.composer sid newVal).map fun comp' =>
                   (none, jh, { hp with composer := comp' })
-              else none
+              | none => none
             | none => none
           | "androidx/compose/ui/graphics/drawscope/DrawScope", "toPx-0680j_4", [.ext .drawScope, dpVal] =>
             some (some dpVal, jh, hp)
@@ -1020,30 +1090,51 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             | some ms, some drawNm => some (none, jh, emitNode hp (.canvas drawNm ms))
             | _, _ => none
           | "androidx/compose/foundation/ClickableKt", "combinedClickable-hoGz1lA$default",
-              [modVal, _, _, roleVal, _, onLongClickVal, _, _, _, onClickVal, _, _] =>
-            match extractMods? modVal, extractStr? onClickVal with
-            | some ms, some clickNm =>
-              let roleNm := match roleVal with | .ext (.role r) => some r | _ => none
-              let longClickOpt := match onLongClickVal with | .null => none | v => extractStr? v
-              let attr := ModAttr.combinedClickable roleNm clickNm longClickOpt
-              some (some (.ext (.modifier (ms ++ [attr]))), jh, hp)
-            | _, _ => none
+              [modVal, _, _, roleVal, _, onLongClickVal, _, _, _, onClickVal, .i32 mask, handler] =>
+            if !handler.isNull then none
+            else
+              let roleOpt? : Option (Option String) :=
+                if (mask &&& 4) != 0 then some none
+                else match roleVal with
+                  | .null => some none
+                  | .ext (.role r) => some (some r)
+                  | _ => none
+              let longClickOpt? : Option (Option String) :=
+                if (mask &&& 16) != 0 then some none
+                else match onLongClickVal with
+                  | .null => some none
+                  | v => (extractStr? v).map some
+              match extractMods? modVal, extractStr? onClickVal, roleOpt?, longClickOpt? with
+              | some ms, some clickNm, some roleNm, some longClickOpt =>
+                let attr := ModAttr.combinedClickable roleNm clickNm longClickOpt
+                some (some (.ext (.modifier (ms ++ [attr]))), jh, hp)
+              | _, _, _, _ => none
           | "androidx/compose/foundation/interaction/InteractionSourceKt", "MutableInteractionSource", _ =>
-            some (some (.ext .interactionSource), jh, hp)
+            let id := hp.nextInteractionSourceId
+            some (some (.ext (.interactionSource id)), jh, { hp with nextInteractionSourceId := id + 1 })
           | "androidx/compose/foundation/layout/RowKt", "rowMeasurePolicy", _ =>
             some (some (.ext (.measurePolicy "Row")), jh, hp)
-          | "androidx/compose/foundation/layout/RowScope", "weight$default", [_, modVal, .f32 w, _, _, _] =>
-            (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.weight w.toBits]))), jh, hp)
+          | "androidx/compose/foundation/layout/RowScope", "weight$default",
+              [.ext .rowScope, modVal, .f32 w, _, _, handler] =>
+            if !handler.isNull || !(0 < w.toBits && w.toBits < 0x7f800000) then none
+            else
+              (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.weight w.toBits]))), jh, hp)
           | "androidx/compose/foundation/layout/BoxKt", "maybeCachedBoxMeasurePolicy", _ =>
             some (some (.ext (.measurePolicy "Box")), jh, hp)
-          | "androidx/compose/foundation/layout/SizeKt", "fillMaxWidth$default", [modVal, .f32 frac, .i32 mask, _] =>
-            (extractMods? modVal).map fun ms =>
-              let fOpt := if (mask &&& 1) == 0 then some frac.toBits else none
-              (some (.ext (.modifier (ms ++ [.fillMaxWidth fOpt]))), jh, hp)
-          | "androidx/compose/foundation/layout/SizeKt", "fillMaxSize$default", [modVal, .f32 frac, .i32 mask, _] =>
-            (extractMods? modVal).map fun ms =>
-              let fOpt := if (mask &&& 1) == 0 then some frac.toBits else none
-              (some (.ext (.modifier (ms ++ [.fillMaxSize fOpt]))), jh, hp)
+          | "androidx/compose/foundation/layout/SizeKt", "fillMaxWidth$default",
+              [modVal, .f32 frac, .i32 mask, handler] =>
+            if !handler.isNull then none
+            else
+              (extractMods? modVal).map fun ms =>
+                let fOpt := if (mask &&& 1) == 0 then some frac.toBits else none
+                (some (.ext (.modifier (ms ++ [.fillMaxWidth fOpt]))), jh, hp)
+          | "androidx/compose/foundation/layout/SizeKt", "fillMaxSize$default",
+              [modVal, .f32 frac, .i32 mask, handler] =>
+            if !handler.isNull then none
+            else
+              (extractMods? modVal).map fun ms =>
+                let fOpt := if (mask &&& 1) == 0 then some frac.toBits else none
+                (some (.ext (.modifier (ms ++ [.fillMaxSize fOpt]))), jh, hp)
           | "androidx/compose/foundation/layout/SizeKt", "width-3ABfNKs", [modVal, .f32 dp] =>
             (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.widthDp dp.toBits]))), jh, hp)
           | "androidx/compose/foundation/layout/SizeKt", "size-3ABfNKs", [modVal, .f32 dp] =>
@@ -1072,28 +1163,35 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               some (some (.ext (.modifier (ms ++ [attr]))), jh, hp)
             | _, _, _, _ => none
           | "androidx/compose/foundation/selection/ToggleableKt", "triStateToggleable-oSLSa3U$default",
-              [modVal, .ext (.toggleableState stNm), enVal, roleVal, _, onClickVal, .i32 mask, _] =>
-            match extractMods? modVal, extractBool? enVal, extractStr? onClickVal with
-            | some ms, some eb, some clickNm =>
-              let enabled := if (mask &&& 2) == 0 then eb else true
-              let roleNm := if (mask &&& 4) == 0 then
-                  match roleVal with | .ext (.role r) => some r | _ => none
-                else none
-              let attr := ModAttr.triStateToggleable stNm enabled roleNm clickNm
-              some (some (.ext (.modifier (ms ++ [attr]))), jh, hp)
-            | _, _, _ => none
+              [modVal, .ext (.toggleableState stNm), enVal, roleVal, _, onClickVal, .i32 mask, handler] =>
+            if !handler.isNull then none
+            else
+              let roleOpt? : Option (Option String) :=
+                if (mask &&& 4) != 0 then some none
+                else match roleVal with
+                  | .null => some none
+                  | .ext (.role r) => some (some r)
+                  | _ => none
+              match extractMods? modVal, extractBool? enVal, extractStr? onClickVal, roleOpt? with
+              | some ms, some eb, some clickNm, some roleNm =>
+                let enabled := if (mask &&& 2) == 0 then eb else true
+                let attr := ModAttr.triStateToggleable stNm enabled roleNm clickNm
+                some (some (.ext (.modifier (ms ++ [attr]))), jh, hp)
+              | _, _, _, _ => none
           | "androidx/compose/ui/semantics/SemanticsModifierKt", "semantics", [modVal, mergeVal, _] =>
             match extractMods? modVal, extractBool? mergeVal with
             | some ms, some mb =>
               some (some (.ext (.modifier (ms ++ [.semantics mb]))), jh, hp)
             | _, _ => none
           | "androidx/compose/ui/semantics/SemanticsModifierKt", "semantics$default",
-              [modVal, mergeVal, lamVal, .i32 mask, _] =>
-            match extractMods? modVal, extractBool? mergeVal, extractStr? lamVal with
-            | some ms, some mb, some lamNm =>
-              let merge := if (mask &&& 1) == 0 then mb else false
-              some (some (.ext (.modifier (ms ++ [.semanticsLambda merge lamNm]))), jh, hp)
-            | _, _, _ => none
+              [modVal, mergeVal, lamVal, .i32 mask, handler] =>
+            if !handler.isNull then none
+            else
+              match extractMods? modVal, extractBool? mergeVal, extractStr? lamVal with
+              | some ms, some mb, some lamNm =>
+                let merge := if (mask &&& 1) == 0 then mb else false
+                some (some (.ext (.modifier (ms ++ [.semanticsLambda merge lamNm]))), jh, hp)
+              | _, _, _ => none
           | "androidx/compose/ui/semantics/SemanticsModifierKt", "clearAndSetSemantics", [modVal, lamVal] =>
             match extractMods? modVal, extractStr? lamVal with
             | some ms, some lamNm =>
@@ -1114,7 +1212,14 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             | _, _ => none
           | "androidx/compose/material3/IconKt", "Icon-ww6aTOc",
               .ext (.iconVector vec) :: descVal :: modVal :: _ =>
-            (extractMods? modVal).map fun ms => (none, jh, emitNode hp (.icon vec (extractStr? descVal) ms))
+            let descOpt? : Option (Option String) :=
+              match descVal with
+              | .null => some none
+              | .str s => some (some s)
+              | _ => none
+            match descOpt?, extractMods? modVal with
+            | some descOpt, some ms => some (none, jh, emitNode hp (.icon vec descOpt ms))
+            | _, _ => none
           | "androidx/compose/material3/IconButtonKt", "IconButton",
               [onClickVal, modVal, _, _, _, _, contentVal, _, _, _] =>
             match extractMods? modVal, extractStr? onClickVal with
@@ -1228,8 +1333,6 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
                 | [] => none
               | none => none
             | _, _, _ => none
-          | "kotlinx/collections/immutable/ExtensionsKt", "toImmutableList", [xs] =>
-            some (some xs, jh, hp)
           | _, _, _ =>
             match userInvokeStatic ⟨pc, stk, locs, jh, hp⟩ cls method desc args with
             | some r => some r

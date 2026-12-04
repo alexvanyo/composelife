@@ -63,10 +63,9 @@ private class LeanFixturesSourceScanner(
         return !isIdRest && ch != '.'
     }
 
-    private fun isInterpStart(i: Int, preserve: Boolean): Boolean {
+    private fun isInterpStart(i: Int): Boolean {
         val ch = source[i]
-        val allowed = ch == 's' || (allowMessageInterpolation && (ch == 'm' || ch == 'f'))
-        return !preserve && allowed && isTokenStart(i) && source.startsWith("!\"", i + 1)
+        return (ch == 's' || ch == 'f' || ch == 'm') && isTokenStart(i) && source.startsWith("!\"", i + 1)
     }
 
     private fun stepToken(i: Int, preserve: Boolean): Int = when {
@@ -74,7 +73,7 @@ private class LeanFixturesSourceScanner(
         source[i] == '«' -> copyGuillemetIdent(i)
         source[i] == '\'' -> scanCharLiteralOrKeep(i, preserve)
         source[i] == 'r' -> scanRawStringOrKeep(i, preserve)
-        isInterpStart(i, preserve) -> scanInterpolatedString(i)
+        isInterpStart(i) -> scanInterpolatedString(i, preserve)
         source[i] == '"' -> scanDoubleQuotedString(i, preserve)
         else -> i
     }
@@ -118,19 +117,27 @@ private class LeanFixturesSourceScanner(
         return end
     }
 
-    private fun scanInterpolatedString(start: Int): Int {
-        out.append("   ")
+    private fun scanInterpolatedString(start: Int, preserve: Boolean): Int {
+        if (preserve || (source[start] == 'm' && !allowMessageInterpolation)) {
+            out.append(source, start, start + 3)
+        } else {
+            out.append("   ")
+        }
         var i = start + 3
         var closed = false
         while (i < source.length) {
             val ch = source[i]
             if (ch == '\\' && i + 1 < source.length) {
-                out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
+                if (preserve) {
+                    out.append(source, i, i + 2)
+                } else {
+                    out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
+                }
                 i += 2
             } else if (ch == '{') {
-                i = scanInterpolatedExpr(i)
+                i = scanInterpolatedExpr(i, preserve)
             } else {
-                out.append(if (ch == '\n') '\n' else ' ')
+                out.append(if (preserve || ch == '\n') ch else ' ')
                 i++
                 if (ch == '"') {
                     closed = true
@@ -142,12 +149,12 @@ private class LeanFixturesSourceScanner(
         return i
     }
 
-    private fun scanInterpolatedExpr(openBrace: Int): Int {
-        out.append(' ')
+    private fun scanInterpolatedExpr(openBrace: Int, preserve: Boolean): Int {
+        out.append(if (preserve) '{' else ' ')
         var i = openBrace + 1
         var depth = 1
         while (i < source.length && depth > 0) {
-            val next = stepToken(i, preserve = false)
+            val next = stepToken(i, preserve = preserve)
             i = when {
                 next > i -> next
 
@@ -159,7 +166,7 @@ private class LeanFixturesSourceScanner(
 
                 source[i] == '}' -> {
                     depth--
-                    out.append(if (depth == 0) ' ' else '}')
+                    out.append(if (depth == 0 && !preserve) ' ' else '}')
                     i + 1
                 }
 

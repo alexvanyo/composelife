@@ -50,10 +50,12 @@ private val forbiddenLeanBodyRules = listOf(
                 """tactic|macro|init|app_elaborator|builtin_command_elab|builtin_term_elab|""" +
                 """builtin_tactic|builtin_macro|builtin_init)\b""",
         ),
-    "environment mutation API" to
+    "message interpolation (m!\"...\")" to Regex("""(?<![`.\w])m!""""),
+    "environment/state mutation or dynamic syntax API" to
         Regex(
             """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
-                """setEnv|modifyEnv|Environment\.add)(?![`\w])""",
+                """setEnv|modifyEnv|Environment\.add|modifyThe|setThe|Core\.State|Core\.Context|""" +
+                """withOptions|mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|Name\.mkStr)(?![`\w])""",
         ),
 )
 

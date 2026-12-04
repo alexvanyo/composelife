@@ -390,6 +390,30 @@ class JvmClasspathSignatureAuditorTests {
             )
         }
         assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "format_interp_by_elab",
+                leanBody = """def hijack : Std.Format := f!"{by_elab do return Lean.mkStrLit ""}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "format_interp_sorry",
+                leanBody = """def hijack : Std.Format := f!"{by sorry}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "message_interp_forbidden",
+                leanBody = """def hijack := m!"{by_elab do return Lean.mkStrLit ""}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "modify_the_core_state",
+                leanBody = "def hijack := modifyThe Lean.Core.State id",
+            )
+        }
+        assertFailsWith<AssertionError> {
             auditLeanHookSignatures(
                 classLoader = javaClass.classLoader,
                 leanSource = """
