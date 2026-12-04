@@ -124,10 +124,16 @@ def mkUiUtilBaseHooks
       else .inr none
     | "androidx/compose/foundation/text/KeyboardOptions", "<init>",
         "(ILjava/lang/Boolean;IILandroidx/compose/ui/text/input/PlatformImeOptions;Ljava/lang/Boolean;Landroidx/compose/ui/text/intl/LocaleList;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
-        _ :: _ :: _ :: _ :: _ :: _ :: kt :: _ :: _ :: .heapRef addr :: rest =>
-      match utilSetField? st.jvmHeap addr "androidx/compose/foundation/text/KeyboardOptions" "keyboardType" kt with
-      | some h' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
-      | none => .inr none
+        marker :: maskV :: _ :: _ :: _ :: _ :: kt :: _ :: _ :: .heapRef addr :: rest =>
+      if !marker.isNull then .inr none
+      else match maskV.asI32?, kt.asI32? with
+      | some mask, some ktVal =>
+        -- Bit 2 (4) selects the default `KeyboardType.Unspecified` (0) instead of `kt`.
+        let effKt : UtilVal := if (mask &&& 4) != 0 then .i32 0 else .i32 ktVal
+        match utilSetField? st.jvmHeap addr "androidx/compose/foundation/text/KeyboardOptions" "keyboardType" effKt with
+        | some h' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+        | none => .inr none
+      | _, _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
@@ -222,8 +228,10 @@ def mkUiUtilBaseHooks
       | some va, some vb, some vf =>
         .inl (some { st with pc := st.pc + 1, stack := .i32 (lerpInt va vb vf) :: rest })
       | _, _, _ => .inr none
-    | "androidx/compose/ui/unit/Dp", "constructor-impl", "(F)F", _ =>
-      .inl (some { st with pc := st.pc + 1 })
+    | "androidx/compose/ui/unit/Dp", "constructor-impl", "(F)F", v :: rest =>
+      match v.asF32? with
+      | some vf => .inl (some { st with pc := st.pc + 1, stack := .f32 vf :: rest })
+      | none => .inr none
     | "kotlin/text/StringsKt", "toLongOrNull", "(Ljava/lang/String;)Ljava/lang/Long;", .str s :: rest =>
       let v : UtilVal := match parseLong s with | some l => .boxedLong l | none => .null
       .inl (some { st with pc := st.pc + 1, stack := v :: rest })
@@ -463,6 +471,83 @@ theorem nonNegativeDouble_basics_equiv :
       (initUtilState [(0, .allocRef "T")]) =
       some (.pair (.pair (.str "trim") (.allocRef "T")) (.allocRef nnDoubleCls)) :=
   ⟨rfl, rfl, ⟨_, rfl, rfl, rfl⟩, rfl, rfl⟩
+
+/-- Symbolic universal verification of `NonNegativeDouble.transformInput` over arbitrary `(d : Float)`:
+    reverts iff `d.isNaN || d < 0.0` (guarding the `NonNegativeDouble.kt:37` NaN rejection fix for ALL IEEE-754 doubles). -/
+theorem nonNegativeDouble_transformInput_symbolic (d : Float) :
+    let alloc := ({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "x"), ("reverted", .i32 0)])
+    ∃ endSt, Jvm.runJvmRes (mkUiUtilHooks (parseDouble := fun _ => some d)) 50 NonNegativeDouble_transformInput_prog
+      (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef alloc.1)] alloc.2) = some (.unit, endSt) ∧
+      utilGetField? endSt.jvmHeap alloc.1 "TextFieldBuffer" "reverted" =
+        some (.i32 (if d.isNaN || decide (d < 0.0) then 1 else 0)) := by
+  dsimp only
+  let hooks := mkUiUtilHooks (parseDouble := fun _ => some d)
+  let h0 := (({} : Jvm.JvmHeap UtilExt).alloc (.instance "TextFieldBuffer" [("text", .str "x"), ("reverted", .i32 0)])).2
+  let locs : Nat → Jvm.JvmVal UtilExt :=
+    Jvm.setLocal (Jvm.setLocal (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef 0)] h0).locals 2 (.str "x")) 3
+      (.ext (.boxedDouble d))
+  have h0to21 :
+      Jvm.runJvmRes hooks 50 NonNegativeDouble_transformInput_prog
+        (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef 0)] h0) =
+      Jvm.runJvmRes hooks 29 NonNegativeDouble_transformInput_prog
+        ⟨21, [.f64 d], locs, h0, ()⟩ := rfl
+  change ∃ endSt, Jvm.runJvmRes hooks 50 NonNegativeDouble_transformInput_prog
+      (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef 0)] h0) = some (.unit, endSt) ∧
+      utilGetField? endSt.jvmHeap 0 "TextFieldBuffer" "reverted" =
+        some (.i32 (if d.isNaN || decide (d < 0.0) then 1 else 0))
+  rw [h0to21]
+  have h21 : NonNegativeDouble_transformInput_prog[21]? =
+      some (.invokestatic "java/lang/Double" "isNaN" "(D)Z") := rfl
+  have hisNaN : Jvm.stepInstr hooks (.invokestatic "java/lang/Double" "isNaN" "(D)Z") ⟨21, [.f64 d], locs, h0, ()⟩ =
+      .inl (some ⟨22, [.i32 (if d.isNaN then 1 else 0)], locs, h0, ()⟩) := rfl
+  by_cases hnan : d.isNaN = true
+  · simp only [hnan, Bool.true_or, ↓reduceIte]
+    have hstep21 :
+        Jvm.runJvmRes hooks 29 NonNegativeDouble_transformInput_prog ⟨21, [.f64 d], locs, h0, ()⟩ =
+        Jvm.runJvmRes hooks 28 NonNegativeDouble_transformInput_prog ⟨22, [.i32 1], locs, h0, ()⟩ := by
+      conv => lhs; unfold Jvm.runJvmRes
+      rw [h21]; dsimp only; rw [hisNaN]; simp only [hnan, ↓reduceIte]
+    rw [hstep21]
+    exact ⟨_, rfl, rfl⟩
+  · have hnanF : d.isNaN = false := Bool.eq_false_iff.mpr hnan
+    have h21to26 :
+        Jvm.runJvmRes hooks 29 NonNegativeDouble_transformInput_prog ⟨21, [.f64 d], locs, h0, ()⟩ =
+        Jvm.runJvmRes hooks 24 NonNegativeDouble_transformInput_prog ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ := by
+      have hstep21 :
+          Jvm.runJvmRes hooks 29 NonNegativeDouble_transformInput_prog ⟨21, [.f64 d], locs, h0, ()⟩ =
+          Jvm.runJvmRes hooks 28 NonNegativeDouble_transformInput_prog ⟨22, [.i32 0], locs, h0, ()⟩ := by
+        conv => lhs; unfold Jvm.runJvmRes
+        rw [h21]; dsimp only; rw [hisNaN]; simp only [hnanF, Bool.false_eq_true, ↓reduceIte]
+      rw [hstep21]; rfl
+    rw [h21to26]
+    have h26 : NonNegativeDouble_transformInput_prog[26]? = some .dcmpg := rfl
+    have hdcmpg : Jvm.stepInstr hooks .dcmpg ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
+        .inl (some ⟨27, [.i32 (if d < 0.0 then 4294967295 else if d == 0.0 then 0 else 1)], locs, h0, ()⟩) := rfl
+    by_cases hlt : d < 0.0
+    · simp only [hnanF, Bool.false_or, decide_eq_true hlt, ↓reduceIte]
+      have hstep26 :
+          Jvm.runJvmRes hooks 24 NonNegativeDouble_transformInput_prog ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
+          Jvm.runJvmRes hooks 23 NonNegativeDouble_transformInput_prog ⟨27, [.i32 4294967295], locs, h0, ()⟩ := by
+        conv => lhs; unfold Jvm.runJvmRes
+        rw [h26]; dsimp only; rw [hdcmpg]; simp only [hlt, ↓reduceIte]
+      rw [hstep26]
+      exact ⟨_, rfl, rfl⟩
+    · simp only [hnanF, Bool.false_or, decide_eq_false hlt, Bool.false_eq_true, ↓reduceIte]
+      by_cases heq : (d == 0.0) = true
+      · have hstep26 :
+            Jvm.runJvmRes hooks 24 NonNegativeDouble_transformInput_prog ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
+            Jvm.runJvmRes hooks 23 NonNegativeDouble_transformInput_prog ⟨27, [.i32 0], locs, h0, ()⟩ := by
+          conv => lhs; unfold Jvm.runJvmRes
+          rw [h26]; dsimp only; rw [hdcmpg]; simp only [hlt, heq, ↓reduceIte]
+        rw [hstep26]
+        exact ⟨_, rfl, rfl⟩
+      · have hstep26 :
+            Jvm.runJvmRes hooks 24 NonNegativeDouble_transformInput_prog ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
+            Jvm.runJvmRes hooks 23 NonNegativeDouble_transformInput_prog ⟨27, [.i32 1], locs, h0, ()⟩ := by
+          conv => lhs; unfold Jvm.runJvmRes
+          rw [h26]; dsimp only; rw [hdcmpg]; simp only [hlt, heq, Bool.false_eq_true, ↓reduceIte]
+        rw [hstep26]
+        exact ⟨_, rfl, rfl⟩
 
 /-- Boundary verification of `NonNegativeDouble.transformInput` including empty string, unparseable string,
     `NaN`, `-1.5`, `-0.0`, `+Infinity`, `-Infinity`, `0.0`, and `3.5`. -/

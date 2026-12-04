@@ -108,25 +108,32 @@ def cellsOverlayHooks
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRect-n-J9OG0$default",
-          .ext .drawScope :: .i64 color :: _ :: _ :: .f32 alpha :: _ =>
-        some (none, st.jvmHeap,
-          { st.heap with user := { st.heap.user with rectColor := some color, rectAlpha := some alpha } })
-      | "com/alexvanyo/composelife/ui/cells/DashedDrawingKt", "drawSymmetricDashedRect-3IgeMak$default",
-          .ext .drawScope :: .i64 color :: .f32 strokeW :: .heapRef arrAddr :: .f32 phase :: _ =>
-        let intervals? : Option (List Float32) :=
-          match st.jvmHeap.get? arrAddr with
-          | some (.floatArray arr) => some arr.toList
-          | _ => none
-        match intervals? with
-        | some ivs =>
+          [.ext .drawScope, .i64 color, _, _, .f32 alpha, _, _, _, .i32 defaultMask, marker] =>
+        if !marker.isNull || (defaultMask &&& 1) != 0 then none
+        else
+          -- Bit 3 (8) selects default `alpha = 1.0f`.
+          let effAlpha : Float32 := if (defaultMask &&& 8) != 0 then (1.0 : Float32) else alpha
           some (none, st.jvmHeap,
-            { st.heap with
-              user := { st.heap.user with
-                dashedColor := some color
-                dashedStrokeWidth := some strokeW
-                dashedIntervals := some ivs
-                dashedPhase := some phase } })
-        | none => none
+            { st.heap with user := { st.heap.user with rectColor := some color, rectAlpha := some effAlpha } })
+      | "com/alexvanyo/composelife/ui/cells/DashedDrawingKt", "drawSymmetricDashedRect-3IgeMak$default",
+          [.ext .drawScope, .i64 color, .f32 strokeW, .heapRef arrAddr, .f32 phase, _, .i32 defaultMask, marker] =>
+        -- Bits 0..3 correspond to verified args (color, strokeWidth, intervals, phase).
+        if !marker.isNull || (defaultMask &&& 15) != 0 then none
+        else
+          let intervals? : Option (List Float32) :=
+            match st.jvmHeap.get? arrAddr with
+            | some (.floatArray arr) => some arr.toList
+            | _ => none
+          match intervals? with
+          | some ivs =>
+            some (none, st.jvmHeap,
+              { st.heap with
+                user := { st.heap.user with
+                  dashedColor := some color
+                  dashedStrokeWidth := some strokeW
+                  dashedIntervals := some ivs
+                  dashedPhase := some phase } })
+          | none => none
       | "com/alexvanyo/composelife/ui/cells/SelectingBoxKt", "SelectingBox-iJQMabo", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesKt", "getCurrentShape",

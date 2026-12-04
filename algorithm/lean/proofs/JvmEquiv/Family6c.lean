@@ -621,7 +621,7 @@ private theorem u8_toUInt32_toUInt8 (b : UInt8) : b.toUInt32.toUInt8 = b := by
   rw [UInt32.toUInt8, UInt8.toUInt32]
   simp
 
-private theorem u8_sext_toUInt8 (b : UInt8) :
+private theorem u8_sext_toUInt8_f6c (b : UInt8) :
     (UInt32.ofBitVec ((b.toUInt32.toBitVec.setWidth 8).signExtend 32)).toUInt8 = b := by
   apply UInt8.eq_of_toBitVec_eq
   rw [UInt32.toUInt8]
@@ -657,7 +657,7 @@ private theorem stepStatic_formatRLEItem_sext
             (UInt32.ofBitVec ((tag.toUInt32.toBitVec.setWidth 8).signExtend 32)).toUInt8
             count) :: rest,
           locs, jh, hp⟩) := rfl
-  rw [hfn, u8_sext_toUInt8]
+  rw [hfn, u8_sext_toUInt8_f6c]
 
 private theorem stepStatic_formatRLEItemLength
     {pc : Nat} {count : UInt32} {rest : List JvmVal} {locs : Nat → JvmVal}

@@ -32,7 +32,7 @@ inductive TimeExt where
   | composerEmpty
   | composer
   | joinedKey (left right : TimeExt)
-  | keyHeapRef (addr : Nat)
+  | keyList (elems : List TimeExt)
   | keyI32 (v : UInt32)
   | keyI64 (v : UInt64)
   | keyBool (b : Bool)
@@ -43,24 +43,121 @@ inductive TimeExt where
   | closureRef (closureId : Nat)
   | companion (cls : String)
   | unit
-  deriving DecidableEq, Repr, Inhabited
+  deriving Repr, Inhabited
+
+/-- Structural boolean equality on `TimeExt` values (including recursive `keyList`, `joinedKey`, `keyPair`). -/
+def beqTimeExt : TimeExt → TimeExt → Bool
+  | .period p1, .period p2 => decide (p1 = p2)
+  | .timeUnit u1, .timeUnit u2 => decide (u1 = u2)
+  | .instant e1, .instant e2 => decide (e1 = e2)
+  | .timeZone tz1, .timeZone tz2 => decide (tz1 = tz2)
+  | .clock c1, .clock c2 => decide (c1 = c2)
+  | .durationUnit u1, .durationUnit u2 => decide (u1 = u2)
+  | .composerEmpty, .composerEmpty => true
+  | .composer, .composer => true
+  | .joinedKey l1 r1, .joinedKey l2 r2 => beqTimeExt l1 l2 && beqTimeExt r1 r2
+  | .keyList xs, .keyList ys => beqTimeExtList xs ys
+  | .keyI32 v1, .keyI32 v2 => decide (v1 = v2)
+  | .keyI64 v1, .keyI64 v2 => decide (v1 = v2)
+  | .keyBool b1, .keyBool b2 => decide (b1 = b2)
+  | .keyStr s1, .keyStr s2 => decide (s1 = s2)
+  | .keyNull, .keyNull => true
+  | .keyPair a1 b1, .keyPair a2 b2 => beqTimeExt a1 a2 && beqTimeExt b1 b2
+  | .stateRef id1, .stateRef id2 => decide (id1 = id2)
+  | .closureRef id1, .closureRef id2 => decide (id1 = id2)
+  | .companion c1, .companion c2 => decide (c1 = c2)
+  | .unit, .unit => true
+  | _, _ => false
+where
+  beqTimeExtList : List TimeExt → List TimeExt → Bool
+    | [], [] => true
+    | x :: xs, y :: ys => beqTimeExt x y && beqTimeExtList xs ys
+    | _, _ => false
+
+theorem beqTimeExt_refl : ∀ x : TimeExt, beqTimeExt x x = true
+  | .period _ | .timeUnit _ | .instant _ | .timeZone _ | .clock _ | .durationUnit _
+  | .composerEmpty | .composer | .keyI32 _ | .keyI64 _ | .keyBool _ | .keyStr _
+  | .keyNull | .stateRef _ | .closureRef _ | .companion _ | .unit => by simp [beqTimeExt]
+  | .joinedKey l r => by simp [beqTimeExt, beqTimeExt_refl l, beqTimeExt_refl r]
+  | .keyPair a b => by simp [beqTimeExt, beqTimeExt_refl a, beqTimeExt_refl b]
+  | .keyList xs => by
+    simp only [beqTimeExt]
+    exact beqTimeExtList_refl xs
+where
+  beqTimeExtList_refl : ∀ xs : List TimeExt, beqTimeExt.beqTimeExtList xs xs = true
+    | [] => rfl
+    | x :: xs => by simp [beqTimeExt.beqTimeExtList, beqTimeExt_refl x, beqTimeExtList_refl xs]
+
+theorem eq_of_beqTimeExt : ∀ {x y : TimeExt}, beqTimeExt x y = true → x = y
+  | .period p1, .period p2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .timeUnit u1, .timeUnit u2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .instant e1, .instant e2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .timeZone tz1, .timeZone tz2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .clock c1, .clock c2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .durationUnit u1, .durationUnit u2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .composerEmpty, .composerEmpty, _ => rfl
+  | .composer, .composer, _ => rfl
+  | .joinedKey l1 r1, .joinedKey l2 r2, h => by
+    simp [beqTimeExt] at h
+    rw [eq_of_beqTimeExt h.1, eq_of_beqTimeExt h.2]
+  | .keyList xs, .keyList ys, h => by
+    simp only [beqTimeExt] at h
+    exact congrArg _ (eq_of_beqTimeExtList h)
+  | .keyI32 v1, .keyI32 v2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .keyI64 v1, .keyI64 v2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .keyBool b1, .keyBool b2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .keyStr s1, .keyStr s2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .keyNull, .keyNull, _ => rfl
+  | .keyPair a1 b1, .keyPair a2 b2, h => by
+    simp [beqTimeExt] at h
+    rw [eq_of_beqTimeExt h.1, eq_of_beqTimeExt h.2]
+  | .stateRef id1, .stateRef id2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .closureRef id1, .closureRef id2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .companion c1, .companion c2, h => by simp [beqTimeExt] at h; exact congrArg _ h
+  | .unit, .unit, _ => rfl
+where
+  eq_of_beqTimeExtList : ∀ {xs ys : List TimeExt}, beqTimeExt.beqTimeExtList xs ys = true → xs = ys
+    | [], [], _ => rfl
+    | x :: xs, y :: ys, h => by
+      simp [beqTimeExt.beqTimeExtList] at h
+      rw [eq_of_beqTimeExt h.1, eq_of_beqTimeExtList h.2]
+
+instance : DecidableEq TimeExt := fun a b =>
+  if h : beqTimeExt a b = true then isTrue (eq_of_beqTimeExt h)
+  else isFalse (fun heq => h (heq ▸ beqTimeExt_refl a))
 
 abbrev JvmVal := Jvm.JvmVal TimeExt
 
-/-- Project a JVM value into a `TimeExt` key tree node for `Composer.joinKey`; fails closed (`none`) on unmodeled values. -/
-def valToKeyExt? : JvmVal → Option TimeExt
-  | .ext e => some e
-  | .heapRef addr => some (.keyHeapRef addr)
-  | .i32 v => some (.keyI32 v)
-  | .i64 v => some (.keyI64 v)
-  | .bool b => some (.keyBool b)
-  | .str s => some (.keyStr s)
-  | .null => some .keyNull
-  | .pair a b =>
-    match valToKeyExt? a, valToKeyExt? b with
+/-- Project a JVM value into a structural `TimeExt` key tree node for `Composer.joinKey`
+(extracting `ArrayList` contents structurally rather than comparing heap addresses);
+fails closed (`none`) on unmodeled values. -/
+def valToKeyExtAux (jh : Jvm.JvmHeap TimeExt) : Nat → JvmVal → Option TimeExt
+  | 0, _ => none
+  | _, .ext e => some e
+  | fuel + 1, .heapRef addr =>
+    match jh.get? addr with
+    | some (.instance "java/util/ArrayList" fields) =>
+      match fields.lookup "arr" with
+      | some (.heapRef arrAddr) =>
+        match jh.get? arrAddr with
+        | some (.objArray _ elems) =>
+          (elems.toList.mapM (valToKeyExtAux jh fuel)).map TimeExt.keyList
+        | _ => none
+      | _ => none
+    | _ => none
+  | _, .i32 v => some (.keyI32 v)
+  | _, .i64 v => some (.keyI64 v)
+  | _, .bool b => some (.keyBool b)
+  | _, .str s => some (.keyStr s)
+  | _, .null => some .keyNull
+  | fuel + 1, .pair a b =>
+    match valToKeyExtAux jh fuel a, valToKeyExtAux jh fuel b with
     | some ka, some kb => some (.keyPair ka kb)
     | _, _ => none
-  | _ => none
+  | _, _ => none
+
+def valToKeyExt? (jh : Jvm.JvmHeap TimeExt) (v : JvmVal) : Option TimeExt :=
+  valToKeyExtAux jh 8 v
 
 /-! ### Lightweight Compose Slot-Table Model for Movable Groups & Remember -/
 
@@ -129,21 +226,21 @@ def endMovableGroup {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
   | _ :: rest => { m with groupStack := rest }
   | [] => m
 
-def checkChangedSlot {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool)
+def checkChangedSlot {Val : Type} [Inhabited Val] (beqGroup beqSlot : Val → Val → Bool)
     (m : ComposerModel Val) (newVal : Val) : Bool × ComposerModel Val :=
   match m.groupStack with
   | f :: rest =>
-    match findGroup? beqVal f.key f.dataKey m.groups with
+    match findGroup? beqGroup f.key f.dataKey m.groups with
     | some g =>
       match g.slots[f.cursor]? with
       | some oldVal =>
-        let changed := !(beqVal oldVal newVal)
+        let changed := !(beqSlot oldVal newVal)
         let slots' := listSetAt g.slots f.cursor newVal
-        let groups' := updateGroup beqVal f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
+        let groups' := updateGroup beqGroup f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
         (changed, { m with groups := groups', groupStack := { f with cursor := f.cursor + 1 } :: rest })
       | none =>
         let slots' := g.slots ++ [newVal]
-        let groups' := updateGroup beqVal f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
+        let groups' := updateGroup beqGroup f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
         (true, { m with groups := groups', groupStack := { f with cursor := f.cursor + 1 } :: rest })
     | none => (true, m)
   | [] => (true, m)
@@ -205,6 +302,10 @@ structure TimeHeap where
   clockNow : Nat → Int64 := fun _ => 0
   untilTz : Int64 → Int64 → Model.DateTimeUnit → String → Int64 := defaultUntilTz
   untilTime : Int64 → Int64 → Model.TimeBasedUnit → Int64 := defaultUntilTime
+  /-- Caller-supplied JVM reference-identity witness for value-like `TimeExt` objects (`Instant`,
+  `DateTimeUnit`, `TimeZone`) when the same JVM object reference is reused across recomposition;
+  defaults to `false` (conservative: `changedInstance` treats value objects as changed). -/
+  sameInstance : TimeExt → Bool := fun _ => false
   deriving Inhabited
 
 abbrev JvmState := Jvm.JvmState TimeExt TimeHeap
@@ -219,10 +320,6 @@ def normalizeTimeClass : String → String
   | "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$4$1" =>
     "PeriodUntilKt$progressivePeriodUntil$4$1"
   | cls => cls
-
-/-- Structural equality on `TimeExt` values used by `Intrinsics.areEqual` and Compose slots. -/
-def beqTimeExt : TimeExt → TimeExt → Bool :=
-  fun a b => decide (a = b)
 
 /-- Reference identity on `TimeExt` used by `if_acmpeq` / `if_acmpne`. -/
 def beqRefTimeExt : TimeExt → TimeExt → Option Bool
@@ -243,11 +340,25 @@ def beqRefTimeExt : TimeExt → TimeExt → Option Bool
   | .closureRef _, .composerEmpty => some false
   | .composerEmpty, .composer => some false
   | .composer, .composerEmpty => some false
+  | .clock a, .clock b => some (a == b)
   | .stateRef a, .stateRef b => some (a == b)
   | .closureRef a, .closureRef b => some (a == b)
   | .composer, .composer => some true
   | .unit, .unit => some true
   | _, _ => none
+
+/-- Reference-identity comparison for `Composer.changedInstance` (`===` on JVM references;
+returns `false` / changed when reference identity is not established). -/
+def beqTimeRef (refEqExt : TimeExt → TimeExt → Option Bool) (a b : JvmVal) : Bool :=
+  (Jvm.JvmVal.refEq? refEqExt a b).getD false
+
+/-- Extend `beqRefTimeExt` with an explicit caller-supplied reference-identity witness
+for value-like `TimeExt` objects (such as `Instant`, `DateTimeUnit`, `TimeZone`) when the same
+JVM object reference is reused across recomposition. -/
+def refEqWith (sameInstance : TimeExt → Bool) (a b : TimeExt) : Option Bool :=
+  match beqRefTimeExt a b with
+  | some r => some r
+  | none => if beqTimeExt a b && sameInstance a then some true else none
 
 /-- Initial JVM execution state for `time-util` verification. -/
 def initTimeJvmState (slots : List (Nat × JvmVal))
@@ -350,9 +461,10 @@ def applyDateTimePeriodDefault (mask : UInt32) (yr mon day hr min sec : UInt32)
 def stepComposerInterface (st : JvmState) (method _desc : String) :
     Option JvmState ⊕ Option JvmVal :=
   let beqV := Jvm.JvmVal.beqVal beqTimeExt
+  let beqRef := beqTimeRef (refEqWith st.heap.sameInstance)
   match method, st.stack with
   | "joinKey", right :: left :: .ext .composer :: rest =>
-    match valToKeyExt? left, valToKeyExt? right with
+    match valToKeyExt? st.jvmHeap left, valToKeyExt? st.jvmHeap right with
     | some kl, some kr =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.joinedKey kl kr) :: rest })
     | _, _ => .inr none
@@ -366,7 +478,7 @@ def stepComposerInterface (st : JvmState) (method _desc : String) :
     let comp' := Compose.endMovableGroup st.heap.composer
     .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
   | "changedInstance", v :: .ext .composer :: rest =>
-    let (changed, comp') := Compose.checkChangedSlot beqV st.heap.composer v
+    let (changed, comp') := Compose.checkChangedSlot beqV beqRef st.heap.composer v
     .inl (some { st with
       pc := st.pc + 1
       stack := .i32 (if changed then 1 else 0) :: rest

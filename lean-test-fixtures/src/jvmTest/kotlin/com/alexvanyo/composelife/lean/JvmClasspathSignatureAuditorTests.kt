@@ -343,6 +343,77 @@ class JvmClasspathSignatureAuditorTests {
                 sourceLabel = "test-missing-java-subtype.lean",
             )
         }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "ident_bang_quote_desync",
+                leanBody = """
+                    |def x! (_ : String) : Unit := ()
+                    |def g := x!"{"
+                    |axiom forged : False
+                    |-- "}"
+                """.trimMargin(),
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "prime_r_quote_desync",
+                leanBody = """
+                    |def f'r (_ : String) : Unit := ()
+                    |def g := f'r"\""
+                    |axiom forged : False
+                    |-- "
+                """.trimMargin(),
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "guillemet_debug_option",
+                leanBody = "set_option «debug».skipKernelTC true",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "tactic_attr_bypass",
+                leanBody = "@[tactic Lean.Parser.Tactic.skip] def hijack := 1",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "init_attr_bypass",
+                leanBody = "@[init] def hijack := 1",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "qualified_addDecl",
+                leanBody = "def hijack := Lean.addDecl",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            auditLeanHookSignatures(
+                classLoader = javaClass.classLoader,
+                leanSource = """
+                    |private def myUserInvokeStatic (cls method : String) : Unit :=
+                    |  match cls, method with
+                    |  | "java/lang/Integer", "nonExistentMethod" => ()
+                    |  | _, _ => ()
+                """.trimMargin(),
+                sourceLabel = "test-case-variant-user-invoke.lean",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            auditLeanHookSignatures(
+                classLoader = javaClass.classLoader,
+                leanSource = """
+                    |private def stepInvokeStatic (cls method : String) : Unit :=
+                    |  match cls, method with
+                    |  | "androidx/compose/runtime/NonExistentComposer", "foo" => ()
+                    |  | _, _ => ()
+                """.trimMargin(),
+                sourceLabel = "test-missing-androidx-module.lean",
+                requireProjectClassesOnClasspath = true,
+            )
+        }
     }
 
     internal open class FieldHolder {

@@ -39,8 +39,11 @@ lean {
     packageName = "com.alexvanyo.composelife.ui.util"
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/util/TargetStateKt.class",
+        "com/alexvanyo/composelife/ui/util/TargetStateKt\$not\$1.class",
+        "com/alexvanyo/composelife/ui/util/TargetState\$Single.class",
         "com/alexvanyo/composelife/ui/util/TargetState\$InProgress.class",
         "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt.class",
+        "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt\$Easing\$\$inlined\$sortedBy\$1.class",
         "com/alexvanyo/composelife/ui/util/ColorComponentKt.class",
         "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt.class",
         "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt\$lerp\$1.class",

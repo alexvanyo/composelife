@@ -93,8 +93,10 @@ def selHandleHooksWith
       | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$1", args =>
         runDpGetter SelectionHandleKt_SelectionHandle_FNF3uiM_lambda_0_1_prog args st.jvmHeap st.heap
       | "androidx/compose/material3/SurfaceKt", "Surface-T9BRK9s",
-          [modVal, shapeVal, .i64 color, _, _, .f32 elev, _, contentVal, _, _, _] =>
-        match extractMods? modVal, contentVal with
+          [modVal, shapeVal, .i64 color, _, _, .f32 elev, _, contentVal, .ext .composer, .i32 _, .i32 defaultMask] =>
+        -- Verified parameters: modifier (bit 0), shape (bit 1), color (bit 2), shadowElevation (bit 5) -> mask 39.
+        if (defaultMask &&& 39) != 0 then none
+        else match extractMods? modVal, contentVal with
         | some baseMods, .ext (.composableLambda _ t _ _) | some baseMods, .ext (.lambda t _ _) =>
           match runSurfaceContent t st.jvmHeap st.heap with
           | some (children, jh', hp') =>

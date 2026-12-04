@@ -1343,12 +1343,22 @@ private theorem traceEnabled_readRemember (m : Compose.ComposerModel JvmVal) :
   | nil => rfl
   | cons _ _ => dsimp only; split <;> rfl
 
+private theorem map_getD_prop {α β : Type} (o : Option α) (f : α → β) (d : β) (P : β → Prop)
+    (hd : P d) (hf : ∀ a, P (f a)) : P ((o.map f).getD d) := by
+  cases o with
+  | none => exact hd
+  | some a => exact hf a
+
 private theorem traceEnabled_writeRemember (m : Compose.ComposerModel JvmVal) (v : JvmVal) :
     (Compose.writeRememberSlot m v).traceEnabled = m.traceEnabled := by
   dsimp only [Compose.writeRememberSlot, Compose.writeRememberSlot?]
   cases m.groupStack with
   | nil => rfl
-  | cons _ _ => dsimp only; split <;> rfl
+  | cons _ _ =>
+    dsimp only
+    split
+    · exact map_getD_prop _ _ _ (fun (x : Compose.ComposerModel JvmVal) => x.traceEnabled = m.traceEnabled) rfl (fun _ => rfl)
+    · rfl
 
 def calcScrChildPath (m : Compose.ComposerModel JvmVal) : Compose.GroupPath :=
   match m.groupStack with
@@ -1439,7 +1449,9 @@ private theorem groupStack_head_writeRemember (m : Compose.ComposerModel JvmVal)
   rw [hgs]
   dsimp only
   split
-  · exact ⟨_, rest, rfl, hp, hk⟩
+  · exact map_getD_prop _ _ _
+      (fun (x : Compose.ComposerModel JvmVal) => ∃ f' rest', x.groupStack = f' :: rest' ∧ f'.path = p ∧ f'.kind = .restart)
+      ⟨f, rest, hgs, hp, hk⟩ (fun _ => ⟨_, rest, rfl, hp, hk⟩)
   · exact ⟨f, rest, hgs, hp, hk⟩
 
 private theorem endRestartGroup_fst_readRemember (m : Compose.ComposerModel JvmVal)

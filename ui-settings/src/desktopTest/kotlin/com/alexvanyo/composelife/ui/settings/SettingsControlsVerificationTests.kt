@@ -60,7 +60,8 @@ class SettingsControlsVerificationTests {
 |       st2.heap.user.appliedSetter = some "setAlgorithmChoice" ∧
 |       st2.heap.user.appliedArg = some choice.optionName) := by
 |$eqLines
-|  have _ := And.intro heq0 (And.intro heq2 (And.intro heq3 (And.intro heq4 (And.intro heq5 heq6))))
+|  have _ := And.intro heq0 (And.intro heq2 (And.intro heq3 (And.intro heq4 (And.intro heq5
+|    (And.intro heq6 (And.intro heq9 (And.intro heq10 heq11)))))))
 |  rw [heq1, heq7, heq8]
 |  have ⟨endSt, hr, hn, _⟩ := algorithmImplementationUi_tree_equiv choice
 |  exact ⟨⟨endSt, hr, hn⟩, algorithmImplementationUi_inner_setter_equiv choice⟩
@@ -103,7 +104,8 @@ class SettingsControlsVerificationTests {
 |       st2.heap.user.appliedSetter = some "setDarkThemeConfig" ∧
 |       st2.heap.user.appliedArg = some choice.optionName) := by
 |$eqLines
-|  have _ := And.intro heq0 (And.intro heq2 (And.intro heq3 (And.intro heq4 (And.intro heq5 heq6))))
+|  have _ := And.intro heq0 (And.intro heq2 (And.intro heq3 (And.intro heq4 (And.intro heq5
+|    (And.intro heq6 (And.intro heq9 (And.intro heq10 heq11)))))))
 |  rw [heq1, heq7, heq8]
 |  have ⟨endSt, hr, hn, _⟩ := darkThemeConfigUi_tree_equiv choice
 |  exact ⟨⟨endSt, hr, hn⟩, darkThemeConfigUi_inner_setter_equiv choice⟩
@@ -146,7 +148,8 @@ class SettingsControlsVerificationTests {
 |       st2.heap.user.appliedSetter = some "setEnableClipboardWatching" ∧
 |       st2.heap.user.appliedArg = some (if enabled then "true" else "false")) := by
 |$eqLines
-|  have _ := And.intro heq0 (And.intro heq2 (And.intro heq3 (And.intro heq4 (And.intro heq5 heq6))))
+|  have _ := And.intro heq0 (And.intro heq2 (And.intro heq3 (And.intro heq4 (And.intro heq5
+|    (And.intro heq6 (And.intro heq9 (And.intro heq10 heq11)))))))
 |  rw [heq1, heq7, heq8]
 |  have ⟨endSt, hr, hn, _⟩ := enableClipboardWatchingUi_tree_equiv enabled
 |  exact ⟨⟨endSt, hr, hn⟩, enableClipboardWatchingUi_inner_setter_equiv enabled⟩
@@ -191,6 +194,9 @@ class SettingsControlsVerificationTests {
                 "AlgorithmImplementationUiKt_AlgorithmImplementationUi_1_1_invoke_1_prog",
                 "AlgorithmImplementationUiKt_AlgorithmImplementationUi_3_1_1_init_prog",
                 "AlgorithmImplementationUiKt_AlgorithmImplementationUi_3_1_1_invokeSuspend_prog",
+                "AlgorithmImplementationUiKt_AlgorithmImplementationUi_3_1_1_create_prog",
+                "AlgorithmImplementationUiKt_AlgorithmImplementationUi_3_1_1_invoke_prog",
+                "AlgorithmImplementationUiKt_AlgorithmImplementationUi_3_1_1_invoke_1_prog",
             ),
             defaultImports = sharedImports,
             defaultOpens = sharedOpens,
@@ -215,6 +221,9 @@ class SettingsControlsVerificationTests {
                 "DarkThemeConfigUiKt_DarkThemeConfigUi_1_1_invoke_1_prog",
                 "DarkThemeConfigUiKt_DarkThemeConfigUi_3_1_1_1_init_prog",
                 "DarkThemeConfigUiKt_DarkThemeConfigUi_3_1_1_1_invokeSuspend_prog",
+                "DarkThemeConfigUiKt_DarkThemeConfigUi_3_1_1_1_create_prog",
+                "DarkThemeConfigUiKt_DarkThemeConfigUi_3_1_1_1_invoke_prog",
+                "DarkThemeConfigUiKt_DarkThemeConfigUi_3_1_1_1_invoke_1_prog",
             ),
             defaultImports = sharedImports,
             defaultOpens = sharedOpens,
@@ -239,6 +248,9 @@ class SettingsControlsVerificationTests {
                 "EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_1_1_invoke_1_prog",
                 "EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_3_1_1_init_prog",
                 "EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_3_1_1_invokeSuspend_prog",
+                "EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_3_1_1_create_prog",
+                "EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_3_1_1_invoke_prog",
+                "EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_3_1_1_invoke_1_prog",
             ),
             defaultImports = sharedImports,
             defaultOpens = sharedOpens,

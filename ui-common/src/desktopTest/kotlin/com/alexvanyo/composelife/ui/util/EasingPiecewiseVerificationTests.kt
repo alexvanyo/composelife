@@ -134,42 +134,62 @@ class EasingPiecewiseVerificationTests {
             theoremName = "real_easing_factory_validates_keyframes",
             leanBody = """
                 |theorem real_easing_factory_validates_keyframes
-                |    (resolveProg : String → Option (List JvmInstr)) (d sf fuel : Nat)
+                |    (resolveProg : String → Option (List JvmInstr)) (hext : ExtendsUiProgs resolveProg)
+                |    (d sf fuel : Nat) (hsf : 25 ≤ sf)
                 |    (e0 : UiEasing) (ps : List (Float32 × UiEasing)) (arrAddr : Nat) (cls : String)
                 |    (hp : UiHeap) (jh : Jvm.JvmHeap UiExt)
                 |    (hget : jh.get? arrAddr = some (.objArray cls (ps.map encodeEasingPair).toArray))
                 |    (hlen : ps.length < 2 ^ 30) (hf : 90 ≤ fuel) :
+                |    let cmpObj : Jvm.HeapObj UiExt :=
+                |      .instance "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt${'$'}Easing${'$'}${'$'}inlined${'$'}sortedBy${'$'}1" []
                 |    (∃ endSt,
-                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
+                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
+                |          UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
                 |          (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef 0)] hp
                 |            { objects := #[.objArray "kotlin/Pair" #[]] }) =
                 |        some (.ext (.easing (.piecewise hp.closures.size)), endSt)) ∧
                 |    (∀ ke, validateEasingKeyframes e0 ps = some ke →
-                |      (Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
+                |      (Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
+                |          UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
                 |          (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh)).map
                 |        (fun r => (r.1, r.2.jvmHeap, r.2.heap)) =
-                |        some (.ext (.easing (.piecewise hp.closures.size)), jh,
+                |        some (.ext (.easing (.piecewise hp.closures.size)), (jh.alloc cmpObj).2,
                 |          { hp with
                 |            maps := hp.maps.push (buildKeyframeMap e0 ps)
                 |            closures := hp.closures.push
                 |              ("EasingPiecewiseKt.Easing${'$'}lambda${'$'}3",
                 |                [.ext (.floatList ke.1), .ext (.easingList ke.2)]) })) ∧
                 |    (validateEasingKeyframes e0 ps = none →
-                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
+                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
+                |        UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
                 |        (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh) = none) ∧
                 |    (isSortedByKeyframe ps = false →
-                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
-                |        (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh) = none) := by
+                |      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
+                |        UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog
+                |        (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh) = none) ∧
+                |    (∀ x y : Float32 × UiEasing, ∀ thisVal : JvmVal,
+                |      ∃ endSt,
+                |        Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 25
+                |            UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog
+                |            (initUiJvmState [(0, thisVal), (1, encodeEasingPair x), (2, encodeEasingPair y)] hp jh) =
+                |          some (.i32 (Model.floatCompare x.1 y.1).toUInt32, endSt) ∧
+                |        endSt.jvmHeap = jh ∧ endSt.heap = hp) := by
                 |  have hE : UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing_prog = UiCommon.KotlinJvmBytecode.EasingPiecewiseKt_Easing_prog := rfl
-                |  rw [hE]
-                |  have hEq := Easing_equiv resolveProg d sf fuel e0 ps arrAddr cls hp jh hget hlen hf
-                |  refine ⟨?_, fun ke hval => ?_, fun hval => ?_, fun hunsorted => ?_⟩
-                |  · have hPos := Easing_equiv resolveProg d sf fuel e0 [] 0 "kotlin/Pair" hp
+                |  have hI : UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog =
+                |      UiCommon.KotlinJvmBytecode.EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog := rfl
+                |  have hC : UiCommon.RealJvmBytecode.EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog =
+                |      UiCommon.KotlinJvmBytecode.EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog := rfl
+                |  rw [hE, hC]
+                |  have hEq := Easing_equiv resolveProg d sf fuel hext hsf e0 ps arrAddr cls hp jh hget hlen hf
+                |  dsimp only at hEq
+                |  refine ⟨?_, fun ke hval => ?_, fun hval => ?_, fun hunsorted => ?_, fun x y thisVal =>
+                |    sortedBy_compare_equiv resolveProg d sf 25 (Nat.le_refl _) thisVal x y jh hp⟩
+                |  · have hPos := Easing_equiv resolveProg d sf fuel hext hsf e0 [] 0 "kotlin/Pair" hp
                 |      { objects := #[.objArray "kotlin/Pair" #[]] } rfl (by decide) hf
                 |    have hVal0 : validateEasingKeyframes e0 [] = some ([(0.0 : Float32)], [e0]) := by
                 |      simp [validateEasingKeyframes, isSortedByKeyframe, buildKeyframeMap]
                 |    rw [hVal0] at hPos
-                |    cases hRun : Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel
+                |    cases hRun : Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
                 |        UiCommon.KotlinJvmBytecode.EasingPiecewiseKt_Easing_prog
                 |        (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef 0)] hp
                 |          { objects := #[.objArray "kotlin/Pair" #[]] }) with
@@ -224,7 +244,7 @@ class EasingPiecewiseVerificationTests {
                 |  rw [hE, hL]
                 |  obtain ⟨hkeys, -, -, -, -, -⟩ := validateEasingKeyframes_strict_increasing _ ps keys es hval
                 |  have hklen : keys.length = ps.length + 1 := by rw [hkeys]; simp
-                |  have hfac := Easing_equiv resolveProg (d + 1) sf 90 (.const eid0) ps arrAddr cls hp jh hget
+                |  have hfac := Easing_equiv resolveProg d sf 90 hext (by omega) (.const eid0) ps arrAddr cls hp jh hget
                 |    (by omega) (Nat.le_refl _)
                 |  rw [hval] at hfac
                 |  obtain ⟨⟨res, st⟩, hrun, hproj⟩ := Option.map_eq_some_iff.mp hfac
@@ -247,12 +267,17 @@ class EasingPiecewiseVerificationTests {
         private val spec = JvmBytecodeVerificationSpec(
             moduleDirName = "ui-common",
             classResourcePath = "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt.class",
+            extraClassResourcePaths = listOf(
+                "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt\$Easing\$\$inlined\$sortedBy\$1.class",
+            ),
             realBytecodeNamespace = "UiCommon.RealJvmBytecode",
             instrType = "UiCommon.JvmVerification.JvmInstr",
             requiredProgs = listOf(
                 "EasingPiecewiseKt_Easing_prog",
                 "EasingPiecewiseKt_floorBinarySearch_prog",
                 "EasingPiecewiseKt_Easing_lambda_3_prog",
+                "EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog",
+                "EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog",
             ),
             defaultImports = listOf(
                 "JvmSemantics",

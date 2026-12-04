@@ -91,12 +91,9 @@ lean {
     // Function-reference constructors (`::computeNextGenerationPureKotlin`) load `BitComputationKt::class` with an
     // `ldc` class constant, which the lifted instruction subset does not model. They are not verified; the
     // `<clinit>` that creates each singleton instance is, with `mkAlgKotlinHooks` modelling the constructed object.
-    // `emitsAnyCellPastX`/`emitsAnyCellPastY` discard unused `Long` parameters of inline lambdas via `pop2`.
     kotlinBytecodeUnliftedMethods.addAll(
         "com/alexvanyo/composelife/algorithm/HashLifeComputationKt\$computeLevel4NextGeneration\$1.<init>",
         "com/alexvanyo/composelife/algorithm/HashLifeComputationKt\$computeLevel4NextGeneration\$2.<init>",
-        "com/alexvanyo/composelife/model/FlatHashLifeCellStateKt.emitsAnyCellPastX",
-        "com/alexvanyo/composelife/model/FlatHashLifeCellStateKt.emitsAnyCellPastY",
     )
     entries {
         register("algorithm") {

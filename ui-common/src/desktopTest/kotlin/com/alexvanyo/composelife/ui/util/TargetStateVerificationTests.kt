@@ -351,7 +351,7 @@ class TargetStateVerificationTests {
                 |      UiCommon.KotlinJvmBytecode.TargetStateKt_getProgressToTrue_prog := rfl
                 |  rw [hI, hP]
                 |  refine ⟨?_, ?_,
-                |    getProgressToTrue_single_equiv resolveProg (d + 1) sf fuel (by omega) hs hp,
+                |    getProgressToTrue_single_equiv resolveProg d sf fuel hext (by omega) (by omega) hs hp,
                 |    getProgressToTrue_inProgress_equiv resolveProg d sf fuel hext hsf hf (cb := cbI) hi hp⟩
                 |  · obtain ⟨st', hrun, hmodel, hj, hh⟩ :=
                 |      isInProgress_single_equiv resolveProg d sf fuel (by omega) hs hp
@@ -378,22 +378,22 @@ class TargetStateVerificationTests {
                 |        none ∨
                 |      jh.getStatic? "com/alexvanyo/composelife/ui/util/TargetStateKt${'$'}not${'$'}1" "INSTANCE" =
                 |        some (.ext .notLambda)) :
-                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 14 UiCommon.RealJvmBytecode.TargetStateKt_and_prog
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) 14 UiCommon.RealJvmBytecode.TargetStateKt_and_prog
                 |        (initUiJvmState [(0, .heapRef addr), (1, .bool true)] hp jh) =
                 |      some (.heapRef addr, st') ∧ st'.jvmHeap = jh ∧ st'.heap = hp) ∧
-                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 14 UiCommon.RealJvmBytecode.TargetStateKt_and_prog
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) 14 UiCommon.RealJvmBytecode.TargetStateKt_and_prog
                 |        (initUiJvmState [(0, .heapRef addr), (1, .bool false)] hp jh) =
                 |      some (.heapRef jh.objects.size, st') ∧
                 |      HasSingleFields st'.jvmHeap jh.objects.size (.boxedBool false) ∧ st'.heap = hp) ∧
-                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 14 UiCommon.RealJvmBytecode.TargetStateKt_or_prog
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) 14 UiCommon.RealJvmBytecode.TargetStateKt_or_prog
                 |        (initUiJvmState [(0, .heapRef addr), (1, .bool true)] hp jh) =
                 |      some (.heapRef jh.objects.size, st') ∧
                 |      HasSingleFields st'.jvmHeap jh.objects.size (.boxedBool true) ∧ st'.heap = hp) ∧
-                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 14 UiCommon.RealJvmBytecode.TargetStateKt_or_prog
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) 14 UiCommon.RealJvmBytecode.TargetStateKt_or_prog
                 |        (initUiJvmState [(0, .heapRef addr), (1, .bool false)] hp jh) =
                 |      some (.heapRef addr, st') ∧ st'.jvmHeap = jh ∧ st'.heap = hp) ∧
                 |    (∀ cb : Bool, HasSingleFields jh addr (.boxedBool cb) →
-                |      ∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) 8 UiCommon.RealJvmBytecode.TargetStateKt_not_prog
+                |      ∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 3) sf) 8 UiCommon.RealJvmBytecode.TargetStateKt_not_prog
                 |          (initUiJvmState [(0, .heapRef addr)] hp jh) =
                 |        some (.heapRef jh.objects.size, st') ∧
                 |        HasSingleFields st'.jvmHeap jh.objects.size (.boxedBool (!cb)) ∧ st'.heap = hp) ∧
@@ -408,10 +408,10 @@ class TargetStateVerificationTests {
                 |  have hO : UiCommon.RealJvmBytecode.TargetStateKt_or_prog = UiCommon.KotlinJvmBytecode.TargetStateKt_or_prog := rfl
                 |  have hN : UiCommon.RealJvmBytecode.TargetStateKt_not_prog = UiCommon.KotlinJvmBytecode.TargetStateKt_not_prog := rfl
                 |  rw [hA, hO, hN]
-                |  exact ⟨and_true_equiv resolveProg d sf 14 (by omega) addr jh hp,
-                |    and_false_equiv resolveProg d sf 14 (by omega) addr jh hp,
-                |    or_true_equiv resolveProg d sf 14 (by omega) addr jh hp,
-                |    or_false_equiv resolveProg d sf 14 (by omega) addr jh hp,
+                |  exact ⟨and_true_equiv resolveProg (d + 1) sf 14 (by omega) addr jh hp,
+                |    and_false_equiv resolveProg d sf 14 hext (by omega) (by omega) addr jh hp,
+                |    or_true_equiv resolveProg d sf 14 hext (by omega) (by omega) addr jh hp,
+                |    or_false_equiv resolveProg (d + 1) sf 14 (by omega) addr jh hp,
                 |    fun _ hs => not_single_equiv resolveProg d sf 8 hext (by omega) (Nat.le_refl _) hs hp hstat,
                 |    fun _ _ _ _ hi hne => not_inProgress_equiv resolveProg d sf 8 hext hsf (Nat.le_refl _) hi hne hp
                 |      hstat⟩
@@ -452,12 +452,77 @@ class TargetStateVerificationTests {
                 |            (initUiJvmState [(0, .heapRef addrI), (1, fnVal)] hp jh) = none)) := by
                 |  have hM : UiCommon.RealJvmBytecode.TargetStateKt_map_prog = UiCommon.KotlinJvmBytecode.TargetStateKt_map_prog := rfl
                 |  rw [hM]
-                |  exact ⟨map_single_equiv resolveProg (d + 2) sf 38 (by omega) hs hc hp hfn hfc,
+                |  exact ⟨map_single_equiv resolveProg d sf 38 hext (by omega) (by omega) hs hc hp hfn hfc,
                 |    fun _ _ _ _ _ _ hi hci hpi hfci hfpi hcm hpm =>
                 |      ⟨fun hne => map_inProgress_valid_equiv resolveProg d sf 38 hext hsf (Nat.le_refl _) hi hci hpi hp
                 |        hfn hfci hfpi hne hcm hpm,
                 |      fun heq => map_inProgress_trap_equiv resolveProg d sf 38 hext hsf (Nat.le_refl _) hi hci hpi hp
                 |        hfn hfci hfpi heq hcm hpm⟩⟩
+            """.trimMargin(),
+        )
+    }
+
+    @Test
+    fun single_and_not1_bytecode_implement_semantics() {
+        spec.verifyTheorem(
+            ownerClass = javaClass,
+            theoremName = "real_single_and_not1_implement_semantics",
+            leanBody = """
+                |theorem real_single_and_not1_implement_semantics
+                |    (resolveProg : String → Option (List JvmInstr)) (hext : ExtendsUiProgs resolveProg)
+                |    (d sf : Nat) (hsf : 10 ≤ sf) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
+                |    (addr : Nat) (c : JvmVal) (b : Bool) (hs : HasSingleFields jh addr c)
+                |    (hstat : jh.getStatic? "java/lang/Boolean" "TYPE" = none) :
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 3
+                |        UiCommon.RealJvmBytecode.TargetState_Single_getCurrent_prog
+                |        (initUiJvmState [(0, .heapRef addr)] hp jh) =
+                |      some (c, st') ∧ st'.jvmHeap = jh ∧ st'.heap = hp) ∧
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) 3
+                |        UiCommon.RealJvmBytecode.TargetState_Single_component1_prog
+                |        (initUiJvmState [(0, .heapRef addr)] hp jh) =
+                |      some (c, st') ∧ st'.jvmHeap = jh ∧ st'.heap = hp) ∧
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) 6
+                |        UiCommon.RealJvmBytecode.TargetStateKt_not_1_invoke_1_prog
+                |        (initUiJvmState [(0, .ext .notLambda), (1, .boxedBool b)] hp jh) =
+                |      some (.boxedBool (!b), st') ∧ st'.jvmHeap = jh ∧ st'.heap = hp) ∧
+                |    (∃ st', Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) 5
+                |        UiCommon.RealJvmBytecode.TargetStateKt_not_1_clinit_prog
+                |        (initUiJvmState [] hp jh) =
+                |      some (.unit, st') ∧
+                |      st'.jvmHeap.getStatic? "com/alexvanyo/composelife/ui/util/TargetStateKt${'$'}not${'$'}1"
+                |        "INSTANCE" = some (.heapRef jh.objects.size) ∧ st'.heap = hp) := by
+                |  have h1 : UiCommon.RealJvmBytecode.TargetState_Single_init_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetState_Single_init_prog := rfl
+                |  have h2 : UiCommon.RealJvmBytecode.TargetState_Single_getCurrent_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetState_Single_getCurrent_prog := rfl
+                |  have h3 : UiCommon.RealJvmBytecode.TargetState_Single_component1_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetState_Single_component1_prog := rfl
+                |  have h4 : UiCommon.RealJvmBytecode.TargetState_Single_copy_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetState_Single_copy_prog := rfl
+                |  have h5 : UiCommon.RealJvmBytecode.TargetState_Single_copy_default_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetState_Single_copy_default_prog := rfl
+                |  have h6 : UiCommon.RealJvmBytecode.TargetState_Single_toString_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetState_Single_toString_prog := rfl
+                |  have h7 : UiCommon.RealJvmBytecode.TargetState_Single_hashCode_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetState_Single_hashCode_prog := rfl
+                |  have h8 : UiCommon.RealJvmBytecode.TargetState_Single_equals_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetState_Single_equals_prog := rfl
+                |  have h9 : UiCommon.RealJvmBytecode.TargetState_Single_clinit_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetState_Single_clinit_prog := rfl
+                |  have h10 : UiCommon.RealJvmBytecode.TargetStateKt_not_1_init_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetStateKt_not_1_init_prog := rfl
+                |  have h11 : UiCommon.RealJvmBytecode.TargetStateKt_not_1_invoke_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetStateKt_not_1_invoke_prog := rfl
+                |  have h12 : UiCommon.RealJvmBytecode.TargetStateKt_not_1_invoke_1_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetStateKt_not_1_invoke_1_prog := rfl
+                |  have h13 : UiCommon.RealJvmBytecode.TargetStateKt_not_1_clinit_prog =
+                |      UiCommon.KotlinJvmBytecode.TargetStateKt_not_1_clinit_prog := rfl
+                |  rw [h2, h3, h12, h13]
+                |  exact ⟨single_getCurrent_equiv resolveProg d sf 3 (Nat.le_refl _) hs hp,
+                |    single_component1_equiv resolveProg d sf 3 (Nat.le_refl _) hs hp,
+                |    not1_invoke_obj_equiv resolveProg d sf 6 hext (by omega) (Nat.le_refl _)
+                |      (.ext .notLambda) b jh hp,
+                |    not1_clinit_equiv resolveProg d sf 5 hext (by omega) (Nat.le_refl _) jh hp hstat⟩
             """.trimMargin(),
         )
     }
@@ -468,6 +533,8 @@ class TargetStateVerificationTests {
             classResourcePath = "com/alexvanyo/composelife/ui/util/TargetState\$InProgress.class",
             extraClassResourcePaths = listOf(
                 "com/alexvanyo/composelife/ui/util/TargetStateKt.class",
+                "com/alexvanyo/composelife/ui/util/TargetState\$Single.class",
+                "com/alexvanyo/composelife/ui/util/TargetStateKt\$not\$1.class",
             ),
             realBytecodeNamespace = "UiCommon.RealJvmBytecode",
             instrType = "UiCommon.JvmVerification.JvmInstr",
@@ -487,6 +554,19 @@ class TargetStateVerificationTests {
                 "TargetState_InProgress_hashCode_prog",
                 "TargetState_InProgress_equals_prog",
                 "TargetState_InProgress_clinit_prog",
+                "TargetState_Single_init_prog",
+                "TargetState_Single_getCurrent_prog",
+                "TargetState_Single_component1_prog",
+                "TargetState_Single_copy_prog",
+                "TargetState_Single_copy_default_prog",
+                "TargetState_Single_toString_prog",
+                "TargetState_Single_hashCode_prog",
+                "TargetState_Single_equals_prog",
+                "TargetState_Single_clinit_prog",
+                "TargetStateKt_not_1_init_prog",
+                "TargetStateKt_not_1_invoke_prog",
+                "TargetStateKt_not_1_invoke_1_prog",
+                "TargetStateKt_not_1_clinit_prog",
                 "TargetStateKt_isInProgress_prog",
                 "TargetStateKt_getProgressToTrue_prog",
                 "TargetStateKt_not_prog",

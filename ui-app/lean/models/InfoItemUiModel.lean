@@ -35,7 +35,7 @@ def infoItemBoxUi (isEditing isChecked : Bool) (labelText : String) : List UiNod
       [.triStateToggleable (if isChecked then "On" else "Off") true (some "Checkbox")
         "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.InfoItem$lambda$0$0$0:(Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;)Lkotlin/Unit;"]
     else []) ++
-    [.semantics true, .paddingHorizontalDp (Jvm.i32ToFloat32 8).toBits]
+    [.semantics true, .paddingHorizontalDp (Jvm.i32ToFloat32 8).toBits (Jvm.i32ToFloat32 0).toBits]
   let rowChildren : List UiNode :=
     [ .text labelText [.weight (Float32.ofBits 0x3f800000).toBits],
       .animatedContent (if isEditing then "true" else "false") []

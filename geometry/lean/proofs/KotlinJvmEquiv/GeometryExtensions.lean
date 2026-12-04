@@ -333,7 +333,7 @@ private theorem runJvmResFast_checkcast_instance {f pc pc0 addr : Nat} {targetCl
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
     (hget : jh.get? addr = some (.instance objCls fields))
     (hm : Jvm.HeapObj.matchesType geomHooks.isSubtypeOf targetCls (.instance objCls fields) = true := by
-      simp [Jvm.HeapObj.matchesType, Jvm.defaultIsSubtypeOf]) :
+      simp [Jvm.HeapObj.matchesType]; decide) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.checkcast targetCls :: rest)
         ⟨pc0, .heapRef addr :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest

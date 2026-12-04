@@ -35,6 +35,7 @@ inductive BoolSettingUserExt where
   | suspendBlock (setter : String) (arg : String)
   | jobObj
   | coroutineSuspended
+  | resultFailure
   | continuation
   | kfunc2 (name : String)
   deriving DecidableEq, Repr, Inhabited
@@ -78,7 +79,8 @@ def clipboardOnboardingOnCheckedSig : String :=
 def boolSettingHooksWith
     (runInner : String → List BoolSettingVal → Jvm.JvmHeap BoolSettingExt → BoolSettingHeap →
       Option (Option BoolSettingVal × Jvm.JvmHeap BoolSettingExt × BoolSettingHeap) :=
-      fun _ args jh hp => some (none, jh, recordRecompose hp args)) :
+      fun _ args jh hp => some (none, jh, recordRecompose hp args))
+    (suspendResult : Bool := false) :
     Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
   mkComposeHooks
     (isSubtypeOf := fun a b =>
@@ -194,35 +196,40 @@ def boolSettingHooksWith
           [.ext (.user .composeLifePrefs), bVal, cont] =>
         if !cont.isRef || cont.isNull then none
         else (extractBool? bVal).map fun b =>
-          (some (.ext .unitObj), st.jvmHeap,
+          let retVal : BoolSettingVal := if suspendResult then .ext (.user .coroutineSuspended) else .ext .unitObj
+          (some retVal, st.jvmHeap,
             { st.heap with user := { st.heap.user with
               appliedSetter := some "setDisabledAGSL", appliedArg := some (if b then "true" else "false") } })
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setDisableOpenGL",
           [.ext (.user .composeLifePrefs), bVal, cont] =>
         if !cont.isRef || cont.isNull then none
         else (extractBool? bVal).map fun b =>
-          (some (.ext .unitObj), st.jvmHeap,
+          let retVal : BoolSettingVal := if suspendResult then .ext (.user .coroutineSuspended) else .ext .unitObj
+          (some retVal, st.jvmHeap,
             { st.heap with user := { st.heap.user with
               appliedSetter := some "setDisableOpenGL", appliedArg := some (if b then "true" else "false") } })
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setDoNotKeepProcess",
           [.ext (.user .composeLifePrefs), bVal, cont] =>
         if !cont.isRef || cont.isNull then none
         else (extractBool? bVal).map fun b =>
-          (some (.ext .unitObj), st.jvmHeap,
+          let retVal : BoolSettingVal := if suspendResult then .ext (.user .coroutineSuspended) else .ext .unitObj
+          (some retVal, st.jvmHeap,
             { st.heap with user := { st.heap.user with
               appliedSetter := some "setDoNotKeepProcess", appliedArg := some (if b then "true" else "false") } })
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setEnableWindowShapeClipping",
           [.ext (.user .composeLifePrefs), bVal, cont] =>
         if !cont.isRef || cont.isNull then none
         else (extractBool? bVal).map fun b =>
-          (some (.ext .unitObj), st.jvmHeap,
+          let retVal : BoolSettingVal := if suspendResult then .ext (.user .coroutineSuspended) else .ext .unitObj
+          (some retVal, st.jvmHeap,
             { st.heap with user := { st.heap.user with
               appliedSetter := some "setEnableWindowShapeClipping", appliedArg := some (if b then "true" else "false") } })
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "setCompletedClipboardWatchingOnboarding",
           [.ext (.user .composeLifePrefs), bVal, cont] =>
         if !cont.isRef || cont.isNull then none
         else (extractBool? bVal).map fun b =>
-          (some (.ext .unitObj), st.jvmHeap,
+          let retVal : BoolSettingVal := if suspendResult then .ext (.user .coroutineSuspended) else .ext .unitObj
+          (some retVal, st.jvmHeap,
             { st.heap with user := { st.heap.user with
               appliedSetter := some "setCompletedClipboardWatchingOnboarding", appliedArg := some (if b then "true" else "false") } })
       | "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt", "getDisableAGSL",
@@ -269,6 +276,20 @@ def boolSettingHooksWith
       | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt", "ClipboardWatchingOnboardingCompletedUi", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)
+    (userRefEq? := fun a b =>
+      match a, b with
+      | .stringsSingleton, .stringsSingleton => some true
+      | .coroutineSuspended, .coroutineSuspended => some true
+      | .paramStr _, .paramStr _
+      | .prefsHolder, .prefsHolder
+      | .prefsObj, .prefsObj
+      | .composeLifePrefs, .composeLifePrefs
+      | .suspendBlock _ _, .suspendBlock _ _
+      | .jobObj, .jobObj
+      | .resultFailure, .resultFailure
+      | .continuation, .continuation
+      | .kfunc2 _, .kfunc2 _ => none
+      | _, _ => some false)
 
 /-- Base hooks for stateless boolean setting UIs and recomposition lambdas. -/
 def boolSettingHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
@@ -681,9 +702,10 @@ theorem clipboardOnboardingUi_skipping_soundness (v : Bool) :
   · exact boolToggleSkip_of_eval _ _ true clipboardOnboardingSkip_true
 
 /-- Hooks executing the lifted `$3$1$1.invokeSuspend` -> `$1$1.invoke(Object, Object)` ->
-    `$1$1.invoke(boolean, Continuation)` -> `ComposeLifePreferencesKt.set*` bytecode chain. -/
-def boolSettingInnerHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
-  let base := boolSettingHooks
+    `$1$1.invoke(boolean, Continuation)` -> `ComposeLifePreferencesKt.set*` bytecode chain,
+    parameterized by `suspendResult` (`false` = synchronous fast path, `true` = `COROUTINE_SUSPENDED`). -/
+def boolSettingInnerHooksWith (suspendResult : Bool := false) : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+  let base := boolSettingHooksWith (suspendResult := suspendResult)
   let stepVirt (st : Jvm.JvmState BoolSettingExt BoolSettingHeap) (cls method desc : String) :=
     match cls, method, desc, st.stack with
     | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1", "invoke",
@@ -749,11 +771,14 @@ def boolSettingInnerHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
         | none => base.stepInvokeInterface st cls method desc
       | _, _, _, _ => base.stepInvokeInterface st cls method desc }
 
+def boolSettingInnerHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+  boolSettingInnerHooksWith false
+
 /-- Helper executing a lifted `$3$1$1.<init>` followed by `$3$1$1.invokeSuspend` against a `$1$1` setter reference. -/
-def mkBoolInnerHeap (fnCls suspCls : String) : Jvm.JvmHeap BoolSettingExt :=
+def mkBoolInnerHeap (fnCls suspCls : String) (initLabel : UInt32 := 0) : Jvm.JvmHeap BoolSettingExt :=
   { objects := #[
       .instance fnCls [("receiver", .ext (.user .composeLifePrefs))],
-      .instance suspCls [("label", .i32 0)]
+      .instance suspCls [("label", .i32 initLabel)]
     ] }
 
 /-- Inner class bytecode verification for all 5 boolean settings:
@@ -1099,5 +1124,69 @@ theorem clipboardOnboardingUi_inner_bridges_equiv (v : Bool) :
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setCompletedClipboardWatchingOnboarding" ∧
         st.heap.user.appliedArg = some (if v then "true" else "false")) := by
   cases v <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+/-- Verifies the complete coroutine state machine of all 5 boolean setting `$3$1$1.invokeSuspend`
+    methods across suspension (`label = 0` returning `COROUTINE_SUSPENDED` and advancing `label := 1`),
+    resumption (`label = 1` returning `Unit`), `ResultKt.throwOnFailure` propagation at both `label = 0`
+    and `label = 1` (trapping `= none`), and invalid-label (`label = 2`) `IllegalStateException` trap. -/
+private abbrev boolSuspendMachineSpec (fnCls suspCls setterName : String)
+    (initProg invokeSuspendProg : List Jvm.JvmInstr) (v : Bool) : Prop :=
+  let jh0 := mkBoolInnerHeap fnCls suspCls 0
+  let jhBad := mkBoolInnerHeap fnCls suspCls 2
+  (∃ st1 stSusp stResumed,
+    Jvm.runJvmRes (boolSettingInnerHooksWith true) 30 initProg
+      (initComposeState [(0, .heapRef 1), (1, .heapRef 0), (2, .i32 (if v then 1 else 0)), (3, .null)] default jh0) =
+      some (.unit, st1) ∧
+    Jvm.runJvmRes (boolSettingInnerHooksWith true) 60 invokeSuspendProg
+      (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] st1.heap st1.jvmHeap) =
+      some (.ext (.user .coroutineSuspended), stSusp) ∧
+    stSusp.heap.user.appliedSetter = some setterName ∧
+    stSusp.heap.user.appliedArg = some (if v then "true" else "false") ∧
+    Jvm.runJvmRes (boolSettingInnerHooksWith true) 60 invokeSuspendProg
+      (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] stSusp.heap stSusp.jvmHeap) =
+      some (.ext .unitObj, stResumed) ∧
+    Jvm.runJvm (boolSettingInnerHooksWith true) 60 invokeSuspendProg
+      (initComposeState [(0, .heapRef 1), (1, .ext (.user .resultFailure))] stSusp.heap stSusp.jvmHeap) = none) ∧
+  (Jvm.runJvm (boolSettingInnerHooksWith false) 60 invokeSuspendProg
+    (initComposeState [(0, .heapRef 1), (1, .ext (.user .resultFailure))] default jh0) = none) ∧
+  (Jvm.runJvm (boolSettingInnerHooksWith false) 60 invokeSuspendProg
+    (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] default jhBad) = none)
+
+theorem boolSettings_invokeSuspend_state_machines_equiv (v : Bool) :
+    boolSuspendMachineSpec
+      "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1"
+      "setDisabledAGSL"
+      DisableAGSLUiKt_DisableAGSLUi_3_1_1_init_prog
+      DisableAGSLUiKt_DisableAGSLUi_3_1_1_invokeSuspend_prog v ∧
+    boolSuspendMachineSpec
+      "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1"
+      "setDisableOpenGL"
+      DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_init_prog
+      DisableOpenGLUiKt_DisableOpenGLUi_3_1_1_invokeSuspend_prog v ∧
+    boolSuspendMachineSpec
+      "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1"
+      "setDoNotKeepProcess"
+      DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_init_prog
+      DoNotKeepProcessUiKt_DoNotKeepProcessUi_3_1_1_invokeSuspend_prog v ∧
+    boolSuspendMachineSpec
+      "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1"
+      "setEnableWindowShapeClipping"
+      EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_init_prog
+      EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_3_1_1_invokeSuspend_prog v ∧
+    boolSuspendMachineSpec
+      "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1"
+      "setCompletedClipboardWatchingOnboarding"
+      ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_init_prog
+      ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_3_1_1_invokeSuspend_prog v := by
+  cases v <;> refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  all_goals
+    refine ⟨?_, rfl, rfl⟩
+    refine ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    rfl
 
 end UiSettings.KotlinJvmVerification

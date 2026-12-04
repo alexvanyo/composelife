@@ -784,7 +784,7 @@ theorem runFast_checkcast_arrayList {resolveProg : String → Option (List JvmIn
     {prog rest : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap TimeExt} {hp : TimeHeap}
     (hlist : jh.get? listAddr = some (.instance "java/util/ArrayList" fields))
-    (hsub : Jvm.defaultIsSubtypeOf "java/util/ArrayList" cls = true := by simp [Jvm.defaultIsSubtypeOf]) :
+    (hsub : Jvm.defaultIsSubtypeOf "java/util/ArrayList" cls = true := by decide) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (f + 1) prog pc (.checkcast cls :: rest)
         ⟨pc0, .heapRef listAddr :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) f prog (pc + 1) rest

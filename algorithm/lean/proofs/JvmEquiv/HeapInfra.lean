@@ -122,14 +122,9 @@ theorem runJvmResFast_stepResHeapChunk (maxSteps fuel : Nat) (prog : List JvmIns
 
 /-! ### Generic Heap Instruction Stepping Lemmas -/
 
-private theorem str_startsWith_false {s p : String} (h : ¬ p.toList <+: s.toList) : s.startsWith p = false := by
-  rw [String.startsWith, String.Slice.startsWith_string_eq_false_iff]
-  simpa using h
-
 theorem objArray_matches_objArr (elems : Array JvmVal) :
     Jvm.HeapObj.matchesType algHooks.isSubtypeOf "[Ljava/lang/Object;" (.objArray "java/lang/Object" elems) = true := by
-  have htn : Jvm.jvmArrayTypeName "java/lang/Object" = "[Ljava/lang/Object;" := by
-    simp [Jvm.jvmArrayTypeName]
+  have htn : Jvm.jvmArrayTypeName "java/lang/Object" = "[Ljava/lang/Object;" := by decide
   simp only [Jvm.HeapObj.matchesType, htn, Jvm.isArraySubtypeOf]
   simp
 

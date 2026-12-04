@@ -115,6 +115,9 @@ class BooleanSettingsVerificationTests {
         val progFnInvoke1 = "${className}_${methodBase}_1_1_invoke_1_prog"
         val progSuspInit = "${className}_${methodBase}_3_1_1_init_prog"
         val progSuspInvoke = "${className}_${methodBase}_3_1_1_invokeSuspend_prog"
+        val progSuspCreate = "${className}_${methodBase}_3_1_1_create_prog"
+        val progSuspBridgeInvoke = "${className}_${methodBase}_3_1_1_invoke_prog"
+        val progSuspBridgeInvoke1 = "${className}_${methodBase}_3_1_1_invoke_1_prog"
         val allProgs = listOf(
             progMain,
             prog1,
@@ -125,6 +128,9 @@ class BooleanSettingsVerificationTests {
             progFnInvoke1,
             progSuspInit,
             progSuspInvoke,
+            progSuspCreate,
+            progSuspBridgeInvoke,
+            progSuspBridgeInvoke1,
         )
         val eqLines = allProgs.mapIndexed { idx, p ->
             """
@@ -190,7 +196,8 @@ class BooleanSettingsVerificationTests {
                 |       st2.heap.user.appliedSetter = some "$appliedSetterName" ∧
                 |       st2.heap.user.appliedArg = some (if v then "true" else "false")) := by
                 |$eqLines
-                |  have _ := And.intro heq0 (And.intro heq2 (And.intro heq4 (And.intro heq5 heq6)))
+                |  have _ := And.intro heq0 (And.intro heq2 (And.intro heq4 (And.intro heq5
+                |    (And.intro heq6 (And.intro heq9 (And.intro heq10 heq11))))))
                 |  rw [heq1, heq3, heq7, heq8]
                 |  have ⟨⟨endSt, hr, hn, _⟩, hlam20, _⟩ := $equivTheorem v 0 0
                 |  exact ⟨⟨endSt, hr, hn⟩, hlam20, $innerEquivTheorem v⟩

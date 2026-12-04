@@ -32,6 +32,10 @@ lean {
     target = "TimeUtil:static"
     packageName = "com.alexvanyo.composelife.timeutil"
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/timeutil/PeriodUntilKt.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/timeutil/PeriodUntilKt\$periodUntil\$2\$1.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/timeutil/PeriodUntilKt\$periodUntil\$4\$1.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/timeutil/PeriodUntilKt\$progressivePeriodUntil\$2\$1.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/timeutil/PeriodUntilKt\$progressivePeriodUntil\$4\$1.class")
 }
 
 kotlin {

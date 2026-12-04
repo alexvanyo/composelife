@@ -322,15 +322,16 @@ theorem controller_navigate_and_popBackstack_equiv (curId nextId newId rand val 
    ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 /-- Verifies both `true` and `false` branches of `popUpTo$lambda$0` (quantified over arbitrary `id1 id2 : String`),
-as well as `popUpTo$lambda$1` and `navigate$lambda$0`. -/
-theorem controller_lambdas_equiv (id1 id2 : String) (v : BsVal) (res : Bool) :
+as well as `popUpTo$lambda$1` (quantified over arbitrary entry value `v` and predicate `predFn : BsVal → Bool`,
+proving `predicate` is invoked on `it.value`), and `navigate$lambda$0`. -/
+theorem controller_lambdas_equiv (id1 id2 : String) (v : BsVal) (predFn : BsVal → Bool) :
     (let (eAddr, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid id2))])
      Jvm.runJvm bsHooks 20 MutableBackstackNavigationControllerKt_popUpTo_lambda_0_prog
        (initBsSt [(0, .ext (.uuid id1)), (1, .heapRef eAddr)] h0) = some (.bool (id2 == id1))) ∧
-    (let (eAddr, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("value", .str "v")])
-     Jvm.runJvm (mkBackstackStateHooks (predResult := res)) 20
+    (let (eAddr, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("value", v)])
+     Jvm.runJvm (mkBackstackStateHooks (predFn := predFn)) 20
        MutableBackstackNavigationControllerKt_popUpTo_lambda_1_prog
-       (initBsSt [(0, .ext (.fn1 "pred")), (1, .heapRef eAddr)] h0) = some (.i32 (if res then 1 else 0))) ∧
+       (initBsSt [(0, .ext (.fn1 "pred")), (1, .heapRef eAddr)] h0) = some (.i32 (if predFn v then 1 else 0))) ∧
     (let (eAddr, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid id1))])
      Jvm.runJvm bsHooks 20 MutableBackstackNavigationControllerKt_navigate_lambda_0_prog
        (initBsSt [(0, v), (1, .heapRef eAddr)] h0) = some v) := by
@@ -344,7 +345,15 @@ theorem controller_lambdas_equiv (id1 id2 : String) (v : BsVal) (res : Bool) :
     rw [hStep 14, runJvm_step_areEqual_bs bsHooks rfl 13 _ _ _ _ [] rfl rfl]
     change some (Jvm.JvmVal.bool (BsExt.uuid id2 == BsExt.uuid id1)) = _
     rfl
-  · cases res <;> rfl
+  · let h0 : Jvm.JvmHeap BsExt := { objects := #[.instance entryCls [("value", v)]] }
+    let hooks := mkBackstackStateHooks (predFn := predFn)
+    let st0 := initBsSt [(0, .ext (.fn1 "pred")), (1, .heapRef 0)] h0
+    have hStep : Jvm.runJvm hooks 20 MutableBackstackNavigationControllerKt_popUpTo_lambda_1_prog st0 =
+        Jvm.runJvm hooks 12 MutableBackstackNavigationControllerKt_popUpTo_lambda_1_prog
+          { st0 with pc := 8, stack := [.boxedBool (predFn v)] } := rfl
+    change Jvm.runJvm hooks 20 MutableBackstackNavigationControllerKt_popUpTo_lambda_1_prog st0 = _
+    rw [hStep]
+    cases h : predFn v <;> rfl
 
 theorem controller_remember_helpers_equiv (id1 id2 : String) :
     (let (sAddr, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance "androidx/compose/runtime/MutableState" [("value", .ext (.uuid id1))])
@@ -355,12 +364,13 @@ theorem controller_remember_helpers_equiv (id1 id2 : String) :
        Jvm.runJvmRes bsHooks 25 MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_lambda_3_prog
          (initBsSt [(0, .heapRef sAddr), (1, .ext (.uuid id2))] h0) = some (.unit, endSt) ∧
        bsHeapGetField? endSt.jvmHeap sAddr "androidx/compose/runtime/MutableState" "value" = some (.ext (.uuid id2))) ∧
-    (let (eAddr, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid id1))])
-     let (lAddr, h1) := allocColl h0 "java/util/List" #[.heapRef eAddr]
+    (let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid id1))])
+     let (e1, h1) := h0.alloc (.instance entryCls [("id", .ext (.uuid id2))])
+     let (lAddr, h2) := allocColl h1 "java/util/List" #[.heapRef e0, .heapRef e1]
      ∃ sAddr endSt,
        Jvm.runJvmRes bsHooks 25 MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_lambda_1_0_prog
-         (initBsSt [(0, .heapRef lAddr)] h1) = some (.heapRef sAddr, endSt) ∧
-       bsHeapGetField? endSt.jvmHeap sAddr "androidx/compose/runtime/State" "value" = some (.ext (.uuid id1))) ∧
+         (initBsSt [(0, .heapRef lAddr)] h2) = some (.heapRef sAddr, endSt) ∧
+       bsHeapGetField? endSt.jvmHeap sAddr "androidx/compose/runtime/State" "value" = some (.ext (.uuid id2))) ∧
     (let (sAddr, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance "androidx/compose/runtime/MutableState" [("value", .ext (.uuid id1))])
      Jvm.runJvm bsHooks 15 MutableBackstackNavigationControllerKt_access_rememberMutableBackstackNavigationController_lambda_2_prog
        (initBsSt [(0, .heapRef sAddr)] h0) = some (.ext (.uuid id1))) ∧
@@ -369,7 +379,7 @@ theorem controller_remember_helpers_equiv (id1 id2 : String) :
        Jvm.runJvmRes bsHooks 15 MutableBackstackNavigationControllerKt_access_rememberMutableBackstackNavigationController_lambda_3_prog
          (initBsSt [(0, .heapRef sAddr), (1, .ext (.uuid id2))] h0) = some (.unit, endSt) ∧
        bsHeapGetField? endSt.jvmHeap sAddr "androidx/compose/runtime/MutableState" "value" = some (.ext (.uuid id2))) :=
-  ⟨rfl, ⟨_, rfl, rfl⟩, ⟨3, _, rfl, rfl⟩, rfl, ⟨_, rfl, rfl⟩⟩
+  ⟨rfl, ⟨_, rfl, rfl⟩, ⟨4, _, rfl, rfl⟩, rfl, ⟨_, rfl, rfl⟩⟩
 
 
 end Navigation.KotlinJvmVerification

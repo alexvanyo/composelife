@@ -407,12 +407,23 @@ private theorem traceEnabled_readRemember (m : Compose.ComposerModel JvmVal) :
   | nil => rfl
   | cons _ _ => dsimp only; split <;> rfl
 
+private theorem map_getD_prop_ui {α β : Type} (o : Option α) (f : α → β) (d : β) (P : β → Prop)
+    (hd : P d) (hf : ∀ a, P (f a)) : P ((o.map f).getD d) := by
+  cases o with
+  | none => exact hd
+  | some a => exact hf a
+
 private theorem traceEnabled_writeRemember (m : Compose.ComposerModel JvmVal) (v : JvmVal) :
     (Compose.writeRememberSlot m v).traceEnabled = m.traceEnabled := by
   dsimp only [Compose.writeRememberSlot, Compose.writeRememberSlot?]
   cases m.groupStack with
   | nil => rfl
-  | cons _ _ => dsimp only; split <;> rfl
+  | cons _ _ =>
+    dsimp only
+    split
+    · exact map_getD_prop_ui _ _ _ (fun (x : Compose.ComposerModel JvmVal) => x.traceEnabled = m.traceEnabled) rfl
+        (fun _ => rfl)
+    · rfl
 
 private theorem traceEnabled_endRestartGroup (m : Compose.ComposerModel JvmVal) :
     (Compose.endRestartGroup m).2.traceEnabled = m.traceEnabled := by

@@ -25,9 +25,10 @@ set_option maxRecDepth 8000
 set_option maxHeartbeats 600000
 
 /-- Hooks executing the lifted `$3$1$1` / `$3$1$1$1` `invokeSuspend` (including reverse `when (option)`
-    mapping) -> `$1$1.invoke(Object, Object)` -> `$1$1.invoke(typed, Continuation)` -> `ComposeLifePreferencesKt.set*`. -/
-def settingsCtrlInnerHooks : Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
-  let base := settingsCtrlHooks
+    mapping) -> `$1$1.invoke(Object, Object)` -> `$1$1.invoke(typed, Continuation)` -> `ComposeLifePreferencesKt.set*`,
+    parameterized by `suspendResult` (`false` = synchronous fast path, `true` = `COROUTINE_SUSPENDED`). -/
+def settingsCtrlInnerHooksWith (suspendResult : Bool := false) : Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
+  let base := settingsCtrlHooksWith (suspendResult := suspendResult)
   let stepVirt (st : Jvm.JvmState SettingsCtrlExt SettingsCtrlHeap) (cls method desc : String) :=
     match cls, method, desc, st.stack with
     | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1", "invoke",
@@ -82,10 +83,13 @@ def settingsCtrlInnerHooks : Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
         | none => base.stepInvokeInterface st cls method desc
       | _, _, _, _ => base.stepInvokeInterface st cls method desc }
 
-def mkSettingsCtrlInnerHeap (fnCls suspCls : String) : Jvm.JvmHeap SettingsCtrlExt :=
+def settingsCtrlInnerHooks : Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
+  settingsCtrlInnerHooksWith false
+
+def mkSettingsCtrlInnerHeap (fnCls suspCls : String) (initLabel : UInt32 := 0) : Jvm.JvmHeap SettingsCtrlExt :=
   { objects := #[
       .instance fnCls [("receiver", .ext (.user .composeLifePrefs))],
-      .instance suspCls [("label", .i32 0)]
+      .instance suspCls [("label", .i32 initLabel)]
     ] }
 
 /-- Inner class bytecode verification for `AlgorithmImplementationUi`:
@@ -333,5 +337,60 @@ theorem enableClipboardWatchingUi_inner_bridges_equiv (enabled : Bool) :
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setEnableClipboardWatching" ∧
         st.heap.user.appliedArg = some (if enabled then "true" else "false")) := by
   cases enabled <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+/-- Verifies the complete coroutine state machine (suspension returning `COROUTINE_SUSPENDED` and
+    advancing `label := 1`, resumption at `label = 1` returning `Unit`, `ResultKt.throwOnFailure`
+    error propagation at `label = 0` and `label = 1`, and invalid-label `IllegalStateException` trap)
+    for `AlgorithmImplementationUi`, `DarkThemeConfigUi`, and `EnableClipboardWatchingUi`. -/
+private abbrev settingsCtrlSuspendMachineSpec (fnCls suspCls setterName expectedArg : String)
+    (initProg invokeSuspendProg : List Jvm.JvmInstr) (argVal : SettingsCtrlVal) : Prop :=
+  let jh0 := mkSettingsCtrlInnerHeap fnCls suspCls 0
+  let jhBad := mkSettingsCtrlInnerHeap fnCls suspCls 2
+  (∃ st1 stSusp stResumed,
+    Jvm.runJvmRes (settingsCtrlInnerHooksWith true) 30 initProg
+      (initComposeState [(0, .heapRef 1), (1, .heapRef 0), (2, argVal), (3, .null)] default jh0) =
+      some (.unit, st1) ∧
+    Jvm.runJvmRes (settingsCtrlInnerHooksWith true) 80 invokeSuspendProg
+      (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] st1.heap st1.jvmHeap) =
+      some (.ext (.user .coroutineSuspended), stSusp) ∧
+    stSusp.heap.user.appliedSetter = some setterName ∧
+    stSusp.heap.user.appliedArg = some expectedArg ∧
+    Jvm.runJvmRes (settingsCtrlInnerHooksWith true) 80 invokeSuspendProg
+      (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] stSusp.heap stSusp.jvmHeap) =
+      some (.ext .unitObj, stResumed) ∧
+    Jvm.runJvm (settingsCtrlInnerHooksWith true) 80 invokeSuspendProg
+      (initComposeState [(0, .heapRef 1), (1, .ext (.user .resultFailure))] stSusp.heap stSusp.jvmHeap) = none) ∧
+  (Jvm.runJvm (settingsCtrlInnerHooksWith false) 80 invokeSuspendProg
+    (initComposeState [(0, .heapRef 1), (1, .ext (.user .resultFailure))] default jh0) = none) ∧
+  (Jvm.runJvm (settingsCtrlInnerHooksWith false) 80 invokeSuspendProg
+    (initComposeState [(0, .heapRef 1), (1, .ext .unitObj)] default jhBad) = none)
+
+theorem settingsControls_invokeSuspend_state_machines_equiv
+    (alg : AlgorithmChoice) (darkChoice : DarkThemeChoice) (clip : Bool) :
+    settingsCtrlSuspendMachineSpec
+      "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$3$1$1"
+      "setAlgorithmChoice" alg.optionName
+      AlgorithmImplementationUiKt_AlgorithmImplementationUi_3_1_1_init_prog
+      AlgorithmImplementationUiKt_AlgorithmImplementationUi_3_1_1_invokeSuspend_prog
+      (.ext (.user (.algOption alg))) ∧
+    settingsCtrlSuspendMachineSpec
+      "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$3$1$1$1"
+      "setDarkThemeConfig" darkChoice.optionName
+      DarkThemeConfigUiKt_DarkThemeConfigUi_3_1_1_1_init_prog
+      DarkThemeConfigUiKt_DarkThemeConfigUi_3_1_1_1_invokeSuspend_prog
+      (.ext (.user (.darkOption darkChoice))) ∧
+    settingsCtrlSuspendMachineSpec
+      "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$1$1"
+      "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$3$1$1"
+      "setEnableClipboardWatching" (if clip then "true" else "false")
+      EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_3_1_1_init_prog
+      EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_3_1_1_invokeSuspend_prog
+      (.i32 (if clip then 1 else 0)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · cases alg <;> exact ⟨⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  · cases darkChoice <;> exact ⟨⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  · cases clip <;> exact ⟨⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
 end UiSettings.KotlinJvmVerification

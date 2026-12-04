@@ -32,6 +32,12 @@ inductive LambdaCapture where
   | svAndListLambda (sv : SessionValue Nat) (tag : String) (listId : Nat)
   deriving DecidableEq, Repr, Inhabited
 
+/-- Reference to a `SessionValueHolder` captured by `rememberAsyncSessionValueHolder$1$1`. -/
+inductive HolderRefVal where
+  | extRef (id : Nat)
+  | heapAddr (addr : Nat)
+  deriving DecidableEq, Repr, Inhabited
+
 /-- Domain extension values for handwritten Kotlin bytecode in `:session-value`. -/
 inductive HolderExt where
   | uuid (u : Uuid)
@@ -56,7 +62,7 @@ inductive HolderExt where
   | mutableStateRef (addr : Nat)
   | mutableListRef (id : Nat)
   | lambda (target : String) (cap : LambdaCapture := .none) (arity : Nat := 0)
-  | launchedEffectBlock
+  | launchedEffectBlock (listId : Nat) (holder : HolderRefVal) (fn3Id : Nat)
   deriving Inhabited
 
 /-- Advance a simulated random UUID so consecutive `Uuid.random()` calls yield distinct values. -/
@@ -79,6 +85,7 @@ structure HolderHeap where
   composerRemembered : Option (Jvm.JvmVal HolderExt) := none
   composerUpdated : Option (Jvm.JvmVal HolderExt) := none
   launchedEffectKey : Option Uuid := none
+  launchedEffectBlock? : Option (Nat × HolderRefVal × Nat) := none
   lastSerializedSurrogate : Option (Uuid × SessionValue Nat × Uuid × Option (SessionValue Nat)) := none
 
 abbrev HVal := Jvm.JvmVal HolderExt
@@ -144,7 +151,7 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
     match a, b with
     | .composerEmpty, .composerEmpty => some true
     | .composerEmpty, .lambda _ _ _ | .lambda _ _ _, .composerEmpty => some false
-    | .composerEmpty, .launchedEffectBlock | .launchedEffectBlock, .composerEmpty => some false
+    | .composerEmpty, .launchedEffectBlock _ _ _ | .launchedEffectBlock _ _ _, .composerEmpty => some false
     | _, _ => none
   checkCast cls v :=
     match cls, v with
@@ -156,7 +163,7 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
     | "kotlin/jvm/functions/Function1", .ext (.lambda _ _ 1) => some v
     | "kotlin/jvm/functions/Function2", .ext (.fn2 _) => some v
     | "kotlin/jvm/functions/Function2", .ext (.lambda _ _ 2) => some v
-    | "kotlin/jvm/functions/Function2", .ext .launchedEffectBlock => some v
+    | "kotlin/jvm/functions/Function2", .ext (.launchedEffectBlock _ _ _) => some v
     | "kotlin/jvm/functions/Function0", .ext (.lambda _ _ 0) => some v
     | "kotlin/Pair", .pair _ _ => some v
     | "java/util/Collection", .ext (.mutableListRef _) => some v
@@ -212,24 +219,27 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
       let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
       .inl (some { st with pc := st.pc + 1, stack := stack' })
     -- Trusted coroutine-body boundary: `rememberAsyncSessionValueHolder$1$1` is a suspend
-    -- state-machine class (JVM exception handlers); validate its constructor arg types here.
+    -- state-machine class (JVM exception handlers); validate and preserve its captured constructor args.
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1", "<init>",
         "(Landroidx/compose/runtime/snapshots/SnapshotStateList;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)V",
-        .null :: .ext (.fn3 _) :: holderVal :: .ext (.mutableListRef _) :: .heapRef addr :: rest =>
-      let holderOk : Bool :=
+        .null :: .ext (.fn3 fn3Id) :: holderVal :: .ext (.mutableListRef lid) :: .heapRef addr :: rest =>
+      let holderRef? : Option HolderRefVal :=
         match holderVal with
-        | .ext (.holderRef _) => true
+        | .ext (.holderRef hid) => some (.extRef hid)
         | .heapRef hAddr =>
           match st.jvmHeap.get? hAddr with
           | some (.instance objCls _) =>
-            holderIsSubtypeOf objCls "com/alexvanyo/composelife/sessionvalue/SessionValueHolder"
-          | _ => false
-        | _ => false
-      if holderOk then
-        let v : HVal := .ext .launchedEffectBlock
+            if holderIsSubtypeOf objCls "com/alexvanyo/composelife/sessionvalue/SessionValueHolder" then
+              some (.heapAddr hAddr)
+            else none
+          | _ => none
+        | _ => none
+      match holderRef? with
+      | some href =>
+        let v : HVal := .ext (.launchedEffectBlock lid href fn3Id)
         let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
         .inl (some { st with pc := st.pc + 1, stack := stack' })
-      else .inr none
+      | none => .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
@@ -316,8 +326,17 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "androidx/compose/runtime/EffectsKt", "LaunchedEffect",
         "(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V",
-        _ :: .ext (.composer _) :: .ext .launchedEffectBlock :: .ext (.uuid key) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with launchedEffectKey := some key } })
+        _ :: .ext (.composer _) :: .ext (.launchedEffectBlock lid href fn3Id) :: .ext (.uuid key) :: rest =>
+      .inl (some {
+        st with
+        pc := st.pc + 1
+        stack := rest
+        heap := {
+          st.heap with
+          launchedEffectKey := some key
+          launchedEffectBlock? := some (lid, href, fn3Id)
+        }
+      })
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with

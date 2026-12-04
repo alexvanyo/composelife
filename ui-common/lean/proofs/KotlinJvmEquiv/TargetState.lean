@@ -36,6 +36,19 @@ def uiProgLookup (fnTag : String) : Option (List JvmInstr) :=
   | "TargetStateKt.and" => some TargetStateKt_and_prog
   | "TargetStateKt.or" => some TargetStateKt_or_prog
   | "TargetStateKt.map" => some TargetStateKt_map_prog
+  | "TargetState$Single.<init>" => some TargetState_Single_init_prog
+  | "TargetState$Single.getCurrent" => some TargetState_Single_getCurrent_prog
+  | "TargetState$Single.component1" => some TargetState_Single_component1_prog
+  | "TargetState$Single.copy" => some TargetState_Single_copy_prog
+  | "TargetState$Single.copy$default" => some TargetState_Single_copy_default_prog
+  | "TargetState$Single.toString" => some TargetState_Single_toString_prog
+  | "TargetState$Single.hashCode" => some TargetState_Single_hashCode_prog
+  | "TargetState$Single.equals" => some TargetState_Single_equals_prog
+  | "TargetState$Single.<clinit>" => some TargetState_Single_clinit_prog
+  | "TargetStateKt$not$1.<init>" => some TargetStateKt_not_1_init_prog
+  | "TargetStateKt$not$1.invoke(Z)" => some TargetStateKt_not_1_invoke_prog
+  | "TargetStateKt$not$1.invoke(Object)" => some TargetStateKt_not_1_invoke_1_prog
+  | "TargetStateKt$not$1.<clinit>" => some TargetStateKt_not_1_clinit_prog
   | "TargetState$InProgress.<init>" => some TargetState_InProgress_init_prog
   | "TargetState$InProgress.getCurrent" => some TargetState_InProgress_getCurrent_prog
   | "TargetState$InProgress.getProvisional" => some TargetState_InProgress_getProvisional_prog
@@ -53,6 +66,10 @@ def uiProgLookup (fnTag : String) : Option (List JvmInstr) :=
   | "EasingPiecewiseKt.Easing" => some EasingPiecewiseKt_Easing_prog
   | "EasingPiecewiseKt.floorBinarySearch" => some EasingPiecewiseKt_floorBinarySearch_prog
   | "EasingPiecewiseKt.Easing$lambda$3" => some EasingPiecewiseKt_Easing_lambda_3_prog
+  | "EasingPiecewiseKt$Easing$$inlined$sortedBy$1.<init>" =>
+    some EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog
+  | "EasingPiecewiseKt$Easing$$inlined$sortedBy$1.compare" =>
+    some EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog
   | _ => none
 
 abbrev uiHooks (depth subFuel : Nat) : Jvm.JvmHooks UiExt UiHeap :=
@@ -95,21 +112,42 @@ theorem mkUiCommonHooks_stepNewClass_inProgress (r : String → Option (List Jvm
       .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh' }) := by
   cases d <;> rfl
 
+theorem mkUiCommonHooks_stepNewClass_not1 (r : String → Option (List JvmInstr)) (d sf : Nat)
+    (st : JvmState) :
+    (mkUiCommonHooks r d sf).stepNewClass st "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" =
+      let (addr, jh') := st.jvmHeap.alloc (.instance "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" [])
+      .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh' }) := by
+  cases d <;> rfl
+
+theorem mkUiCommonHooks_stepNewClass_sortedBy (r : String → Option (List JvmInstr)) (d sf : Nat)
+    (st : JvmState) :
+    (mkUiCommonHooks r d sf).stepNewClass st
+        "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1" =
+      let (addr, jh') := st.jvmHeap.alloc
+        (.instance "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1" [])
+      .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh' }) := by
+  cases d <;> rfl
+
 theorem mkUiCommonHooks_stepNewClass_other (r : String → Option (List JvmInstr)) (d sf : Nat)
     (st : JvmState) (cls : String)
     (h1 : normalizeUiCommonClass cls ≠ "TargetState$Single")
-    (h2 : normalizeUiCommonClass cls ≠ "TargetState$InProgress") :
+    (h2 : normalizeUiCommonClass cls ≠ "TargetState$InProgress")
+    (h3 : normalizeUiCommonClass cls ≠ "TargetStateKt$not$1")
+    (h4 : normalizeUiCommonClass cls ≠ "EasingPiecewiseKt$Easing$$inlined$sortedBy$1") :
     (mkUiCommonHooks r d sf).stepNewClass st cls =
       Sum.inl (some { st with pc := st.pc + 1, stack := .allocRef cls :: st.stack }) := by
   cases d <;>
   · change (match normalizeUiCommonClass cls with
-      | "TargetState$Single" | "TargetState$InProgress" =>
+      | "TargetState$Single" | "TargetState$InProgress"
+      | "TargetStateKt$not$1" | "EasingPiecewiseKt$Easing$$inlined$sortedBy$1" =>
         let (addr, jh') := st.jvmHeap.alloc (.instance cls [])
         Sum.inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh' })
       | _ => Sum.inl (some { st with pc := st.pc + 1, stack := .allocRef cls :: st.stack })) = _
     split
     · next heq => exact absurd heq h1
     · next heq => exact absurd heq h2
+    · next heq => exact absurd heq h3
+    · next heq => exact absurd heq h4
     · rfl
 
 theorem mkUiCommonHooks_stepInvokeSpecial_objInit_heapRef (r : String → Option (List JvmInstr))
@@ -134,12 +172,28 @@ theorem mkUiCommonHooks_stepInvokeSpecial_companion (r : String → Option (List
 theorem mkUiCommonHooks_stepInvokeVirtual_single_getCurrent (r : String → Option (List JvmInstr))
     (d sf pc : Nat) (addr : Nat) (rest : List JvmVal) (locs : Nat → JvmVal)
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
-    (mkUiCommonHooks r d sf).stepInvokeVirtual ⟨pc, .heapRef addr :: rest, locs, jh, hp⟩
+    (mkUiCommonHooks r (d + 1) sf).stepInvokeVirtual ⟨pc, .heapRef addr :: rest, locs, jh, hp⟩
         "com/alexvanyo/composelife/ui/util/TargetState$Single" "getCurrent" "()Ljava/lang/Object;" =
-      match jh.get? addr >>= fun obj => obj.getField? isUiCommonSubtypeOf "TargetState$Single" "current" with
-      | some v => .inl (some ⟨pc + 1, v :: rest, locs, jh, hp⟩)
+      match r "TargetState$Single.getCurrent" with
+      | some prog =>
+        match Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+            (initUiJvmState [(0, .heapRef addr)] hp jh) with
+        | some (res, endSt) => .inl (some ⟨pc + 1, res :: rest, locs, endSt.jvmHeap, endSt.heap⟩)
+        | none => .inr none
       | none => .inr none := by
-  cases d <;> rfl
+  have ht : Jvm.parseMethodParamTags "(Ljava/lang/Object;)Ljava/lang/Object;" = ['L'] := by decide
+  conv => lhs; unfold mkUiCommonHooks
+  dsimp only [normalizeUiCommonClass]
+  simp only [ht]
+  have hinit : (⟨0, [], List.foldl (fun loc x => setLocal loc x.fst x.snd) (fun _ => Jvm.JvmVal.i32 0)
+        (assignParamLocalsAux 0 ['L'] [.heapRef addr]), jh, hp⟩ : JvmState) =
+      initUiJvmState [(0, .heapRef addr)] hp jh := rfl
+  rw [hinit]
+  cases r "TargetState$Single.getCurrent" with
+  | none => rfl
+  | some prog =>
+    dsimp only
+    cases Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog (initUiJvmState [(0, .heapRef addr)] hp jh) <;> rfl
 
 theorem mkUiCommonHooks_stepInvokeVirtual_obj_hashCode (r : String → Option (List JvmInstr))
     (d sf pc : Nat) (v : JvmVal) (rest : List JvmVal) (locs : Nat → JvmVal)
@@ -170,16 +224,29 @@ theorem mkUiCommonHooks_stepInvokeStatic_float_compare (r : String → Option (L
 theorem mkUiCommonHooks_stepInvokeSpecial_single_init (r : String → Option (List JvmInstr))
     (d sf pc addr : Nat) (arg : JvmVal) (rest : List JvmVal) (locs : Nat → JvmVal)
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
-    (mkUiCommonHooks r d sf).stepInvokeSpecial ⟨pc, arg :: .heapRef addr :: rest, locs, jh, hp⟩
+    (mkUiCommonHooks r (d + 1) sf).stepInvokeSpecial ⟨pc, arg :: .heapRef addr :: rest, locs, jh, hp⟩
         "com/alexvanyo/composelife/ui/util/TargetState$Single" "<init>" "(Ljava/lang/Object;)V" =
-      match jh.get? addr with
-      | some (.instance objCls fields) =>
-        if isUiCommonSubtypeOf objCls "TargetState$Single" then
-          let fields' := ("current", arg) :: fields.filter (fun (f, _) => f != "current")
-          .inl (some ⟨pc + 1, rest, locs, jh.set addr (.instance objCls fields'), hp⟩)
-        else .inr none
-      | _ => .inr none := by
-  cases d <;> rfl
+      match r "TargetState$Single.<init>" with
+      | some prog =>
+        match Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+            (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh) with
+        | some (_, endSt) => .inl (some ⟨pc + 1, rest, locs, endSt.jvmHeap, endSt.heap⟩)
+        | none => .inr none
+      | none => .inr none := by
+  have ht : Jvm.parseMethodParamTags "(Ljava/lang/Object;Ljava/lang/Object;)V" = ['L', 'L'] := by decide
+  conv => lhs; unfold mkUiCommonHooks
+  dsimp only [normalizeUiCommonClass]
+  simp only [ht]
+  have hinit : (⟨0, [], List.foldl (fun loc x => setLocal loc x.fst x.snd) (fun _ => Jvm.JvmVal.i32 0)
+        (assignParamLocalsAux 0 ['L', 'L'] [.heapRef addr, arg]), jh, hp⟩ : JvmState) =
+      initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh := rfl
+  rw [hinit]
+  cases r "TargetState$Single.<init>" with
+  | none => rfl
+  | some prog =>
+    dsimp only
+    cases Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+      (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh) <;> rfl
 
 theorem mkUiCommonHooks_resolveStatic (r : String → Option (List JvmInstr)) (d sf : Nat) :
     (mkUiCommonHooks r d sf).resolveStatic = resolveUiStatic := by
@@ -272,8 +339,7 @@ private theorem checkInstanceOf_single_not_inProgress (resolveProg : String → 
   rcases hs with ⟨cls, fields, hget, hcls, _⟩
   rw [mkUiCommonHooks_isSubtypeOf]
   rcases hcls with rfl | rfl <;>
-    simp [Jvm.JvmHeap.checkInstanceOf, hget, Jvm.HeapObj.matchesType, isUiCommonSubtypeOf,
-      normalizeUiCommonClass, Jvm.defaultIsSubtypeOf]
+    (simp only [Jvm.JvmHeap.checkInstanceOf, hget, Jvm.HeapObj.matchesType]; decide)
 
 private theorem checkInstanceOf_inProgress (resolveProg : String → Option (List JvmInstr))
     (d sf : Nat) {jh : Jvm.JvmHeap UiExt} {addr : Nat} {c p : JvmVal} {pr : Float32} {m : JvmVal}
@@ -294,8 +360,7 @@ private theorem checkInstanceOf_inProgress_not_single (resolveProg : String → 
   rcases hi with ⟨cls, fields, hget, hcls, _⟩
   rw [mkUiCommonHooks_isSubtypeOf]
   rcases hcls with rfl | rfl <;>
-    simp [Jvm.JvmHeap.checkInstanceOf, hget, Jvm.HeapObj.matchesType, isUiCommonSubtypeOf,
-      normalizeUiCommonClass, Jvm.defaultIsSubtypeOf]
+    (simp only [Jvm.JvmHeap.checkInstanceOf, hget, Jvm.HeapObj.matchesType]; decide)
 
 private theorem evalCheckCast_single (resolveProg : String → Option (List JvmInstr))
     (d sf : Nat) {jh : Jvm.JvmHeap UiExt} {addr : Nat} {c : JvmVal}
@@ -337,19 +402,6 @@ private theorem evalCheckCast_targetState_of_inProgress (resolveProg : String �
       hget, Jvm.HeapObj.matchesType, mkUiCommonHooks_isSubtypeOf, isUiCommonSubtypeOf,
       normalizeUiCommonClass]
 
-private theorem stepInvokeVirtual_single_getCurrent (resolveProg : String → Option (List JvmInstr))
-    (d sf pc : Nat) {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap UiExt} {hp : UiHeap}
-    {addr : Nat} {c : JvmVal} (hs : HasSingleFields jh addr c) :
-    Jvm.stepInvokeVirtualGeneric (mkUiCommonHooks resolveProg d sf)
-        ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩
-        "com/alexvanyo/composelife/ui/util/TargetState$Single" "getCurrent" "()Ljava/lang/Object;" =
-      .inl (some ⟨pc + 1, c :: stk, locs, jh, hp⟩) := by
-  rcases hs with ⟨cls, fields, hget, hcls, hc⟩
-  dsimp [Jvm.stepInvokeVirtualGeneric]
-  rw [mkUiCommonHooks_stepInvokeVirtual_single_getCurrent _ _ _ _ addr stk]
-  rcases hcls with rfl | rfl <;>
-    simp [hget, Jvm.HeapObj.getField?, isUiCommonSubtypeOf, normalizeUiCommonClass, hc]
-
 private theorem stepInstr_getfield_instance (hooks : Jvm.JvmHooks UiExt UiHeap)
     {pc addr : Nat} {stk : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap UiExt} {hp : UiHeap} {objCls cls fld desc : String}
@@ -361,6 +413,20 @@ private theorem stepInstr_getfield_instance (hooks : Jvm.JvmHooks UiExt UiHeap)
       .inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
   unfold Jvm.stepInstr
   simp [hget, hsub, hfld]
+
+private theorem stepGetField_single (resolveProg : String → Option (List JvmInstr))
+    (d sf pc : Nat) {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap UiExt} {hp : UiHeap}
+    {addr : Nat} {c : JvmVal} (hs : HasSingleFields jh addr c) :
+    Jvm.stepInstr (mkUiCommonHooks resolveProg d sf)
+        (.getfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;")
+        ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, c :: stk, locs, jh, hp⟩) := by
+  rcases hs with ⟨cls, fields, hget, hcls, hc⟩
+  have hsub : (cls == "com/alexvanyo/composelife/ui/util/TargetState$Single" ||
+      (mkUiCommonHooks resolveProg d sf).isSubtypeOf cls "com/alexvanyo/composelife/ui/util/TargetState$Single") = true := by
+    rw [mkUiCommonHooks_isSubtypeOf]
+    rcases hcls with rfl | rfl <;> rfl
+  exact stepInstr_getfield_instance _ hget hsub hc
 
 private theorem stepGetField_inProgress (resolveProg : String → Option (List JvmInstr))
     (d sf pc : Nat) {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap UiExt} {hp : UiHeap}
@@ -395,11 +461,13 @@ private theorem stepInstr_newClass_other (r : String → Option (List JvmInstr))
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
     (h0 : cls ≠ "java/lang/StringBuilder")
     (h1 : normalizeUiCommonClass cls ≠ "TargetState$Single")
-    (h2 : normalizeUiCommonClass cls ≠ "TargetState$InProgress") :
+    (h2 : normalizeUiCommonClass cls ≠ "TargetState$InProgress")
+    (h3 : normalizeUiCommonClass cls ≠ "TargetStateKt$not$1")
+    (h4 : normalizeUiCommonClass cls ≠ "EasingPiecewiseKt$Easing$$inlined$sortedBy$1") :
     Jvm.stepInstr (mkUiCommonHooks r d sf) (.newClass cls) ⟨pc, stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, .allocRef cls :: stk, locs, jh, hp⟩) := by
   unfold Jvm.stepInstr
-  simp [h0, mkUiCommonHooks_stepNewClass_other r d sf ⟨pc, stk, locs, jh, hp⟩ cls h1 h2]
+  simp [h0, mkUiCommonHooks_stepNewClass_other r d sf ⟨pc, stk, locs, jh, hp⟩ cls h1 h2 h3 h4]
 
 private theorem stepInstr_invokespecial_companion (r : String → Option (List JvmInstr))
     (d sf pc : Nat) (marker : JvmVal) (c1 c2 : String) (rest : List JvmVal)
@@ -523,7 +591,7 @@ theorem clinit_TargetState_InProgress_equiv (resolveProg : String → Option (Li
         (.ext (.companion "TargetState$InProgress$Companion")), hp⟩, ?_, ?_⟩
   · dsimp only [initUiJvmState, Jvm.initJvmState]
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.newClass "com/alexvanyo/composelife/ui/util/TargetState$InProgress$Companion") (by rfl) rfl]
-    rw [stepInstr_newClass_other _ _ _ _ _ _ _ _ _ (by decide) (by decide) (by decide)]; dsimp only
+    rw [stepInstr_newClass_other _ _ _ _ _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide)]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]
     rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .aconstNull (by rfl) rfl]
@@ -1029,7 +1097,7 @@ theorem inProgress_ctor_trap_equiv (resolveProg : String → Option (List JvmIns
   rw [stepInstr_ldcStr]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.astore 5) (by rfl) rfl]; rw [stepInstr_astore]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.newClass "java/lang/IllegalArgumentException") (by rfl) rfl]
-  rw [stepInstr_newClass_other _ _ _ _ _ _ _ _ _ (by decide) (by decide) (by decide)]; dsimp only
+  rw [stepInstr_newClass_other _ _ _ _ _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]
   rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 5) (by rfl) rfl]
@@ -2118,21 +2186,6 @@ private theorem hasSingleFields_init_of_new (jh : Jvm.JvmHeap UiExt) (c : JvmVal
     Jvm.jvmHeap_get?_set_self hget0
   exact ⟨"com/alexvanyo/composelife/ui/util/TargetState$Single", [("current", c)], hget1, Or.inl rfl, rfl⟩
 
-private theorem stepInstr_invokeSpecial_single_init_alloc (resolveProg : String → Option (List JvmInstr))
-    (d sf pc addr : Nat) (arg : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
-    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
-    (hget : jh.get? addr = some (.instance "com/alexvanyo/composelife/ui/util/TargetState$Single" [])) :
-    Jvm.stepInstr (mkUiCommonHooks resolveProg d sf)
-        (.invokespecial "com/alexvanyo/composelife/ui/util/TargetState$Single" "<init>" "(Ljava/lang/Object;)V")
-        ⟨pc, arg :: .heapRef addr :: stk, locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, stk, locs,
-        jh.set addr (.instance "com/alexvanyo/composelife/ui/util/TargetState$Single" [("current", arg)]), hp⟩) := by
-  unfold Jvm.stepInstr Jvm.stepInvokeSpecialGeneric
-  dsimp only
-  rw [mkUiCommonHooks_stepInvokeSpecial_single_init]
-  rw [hget]
-  simp [isUiCommonSubtypeOf, normalizeUiCommonClass]
-
 private theorem stepInstr_invokeStatic_boolean_valueOf (resolveProg : String → Option (List JvmInstr))
     (d sf pc : Nat) (b : Bool) (stk : List JvmVal) (locs : Nat → JvmVal)
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
@@ -2161,6 +2214,591 @@ private theorem evalCheckCast_boolean (hooks : Jvm.JvmHooks UiExt UiHeap)
   simp [Jvm.evalCheckCast, hcc, checkUiCast, normalizeUiCommonClass, Jvm.defaultCheckCast]
   cases b <;> decide
 
+/-! ### `TargetState$Single` Method Equivalence Theorems (9 methods) -/
+
+theorem clinit_TargetState_Single_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 1 ≤ fuel) (hp : UiHeap) (jh : Jvm.JvmHeap UiExt) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_clinit_prog
+          (initUiJvmState [] hp jh) =
+        some (.unit, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  exact ⟨_, by rw [Jvm.runJvmRes_nonbranch _ _ _ _ .vreturn (by rfl) rfl]; rfl, rfl, rfl⟩
+
+theorem single_ctor_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 6 ≤ fuel)
+    (jh : Jvm.JvmHeap UiExt) (addr : Nat) (arg : JvmVal) (hp : UiHeap)
+    (hget : jh.get? addr = some (.instance "com/alexvanyo/composelife/ui/util/TargetState$Single" [])) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_init_prog
+          (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh) =
+        some (.unit, st') ∧
+      st'.jvmHeap = jh.set addr (.instance "com/alexvanyo/composelife/ui/util/TargetState$Single" [("current", arg)]) ∧
+      st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h0 : (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals 0 = .heapRef addr := rfl
+  have h1 : (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals 1 = arg := rfl
+  have hput : Jvm.stepInstr (mkUiCommonHooks resolveProg d sf)
+      (.putfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;")
+      ⟨4, [arg, .heapRef addr], (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals, jh, hp⟩ =
+      .inl (some ⟨5, [], (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals,
+        jh.set addr (.instance "com/alexvanyo/composelife/ui/util/TargetState$Single" [("current", arg)]), hp⟩) :=
+    stepInstr_putfield_instance (mkUiCommonHooks resolveProg d sf) 4
+      "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;" arg addr []
+      (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals jh hp
+      "com/alexvanyo/composelife/ui/util/TargetState$Single" [] hget (by simp) rfl
+  refine ⟨⟨5, [], (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals,
+      jh.set addr (.instance "com/alexvanyo/composelife/ui/util/TargetState$Single" [("current", arg)]), hp⟩,
+    ?_, rfl, rfl⟩
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 6) TargetState_Single_init_prog
+      ⟨0, [], (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals, jh, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "java/lang/Object" "<init>" "()V") (by rfl) rfl]
+  rw [show Jvm.stepInstr (mkUiCommonHooks resolveProg d sf) (.invokespecial "java/lang/Object" "<init>" "()V") _ =
+      .inl (some ⟨2, [], (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals, jh, hp⟩) by
+    change (mkUiCommonHooks resolveProg d sf).stepInvokeSpecial _ "java/lang/Object" "<init>" "()V" = _
+    rw [mkUiCommonHooks_stepInvokeSpecial_objInit_heapRef]]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.putfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]
+  rw [hput]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .vreturn (by rfl) rfl]; rfl
+
+theorem single_getCurrent_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 3 ≤ fuel)
+    {jh : Jvm.JvmHeap UiExt} {addr : Nat} {c : JvmVal}
+    (hs : HasSingleFields jh addr c) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_getCurrent_prog
+          (initUiJvmState [(0, .heapRef addr)] hp jh) =
+        some (c, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h0 : (initUiJvmState [(0, .heapRef addr)] hp jh).locals 0 = .heapRef addr := rfl
+  refine ⟨⟨2, [c], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 3) TargetState_Single_getCurrent_prog
+      ⟨0, [], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]
+  rw [stepGetField_single resolveProg d sf 1 hs]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
+
+theorem single_component1_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 3 ≤ fuel)
+    {jh : Jvm.JvmHeap UiExt} {addr : Nat} {c : JvmVal}
+    (hs : HasSingleFields jh addr c) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_component1_prog
+          (initUiJvmState [(0, .heapRef addr)] hp jh) =
+        some (c, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp :=
+  single_getCurrent_equiv resolveProg d sf fuel hf hs hp
+
+private theorem stepInstr_invokeSpecial_single_init_alloc (resolveProg : String → Option (List JvmInstr))
+    (d sf pc addr : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 6 ≤ sf)
+    (arg : JvmVal) (stk : List JvmVal) (locs : Nat → JvmVal)
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
+    (hget : jh.get? addr = some (.instance "com/alexvanyo/composelife/ui/util/TargetState$Single" [])) :
+    Jvm.stepInstr (mkUiCommonHooks resolveProg (d + 1) sf)
+        (.invokespecial "com/alexvanyo/composelife/ui/util/TargetState$Single" "<init>" "(Ljava/lang/Object;)V")
+        ⟨pc, arg :: .heapRef addr :: stk, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, stk, locs,
+        jh.set addr (.instance "com/alexvanyo/composelife/ui/util/TargetState$Single" [("current", arg)]), hp⟩) := by
+  have hprog := hext "TargetState$Single.<init>" TargetState_Single_init_prog rfl
+  obtain ⟨stCtor, hrun, hjh, hhp⟩ := single_ctor_equiv resolveProg d sf sf hsf jh addr arg hp hget
+  change (mkUiCommonHooks resolveProg (d + 1) sf).stepInvokeSpecial
+      ⟨pc, arg :: .heapRef addr :: stk, locs, jh, hp⟩
+      "com/alexvanyo/composelife/ui/util/TargetState$Single" "<init>" "(Ljava/lang/Object;)V" = _
+  rw [mkUiCommonHooks_stepInvokeSpecial_single_init, hprog]
+  dsimp only
+  rw [hrun]
+  dsimp only
+  rw [hjh, hhp]
+
+private theorem stepInstr_invokeVirtual_single_getCurrent (resolveProg : String → Option (List JvmInstr))
+    (d sf pc : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 3 ≤ sf)
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap UiExt} {hp : UiHeap}
+    {addr : Nat} {c : JvmVal} (hs : HasSingleFields jh addr c) :
+    Jvm.stepInstr (mkUiCommonHooks resolveProg (d + 1) sf)
+        (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$Single" "getCurrent" "()Ljava/lang/Object;")
+        ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩ =
+      .inl (some ⟨pc + 1, c :: stk, locs, jh, hp⟩) := by
+  have hprog := hext "TargetState$Single.getCurrent" TargetState_Single_getCurrent_prog rfl
+  obtain ⟨stGet, hrun, hjh, hhp⟩ := single_getCurrent_equiv resolveProg d sf sf hsf hs hp
+  change (mkUiCommonHooks resolveProg (d + 1) sf).stepInvokeVirtual
+      ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩
+      "com/alexvanyo/composelife/ui/util/TargetState$Single" "getCurrent" "()Ljava/lang/Object;" = _
+  rw [mkUiCommonHooks_stepInvokeVirtual_single_getCurrent, hprog]
+  dsimp only
+  rw [hrun]
+  dsimp only
+  rw [hjh, hhp]
+
+theorem single_copy_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 6 ≤ sf) (hf : 5 ≤ fuel)
+    (thisVal c : JvmVal) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel TargetState_Single_copy_prog
+          (initUiJvmState [(0, thisVal), (1, c)] hp jh) =
+        some (.heapRef jh.objects.size, st') ∧
+      HasSingleFields st'.jvmHeap jh.objects.size c ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  let obj0 : Jvm.HeapObj UiExt := .instance "com/alexvanyo/composelife/ui/util/TargetState$Single" []
+  let newAddr := jh.objects.size
+  let jh0 := (jh.alloc obj0).2
+  let jh1 := jh0.set newAddr (.instance "com/alexvanyo/composelife/ui/util/TargetState$Single" [("current", c)])
+  have hget0 : jh0.get? newAddr = some obj0 := Jvm.jvmHeap_get?_alloc_self jh obj0
+  have h1 : (initUiJvmState [(0, thisVal), (1, c)] hp jh).locals 1 = c := rfl
+  refine ⟨⟨4, [.heapRef newAddr], (initUiJvmState [(0, thisVal), (1, c)] hp jh).locals, jh1, hp⟩,
+    ?_, hasSingleFields_init_of_new jh c, rfl⟩
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) (k + 5) TargetState_Single_copy_prog
+      ⟨0, [], (initUiJvmState [(0, thisVal), (1, c)] hp jh).locals, jh, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.newClass "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
+  rw [stepInstr_newClass_single]; dsimp only
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) (k + 4) TargetState_Single_copy_prog
+      ⟨1, [.heapRef newAddr], _, jh0, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "com/alexvanyo/composelife/ui/util/TargetState$Single" "<init>" "(Ljava/lang/Object;)V") (by rfl) rfl]
+  rw [stepInstr_invokeSpecial_single_init_alloc resolveProg d sf 3 newAddr hext hsf c _ _ jh0 hp hget0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
+
+private theorem mkUiCommonHooks_stepInvokeVirtual_single_copy (r : String → Option (List JvmInstr))
+    (d sf pc addr : Nat) (arg : JvmVal) (rest : List JvmVal) (locs : Nat → JvmVal)
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    (mkUiCommonHooks r (d + 1) sf).stepInvokeVirtual ⟨pc, arg :: .heapRef addr :: rest, locs, jh, hp⟩
+        "com/alexvanyo/composelife/ui/util/TargetState$Single" "copy"
+        "(Ljava/lang/Object;)Lcom/alexvanyo/composelife/ui/util/TargetState$Single;" =
+      match r "TargetState$Single.copy" with
+      | some prog =>
+        match Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+            (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh) with
+        | some (res, endSt) => .inl (some ⟨pc + 1, res :: rest, locs, endSt.jvmHeap, endSt.heap⟩)
+        | none => .inr none
+      | none => .inr none := by
+  have ht : Jvm.parseMethodParamTags "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" = ['L', 'L'] := by decide
+  conv => lhs; unfold mkUiCommonHooks
+  dsimp only [normalizeUiCommonClass]
+  simp only [ht]
+  have hinit : (⟨0, [], List.foldl (fun loc x => setLocal loc x.fst x.snd) (fun _ => Jvm.JvmVal.i32 0)
+        (assignParamLocalsAux 0 ['L', 'L'] [.heapRef addr, arg]), jh, hp⟩ : JvmState) =
+      initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh := rfl
+  rw [hinit]
+  cases r "TargetState$Single.copy" with
+  | none => rfl
+  | some prog =>
+    dsimp only
+    cases Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+      (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh) <;> rfl
+
+theorem single_copy_default_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 6 ≤ sf) (hf : 11 ≤ fuel)
+    {jh : Jvm.JvmHeap UiExt} {addr : Nat} {cOld : JvmVal}
+    (hs : HasSingleFields jh addr cOld) (c : JvmVal) (mask : UInt32) (handler : JvmVal) (hp : UiHeap) :
+    let cEff := if (mask &&& 1) == 0 then c else cOld
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) fuel TargetState_Single_copy_default_prog
+          (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh) =
+        some (.heapRef jh.objects.size, st') ∧
+      HasSingleFields st'.jvmHeap jh.objects.size cEff ∧ st'.heap = hp := by
+  intro cEff
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have hprog := hext "TargetState$Single.copy" TargetState_Single_copy_prog rfl
+  have h0 : (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals 0 = .heapRef addr := rfl
+  have h1 : (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals 1 = c := rfl
+  have h2 : (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals 2 = .i32 mask := rfl
+  obtain ⟨stCopy, hCopyRun, hCopyHs, hCopyHp⟩ :=
+    single_copy_equiv resolveProg d sf sf hext hsf (by omega) (.heapRef addr) cEff jh hp
+  cases hm : ((mask &&& 1) == 0) with
+  | true =>
+    have hcEff : cEff = c := by simp [cEff, hm]
+    rw [hcEff] at hCopyRun hCopyHs
+    refine ⟨⟨10, [.heapRef jh.objects.size],
+        (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals,
+        stCopy.jvmHeap, stCopy.heap⟩, ?_, by rw [hcEff]; exact hCopyHs, hCopyHp⟩
+    change Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) (k + 11) TargetState_Single_copy_default_prog
+        ⟨0, [], (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals, jh, hp⟩ = _
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iload 2) (by rfl) rfl]; rw [stepInstr_iload, h2]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .iand (by rfl) rfl]; rw [stepInstr_iand_i32]; dsimp only
+    rw [runJvmRes_ifeq_i32 _ _ _ 3 7 (mask &&& 1) _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
+    simp only [hm, ↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$Single" "copy" "(Ljava/lang/Object;)Lcom/alexvanyo/composelife/ui/util/TargetState$Single;") (by rfl) rfl]
+    rw [show Jvm.stepInstr (mkUiCommonHooks resolveProg (d + 2) sf)
+        (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$Single" "copy" "(Ljava/lang/Object;)Lcom/alexvanyo/composelife/ui/util/TargetState$Single;") _ =
+        .inl (some ⟨10, [.heapRef jh.objects.size], (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals, stCopy.jvmHeap, stCopy.heap⟩) by
+      change (mkUiCommonHooks resolveProg (d + 2) sf).stepInvokeVirtual _ _ _ _ = _
+      rw [mkUiCommonHooks_stepInvokeVirtual_single_copy, hprog]; dsimp only; rw [hCopyRun]]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
+  | false =>
+    have hcEff : cEff = cOld := by simp [cEff, hm]
+    rw [hcEff] at hCopyRun hCopyHs
+    let locs1 := setLocal (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals 1 cOld
+    refine ⟨⟨10, [.heapRef jh.objects.size], locs1, stCopy.jvmHeap, stCopy.heap⟩, ?_, by rw [hcEff]; exact hCopyHs, hCopyHp⟩
+    change Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 2) sf) (k + 11) TargetState_Single_copy_default_prog
+        ⟨0, [], (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals, jh, hp⟩ = _
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iload 2) (by rfl) rfl]; rw [stepInstr_iload, h2]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .iand (by rfl) rfl]; rw [stepInstr_iand_i32]; dsimp only
+    rw [runJvmRes_ifeq_i32 _ _ _ 3 7 (mask &&& 1) _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
+    simp only [hm, Bool.false_eq_true, ↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]
+    rw [stepGetField_single resolveProg (d + 2) sf 5 hs]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.astore 1) (by rfl) rfl]; rw [stepInstr_astore]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]
+    rw [stepInstr_aload, show setLocal (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals 1 cOld 0 = .heapRef addr from rfl]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]
+    rw [stepInstr_aload, show setLocal (initUiJvmState [(0, .heapRef addr), (1, c), (2, .i32 mask), (3, handler)] hp jh).locals 1 cOld 1 = cOld from rfl]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$Single" "copy" "(Ljava/lang/Object;)Lcom/alexvanyo/composelife/ui/util/TargetState$Single;") (by rfl) rfl]
+    rw [show Jvm.stepInstr (mkUiCommonHooks resolveProg (d + 2) sf)
+        (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$Single" "copy" "(Ljava/lang/Object;)Lcom/alexvanyo/composelife/ui/util/TargetState$Single;") _ =
+        .inl (some ⟨10, [.heapRef jh.objects.size], locs1, stCopy.jvmHeap, stCopy.heap⟩) by
+      change (mkUiCommonHooks resolveProg (d + 2) sf).stepInvokeVirtual _ _ _ _ = _
+      rw [mkUiCommonHooks_stepInvokeVirtual_single_copy, hprog]; dsimp only; rw [hCopyRun]]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
+
+private theorem evalMakeConcat_single_toString (c : Option String) :
+    Jvm.evalMakeConcatWithConstants
+      "Single(current=\x01)" "(Ljava/lang/Object;)Ljava/lang/String;"
+      [optStrVal c] uiFormatConcatArg =
+      some ("Single(current=" ++ optStrText c ++ ")", []) := by
+  cases c <;> (change some (_, []) = some (_, []); congr 2)
+
+theorem single_toString_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 4 ≤ fuel)
+    {jh : Jvm.JvmHeap UiExt} {addr : Nat} {c : Option String}
+    (hs : HasSingleFields jh addr (optStrVal c)) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_toString_prog
+          (initUiJvmState [(0, .heapRef addr)] hp jh) =
+        some (.str ("Single(current=" ++ optStrText c ++ ")"), st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h0 : (initUiJvmState [(0, .heapRef addr)] hp jh).locals 0 = .heapRef addr := rfl
+  have hcat : Jvm.stepInstr (mkUiCommonHooks resolveProg d sf)
+      (.invokedynamic "makeConcatWithConstants" "Single(current=\x01)" "(Ljava/lang/Object;)Ljava/lang/String;")
+      ⟨2, [optStrVal c], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩ =
+      .inl (some ⟨3, [.str ("Single(current=" ++ optStrText c ++ ")")],
+        (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩) := by
+    unfold Jvm.stepInstr
+    simp only [beq_self_eq_true, ↓reduceIte, mkUiCommonHooks_formatConcatArgExt,
+      evalMakeConcat_single_toString c]
+  refine ⟨⟨3, [.str ("Single(current=" ++ optStrText c ++ ")")],
+      (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 4) TargetState_Single_toString_prog
+      ⟨0, [], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]
+  rw [stepGetField_single resolveProg d sf 1 hs]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokedynamic "makeConcatWithConstants" "Single(current=\x01)" "(Ljava/lang/Object;)Ljava/lang/String;") (by rfl) rfl]
+  rw [hcat]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
+
+theorem single_hashCode_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 9 ≤ fuel)
+    {jh : Jvm.JvmHeap UiExt} {addr : Nat} {c : JvmVal} {hc : UInt32}
+    (hs : HasSingleFields jh addr c) (hp : UiHeap)
+    (hhc : uiNullableHashCode c = some hc) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_hashCode_prog
+          (initUiJvmState [(0, .heapRef addr)] hp jh) =
+        some (.i32 hc, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h0 : (initUiJvmState [(0, .heapRef addr)] hp jh).locals 0 = .heapRef addr := rfl
+  by_cases hnull : c = .null
+  · subst hnull
+    have hcz : hc = 0 := by simpa [uiNullableHashCode] using hhc.symm
+    subst hcz
+    refine ⟨⟨8, [.i32 0], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+    change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 9) TargetState_Single_hashCode_prog
+        ⟨0, [], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩ = _
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]
+    rw [stepGetField_single resolveProg d sf 1 hs]; dsimp only
+    rw [runJvmRes_ifnonnull _ _ _ 2 5 .null _ _ _ _ (by rfl)]; simp only [Jvm.JvmVal.isNull, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 0) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+    rw [runJvmRes_goto _ _ _ _ 8 (by rfl)]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
+  · have hnn : c.isNull = false := by cases c <;> simp [Jvm.JvmVal.isNull] at hnull ⊢
+    have hjh : jvmValHashCode c = some hc := by cases c <;> simp [uiNullableHashCode] at hnull hhc ⊢ <;> exact hhc
+    refine ⟨⟨8, [.i32 hc], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+    change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 9) TargetState_Single_hashCode_prog
+        ⟨0, [], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩ = _
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]
+    rw [stepGetField_single resolveProg d sf 1 hs]; dsimp only
+    rw [runJvmRes_ifnonnull _ _ _ 2 5 c _ _ _ _ (by rfl)]; simp only [hnn, Bool.not_false, ↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]
+    rw [stepGetField_single resolveProg d sf 6 hs]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "java/lang/Object" "hashCode" "()I") (by rfl) rfl]
+    rw [stepInstr_invokeVirtual_obj_hashCode resolveProg d sf 7 c hc hjh]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
+
+theorem single_equals_sameRef_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 5 ≤ fuel) (addr : Nat) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_equals_prog
+          (initUiJvmState [(0, .heapRef addr), (1, .heapRef addr)] hp jh) =
+        some (.i32 1, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h0 : (initUiJvmState [(0, .heapRef addr), (1, .heapRef addr)] hp jh).locals 0 = .heapRef addr := rfl
+  have h1 : (initUiJvmState [(0, .heapRef addr), (1, .heapRef addr)] hp jh).locals 1 = .heapRef addr := rfl
+  refine ⟨⟨4, [.i32 1], (initUiJvmState [(0, .heapRef addr), (1, .heapRef addr)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 5) TargetState_Single_equals_prog
+      ⟨0, [], (initUiJvmState [(0, .heapRef addr), (1, .heapRef addr)] hp jh).locals, jh, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+  rw [runJvmRes_if_acmpne_heapRef _ _ _ 2 5 addr addr _ _ _ _ (by rfl)]; simp only [beq_self_eq_true, ↓reduceIte]
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
+
+theorem single_equals_single_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 21 ≤ fuel)
+    {jh : Jvm.JvmHeap UiExt} {addr1 addr2 : Nat} (hne : addr1 ≠ addr2)
+    {c1 c2 : JvmVal} (hs1 : HasSingleFields jh addr1 c1) (hs2 : HasSingleFields jh addr2 c2)
+    (hp : UiHeap)
+    (hc1 : c1.equalsModeled jh (fun e => beqUiExt e e) = true)
+    (hc2 : c2.equalsModeled jh (fun e => beqUiExt e e) = true) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_equals_prog
+          (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh) =
+        some (.i32 (if Jvm.JvmVal.beqVal beqUiExt c1 c2 then 1 else 0), st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h0 : (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals 0 = .heapRef addr1 := rfl
+  have h1 : (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals 1 = .heapRef addr2 := rfl
+  let locs2 := setLocal (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals 2 (.heapRef addr2)
+  have hneB : (addr1 == addr2) = false := beq_false_of_ne hne
+  have hStep : Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 21) TargetState_Single_equals_prog
+      (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh) =
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 3) TargetState_Single_equals_prog
+        ⟨18, [.bool (Jvm.JvmVal.beqVal beqUiExt c1 c2)], locs2, jh, hp⟩ := by
+    change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 21) TargetState_Single_equals_prog
+        ⟨0, [], (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals, jh, hp⟩ = _
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+    rw [runJvmRes_if_acmpne_heapRef _ _ _ 2 5 addr1 addr2 _ _ _ _ (by rfl)]; simp only [hneB, Bool.false_eq_true, ↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
+    rw [stepInstr_instanceof_single hs2]; simp only [Jvm.evalInstanceOf, checkInstanceOf_single resolveProg d sf hs2, ↓reduceIte]
+    rw [runJvmRes_ifne_i32 _ _ _ 7 10 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
+    simp only [show ((1 : UInt32) != 0) = true from rfl, ↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
+    rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_single resolveProg d sf hs2)]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.astore 2) (by rfl) rfl]; rw [stepInstr_astore]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]
+    rw [stepInstr_aload, show setLocal (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals 2 (.heapRef addr2) 0 = .heapRef addr1 from rfl]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]
+    rw [stepGetField_single resolveProg d sf 14 hs1]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 2) (by rfl) rfl]
+    rw [stepInstr_aload, show setLocal (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals 2 (.heapRef addr2) 2 = .heapRef addr2 from rfl]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]
+    rw [stepGetField_single resolveProg d sf 16 hs2]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z") (by rfl) rfl]
+    rw [stepInstr_areEqual (ha := hc1) (hb := hc2)]; dsimp only
+    rfl
+  rw [hStep]
+  rw [runJvmRes_ifne_bool _ _ _ 18 21 (Jvm.JvmVal.beqVal beqUiExt c1 c2) _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
+  cases hceq : Jvm.JvmVal.beqVal beqUiExt c1 c2 with
+  | false =>
+    refine ⟨⟨20, [.i32 0], locs2, jh, hp⟩, ?_, rfl, rfl⟩
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 0) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
+  | true =>
+    refine ⟨⟨22, [.i32 1], locs2, jh, hp⟩, ?_, rfl, rfl⟩
+    simp only [↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
+
+/-! ### `TargetStateKt$not$1` Method Equivalence Theorems (4 methods) -/
+
+theorem not1_init_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 8 ≤ fuel) (addr : Nat)
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
+    (hstat : jh.getStatic? "java/lang/Boolean" "TYPE" = none) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetStateKt_not_1_init_prog
+          (initUiJvmState [(0, .heapRef addr)] hp jh) =
+        some (.unit, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h0 : (initUiJvmState [(0, .heapRef addr)] hp jh).locals 0 = .heapRef addr := rfl
+  refine ⟨⟨7, [], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 8) TargetStateKt_not_1_init_prog
+      ⟨0, [], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.getstatic "java/lang/Boolean" "TYPE" "Ljava/lang/Class;") (by rfl) rfl]
+  rw [show Jvm.stepInstr (mkUiCommonHooks resolveProg d sf) (.getstatic "java/lang/Boolean" "TYPE" "Ljava/lang/Class;") _ =
+      .inl (some ⟨3, [.ext (.companion "java/lang/Boolean.TYPE"), .i32 1, .heapRef addr],
+        (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩) by
+    unfold Jvm.stepInstr; dsimp only; rw [hstat, mkUiCommonHooks_resolveStatic]; rfl]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.ldcStr "not") (by rfl) rfl]; rw [stepInstr_ldcStr]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.ldcStr "not()Z") (by rfl) rfl]; rw [stepInstr_ldcStr]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 0) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "kotlin/jvm/internal/FunctionReferenceImpl" "<init>" "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V") (by rfl) rfl]
+  rw [show Jvm.stepInstr (mkUiCommonHooks resolveProg d sf)
+      (.invokespecial "kotlin/jvm/internal/FunctionReferenceImpl" "<init>" "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V") _ =
+      .inl (some ⟨7, [], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩) by
+    cases d <;> rfl]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .vreturn (by rfl) rfl]; rfl
+
+theorem not1_invoke_bool_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 7 ≤ fuel) (thisVal : JvmVal) (b : Bool)
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetStateKt_not_1_invoke_prog
+          (initUiJvmState [(0, thisVal), (1, .i32 (if b then 1 else 0))] hp jh) =
+        some (.boxedBool (!b), st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h1 : (initUiJvmState [(0, thisVal), (1, .i32 (if b then 1 else 0))] hp jh).locals 1 =
+      .i32 (if b then 1 else 0) := rfl
+  cases b with
+  | true =>
+    refine ⟨⟨6, [.boxedBool false], (initUiJvmState [(0, thisVal), (1, .i32 1)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+    change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 7) TargetStateKt_not_1_invoke_prog
+        ⟨0, [], (initUiJvmState [(0, thisVal), (1, .i32 1)] hp jh).locals, jh, hp⟩ = _
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iload 1) (by rfl) rfl]
+    rw [stepInstr_iload, show (initUiJvmState [(0, thisVal), (1, .i32 1)] hp jh).locals 1 = .i32 1 from rfl]; dsimp only
+    rw [runJvmRes_ifne_i32 _ _ _ 1 4 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
+    simp only [show ((1 : UInt32) != 0) = true from rfl, ↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 0) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokestatic "java/lang/Boolean" "valueOf" "(Z)Ljava/lang/Boolean;") (by rfl) rfl]
+    rw [show (0 : UInt32) = (if false then 1 else 0) from rfl]
+    rw [stepInstr_invokeStatic_boolean_valueOf resolveProg d sf 5 false]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]; rfl
+  | false =>
+    refine ⟨⟨6, [.boxedBool true], (initUiJvmState [(0, thisVal), (1, .i32 0)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+    change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 7) TargetStateKt_not_1_invoke_prog
+        ⟨0, [], (initUiJvmState [(0, thisVal), (1, .i32 0)] hp jh).locals, jh, hp⟩ = _
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iload 1) (by rfl) rfl]
+    rw [stepInstr_iload, show (initUiJvmState [(0, thisVal), (1, .i32 0)] hp jh).locals 1 = .i32 0 from rfl]; dsimp only
+    rw [runJvmRes_ifne_i32 _ _ _ 1 4 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
+    simp only [show ((0 : UInt32) != 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+    rw [runJvmRes_goto _ _ _ _ 5 (by rfl)]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokestatic "java/lang/Boolean" "valueOf" "(Z)Ljava/lang/Boolean;") (by rfl) rfl]
+    rw [show (1 : UInt32) = (if true then 1 else 0) from rfl]
+    rw [stepInstr_invokeStatic_boolean_valueOf resolveProg d sf 5 true]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]; rfl
+
+private theorem mkUiCommonHooks_stepInvokeVirtual_not1_invokeZ (r : String → Option (List JvmInstr))
+    (d sf pc : Nat) (thisVal arg : JvmVal) (rest : List JvmVal) (locs : Nat → JvmVal)
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    (mkUiCommonHooks r (d + 1) sf).stepInvokeVirtual ⟨pc, arg :: thisVal :: rest, locs, jh, hp⟩
+        "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "invoke" "(Z)Ljava/lang/Boolean;" =
+      match r "TargetStateKt$not$1.invoke(Z)" with
+      | some prog =>
+        match Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+            (initUiJvmState [(0, thisVal), (1, arg)] hp jh) with
+        | some (res, endSt) => .inl (some ⟨pc + 1, res :: rest, locs, endSt.jvmHeap, endSt.heap⟩)
+        | none => .inr none
+      | none => .inr none := by
+  have ht : Jvm.parseMethodParamTags "(Ljava/lang/Object;Z)Ljava/lang/Boolean;" = ['L', 'Z'] := by decide
+  conv => lhs; unfold mkUiCommonHooks
+  dsimp only [normalizeUiCommonClass]
+  simp only [ht]
+  have hinit : (⟨0, [], List.foldl (fun loc x => setLocal loc x.fst x.snd) (fun _ => Jvm.JvmVal.i32 0)
+        (assignParamLocalsAux 0 ['L', 'Z'] [thisVal, arg]), jh, hp⟩ : JvmState) =
+      initUiJvmState [(0, thisVal), (1, arg)] hp jh := rfl
+  rw [hinit]
+  cases r "TargetStateKt$not$1.invoke(Z)" with
+  | none => rfl
+  | some prog =>
+    dsimp only
+    cases Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+      (initUiJvmState [(0, thisVal), (1, arg)] hp jh) <;> rfl
+
+theorem not1_invoke_obj_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 7 ≤ sf) (hf : 6 ≤ fuel)
+    (thisVal : JvmVal) (b : Bool) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel TargetStateKt_not_1_invoke_1_prog
+          (initUiJvmState [(0, thisVal), (1, .boxedBool b)] hp jh) =
+        some (.boxedBool (!b), st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have hprog := hext "TargetStateKt$not$1.invoke(Z)" TargetStateKt_not_1_invoke_prog rfl
+  obtain ⟨stZ, hrunZ, hjhZ, hhpZ⟩ := not1_invoke_bool_equiv resolveProg d sf sf hsf thisVal b jh hp
+  have h0 : (initUiJvmState [(0, thisVal), (1, .boxedBool b)] hp jh).locals 0 = thisVal := rfl
+  have h1 : (initUiJvmState [(0, thisVal), (1, .boxedBool b)] hp jh).locals 1 = .boxedBool b := rfl
+  refine ⟨⟨5, [.boxedBool (!b)], (initUiJvmState [(0, thisVal), (1, .boxedBool b)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) (k + 6) TargetStateKt_not_1_invoke_1_prog
+      ⟨0, [], (initUiJvmState [(0, thisVal), (1, .boxedBool b)] hp jh).locals, jh, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "java/lang/Boolean") (by rfl) rfl]
+  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _
+    (evalCheckCast_boolean (mkUiCommonHooks resolveProg (d + 1) sf) jh b (mkUiCommonHooks_checkCast _ _ _))]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "java/lang/Boolean" "booleanValue" "()Z") (by rfl) rfl]
+  rw [stepInstr_invokeVirtual_boolean_booleanValue]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "invoke" "(Z)Ljava/lang/Boolean;") (by rfl) rfl]
+  rw [show Jvm.stepInstr (mkUiCommonHooks resolveProg (d + 1) sf)
+      (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "invoke" "(Z)Ljava/lang/Boolean;") _ =
+      .inl (some ⟨5, [.boxedBool (!b)], (initUiJvmState [(0, thisVal), (1, .boxedBool b)] hp jh).locals, jh, hp⟩) by
+    change (mkUiCommonHooks resolveProg (d + 1) sf).stepInvokeVirtual _ _ _ _ = _
+    rw [mkUiCommonHooks_stepInvokeVirtual_not1_invokeZ, hprog]; dsimp only; rw [hrunZ]; dsimp only; rw [hjhZ, hhpZ]]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
+
+theorem not1_clinit_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 8 ≤ sf) (hf : 5 ≤ fuel)
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
+    (hstat : jh.getStatic? "java/lang/Boolean" "TYPE" = none) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel TargetStateKt_not_1_clinit_prog
+          (initUiJvmState [] hp jh) =
+        some (.unit, st') ∧
+      st'.jvmHeap.getStatic? "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "INSTANCE" =
+        some (.heapRef jh.objects.size) ∧
+      st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have hprog := hext "TargetStateKt$not$1.<init>" TargetStateKt_not_1_init_prog rfl
+  let obj0 : Jvm.HeapObj UiExt := .instance "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" []
+  let newAddr := jh.objects.size
+  let jh0 := (jh.alloc obj0).2
+  have hstat0 : jh0.getStatic? "java/lang/Boolean" "TYPE" = none := hstat
+  obtain ⟨stInit, hInitRun, hInitJh, hInitHp⟩ := not1_init_equiv resolveProg d sf sf hsf newAddr jh0 hp hstat0
+  have hStepInit : Jvm.stepInstr (mkUiCommonHooks resolveProg (d + 1) sf)
+      (.invokespecial "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "<init>" "()V")
+      ⟨2, [.heapRef newAddr, .heapRef newAddr], (initUiJvmState [] hp jh).locals, jh0, hp⟩ =
+      .inl (some ⟨3, [.heapRef newAddr], (initUiJvmState [] hp jh).locals, jh0, hp⟩) := by
+    have ht : Jvm.parseMethodParamTags "(Ljava/lang/Object;)V" = ['L'] := by decide
+    change (mkUiCommonHooks resolveProg (d + 1) sf).stepInvokeSpecial _ _ _ _ = _
+    conv => lhs; unfold mkUiCommonHooks
+    dsimp only [normalizeUiCommonClass]
+    simp only [ht]
+    have hinit : (⟨0, [], List.foldl (fun loc x => setLocal loc x.fst x.snd) (fun _ => Jvm.JvmVal.i32 0)
+          (assignParamLocalsAux 0 ['L'] [.heapRef newAddr]), jh0, hp⟩ : JvmState) =
+        initUiJvmState [(0, .heapRef newAddr)] hp jh0 := rfl
+    rw [hinit, hprog]; dsimp only
+    rw [hInitRun]; dsimp only; rw [hInitJh, hInitHp]
+  let jh1 := jh0.setStatic "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "INSTANCE" (.heapRef newAddr)
+  refine ⟨⟨4, [], (initUiJvmState [] hp jh).locals, jh1, hp⟩, ?_, ?_, rfl⟩
+  · change Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) (k + 5) TargetStateKt_not_1_clinit_prog
+        ⟨0, [], (initUiJvmState [] hp jh).locals, jh, hp⟩ = _
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.newClass "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1") (by rfl) rfl]
+    rw [show Jvm.stepInstr (mkUiCommonHooks resolveProg (d + 1) sf)
+        (.newClass "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1") _ =
+        .inl (some ⟨1, [.heapRef newAddr], (initUiJvmState [] hp jh).locals, jh0, hp⟩) by
+      unfold Jvm.stepInstr; dsimp only; rw [mkUiCommonHooks_stepNewClass_not1]; rfl]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "<init>" "()V") (by rfl) rfl]
+    rw [hStepInit]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.putstatic "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "INSTANCE" "Lcom/alexvanyo/composelife/ui/util/TargetStateKt$not$1;") (by rfl) rfl]
+    rw [stepInstr_putstatic _ _ _ _ _ _ _ _ _ _ _ _ rfl]; dsimp only
+    rw [Jvm.runJvmRes_nonbranch _ _ _ _ .vreturn (by rfl) rfl]; rfl
+  · simp [jh1, Jvm.JvmHeap.getStatic?, Jvm.JvmHeap.setStatic, newAddr]
+
 private theorem evalCheckCast_function1 (hooks : Jvm.JvmHooks UiExt UiHeap)
     (jh : Jvm.JvmHeap UiExt) (v : JvmVal)
     (hcc : hooks.checkCast = checkUiCast)
@@ -2185,16 +2823,6 @@ private theorem stepInstr_getstatic_notLambda (resolveProg : String → Option (
   · rw [hnone, mkUiCommonHooks_resolveStatic]
     rfl
   · rw [hsome]
-
-private theorem stepInstr_invokeVirtual_single_getCurrent (resolveProg : String → Option (List JvmInstr))
-    (d sf pc : Nat) {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap UiExt} {hp : UiHeap}
-    {addr : Nat} {c : JvmVal} (hs : HasSingleFields jh addr c) :
-    Jvm.stepInstr (mkUiCommonHooks resolveProg d sf)
-        (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$Single" "getCurrent" "()Ljava/lang/Object;")
-        ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, c :: stk, locs, jh, hp⟩) := by
-  unfold Jvm.stepInstr
-  exact stepInvokeVirtual_single_getCurrent resolveProg d sf pc hs
 
 private theorem parseTags_obj_obj_bool :
     Jvm.parseMethodParamTags "(Lcom/alexvanyo/composelife/ui/util/TargetState;Lkotlin/jvm/functions/Function1;)Lcom/alexvanyo/composelife/ui/util/TargetState;" =
@@ -2446,11 +3074,39 @@ def HasFn1Behavior (hp : UiHeap) (fnVal : JvmVal) (f : JvmVal → Option JvmVal)
   | .ext (.fn1Ref fid) => hp.fn1s[fid]? = some f
   | _ => False
 
+private theorem mkUiCommonHooks_stepInvokeInterface_notLambda (r : String → Option (List JvmInstr))
+    (d sf pc : Nat) (arg : JvmVal) (rest : List JvmVal) (locs : Nat → JvmVal)
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    (mkUiCommonHooks r (d + 1) sf).stepInvokeInterface ⟨pc, arg :: .ext .notLambda :: rest, locs, jh, hp⟩
+        "kotlin/jvm/functions/Function1" "invoke" "(Ljava/lang/Object;)Ljava/lang/Object;" =
+      match r "TargetStateKt$not$1.invoke(Object)" with
+      | some prog =>
+        match Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+            (initUiJvmState [(0, .ext .notLambda), (1, arg)] hp jh) with
+        | some (res, endSt) => .inl (some ⟨pc + 1, res :: rest, locs, endSt.jvmHeap, endSt.heap⟩)
+        | none => .inr none
+      | none => .inr none := by
+  have ht : Jvm.parseMethodParamTags "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" = ['L', 'L'] := by decide
+  conv => lhs; unfold mkUiCommonHooks
+  dsimp only
+  simp only [ht]
+  have hinit : (⟨0, [], List.foldl (fun loc x => setLocal loc x.fst x.snd) (fun _ => Jvm.JvmVal.i32 0)
+        (assignParamLocalsAux 0 ['L', 'L'] [.ext .notLambda, arg]), jh, hp⟩ : JvmState) =
+      initUiJvmState [(0, .ext .notLambda), (1, arg)] hp jh := rfl
+  rw [hinit]
+  cases r "TargetStateKt$not$1.invoke(Object)" with
+  | none => rfl
+  | some prog =>
+    dsimp only
+    cases Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+      (initUiJvmState [(0, .ext .notLambda), (1, arg)] hp jh) <;> rfl
+
 private theorem stepInstr_invokeInterface_fn1 (resolveProg : String → Option (List JvmInstr))
-    (d sf pc : Nat) (fnVal arg res : JvmVal) (f : JvmVal → Option JvmVal)
+    (d sf pc : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 7 ≤ sf)
+    (fnVal arg res : JvmVal) (f : JvmVal → Option JvmVal)
     (stk : List JvmVal) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
     (hfn : HasFn1Behavior hp fnVal f) (hfarg : f arg = some res) :
-    Jvm.stepInstr (mkUiCommonHooks resolveProg d sf)
+    Jvm.stepInstr (mkUiCommonHooks resolveProg (d + 2) sf)
         (.invokeinterface "kotlin/jvm/functions/Function1" "invoke" "(Ljava/lang/Object;)Ljava/lang/Object;")
         ⟨pc, arg :: fnVal :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, res :: stk, locs, jh, hp⟩) := by
@@ -2464,23 +3120,25 @@ private theorem stepInstr_invokeInterface_fn1 (resolveProg : String → Option (
       | boxedBool b =>
         have hb : res = .boxedBool (!b) := by simpa using hEq
         subst hb
-        unfold Jvm.stepInstr Jvm.stepInvokeInterfaceGeneric
+        have hprog := hext "TargetStateKt$not$1.invoke(Object)" TargetStateKt_not_1_invoke_1_prog rfl
+        obtain ⟨stObj, hrunObj, hjhObj, hhpObj⟩ :=
+          not1_invoke_obj_equiv resolveProg d sf sf hext hsf (by omega) (.ext .notLambda) b jh hp
+        change (mkUiCommonHooks resolveProg (d + 2) sf).stepInvokeInterface _ _ _ _ = _
+        rw [mkUiCommonHooks_stepInvokeInterface_notLambda, hprog]
         dsimp only
-        rw [show (mkUiCommonHooks resolveProg d sf).stepInvokeInterface
-              ⟨pc, .boxedBool b :: .ext .notLambda :: stk, locs, jh, hp⟩
-              "kotlin/jvm/functions/Function1" "invoke" "(Ljava/lang/Object;)Ljava/lang/Object;" =
-            .inl (some ⟨pc + 1, .boxedBool (!b) :: stk, locs, jh, hp⟩) by cases d <;> rfl]
-        rfl
+        rw [hrunObj]
+        dsimp only
+        rw [hjhObj, hhpObj]
       | _ => simp at hEq
     | fn1Ref fid =>
       have hfid : hp.fn1s[fid]? = some f := hfn
       unfold Jvm.stepInstr Jvm.stepInvokeInterfaceGeneric
       dsimp only
-      rw [show (mkUiCommonHooks resolveProg d sf).stepInvokeInterface
+      rw [show (mkUiCommonHooks resolveProg (d + 2) sf).stepInvokeInterface
             ⟨pc, arg :: .ext (.fn1Ref fid) :: stk, locs, jh, hp⟩
             "kotlin/jvm/functions/Function1" "invoke" "(Ljava/lang/Object;)Ljava/lang/Object;" =
           .inl (some ⟨pc + 1, res :: stk, locs, jh, hp⟩) by
-        cases d <;> dsimp [mkUiCommonHooks] <;> simp [hfid, hfarg]]
+        dsimp [mkUiCommonHooks]; simp [hfid, hfarg]]
       rfl
     | _ => simp [HasFn1Behavior] at hfn
   | _ => simp [HasFn1Behavior] at hfn
@@ -2635,12 +3293,12 @@ theorem getProgressToTrue_inProgress_equiv (resolveProg : String → Option (Lis
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .freturn (by rfl) rfl]; rw [stepInstr_freturn]
 
 theorem getProgressToTrue_single_equiv (resolveProg : String → Option (List JvmInstr))
-    (depth sf fuel : Nat) (hf : 20 ≤ fuel)
+    (depth sf fuel : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 3 ≤ sf) (hf : 20 ≤ fuel)
     {jh : Jvm.JvmHeap UiExt} {addr : Nat} {cb : Bool}
     (hs : HasSingleFields jh addr (.boxedBool cb)) (hp : UiHeap) :
     let expected := TargetState.progressToTrue (.single cb : TargetState Bool Unit)
     ∃ st',
-      Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) fuel
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (depth + 1) sf) fuel
           TargetStateKt_getProgressToTrue_prog (initUiJvmState [(0, .heapRef addr)] hp jh) =
         some (.f32 expected, st') ∧
       st'.jvmHeap = jh ∧ st'.heap = hp := by
@@ -2664,24 +3322,24 @@ theorem getProgressToTrue_single_equiv (resolveProg : String → Option (List Jv
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, hl1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
   rw [stepInstr_instanceof_single hs]
-  simp only [Jvm.evalInstanceOf, checkInstanceOf_single_not_inProgress resolveProg depth sf hs,
+  simp only [Jvm.evalInstanceOf, checkInstanceOf_single_not_inProgress resolveProg (depth + 1) sf hs,
     Bool.false_eq_true, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 7 24 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((0 : UInt32) == 0) = true from rfl, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, hl1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
   rw [stepInstr_instanceof_single hs]
-  simp only [Jvm.evalInstanceOf, checkInstanceOf_single resolveProg depth sf hs, ↓reduceIte]
+  simp only [Jvm.evalInstanceOf, checkInstanceOf_single resolveProg (depth + 1) sf hs, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 26 37 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, hl0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
-  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_single resolveProg depth sf hs)]; dsimp only
+  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_single resolveProg (depth + 1) sf hs)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$Single" "getCurrent" "()Ljava/lang/Object;") (by rfl) rfl]
-  rw [stepInstr_invokeVirtual_single_getCurrent resolveProg depth sf 29 hs]; dsimp only
+  rw [stepInstr_invokeVirtual_single_getCurrent resolveProg depth sf 29 hext hsf hs]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "java/lang/Boolean") (by rfl) rfl]
   rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _
-    (evalCheckCast_boolean (mkUiCommonHooks resolveProg depth sf) jh cb (mkUiCommonHooks_checkCast _ _ _))]; dsimp only
+    (evalCheckCast_boolean (mkUiCommonHooks resolveProg (depth + 1) sf) jh cb (mkUiCommonHooks_checkCast _ _ _))]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "java/lang/Boolean" "booleanValue" "()Z") (by rfl) rfl]
   rw [stepInstr_invokeVirtual_boolean_booleanValue]; dsimp only
   cases cb with
@@ -2732,10 +3390,10 @@ theorem and_true_equiv (resolveProg : String → Option (List JvmInstr))
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
 
 theorem and_false_equiv (resolveProg : String → Option (List JvmInstr))
-    (depth sf fuel : Nat) (hf : 13 ≤ fuel)
+    (depth sf fuel : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 6 ≤ sf) (hf : 13 ≤ fuel)
     (addr : Nat) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
     ∃ st',
-      Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) fuel
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (depth + 1) sf) fuel
           TargetStateKt_and_prog (initUiJvmState [(0, .heapRef addr), (1, .bool false)] hp jh) =
         some (.heapRef jh.objects.size, st') ∧
       HasSingleFields st'.jvmHeap jh.objects.size (.boxedBool false) ∧
@@ -2763,24 +3421,24 @@ theorem and_false_equiv (resolveProg : String → Option (List JvmInstr))
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.newClass "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
   rw [stepInstr_newClass_single]; dsimp only
-  change Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) (k + 7) TargetStateKt_and_prog
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg (depth + 1) sf) (k + 7) TargetStateKt_and_prog
       ⟨8, [.heapRef newAddr], _, jh0, hp⟩ = _
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 0) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokestatic "java/lang/Boolean" "valueOf" "(Z)Ljava/lang/Boolean;") (by rfl) rfl]
   rw [show (0 : UInt32) = (if false then 1 else 0) from rfl]
-  rw [stepInstr_invokeStatic_boolean_valueOf resolveProg depth sf 10 false]; dsimp only
+  rw [stepInstr_invokeStatic_boolean_valueOf resolveProg (depth + 1) sf 10 false]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "com/alexvanyo/composelife/ui/util/TargetState$Single" "<init>" "(Ljava/lang/Object;)V") (by rfl) rfl]
-  rw [stepInstr_invokeSpecial_single_init_alloc resolveProg depth sf 11 newAddr (.boxedBool false) _ _ jh0 hp hget0]; dsimp only
+  rw [stepInstr_invokeSpecial_single_init_alloc resolveProg depth sf 11 newAddr hext hsf (.boxedBool false) _ _ jh0 hp hget0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState") (by rfl) rfl]
-  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_targetState_of_single resolveProg depth sf hs1)]; dsimp only
+  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_targetState_of_single resolveProg (depth + 1) sf hs1)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
 
 theorem or_true_equiv (resolveProg : String → Option (List JvmInstr))
-    (depth sf fuel : Nat) (hf : 14 ≤ fuel)
+    (depth sf fuel : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 6 ≤ sf) (hf : 14 ≤ fuel)
     (addr : Nat) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
     ∃ st',
-      Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) fuel
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (depth + 1) sf) fuel
           TargetStateKt_or_prog (initUiJvmState [(0, .heapRef addr), (1, .bool true)] hp jh) =
         some (.heapRef jh.objects.size, st') ∧
       HasSingleFields st'.jvmHeap jh.objects.size (.boxedBool true) ∧
@@ -2808,17 +3466,17 @@ theorem or_true_equiv (resolveProg : String → Option (List JvmInstr))
   simp only [↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.newClass "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
   rw [stepInstr_newClass_single]; dsimp only
-  change Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) (k + 8) TargetStateKt_or_prog
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg (depth + 1) sf) (k + 8) TargetStateKt_or_prog
       ⟨6, [.heapRef newAddr], _, jh0, hp⟩ = _
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokestatic "java/lang/Boolean" "valueOf" "(Z)Ljava/lang/Boolean;") (by rfl) rfl]
   rw [show (1 : UInt32) = (if true then 1 else 0) from rfl]
-  rw [stepInstr_invokeStatic_boolean_valueOf resolveProg depth sf 8 true]; dsimp only
+  rw [stepInstr_invokeStatic_boolean_valueOf resolveProg (depth + 1) sf 8 true]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "com/alexvanyo/composelife/ui/util/TargetState$Single" "<init>" "(Ljava/lang/Object;)V") (by rfl) rfl]
-  rw [stepInstr_invokeSpecial_single_init_alloc resolveProg depth sf 9 newAddr (.boxedBool true) _ _ jh0 hp hget0]; dsimp only
+  rw [stepInstr_invokeSpecial_single_init_alloc resolveProg depth sf 9 newAddr hext hsf (.boxedBool true) _ _ jh0 hp hget0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState") (by rfl) rfl]
-  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_targetState_of_single resolveProg depth sf hs1)]; dsimp only
+  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_targetState_of_single resolveProg (depth + 1) sf hs1)]; dsimp only
   rw [runJvmRes_goto _ _ _ _ 13 (by rfl)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
 
@@ -2849,13 +3507,13 @@ theorem or_false_equiv (resolveProg : String → Option (List JvmInstr))
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
 
 theorem map_single_equiv (resolveProg : String → Option (List JvmInstr))
-    (depth sf fuel : Nat) (hf : 23 ≤ fuel)
+    (depth sf fuel : Nat) (hext : ExtendsUiProgs resolveProg) (hsf : 7 ≤ sf) (hf : 23 ≤ fuel)
     {jh : Jvm.JvmHeap UiExt} {addr : Nat} {c c' : JvmVal}
     (hs : HasSingleFields jh addr c) (hc : c.isCat2 = false) (hp : UiHeap)
     {fnVal : JvmVal} {f : JvmVal → Option JvmVal}
     (hfn : HasFn1Behavior hp fnVal f) (hfc : f c = some c') :
     ∃ st',
-      Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) fuel
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (depth + 2) sf) fuel
           TargetStateKt_map_prog (initUiJvmState [(0, .heapRef addr), (1, fnVal)] hp jh) =
         some (.heapRef jh.objects.size, st') ∧
       HasSingleFields st'.jvmHeap jh.objects.size c' ∧
@@ -2899,27 +3557,27 @@ theorem map_single_equiv (resolveProg : String → Option (List JvmInstr))
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 2) (by rfl) rfl]; rw [stepInstr_aload, hl2]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
   rw [stepInstr_instanceof_single hs]
-  simp only [Jvm.evalInstanceOf, checkInstanceOf_single resolveProg depth sf hs, ↓reduceIte]
+  simp only [Jvm.evalInstanceOf, checkInstanceOf_single resolveProg (depth + 2) sf hs, ↓reduceIte]
   rw [runJvmRes_ifeq_i32 _ _ _ 10 22 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.newClass "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
   rw [stepInstr_newClass_single]; dsimp only
-  change Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) (k + 11) TargetStateKt_map_prog
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg (depth + 2) sf) (k + 11) TargetStateKt_map_prog
       ⟨12, [.heapRef newAddr], _, jh0, hp⟩ = _
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .dup (by rfl) rfl]; rw [stepInstr_dup _ _ _ _ _ _ _ rfl]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, hl0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
-  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_single resolveProg depth sf hs0)]; dsimp only
+  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_single resolveProg (depth + 2) sf hs0)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$Single" "getCurrent" "()Ljava/lang/Object;") (by rfl) rfl]
-  rw [stepInstr_invokeVirtual_single_getCurrent resolveProg depth sf 15 hs0]; dsimp only
+  rw [stepInstr_invokeVirtual_single_getCurrent resolveProg (depth + 1) sf 15 hext (by omega) hs0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, hl1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .swap (by rfl) rfl]; rw [stepInstr_swap (ha := by rw [hfnExt]; rfl) (hb := hc)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokeinterface "kotlin/jvm/functions/Function1" "invoke" "(Ljava/lang/Object;)Ljava/lang/Object;") (by rfl) rfl]
-  rw [stepInstr_invokeInterface_fn1 resolveProg depth sf 18 fnVal c c' f _ _ _ hp hfn hfc]; dsimp only
+  rw [stepInstr_invokeInterface_fn1 resolveProg depth sf 18 hext hsf fnVal c c' f _ _ _ hp hfn hfc]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "com/alexvanyo/composelife/ui/util/TargetState$Single" "<init>" "(Ljava/lang/Object;)V") (by rfl) rfl]
-  rw [stepInstr_invokeSpecial_single_init_alloc resolveProg depth sf 19 newAddr c' _ _ jh0 hp hget0]; dsimp only
+  rw [stepInstr_invokeSpecial_single_init_alloc resolveProg (depth + 1) sf 19 newAddr hext (by omega) c' _ _ jh0 hp hget0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState") (by rfl) rfl]
-  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_targetState_of_single resolveProg depth sf hsNew)]; dsimp only
+  rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_targetState_of_single resolveProg (depth + 2) sf hsNew)]; dsimp only
   rw [runJvmRes_goto _ _ _ _ 52 (by rfl)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
 
@@ -2992,7 +3650,7 @@ private theorem map_inProgress_prefix (resolveProg : String → Option (List Jvm
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, show locs2 1 = fnVal from hl1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .swap (by rfl) rfl]; rw [stepInstr_swap (ha := by rw [hfnExt]; rfl) (hb := hc)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokeinterface "kotlin/jvm/functions/Function1" "invoke" "(Ljava/lang/Object;)Ljava/lang/Object;") (by rfl) rfl]
-  rw [stepInstr_invokeInterface_fn1 resolveProg (d + 2) sf 32 fnVal c c' f _ _ _ hp hfn hfc]; dsimp only
+  rw [stepInstr_invokeInterface_fn1 resolveProg d sf 32 hext (by omega) fnVal c c' f _ _ _ hp hfn hfc]; dsimp only
   -- f provisional
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, show locs2 0 = .heapRef addr from hl0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
@@ -3002,7 +3660,7 @@ private theorem map_inProgress_prefix (resolveProg : String → Option (List Jvm
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, show locs2 1 = fnVal from hl1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .swap (by rfl) rfl]; rw [stepInstr_swap (ha := by rw [hfnExt]; rfl) (hb := hpv)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokeinterface "kotlin/jvm/functions/Function1" "invoke" "(Ljava/lang/Object;)Ljava/lang/Object;") (by rfl) rfl]
-  rw [stepInstr_invokeInterface_fn1 resolveProg (d + 2) sf 38 fnVal p p' f _ _ _ hp hfn hfp]; dsimp only
+  rw [stepInstr_invokeInterface_fn1 resolveProg d sf 38 hext (by omega) fnVal p p' f _ _ _ hp hfn hfp]; dsimp only
   -- progress & metadata
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, show locs2 0 = .heapRef addr from hl0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState$InProgress") (by rfl) rfl]
@@ -3133,7 +3791,7 @@ theorem not_single_equiv (resolveProg : String → Option (List JvmInstr))
     (hstat : jh.getStatic? "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "INSTANCE" = none ∨
       jh.getStatic? "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1" "INSTANCE" = some (.ext .notLambda)) :
     ∃ st',
-      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 3) sf) fuel
           TargetStateKt_not_prog (initUiJvmState [(0, .heapRef addr)] hp jh) =
         some (.heapRef jh.objects.size, st') ∧
       HasSingleFields st'.jvmHeap jh.objects.size (.boxedBool (!cb)) ∧
@@ -3141,7 +3799,7 @@ theorem not_single_equiv (resolveProg : String → Option (List JvmInstr))
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
   have hprog := hext "TargetStateKt.map" TargetStateKt_map_prog rfl
   let fnot : JvmVal → Option JvmVal := fun v => match v with | .boxedBool b => some (.boxedBool (!b)) | _ => none
-  rcases map_single_equiv resolveProg d sf sf hsf hs rfl hp (fnVal := .ext .notLambda) (f := fnot)
+  rcases map_single_equiv resolveProg d sf sf hext (by omega) hsf hs rfl hp (fnVal := .ext .notLambda) (f := fnot)
     (fun _ => rfl) rfl with ⟨stMap, hmapRun, hmapHs, hmapHp⟩
   have h0 : (List.foldl (fun loc (i, v) => setLocal loc i v) (fun (_ : Nat) => (.i32 0 : JvmVal))
       [(0, Jvm.JvmVal.heapRef addr)]) 0 = .heapRef addr := rfl
@@ -3158,7 +3816,7 @@ theorem not_single_equiv (resolveProg : String → Option (List JvmInstr))
   rw [stepInstr_getstatic_notLambda _ _ _ _ _ _ _ _ hstat]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "kotlin/jvm/functions/Function1") (by rfl) rfl]
   rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _
-    (evalCheckCast_function1 (mkUiCommonHooks resolveProg (d + 1) sf) jh (.ext .notLambda)
+    (evalCheckCast_function1 (mkUiCommonHooks resolveProg (d + 3) sf) jh (.ext .notLambda)
       (mkUiCommonHooks_checkCast _ _ _) (Or.inl rfl))]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokestatic "com/alexvanyo/composelife/ui/util/TargetStateKt" "map" "(Lcom/alexvanyo/composelife/ui/util/TargetState;Lkotlin/jvm/functions/Function1;)Lcom/alexvanyo/composelife/ui/util/TargetState;") (by rfl) rfl]
   rw [mkUiCommonHooks_stepInvokeStatic_targetState_map, hprog]; dsimp only

@@ -317,13 +317,13 @@ private theorem remMapState_1_run (d fuel : Nat) (hf : 95 ≤ fuel) (idA : Strin
       getMapEntries? endSt.jvmHeap mapIdx = some #[(.ext (.uuid idA), .heapRef 0)] := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
   rcases hInit with ⟨objs, statics⟩
-  rcases hp with ⟨bi, ba, rem, wr, ln⟩
+  rcases hp with ⟨bi, ba, rem, wr, ln, rp⟩
   simp only at hstat hrem hser hlam; subst hstat; subst hrem
   let hooks := mkBackstackStateHooks (d + 1) 180
   let p := BackstackStateKt_rememberBackstackMap_1_prog
   let hInit' : Jvm.JvmHeap BsExt := { objects := objs }
   let h91 : Jvm.JvmHeap BsExt := { objects := objs.push (.objArray "java/lang/Object" #[]) }
-  let hp0 : BsHeap := ⟨bi, ba, [], wr, ln⟩
+  let hp0 : BsHeap := ⟨bi, ba, [], wr, ln, rp⟩
   let hpOut : BsHeap := { hp0 with writtenRemembered := wr ++ [.ext (.fn0 remMapStateLamTag [.heapRef 2])] }
   let st0 := initBsSt [(0, .heapRef 2), (1, serVal), (2, .ext (.composer 0)), (3, .i32 0)] hInit' hp0
   let stk91 : List BsVal :=
@@ -653,5 +653,245 @@ theorem backstackState_rememberBackstackMap_lambda_1_0_equiv (idA valA : String)
         show (90 : Nat) = 63 + 27 from rfl, rememberBackstackMap_lam10_30_54 idA valA 63]
     exact h54_end
   exact (congrArg (Jvm.runJvmRes bsHooks 120 p) (rfl : _ = st0)).trans hrun
+
+private theorem lam10_two_0_30 (idA idB valA valB : String) (m : Nat) :
+    let p := BackstackStateKt_rememberBackstackMap_lambda_1_0_prog
+    let h2 : Jvm.JvmHeap BsExt :=
+      { objects := #[
+          .instance entryCls [("id", .ext (.uuid idA)), ("previous", .null), ("value", .str valA)],
+          .instance entryCls [("id", .ext (.uuid idB)), ("previous", .heapRef 0), ("value", .str valB)],
+          .objArray "java/lang/Object" #[.heapRef 0, .heapRef 1],
+          .instance "java/util/List" [("arr", .heapRef 2)]
+        ] }
+    let st0 := initBsSt [(0, .heapRef 3)] h2
+    let locs30 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal
+      st0.locals 1 (.heapRef 5)) 2 (.heapRef 5)) 3 (.i32 0)) 4 (.heapRef 3)) 5 (.heapRef 5))
+      6 (.i32 0)) 7 (.i32 16)) 8 (.heapRef 3)) 9 (.heapRef 7)) 10 (.i32 0)
+    let h30 : Jvm.JvmHeap BsExt :=
+      { objects := h2.objects ++ #[
+          .objArray "java/lang/Object" #[],
+          .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 4)],
+          .objArray "java/lang/Object" #[],
+          .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)]
+        ] }
+    Jvm.runJvmRes bsHooks (m + 30) p st0 =
+      Jvm.runJvmRes bsHooks m p { st0 with pc := 30, locals := locs30, stack := [], jvmHeap := h30 } := rfl
+
+private theorem lam10_two_30_33 (idA idB valA valB : String) (m : Nat) :
+    let p := BackstackStateKt_rememberBackstackMap_lambda_1_0_prog
+    let h2 : Jvm.JvmHeap BsExt :=
+      { objects := #[
+          .instance entryCls [("id", .ext (.uuid idA)), ("previous", .null), ("value", .str valA)],
+          .instance entryCls [("id", .ext (.uuid idB)), ("previous", .heapRef 0), ("value", .str valB)],
+          .objArray "java/lang/Object" #[.heapRef 0, .heapRef 1],
+          .instance "java/util/List" [("arr", .heapRef 2)]
+        ] }
+    let st0 := initBsSt [(0, .heapRef 3)] h2
+    let locs30 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal
+      st0.locals 1 (.heapRef 5)) 2 (.heapRef 5)) 3 (.i32 0)) 4 (.heapRef 3)) 5 (.heapRef 5))
+      6 (.i32 0)) 7 (.i32 16)) 8 (.heapRef 3)) 9 (.heapRef 7)) 10 (.i32 0)
+    let h30 : Jvm.JvmHeap BsExt :=
+      { objects := h2.objects ++ #[
+          .objArray "java/lang/Object" #[],
+          .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 4)],
+          .objArray "java/lang/Object" #[],
+          .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)]
+        ] }
+    let locs33_1 := setLocal (setLocal (setLocal (setLocal (setLocal locs30
+      11 (.heapRef 8)) 12 (.heapRef 0)) 13 (.heapRef 0)) 14 (.heapRef 7)) 15 (.i32 0)
+    let h33_1 : Jvm.JvmHeap BsExt :=
+      { objects := h2.objects ++ #[
+          .objArray "java/lang/Object" #[],
+          .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 4)],
+          .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0)],
+          .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)],
+          .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 1)]
+        ] }
+    Jvm.runJvmRes bsHooks (m + 24) p { st0 with pc := 30, locals := locs30, stack := [], jvmHeap := h30 } =
+      Jvm.runJvmRes bsHooks m p { st0 with pc := 33, locals := locs33_1, stack := [], jvmHeap := h33_1 } := rfl
+
+private theorem lam10_two_33_51 (idA idB valA valB : String) (m : Nat) :
+    let p := BackstackStateKt_rememberBackstackMap_lambda_1_0_prog
+    let h2 : Jvm.JvmHeap BsExt :=
+      { objects := #[
+          .instance entryCls [("id", .ext (.uuid idA)), ("previous", .null), ("value", .str valA)],
+          .instance entryCls [("id", .ext (.uuid idB)), ("previous", .heapRef 0), ("value", .str valB)],
+          .objArray "java/lang/Object" #[.heapRef 0, .heapRef 1],
+          .instance "java/util/List" [("arr", .heapRef 2)]
+        ] }
+    let st0 := initBsSt [(0, .heapRef 3)] h2
+    let locs30 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal
+      st0.locals 1 (.heapRef 5)) 2 (.heapRef 5)) 3 (.i32 0)) 4 (.heapRef 3)) 5 (.heapRef 5))
+      6 (.i32 0)) 7 (.i32 16)) 8 (.heapRef 3)) 9 (.heapRef 7)) 10 (.i32 0)
+    let locs33_1 := setLocal (setLocal (setLocal (setLocal (setLocal locs30
+      11 (.heapRef 8)) 12 (.heapRef 0)) 13 (.heapRef 0)) 14 (.heapRef 7)) 15 (.i32 0)
+    let h33_1 : Jvm.JvmHeap BsExt :=
+      { objects := h2.objects ++ #[
+          .objArray "java/lang/Object" #[],
+          .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 4)],
+          .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0)],
+          .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)],
+          .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 1)]
+        ] }
+    let locs51_2 := setLocal (setLocal (setLocal (setLocal locs33_1
+      12 (.heapRef 1)) 13 (.heapRef 1)) 14 (.heapRef 7)) 15 (.i32 0)
+    let h51_2 : Jvm.JvmHeap BsExt :=
+      { objects := h2.objects ++ #[
+          .objArray "java/lang/Object" #[],
+          .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 4)],
+          .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0)],
+          .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)],
+          .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 2)]
+        ] }
+    Jvm.runJvmRes bsHooks (m + 18) p { st0 with pc := 33, locals := locs33_1, stack := [], jvmHeap := h33_1 } =
+      Jvm.runJvmRes bsHooks m p
+        { st0 with pc := 51, locals := locs51_2, stack := [.heapRef 1, .ext (.uuid idB), .heapRef 7], jvmHeap := h51_2 } := rfl
+
+/-- Verifies `rememberBackstackMap$lambda$1$0` on a 2-element `initialBackstackEntries` list `[e0, e1]`
+with distinct UUIDs `idA ≠ idB`, proving both entries are inserted in order into the returned `SnapshotStateMap`. -/
+theorem backstackState_rememberBackstackMap_lambda_1_0_two_entries_equiv
+    (idA idB valA valB : String) (hne : (idA == idB) = false) :
+    let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null), ("value", .str valA)])
+    let (e1, h1) := h0.alloc (.instance entryCls [("id", .ext (.uuid idB)), ("previous", .heapRef e0), ("value", .str valB)])
+    let (lAddr, h2) := allocColl h1 "java/util/List" #[.heapRef e0, .heapRef e1]
+    ∃ mapAddr endSt,
+      Jvm.runJvmRes bsHooks 180 BackstackStateKt_rememberBackstackMap_lambda_1_0_prog
+        (initBsSt [(0, .heapRef lAddr)] h2) = some (.heapRef mapAddr, endSt) ∧
+      getMapEntries? endSt.jvmHeap mapAddr = some #[(.ext (.uuid idA), .heapRef e0), (.ext (.uuid idB), .heapRef e1)] := by
+  dsimp only [allocColl, Jvm.JvmHeap.alloc]
+  let p := BackstackStateKt_rememberBackstackMap_lambda_1_0_prog
+  let h2 : Jvm.JvmHeap BsExt :=
+    { objects := #[
+        .instance entryCls [("id", .ext (.uuid idA)), ("previous", .null), ("value", .str valA)],
+        .instance entryCls [("id", .ext (.uuid idB)), ("previous", .heapRef 0), ("value", .str valB)],
+        .objArray "java/lang/Object" #[.heapRef 0, .heapRef 1],
+        .instance "java/util/List" [("arr", .heapRef 2)]
+      ] }
+  let st0 := initBsSt [(0, .heapRef 3)] h2
+  let locs30 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal
+    st0.locals 1 (.heapRef 5)) 2 (.heapRef 5)) 3 (.i32 0)) 4 (.heapRef 3)) 5 (.heapRef 5))
+    6 (.i32 0)) 7 (.i32 16)) 8 (.heapRef 3)) 9 (.heapRef 7)) 10 (.i32 0)
+  let locs33_1 := setLocal (setLocal (setLocal (setLocal (setLocal locs30
+    11 (.heapRef 8)) 12 (.heapRef 0)) 13 (.heapRef 0)) 14 (.heapRef 7)) 15 (.i32 0)
+  let locs51_2 := setLocal (setLocal (setLocal (setLocal locs33_1
+    12 (.heapRef 1)) 13 (.heapRef 1)) 14 (.heapRef 7)) 15 (.i32 0)
+  let h51_2 : Jvm.JvmHeap BsExt :=
+    { objects := h2.objects ++ #[
+        .objArray "java/lang/Object" #[],
+        .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 4)],
+        .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0)],
+        .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)],
+        .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 2)]
+      ] }
+  let h52_2 : Jvm.JvmHeap BsExt :=
+    { objects := h2.objects ++ #[
+        .objArray "java/lang/Object" #[],
+        .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 4)],
+        .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0), .pair (.ext (.uuid idB)) (.heapRef 1)],
+        .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)],
+        .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 2)]
+      ] }
+  let hEnd : Jvm.JvmHeap BsExt :=
+    { objects := h2.objects ++ #[
+        .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0), .pair (.ext (.uuid idB)) (.heapRef 1)],
+        .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 4)],
+        .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0), .pair (.ext (.uuid idB)) (.heapRef 1)],
+        .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)],
+        .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 2)]
+      ] }
+  have hne' : idA ≠ idB := fun h => by subst h; simp at hne
+  have hStep51 : Jvm.stepInstr bsHooks
+      (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
+      { st0 with pc := 51, locals := locs51_2, stack := [.heapRef 1, .ext (.uuid idB), .heapRef 7], jvmHeap := h51_2 } =
+      .inl (some { st0 with pc := 52, locals := locs51_2, stack := [.null], jvmHeap := h52_2 }) := by
+    have hraw : Jvm.stepInstr bsHooks
+        (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
+        { st0 with pc := 51, locals := locs51_2, stack := [.heapRef 1, .ext (.uuid idB), .heapRef 7], jvmHeap := h51_2 } =
+        let prevVal := (mapLookup? #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB))).getD .null
+        let h' := mapPut h51_2 7 (.ext (.uuid idB)) (.heapRef 1)
+        .inl (some { st0 with pc := 52, locals := locs51_2, stack := [prevVal], jvmHeap := h' }) := rfl
+    have hlookup : mapLookup? #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB)) = none := by
+      simp [mapLookup?, bsValEq, BEq.beq, bsExtBeq, hne']
+    have hput : mapPut h51_2 7 (.ext (.uuid idB)) (.heapRef 1) = h52_2 := by
+      have hputRaw : mapPut h51_2 7 (.ext (.uuid idB)) (.heapRef 1) =
+          bsSetHeapAt h51_2 6 (.objArray "java/lang/Object"
+            (Array.mk (([.pair (.ext (.uuid idA)) (.heapRef 0)] : List BsVal).filter
+              (fun | .pair k' _ => !bsValEq k' (.ext (.uuid idB)) | _ => true) ++
+              [.pair (.ext (.uuid idB)) (.heapRef 1)]))) := rfl
+      rw [hputRaw]; simp [bsValEq, BEq.beq, bsExtBeq, hne']; rfl
+    rw [hraw, hlookup, hput]; rfl
+  have h52to58 : ∀ m, Jvm.runJvmRes bsHooks (m + 9) p
+      { st0 with pc := 52, locals := locs51_2, stack := [.null], jvmHeap := h52_2 } =
+      Jvm.runJvmRes bsHooks m p
+        { st0 with pc := 58, locals := locs51_2, stack := [.heapRef 7, .heapRef 5], jvmHeap := h52_2 } := fun _ => rfl
+  have hStep58 : Jvm.stepInstr bsHooks
+      (.invokevirtual "androidx/compose/runtime/snapshots/SnapshotStateMap" "putAll" "(Ljava/util/Map;)V")
+      { st0 with pc := 58, locals := locs51_2, stack := [.heapRef 7, .heapRef 5], jvmHeap := h52_2 } =
+      .inl (some { st0 with pc := 59, locals := locs51_2, stack := [], jvmHeap := hEnd }) := by
+    have hraw : Jvm.stepInstr bsHooks
+        (.invokevirtual "androidx/compose/runtime/snapshots/SnapshotStateMap" "putAll" "(Ljava/util/Map;)V")
+        { st0 with pc := 58, locals := locs51_2, stack := [.heapRef 7, .heapRef 5], jvmHeap := h52_2 } =
+        let h' := mapPut (mapPut h52_2 5 (.ext (.uuid idA)) (.heapRef 0)) 5 (.ext (.uuid idB)) (.heapRef 1)
+        .inl (some { st0 with pc := 59, locals := locs51_2, stack := [], jvmHeap := h' }) := rfl
+    have hput : mapPut (mapPut h52_2 5 (.ext (.uuid idA)) (.heapRef 0)) 5 (.ext (.uuid idB)) (.heapRef 1) = hEnd := by
+      let hMid : Jvm.JvmHeap BsExt :=
+        { objects := h2.objects ++ #[
+            .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0)],
+            .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 4)],
+            .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0), .pair (.ext (.uuid idB)) (.heapRef 1)],
+            .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)],
+            .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 2)]
+          ] }
+      have hMidEq : mapPut h52_2 5 (.ext (.uuid idA)) (.heapRef 0) = hMid := rfl
+      rw [hMidEq]
+      have hputRaw : mapPut hMid 5 (.ext (.uuid idB)) (.heapRef 1) =
+          bsSetHeapAt hMid 4
+            (.objArray "java/lang/Object"
+              (Array.mk (([.pair (.ext (.uuid idA)) (.heapRef 0)] : List BsVal).filter
+                (fun | .pair k' _ => !bsValEq k' (.ext (.uuid idB)) | _ => true) ++
+                [.pair (.ext (.uuid idB)) (.heapRef 1)]))) := rfl
+      rw [hputRaw]; simp [bsValEq, BEq.beq, bsExtBeq, hne']; rfl
+    rw [hraw, hput]
+  let endSt : BsState := { st0 with pc := 62, locals := locs51_2, stack := [.heapRef 5], jvmHeap := hEnd }
+  have hRun : Jvm.runJvmRes bsHooks 180 p st0 = some (.heapRef 5, endSt) := by
+    rw [show (180 : Nat) = 150 + 30 from rfl, lam10_two_0_30 idA idB valA valB 150,
+        show (150 : Nat) = 126 + 24 from rfl, lam10_two_30_33 idA idB valA valB 126,
+        show (126 : Nat) = 108 + 18 from rfl, lam10_two_33_51 idA idB valA valB 108,
+        show (108 : Nat) = 107 + 1 from rfl,
+        Jvm.runJvmRes_nonbranch bsHooks 107 _ _ _ rfl rfl, hStep51]
+    dsimp only
+    rw [show (107 : Nat) = 98 + 9 from rfl, h52to58 98,
+        show (98 : Nat) = 97 + 1 from rfl,
+        Jvm.runJvmRes_nonbranch bsHooks 97 _ _ _ rfl rfl, hStep58]
+    rfl
+  refine ⟨5, endSt, ?_, rfl⟩
+  exact (congrArg (Jvm.runJvmRes bsHooks 180 p) (rfl : _ = st0)).trans hRun
+
+/-- Verifies `rememberBackstackMap` recomposition & saved-state restoration paths:
+(1) when `Composer.changedInstance` is `true`, updates the remembered init lambda and returns the
+restored `savedMap` from `rememberSerializable`;
+(2) when `Composer.changedInstance` is `false` and the composer slot already holds a cached init lambda,
+skips `updateRememberedValue` (`writtenRemembered = []`) and returns the restored `savedMap`. -/
+theorem backstackState_rememberBackstackMap_recompose_restored_equiv (idA idSaved : String) :
+    let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA))])
+    let (lAddr, h1) := allocColl h0 "java/util/List" #[.heapRef e0]
+    let (savedMapAddr, h2) := allocMap h1 "androidx/compose/runtime/snapshots/SnapshotStateMap"
+      #[(.ext (.uuid idSaved), .heapRef e0)]
+    let cachedLam : BsVal := .ext (.fn0 remMapStateLamTag [.heapRef lAddr])
+    (∃ endSt,
+      Jvm.runJvmRes (mkBackstackStateHooks (changedInstanceResult := true) (restoredMap? := some (.heapRef savedMapAddr)))
+        150 BackstackStateKt_rememberBackstackMap_1_prog
+        (initBsSt [(0, .heapRef lAddr), (1, .ext (.kser "mapSer")), (2, .ext (.composer 0)), (3, .i32 0)] h2
+          { rememberedSlots := [cachedLam] }) = some (.heapRef savedMapAddr, endSt) ∧
+      endSt.heap.writtenRemembered = [cachedLam] ∧
+      getMapEntries? endSt.jvmHeap savedMapAddr = some #[(.ext (.uuid idSaved), .heapRef e0)]) ∧
+    (∃ endSt,
+      Jvm.runJvmRes (mkBackstackStateHooks (changedInstanceResult := false) (restoredMap? := some (.heapRef savedMapAddr)))
+        150 BackstackStateKt_rememberBackstackMap_1_prog
+        (initBsSt [(0, .heapRef lAddr), (1, .ext (.kser "mapSer")), (2, .ext (.composer 0)), (3, .i32 0)] h2
+          { rememberedSlots := [cachedLam] }) = some (.heapRef savedMapAddr, endSt) ∧
+      endSt.heap.writtenRemembered = [] ∧
+      getMapEntries? endSt.jvmHeap savedMapAddr = some #[(.ext (.uuid idSaved), .heapRef e0)]) :=
+  ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 end Navigation.KotlinJvmVerification

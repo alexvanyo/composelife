@@ -299,10 +299,18 @@ private def updateSlotChanged {Val : Type} (beqVal : Val → Val → Bool)
     match updateSlotChanged beqVal newVal rest n with
     | (ch, rest') => (ch, x :: rest')
 
-private def setOrAppendSlot {Val : Type} (val : Val) : List Val → Nat → List Val
-  | [], _ => [val]
-  | _ :: rest, 0 => val :: rest
-  | x :: rest, n + 1 => x :: setOrAppendSlot val rest n
+private def setOrAppendSlot? {Val : Type} (val : Val) : List Val → Nat → Option (List Val)
+  | [], 0 => some [val]
+  | [], _ + 1 => none
+  | _ :: rest, 0 => some (val :: rest)
+  | x :: rest, n + 1 => (setOrAppendSlot? val rest n).map (x :: ·)
+
+private def updateGroup? {Val : Type} (p : GroupPath) (f : GroupEntry Val → Option (GroupEntry Val)) :
+    List (GroupEntry Val) → Option (List (GroupEntry Val))
+  | [] => none
+  | g :: gs =>
+    if beqGroupPath g.path p then (f g).map (· :: gs)
+    else (updateGroup? p f gs).map (g :: ·)
 
 private def checkChangedSlotInGroups {Val : Type} (beqVal : Val → Val → Bool)
     (p : GroupPath) (cursor : Nat) (newVal : Val) :
@@ -355,10 +363,10 @@ def writeRememberSlot? {Val : Type} (m : ComposerModel Val) (val : Val) : Option
   | f :: rest =>
     match f.lastReadIdx? with
     | some idx =>
-      let groups' := updateGroup f.path
-        (fun g => { g with slots := setOrAppendSlot val g.slots idx })
-        m.groups
-      some { m with groups := groups', groupStack := { f with lastReadIdx? := none } :: rest }
+      (updateGroup? f.path
+        (fun g => (setOrAppendSlot? val g.slots idx).map fun slots' => { g with slots := slots' })
+        m.groups).map fun groups' =>
+          { m with groups := groups', groupStack := { f with lastReadIdx? := none } :: rest }
     | none => none
   | [] => none
 

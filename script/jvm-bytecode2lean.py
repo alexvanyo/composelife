@@ -42,7 +42,7 @@ import sys
 
 
 SIMPLE_OPCODES = frozenset({
-    "nop", "dup", "pop", "swap", "athrow",
+    "nop", "dup", "pop", "pop2", "swap", "athrow",
     "iadd", "isub", "imul", "idiv", "irem", "ineg", "iand", "ior", "ixor", "ishl", "ishr", "iushr",
     "ladd", "lsub", "lmul", "ldiv", "lrem", "land", "lor", "lxor", "lshl", "lshr", "lushr",
     "fadd", "fsub", "fmul", "fdiv", "fneg", "fcmpg", "fcmpl",
@@ -807,13 +807,13 @@ def lift_method(
             if bsm_idx not in method.bootstrap_methods:
                 raise ValueError(
                     f"Missing BootstrapMethods entry #{bsm_idx} for invokedynamic {member}:{desc} "
-                    f"in {method.owner_internal}.{method.name}"
+                    f"in {method.owner_internal}.{method.jvm_name}"
                 )
             bsm_kind, bsm_arg = method.bootstrap_methods[bsm_idx]
             if collected_arities is not None:
                 descs = collected_arities.setdefault(("<invokedynamic>", bsm_kind), {})
                 descs[desc] = descs.get(desc, 0) + 1
-                if bsm_kind == "LambdaMetafactory" and parse_sam_arity(desc) is not None:
+                if bsm_kind == "LambdaMetafactory":
                     sam_descs = collected_arities.setdefault(("<invokedynamic-packed>", bsm_kind), {})
                     sam_descs[desc] = sam_descs.get(desc, 0) + 1
             lifted.append(
@@ -1032,13 +1032,17 @@ def generate_lean_bytecode_file(
             owner_arms: list[str] = []
             for owner, descs in ordered_owners:
                 if owner == "<invokedynamic-packed>":
+                    parsed_map = {d: parse_sam_arity(d) for d in descs}
+                    all_supported = all(a is not None for a in parsed_map.values())
                     packed_vals = {
                         count_desc_args(d) * 16 + a
-                        for d in descs
-                        if (a := parse_sam_arity(d)) is not None
+                        for d, a in parsed_map.items()
+                        if a is not None
                     }
+                    if not packed_vals:
+                        continue
                     max_desc_len = max(len(d) for d in descs)
-                    if len(packed_vals) == 1 and max_desc_len > 80:
+                    if all_supported and len(packed_vals) == 1 and max_desc_len > 80:
                         owner_arms.append(
                             f"    | {lean_str_lit(owner)} => some {next(iter(packed_vals))}"
                         )
@@ -1049,7 +1053,7 @@ def generate_lean_bytecode_file(
                         for desc, _ in sorted(
                             descs.items(), key=lambda kv: (len(kv[0]), -kv[1], kv[0])
                         ):
-                            sam_arity = parse_sam_arity(desc)
+                            sam_arity = parsed_map[desc]
                             if sam_arity is not None:
                                 packed = count_desc_args(desc) * 16 + sam_arity
                                 owner_arms.append(

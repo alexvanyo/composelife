@@ -66,6 +66,24 @@ internal data class ClasspathAuditContext(
     val requireProjectClassesOnClasspath: Boolean,
 )
 
+private val librarySentinelByPrefix = listOf(
+    "androidx/compose/runtime/" to "androidx/compose/runtime/Composer.class",
+    "androidx/compose/ui/" to "androidx/compose/ui/Modifier.class",
+    "androidx/compose/foundation/" to "androidx/compose/foundation/layout/BoxKt.class",
+    "androidx/compose/material3/" to "androidx/compose/material3/MaterialTheme.class",
+    "androidx/compose/animation/" to "androidx/compose/animation/core/AnimationSpec.class",
+    "kotlinx/coroutines/" to "kotlinx/coroutines/CoroutineScope.class",
+    "kotlinx/datetime/" to "kotlinx/datetime/DateTimePeriod.class",
+    "kotlinx/serialization/" to "kotlinx/serialization/KSerializer.class",
+)
+
+private fun isLibraryOnClasspath(classLoader: ClassLoader, internalClassName: String): Boolean {
+    val sentinel = librarySentinelByPrefix.firstOrNull { (prefix, _) ->
+        internalClassName.startsWith(prefix)
+    }?.second ?: return false
+    return classLoader.getResource(sentinel) != null
+}
+
 internal fun resolveAuditedHierarchy(
     classLoader: ClassLoader,
     internalClassName: String,
@@ -75,8 +93,13 @@ internal fun resolveAuditedHierarchy(
 ): List<ParsedClassSignatures>? {
     val hierarchy = collectClassHierarchy(classLoader, internalClassName, classCache)
     if (hierarchy == null) {
+        val isModuleExternal =
+            requireProjectClassesOnClasspath &&
+                (internalClassName.startsWith("androidx/") || internalClassName.startsWith("kotlinx/"))
         val mustExist =
             (requireProjectClassesOnClasspath && internalClassName.startsWith(SUBTYPE_PROJECT_CLASS_PREFIX)) ||
+                isModuleExternal ||
+                isLibraryOnClasspath(classLoader, internalClassName) ||
                 internalClassName.startsWith("java/") ||
                 internalClassName.startsWith("kotlin/")
         if (mustExist) {

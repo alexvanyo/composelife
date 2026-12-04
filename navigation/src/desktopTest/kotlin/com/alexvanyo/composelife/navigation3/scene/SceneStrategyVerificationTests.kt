@@ -42,7 +42,7 @@ class SceneStrategyVerificationTests {
             leanBody = """
                 |theorem real_sceneStrategy_bytecode_equiv
                 |    (s1 s2 scopeId sc1 k eid ck : Nat) (xs : List (Nat × Nat)) (hp : SceneHeap)
-                |    (h1 : hp.evalStrategy s1 xs = some sc1) :
+                |    (h1 : hp.evalStrategy s1 scopeId xs = some sc1) :
                 |    $equalityGoals ∧
                 |    Jvm.runJvm sceneBaseHooks 15 Navigation.RealJvmBytecode.SceneStrategy_then_prog
                 |      (initSceneJvmState [(0, .ext (.strategy s1)), (1, .ext (.strategy s2))] hp {}) =
@@ -56,7 +56,7 @@ class SceneStrategyVerificationTests {
                 |        { objects := #[.instance "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene"
                 |            [("key", .ext (.keyVal k)), ("entry", .ext (.navEntry eid ck)),
                 |             ("previousEntries", .ext (.entryList xs)), ("entries", .ext (.entryList [(eid, ck)])),
-                |             ("content", .ext (.composableLambda "$contentTag"))]] }) =
+                |             ("content", .ext (.composableLambda "$contentTag" 0))]] }) =
                 |      some (.i32 (scene4HashCode (hp.hashOf (.keyVal k)) (hp.hashOf (.navEntry eid ck))
                 |        (hp.hashOf (.entryList xs)) (hp.hashOf (.entryList [(eid, ck)])))) := by
                 |  have heq1 : Navigation.RealJvmBytecode.SceneStrategy_then_prog =

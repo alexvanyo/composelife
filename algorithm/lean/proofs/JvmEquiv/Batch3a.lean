@@ -943,6 +943,7 @@ theorem cellBounds_1_equiv (cells : Array UInt64) (i limit : UInt32) (minX maxX 
 
 private theorem initRemapL4Loop_aux (m : Nat) :
     ∀ (k : Nat) (arena : Algorithm.FlatHashLifeArena) (i limit : UInt32)
+      (_hlim31 : limit.toNat < 2147483648) (_hlim_sz : limit.toNat ≤ arena.remapL4.size)
       (_hn : limit.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
     (runJvmResFast (k + (m + 1) * 50) f_Algorithm_FlatHashLifeArena_initRemapL4Loop_prog 3
       (f_Algorithm_FlatHashLifeArena_initRemapL4Loop_prog.drop 3)
@@ -950,7 +951,7 @@ private theorem initRemapL4Loop_aux (m : Nat) :
       some (.unit, [arena.initRemapL4Loop i limit]) := by
   induction m with
   | zero =>
-    intro k arena i limit _hn base
+    intro k arena i limit _hlim31 _hlim_sz _hn base
     have hge : ¬ (i < limit) := by
       intro hlt; have : i.toNat < limit.toNat := hlt; omega
     rw [show k + (0 + 1) * 50 = k + 50 by omega]
@@ -962,7 +963,7 @@ private theorem initRemapL4Loop_aux (m : Nat) :
     rw [Algorithm.FlatHashLifeArena.initRemapL4Loop]
     simp [hge]
   | succ m ih =>
-    intro k arena i limit _hn base
+    intro k arena i limit hlim31 hlim_sz _hn base
     rw [show k + (m + 1 + 1) * 50 = (k + (m + 1) * 50) + 50 by omega]
     flat_step_blk f_Algorithm_FlatHashLifeArena_initRemapL4Loop_prog
     rw [compareUnsigned_slt']
@@ -983,7 +984,7 @@ private theorem initRemapL4Loop_aux (m : Nat) :
         rw [Nat.add_left_comm k ((m + 1) * 50), Nat.add_comm ((m + 1) * 50)]
         rw [Algorithm.FlatHashLifeArena.initRemapL4Loop]
         simp only [hlt, hzb, ↓reduceDIte, ↓reduceIte]
-        exact ih _ _ (i + 1) limit hnext _
+        exact ih _ _ (i + 1) limit hlim31 (by simpa [Algorithm.FlatHashLifeArena.setRemapL4] using hlim_sz) hnext _
       · have hzb : (i == 0) = false := beq_false_of_ne hz
         simp only [hzb, Bool.false_eq_true, ↓reduceIte]
         (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
@@ -993,14 +994,15 @@ private theorem initRemapL4Loop_aux (m : Nat) :
         rw [Nat.add_left_comm k ((m + 1) * 50), Nat.add_comm ((m + 1) * 50)]
         rw [Algorithm.FlatHashLifeArena.initRemapL4Loop]
         simp only [hlt, hzb, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
-        exact ih _ _ (i + 1) limit hnext _
+        exact ih _ _ (i + 1) limit hlim31 (by simpa [Algorithm.FlatHashLifeArena.setRemapL4] using hlim_sz) hnext _
     · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_blk f_Algorithm_FlatHashLifeArena_initRemapL4Loop_prog
       rw [Algorithm.FlatHashLifeArena.initRemapL4Loop]
       simp [hlt]
 
-theorem initRemapL4Loop_equiv (arena : Algorithm.FlatHashLifeArena) (i limit : UInt32) :
+theorem initRemapL4Loop_equiv (arena : Algorithm.FlatHashLifeArena) (i limit : UInt32)
+    (hlim31 : limit.toNat < 2147483648) (hlim_sz : limit.toNat ≤ arena.remapL4.size) :
     (runJvmRes ((limit.toNat - i.toNat + 1) * 50 + 3) f_Algorithm_FlatHashLifeArena_initRemapL4Loop_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 i), (2, .i32 limit)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
@@ -1009,10 +1011,11 @@ theorem initRemapL4Loop_equiv (arena : Algorithm.FlatHashLifeArena) (i limit : U
   (conv => lhs; arg 2; rw [runJvmResFast_stepResFlatChunk 10]; arg 1; jvm_whnf_blk)
   rw [afterResBlockChunk_cont, runJvmResFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 50)]
-  exact initRemapL4Loop_aux (limit.toNat - i.toNat) 0 arena i limit (by omega) _
+  exact initRemapL4Loop_aux (limit.toNat - i.toNat) 0 arena i limit hlim31 hlim_sz (by omega) _
 
 private theorem initRemapCellLoop_aux (m : Nat) :
     ∀ (k : Nat) (arena : Algorithm.FlatHashLifeArena) (i limit : UInt32)
+      (_hlim31 : limit.toNat < 2147483648) (_hlim_sz : limit.toNat ≤ arena.remapCell.size)
       (_hn : limit.toNat - i.toNat ≤ m) (base : Nat → JvmVal),
     (runJvmResFast (k + (m + 1) * 50) f_Algorithm_FlatHashLifeArena_initRemapCellLoop_prog 3
       (f_Algorithm_FlatHashLifeArena_initRemapCellLoop_prog.drop 3)
@@ -1020,7 +1023,7 @@ private theorem initRemapCellLoop_aux (m : Nat) :
       some (.unit, [arena.initRemapCellLoop i limit]) := by
   induction m with
   | zero =>
-    intro k arena i limit _hn base
+    intro k arena i limit _hlim31 _hlim_sz _hn base
     have hge : ¬ (i < limit) := by
       intro hlt; have : i.toNat < limit.toNat := hlt; omega
     rw [show k + (0 + 1) * 50 = k + 50 by omega]
@@ -1032,7 +1035,7 @@ private theorem initRemapCellLoop_aux (m : Nat) :
     rw [Algorithm.FlatHashLifeArena.initRemapCellLoop]
     simp [hge]
   | succ m ih =>
-    intro k arena i limit _hn base
+    intro k arena i limit hlim31 hlim_sz _hn base
     rw [show k + (m + 1 + 1) * 50 = (k + (m + 1) * 50) + 50 by omega]
     flat_step_blk f_Algorithm_FlatHashLifeArena_initRemapCellLoop_prog
     rw [compareUnsigned_slt']
@@ -1053,7 +1056,7 @@ private theorem initRemapCellLoop_aux (m : Nat) :
         rw [Nat.add_left_comm k ((m + 1) * 50), Nat.add_comm ((m + 1) * 50)]
         rw [Algorithm.FlatHashLifeArena.initRemapCellLoop]
         simp only [hlt, hi56, ↓reduceDIte, ↓reduceIte]
-        exact ih _ _ (i + 1) limit hnext _
+        exact ih _ _ (i + 1) limit hlim31 (by simpa [Algorithm.FlatHashLifeArena.setRemapCell] using hlim_sz) hnext _
       · simp only [hi56, decide_false, Bool.false_eq_true, ↓reduceIte]
         (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
         flat_step_blk f_Algorithm_FlatHashLifeArena_initRemapCellLoop_prog
@@ -1062,14 +1065,15 @@ private theorem initRemapCellLoop_aux (m : Nat) :
         rw [Nat.add_left_comm k ((m + 1) * 50), Nat.add_comm ((m + 1) * 50)]
         rw [Algorithm.FlatHashLifeArena.initRemapCellLoop]
         simp only [hlt, hi56, ↓reduceDIte, ↓reduceIte]
-        exact ih _ _ (i + 1) limit hnext _
+        exact ih _ _ (i + 1) limit hlim31 (by simpa [Algorithm.FlatHashLifeArena.setRemapCell] using hlim_sz) hnext _
     · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
       (conv => lhs; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
       flat_step_blk f_Algorithm_FlatHashLifeArena_initRemapCellLoop_prog
       rw [Algorithm.FlatHashLifeArena.initRemapCellLoop]
       simp [hlt]
 
-theorem initRemapCellLoop_equiv (arena : Algorithm.FlatHashLifeArena) (i limit : UInt32) :
+theorem initRemapCellLoop_equiv (arena : Algorithm.FlatHashLifeArena) (i limit : UInt32)
+    (hlim31 : limit.toNat < 2147483648) (hlim_sz : limit.toNat ≤ arena.remapCell.size) :
     (runJvmRes ((limit.toNat - i.toNat + 1) * 50 + 3) f_Algorithm_FlatHashLifeArena_initRemapCellLoop_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 i), (2, .i32 limit)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
@@ -1078,7 +1082,7 @@ theorem initRemapCellLoop_equiv (arena : Algorithm.FlatHashLifeArena) (i limit :
   (conv => lhs; arg 2; rw [runJvmResFast_stepResFlatChunk 10]; arg 1; jvm_whnf_blk)
   rw [afterResBlockChunk_cont, runJvmResFast_invokestatic_step (stepStatic_checkNotNullParameter rfl)]
   rw [← Nat.zero_add ((limit.toNat - i.toNat + 1) * 50)]
-  exact initRemapCellLoop_aux (limit.toNat - i.toNat) 0 arena i limit (by omega) _
+  exact initRemapCellLoop_aux (limit.toNat - i.toNat) 0 arena i limit hlim31 hlim_sz (by omega) _
 
 private theorem life105Bounds_aux (m : Nat) :
     ∀ (k : Nat) (cells : Array UInt64) (i limit : UInt32) (minX minY maxY : Int32),

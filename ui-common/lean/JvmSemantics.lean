@@ -73,6 +73,9 @@ def isUiCommonSubtypeOf (subCls supCls : String) : Bool :=
   let nSup := normalizeUiCommonClass supCls
   subCls == supCls || nSub == nSup || supCls == "java/lang/Object" ||
     ((nSub == "TargetState$Single" || nSub == "TargetState$InProgress") && nSup == "TargetState") ||
+    (nSub == "TargetStateKt$not$1" &&
+      (nSup == "kotlin/jvm/functions/Function1" || nSup == "kotlin/jvm/internal/FunctionReferenceImpl")) ||
+    (nSub == "EasingPiecewiseKt$Easing$$inlined$sortedBy$1" && nSup == "java/util/Comparator") ||
     Jvm.defaultIsSubtypeOf subCls supCls
 
 /-- Structural equality on `UiExt` matching JVM `Object.equals` for boxed floats and pair lists. -/
@@ -115,13 +118,27 @@ def uiFormatConcatArg : JvmVal → Option String
   | .ext (.boxedFloat f) => some (uiFormatFloat32 f)
   | _ => none
 
+/-- Exact JVM `String.hashCode()` over UTF-16 code units (encoding supplementary code points
+`≥ 0x10000` into UTF-16 high/low surrogate pairs). -/
+def javaStringHashCode (s : String) : UInt32 :=
+  s.toList.foldl (fun h c =>
+    let cp := c.toNat
+    if cp < 0x10000 then
+      h * 31 + UInt32.ofNat cp
+    else
+      let u := cp - 0x10000
+      let hi := 0xD800 + (u >>> 10)
+      let lo := 0xDC00 + (u &&& 0x3FF)
+      (h * 31 + UInt32.ofNat hi) * 31 + UInt32.ofNat lo
+  ) 0
+
 /-- Minimal JVM `Object.hashCode` model for `TargetState$InProgress.hashCode` fields. -/
 def jvmValHashCode : JvmVal → Option UInt32
   | .boxedBool b => some (if b then 1231 else 1237)
   | .boxedInt n => some n
   | .boxedLong n => some (n.toUInt32 ^^^ (n >>> 32).toUInt32)
   | .ext (.boxedFloat v) => some (floatHashCode v)
-  | .str s => some (s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0)
+  | .str s => some (javaStringHashCode s)
   | _ => none
 
 /-- Initial JVM state for `:ui-common` bytecode verification. -/
@@ -140,6 +157,26 @@ def insertPairSorted (x : Float32 × UiEasing) : List (Float32 × UiEasing) → 
 def sortPairsByKeyframe : List (Float32 × UiEasing) → List (Float32 × UiEasing)
   | [] => []
   | x :: xs => insertPairSorted x (sortPairsByKeyframe xs)
+
+/-- Stable insertion sort on `(Float32 × UiEasing)` pairs driven by a fallible comparator,
+used by `ArraysKt.sortedWith` to execute the lifted comparator bytecode on every comparison. -/
+def insertPairSortedWith (cmp : (Float32 × UiEasing) → (Float32 × UiEasing) → Option Int32)
+    (x : Float32 × UiEasing) : List (Float32 × UiEasing) → Option (List (Float32 × UiEasing))
+  | [] => some [x]
+  | y :: ys =>
+    match cmp x y with
+    | some c =>
+      if c ≤ 0 then some (x :: y :: ys)
+      else (insertPairSortedWith cmp x ys).map (y :: ·)
+    | none => none
+
+def sortPairsWith (cmp : (Float32 × UiEasing) → (Float32 × UiEasing) → Option Int32) :
+    List (Float32 × UiEasing) → Option (List (Float32 × UiEasing))
+  | [] => some []
+  | x :: xs =>
+    match sortPairsWith cmp xs with
+    | some sorted => insertPairSortedWith cmp x sorted
+    | none => none
 
 def decodePairElem : JvmVal → Option (Float32 × UiEasing)
   | .pair (.ext (.boxedFloat k)) (.ext (.easing e)) => some (k, e)
@@ -164,11 +201,15 @@ def extractBsmTarget : String → Option String
 
 def isVoidTarget : String → Bool
   | "TargetState$InProgress.<init>" => true
+  | "TargetState$Single.<init>" => true
+  | "TargetStateKt$not$1.<init>" => true
+  | "EasingPiecewiseKt$Easing$$inlined$sortedBy$1.<init>" => true
   | _ => false
 
 def resolveUiStatic (_st : JvmState) (cls field _desc : String) : Option JvmVal :=
   match normalizeUiCommonClass cls, field with
   | "TargetStateKt$not$1", "INSTANCE" => some (.ext .notLambda)
+  | "java/lang/Boolean", "TYPE" => some (.ext (.companion "java/lang/Boolean.TYPE"))
   | _, _ => none
 
 def checkUiInstanceOf (cls : String) (v : JvmVal) : Bool :=
@@ -219,7 +260,8 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
   let stepNew : JvmState → String → Option JvmState ⊕ Option JvmVal :=
     fun st cls =>
       match normalizeUiCommonClass cls with
-      | "TargetState$Single" | "TargetState$InProgress" =>
+      | "TargetState$Single" | "TargetState$InProgress"
+      | "TargetStateKt$not$1" | "EasingPiecewiseKt$Easing$$inlined$sortedBy$1" =>
         let (addr, jh') := st.jvmHeap.alloc (.instance cls [])
         .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh' })
       | _ => .inl (some { st with pc := st.pc + 1, stack := .allocRef cls :: st.stack })
@@ -295,15 +337,15 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
           .inl (some { st with pc := st.pc + 1, stack := rest })
         | "java/lang/Object", "<init>", "()V", .allocRef _ :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := rest })
+        | "kotlin/jvm/internal/FunctionReferenceImpl", "<init>",
+            "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+            _flags :: _sig :: _name :: _owner :: _arity :: .heapRef _ :: rest =>
+          .inl (some { st with pc := st.pc + 1, stack := rest })
         | "TargetState$Single", "<init>", "(Ljava/lang/Object;)V", arg :: .heapRef addr :: rest =>
-          match st.jvmHeap.get? addr with
-          | some (.instance objCls fields) =>
-            if isUiCommonSubtypeOf objCls "TargetState$Single" then
-              let fields' := ("current", arg) :: fields.filter (fun (f, _) => f != "current")
-              let jh' := st.jvmHeap.set addr (.instance objCls fields')
-              .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
-            else .inr none
-          | _ => .inr none
+          match invokeProg st "TargetState$Single.<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V"
+              [.heapRef addr, arg] with
+          | some (_, st') => .inl (some { st' with pc := st.pc + 1, stack := rest })
+          | none => .inr none
         | "TargetState$InProgress", "<init>", "(Ljava/lang/Object;Ljava/lang/Object;FLjava/lang/Object;)V",
             m :: pr :: p :: c :: .heapRef addr :: rest =>
           let fnTag := "TargetState$InProgress.<init>"
@@ -314,15 +356,32 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
         | "TargetState$InProgress$Companion", "<init>", "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
             _marker :: .allocRef _ :: .allocRef _ :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .ext (.companion "TargetState$InProgress$Companion") :: rest })
-        | "EasingPiecewiseKt$Easing$$inlined$sortedBy$1", "<init>", "()V",
-            .allocRef _ :: .allocRef _ :: rest =>
-          .inl (some { st with pc := st.pc + 1, stack := .ext .sortedByComparator :: rest })
+        | "TargetStateKt$not$1", "<init>", "()V", .heapRef addr :: rest =>
+          match invokeProg st "TargetStateKt$not$1.<init>" "(Ljava/lang/Object;)V" [.heapRef addr] with
+          | some (_, st') => .inl (some { st' with pc := st.pc + 1, stack := rest })
+          | none => .inr none
+        | "EasingPiecewiseKt$Easing$$inlined$sortedBy$1", "<init>", "()V", .heapRef addr :: rest =>
+          match invokeProg st "EasingPiecewiseKt$Easing$$inlined$sortedBy$1.<init>" "(Ljava/lang/Object;)V"
+              [.heapRef addr] with
+          | some (_, st') => .inl (some { st' with pc := st.pc + 1, stack := rest })
+          | none => .inr none
         | _, _, _, _ => .inr none
       stepInvokeVirtual := fun st cls method desc =>
         match normalizeUiCommonClass cls, method, desc, st.stack with
         | "TargetState$Single", "getCurrent", "()Ljava/lang/Object;", .heapRef addr :: rest =>
-          match st.jvmHeap.get? addr >>= fun obj => obj.getField? isUiCommonSubtypeOf "TargetState$Single" "current" with
-          | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
+          match invokeProg st "TargetState$Single.getCurrent" "(Ljava/lang/Object;)Ljava/lang/Object;" [.heapRef addr] with
+          | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
+          | none => .inr none
+        | "TargetState$Single", "copy", "(Ljava/lang/Object;)Lcom/alexvanyo/composelife/ui/util/TargetState$Single;",
+            arg :: .heapRef addr :: rest =>
+          match invokeProg st "TargetState$Single.copy" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+              [.heapRef addr, arg] with
+          | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
+          | none => .inr none
+        | "TargetStateKt$not$1", "invoke", "(Z)Ljava/lang/Boolean;", arg :: thisVal :: rest =>
+          match invokeProg st "TargetStateKt$not$1.invoke(Z)" "(Ljava/lang/Object;Z)Ljava/lang/Boolean;"
+              [thisVal, arg] with
+          | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
           | none => .inr none
         | "TargetState$InProgress", "getCurrent", "()Ljava/lang/Object;", .heapRef addr :: rest =>
           match invokeProg st "TargetState$InProgress.getCurrent" "(Ljava/lang/Object;)Ljava/lang/Object;" [.heapRef addr] with
@@ -374,15 +433,38 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
           | some va, some vb =>
             .inl (some { st with pc := st.pc + 1, stack := .i32 (Model.floatCompare va vb).toUInt32 :: rest })
           | _, _ => .inr none
+        | "kotlin/comparisons/ComparisonsKt", "compareValues", "(Ljava/lang/Comparable;Ljava/lang/Comparable;)I",
+            b :: a :: rest =>
+          match a, b with
+          | .null, .null => .inl (some { st with pc := st.pc + 1, stack := .i32 0 :: rest })
+          | .null, _ => .inl (some { st with pc := st.pc + 1, stack := .i32 (Int32.ofInt (-1)).toUInt32 :: rest })
+          | _, .null => .inl (some { st with pc := st.pc + 1, stack := .i32 1 :: rest })
+          | .ext (.boxedFloat va), .ext (.boxedFloat vb) =>
+            .inl (some { st with pc := st.pc + 1, stack := .i32 (Model.floatCompare va vb).toUInt32 :: rest })
+          | _, _ => .inr none
         | "kotlin/collections/ArraysKt", "sortedWith", "([Ljava/lang/Object;Ljava/util/Comparator;)Ljava/util/List;",
-            .ext .sortedByComparator :: .heapRef arrAddr :: rest =>
-          match st.jvmHeap.get? arrAddr with
-          | some (.objArray _ elems) =>
-            match decodePairArray elems with
-            | some pairs =>
-              .inl (some { st with pc := st.pc + 1, stack := .ext (.pairList (sortPairsByKeyframe pairs)) :: rest })
-            | none => .inr none
-          | _ => .inr none
+            .heapRef cmpAddr :: .heapRef arrAddr :: rest =>
+          if st.jvmHeap.checkInstanceOf "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1"
+              cmpAddr isUiCommonSubtypeOf then
+            match st.jvmHeap.get? arrAddr with
+            | some (.objArray _ elems) =>
+              match decodePairArray elems with
+              | some pairs =>
+                let cmpFn (x y : Float32 × UiEasing) : Option Int32 :=
+                  let px : JvmVal := .pair (.ext (.boxedFloat x.1)) (.ext (.easing x.2))
+                  let py : JvmVal := .pair (.ext (.boxedFloat y.1)) (.ext (.easing y.2))
+                  match invokeProg st "EasingPiecewiseKt$Easing$$inlined$sortedBy$1.compare"
+                      "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)I"
+                      [.heapRef cmpAddr, px, py] with
+                  | some (res, _) => res.asI32?.map (fun u => Int32.ofBitVec u.toBitVec)
+                  | none => none
+                match sortPairsWith cmpFn pairs with
+                | some sorted =>
+                  .inl (some { st with pc := st.pc + 1, stack := .ext (.pairList sorted) :: rest })
+                | none => .inr none
+              | none => .inr none
+            | _ => .inr none
+          else .inr none
         | "kotlin/collections/ArraysKt", "toList", "([Ljava/lang/Object;)Ljava/util/List;",
             .heapRef arrAddr :: rest =>
           match st.jvmHeap.get? arrAddr with
@@ -422,9 +504,18 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
       stepInvokeInterface := fun st cls method desc =>
         match cls, method, desc, st.stack with
         | "kotlin/jvm/functions/Function1", "invoke", _, arg :: .ext .notLambda :: rest =>
-          match arg with
-          | .boxedBool b => .inl (some { st with pc := st.pc + 1, stack := .boxedBool (!b) :: rest })
-          | _ => .inr none
+          match invokeProg st "TargetStateKt$not$1.invoke(Object)" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+              [.ext .notLambda, arg] with
+          | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
+          | none => .inr none
+        | "kotlin/jvm/functions/Function1", "invoke", _, arg :: .heapRef fnAddr :: rest =>
+          if st.jvmHeap.checkInstanceOf "com/alexvanyo/composelife/ui/util/TargetStateKt$not$1"
+              fnAddr isUiCommonSubtypeOf then
+            match invokeProg st "TargetStateKt$not$1.invoke(Object)" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+                [.heapRef fnAddr, arg] with
+            | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
+            | none => .inr none
+          else .inr none
         | "kotlin/jvm/functions/Function1", "invoke", _, arg :: .ext (.fn1Ref fid) :: rest =>
           match st.heap.fn1s[fid]? with
           | some fn =>

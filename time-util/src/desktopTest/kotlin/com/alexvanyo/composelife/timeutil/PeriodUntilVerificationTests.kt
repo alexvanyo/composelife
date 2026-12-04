@@ -409,7 +409,11 @@ class PeriodUntilVerificationTests {
                 |    (u1 u2 : DateTimeUnit) (tz1 tz2 : String) (changed1 changed2 : UInt32)
                 |    (hnotForce : ((changed1 &&& 48) == 32) = false)
                 |    (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ u1 ≠ u2 ∨ tz1 ≠ tz2)
-                |    (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
+                |    (hp : TimeHeap)
+                |    (hSameInst : hp.sameInstance (.instant start1) = true)
+                |    (hSameUnit : hp.sameInstance (.timeUnit u1) = true)
+                |    (hSameTz : hp.sameInstance (.timeZone tz1) = true)
+                |    (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
                 |    (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = []) :
                 |    let p1 := periodUntilWithUnitModel (hp.untilTz start1 (hp.clockNow hp.clockReads) u1 tz1) u1
                 |    let p2 := periodUntilWithUnitModel (hp.untilTz start2 (hp.clockNow (hp.clockReads + 1)) u2 tz2) u2
@@ -447,7 +451,7 @@ class PeriodUntilVerificationTests {
                 |  rw [hC]
                 |  obtain ⟨e1, e2, hr1, hr2, -, hreads, hcl, hcells, -, -, hgst⟩ :=
                 |    periodUntil_sameKey_recompose_equiv resolveProg hext d subFuel 200 hd hsf (Nat.le_refl _)
-                |      start1 clockId1 u1 tz1 changed1 hnotForce hp jh hc hgroups hstack
+                |      start1 clockId1 u1 tz1 changed1 hnotForce hp hSameInst hSameUnit hSameTz jh hc hgroups hstack
                 |  obtain ⟨f1, f2, gr1, gr2, -, greads, -, -, gnid, ggst⟩ :=
                 |    periodUntil_changedKey_recompose_equiv resolveProg hext d subFuel 200 hd hsf (Nat.le_refl _)
                 |      start1 start2 clockId1 clockId2 u1 u2 tz1 tz2 changed1 changed2 hKeyChanged

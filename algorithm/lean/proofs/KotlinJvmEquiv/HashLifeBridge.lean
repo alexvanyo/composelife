@@ -58,8 +58,9 @@ structure HLBridgeHeap where
   yielded : List UInt64 := []
   expandTag : Nat → Nat := fun t => t + 1
   withCellTag : Nat → UInt32 → UInt32 → Bool → Nat := fun t _ _ _ => t
-  createNodeTag : UInt64 → UInt32 → Nat := fun _ lv => lv.toNat
-  createNodeSize : UInt64 → UInt32 → UInt64 := fun _ _ => 0
+  createNodeTag : List UInt64 → UInt64 → UInt32 → Nat := fun _ _ lv => lv.toNat
+  createNodeSize : List UInt64 → UInt64 → UInt32 → UInt64 := fun _ _ _ => 0
+  containsAllFn : Nat → List UInt64 → Bool := fun _ _ => true
   minMacroLevel : UInt32 → UInt32 :=
     fun span => if span ≤ 16 then 4 else if (span - 1).log2 + 1 < 4 then 4 else (span - 1).log2 + 1
   deriving Inhabited
@@ -71,14 +72,14 @@ def initHLState (slots : List (Nat × HLVal)) (hp : HLBridgeHeap := {})
     (jh : Jvm.JvmHeap HLBridgeExt := {}) : HLState :=
   Jvm.initJvmState slots (.i32 0) hp jh
 
-private def hlStateCls : String := "com/alexvanyo/composelife/model/HashLifeCellState"
-private def hlYieldCls : String := "com/alexvanyo/composelife/model/MacroCell_jbKt$yieldLeafNode$1"
-private def hlIterCls : String := "com/alexvanyo/composelife/model/MacroCell_jbKt$iterator$1"
-private def hlAliveCls : String := "com/alexvanyo/composelife/model/HashLifeCellState$aliveCells$1"
-private def hlWinIterCls : String :=
+def hlStateCls : String := "com/alexvanyo/composelife/model/HashLifeCellState"
+def hlYieldCls : String := "com/alexvanyo/composelife/model/MacroCell_jbKt$yieldLeafNode$1"
+def hlIterCls : String := "com/alexvanyo/composelife/model/MacroCell_jbKt$iterator$1"
+def hlAliveCls : String := "com/alexvanyo/composelife/model/HashLifeCellState$aliveCells$1"
+def hlWinIterCls : String :=
   "com/alexvanyo/composelife/model/HashLifeCellState$getAliveCellsInWindow-buPXSGY$$inlined$Iterable$1"
 
-private def hlIsSubtype (sub sup : String) : Bool :=
+def hlIsSubtype (sub sup : String) : Bool :=
   sub == sup ||
   (sub == hlStateCls && sup == "com/alexvanyo/composelife/model/CellState") ||
   (sub == hlAliveCls && (sup == "java/util/Set" || sup == "java/lang/Iterable" || sup == "java/util/Collection")) ||
@@ -89,33 +90,33 @@ private def hlIsSubtype (sub sup : String) : Bool :=
   (sub == "kotlin/Pair" && sup == "java/io/Serializable") ||
   bridgeStdIsSubtypeOf sub sup
 
-private def hlHasClass (jh : Jvm.JvmHeap HLBridgeExt) (addr : Nat) (expectedCls : String) : Bool :=
+def hlHasClass (jh : Jvm.JvmHeap HLBridgeExt) (addr : Nat) (expectedCls : String) : Bool :=
   match jh.get? addr with
   | some (.instance cls _) => cls == expectedCls
   | _ => false
 
-private def hlGetField? (jh : Jvm.JvmHeap HLBridgeExt) (addr : Nat) (field : String) : Option HLVal :=
+def hlGetField? (jh : Jvm.JvmHeap HLBridgeExt) (addr : Nat) (field : String) : Option HLVal :=
   match jh.get? addr with
   | some (.instance _ fields) => (fields.find? (fun (f, _) => f == field)).map Prod.snd
   | _ => none
 
-private def hlGetInstanceField? (jh : Jvm.JvmHeap HLBridgeExt) (addr : Nat)
+def hlGetInstanceField? (jh : Jvm.JvmHeap HLBridgeExt) (addr : Nat)
     (expectedCls field : String) : Option HLVal :=
   match jh.get? addr with
   | some (.instance cls fields) =>
     if cls == expectedCls then (fields.find? (fun (f, _) => f == field)).map Prod.snd else none
   | _ => none
 
-private def isMacroCellExt : HLBridgeExt → Bool
+def isMacroCellExt : HLBridgeExt → Bool
   | .macroCell _ _ _ | .level4 _ _ _ _ _ | .cellNode _ _ _ _ _ _ => true
   | _ => false
 
-private def isValidCont (jh : Jvm.JvmHeap HLBridgeExt) : HLVal → Bool
+def isValidCont (jh : Jvm.JvmHeap HLBridgeExt) : HLVal → Bool
   | .ext (.cont _) => true
   | .heapRef addr => hlHasClass jh addr hlYieldCls
   | _ => false
 
-private def hlGetArrayListElems? (jh : Jvm.JvmHeap HLBridgeExt) (addr : Nat) : Option (Array HLVal) :=
+def hlGetArrayListElems? (jh : Jvm.JvmHeap HLBridgeExt) (addr : Nat) : Option (Array HLVal) :=
   match hlGetInstanceField? jh addr "java/util/ArrayList" "arr" with
   | some (.heapRef arrAddr) =>
     match jh.get? arrAddr with
@@ -123,12 +124,12 @@ private def hlGetArrayListElems? (jh : Jvm.JvmHeap HLBridgeExt) (addr : Nat) : O
     | _ => none
   | _ => none
 
-private def hlGetIter (hp : HLBridgeHeap) (id : Nat) : List HLVal :=
+def hlGetIter (hp : HLBridgeHeap) (id : Nat) : List HLVal :=
   match hp.iters.find? (fun p => p.1 == id) with
   | some (_, xs) => xs
   | none => []
 
-private def hlSetIter (hp : HLBridgeHeap) (id : Nat) (xs : List HLVal) : HLBridgeHeap :=
+def hlSetIter (hp : HLBridgeHeap) (id : Nat) (xs : List HLVal) : HLBridgeHeap :=
   { hp with iters := (id, xs) :: hp.iters.filter (fun p => p.1 != id) }
 
 /-- Morton (Z-order) bit-to-`(x, y)` decoding matching `MacroCellKt.intOffsetList`. -/
@@ -156,7 +157,7 @@ theorem mortonIndex_intOffsetFromBitPacked (i : Nat) (hi : i < 64) :
   exact hall ⟨i, hi⟩
 
 /-- 64-bit population count (SWAR) matching `Algorithm.popcount64`. -/
-private def hlPopcount64 (x : UInt64) : UInt64 :=
+def hlPopcount64 (x : UInt64) : UInt64 :=
   let m1 : UInt64 := 0x5555555555555555
   let m2 : UInt64 := 0x3333333333333333
   let m4 : UInt64 := 0x0F0F0F0F0F0F0F0F
@@ -167,14 +168,14 @@ private def hlPopcount64 (x : UInt64) : UInt64 :=
   (x3 * h01) >>> 56
 
 /-- Signed 32-bit minimum fold over `.boxedInt` elements; fails closed (`none`) on any non-`.boxedInt`. -/
-private def hlFoldBoxedIntMinAux (acc : UInt32) : List HLVal → Option UInt32
+def hlFoldBoxedIntMinAux (acc : UInt32) : List HLVal → Option UInt32
   | [] => some acc
   | .boxedInt v :: rest =>
     hlFoldBoxedIntMinAux (if v.toBitVec.slt acc.toBitVec then v else acc) rest
   | _ :: _ => none
 
 /-- Signed 32-bit maximum fold over `.boxedInt` elements; fails closed (`none`) on any non-`.boxedInt`. -/
-private def hlFoldBoxedIntMaxAux (acc : UInt32) : List HLVal → Option UInt32
+def hlFoldBoxedIntMaxAux (acc : UInt32) : List HLVal → Option UInt32
   | [] => some acc
   | .boxedInt v :: rest =>
     hlFoldBoxedIntMaxAux (if acc.toBitVec.slt v.toBitVec then v else acc) rest
@@ -182,41 +183,41 @@ private def hlFoldBoxedIntMaxAux (acc : UInt32) : List HLVal → Option UInt32
 
 /-- Model of `CollectionsKt.minOrNull` on `List<Int>`: `.null` on empty, signed `Int32` min on `.boxedInt`s,
 failing closed (`none`) on any non-`.boxedInt` element. -/
-private def hlMinOrNull : List HLVal → Option HLVal
+def hlMinOrNull : List HLVal → Option HLVal
   | [] => some .null
   | .boxedInt v :: rest => (hlFoldBoxedIntMinAux v rest).map .boxedInt
   | _ :: _ => none
 
 /-- Model of `CollectionsKt.maxOrNull` on `List<Int>`: `.null` on empty, signed `Int32` max on `.boxedInt`s,
 failing closed (`none`) on any non-`.boxedInt` element. -/
-private def hlMaxOrNull : List HLVal → Option HLVal
+def hlMaxOrNull : List HLVal → Option HLVal
   | [] => some .null
   | .boxedInt v :: rest => (hlFoldBoxedIntMaxAux v rest).map .boxedInt
   | _ :: _ => none
 
-private def hlListGetStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (idx : UInt32) :
+def hlListGetStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (idx : UInt32) :
     Option (Option HLVal × Jvm.JvmHeap HLBridgeExt × HLBridgeHeap) :=
   if idx.toNat < 64 then
     some (some (.ext (.boxedOffset (intOffsetFromBitPacked idx))), jh, hp)
   else none
 
-private def hlMaskGetStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (idx : UInt32) :
+def hlMaskGetStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (idx : UInt32) :
     Option (Option HLVal × Jvm.JvmHeap HLBridgeExt × HLBridgeHeap) :=
   if idx.toNat < 64 then
     some (some (.i64 ((1 : UInt64) <<< UInt64.ofNat (Algorithm.mortonIndex (idx.toNat % 8) (idx.toNat / 8)))), jh, hp)
   else none
 
-private def hlIterHasNextStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (id : Nat) :
+def hlIterHasNextStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (id : Nat) :
     Option (Option HLVal × Jvm.JvmHeap HLBridgeExt × HLBridgeHeap) :=
   some (some (.i32 (if (hlGetIter hp id).isEmpty then 0 else 1)), jh, hp)
 
-private def hlIterNextStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (id : Nat) :
+def hlIterNextStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (id : Nat) :
     Option (Option HLVal × Jvm.JvmHeap HLBridgeExt × HLBridgeHeap) :=
   match hlGetIter hp id with
   | x :: rest => some (some x, jh, hlSetIter hp id rest)
   | [] => none
 
-private def hlCellNodeInvokeStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap)
+def hlCellNodeInvokeStep (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap)
     (lv lvNe lvSw lvSe : UInt32) (szNw szNe szSw szSe : UInt64) (nw ne sw se : Nat) :
     Option (Option HLVal × Jvm.JvmHeap HLBridgeExt × HLBridgeHeap) :=
   if lv == lvNe && lv == lvSw && lv == lvSe then
@@ -321,6 +322,18 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
       | "com/alexvanyo/composelife/model/MacroCell$Level4Node", "getSe-s-VKNKU", "()J",
           [.ext (.level4 _ _ _ se _)] =>
         some (some (.i64 se), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell$CellNode", "getNw",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.cellNode lv _ nw _ _ _)] =>
+        some (some (.ext (.macroCell (lv - 1) 0 nw)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell$CellNode", "getNe",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.cellNode lv _ _ ne _ _)] =>
+        some (some (.ext (.macroCell (lv - 1) 0 ne)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell$CellNode", "getSw",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.cellNode lv _ _ _ sw _)] =>
+        some (some (.ext (.macroCell (lv - 1) 0 sw)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell$CellNode", "getSe",
+          "()Lcom/alexvanyo/composelife/model/MacroCell;", [.ext (.cellNode lv _ _ _ _ se)] =>
+        some (some (.ext (.macroCell (lv - 1) 0 se)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/model/MacroCell$Level4Node$Companion", "invoke-2jIhpxI",
           "(JJJJ)Lcom/alexvanyo/composelife/model/MacroCell$Level4Node;",
           [.ext .level4Companion, .i64 nw, .i64 ne, .i64 sw, .i64 se] =>
@@ -537,9 +550,22 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
         else none
       | "com/alexvanyo/composelife/model/MacroCell_jbKt", "createMacroCell-70tqf50",
           "(Lcom/alexvanyo/composelife/model/CellState;JI)Lcom/alexvanyo/composelife/model/MacroCell;",
-          [.ext (.cellState _), .i64 off, .i32 lv] =>
-        some (some (.ext (.macroCell lv (st.heap.createNodeSize off lv) (st.heap.createNodeTag off lv))),
+          [.ext (.cellState cells), .i64 off, .i32 lv] =>
+        some (some (.ext (.macroCell lv (st.heap.createNodeSize cells off lv) (st.heap.createNodeTag cells off lv))),
           st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell_jbKt", "containsAll",
+          "(Lcom/alexvanyo/composelife/model/MacroCell;Ljava/util/Collection;)Z",
+          [.ext (.macroCell _ _ tag), .ext (.offsetList xs)] =>
+        some (some (.i32 (if st.heap.containsAllFn tag xs then 1 else 0)), st.jvmHeap, st.heap)
+      | "com/alexvanyo/composelife/model/MacroCell_jbKt", "containsAll",
+          "(Lcom/alexvanyo/composelife/model/MacroCell;Ljava/util/Collection;)Z",
+          [.ext (.macroCell _ _ tag), .heapRef addr] =>
+        match hlGetArrayListElems? st.jvmHeap addr with
+        | some elems =>
+          match elems.toList.mapM (fun | .ext (.boxedOffset p) => some p | _ => none) with
+          | some xs => some (some (.i32 (if st.heap.containsAllFn tag xs then 1 else 0)), st.jvmHeap, st.heap)
+          | none => none
+        | none => none
       | "com/alexvanyo/composelife/model/MacroCellLeanKt", "f_Algorithm_minimumMacroCellLevel-WZ4Q5Ns",
           "(I)I", [.i32 span] =>
         some (some (.i32 (st.heap.minMacroLevel span)), st.jvmHeap, st.heap)
@@ -596,7 +622,10 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
       | .ext (.offsetSet cells) => some (formatOffsetSet cells)
       | _ => none)
 
-private theorem hl_iteZero :
+instance : Jvm.HasDefaultIsZero hlBridgeHooks where
+  isZero?_eq := rfl
+
+theorem hl_iteZero :
     ∀ (v : HLVal) (t e : Option HLVal),
       hlBridgeHooks.iteZero? v t e =
         match hlBridgeHooks.isZero? v with | some true => t | some false => e | none => none := by
@@ -607,7 +636,7 @@ private theorem hl_iteZero :
   | none => rfl
   | some iv => dsimp only [Option.map]; rw [Jvm.defaultIteVal_eq_if]; cases (iv == 0) <;> rfl
 
-private theorem hl_iteNonZero :
+theorem hl_iteNonZero :
     ∀ (v : HLVal) (t e : Option HLVal),
       hlBridgeHooks.iteNonZero? v t e =
         match hlBridgeHooks.isZero? v with | some true => e | some false => t | none => none := by
@@ -622,7 +651,7 @@ private theorem hl_iteNonZero :
     change (if (!(iv == 0)) = true then t else e) = _
     cases (iv == 0) <;> rfl
 
-private theorem u32_shl_and31 (a b : UInt32) : a <<< (b &&& 31) = a <<< b := by
+theorem u32_shl_and31 (a b : UInt32) : a <<< (b &&& 31) = a <<< b := by
   apply UInt32.eq_of_toBitVec_eq
   change a.toBitVec <<< ((b &&& 31).toNat % 32) = a.toBitVec <<< (b.toNat % 32)
   have h1 : (b &&& 31).toNat = b.toNat % 32 := by
@@ -1436,17 +1465,17 @@ theorem macroCell_createMacroCell_gt4_equiv
     let swOff := addIntOffset off (packIntOffset 0 diff)
     let seOff := addIntOffset off (packIntOffset diff diff)
     let expectedSz :=
-      hp.createNodeSize nwOff (lv - 1) +
-      hp.createNodeSize neOff (lv - 1) +
-      hp.createNodeSize swOff (lv - 1) +
-      hp.createNodeSize seOff (lv - 1)
+      hp.createNodeSize cells nwOff (lv - 1) +
+      hp.createNodeSize cells neOff (lv - 1) +
+      hp.createNodeSize cells swOff (lv - 1) +
+      hp.createNodeSize cells seOff (lv - 1)
     Jvm.runJvm hlBridgeHooks 150 MacroCell_jbKt_createMacroCell_prog
       (initHLState [(0, .ext (.cellState cells)), (1, .i64 off), (3, .i32 lv)] hp) =
     some (.ext (.cellNode lv expectedSz
-      (hp.createNodeTag nwOff (lv - 1))
-      (hp.createNodeTag neOff (lv - 1))
-      (hp.createNodeTag swOff (lv - 1))
-      (hp.createNodeTag seOff (lv - 1)))) := by
+      (hp.createNodeTag cells nwOff (lv - 1))
+      (hp.createNodeTag cells neOff (lv - 1))
+      (hp.createNodeTag cells swOff (lv - 1))
+      (hp.createNodeTag cells seOff (lv - 1)))) := by
   dsimp only
   have hbeq4 : (lv == 4) = false := by
     have hne : lv ≠ 4 := by
@@ -1488,10 +1517,10 @@ theorem macroCell_createMacroCell_gt4_equiv
         5 (.i32 0)) 6 (.i32 d')) 7 (.i32 0)) 8 (.i32 0)) 9 (.i32 d')) 10 (.i32 0))
       5 (.i32 d')) 6 (.i32 d')) 7 (.i32 0)) 8 (.i32 d')) 9 (.i32 d')) 10 (.i32 0)
   let stk383 : List HLVal :=
-    [ .ext (.macroCell (lv - 1) (hp.createNodeSize seOff' (lv - 1)) (hp.createNodeTag seOff' (lv - 1))),
-      .ext (.macroCell (lv - 1) (hp.createNodeSize swOff' (lv - 1)) (hp.createNodeTag swOff' (lv - 1))),
-      .ext (.macroCell (lv - 1) (hp.createNodeSize neOff' (lv - 1)) (hp.createNodeTag neOff' (lv - 1))),
-      .ext (.macroCell (lv - 1) (hp.createNodeSize off (lv - 1)) (hp.createNodeTag off (lv - 1))),
+    [ .ext (.macroCell (lv - 1) (hp.createNodeSize cells seOff' (lv - 1)) (hp.createNodeTag cells seOff' (lv - 1))),
+      .ext (.macroCell (lv - 1) (hp.createNodeSize cells swOff' (lv - 1)) (hp.createNodeTag cells swOff' (lv - 1))),
+      .ext (.macroCell (lv - 1) (hp.createNodeSize cells neOff' (lv - 1)) (hp.createNodeTag cells neOff' (lv - 1))),
+      .ext (.macroCell (lv - 1) (hp.createNodeSize cells off (lv - 1)) (hp.createNodeTag cells off (lv - 1))),
       .ext .cellNodeCompanion ]
   have h289_383 :
       Jvm.runJvm hlBridgeHooks 138 MacroCell_jbKt_createMacroCell_prog
@@ -1502,16 +1531,16 @@ theorem macroCell_createMacroCell_gt4_equiv
       Jvm.runJvm hlBridgeHooks 44 MacroCell_jbKt_createMacroCell_prog
         { pc := 383, stack := stk383, locals := locsAfter, jvmHeap := {}, heap := hp } =
       some (.ext (.cellNode (lv - 1 + 1)
-        (hp.createNodeSize off (lv - 1) + hp.createNodeSize neOff' (lv - 1) +
-         hp.createNodeSize swOff' (lv - 1) + hp.createNodeSize seOff' (lv - 1))
-        (hp.createNodeTag off (lv - 1)) (hp.createNodeTag neOff' (lv - 1))
-        (hp.createNodeTag swOff' (lv - 1)) (hp.createNodeTag seOff' (lv - 1)))) := by
+        (hp.createNodeSize cells off (lv - 1) + hp.createNodeSize cells neOff' (lv - 1) +
+         hp.createNodeSize cells swOff' (lv - 1) + hp.createNodeSize cells seOff' (lv - 1))
+        (hp.createNodeTag cells off (lv - 1)) (hp.createNodeTag cells neOff' (lv - 1))
+        (hp.createNodeTag cells swOff' (lv - 1)) (hp.createNodeTag cells seOff' (lv - 1)))) := by
     rw [Jvm.runJvm_nonbranch hlBridgeHooks 43 MacroCell_jbKt_createMacroCell_prog _ _ rfl rfl]
     rw [hl_cellNode_invoke_step 383 (lv - 1)
-      (hp.createNodeSize off (lv - 1)) (hp.createNodeSize neOff' (lv - 1))
-      (hp.createNodeSize swOff' (lv - 1)) (hp.createNodeSize seOff' (lv - 1))
-      (hp.createNodeTag off (lv - 1)) (hp.createNodeTag neOff' (lv - 1))
-      (hp.createNodeTag swOff' (lv - 1)) (hp.createNodeTag seOff' (lv - 1)) locsAfter {} hp]
+      (hp.createNodeSize cells off (lv - 1)) (hp.createNodeSize cells neOff' (lv - 1))
+      (hp.createNodeSize cells swOff' (lv - 1)) (hp.createNodeSize cells seOff' (lv - 1))
+      (hp.createNodeTag cells off (lv - 1)) (hp.createNodeTag cells neOff' (lv - 1))
+      (hp.createNodeTag cells swOff' (lv - 1)) (hp.createNodeTag cells seOff' (lv - 1)) locsAfter {} hp]
     rfl
   exact (h289_383.trans h383_fin).trans (by
     dsimp only [neOff', swOff', seOff']
@@ -1551,19 +1580,19 @@ private theorem hl_runRes_nonbranch_step {fuel : Nat} {prog : List Jvm.JvmInstr}
     Jvm.runJvmRes hlBridgeHooks (fuel + 1) prog st = Jvm.runJvmRes hlBridgeHooks fuel prog st' := by
   rw [Jvm.runJvmRes_nonbranch hlBridgeHooks fuel prog st instr hget hnbr, hstep]
 
-private theorem hl_step_aload {pc slot : Nat} {stk : List HLVal} {locs : Nat → HLVal}
+theorem hl_step_aload {pc slot : Nat} {stk : List HLVal} {locs : Nat → HLVal}
     {jh : Jvm.JvmHeap HLBridgeExt} {hp : HLBridgeHeap} {v : HLVal} (hv : locs slot = v) :
     Jvm.stepInstr hlBridgeHooks (.aload slot) ⟨pc, stk, locs, jh, hp⟩ =
       Sum.inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
   cases hv; rfl
 
-private theorem hl_step_lload {pc slot : Nat} {stk : List HLVal} {locs : Nat → HLVal}
+theorem hl_step_lload {pc slot : Nat} {stk : List HLVal} {locs : Nat → HLVal}
     {jh : Jvm.JvmHeap HLBridgeExt} {hp : HLBridgeHeap} {v : HLVal} (hv : locs slot = v) :
     Jvm.stepInstr hlBridgeHooks (.lload slot) ⟨pc, stk, locs, jh, hp⟩ =
       Sum.inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
   cases hv; rfl
 
-private theorem hl_step_iload {pc slot : Nat} {stk : List HLVal} {locs : Nat → HLVal}
+theorem hl_step_iload {pc slot : Nat} {stk : List HLVal} {locs : Nat → HLVal}
     {jh : Jvm.JvmHeap HLBridgeExt} {hp : HLBridgeHeap} {v : HLVal} (hv : locs slot = v) :
     Jvm.stepInstr hlBridgeHooks (.iload slot) ⟨pc, stk, locs, jh, hp⟩ =
       Sum.inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
@@ -2537,6 +2566,7 @@ theorem macroCell_containsAll_level4_nonEmpty_equiv :
     Jvm.runJvm_of_runJvmValFast0 hlBridgeHooks hl_iteZero hl_iteNonZero _ _ _ _ rfl rfl,
     Jvm.runJvm_of_runJvmValFast0 hlBridgeHooks hl_iteZero hl_iteNonZero _ _ _ _ rfl rfl ⟩
 
+
 theorem hashLifeCellState_toHashLife_shortCircuit_equiv (off : UInt64) (lv : UInt32) (sz : UInt64) (tag : Nat) :
     let (addr, jh) := ({} : Jvm.JvmHeap HLBridgeExt).alloc
       (.instance hlStateCls [("offset", .i64 off), ("macroCell", .ext (.macroCell lv sz tag))])
@@ -2546,7 +2576,9 @@ theorem hashLifeCellState_toHashLife_shortCircuit_equiv (off : UInt64) (lv : UIn
 
 set_option maxHeartbeats 800000 in
 theorem hashLifeCellState_toHashLife_empty_equiv
-    (minLevelFn : UInt32 → UInt32) (sizeFn : UInt64 → UInt32 → UInt64) (tagFn : UInt64 → UInt32 → Nat) :
+    (minLevelFn : UInt32 → UInt32)
+    (sizeFn : List UInt64 → UInt64 → UInt32 → UInt64)
+    (tagFn : List UInt64 → UInt64 → UInt32 → Nat) :
     let hp : HLBridgeHeap := { minMacroLevel := minLevelFn, createNodeSize := sizeFn, createNodeTag := tagFn }
     let lv := minLevelFn 1
     let off := packIntOffset 0 0
@@ -2556,17 +2588,17 @@ theorem hashLifeCellState_toHashLife_empty_equiv
         some (.heapRef addr, endSt) ∧
       hlGetField? endSt.jvmHeap addr "offset" = some (.i64 off) ∧
       hlGetField? endSt.jvmHeap addr "macroCell" =
-        some (.ext (.macroCell lv (sizeFn off lv) (tagFn off lv))) :=
+        some (.ext (.macroCell lv (sizeFn [] off lv) (tagFn [] off lv))) :=
   ⟨4, _, rfl, rfl, rfl⟩
 
 private def toHashLifeNonEmptyCells : List UInt64 :=
   [packIntOffset 5 4294967293, packIntOffset 4294967294 21, packIntOffset 1 4]
 
-private def toHashLifeIterX (l : Nat → HLVal) (p : UInt64) : Nat → HLVal :=
+def toHashLifeIterX (l : Nat → HLVal) (p : UInt64) : Nat → HLVal :=
   Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal l
     8 (.ext (.boxedOffset p))) 9 (.i64 p)) 17 (.heapRef 0)) 11 (.i32 0)
 
-private def toHashLifeIterY (l : Nat → HLVal) (p : UInt64) : Nat → HLVal :=
+def toHashLifeIterY (l : Nat → HLVal) (p : UInt64) : Nat → HLVal :=
   Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal l
     9 (.ext (.boxedOffset p))) 10 (.i64 p)) 17 (.heapRef 2)) 12 (.i32 0)
 
@@ -2603,12 +2635,12 @@ private theorem toHashLife_nonEmpty_xLoop (hp : HLBridgeHeap)
       Jvm.runJvmRes hlBridgeHooks g HashLifeCellStateKt_toHashLifeCellState_prog
         { pc := 52, stack := [], locals := toHashLifeLoc52, jvmHeap := toHashLifeJh52,
           heap := { hp with iters := [(0, [])], nextIterId := 1 } } := by
-  cases hp with | mk iters lists nextIterId nextListId yielded expandTag withCellTag createNodeTag createNodeSize minMacroLevel =>
+  cases hp with | mk iters lists nextIterId nextListId yielded expandTag withCellTag createNodeTag createNodeSize containsAllFn minMacroLevel =>
   dsimp only at hIt hNext; subst hIt; subst hNext
   let hp : HLBridgeHeap :=
     { iters := [], lists := lists, nextIterId := 0, nextListId := nextListId, yielded := yielded,
       expandTag := expandTag, withCellTag := withCellTag, createNodeTag := createNodeTag,
-      createNodeSize := createNodeSize, minMacroLevel := minMacroLevel }
+      createNodeSize := createNodeSize, containsAllFn := containsAllFn, minMacroLevel := minMacroLevel }
   let p0 := packIntOffset 5 4294967293
   let p1 := packIntOffset 4294967294 21
   let p2 := packIntOffset 1 4
@@ -2757,7 +2789,9 @@ private theorem toHashLife_nonEmpty_bounds (hp : HLBridgeHeap) :
       h103, h114, h125, h136, h147, h186, hrawOff]
 
 theorem hashLifeCellState_toHashLife_nonEmpty_equiv
-    (minLevelFn : UInt32 → UInt32) (sizeFn : UInt64 → UInt32 → UInt64) (tagFn : UInt64 → UInt32 → Nat) :
+    (minLevelFn : UInt32 → UInt32)
+    (sizeFn : List UInt64 → UInt64 → UInt32 → UInt64)
+    (tagFn : List UInt64 → UInt64 → UInt32 → Nat) :
     -- Cells at (5, -3), (-2, 21), (1, 4):
     -- minX = -2 (0xFFFFFFFE), maxX = 5  => spanX = 5 + 1 - (-2) = 8
     -- minY = -3 (0xFFFFFFFD), maxY = 21 => spanY = 21 + 1 - (-3) = 25
@@ -2774,12 +2808,12 @@ theorem hashLifeCellState_toHashLife_nonEmpty_equiv
         some (.heapRef addr, endSt) ∧
       hlGetField? endSt.jvmHeap addr "offset" = some (.i64 off) ∧
       hlGetField? endSt.jvmHeap addr "macroCell" =
-        some (.ext (.macroCell lv (sizeFn off lv) (tagFn off lv))) := by
+        some (.ext (.macroCell lv (sizeFn cells off lv) (tagFn cells off lv))) := by
   dsimp only
   let hp : HLBridgeHeap := { minMacroLevel := minLevelFn, createNodeSize := sizeFn, createNodeTag := tagFn }
   let lv := minLevelFn 25
   let off := packIntOffset 4294967294 4294967293
-  let mc := HLBridgeExt.macroCell lv (sizeFn off lv) (tagFn off lv)
+  let mc := HLBridgeExt.macroCell lv (sizeFn toHashLifeNonEmptyCells off lv) (tagFn toHashLifeNonEmptyCells off lv)
   let hp99 := { hp with iters := [(1, []), (0, [])], nextIterId := 2 }
   let endSt : HLState :=
     { pc := 197, stack := [.heapRef 4],

@@ -162,6 +162,7 @@ private theorem rememberAsync_139toEnd
       getField? endSt.jvmHeap 1 "value" = some (.ext (.st st)) ∧
       getField? endSt.jvmHeap 2 "value" = some (.ext (.lambda enqueueLambdaTag (.listRef lid) 2)) ∧
       endSt.heap.launchedEffectKey = some st.info.localSessionId ∧
+      endSt.heap.launchedEffectBlock? = some (lid, .heapAddr 0, fn3Id) ∧
       endSt.heap.nextListId = hp.nextListId := by
   intro hp139
   let key : Uuid := st.info.localSessionId
@@ -194,12 +195,13 @@ private theorem rememberAsync_139toEnd
         ⟨185, [.i32 1, .ext (.uuid key)], locs185, mkAsyncPost138Heap st lid serId, hp139⟩ :=
     fun _ => rfl
   rw [h139to143 128, h143to155 116, h155to166 105, h166to185 92]
-  exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Verifies `rememberAsyncSessionValueHolder` on recomposition (`rememberedList = some lid`,
 `rememberedHolder = some 0`): reuses the remembered `SnapshotStateList` `lid` without allocating a
 fresh list (`nextListId` unchanged), updates holder state, installs the enqueue lambda capturing
-`lid`, and launches `LaunchedEffect` keyed on the post-update `localSessionId`. -/
+`lid`, and launches `LaunchedEffect` keyed on the post-update `localSessionId` with the exact
+captured `(lid, holder, fn3Id)` triple. -/
 theorem rememberAsyncSessionValueHolder_1_equiv
     (upVal : SessionValue Nat) (oldFnId fn3Id serId compId lid : Nat) (s : State Nat) (hp : HolderHeap) :
     let updatedState := SessionValue.stepSetValueFromUpstream s upVal hp.nextRandomUuid
@@ -219,6 +221,7 @@ theorem rememberAsyncSessionValueHolder_1_equiv
       getField? endSt.jvmHeap 2 "value" =
         some (.ext (.lambda enqueueLambdaTag (.listRef lid) 2)) ∧
       endSt.heap.launchedEffectKey = some updatedState.info.localSessionId ∧
+      endSt.heap.launchedEffectBlock? = some (lid, .heapAddr 0, fn3Id) ∧
       endSt.heap.nextListId = hp.nextListId := by
   intro updatedState
   let hp0 : HolderHeap :=
@@ -349,7 +352,8 @@ theorem rememberAsyncSessionValueHolder_1_init_equiv
       getField? endSt.jvmHeap fnAddr "value" =
         some (.ext (.lambda enqueueLambdaTag (.listRef hp.nextListId) 2)) ∧
       endSt.heap.nextListId = hp.nextListId + 1 ∧
-      endSt.heap.launchedEffectKey = some updatedState.info.localSessionId := by
+      endSt.heap.launchedEffectKey = some updatedState.info.localSessionId ∧
+      endSt.heap.launchedEffectBlock? = some (hp.nextListId, .heapAddr holderAddr, fn3Id) := by
   intro initJh initState updatedState
   let lid := hp.nextListId
   let hp0 : HolderHeap :=
@@ -449,7 +453,7 @@ theorem rememberAsyncSessionValueHolder_1_init_equiv
       Jvm.runJvmRes holderHooks3 k SessionValueHolderKt_rememberAsyncSessionValueHolder_1_prog
         ⟨185, [.i32 1, .ext (.uuid key)], locs185, postJh, hp139⟩ := fun _ => rfl
   rw [h0to138 133, h138to139, h139to143 128, h143to155 116, h155to166 105, h166to185 92]
-  exact ⟨4, 6, 7, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨4, 6, 7, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 set_option maxHeartbeats 800000 in
 theorem rememberAsyncSessionValueHolder_reified_equiv
@@ -467,7 +471,8 @@ theorem rememberAsyncSessionValueHolder_reified_equiv
           (mkHolderHeap s oldFnId)) =
         some (.heapRef 0, endSt) ∧
       getField? endSt.jvmHeap 1 "value" = some (.ext (.st updatedState)) ∧
-      endSt.heap.launchedEffectKey = some updatedState.info.localSessionId := by
+      endSt.heap.launchedEffectKey = some updatedState.info.localSessionId ∧
+      endSt.heap.launchedEffectBlock? = some (lid, .heapAddr 0, fn3Id) := by
   intro updatedState
   let hp0 : HolderHeap :=
     { hp with
@@ -504,7 +509,7 @@ theorem rememberAsyncSessionValueHolder_reified_equiv
           locals := setLocal st0.locals 4 (.i32 0)
           stack := [.i32 0, .ext (.composer compId), .ext (.kSerializer 0), .ext (.fn3 fn3Id), .ext (.sv upVal)] } :=
     fun _ => rfl
-  obtain ⟨endInner, hInnerRun, hInnerF1, _, hInnerKey, _⟩ :=
+  obtain ⟨endInner, hInnerRun, hInnerF1, _, hInnerKey, hInnerBlk, _⟩ :=
     rememberAsyncSessionValueHolder_1_equiv upVal oldFnId fn3Id 0 compId lid s hp
   have h29to30 : ∀ k,
       Jvm.runJvmRes holderHooks4 (k + 1) SessionValueHolderKt_rememberAsyncSessionValueHolder_prog
@@ -603,7 +608,7 @@ theorem rememberAsyncSessionValueHolder_reified_equiv
       locals := setLocal (setLocal st0.locals 4 (.i32 0)) 5 (.heapRef 0)
       stack := [.heapRef 0]
       jvmHeap := endInner.jvmHeap
-      heap := endInner.heap }, ?_, hInnerF1, hInnerKey⟩
+      heap := endInner.heap }, ?_, hInnerF1, hInnerKey, hInnerBlk⟩
   rw [h0to12 48, h12to21 39, h21to29 31, h29to30 30, h30toEnd]
 
 end SessionValue.KotlinJvmVerification

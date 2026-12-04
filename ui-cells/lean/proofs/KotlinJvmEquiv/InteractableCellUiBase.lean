@@ -198,17 +198,29 @@ def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/ui/graphics/drawscope/DrawScope", "drawRoundRect-u-Aw5IA$default",
-          .ext .drawScope :: .i64 color :: .i64 topLeft :: .i64 sz :: .i64 cornerRad :: _ =>
-        some (none, st.jvmHeap,
-          { st.heap with
-            user := { st.heap.user with
-              drawnColor := some color
-              drawnTopLeft := some topLeft
-              drawnSize := some sz
-              drawnCornerRadius := some cornerRad } })
+          [.ext .drawScope, .i64 color, .i64 topLeft, .i64 sz, .i64 cornerRad,
+           _, _, _, _, .i32 defaultMask, marker] =>
+        -- Bits 0..3 correspond to verified args (color, topLeft, size, cornerRadius).
+        if !marker.isNull || (defaultMask &&& 15) != 0 then none
+        else
+          some (none, st.jvmHeap,
+            { st.heap with
+              user := { st.heap.user with
+                drawnColor := some color
+                drawnTopLeft := some topLeft
+                drawnSize := some sz
+                drawnCornerRadius := some cornerRad } })
       | "com/alexvanyo/composelife/ui/cells/InteractableCellKt", "InteractableCell", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)
+    (userRefEq? := fun a b =>
+      match a, b with
+      | .themeObj, .themeObj => some true
+      | .drawState s1, .drawState s2 => some (s1 == s2)
+      | .onValueChangeFn, .onValueChangeFn => some true
+      | .roundRectShape _ _, .roundRectShape _ _ => none
+      | .semanticsReceiver, .semanticsReceiver => none
+      | _, _ => some false)
 
 def expectedCellCaptures (drawState : CellDrawState) (contentDesc : String)
     (sizeFraction cornerFraction : Float32) (endSt : Jvm.JvmState CellUiExt CellUiHeap) : Bool :=

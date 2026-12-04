@@ -307,8 +307,44 @@ abstract class CheckLeanBuildScriptHygieneTask : DefaultTask() {
  * them apart. The audit accepts those axioms by their name and statement, which a hand-written `axiom` could copy;
  * rejecting `axiom` declarations leaves the tactic as the only way to add one.
  */
+private val leanBvDecidePattern = Regex("""(?<![`.\w])bv_decide\??(?![`.\w])""")
+private val leanAxiomPattern = Regex("""(?<![`.\w])axiom(?![`.\w])""")
+private val leanRawKernelBypassPattern = Regex(
+    """\b(?:debug\.skipKernelTC|debug\.byAsSorry|skipKernelTC|byAsSorry)\b""",
+)
+private val leanAxiomAuditPathPattern = Regex("""^[^/]+/lean/AxiomAudit\.lean$""")
+private val leanTcbAllowlist = setOf("jvm-lean/Jvm/Audit.lean", "jvm-lean/Jvm/Tactics.lean")
+private val leanKotlinCodegenExternAllowlist = setOf("session-value/lean/SessionValue/Basic.lean")
+
+private val leanForbiddenNonTcbRules = listOf(
+    "set_option debug/trust" to Regex("""\bset_option\s+(?:debug|trust)"""),
+    "metaprogramming command (run_meta/run_elab/run_cmd/run_tac/by_elab)" to
+        Regex("""(?<![`.\w])(?:run_meta|run_elab|run_cmd|run_tac|by_elab)(?![`.\w])"""),
+    "unsafe declaration" to Regex("""(?<![`.\w])unsafe(?![`.\w])"""),
+    "initialize/builtin_initialize" to Regex("""(?<![`.\w])(?:builtin_)?initialize(?![`.\w])"""),
+    "#eval/#exit command" to Regex("""#(?:eval|exit)\b"""),
+    "command/term elaborator or elab_rules/macro_rules" to Regex(
+        """(?<![`.\w])(?:elab_rules|macro_rules)\b|""" +
+            """(?<![`.\w])elab\b(?:(?!=>)[\s\S])*?:\s*(?:command|term)\s*=>""",
+    ),
+    "environment mutation API" to Regex(
+        """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
+            """setEnv|modifyEnv|Environment\.add)(?![`\w])""",
+    ),
+    "implemented_by/csimp/elab/tactic/init attribute" to Regex(
+        """(?:@\[|\battribute\s*\[)[^\]"]*\b""" +
+            """(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
+            """tactic|macro|init|app_elaborator|builtin_command_elab|builtin_term_elab|""" +
+            """builtin_tactic|builtin_macro|builtin_init)\b""",
+    ),
+    "extern attribute" to Regex("""(?:@\[|\battribute\s*\[)[^\]"]*\bextern\b"""),
+)
+
 @DisableCachingByDefault(because = "Scanning the sources is cheaper than caching the result")
 abstract class CheckLeanBvCheckTask : DefaultTask() {
+    @get:Internal
+    abstract val repoRootPath: Property<String>
+
     @get:PathSensitive(PathSensitivity.RELATIVE)
     @get:InputFiles
     abstract val leanFiles: ConfigurableFileCollection
@@ -318,62 +354,45 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
 
     @TaskAction
     fun check() {
-        val tactic = Regex("""(?<![`.\w])bv_decide\??(?![`.\w])""")
-        val axiom = Regex("""(?<![`.\w])axiom(?![`.\w])""")
-        val forbiddenNonTcbRules = listOf(
-            "set_option debug/trust" to Regex("""\bset_option\s+(?:debug|trust)\b"""),
-            "metaprogramming command (run_meta/run_elab/run_cmd/run_tac/by_elab)" to
-                Regex("""(?<![`.\w])(?:run_meta|run_elab|run_cmd|run_tac|by_elab)(?![`.\w])"""),
-            "unsafe declaration" to Regex("""(?<![`.\w])unsafe(?![`.\w])"""),
-            "initialize/builtin_initialize" to Regex("""(?<![`.\w])(?:builtin_)?initialize(?![`.\w])"""),
-            "#eval/#exit command" to Regex("""#(?:eval|exit)\b"""),
-            "command elaborator" to Regex("""(?<![`.\w])elab(?:_rules)?\b(?:(?!(?:=>|:=))[\s\S])*?:\s*command\b"""),
-            "environment mutation API" to
-                Regex("""(?<![`.\w])(?:addDecl|addAndCompile|setEnv|modifyEnv)(?![`.\w])"""),
-            "implemented_by/csimp/elab attribute" to Regex(
-                """(?:@\[|\battribute\s*\[)[^\]"]*\b""" +
-                    """(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|elab_as_elim)\b""",
-            ),
-            "extern attribute" to Regex("""(?:@\[|\battribute\s*\[)[^\]"]*\bextern\b"""),
-        )
-        val tcbAllowlist = setOf("jvm-lean/Jvm/Audit.lean", "jvm-lean/Jvm/Tactics.lean")
-        val kotlinCodegenExternAllowlist = setOf("session-value/lean/SessionValue/Basic.lean")
+        val repoRoot = File(repoRootPath.get()).canonicalFile
         val files = leanFiles.files.sortedBy { it.path }
-        val strippedByFile = files.map { file ->
-            file to stripLeanCommentsAndStrings(file.readText())
+        val entries = files.map { file ->
+            val relPath = file.canonicalFile.relativeTo(repoRoot).invariantSeparatorsPath
+            val raw = file.readText()
+            val allowMsgInterp = relPath in leanTcbAllowlist || leanAxiomAuditPathPattern.matches(relPath)
+            val stripped = stripLeanCommentsAndStringsImpl(raw, allowMessageInterpolation = allowMsgInterp)
+                .replace("«", "")
+                .replace("»", "")
+            Triple(file, relPath, raw to stripped)
         }
-        fun matches(regex: Regex, predicate: (File) -> Boolean = { true }) = strippedByFile
-            .filter { (file, _) -> predicate(file) }
-            .flatMap { (file, stripped) ->
-                regex.findAll(stripped).map { match ->
-                    val lineNum = stripped.substring(0, match.range.first).count { it == '\n' } + 1
-                    val snippet = match.value.replace(Regex("""\s+"""), " ").trim()
-                    "${file.path}:$lineNum: $snippet"
-                }.toList()
-            }
-        val uses = matches(tactic)
-        if (uses.isNotEmpty()) {
-            error(
-                "Lean sources use bv_decide; replace it with bv_check of a stored certificate " +
-                    "(run script/lean-bv-check.py on bv_decide?):\n" + uses.joinToString("\n"),
-            )
+        val uses = findMatches(entries, leanBvDecidePattern)
+        check(uses.isEmpty()) {
+            "Lean sources use bv_decide; replace it with bv_check of a stored certificate " +
+                "(run script/lean-bv-check.py on bv_decide?):\n" + uses.joinToString("\n")
         }
-        val axioms = matches(axiom)
-        if (axioms.isNotEmpty()) {
-            error("Lean sources declare axioms, which master theorems may not depend on:\n" + axioms.joinToString("\n"))
+        val axioms = findMatches(entries, leanAxiomPattern)
+        check(axioms.isEmpty()) {
+            "Lean sources declare axioms, which master theorems may not depend on:\n" + axioms.joinToString("\n")
         }
-        for ((label, regex) in forbiddenNonTcbRules) {
-            val allowlist = when (label) {
-                "extern attribute" -> tcbAllowlist + kotlinCodegenExternAllowlist
-                else -> tcbAllowlist
+        val rawBypassHits = entries
+            .filter { (_, relPath, _) -> relPath !in leanTcbAllowlist }
+            .flatMap { (file, _, texts) -> findRegexHits(file, texts.first, leanRawKernelBypassPattern) }
+        check(rawBypassHits.isEmpty()) {
+            "Lean sources reference forbidden kernel-bypass options:\n" + rawBypassHits.joinToString("\n")
+        }
+        for ((label, regex) in leanForbiddenNonTcbRules) {
+            val allowlist = if (label == "extern attribute") {
+                leanTcbAllowlist + leanKotlinCodegenExternAllowlist
+            } else {
+                leanTcbAllowlist
             }
-            val hits = matches(regex) { file ->
-                val normalized = file.invariantSeparatorsPath
-                val isAxiomAuditCmd = label == "command elaborator" && normalized.endsWith("/AxiomAudit.lean")
-                !isAxiomAuditCmd && allowlist.none { normalized.endsWith(it) }
+            val hits = findMatches(entries, regex) { relPath ->
+                val isAxiomAuditCmd = label == "command/term elaborator or elab_rules/macro_rules" &&
+                    leanAxiomAuditPathPattern.matches(relPath)
+                !isAxiomAuditCmd && relPath !in allowlist
             }
-            if (hits.isNotEmpty()) {
-                error("Lean sources use forbidden $label outside TCB allowlist:\n" + hits.joinToString("\n"))
+            check(hits.isEmpty()) {
+                "Lean sources use forbidden $label outside TCB allowlist:\n" + hits.joinToString("\n")
             }
         }
         val stamp = stampFile.get().asFile
@@ -381,7 +400,19 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
         stamp.writeText("scanned ${files.size} file(s)\n")
     }
 
-    private fun stripLeanCommentsAndStrings(source: String): String = stripLeanCommentsAndStringsImpl(source)
+    private fun findMatches(
+        entries: List<Triple<File, String, Pair<String, String>>>,
+        regex: Regex,
+        predicate: (String) -> Boolean = { true },
+    ): List<String> = entries
+        .filter { (_, relPath, _) -> predicate(relPath) }
+        .flatMap { (file, _, texts) -> findRegexHits(file, texts.second, regex) }
+
+    private fun findRegexHits(file: File, text: String, regex: Regex): List<String> = regex.findAll(text).map { match ->
+        val lineNum = text.substring(0, match.range.first).count { it == '\n' } + 1
+        val snippet = match.value.replace(Regex("""\s+"""), " ").trim()
+        "${file.path}:$lineNum: $snippet"
+    }.toList()
 }
 
 @DisableCachingByDefault(because = "JVM bytecode verification runs Lean verification on compiled .class outputs")

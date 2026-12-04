@@ -55,9 +55,19 @@ structure CalcHeap where
 
 abbrev JvmState := Jvm.JvmState CalcExt CalcHeap
 
-/-- Exact Java `String.hashCode()` over UTF-16 code units matching `lookupswitch` tables. -/
+/-- Exact Java `String.hashCode()` over UTF-16 code units (encoding supplementary code points
+`≥ 0x10000` into UTF-16 high/low surrogate pairs) matching `lookupswitch` tables. -/
 def javaStringHashCode (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0
+  s.toList.foldl (fun h c =>
+    let cp := c.toNat
+    if cp < 0x10000 then
+      h * 31 + UInt32.ofNat cp
+    else
+      let u := cp - 0x10000
+      let hi := 0xD800 + (u >>> 10)
+      let lo := 0xDC00 + (u &&& 0x3FF)
+      (h * 31 + UInt32.ofNat hi) * 31 + UInt32.ofNat lo
+  ) 0
 
 /-- Strip the calculator package prefix consistently via pattern matching for fast kernel reduction. -/
 def normalizeCalcClass : String → String
