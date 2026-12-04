@@ -217,7 +217,7 @@ private theorem internLevel4_res_bounds {a : Algorithm.FlatHashLifeArena} {nw ne
             have h4_unp := h4
             unfold arenaL4TableOk at h4_unp
             simp only [Bool.and_eq_true] at h4_unp
-            have hcap31 : a.l4Mask.toNat + 1 < 2147483648 := of_decide_eq_true h4_unp.1.1.1.1.1.1.1
+            have hcap31 : a.l4Mask.toNat + 1 < 2147483648 := of_decide_eq_true h4_unp.1.1.1.1.1.1.1.1.1
             have hlt_cap : a.l4Count.toNat < (a.l4Mask + 1).toNat := by
               have : ¬((a.l4Mask + 1).toNat ≤ a.l4Count.toNat) := hcap; omega
             have hm1 : (a.l4Mask + 1).toNat = a.l4Mask.toNat + 1 := by
@@ -279,7 +279,7 @@ theorem internCellNode_res_bounds {a : Algorithm.FlatHashLifeArena} {lvl : UInt8
             have hC_unp := hC
             unfold arenaCellTableOk at hC_unp
             simp only [Bool.and_eq_true] at hC_unp
-            have hcap31 : a.cellMask.toNat + 1 < 2147483648 := of_decide_eq_true hC_unp.1.1.1.1.1.1.1.1
+            have hcap31 : a.cellMask.toNat + 1 < 2147483648 := of_decide_eq_true hC_unp.1.1.1.1.1.1.1.1.1.1
             have hlt_cap : a.cellCount.toNat < (a.cellMask + 1).toNat := by
               have : ¬((a.cellMask + 1).toNat ≤ a.cellCount.toNat) := hcap; omega
             have hm1 : (a.cellMask + 1).toNat = a.cellMask.toNat + 1 := by
@@ -351,6 +351,7 @@ theorem flatHashLifeArena_needToExpandCell_equiv (arena : Algorithm.FlatHashLife
 
 theorem flatHashLifeArena_combineQuadrants_equiv (arena : Algorithm.FlatHashLifeArena)
     (nodeId : UInt32) (lvl : UInt8) (r_nw r_ne r_sw r_se : UInt32)
+    (h4 : arenaL4TableOk arena = true) (hC : arenaCellTableOk arena = true)
     (h31 : nodeId.toNat < 2147483648) (hsz : nodeId.toNat < arena.cellStepRes.size) :
     (runJvmRes 60 f_Algorithm_FlatHashLifeArena_combineQuadrants_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 nodeId), (2, .i32 lvl.toUInt32),
@@ -406,6 +407,11 @@ theorem copySubgraphInto_equiv (dst src : Algorithm.FlatHashLifeArena) (rootId :
       rw [h2sz.2, h1sz.2]
     have h0_31 : (0 : UInt32).toNat < 2147483648 := by decide
     have h0_eq : (0 : UInt32).toNat = 0 := rfl
+    have hinit4_guard : (!(0 < src.l4Count) || (src.l4Count.toNat < 2147483648 && src.l4Count.toNat ≤ dst.remapL4.size)) = true := by
+      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]; exact Or.inr ⟨by omega, hl4_le⟩
+    have hinitC_guard : (!(0 < src.cellCount) ||
+        (src.cellCount.toNat < 2147483648 && src.cellCount.toNat ≤ (dst.initRemapL4Loop 0 src.l4Count).remapCell.size)) = true := by
+      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]; exact Or.inr ⟨by omega, by omega⟩
     apply runJvmRes_map_of_runJvmResFast0 _ 80 _ _ _ rfl
     flat_step_blk_opaque f_Algorithm_copySubgraphInto_prog
     (conv => lhs; rw [ite_eq_left (by simp [hcan])])
@@ -575,7 +581,7 @@ theorem flatHashLifeArena_stepLevel5_equiv (arena : Algorithm.FlatHashLifeArena)
             unfold Algorithm.FlatHashLifeArena.internLevel4; dsimp +zetaHave only
             repeat' (split <;> try rfl)
           rw [this]; exact hsr8
-        clear hv hv1 hv2 hv3 hv4 hm1 hm2 hm3 hm4 hm14 hidx4 hl4_4 hl4_5 hl4_6 hl4_7 hl4_8
+        clear hv hv1 hv2 hv3 hv4 hm1 hm2 hm3 hm4 hm14 hidx4 hl4_4 hl4_5 hl4_6 hl4_7
         step_flat_tree f_Algorithm_FlatHashLifeArena_stepLevel5_prog
         all_goals close_flat_leaf
       · have hov4b : (a4.overflow != 0) = true := by simp [hov4]
@@ -643,7 +649,6 @@ theorem flatHashLifeArena_copyL4From_equiv (dst src : Algorithm.FlatHashLifeAren
           have hrm_il4 : (dst.internLevel4 src.l4Nw[l4Id.toNat]! src.l4Ne[l4Id.toNat]!
               src.l4Sw[l4Id.toNat]! src.l4Se[l4Id.toNat]!).2.remapL4.size = dst.remapL4.size :=
             congrArg Array.size (internLevel4_remap_eq dst _ _ _ _).1
-          clear hd4
           apply runJvmRes_map_of_runJvmResFast0 _ 120 _ _ _ rfl
           flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_copyL4From_prog
           (conv => lhs; rw [ite_eq_right (by simp [beq_false_of_ne h0])])
@@ -699,8 +704,7 @@ theorem flatHashLifeArena_copyL4From_equiv (dst src : Algorithm.FlatHashLifeAren
               flat_norm_opaque
               flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_copyL4From_prog
               simp only [Bool.true_and, beq_false_of_ne hhr, Bool.false_eq_true, ↓reduceIte]
-        · clear hd4
-          apply runJvmRes_map_of_runJvmResFast0 _ 120 _ _ _ rfl
+        · apply runJvmRes_map_of_runJvmResFast0 _ 120 _ _ _ rfl
           flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_copyL4From_prog
           (conv => lhs; rw [ite_eq_right (by simp [beq_false_of_ne h0])])
           flat_norm_opaque
