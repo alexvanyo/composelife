@@ -69,6 +69,24 @@ def holderResolveProg : String → Option (List JvmInstr)
     some SessionValueHolderKt_rememberAsyncSessionValueHolder_lambda_0_0_prog
   | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$1$0:(Landroidx/compose/runtime/snapshots/SnapshotStateList;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Lkotlin/Unit;" =>
     some SessionValueHolderKt_rememberAsyncSessionValueHolder_lambda_1_0_prog
+  | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.removeStaleUpdates:(Ljava/util/List;Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo;)V" =>
+    some SessionValueHolderKt_removeStaleUpdates_prog
+  | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1.<init>:(Landroidx/compose/runtime/snapshots/SnapshotStateList;Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)V" =>
+    some SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_init_prog
+  | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1.create:(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;" =>
+    some SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_create_prog
+  | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1.invokeSuspend:(Ljava/lang/Object;)Ljava/lang/Object;" =>
+    some SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invokeSuspend_prog
+  | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1.invoke:(Lkotlinx/coroutines/CoroutineScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;" =>
+    some SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invoke_prog
+  | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1$2.<init>:(Lkotlin/coroutines/Continuation;)V" =>
+    some SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_init_prog
+  | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1$2.create:(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;" =>
+    some SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_create_prog
+  | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1$2.invokeSuspend:(Ljava/lang/Object;)Ljava/lang/Object;" =>
+    some SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invokeSuspend_prog
+  | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1$2.invoke:(ILkotlin/coroutines/Continuation;)Ljava/lang/Object;" =>
+    some SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invoke_prog
   | _ => none
 
 def holderHooks : Jvm.JvmHooks HolderExt HolderHeap :=
@@ -728,7 +746,7 @@ theorem rememberSessionValueHolder_1_init_equiv
         (initHolderJvmState
           [(0, .ext (.sv upVal)), (1, .ext (.fn2 fnId)), (2, .ext (.kSerializer serId)),
            (3, .ext (.composer compId)), (4, .i32 0)]
-          { hp with rememberedHolder := none, composerChanged := true, composerRemembered := none }
+          { hp with rememberedHolder := none, composerChanged := true, composerRemembered := [] }
           initJh) =
         some (.heapRef holderAddr, endSt) ∧
       getField? endSt.jvmHeap holderAddr "state$delegate" = some (.ext (.mutableStateRef stateAddr)) ∧
@@ -749,7 +767,7 @@ theorem rememberSessionValueHolder_1_equiv
         (initHolderJvmState
           [(0, .ext (.sv upVal)), (1, .ext (.fn2 newFnId)), (2, .ext (.kSerializer serId)),
            (3, .ext (.composer compId)), (4, .i32 0)]
-          { hp with rememberedHolder := some (.heapRef 0), composerChanged := true, composerRemembered := none }
+          { hp with rememberedHolder := some (.heapRef 0), composerChanged := true, composerRemembered := [] }
           (mkHolderHeap s oldFnId)) =
         some (.heapRef 0, endSt) ∧
       getField? endSt.jvmHeap 1 "value" =
@@ -769,7 +787,7 @@ theorem rememberSessionValueHolder_1_cache_hit_equiv
           { hp with
             rememberedHolder := some (.heapRef 0)
             composerChanged := false
-            composerRemembered := some (.ext (.lambda "cachedInit" .none))
+            composerRemembered := [.ext (.lambda "cachedInit" .none)]
             composerUpdated := none }
           (mkHolderHeap s oldFnId)) =
         some (.heapRef 0, endSt) ∧
@@ -785,7 +803,7 @@ theorem rememberSessionValueHolder_reified_equiv
       Jvm.runJvmRes holderHooks3 60 SessionValueHolderKt_rememberSessionValueHolder_prog
         (initHolderJvmState
           [(0, .ext (.sv upVal)), (1, .ext (.fn2 newFnId)), (2, .ext (.composer compId)), (3, .i32 0)]
-          { hp with rememberedHolder := some (.heapRef 0), composerChanged := true, composerRemembered := none }
+          { hp with rememberedHolder := some (.heapRef 0), composerChanged := true, composerRemembered := [] }
           (mkHolderHeap s oldFnId)) =
         some (.heapRef 0, endSt) ∧
       getField? endSt.jvmHeap 1 "value" =

@@ -34,10 +34,13 @@ class SessionValueHolderVerificationTests {
             theoremName = "real_sessionValueHolder_all_progs_equiv",
             leanBody = """
                 |theorem real_sessionValueHolder_all_progs_equiv
-                |    (listId holderId fTo fFrom v fnId : Nat)
-                |    (upBefore locId vid : Uuid) (upVal : SessionValue Nat)
+                |    (listId holderId fTo fFrom v fnId fn3Id : Nat)
+                |    (n : UInt32) (msg : String)
+                |    (upBefore locId vid : Uuid) (upVal staleExp staleV exp1 v1 exp2 v2 : SessionValue Nat)
                 |    (locVal : Option (SessionValue Nat)) (info : LocalSessionInfo)
-                |    (hp : HolderHeap) (jh : Jvm.JvmHeap HolderExt) :
+                |    (hp : HolderHeap) (jh : Jvm.JvmHeap HolderExt)
+                |    (hStale : (hp.holderInfo holderId).isCurrentSessionUpdate staleV = false)
+                |    (hFresh : (hp.holderInfo holderId).isCurrentSessionUpdate v1 = true) :
                 |    let mjh : Jvm.JvmHeap HolderExt :=
                 |      { objects := #[.instance "com/alexvanyo/composelife/sessionvalue/MappedSessionValueHolder"
                 |          [("sessionValueHolder", .ext (.holderRef holderId)),
@@ -113,6 +116,28 @@ class SessionValueHolderVerificationTests {
                 |      SessionValue.KotlinJvmBytecode.SessionValueSaverKt_Saver_prog) ∧
                 |    (SessionValue.RealJvmBytecode.SessionValueSaverKt_Saver_1_prog =
                 |      SessionValue.KotlinJvmBytecode.SessionValueSaverKt_Saver_1_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_init_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_init_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invokeSuspend_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invokeSuspend_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_create_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_create_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invoke_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invoke_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invokeSuspend_lambda_0_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invokeSuspend_lambda_0_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invoke_1_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invoke_1_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_init_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_init_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invokeSuspend_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invokeSuspend_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_create_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_create_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invoke_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invoke_prog) ∧
+                |    (SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invoke_1_prog =
+                |      SessionValue.KotlinJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invoke_1_prog) ∧
                 |    (∃ endSt,
                 |      Jvm.runJvmRes holderBaseHooks (25 * (hp.updateQueues listId).length + 35)
                 |        SessionValue.RealJvmBytecode.SessionValueHolderKt_removeStaleUpdates_prog
@@ -138,15 +163,42 @@ class SessionValueHolderVerificationTests {
                 |          [(0, .ext (.fn2 fnId)), (1, .ext (.surrogate upBefore upVal locId locVal))] hp {}) =
                 |        some (.heapRef 0, endSt) ∧
                 |      getField? endSt.jvmHeap 2 "value" =
-                |        some (.ext (.st (convertFromSurrogate upBefore upVal locId locVal)))) := by
+                |        some (.ext (.st (convertFromSurrogate upBefore upVal locId locVal)))) ∧
+                |    (∃ endSt,
+                |      Jvm.runJvmRes holderHooks2 120
+                |        SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invokeSuspend_prog
+                |        (initHolderJvmState [(0, .heapRef 0), (1, .ext .unitObj)]
+                |          (setUpdateQueue { hp with suspendSetUpstream := true } listId
+                |            [(staleExp, staleV), (exp1, v1), (exp2, v2)])
+                |          (mkAsyncBlockHeap listId holderId fn3Id 0)) =
+                |        some (.ext .coroutineSuspended, endSt) ∧
+                |      endSt.heap.updateQueues listId = [] ∧
+                |      endSt.heap.lastAsyncUpstreamUpdate = some (fn3Id, exp1, v2)) ∧
+                |    Jvm.runJvm holderBaseHooks 25
+                |      SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invokeSuspend_prog
+                |      (initHolderJvmState [(0, .heapRef 0), (1, .ext .unitObj)] hp
+                |        { objects := #[.instance asyncPredCls [("label", .i32 0), ("I$0", .i32 n)]] }) =
+                |      some (.boxedBool (!n.toBitVec.sle 0#32)) ∧
+                |    Jvm.runJvm holderBaseHooks 25
+                |      SessionValue.RealJvmBytecode.SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invokeSuspend_prog
+                |      (initHolderJvmState [(0, .heapRef 0), (1, .ext (.resultFailure msg))] hp
+                |        { objects := #[.instance asyncPredCls [("label", .i32 0), ("I$0", .i32 n)]] }) = none := by
                 |  obtain ⟨eSurr, hSurr, -, -, hSurrState, -⟩ :=
                 |    holderImplCompanion_convertFromSurrogate_equiv upBefore locId upVal locVal fnId hp
+                |  obtain ⟨eBatch, hBatch, hBatchQ, hBatchUpd, -, -, -⟩ :=
+                |    asyncEffectBlock_invokeSuspend_batch_suspend_equiv
+                |      listId holderId fn3Id staleExp staleV exp1 v1 exp2 v2 hp hStale hFresh
+                |  obtain ⟨-, -, hPredOk, hPredTrap, -, -, -⟩ := asyncEffectPred_all_equiv n msg hp
                 |  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                 |    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+                |    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                 |    removeStaleUpdates_equiv listId info hp jh,
                 |    mappedHolder_getSessionValue_equiv holderId fTo fFrom hp,
                 |    mappedHolder_setValue_equiv holderId fTo fFrom v vid hp,
-                |    ⟨eSurr, hSurr, hSurrState⟩⟩
+                |    ⟨eSurr, hSurr, hSurrState⟩,
+                |    ⟨eBatch, hBatch, hBatchQ, hBatchUpd⟩,
+                |    hPredOk,
+                |    hPredTrap⟩
             """.trimMargin(),
         )
     }
@@ -217,6 +269,10 @@ class SessionValueHolderVerificationTests {
             moduleDirName = "session-value",
             classResourcePath = "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.class",
             extraClassResourcePaths = listOf(
+                "com/alexvanyo/composelife/sessionvalue/" +
+                    "SessionValueHolderKt\$rememberAsyncSessionValueHolder\$1\$1.class",
+                "com/alexvanyo/composelife/sessionvalue/" +
+                    "SessionValueHolderKt\$rememberAsyncSessionValueHolder\$1\$1\$2.class",
                 "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl.class",
                 "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl\$Companion.class",
                 "com/alexvanyo/composelife/sessionvalue/" +
@@ -262,6 +318,17 @@ class SessionValueHolderVerificationTests {
                 "SessionValueHolderKt_rememberAsyncSessionValueHolder_lambda_1_0_prog",
                 "SessionValueSaverKt_Saver_prog",
                 "SessionValueSaverKt_Saver_1_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_init_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invokeSuspend_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_create_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invoke_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invokeSuspend_lambda_0_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_invoke_1_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_init_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invokeSuspend_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_create_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invoke_prog",
+                "SessionValueHolderKt_rememberAsyncSessionValueHolder_1_1_2_invoke_1_prog",
             ),
             defaultImports = listOf(
                 "Jvm.Semantics",
@@ -270,6 +337,7 @@ class SessionValueHolderVerificationTests {
                 "models.SessionValueHolderModel",
                 "theorems.SessionValueHolderModelTheorems",
                 "proofs.KotlinJvmEquiv.SessionValueHolder",
+                "proofs.KotlinJvmEquiv.AsyncSessionValueHolder",
             ),
             defaultOpens = listOf(
                 "SessionValue",
