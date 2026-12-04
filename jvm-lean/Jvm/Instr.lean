@@ -18,7 +18,7 @@ namespace Jvm
 
 /-- Generic JVM bytecode instruction AST shared across verified ComposeLife modules. -/
 inductive JvmInstr where
-  | nop | dup | pop | swap | aconstNull | athrow
+  | nop | dup | pop | pop2 | swap | aconstNull | athrow
   | iconst (v : UInt32)
   | lconst (v : UInt64)
   | fconst (bits : UInt32)

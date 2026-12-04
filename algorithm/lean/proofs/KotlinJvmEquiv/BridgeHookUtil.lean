@@ -19,18 +19,18 @@ import Jvm.Semantics
 namespace Algorithm.KotlinJvmVerification
 
 /-- Count the number of parameter slots in a JVM method descriptor `(params)ret`. -/
-def countDescArgsAux : List Char → Bool → Nat → Nat
+def countDescArgsAux : List UInt8 → Bool → Nat → Nat
   | [], _, acc => acc
-  | ')' :: _, _, acc => acc
-  | ';' :: cs, true, acc => countDescArgsAux cs false (acc + 1)
-  | _ :: cs, true, acc => countDescArgsAux cs true acc
-  | '(' :: cs, false, acc => countDescArgsAux cs false acc
-  | '[' :: cs, false, acc => countDescArgsAux cs false acc
-  | 'L' :: cs, false, acc => countDescArgsAux cs true acc
-  | _ :: cs, false, acc => countDescArgsAux cs false (acc + 1)
+  | 41 :: _, _, acc => acc                                           -- ')'
+  | 59 :: bs, true, acc => countDescArgsAux bs false (acc + 1)       -- ';'
+  | _ :: bs, true, acc => countDescArgsAux bs true acc
+  | 40 :: bs, false, acc => countDescArgsAux bs false acc            -- '('
+  | 91 :: bs, false, acc => countDescArgsAux bs false acc            -- '['
+  | 76 :: bs, false, acc => countDescArgsAux bs true acc             -- 'L'
+  | _ :: bs, false, acc => countDescArgsAux bs false (acc + 1)
 
 def countDescArgs (desc : String) : Nat :=
-  countDescArgsAux desc.toList false 0
+  countDescArgsAux desc.toUTF8.data.toList false 0
 
 /-- Pop `n` values from the top of the operand stack, returning `(argsInCallOrder, remainingStack)`. -/
 def popArgs {Ext : Type} (n : Nat) (stk : List (Jvm.JvmVal Ext)) :

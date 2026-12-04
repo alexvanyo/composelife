@@ -45,34 +45,190 @@ theorem decodePairArray_encode (ps : List (Float32 × UiEasing)) :
 
 theorem float32_ofBits_zero : Float32.ofBits 0 = (0.0 : Float32) := by decide
 
+/-! ### `EasingPiecewiseKt$Easing$$inlined$sortedBy$1` Comparator Bytecode Equivalence -/
+
+theorem sortedBy_init_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 3 ≤ fuel) (addr : Nat)
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel
+          EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog
+          (initUiJvmState [(0, .heapRef addr)] hp jh) =
+        some (.unit, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  refine ⟨⟨2, [], (initUiJvmState [(0, .heapRef addr)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+  rw [runJvmRes_eq_runJvmResFast0 _ _ rfl _ _ rfl]
+  simp only [initUiJvmState, Jvm.initJvmState, List.foldl_cons, List.foldl_nil]
+  conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog]
+  ui_step_blk
+  rw [Jvm.runJvmResFast_invokespecial_step _ (by cases d <;> rfl)]
+  rw [Jvm.runJvmResFast_step_nonbranch _ _ _ _ .vreturn _ _ rfl (by simp)]
+  rfl
+
+theorem sortedBy_compare_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 25 ≤ fuel) (thisVal : JvmVal)
+    (x y : Float32 × UiEasing) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel
+          EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog
+          (initUiJvmState [(0, thisVal), (1, encodeEasingPair x), (2, encodeEasingPair y)] hp jh) =
+        some (.i32 (Model.floatCompare x.1 y.1).toUInt32, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have hccPair : ∀ v1 v2, Jvm.evalCheckCast (mkUiCommonHooks resolveProg d sf) jh "kotlin/Pair" (.pair v1 v2) =
+      some (.pair v1 v2) := fun v1 v2 => by
+    cases d <;> rfl
+  have hccFloat : ∀ f, Jvm.evalCheckCast (mkUiCommonHooks resolveProg d sf) jh "java/lang/Float" (.ext (.boxedFloat f)) =
+      some (.ext (.boxedFloat f)) := fun f => by
+    cases d <;> rfl
+  have hccComp : ∀ f, Jvm.evalCheckCast (mkUiCommonHooks resolveProg d sf) jh "java/lang/Comparable" (.ext (.boxedFloat f)) =
+      some (.ext (.boxedFloat f)) := fun f => by
+    cases d <;> rfl
+  have hCmpStep : ∀ (pc : Nat) (stk : List JvmVal) (locs : Nat → JvmVal),
+      Jvm.stepInvokeStaticGeneric (mkUiCommonHooks resolveProg d sf)
+        ⟨pc, .ext (.boxedFloat y.1) :: .ext (.boxedFloat x.1) :: stk, locs, jh, hp⟩
+        "kotlin/comparisons/ComparisonsKt" "compareValues" "(Ljava/lang/Comparable;Ljava/lang/Comparable;)I" =
+      .inl (some ⟨pc + 1, .i32 (Model.floatCompare x.1 y.1).toUInt32 :: stk, locs, jh, hp⟩) := fun pc stk locs => by
+    cases d <;> rfl
+  let locs0 := (initUiJvmState [(0, thisVal), (1, encodeEasingPair x), (2, encodeEasingPair y)] hp jh).locals
+  let locsEnd := setLocal (setLocal (setLocal (setLocal (setLocal locs0 3 (encodeEasingPair x)) 4 (.i32 0))
+    3 (encodeEasingPair y)) 5 (.ext (.boxedFloat x.1))) 4 (.i32 0)
+  refine ⟨⟨22, [.i32 (Model.floatCompare x.1 y.1).toUInt32], locsEnd, jh, hp⟩, ?_, rfl, rfl⟩
+  rw [runJvmRes_eq_runJvmResFast0 _ _ rfl _ _ rfl]
+  simp only [initUiJvmState, Jvm.initJvmState, List.foldl_cons, List.foldl_nil, encodeEasingPair]
+  conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog]
+  ui_step_blk
+  rw [Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp)
+    (by unfold Jvm.stepInstr; dsimp only; rw [hccPair]) rfl]
+  ui_step_blk
+  rw [Jvm.runJvmResFast_invokevirtual_step _ (by cases d <;> rfl)]
+  rw [Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp)
+    (by unfold Jvm.stepInstr; dsimp only; rw [hccFloat]) rfl]
+  rw [Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp)
+    (by unfold Jvm.stepInstr; dsimp only; rw [hccComp]) rfl]
+  ui_step_blk
+  rw [Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp)
+    (by unfold Jvm.stepInstr; dsimp only; rw [hccPair]) rfl]
+  ui_step_blk
+  rw [Jvm.runJvmResFast_invokevirtual_step _ (by cases d <;> rfl)]
+  rw [Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp)
+    (by unfold Jvm.stepInstr; dsimp only; rw [hccFloat]) rfl]
+  ui_step_blk
+  rw [Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp)
+    (by unfold Jvm.stepInstr; dsimp only; rw [hccComp]) rfl]
+  rw [Jvm.runJvmResFast_invokestatic_step _ (hCmpStep _ _ _)]
+  rw [Jvm.runJvmResFast_step_nonbranch _ _ _ _ .ireturn _ _ rfl (by simp)]
+  cases d <;> rfl
+
+theorem insertPairSortedWith_eq (cmp : (Float32 × UiEasing) → (Float32 × UiEasing) → Option Int32)
+    (hcmp : ∀ x y, cmp x y = some (Model.floatCompare x.1 y.1))
+    (x : Float32 × UiEasing) (ys : List (Float32 × UiEasing)) :
+    insertPairSortedWith cmp x ys = some (insertPairSorted x ys) := by
+  induction ys with
+  | nil => rfl
+  | cons y ys ih =>
+    simp only [insertPairSortedWith, insertPairSorted, hcmp]
+    split
+    · rfl
+    · rw [ih]; rfl
+
+theorem sortPairsWith_eq_sortPairsByKeyframe
+    (cmp : (Float32 × UiEasing) → (Float32 × UiEasing) → Option Int32)
+    (hcmp : ∀ x y, cmp x y = some (Model.floatCompare x.1 y.1))
+    (ps : List (Float32 × UiEasing)) :
+    sortPairsWith cmp ps = some (sortPairsByKeyframe ps) := by
+  induction ps with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [sortPairsWith, sortPairsByKeyframe, ih]
+    exact insertPairSortedWith_eq cmp hcmp x (sortPairsByKeyframe xs)
+
 section HookSteps
 variable {r : String → Option (List JvmInstr)} {d sf f pc pc0 : Nat} {prog rest : List JvmInstr}
   {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap UiExt} {hp : UiHeap}
 
-theorem runFast_sortedWith {addr : Nat} {cls : String} {elems : Array JvmVal}
+theorem runFast_sortedWith {cmpAddr addr : Nat} {cls : String} {elems : Array JvmVal}
     {ps : List (Float32 × UiEasing)}
+    (hext : ExtendsUiProgs r) (hsf : 25 ≤ sf)
+    (hcmpInst : jh.checkInstanceOf "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1"
+        cmpAddr isUiCommonSubtypeOf = true)
     (hget : jh.get? addr = some (.objArray cls elems)) (hdec : decodePairArray elems = some ps) :
-    Jvm.runJvmResFast (mkUiCommonHooks r d sf) (f + 1) prog pc
+    Jvm.runJvmResFast (mkUiCommonHooks r (d + 1) sf) (f + 1) prog pc
         (.invokestatic "kotlin/collections/ArraysKt" "sortedWith"
           "([Ljava/lang/Object;Ljava/util/Comparator;)Ljava/util/List;" :: rest)
-        ⟨pc0, .ext .sortedByComparator :: .heapRef addr :: stk, locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkUiCommonHooks r d sf) f prog (pc + 1) rest
+        ⟨pc0, .heapRef cmpAddr :: .heapRef addr :: stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast (mkUiCommonHooks r (d + 1) sf) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.pairList (sortPairsByKeyframe ps)) :: stk, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_invokestatic_step _ ?_
-  have key : Jvm.stepInvokeStaticGeneric (mkUiCommonHooks r d sf)
-      ⟨pc, .ext .sortedByComparator :: .heapRef addr :: stk, locs, jh, hp⟩
+  have hprog := hext "EasingPiecewiseKt$Easing$$inlined$sortedBy$1.compare"
+    EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog rfl
+  have ht : Jvm.parseMethodParamTags "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)I" = ['L', 'L', 'L'] := by
+    decide
+  let cmpFn (x y : Float32 × UiEasing) : Option Int32 :=
+    match
+      (match Jvm.runJvmRes (mkUiCommonHooks r d sf) sf EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog
+          ⟨0, [], List.foldl (fun loc p => setLocal loc p.fst p.snd) (fun _ => Jvm.JvmVal.i32 0)
+            (assignParamLocalsAux 0 ['L', 'L', 'L'] [.heapRef cmpAddr,
+              .pair (.ext (.boxedFloat x.1)) (.ext (.easing x.2)),
+              .pair (.ext (.boxedFloat y.1)) (.ext (.easing y.2))]), jh, hp⟩ with
+      | some (res, endSt) =>
+        some (res, (⟨pc, .heapRef cmpAddr :: .heapRef addr :: stk, locs, endSt.jvmHeap, endSt.heap⟩ : JvmState))
+      | none => none) with
+    | some (res, _) => res.asI32?.map (fun u => Int32.ofBitVec u.toBitVec)
+    | none => none
+  have hcmpFn : ∀ x y, cmpFn x y = some (Model.floatCompare x.1 y.1) := fun x y => by
+    obtain ⟨st', hrun, _, _⟩ := sortedBy_compare_equiv r d sf sf hsf (.heapRef cmpAddr) x y jh hp
+    change (match
+      (match Jvm.runJvmRes (mkUiCommonHooks r d sf) sf EasingPiecewiseKt_Easing__inlined_sortedBy_1_compare_prog
+          (initUiJvmState [(0, .heapRef cmpAddr), (1, encodeEasingPair x), (2, encodeEasingPair y)] hp jh) with
+      | some (res, endSt) =>
+        some (res, (⟨pc, .heapRef cmpAddr :: .heapRef addr :: stk, locs, endSt.jvmHeap, endSt.heap⟩ : JvmState))
+      | none => none) with
+    | some (res, _) => res.asI32?.map (fun u => Int32.ofBitVec u.toBitVec)
+    | none => none) = some (Model.floatCompare x.1 y.1)
+    rw [hrun]
+    dsimp only [Jvm.JvmVal.asI32?, Option.map_some]
+    cases hfc : Model.floatCompare x.1 y.1
+    rfl
+  have hsort : sortPairsWith cmpFn ps = some (sortPairsByKeyframe ps) :=
+    sortPairsWith_eq_sortPairsByKeyframe cmpFn hcmpFn ps
+  have hkey : Jvm.stepInvokeStaticGeneric (mkUiCommonHooks r (d + 1) sf)
+      ⟨pc, .heapRef cmpAddr :: .heapRef addr :: stk, locs, jh, hp⟩
       "kotlin/collections/ArraysKt" "sortedWith" "([Ljava/lang/Object;Ljava/util/Comparator;)Ljava/util/List;" =
-      match jh.get? addr with
-      | some (.objArray _ elems) =>
-        match decodePairArray elems with
-        | some pairs =>
-          .inl (some ⟨pc + 1, .ext (.pairList (sortPairsByKeyframe pairs)) :: stk, locs, jh, hp⟩)
-        | none => .inr none
-      | _ => .inr none := by
-    cases d <;> rfl
-  rw [key, hget]
-  dsimp only
-  rw [hdec]
+      if jh.checkInstanceOf "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1"
+          cmpAddr isUiCommonSubtypeOf then
+        match jh.get? addr with
+        | some (.objArray _ elems) =>
+          match decodePairArray elems with
+          | some pairs =>
+            let cmpFn' (x y : Float32 × UiEasing) : Option Int32 :=
+              match
+                (match r "EasingPiecewiseKt$Easing$$inlined$sortedBy$1.compare" with
+                | some prog =>
+                  match Jvm.runJvmRes (mkUiCommonHooks r d sf) sf prog
+                      ⟨0, [], List.foldl (fun loc (p : Nat × JvmVal) => setLocal loc p.fst p.snd)
+                        (fun _ => Jvm.JvmVal.i32 0)
+                        (assignParamLocalsAux 0
+                          (Jvm.parseMethodParamTags "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)I")
+                          [.heapRef cmpAddr, .pair (.ext (.boxedFloat x.1)) (.ext (.easing x.2)),
+                            .pair (.ext (.boxedFloat y.1)) (.ext (.easing y.2))]), jh, hp⟩ with
+                  | some (res, endSt) =>
+                    some (res, (⟨pc, .heapRef cmpAddr :: .heapRef addr :: stk, locs, endSt.jvmHeap, endSt.heap⟩ : JvmState))
+                  | none => none
+                | none => none) with
+              | some (res, _) => res.asI32?.map (fun (u : UInt32) => Int32.ofBitVec u.toBitVec)
+              | none => none
+            match sortPairsWith cmpFn' pairs with
+            | some sorted =>
+              .inl (some ⟨pc + 1, .ext (.pairList sorted) :: stk, locs, jh, hp⟩)
+            | none => .inr none
+          | none => .inr none
+        | _ => .inr none
+      else .inr none := rfl
+  rw [hkey, hcmpInst]
+  simp only [↓reduceIte, hget, hdec, hprog, ht]
+  rw [hsort]
 
 theorem runFast_arraysToList {addr : Nat} {cls : String} {elems : Array JvmVal}
     {ps : List (Float32 × UiEasing)}
@@ -236,15 +392,54 @@ theorem runFast_values {fs : Array (JvmVal → Option JvmVal)} {es : Array (Floa
     cases d <;> rfl
   rw [key, hm]
 
-theorem runFast_sortedByInit {c1 c2 : String} :
+theorem runFast_newClass_sortedBy :
     Jvm.runJvmResFast (mkUiCommonHooks r d sf) (f + 1) prog pc
+        (.newClass "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1" :: rest)
+        ⟨pc0, stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast (mkUiCommonHooks r d sf) f prog (pc + 1) rest
+        ⟨pc + 1, .heapRef jh.objects.size :: stk, locs,
+          (jh.alloc (.instance "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1" [])).2,
+          hp⟩ := by
+  refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
+  unfold Jvm.stepInstr
+  simp [mkUiCommonHooks_stepNewClass_sortedBy]
+  rfl
+
+theorem runFast_sortedByInit {addr : Nat} (hext : ExtendsUiProgs r) (hsf : 3 ≤ sf) :
+    Jvm.runJvmResFast (mkUiCommonHooks r (d + 1) sf) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1"
           "<init>" "()V" :: rest)
-        ⟨pc0, .allocRef c1 :: .allocRef c2 :: stk, locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkUiCommonHooks r d sf) f prog (pc + 1) rest
-        ⟨pc + 1, .ext .sortedByComparator :: stk, locs, jh, hp⟩ := by
+        ⟨pc0, .heapRef addr :: stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast (mkUiCommonHooks r (d + 1) sf) f prog (pc + 1) rest
+        ⟨pc + 1, stk, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_invokespecial_step _ ?_
-  cases d <;> rfl
+  have hprog := hext "EasingPiecewiseKt$Easing$$inlined$sortedBy$1.<init>"
+    EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog rfl
+  have ht : Jvm.parseMethodParamTags "(Ljava/lang/Object;)V" = ['L'] := by decide
+  obtain ⟨st', hrun, hjh, hhp⟩ := sortedBy_init_equiv r d sf sf hsf addr jh hp
+  change (mkUiCommonHooks r (d + 1) sf).stepInvokeSpecial
+      ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩
+      "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1" "<init>" "()V" = _
+  conv => lhs; unfold mkUiCommonHooks
+  dsimp only [normalizeUiCommonClass]
+  simp only [hprog, ht]
+  have hinit : (⟨0, [], List.foldl (fun loc x => setLocal loc x.fst x.snd) (fun _ => Jvm.JvmVal.i32 0)
+        (assignParamLocalsAux 0 ['L'] [.heapRef addr]), jh, hp⟩ : JvmState) =
+      initUiJvmState [(0, .heapRef addr)] hp jh := rfl
+  rw [hinit, hrun]
+  dsimp only
+  rw [hjh, hhp]
+
+theorem runFast_checkcast_comparator {addr : Nat}
+    (hinst : jh.checkInstanceOf "java/util/Comparator" addr isUiCommonSubtypeOf = true) :
+    Jvm.runJvmResFast (mkUiCommonHooks r d sf) (f + 1) prog pc
+        (.checkcast "java/util/Comparator" :: rest)
+        ⟨pc0, .heapRef addr :: stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast (mkUiCommonHooks r d sf) f prog (pc + 1) rest
+        ⟨pc + 1, .heapRef addr :: stk, locs, jh, hp⟩ := by
+  refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
+  unfold Jvm.stepInstr Jvm.evalCheckCast Jvm.JvmHeap.checkCast
+  simp [mkUiCommonHooks_isSubtypeOf, hinst]
 
 theorem runFast_athrow {st : JvmState} :
     Jvm.runJvmResFast (mkUiCommonHooks r d sf) (f + 1) prog pc (.athrow :: rest) st = none := by
@@ -254,14 +449,16 @@ theorem runFast_athrow {st : JvmState} :
 theorem runFast_newClass_other {cls : String}
     (h0 : cls ≠ "java/lang/StringBuilder")
     (h1 : normalizeUiCommonClass cls ≠ "TargetState$Single")
-    (h2 : normalizeUiCommonClass cls ≠ "TargetState$InProgress") :
+    (h2 : normalizeUiCommonClass cls ≠ "TargetState$InProgress")
+    (h3 : normalizeUiCommonClass cls ≠ "TargetStateKt$not$1")
+    (h4 : normalizeUiCommonClass cls ≠ "EasingPiecewiseKt$Easing$$inlined$sortedBy$1") :
     Jvm.runJvmResFast (mkUiCommonHooks r d sf) (f + 1) prog pc (.newClass cls :: rest)
         ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkUiCommonHooks r d sf) f prog (pc + 1) rest
         ⟨pc + 1, .allocRef cls :: stk, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
   unfold Jvm.stepInstr
-  simp [h0, mkUiCommonHooks_stepNewClass_other r d sf ⟨pc, stk, locs, jh, hp⟩ cls h1 h2]
+  simp [h0, mkUiCommonHooks_stepNewClass_other r d sf ⟨pc, stk, locs, jh, hp⟩ cls h1 h2 h3 h4]
 
 theorem runFast_ifne_bool_branch {target : Nat} {b : Bool} (hb : b = true) :
     Jvm.runJvmResFast (mkUiCommonHooks r d sf) (f + 1) prog pc (.ifne target :: rest)
@@ -339,18 +536,18 @@ theorem u32_ofNat_inj {a b : Nat} (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) (h : UInt3
 /-! ### `Easing(easing, vararg easings)` -/
 
 /-- Steps `Easing` from its entry up to the `ifne` that tests `sortedBy { it.first } == toList()`. -/
-macro "easing_prefix " d:ident hget:ident hdec:ident : tactic => `(tactic| (
+macro "easing_prefix " hext:ident hsf:ident hcmpSelf:ident hcmpIface:ident hget':ident hdec:ident : tactic => `(tactic| (
   conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing_prog]
   ui_step_blk
   ui_rfl_step
   ui_rfl_step
-  rw [runFast_newClass_other (by decide) (by decide) (by decide)]
+  rw [runFast_newClass_sortedBy]
   ui_step_blk
-  rw [runFast_sortedByInit]
-  ui_drfl_step $d
-  rw [runFast_sortedWith $hget $hdec]
+  rw [runFast_sortedByInit $hext (by omega)]
+  rw [runFast_checkcast_comparator $hcmpIface]
+  rw [runFast_sortedWith $hext $hsf $hcmpSelf $hget' $hdec]
   ui_step_blk
-  rw [runFast_arraysToList $hget $hdec, runFast_areEqual (beqUiExt_pairList_refl _) (beqUiExt_pairList_refl _)]))
+  rw [runFast_arraysToList $hget' $hdec, runFast_areEqual (beqUiExt_pairList_refl _) (beqUiExt_pairList_refl _)]))
 
 /-- Steps the sorted branch of `Easing` from `createMapBuilder` up to the `if_icmpne` size check. -/
 macro "easing_build " d:ident hget:ident hdec:ident hm1:ident hm2:ident hm3:ident : tactic => `(tactic| (
@@ -371,40 +568,58 @@ macro "easing_build " d:ident hget:ident hdec:ident hm1:ident hm2:ident hm3:iden
 /-- Steps a failed `require` (`IllegalArgumentException(message.toString())`) to its `athrow`. -/
 macro "easing_throw " d:ident : tactic => `(tactic| (
   ui_step_blk
-  rw [runFast_newClass_other (by decide) (by decide) (by decide)]
+  rw [runFast_newClass_other (by decide) (by decide) (by decide) (by decide) (by decide)]
   ui_step_blk
   ui_drfl_step $d
   ui_drfl_step $d
   exact runFast_athrow))
 
 set_option maxRecDepth 8192 in
-/-- `Easing(easing, vararg easings)` on an array of `Pair<Float, Easing>` returns a fresh piecewise easing closure
-capturing the key and easing lists of `validateEasingKeyframes`, after storing the `buildMap` result in a new map,
-and traps exactly when `validateEasingKeyframes` rejects the keyframes (unsorted, or a duplicate key). -/
+/-- `Easing(easing, vararg easings)` on an array of `Pair<Float, Easing>` allocates the lifted
+`EasingPiecewiseKt$Easing$$inlined$sortedBy$1` comparator, executes its lifted `compare` bytecode
+inside `ArraysKt.sortedWith`, returns a fresh piecewise easing closure capturing the key and easing
+lists of `validateEasingKeyframes` after storing the `buildMap` result in a new map, and traps
+exactly when `validateEasingKeyframes` rejects the keyframes (unsorted, or a duplicate key). -/
 theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fuel : Nat)
+    (hext : ExtendsUiProgs resolveProg) (hsf : 25 ≤ sf)
     (e0 : UiEasing) (ps : List (Float32 × UiEasing)) (arrAddr : Nat) (cls : String)
     (hp : UiHeap) (jh : Jvm.JvmHeap UiExt)
     (hget : jh.get? arrAddr = some (.objArray cls (ps.map encodeEasingPair).toArray))
     (hlen : ps.length < 2 ^ 30) (hf : 90 ≤ fuel) :
-    (Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel EasingPiecewiseKt_Easing_prog
+    let cmpObj : Jvm.HeapObj UiExt :=
+      .instance "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1" []
+    (Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel EasingPiecewiseKt_Easing_prog
         (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh)).map
       (fun r => (r.1, r.2.jvmHeap, r.2.heap)) =
       (validateEasingKeyframes e0 ps).map (fun ke =>
-        (.ext (.easing (.piecewise hp.closures.size)), jh,
+        (.ext (.easing (.piecewise hp.closures.size)), (jh.alloc cmpObj).2,
           { hp with
             maps := hp.maps.push (buildKeyframeMap e0 ps)
             closures := hp.closures.push
               ("EasingPiecewiseKt.Easing$lambda$3", [.ext (.floatList ke.1), .ext (.easingList ke.2)]) })) := by
+  intro cmpObj
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
   have hdec := decodePairArray_encode ps
   have hbeq : Jvm.JvmVal.beqVal beqUiExt (.ext (.pairList (sortPairsByKeyframe ps))) (.ext (.pairList ps)) =
       isSortedByKeyframe ps := beqUiExt_sortPairs_eq_isSorted ps
+  let jh' := (jh.alloc cmpObj).2
+  have hgetCmp : jh'.get? jh.objects.size = some cmpObj := Jvm.jvmHeap_get?_alloc_self jh cmpObj
+  have hcmpSelf : jh'.checkInstanceOf
+      "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1"
+      jh.objects.size isUiCommonSubtypeOf = true := by
+    simp [Jvm.JvmHeap.checkInstanceOf, hgetCmp, cmpObj, Jvm.HeapObj.matchesType]
+  have hcmpIface : jh'.checkInstanceOf "java/util/Comparator" jh.objects.size isUiCommonSubtypeOf = true := by
+    simp [Jvm.JvmHeap.checkInstanceOf, hgetCmp, cmpObj, Jvm.HeapObj.matchesType, isUiCommonSubtypeOf,
+      normalizeUiCommonClass]
+  have hget' : jh'.get? arrAddr = some (.objArray cls (ps.map encodeEasingPair).toArray) := by
+    rw [Jvm.jvmHeap_get?_alloc_old jh cmpObj (Jvm.jvmHeap_get?_some_lt hget)]
+    exact hget
   rw [runJvmRes_eq_runJvmResFast0 _ _ rfl _ _ rfl]
   simp only [initUiJvmState, Jvm.initJvmState, List.foldl_cons, List.foldl_nil]
   by_cases hs : isSortedByKeyframe ps = false
   · have hm : validateEasingKeyframes e0 ps = none := by simp [validateEasingKeyframes, hs]
     rw [hm, Option.map_none, Option.map_eq_none_iff]
-    easing_prefix d hget hdec
+    easing_prefix hext hsf hcmpSelf hcmpIface hget' hdec
     rw [hbeq, runFast_ifne_bool_fallthrough hs]
     easing_throw d
   have hs' : isSortedByKeyframe ps = true := by simpa using hs
@@ -425,9 +640,9 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
     rw [hm, Option.map_some, Option.map_eq_some_iff]
     apply Exists.intro
     refine ⟨?_, ?_⟩
-    · easing_prefix d hget hdec
+    · easing_prefix hext hsf hcmpSelf hcmpIface hget' hdec
       rw [hbeq, runFast_ifne_bool_branch hs']
-      easing_build d hget hdec hm1 hm2 hm3
+      easing_build d hget' hdec hm1 hm2 hm3
       rw [Jvm.runJvmResFast_if_icmpne_fallthrough _ hab]
       ui_step_blk
       rw [Jvm.runJvmResFast_ifne_branch _ (by decide)]
@@ -451,9 +666,9 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
       apply u32_ofNat_inj (by omega) (by omega)
       rw [h]; simp [UInt32.ofNat_add]
     rw [hm, Option.map_none, Option.map_eq_none_iff]
-    easing_prefix d hget hdec
+    easing_prefix hext hsf hcmpSelf hcmpIface hget' hdec
     rw [hbeq, runFast_ifne_bool_branch hs']
-    easing_build d hget hdec hm1 hm2 hm3
+    easing_build d hget' hdec hm1 hm2 hm3
     rw [Jvm.runJvmResFast_if_icmpne_branch _ hab]
     conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing_prog, List.drop]
     ui_step_blk
@@ -461,23 +676,26 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
     easing_throw d
 
 theorem Easing_some_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fuel : Nat)
+    (hext : ExtendsUiProgs resolveProg) (hsf : 25 ≤ sf)
     (e0 : UiEasing) (ps : List (Float32 × UiEasing)) (arrAddr : Nat) (cls : String)
     (hp : UiHeap) (jh : Jvm.JvmHeap UiExt)
     (hget : jh.get? arrAddr = some (.objArray cls (ps.map encodeEasingPair).toArray))
     (hlen : ps.length < 2 ^ 30) (hf : 90 ≤ fuel)
     (ke : List Float32 × List UiEasing) (hval : validateEasingKeyframes e0 ps = some ke) :
+    let cmpObj : Jvm.HeapObj UiExt :=
+      .instance "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1" []
     ∃ st',
-      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel EasingPiecewiseKt_Easing_prog
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel EasingPiecewiseKt_Easing_prog
         (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh) =
         some (.ext (.easing (.piecewise hp.closures.size)), st') ∧
-      st'.jvmHeap = jh ∧
+      st'.jvmHeap = (jh.alloc cmpObj).2 ∧
       st'.heap = { hp with
         maps := hp.maps.push (buildKeyframeMap e0 ps)
         closures := hp.closures.push
           ("EasingPiecewiseKt.Easing$lambda$3", [.ext (.floatList ke.1), .ext (.easingList ke.2)]) } := by
-  have h := Easing_equiv resolveProg d sf fuel e0 ps arrAddr cls hp jh hget hlen hf
+  have h := Easing_equiv resolveProg d sf fuel hext hsf e0 ps arrAddr cls hp jh hget hlen hf
   rw [hval] at h
-  cases hres : Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel EasingPiecewiseKt_Easing_prog
+  cases hres : Jvm.runJvmRes (mkUiCommonHooks resolveProg (d + 1) sf) fuel EasingPiecewiseKt_Easing_prog
       (initUiJvmState [(0, .ext (.easing e0)), (1, .heapRef arrAddr)] hp jh) with
   | none => simp [hres] at h
   | some p =>

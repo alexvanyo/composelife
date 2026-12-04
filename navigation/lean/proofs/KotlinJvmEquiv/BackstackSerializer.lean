@@ -788,7 +788,8 @@ theorem backstackMapSerializer_lambda_1_equiv (idA idB valA valB : String)
       bsHeapGetField? endSt.jvmHeap e0 entryCls "previous" = some .null ∧
       bsHeapGetField? endSt.jvmHeap e1 entryCls "id" = some (.ext (.uuid idB)) ∧
       bsHeapGetField? endSt.jvmHeap e1 entryCls "value" = some (.str valB) ∧
-      bsHeapGetField? endSt.jvmHeap e1 entryCls "previous" = some (.heapRef e0) := by
+      bsHeapGetField? endSt.jvmHeap e1 entryCls "previous" = some (.heapRef e0) ∧
+      endSt.heap.restoredPrevs = [(valA, .null), (valB, .heapRef e0)] := by
   dsimp only [allocColl, Jvm.JvmHeap.alloc]
   let hInit : Jvm.JvmHeap BsExt :=
     { objects := #[
@@ -826,11 +827,12 @@ theorem backstackMapSerializer_lambda_1_equiv (idA idB valA valB : String)
         .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 1)],
         e0Obj
       ] }
+  let hp13 : BsHeap := { restoredPrevs := [(valA, .null)] }
   let locs13 := setLocal (setLocal locs40 11 .null) 12 (.str valA)
   have h40to13 : ∀ m, Jvm.runJvmRes bsHooks (m + 23) BackstackStateKt_BackstackMapSerializer_lambda_1_prog
       { st0 with pc := 40, locals := locs40, stack := [.null], jvmHeap := h40 } =
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-        { st0 with pc := 13, locals := locs13, stack := [], jvmHeap := h13 } := fun _ => rfl
+        { st0 with pc := 13, locals := locs13, stack := [], jvmHeap := h13, heap := hp13 } := fun _ => rfl
   let hPre37 : Jvm.JvmHeap BsExt :=
     { objects := #[
         .instance surrCls [("id", .ext (.uuid idA)), ("previousId", .null), ("surrogate", .ext (.surrogate valA))],
@@ -845,18 +847,18 @@ theorem backstackMapSerializer_lambda_1_equiv (idA idB valA valB : String)
   let locs37 := setLocal (setLocal locs13 5 (.heapRef 1)) 6 (.heapRef 1)
   let locs37' := setLocal (setLocal (setLocal (setLocal locs37 7 (.i32 0)) 8 (.ext (.uuid idB))) 9 (.ext (.uuid idA))) 10 (.i32 0)
   have h13to37 : ∀ m, Jvm.runJvmRes bsHooks (m + 24) BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-      { st0 with pc := 13, locals := locs13, stack := [], jvmHeap := h13 } =
+      { st0 with pc := 13, locals := locs13, stack := [], jvmHeap := h13, heap := hp13 } =
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-        { st0 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 5], jvmHeap := hPre37 } := fun _ => rfl
+        { st0 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 5], jvmHeap := hPre37, heap := hp13 } := fun _ => rfl
   have hStep37 : Jvm.stepInstr bsHooks
       (.invokestatic "kotlin/collections/MapsKt" "getValue" "(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;")
-      { st0 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 5], jvmHeap := hPre37 } =
-      .inl (some { st0 with pc := 38, locals := locs37', stack := [.heapRef 7], jvmHeap := hPre37 }) := by
+      { st0 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 5], jvmHeap := hPre37, heap := hp13 } =
+      .inl (some { st0 with pc := 38, locals := locs37', stack := [.heapRef 7], jvmHeap := hPre37, heap := hp13 }) := by
     have hraw : Jvm.stepInstr bsHooks
         (.invokestatic "kotlin/collections/MapsKt" "getValue" "(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;")
-        { st0 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 5], jvmHeap := hPre37 } =
+        { st0 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 5], jvmHeap := hPre37, heap := hp13 } =
         match mapLookup? #[(.ext (.uuid idA), .heapRef 7)] (.ext (.uuid idA)) with
-        | some v => .inl (some { st0 with pc := 38, locals := locs37', stack := [v], jvmHeap := hPre37 })
+        | some v => .inl (some { st0 with pc := 38, locals := locs37', stack := [v], jvmHeap := hPre37, heap := hp13 })
         | none => .inr none := rfl
     rw [hraw, mapLookup_single_uuid]
   let hPre58 : Jvm.JvmHeap BsExt :=
@@ -870,11 +872,12 @@ theorem backstackMapSerializer_lambda_1_equiv (idA idB valA valB : String)
         .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 2)],
         e0Obj, e1Obj
       ] }
+  let hp58 : BsHeap := { restoredPrevs := [(valA, .null), (valB, .heapRef 7)] }
   let locs58 := setLocal (setLocal locs37' 11 (.heapRef 7)) 12 (.str valB)
   have h38to58 : ∀ m, Jvm.runJvmRes bsHooks (m + 18) BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-      { st0 with pc := 38, locals := locs37', stack := [.heapRef 7], jvmHeap := hPre37 } =
+      { st0 with pc := 38, locals := locs37', stack := [.heapRef 7], jvmHeap := hPre37, heap := hp13 } =
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-        { st0 with pc := 58, locals := locs58, stack := [.heapRef 8, .ext (.uuid idB), .heapRef 5], jvmHeap := hPre58 } := fun _ => rfl
+        { st0 with pc := 58, locals := locs58, stack := [.heapRef 8, .ext (.uuid idB), .heapRef 5], jvmHeap := hPre58, heap := hp58 } := fun _ => rfl
   let hPost58 : Jvm.JvmHeap BsExt :=
     { objects := #[
         .instance surrCls [("id", .ext (.uuid idA)), ("previousId", .null), ("surrogate", .ext (.surrogate valA))],
@@ -888,14 +891,14 @@ theorem backstackMapSerializer_lambda_1_equiv (idA idB valA valB : String)
       ] }
   have hStep58 : Jvm.stepInstr bsHooks
       (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
-      { st0 with pc := 58, locals := locs58, stack := [.heapRef 8, .ext (.uuid idB), .heapRef 5], jvmHeap := hPre58 } =
-      .inl (some { st0 with pc := 59, locals := locs58, stack := [.null], jvmHeap := hPost58 }) := by
+      { st0 with pc := 58, locals := locs58, stack := [.heapRef 8, .ext (.uuid idB), .heapRef 5], jvmHeap := hPre58, heap := hp58 } =
+      .inl (some { st0 with pc := 59, locals := locs58, stack := [.null], jvmHeap := hPost58, heap := hp58 }) := by
     have hraw : Jvm.stepInstr bsHooks
         (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
-        { st0 with pc := 58, locals := locs58, stack := [.heapRef 8, .ext (.uuid idB), .heapRef 5], jvmHeap := hPre58 } =
+        { st0 with pc := 58, locals := locs58, stack := [.heapRef 8, .ext (.uuid idB), .heapRef 5], jvmHeap := hPre58, heap := hp58 } =
         let prevVal := (mapLookup? #[(.ext (.uuid idA), .heapRef 7)] (.ext (.uuid idB))).getD .null
         let h' := mapPut hPre58 5 (.ext (.uuid idB)) (.heapRef 8)
-        .inl (some { st0 with pc := 59, locals := locs58, stack := [prevVal], jvmHeap := h' }) := rfl
+        .inl (some { st0 with pc := 59, locals := locs58, stack := [prevVal], jvmHeap := h', heap := hp58 }) := rfl
     have hne' : idA ≠ idB := fun h => by subst h; simp at hne
     have hlookup : mapLookup? #[(.ext (.uuid idA), .heapRef 7)] (.ext (.uuid idB)) = none := by
       simp [mapLookup?, bsValEq, BEq.beq, bsExtBeq, hne']
@@ -910,7 +913,7 @@ theorem backstackMapSerializer_lambda_1_equiv (idA idB valA valB : String)
       rfl
     rw [hraw, hlookup, hput]; rfl
   have hRun : Jvm.runJvmRes bsHooks 120 BackstackStateKt_BackstackMapSerializer_lambda_1_prog st0 =
-      some (.heapRef 5, { st0 with pc := 66, locals := locs58, stack := [.heapRef 5], jvmHeap := hPost58 }) := by
+      some (.heapRef 5, { st0 with pc := 66, locals := locs58, stack := [.heapRef 5], jvmHeap := hPost58, heap := hp58 }) := by
     rw [show (120 : Nat) = 89 + 31 from rfl, h0to40 89,
         show (89 : Nat) = 66 + 23 from rfl, h40to13 66,
         show (66 : Nat) = 42 + 24 from rfl, h13to37 42,
@@ -921,14 +924,14 @@ theorem backstackMapSerializer_lambda_1_equiv (idA idB valA valB : String)
         show (23 : Nat) = 22 + 1 from rfl,
         Jvm.runJvmRes_nonbranch bsHooks 22 _ _ _ rfl rfl, hStep58]
     rfl
-  refine ⟨5, { st0 with pc := 66, locals := locs58, stack := [.heapRef 5], jvmHeap := hPost58 }, 7, 8, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨5, { st0 with pc := 66, locals := locs58, stack := [.heapRef 5], jvmHeap := hPost58, heap := hp58 }, 7, 8, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact (congrArg (Jvm.runJvmRes bsHooks 120 BackstackStateKt_BackstackMapSerializer_lambda_1_prog) (rfl : _ = st0)).trans hRun
 
 /-- Composed serialize → deserialize round-trip theorem for `BackstackMapSerializer`:
 serializes a child-first 2-node map (`idB` child of `idA`) via `BackstackMapSerializer$lambda$0`
 (dispatching to real recursive `addEntry`), then feeds the resulting surrogate list directly into
 `BackstackMapSerializer$lambda$1`, proving the reconstructed map preserves both entries' `id`,
-`value`, and `previous` links! -/
+`value`, `previous` links, and exact `createFromSurrogate(previous)` arguments! -/
 theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
     (hne : (idB == idA) = false) :
     let (eRoot, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null), ("value", .str valA)])
@@ -945,7 +948,8 @@ theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
       bsHeapGetField? endSt.jvmHeap e0 entryCls "previous" = some .null ∧
       bsHeapGetField? endSt.jvmHeap e1 entryCls "id" = some (.ext (.uuid idB)) ∧
       bsHeapGetField? endSt.jvmHeap e1 entryCls "value" = some (.str valB) ∧
-      bsHeapGetField? endSt.jvmHeap e1 entryCls "previous" = some (.heapRef e0) := by
+      bsHeapGetField? endSt.jvmHeap e1 entryCls "previous" = some (.heapRef e0) ∧
+      endSt.heap.restoredPrevs = [(valA, .null), (valB, .heapRef e0)] := by
   dsimp only [allocMap, Jvm.JvmHeap.alloc]
   let hInit : Jvm.JvmHeap BsExt :=
     { objects := #[
@@ -1057,46 +1061,48 @@ theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_1_prog
         { st1 with pc := 40, locals := locs40, stack := [.null], jvmHeap := h40 } := fun _ => rfl
   let h13 := mkRt #[.pair (.ext (.uuid idA)) (.heapRef 15)] 1 [e0Obj]
+  let hp13 : BsHeap := { restoredPrevs := [(valA, .null)] }
   let locs13 := setLocal (setLocal locs40 11 .null) 12 (.str valA)
   have h40to13 : ∀ m, Jvm.runJvmRes bsHooks (m + 23) BackstackStateKt_BackstackMapSerializer_lambda_1_prog
       { st1 with pc := 40, locals := locs40, stack := [.null], jvmHeap := h40 } =
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-        { st1 with pc := 13, locals := locs13, stack := [], jvmHeap := h13 } := fun _ => rfl
+        { st1 with pc := 13, locals := locs13, stack := [], jvmHeap := h13, heap := hp13 } := fun _ => rfl
   let hPre37 := mkRt #[.pair (.ext (.uuid idA)) (.heapRef 15)] 2 [e0Obj]
   let locs37 := setLocal (setLocal locs13 5 (.heapRef 11)) 6 (.heapRef 11)
   let locs37' := setLocal (setLocal (setLocal (setLocal locs37 7 (.i32 0)) 8 (.ext (.uuid idB))) 9 (.ext (.uuid idA))) 10 (.i32 0)
   have h13to37 : ∀ m, Jvm.runJvmRes bsHooks (m + 24) BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-      { st1 with pc := 13, locals := locs13, stack := [], jvmHeap := h13 } =
+      { st1 with pc := 13, locals := locs13, stack := [], jvmHeap := h13, heap := hp13 } =
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-        { st1 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 13], jvmHeap := hPre37 } := fun _ => rfl
+        { st1 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 13], jvmHeap := hPre37, heap := hp13 } := fun _ => rfl
   have hStep37 : Jvm.stepInstr bsHooks
       (.invokestatic "kotlin/collections/MapsKt" "getValue" "(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;")
-      { st1 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 13], jvmHeap := hPre37 } =
-      .inl (some { st1 with pc := 38, locals := locs37', stack := [.heapRef 15], jvmHeap := hPre37 }) := by
+      { st1 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 13], jvmHeap := hPre37, heap := hp13 } =
+      .inl (some { st1 with pc := 38, locals := locs37', stack := [.heapRef 15], jvmHeap := hPre37, heap := hp13 }) := by
     have hraw : Jvm.stepInstr bsHooks
         (.invokestatic "kotlin/collections/MapsKt" "getValue" "(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;")
-        { st1 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 13], jvmHeap := hPre37 } =
+        { st1 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 13], jvmHeap := hPre37, heap := hp13 } =
         match mapLookup? #[(.ext (.uuid idA), .heapRef 15)] (.ext (.uuid idA)) with
-        | some v => .inl (some { st1 with pc := 38, locals := locs37', stack := [v], jvmHeap := hPre37 })
+        | some v => .inl (some { st1 with pc := 38, locals := locs37', stack := [v], jvmHeap := hPre37, heap := hp13 })
         | none => .inr none := rfl
     rw [hraw, mapLookup_single_uuid]
   let hPre58 := mkRt #[.pair (.ext (.uuid idA)) (.heapRef 15)] 2 [e0Obj, e1Obj]
+  let hp58 : BsHeap := { restoredPrevs := [(valA, .null), (valB, .heapRef 15)] }
   let locs58 := setLocal (setLocal locs37' 11 (.heapRef 15)) 12 (.str valB)
   have h38to58 : ∀ m, Jvm.runJvmRes bsHooks (m + 18) BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-      { st1 with pc := 38, locals := locs37', stack := [.heapRef 15], jvmHeap := hPre37 } =
+      { st1 with pc := 38, locals := locs37', stack := [.heapRef 15], jvmHeap := hPre37, heap := hp13 } =
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_1_prog
-        { st1 with pc := 58, locals := locs58, stack := [.heapRef 16, .ext (.uuid idB), .heapRef 13], jvmHeap := hPre58 } := fun _ => rfl
+        { st1 with pc := 58, locals := locs58, stack := [.heapRef 16, .ext (.uuid idB), .heapRef 13], jvmHeap := hPre58, heap := hp58 } := fun _ => rfl
   let hPost58 := mkRt #[.pair (.ext (.uuid idA)) (.heapRef 15), .pair (.ext (.uuid idB)) (.heapRef 16)] 2 [e0Obj, e1Obj]
   have hStep58 : Jvm.stepInstr bsHooks
       (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
-      { st1 with pc := 58, locals := locs58, stack := [.heapRef 16, .ext (.uuid idB), .heapRef 13], jvmHeap := hPre58 } =
-      .inl (some { st1 with pc := 59, locals := locs58, stack := [.null], jvmHeap := hPost58 }) := by
+      { st1 with pc := 58, locals := locs58, stack := [.heapRef 16, .ext (.uuid idB), .heapRef 13], jvmHeap := hPre58, heap := hp58 } =
+      .inl (some { st1 with pc := 59, locals := locs58, stack := [.null], jvmHeap := hPost58, heap := hp58 }) := by
     have hraw : Jvm.stepInstr bsHooks
         (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
-        { st1 with pc := 58, locals := locs58, stack := [.heapRef 16, .ext (.uuid idB), .heapRef 13], jvmHeap := hPre58 } =
+        { st1 with pc := 58, locals := locs58, stack := [.heapRef 16, .ext (.uuid idB), .heapRef 13], jvmHeap := hPre58, heap := hp58 } =
         let prevVal := (mapLookup? #[(.ext (.uuid idA), .heapRef 15)] (.ext (.uuid idB))).getD .null
         let h' := mapPut hPre58 13 (.ext (.uuid idB)) (.heapRef 16)
-        .inl (some { st1 with pc := 59, locals := locs58, stack := [prevVal], jvmHeap := h' }) := rfl
+        .inl (some { st1 with pc := 59, locals := locs58, stack := [prevVal], jvmHeap := h', heap := hp58 }) := rfl
     have hne' : idA ≠ idB := fun h => by subst h; simp at hneSym
     have hlookup : mapLookup? #[(.ext (.uuid idA), .heapRef 15)] (.ext (.uuid idB)) = none := by
       simp [mapLookup?, bsValEq, BEq.beq, bsExtBeq, hne']
@@ -1111,7 +1117,7 @@ theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
       rfl
     rw [hraw, hlookup, hput]; rfl
   have hDeser : Jvm.runJvmRes bsHooks 120 BackstackStateKt_BackstackMapSerializer_lambda_1_prog st1 =
-      some (.heapRef 13, { st1 with pc := 66, locals := locs58, stack := [.heapRef 13], jvmHeap := hPost58 }) := by
+      some (.heapRef 13, { st1 with pc := 66, locals := locs58, stack := [.heapRef 13], jvmHeap := hPost58, heap := hp58 }) := by
     rw [show (120 : Nat) = 89 + 31 from rfl, h0to40 89,
         show (89 : Nat) = 66 + 23 from rfl, h40to13 66,
         show (66 : Nat) = 42 + 24 from rfl, h13to37 42,
@@ -1122,10 +1128,70 @@ theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
         show (23 : Nat) = 22 + 1 from rfl,
         Jvm.runJvmRes_nonbranch bsHooks 22 _ _ _ rfl rfl, hStep58]
     rfl
-  refine ⟨5, midSt, 13, { st1 with pc := 66, locals := locs58, stack := [.heapRef 13], jvmHeap := hPost58 }, 15, 16, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨5, midSt, 13, { st1 with pc := 66, locals := locs58, stack := [.heapRef 13], jvmHeap := hPost58, heap := hp58 }, 15, 16, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · exact (congrArg (Jvm.runJvmRes bsHooks 80 BackstackStateKt_BackstackMapSerializer_lambda_0_prog)
       (rfl : _ = initBsSt [(0, .ext (.fn1 "conv")), (1, .heapRef 3)] hInit)).trans hSerRun
   · rw [hMidEq]
     exact hDeser
+
+/-- Verifies the early-return branch (`if (key !in remainingKeys) return`) of
+`BackstackMapSerializer$lambda$0$0$addEntry`: when `idVisited` is absent from `remainingKeys`,
+`addEntry` returns immediately without mutating `jvmHeap` or `heap`. -/
+theorem backstackMapSerializer_addEntry_already_visited_equiv (idVisited idOther : String)
+    (hne : (idOther == idVisited) = false) (hp : BsHeap) :
+    let (mAddr, h0) := allocMap {} "java/util/Map" #[]
+    let (remAddr, h1) := allocColl h0 "java/util/Set" #[.ext (.uuid idOther)]
+    let (listAddr, h2) := allocColl h1 "java/util/List" #[]
+    ∃ endSt,
+      Jvm.runJvmRes bsHooks 20 BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
+        (initBsSt [(0, .heapRef remAddr), (1, .heapRef mAddr), (2, .heapRef listAddr),
+          (3, .ext (.fn1 "conv")), (4, .ext (.uuid idVisited))] h2 hp) = some (.unit, endSt) ∧
+      endSt.jvmHeap = h2 ∧
+      endSt.heap = hp := by
+  dsimp only [allocMap, allocColl, Jvm.JvmHeap.alloc]
+  let h2 : Jvm.JvmHeap BsExt :=
+    { objects := #[
+        .objArray "java/lang/Object" #[],
+        .instance "java/util/Map" [("entries", .heapRef 0)],
+        .objArray "java/lang/Object" #[.ext (.uuid idOther)],
+        .instance "java/util/Set" [("arr", .heapRef 2)],
+        .objArray "java/lang/Object" #[],
+        .instance "java/util/List" [("arr", .heapRef 4)]
+      ] }
+  let st0 := initBsSt [(0, .heapRef 3), (1, .heapRef 1), (2, .heapRef 5),
+    (3, .ext (.fn1 "conv")), (4, .ext (.uuid idVisited))] h2 hp
+  have h0to2 : ∀ m, Jvm.runJvmRes bsHooks (m + 2) BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog st0 =
+      Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
+        { st0 with pc := 2, stack := [.ext (.uuid idVisited), .heapRef 3] } := fun _ => rfl
+  have hStep2 : Jvm.stepInstr bsHooks
+      (.invokeinterface "java/util/Set" "contains" "(Ljava/lang/Object;)Z")
+      { st0 with pc := 2, stack := [.ext (.uuid idVisited), .heapRef 3] } =
+      .inl (some { st0 with pc := 3, stack := [.i32 0] }) := by
+    have hraw : Jvm.stepInstr bsHooks
+        (.invokeinterface "java/util/Set" "contains" "(Ljava/lang/Object;)Z")
+        { st0 with pc := 2, stack := [.ext (.uuid idVisited), .heapRef 3] } =
+        let found := ([.ext (.uuid idOther)] : List BsVal).any fun x => bsValEq x (.ext (.uuid idVisited))
+        .inl (some { st0 with pc := 3, stack := [.i32 (if found then 1 else 0)] }) := rfl
+    have hne' : idOther ≠ idVisited := fun h => by subst h; simp at hne
+    rw [hraw]
+    simp [bsValEq, BEq.beq, bsExtBeq, hne']
+  have hRun : Jvm.runJvmRes bsHooks 20 BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog st0 =
+      some (.unit, { st0 with pc := 4, stack := [] }) := by
+    rw [show (20 : Nat) = 18 + 2 from rfl, h0to2 18,
+        show (18 : Nat) = 17 + 1 from rfl,
+        Jvm.runJvmRes_nonbranch bsHooks 17 _ _ _ rfl rfl, hStep2]
+    rfl
+  refine ⟨{ st0 with pc := 4, stack := [] }, ?_, rfl, rfl⟩
+  exact (congrArg (Jvm.runJvmRes bsHooks 20 BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog)
+    (rfl : _ = st0)).trans hRun
+
+/-- Verifies `BackstackMapSerializer$lambda$1` traps (`none`, `NoSuchElementException` from `MapsKt.getValue`)
+when a surrogate references a `previousId` that is missing from the map (non-topological input). -/
+theorem backstackMapSerializer_lambda_1_missing_prev_traps (idB idMissing valB : String) :
+    let (s0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance surrCls
+      [("id", .ext (.uuid idB)), ("previousId", .ext (.uuid idMissing)), ("surrogate", .ext (.surrogate valB))])
+    let (listAddr, h1) := allocColl h0 "java/util/List" #[.heapRef s0]
+    Jvm.runJvm bsHooks 80 BackstackStateKt_BackstackMapSerializer_lambda_1_prog
+      (initBsSt [(0, .heapRef listAddr)] h1) = none := rfl
 
 end Navigation.KotlinJvmVerification

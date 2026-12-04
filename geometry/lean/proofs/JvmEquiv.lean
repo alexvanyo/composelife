@@ -316,6 +316,7 @@ private theorem step_rayMarchLoop_call {pc accAddr : Nat}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
     {cls : String} {elems : Array JvmVal} {acc : Array (Int32 × Int32)}
     (hheap : jh.get? accAddr = some (.objArray cls elems))
+    (hbound : elems.size + fuel.toNat < 2 ^ 31)
     (hdec : decodeCoordArray elems = some acc) :
     Jvm.stepInstr geomHooks
         (.invokestatic "com/alexvanyo/composelife/geometry/LineSegmentLeanKt" "f_Geometry_rayMarchLoop___redArg-v0ARYG8"
@@ -334,7 +335,7 @@ private theorem step_rayMarchLoop_call {pc accAddr : Nat}
       let res := jh.alloc (.objArray cls (encodeCoordPairs out))
       .inl (some { pc := pc + 1, stack := .heapRef res.1 :: rest, locals := locs, jvmHeap := res.2, heap := hp }) := by
   unfold Jvm.stepInstr
-  simp [Jvm.stepInvokeStaticGeneric, stepIntOffsetStatic, Jvm.JvmVal.asI32?, Jvm.JvmVal.asF64?, hheap, hdec]
+  simp [Jvm.stepInvokeStaticGeneric, stepIntOffsetStatic, Jvm.JvmVal.asI32?, Jvm.JvmVal.asF64?, hheap, hbound, hdec]
 
 private def geoDcmpg (a b : Float) : UInt32 :=
   if a < b then 4294967295 else if a == b then 0 else 1
@@ -805,7 +806,9 @@ private theorem seg_from132 (k : Nat) (startX startY endX endY : Float)
     (h8 : locs 8 = .i32 startCellX.toUInt32)
     (h9 : locs 9 = .i32 startCellY.toUInt32)
     (h10 : locs 10 = .i32 endCellX.toUInt32)
-    (h11 : locs 11 = .i32 endCellY.toUInt32) :
+    (h11 : locs 11 = .i32 endCellY.toUInt32)
+    (hbound : 2 + (Geometry.absInt (endCellX - startCellX) + Geometry.absInt (endCellY - startCellY) + 2).toNat <
+      2 ^ 31) :
     ∃ outAddr st',
       Jvm.runJvmResFast geomHooks (k + 120) f_Geometry_rayMarchSegmentCoords_prog 132
           (f_Geometry_rayMarchSegmentCoords_prog.drop 132)
@@ -865,6 +868,10 @@ private theorem seg_from132 (k : Nat) (startX startY endX endY : Float)
   have ha2_in_h5 : h5.get? a2.1 = some (.objArray "java/lang/Object" #[pair0, pair1]) := by
     rw [← hpush2]
     exact get?_set_self a2.2 a2.1 _ ha2_lt
+  have hbound' : (#[pair0, pair1] : Array JvmVal).size +
+      (((Geometry.absInt (endCellX.sub startCellX).toUInt32.toInt32).add
+        (Geometry.absInt (endCellY.sub startCellY).toUInt32.toInt32)).add (UInt32.ofNat 2)).toNat < 2 ^ 31 :=
+    hbound
   refine ⟨?outAddr, ?st', ?hrun, ?hget⟩
   case hrun =>
     geo_chunk
@@ -936,7 +943,7 @@ private theorem seg_from132 (k : Nat) (startX startY endX endY : Float)
     geo_step (step_aastore hnn1 ha2_self (by simp [copied2]))
     geo_chunk
     rw [h0, h2, h16, h17, h10, h11, h8, h9]
-    geo_step (step_rayMarchLoop_call ha2_in_h5
+    geo_step (step_rayMarchLoop_call ha2_in_h5 hbound'
       (by simpa [pair0, pair1, encodeCoordPairs] using
         decodeCoordArray_encodeCoordPairs #[(startCellX, startCellY), (endCellX, endCellY)]))
     geo_chunk
@@ -974,7 +981,9 @@ private theorem seg_from98 (k : Nat) (startX startY endX endY : Float)
     (h8 : locs 8 = .i32 startCellX.toUInt32)
     (h9 : locs 9 = .i32 startCellY.toUInt32)
     (h10 : locs 10 = .i32 endCellX.toUInt32)
-    (h11 : locs 11 = .i32 endCellY.toUInt32) :
+    (h11 : locs 11 = .i32 endCellY.toUInt32)
+    (hbound : 2 + (Geometry.absInt (endCellX - startCellX) + Geometry.absInt (endCellY - startCellY) + 2).toNat <
+      2 ^ 31) :
     let dy := endY - startY
     let stepY : Int32 := if dy > 0.0 then 1 else if dy < 0.0 then -1 else 0
     ∃ outAddr st',
@@ -1001,7 +1010,7 @@ private theorem seg_from98 (k : Nat) (startX startY endX endY : Float)
       rfl rfl rfl rfl
       (by simp [locs', Jvm.setLocal, h0]) (by simp [locs', Jvm.setLocal, h2])
       (by simp [locs', Jvm.setLocal, h8]) (by simp [locs', Jvm.setLocal, h9])
-      (by simp [locs', Jvm.setLocal, h10]) (by simp [locs', Jvm.setLocal, h11])
+      (by simp [locs', Jvm.setLocal, h10]) (by simp [locs', Jvm.setLocal, h11]) hbound
     rcases hrun132 with ⟨outAddr, st', hrun, hget⟩
     refine ⟨outAddr, st', ?_, hget⟩
     rw [← hrun]
@@ -1026,7 +1035,7 @@ private theorem seg_from98 (k : Nat) (startX startY endX endY : Float)
         rfl rfl rfl rfl
         (by simp [locs', Jvm.setLocal, h0]) (by simp [locs', Jvm.setLocal, h2])
         (by simp [locs', Jvm.setLocal, h8]) (by simp [locs', Jvm.setLocal, h9])
-        (by simp [locs', Jvm.setLocal, h10]) (by simp [locs', Jvm.setLocal, h11])
+        (by simp [locs', Jvm.setLocal, h10]) (by simp [locs', Jvm.setLocal, h11]) hbound
       rcases hrun132 with ⟨outAddr, st', hrun, hget⟩
       refine ⟨outAddr, st', ?_, hget⟩
       rw [← hrun]
@@ -1054,7 +1063,7 @@ private theorem seg_from98 (k : Nat) (startX startY endX endY : Float)
         rfl rfl rfl rfl
         (by simp [locs', Jvm.setLocal, h0]) (by simp [locs', Jvm.setLocal, h2])
         (by simp [locs', Jvm.setLocal, h8]) (by simp [locs', Jvm.setLocal, h9])
-        (by simp [locs', Jvm.setLocal, h10]) (by simp [locs', Jvm.setLocal, h11])
+        (by simp [locs', Jvm.setLocal, h10]) (by simp [locs', Jvm.setLocal, h11]) hbound
       rcases hrun132 with ⟨outAddr, st', hrun, hget⟩
       refine ⟨outAddr, st', ?_, hget⟩
       rw [← hrun]
@@ -1081,7 +1090,9 @@ private theorem seg_from54 (k : Nat) (startX startY endX endY : Float)
     (h8 : locs 8 = .i32 startCellX.toUInt32)
     (h9 : locs 9 = .i32 startCellY.toUInt32)
     (h10 : locs 10 = .i32 endCellX.toUInt32)
-    (h11 : locs 11 = .i32 endCellY.toUInt32) :
+    (h11 : locs 11 = .i32 endCellY.toUInt32)
+    (hbound : 2 + (Geometry.absInt (endCellX - startCellX) + Geometry.absInt (endCellY - startCellY) + 2).toNat <
+      2 ^ 31) :
     let dx := endX - startX
     let dy := endY - startY
     let stepX : Int32 := if dx > 0.0 then 1 else if dx < 0.0 then -1 else 0
@@ -1111,7 +1122,7 @@ private theorem seg_from54 (k : Nat) (startX startY endX endY : Float)
       rfl rfl rfl rfl
       (by simp [locs', locs0, Jvm.setLocal, h0]) (by simp [locs', locs0, Jvm.setLocal, h2])
       (by simp [locs', locs0, Jvm.setLocal, h8]) (by simp [locs', locs0, Jvm.setLocal, h9])
-      (by simp [locs', locs0, Jvm.setLocal, h10]) (by simp [locs', locs0, Jvm.setLocal, h11])
+      (by simp [locs', locs0, Jvm.setLocal, h10]) (by simp [locs', locs0, Jvm.setLocal, h11]) hbound
     rcases hrun98 with ⟨outAddr, st', hrun, hget⟩
     refine ⟨outAddr, st', ?_, hget⟩
     rw [← hrun]
@@ -1143,7 +1154,7 @@ private theorem seg_from54 (k : Nat) (startX startY endX endY : Float)
         rfl rfl rfl rfl
         (by simp [locs', locs0, Jvm.setLocal, h0]) (by simp [locs', locs0, Jvm.setLocal, h2])
         (by simp [locs', locs0, Jvm.setLocal, h8]) (by simp [locs', locs0, Jvm.setLocal, h9])
-        (by simp [locs', locs0, Jvm.setLocal, h10]) (by simp [locs', locs0, Jvm.setLocal, h11])
+        (by simp [locs', locs0, Jvm.setLocal, h10]) (by simp [locs', locs0, Jvm.setLocal, h11]) hbound
       rcases hrun98 with ⟨outAddr, st', hrun, hget⟩
       refine ⟨outAddr, st', ?_, hget⟩
       rw [← hrun]
@@ -1178,7 +1189,7 @@ private theorem seg_from54 (k : Nat) (startX startY endX endY : Float)
         rfl rfl rfl rfl
         (by simp [locs', locs0, Jvm.setLocal, h0]) (by simp [locs', locs0, Jvm.setLocal, h2])
         (by simp [locs', locs0, Jvm.setLocal, h8]) (by simp [locs', locs0, Jvm.setLocal, h9])
-        (by simp [locs', locs0, Jvm.setLocal, h10]) (by simp [locs', locs0, Jvm.setLocal, h11])
+        (by simp [locs', locs0, Jvm.setLocal, h10]) (by simp [locs', locs0, Jvm.setLocal, h11]) hbound
       rcases hrun98 with ⟨outAddr, st', hrun, hget⟩
       refine ⟨outAddr, st', ?_, hget⟩
       rw [← hrun]
@@ -1201,7 +1212,9 @@ private theorem seg_from54 (k : Nat) (startX startY endX endY : Float)
       exact branch_goto_eq rfl
 
 theorem rayMarchSegmentCoords_equiv (startX startY endX endY : Float)
-    (startCellX startCellY endCellX endCellY : Int32) :
+    (startCellX startCellY endCellX endCellY : Int32)
+    (hbound : 2 + (Geometry.absInt (endCellX - startCellX) + Geometry.absInt (endCellY - startCellY) + 2).toNat <
+      2 ^ 31) :
     ∃ outAddr st',
       Jvm.runJvmRes geomHooks 250 f_Geometry_rayMarchSegmentCoords_prog
           (initJvmState
@@ -1291,7 +1304,7 @@ theorem rayMarchSegmentCoords_equiv (startX startY endX endY : Float)
       have hx_u : startCellX.toUInt32 = endCellX.toUInt32 := congrArg Int32.toUInt32 hx
       have hy_u : startCellY.toUInt32 ≠ endCellY.toUInt32 := fun h => hy (congrArg UInt32.toInt32 h)
       have hrun54 := seg_from54 28 startX startY endX endY startCellX startCellY endCellX endCellY locsBase
-        rfl rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl rfl rfl rfl rfl hbound
       rcases hrun54 with ⟨outAddr, st', hrun, hget⟩
       refine ⟨outAddr, st', ?_, hget⟩
       apply Jvm.runJvmRes_of_runJvmResFast0 geomHooks _ _ _ _ rfl
@@ -1308,7 +1321,7 @@ theorem rayMarchSegmentCoords_equiv (startX startY endX endY : Float)
     simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     have hx_u : startCellX.toUInt32 ≠ endCellX.toUInt32 := fun h => hx (congrArg UInt32.toInt32 h)
     have hrun54 := seg_from54 31 startX startY endX endY startCellX startCellY endCellX endCellY locsBase
-      rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl hbound
     rcases hrun54 with ⟨outAddr, st', hrun, hget⟩
     refine ⟨outAddr, st', ?_, hget⟩
     apply Jvm.runJvmRes_of_runJvmResFast0 geomHooks _ _ _ _ rfl
