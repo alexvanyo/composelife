@@ -93,6 +93,17 @@ def sliderThemeHooks
     Jvm.JvmHooks SliderThemeExt SliderThemeHeap :=
   mkComposeHooks
     (descArity := liftedDescArity)
+    (userEqualsModeled := fun
+      | .valueRangeObj _ | .sliderColorsObj _ | .darkCfg _ | .colorSchemeTag _
+      | .typographyObj _ | .provided _ | .resLoading | .resFailure | .resSuccess _ => true
+      | _ => false)
+    (userRefEq? := fun a b =>
+      match a, b with
+      | .prefsProvider, .prefsProvider
+      | .composeLifePrefs, .composeLifePrefs
+      | .themeSingleton, .themeSingleton
+      | .localAppliedKey, .localAppliedKey => some true
+      | _, _ => none)
     (userInstanceOf := fun u cls =>
       match u, cls with
       | .resFailure, "com/alexvanyo/composelife/resourcestate/ResourceState$Failure" => true
@@ -161,7 +172,7 @@ def sliderThemeHooks
       match cls, method, args with
       | "androidx/compose/material3/SliderKt", "Slider",
           [.ext (.user (.sliderStateObj initValBits steps rangeTag)), onValChange, modVal, enVal, onFinished,
-           .ext (.user (.sliderColorsObj colorsTag)), .ext .interactionSource, _, _, .ext .composer, .i32 _,
+           .ext (.user (.sliderColorsObj colorsTag)), .ext (.interactionSource _), _, _, .ext .composer, .i32 _,
            .i32 defaultMask] =>
         -- Bits 0..6 correspond to verified params (state, onValueChange, modifier, enabled, onFinished, colors, interactionSource).
         if (defaultMask &&& 127) != 0 then none
@@ -462,7 +473,8 @@ theorem theme_composeLifeTheme_idempotent_equiv (alreadyApplied darkTheme : Bool
         (initComposeState
           [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
            (2, .ext .composer), (3, .i32 0)]
-          { user := { themeAlreadyApplied := alreadyApplied } }) =
+          { lambdas := [(0, ("userContent", []))], nextLambdaId := 1,
+            user := { themeAlreadyApplied := alreadyApplied } }) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes =
         (if alreadyApplied then
@@ -484,7 +496,9 @@ private def runThemeSkip (alreadyApplied darkTheme : Bool) :
        (2, .ext .composer), (3, .i32 0)]
       hp jh
   match Jvm.runJvmResFast hooks 250 ThemeKt_ComposeLifeTheme_1_prog 0
-      ThemeKt_ComposeLifeTheme_1_prog (initSt { user := { themeAlreadyApplied := alreadyApplied } } {}) with
+      ThemeKt_ComposeLifeTheme_1_prog
+      (initSt { lambdas := [(0, ("userContent", []))], nextLambdaId := 1,
+                user := { themeAlreadyApplied := alreadyApplied } } {}) with
   | none => none
   | some (r1, st1) =>
     match Jvm.runJvmResFast hooks 250 ThemeKt_ComposeLifeTheme_1_prog 0
@@ -502,7 +516,8 @@ theorem theme_skipping_soundness (alreadyApplied darkTheme : Bool) :
         hp jh
     ∃ st1 st2,
       Jvm.runJvmRes hooks 250 ThemeKt_ComposeLifeTheme_1_prog
-        (initSt { user := { themeAlreadyApplied := alreadyApplied } } {}) = some (.unit, st1) ∧
+        (initSt { lambdas := [(0, ("userContent", []))], nextLambdaId := 1,
+                  user := { themeAlreadyApplied := alreadyApplied } } {}) = some (.unit, st1) ∧
       Jvm.runJvmRes hooks 250 ThemeKt_ComposeLifeTheme_1_prog
         (initSt (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
       st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
@@ -515,7 +530,8 @@ theorem theme_skipping_soundness (alreadyApplied darkTheme : Bool) :
       (initComposeState
         [(0, .i32 (if darkTheme then 1 else 0)), (1, .ext (.lambda "userContent" 0 2)),
          (2, .ext .composer), (3, .i32 0)]
-        { user := { themeAlreadyApplied := alreadyApplied } } {}) with
+        { lambdas := [(0, ("userContent", []))], nextLambdaId := 1,
+          user := { themeAlreadyApplied := alreadyApplied } } {}) with
   | none => simp [h1] at heval
   | some p1 =>
     cases p1 with

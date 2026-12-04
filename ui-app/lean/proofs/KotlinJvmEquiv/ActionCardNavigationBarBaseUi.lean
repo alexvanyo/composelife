@@ -111,6 +111,8 @@ def navBarHooks
       Option (List UiNode × Jvm.JvmHeap NavBarExt × NavBarHeap)) :
     Jvm.JvmHooks NavBarExt NavBarHeap :=
   mkComposeHooks
+    (userEqualsModeled := fun _ => true)
+    (userRefEq? := fun a b => some (a == b))
     (isSubtypeOf := fun a b =>
       a == b || b == "java/lang/Object" ||
       (b == "kotlin/jvm/functions/Function0" &&
