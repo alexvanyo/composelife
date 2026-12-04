@@ -478,18 +478,20 @@ private theorem stepStatic_copyPrefix_heap
       cls = "com/alexvanyo/composelife/model/PlaintextLeanKt" ∨ cls = "com/alexvanyo/composelife/model/RleLeanKt")
     (hsrc : jh.get? srcAddr = some (.objArray srcCls srcElems))
     (hdst : jh.get? dstAddr = some (.objArray dstCls dstElems))
-    (hi : i.toNat ≤ n.toNat) (hns : n.toNat ≤ srcElems.size) (hnd : n.toNat ≤ dstElems.size) :
+    (hi : i.toNat ≤ n.toNat) (hns : n.toNat ≤ srcElems.size) (hnd : n.toNat ≤ dstElems.size)
+    (hn31 : n.toNat < 2147483648) :
     stepInvokeStatic ⟨pc, .heapRef dstAddr :: .i32 i :: .i32 n :: .heapRef srcAddr :: inst :: rest, locs, jh, hp⟩
       cls "f_Algorithm_copyPrefix___redArg-yOCu0fQ" "(Ljava/lang/Object;[Ljava/lang/Object;II[Ljava/lang/Object;)V" =
       .inl (some ⟨pc + 1, rest, locs,
         jh.set dstAddr (.objArray dstCls (copyObjArrayPrefix srcElems dstElems n i (n.toNat + 1))),
         hp⟩) := by
-  have hcond : (decide (i.toNat ≤ n.toNat) && decide (n.toNat ≤ srcElems.size) && decide (n.toNat ≤ dstElems.size)) = true := by
-    simp [hi, hns, hnd]
+  have hcond : (decide (i.toNat ≤ n.toNat) && decide (n.toNat ≤ srcElems.size) &&
+      decide (n.toNat ≤ dstElems.size) && decide (n.toNat < 2147483648)) = true := by
+    simp [hi, hns, hnd, hn31]
   rcases hcls with rfl | rfl | rfl | rfl | rfl <;>
     (refine Eq.trans (b := match jh.get? srcAddr, jh.get? dstAddr with
       | some (.objArray _ se), some (.objArray dc de) =>
-        if i.toNat ≤ n.toNat && n.toNat ≤ se.size && n.toNat ≤ de.size then
+        if i.toNat ≤ n.toNat && n.toNat ≤ se.size && n.toNat ≤ de.size && n.toNat < 2147483648 then
           .inl (some ⟨pc + 1, rest, locs,
             jh.set dstAddr (.objArray dc (copyObjArrayPrefix se de n i (n.toNat + 1))), hp⟩)
         else .inr none
@@ -750,7 +752,8 @@ private theorem growBufPush_spec (cls : String)
               show (1 : UInt32).toNat % 32 = 1 from by decide, Nat.shiftLeft_eq, Nat.pow_one]
             exact Nat.mod_eq_of_lt (by omega)
           rw [hcap_nat, UInt32.toNat_add, hshl, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
-          omega))]
+          omega)
+        (by omega))]
       heap_step_blk (growBufPushProg cls)
       split_res_fuel 1; rw [runJvmResFast_anewarray_obj (by decide)]
       change runJvmResFast _ _ _ _ ⟨_, _, _, jb0, hp⟩ = _

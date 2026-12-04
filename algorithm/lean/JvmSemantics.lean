@@ -490,6 +490,27 @@ def boxCellBox (b : Int32 × Int32 × Int32 × Int32) : JvmVal :=
     (.pair (.boxedInt b.2.1.toUInt32)
       (.pair (.boxedInt b.2.2.1.toUInt32) (.boxedInt b.2.2.2.toUInt32)))
 
+/-- All L4 arrays cover `[0, l4Mask + 1)` within signed 32-bit JVM limits, and `l4Count ≤ l4Mask + 1`. -/
+def arenaL4TableOk (a : Algorithm.FlatHashLifeArena) : Bool :=
+  let cap := a.l4Mask.toNat + 1
+  cap < 2147483648 &&
+  a.l4Count.toNat ≤ cap &&
+  cap ≤ a.l4Nw.size && cap ≤ a.l4Ne.size &&
+  cap ≤ a.l4Sw.size && cap ≤ a.l4Se.size &&
+  cap ≤ a.l4StepRes.size && cap ≤ a.l4HasRes.size &&
+  cap ≤ a.l4Buckets.size && cap ≤ a.l4Next.size
+
+/-- All Cell arrays cover `[0, cellMask + 1)` within signed 32-bit JVM limits, and `cellCount ≤ cellMask + 1`. -/
+def arenaCellTableOk (a : Algorithm.FlatHashLifeArena) : Bool :=
+  let cap := a.cellMask.toNat + 1
+  cap < 2147483648 &&
+  a.cellCount.toNat ≤ cap &&
+  cap ≤ a.cellNw.size && cap ≤ a.cellNe.size &&
+  cap ≤ a.cellSw.size && cap ≤ a.cellSe.size &&
+  cap ≤ a.cellLevel.size && cap ≤ a.cellPop.size &&
+  cap ≤ a.cellStepRes.size &&
+  cap ≤ a.cellBuckets.size && cap ≤ a.cellNext.size
+
 def algStepInvokeVirtual (st : JvmState) (cls method _desc : String) : Option JvmState ⊕ Option JvmVal :=
   match cls, method, st.stack with
   | "com/alexvanyo/composelife/algorithm/FlatHashLifeArena", "canCopySubgraphFrom",
@@ -555,19 +576,23 @@ def algStepInvokeVirtual (st : JvmState) (cls method _desc : String) : Option Jv
       .i32 se :: .i32 sw :: .i32 ne :: .i32 nw :: .i32 lvl :: .ext (.arenaRef id) :: rest =>
     match st.heap.arenas[id]? with
     | some a =>
-      let (resId, a') := a.internCellNode lvl.toUInt8 nw ne sw se
-      .inl (some { st with
-        pc := st.pc + 1, stack := .i32 resId :: rest,
-        heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+      if arenaCellTableOk a && (lvl.toUInt8 != 5 || arenaL4TableOk a) then
+        let (resId, a') := a.internCellNode lvl.toUInt8 nw ne sw se
+        .inl (some { st with
+          pc := st.pc + 1, stack := .i32 resId :: rest,
+          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+      else .inr none
     | none => .inr none
   | "com/alexvanyo/composelife/algorithm/FlatHashLifeArena", "internLevel4-PT-fW9Q",
       .i64 se :: .i64 sw :: .i64 ne :: .i64 nw :: .ext (.arenaRef id) :: rest =>
     match st.heap.arenas[id]? with
     | some a =>
-      let (resId, a') := a.internLevel4 nw ne sw se
-      .inl (some { st with
-        pc := st.pc + 1, stack := .i32 resId :: rest,
-        heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+      if arenaL4TableOk a then
+        let (resId, a') := a.internLevel4 nw ne sw se
+        .inl (some { st with
+          pc := st.pc + 1, stack := .i32 resId :: rest,
+          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+      else .inr none
     | none => .inr none
   | "com/alexvanyo/composelife/model/HashLifeStepState", "getMacroCell", .ext (.hlState s) :: rest =>
     .inl (some { st with pc := st.pc + 1, stack := .ext (.mc s.macroCell) :: rest })
@@ -1283,25 +1308,6 @@ def arenaCellIdxOk (a : Algorithm.FlatHashLifeArena) (id : UInt32) : Bool :=
   id.toNat < a.cellLevel.size && id.toNat < a.cellPop.size &&
   id.toNat < a.cellStepRes.size
 
-/-- All L4 arrays cover `[0, l4Mask + 1)` within signed 32-bit JVM limits, and `l4Count ≤ l4Mask + 1`. -/
-def arenaL4TableOk (a : Algorithm.FlatHashLifeArena) : Bool :=
-  let cap := a.l4Mask.toNat + 1
-  cap < 2147483648 &&
-  a.l4Count.toNat ≤ cap &&
-  cap ≤ a.l4Nw.size && cap ≤ a.l4Ne.size &&
-  cap ≤ a.l4Sw.size && cap ≤ a.l4Se.size &&
-  cap ≤ a.l4StepRes.size && cap ≤ a.l4HasRes.size
-
-/-- All Cell arrays cover `[0, cellMask + 1)` within signed 32-bit JVM limits, and `cellCount ≤ cellMask + 1`. -/
-def arenaCellTableOk (a : Algorithm.FlatHashLifeArena) : Bool :=
-  let cap := a.cellMask.toNat + 1
-  cap < 2147483648 &&
-  a.cellCount.toNat ≤ cap &&
-  cap ≤ a.cellNw.size && cap ≤ a.cellNe.size &&
-  cap ≤ a.cellSw.size && cap ≤ a.cellSe.size &&
-  cap ≤ a.cellLevel.size && cap ≤ a.cellPop.size &&
-  cap ≤ a.cellStepRes.size
-
 /-- Bounds certifying 1-level child indices for `nodeId` in `a` match `a.cellLevel[nodeId]`. -/
 def arenaCellChildrenOk (a : Algorithm.FlatHashLifeArena) (id : UInt32) : Bool :=
   arenaCellIdxOk a id &&
@@ -1856,7 +1862,8 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
         .i32 se :: .i32 sw :: .i32 ne :: .i32 nw :: .i32 lvl :: .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        if nodeId.toNat < 2147483648 && nodeId.toNat < a.cellStepRes.size then
+        if arenaCellTableOk a && (lvl.toUInt8 != 5 || arenaL4TableOk a) &&
+            nodeId.toNat < 2147483648 && nodeId.toNat < a.cellStepRes.size then
           let (r, a') := a.combineQuadrants nodeId lvl.toUInt8 nw ne sw se
           .inl (some { st with
             pc := st.pc + 1, stack := .i32 r :: rest,
@@ -2097,19 +2104,23 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
     | "f_Algorithm_copyU64", .ext (.u64Ref dstId) :: .i32 i :: .i32 n :: .ext (.u64Ref srcId) :: rest =>
       match st.heap.u64Arrays[srcId]?, st.heap.u64Arrays[dstId]? with
       | some src, some dst =>
-        let dst' := Algorithm.copyU64 src n i dst
-        .inl (some { st with
-          pc := st.pc + 1, stack := rest,
-          heap := { st.heap with u64Arrays := st.heap.u64Arrays.set dstId dst' } })
+        if n.toNat ≤ src.size && n.toNat ≤ dst.size && n.toNat < 2147483648 then
+          let dst' := Algorithm.copyU64 src n i dst
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with u64Arrays := st.heap.u64Arrays.set dstId dst' } })
+        else .inr none
       | _, _ => .inr none
     | "f_Algorithm_AsciiBytes_replicate___redArg", .i32 v :: .i32 n :: rest =>
       let b := v.toUInt8
       if hb : b < 128 then
-        let newId := st.heap.asciiArrays.length
-        let arr := Algorithm.AsciiBytes.replicate n b hb
-        .inl (some { st with
-          pc := st.pc + 1, stack := .ext (.asciiRef newId) :: rest,
-          heap := { st.heap with asciiArrays := st.heap.asciiArrays ++ [arr] } })
+        if n.toNat < 2147483648 then
+          let newId := st.heap.asciiArrays.length
+          let arr := Algorithm.AsciiBytes.replicate n b hb
+          .inl (some { st with
+            pc := st.pc + 1, stack := .ext (.asciiRef newId) :: rest,
+            heap := { st.heap with asciiArrays := st.heap.asciiArrays ++ [arr] } })
+        else .inr none
       else .inr none
     | "f_Algorithm_AsciiBytes_set___redArg", .i32 v :: .i32 i :: .ext (.asciiRef id) :: rest =>
       let b := v.toUInt8
@@ -2142,10 +2153,12 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
       match st.heap.u64Arrays[cId]?, st.heap.asciiArrays[gId]? with
       | some cells, some g =>
         if ha : ab < 128 then
-          let g' := Algorithm.fillGrid cells minX.toInt32 minY.toInt32 w h ab ha i limit g
-          .inl (some { st with
-            pc := st.pc + 1, stack := rest,
-            heap := { st.heap with asciiArrays := st.heap.asciiArrays.set gId g' } })
+          if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+            let g' := Algorithm.fillGrid cells minX.toInt32 minY.toInt32 w h ab ha i limit g
+            .inl (some { st with
+              pc := st.pc + 1, stack := rest,
+              heap := { st.heap with asciiArrays := st.heap.asciiArrays.set gId g' } })
+          else .inr none
         else .inr none
       | _, _ => .inr none
     | "f_Algorithm_gridRows", .ext (.strGrowBuf acc) :: .i32 r :: .i32 h :: .i32 w :: .ext (.asciiRef gId) :: rest =>
@@ -2189,9 +2202,11 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
     | "f_Algorithm_cellBounds", .i32 maxY :: .i32 minY :: .i32 maxX :: .i32 minX :: .i32 limit :: .i32 i :: .ext (.u64Ref cId) :: rest =>
       match st.heap.u64Arrays[cId]? with
       | some cells =>
-        let b := Algorithm.cellBounds cells i limit
-          minX.toInt32 maxX.toInt32 minY.toInt32 maxY.toInt32
-        .inl (some { st with pc := st.pc + 1, stack := boxCellBox b :: rest })
+        if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+          let b := Algorithm.cellBounds cells i limit
+            minX.toInt32 maxX.toInt32 minY.toInt32 maxY.toInt32
+          .inl (some { st with pc := st.pc + 1, stack := boxCellBox b :: rest })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_cellBox", .ext (.u64Ref cId) :: rest =>
       match st.heap.u64Arrays[cId]? with
@@ -2281,9 +2296,11 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
     | "f_Algorithm_cellBoundsLoop", .i64 maxY :: .i64 maxX :: .i64 minY :: .i64 minX :: .i32 limit :: .i32 i :: .ext (.u64Ref cId) :: rest =>
       match st.heap.u64Arrays[cId]? with
       | some cells =>
-        let r := Algorithm.cellBoundsLoop cells i limit minX minY maxX maxY
-        let boxed := .pair (.boxedULong r.1) (.pair (.boxedULong r.2.1) (.pair (.boxedULong r.2.2.1) (.boxedULong r.2.2.2)))
-        .inl (some { st with pc := st.pc + 1, stack := boxed :: rest })
+        if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+          let r := Algorithm.cellBoundsLoop cells i limit minX minY maxX maxY
+          let boxed := .pair (.boxedULong r.1) (.pair (.boxedULong r.2.1) (.pair (.boxedULong r.2.2.1) (.boxedULong r.2.2.2)))
+          .inl (some { st with pc := st.pc + 1, stack := boxed :: rest })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_cellsToMacroCell___closed__2", rest =>
       .inl (some { st with
@@ -2303,7 +2320,7 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
         .heapRef dstAddr :: .i32 i :: .i32 n :: .heapRef srcAddr :: _inst :: rest =>
       match st.jvmHeap.get? srcAddr, st.jvmHeap.get? dstAddr with
       | some (.objArray _ srcElems), some (.objArray dstCls dstElems) =>
-        if i.toNat ≤ n.toNat && n.toNat ≤ srcElems.size && n.toNat ≤ dstElems.size then
+        if i.toNat ≤ n.toNat && n.toNat ≤ srcElems.size && n.toNat ≤ dstElems.size && n.toNat < 2147483648 then
           let dst' := copyObjArrayPrefix srcElems dstElems n i (n.toNat + 1)
           .inl (some { st with
             pc := st.pc + 1, stack := rest,
@@ -2535,20 +2552,24 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
     | "f_Algorithm_life105Bounds", .i32 maxY :: .i32 minY :: .i32 minX :: .i32 limit :: .i32 i :: .ext (.u64Ref cId) :: rest =>
       match st.heap.u64Arrays[cId]? with
       | some cells =>
-        let r := Algorithm.life105Bounds cells i limit
-          minX.toInt32 minY.toInt32 maxY.toInt32
-        .inl (some { st with
-          pc := st.pc + 1,
-          stack := .pair (.boxedInt r.1.toUInt32) (.pair (.boxedInt r.2.1.toUInt32) (.boxedInt r.2.2.toUInt32)) :: rest })
+        if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+          let r := Algorithm.life105Bounds cells i limit
+            minX.toInt32 minY.toInt32 maxY.toInt32
+          .inl (some { st with
+            pc := st.pc + 1,
+            stack := .pair (.boxedInt r.1.toUInt32) (.pair (.boxedInt r.2.1.toUInt32) (.boxedInt r.2.2.toUInt32)) :: rest })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_life105Rest", .ext (.u64Ref accId) :: .i32 limit :: .i32 i :: .i32 minX :: .ext (.u64Ref cId) :: rest =>
       match st.heap.u64Arrays[cId]?, st.heap.u64Arrays[accId]? with
       | some cells, some acc =>
-        let res := Algorithm.life105Rest cells minX.toInt32 i limit acc
-        let newId := st.heap.u64Arrays.length
-        .inl (some { st with
-          pc := st.pc + 1, stack := .ext (.u64Ref newId) :: rest,
-          heap := { st.heap with u64Arrays := st.heap.u64Arrays ++ [res] } })
+        if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+          let res := Algorithm.life105Rest cells minX.toInt32 i limit acc
+          let newId := st.heap.u64Arrays.length
+          .inl (some { st with
+            pc := st.pc + 1, stack := .ext (.u64Ref newId) :: rest,
+            heap := { st.heap with u64Arrays := st.heap.u64Arrays ++ [res] } })
+        else .inr none
       | _, _ => .inr none
     | "f_Algorithm_macroCellAt", .i32 i :: .heapRef nodesAddr :: rest =>
       match st.jvmHeap.get? nodesAddr with

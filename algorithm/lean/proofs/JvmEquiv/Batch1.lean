@@ -343,10 +343,116 @@ theorem access_cellNodeHash_equiv (l nw ne sw se : UInt32) :
       (initJvmState [(0, .i32 l), (1, .i32 nw), (2, .i32 ne), (3, .i32 sw), (4, .i32 se)]) =
       some (.i32 (Algorithm.cellNodeHash l nw ne sw se)) := by rfl
 
-theorem serializeLife105Block_equiv (cells : Array UInt64) (minX minY maxY : Int32) :
+private theorem runJvmValFast_invokestatic_step {f1 : Nat} {prog : List JvmInstr} {pc : Nat}
+    {cls method desc : String} {rest : List JvmInstr} {pc0 : Nat} {stk stk' : List JvmVal}
+    {locs : Nat → JvmVal} {jh jh' : Jvm.JvmHeap AlgExt} {hp hp' : AlgHeap}
+    (hs : stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩ cls method desc =
+      .inl (some ⟨pc + 1, stk', locs, jh', hp'⟩)) :
+    runJvmValFast (f1 + 1) prog pc (.invokestatic cls method desc :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
+      runJvmValFast f1 prog (pc + 1) rest ⟨pc + 1, stk', locs, jh', hp'⟩ := by
+  rw [runJvmValFast_step_nonbranch f1 prog pc (.invokestatic cls method desc) rest _ rfl (by intro ⟨h, _⟩; cases h)]
+  change (match stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩ cls method desc with
+    | .inl (some st') => if st'.pc = pc + 1 then runJvmValFast f1 prog (pc + 1) rest st'
+        else runJvmValFast f1 prog st'.pc (prog.drop st'.pc) st'
+    | .inl none => none
+    | .inr (some v) => some v
+    | .inr none => none) = _
+  rw [hs]; simp
+
+private theorem stepStatic_asciiReplicate_life105 (pc : Nat) (n v : UInt32)
+    (rest : List JvmVal) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt)
+    (ar : List Algorithm.FlatHashLifeArena) (u64 : List (Array UInt64))
+    (hb : v.toUInt8 < 128) (hn : n.toNat < 2147483648) :
+    stepInvokeStatic ⟨pc, .i32 v :: .i32 n :: rest, locs, jh, ⟨ar, u64, []⟩⟩
+        "com/alexvanyo/composelife/model/Life105LeanKt"
+        "f_Algorithm_AsciiBytes_replicate___redArg-LMfZGw8" "(IB)[B" =
+      .inl (some ⟨pc + 1, .ext (.asciiRef 0) :: rest, locs, jh,
+        ⟨ar, u64, [Algorithm.AsciiBytes.replicate n v.toUInt8 hb]⟩⟩) := by
+  have h : stepInvokeStatic ⟨pc, .i32 v :: .i32 n :: rest, locs, jh, ⟨ar, u64, []⟩⟩
+      "com/alexvanyo/composelife/model/Life105LeanKt"
+      "f_Algorithm_AsciiBytes_replicate___redArg-LMfZGw8" "(IB)[B" =
+      (if h : v.toUInt8 < 128 then
+        if n.toNat < 2147483648 then
+          .inl (some ⟨pc + 1, .ext (.asciiRef 0) :: rest, locs, jh,
+            ⟨ar, u64, [Algorithm.AsciiBytes.replicate n v.toUInt8 h]⟩⟩)
+        else .inr none
+      else .inr none) := rfl
+  rw [h]; simp only [hb, hn, ↓reduceIte, ↓reduceDIte]
+
+private theorem stepStatic_asciiReplicate_rle (pc : Nat) (n v : UInt32)
+    (rest : List JvmVal) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt)
+    (ar : List Algorithm.FlatHashLifeArena) (u64 : List (Array UInt64))
+    (hb : v.toUInt8 < 128) (hn : n.toNat < 2147483648) :
+    stepInvokeStatic ⟨pc, .i32 v :: .i32 n :: rest, locs, jh, ⟨ar, u64, []⟩⟩
+        "com/alexvanyo/composelife/model/RleLeanKt"
+        "f_Algorithm_AsciiBytes_replicate___redArg-LMfZGw8" "(IB)[B" =
+      .inl (some ⟨pc + 1, .ext (.asciiRef 0) :: rest, locs, jh,
+        ⟨ar, u64, [Algorithm.AsciiBytes.replicate n v.toUInt8 hb]⟩⟩) := by
+  have h : stepInvokeStatic ⟨pc, .i32 v :: .i32 n :: rest, locs, jh, ⟨ar, u64, []⟩⟩
+      "com/alexvanyo/composelife/model/RleLeanKt"
+      "f_Algorithm_AsciiBytes_replicate___redArg-LMfZGw8" "(IB)[B" =
+      (if h : v.toUInt8 < 128 then
+        if n.toNat < 2147483648 then
+          .inl (some ⟨pc + 1, .ext (.asciiRef 0) :: rest, locs, jh,
+            ⟨ar, u64, [Algorithm.AsciiBytes.replicate n v.toUInt8 h]⟩⟩)
+        else .inr none
+      else .inr none) := rfl
+  rw [h]; simp only [hb, hn, ↓reduceIte, ↓reduceDIte]
+
+private theorem stepStatic_fillGrid_life105 (pc : Nat)
+    (minX minY w h alive i limit : UInt32)
+    (rest : List JvmVal) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt)
+    (ar : List Algorithm.FlatHashLifeArena) (cells : Array UInt64) (g : Algorithm.AsciiBytes)
+    (ha : alive.toUInt8 < 128) (hlim : (limit.toNat ≤ cells.size && limit.toNat < 2147483648) = true) :
+    stepInvokeStatic ⟨pc,
+        .ext (.asciiRef 0) :: .i32 limit :: .i32 i :: .i32 alive :: .i32 h :: .i32 w ::
+          .i32 minY :: .i32 minX :: .ext (.u64Ref 0) :: rest,
+        locs, jh, ⟨ar, [cells], [g]⟩⟩
+        "com/alexvanyo/composelife/model/Life105LeanKt"
+        "f_Algorithm_fillGrid___redArg-RyWfpmY" "([JIIIIBII[B)V" =
+      .inl (some ⟨pc + 1, rest, locs, jh,
+        ⟨ar, [cells], [Algorithm.fillGrid cells minX.toInt32 minY.toInt32 w h alive.toUInt8 ha i limit g]⟩⟩) := by
+  have hfn : stepInvokeStatic ⟨pc,
+        .ext (.asciiRef 0) :: .i32 limit :: .i32 i :: .i32 alive :: .i32 h :: .i32 w ::
+          .i32 minY :: .i32 minX :: .ext (.u64Ref 0) :: rest,
+        locs, jh, ⟨ar, [cells], [g]⟩⟩
+      "com/alexvanyo/composelife/model/Life105LeanKt"
+      "f_Algorithm_fillGrid___redArg-RyWfpmY" "([JIIIIBII[B)V" =
+      (if ha' : alive.toUInt8 < 128 then
+        if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+          .inl (some ⟨pc + 1, rest, locs, jh,
+            ⟨ar, [cells], [Algorithm.fillGrid cells minX.toInt32 minY.toInt32 w h alive.toUInt8 ha' i limit g]⟩⟩)
+        else .inr none
+      else .inr none) := rfl
+  rw [hfn]; simp only [ha, hlim, ↓reduceIte, ↓reduceDIte]
+
+theorem serializeLife105Block_equiv (cells : Array UInt64) (minX minY maxY : Int32)
+    (hcells31 : cells.size < 2 ^ 31)
+    (hwh31 : (80 * (maxY - minY + 1).toUInt32).toNat < 2 ^ 31) :
     runJvm 70 f_Algorithm_serializeLife105Block_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 minX.toUInt32), (2, .i32 minY.toUInt32), (3, .i32 maxY.toUInt32)] [] [cells]) =
-      some (.strArr (Algorithm.serializeLife105Block cells minX minY maxY)) := by rfl
+      some (.strArr (Algorithm.serializeLife105Block cells minX minY maxY)) := by
+  have h1 : (80 * (maxY.toUInt32 - minY.toUInt32 + 1)).toNat < 2147483648 := by
+    rw [Int32.toUInt32_add, Int32.toUInt32_sub] at hwh31
+    exact hwh31
+  have h2 : cells.size.toUInt32.toNat = cells.size := by
+    simp only [Nat.toUInt32]; exact Nat.mod_eq_of_lt (by omega)
+  have h3 : (cells.size.toUInt32.toNat ≤ cells.size && cells.size.toUInt32.toNat < 2147483648) = true := by
+    simp [h2]; omega
+  apply runJvm_of_runJvmValFast0 70 _ _ _ rfl
+  (conv => lhs; rw [runJvmValFast_stepBlockChunk 20]; arg 1; jvm_whnf_blk)
+  rw [afterBlockChunk_cont]
+  (conv => lhs; norm_jvm_locals; jvm_whnf_run_args)
+  rw [runJvmValFast_invokestatic_step (stepStatic_asciiReplicate_life105 _ _ _ _ _ _ _ _ (by decide) h1)]
+  (conv => lhs; rw [runJvmValFast_stepBlockChunk 11]; arg 1; jvm_whnf_blk)
+  rw [afterBlockChunk_cont]
+  (conv => lhs; norm_jvm_locals; jvm_whnf_run_args)
+  rw [runJvmValFast_invokestatic_step (stepStatic_fillGrid_life105 _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide) h3)]
+  (conv => lhs; rw [runJvmValFast_stepBlockChunk 30]; arg 1; jvm_whnf_blk)
+  rw [afterBlockChunk_done]
+  unfold Algorithm.serializeLife105Block
+  rw [Int32.toUInt32_add, Int32.toUInt32_sub, Int32.toInt32_toUInt32, Int32.toInt32_toUInt32]
+  rfl
 
 theorem serializeLife105_equiv (cells : Array UInt64) :
     runJvm 50 f_Algorithm_serializeLife105_prog
@@ -727,10 +833,19 @@ theorem serializePlaintextCells_equiv (cells : Array UInt64) :
     runJvm 45 f_Algorithm_serializePlaintextCells_prog (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
       some (.strArr (Algorithm.serializePlaintextCells cells)) := by rfl
 
-theorem asciiStringLossy_equiv (bytes : ByteArray) (s e : UInt32) :
+theorem asciiStringLossy_equiv (bytes : ByteArray) (s e : UInt32) (hlen31 : (e - s).toNat < 2 ^ 31) :
     runJvm 35 f_Algorithm_asciiStringLossy_prog
       (initJvmState [(0, (.ext (.byteArr bytes))), (1, .i32 s), (2, .i32 e)]) =
-      some (.str (Algorithm.asciiStringLossy bytes s e)) := by rfl
+      some (.str (Algorithm.asciiStringLossy bytes s e)) := by
+  have h1 : (e - s).toNat < 2147483648 := hlen31
+  apply runJvm_of_runJvmValFast0 35 _ _ _ rfl
+  (conv => lhs; rw [runJvmValFast_stepBlockChunk 10]; arg 1; jvm_whnf_blk)
+  rw [afterBlockChunk_cont]
+  (conv => lhs; norm_jvm_locals; jvm_whnf_run_args)
+  rw [runJvmValFast_invokestatic_step (stepStatic_asciiReplicate_rle _ _ _ _ _ _ _ _ (by decide) h1)]
+  (conv => lhs; rw [runJvmValFast_stepBlockChunk 20]; arg 1; jvm_whnf_blk)
+  rw [afterBlockChunk_done]
+  rfl
 
 theorem expandRuns_closed0_equiv :
     runJvm 15 f_Algorithm_expandRuns___closed__0_prog (initJvmState []) =
