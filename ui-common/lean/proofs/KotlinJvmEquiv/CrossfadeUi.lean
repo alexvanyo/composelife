@@ -42,6 +42,7 @@ private def crossfadeLam00Sig : String :=
 def crossfadeHooks : Jvm.JvmHooks CrossfadeExt CrossfadeHeap :=
   mkComposeHooks
     (descArity := liftedDescArity)
+    (userEqualsModeled := fun _ => true)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",

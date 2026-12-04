@@ -187,22 +187,22 @@ def settingsCtrlHooksWith
           some (some (.ext (.user (.kfunc2 "setEnableClipboardWatching"))), st.jvmHeap, st.heap)
         else none
       | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$3$1$1", "<init>",
-          [recv, setVal, .ext (.user (.algOption c)), _] =>
-        if !recv.isRef || recv.isNull then none
+          [recv, setVal, .ext (.user (.algOption c)), comp] =>
+        if !recv.isRef || recv.isNull || !comp.isNull then none
         else
           let setter? := match setVal with | .ext (.user (.kfunc2 s)) => some s | _ => extractStr? setVal
           setter?.map fun setterStr =>
             (some (.ext (.user (.suspendBlock setterStr c.optionName))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$3$1$1$1", "<init>",
-          [recv, setVal, .ext (.user (.darkOption c)), _] =>
-        if !recv.isRef || recv.isNull then none
+          [recv, setVal, .ext (.user (.darkOption c)), comp] =>
+        if !recv.isRef || recv.isNull || !comp.isNull then none
         else
           let setter? := match setVal with | .ext (.user (.kfunc2 s)) => some s | _ => extractStr? setVal
           setter?.map fun setterStr =>
             (some (.ext (.user (.suspendBlock setterStr c.optionName))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$3$1$1", "<init>",
-          [recv, setVal, bVal, _] =>
-        if !recv.isRef || recv.isNull then none
+          [recv, setVal, bVal, comp] =>
+        if !recv.isRef || recv.isNull || !comp.isNull then none
         else
           let setter? := match setVal with | .ext (.user (.kfunc2 s)) => some s | _ => extractStr? setVal
           match setter?, extractBool? bVal with
@@ -261,38 +261,57 @@ def settingsCtrlHooksWith
       | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUi_desktopKt", "get_values",
           [.ext (.user .darkOptionCompanion)] =>
         some (some (.ext (.user .darkOptionsList)), st.jvmHeap, st.heap)
+      | "kotlinx/collections/immutable/ExtensionsKt", "toImmutableList", [.ext (.user .algOptionsList)] =>
+        some (some (.ext (.user .algOptionsList)), st.jvmHeap, st.heap)
+      | "kotlinx/collections/immutable/ExtensionsKt", "toImmutableList", [.ext (.user .darkOptionsList)] =>
+        some (some (.ext (.user .darkOptionsList)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/mobile/component/TextFieldDropdownKt", "TextFieldDropdown",
-          [labelVal, curVal, allVals, cbVal, modVal, _, _, _] =>
-        let curStr? : Option String :=
-          match curVal with
-          | .ext (.user (.algOption c)) => some c.optionName
-          | .ext (.user (.darkOption c)) => some c.optionName
-          | _ => none
-        let allStr? : Option String :=
-          match allVals with
-          | .ext (.user .algOptionsList) => some "AlgorithmOptions"
-          | .ext (.user .darkOptionsList) => some "DarkThemeOptions"
-          | _ => none
-        match extractStr? labelVal, curStr?, allStr?, extractStr? cbVal, extractMods? modVal with
-        | some lbl, some curStr, some allStr, some cbStr, some ms =>
-          let node := UiNode.custom "TextFieldDropdown"
-            [("label", lbl), ("currentValue", curStr), ("allValues", allStr), ("onValueChange", cbStr)]
-            ms []
-          some (none, st.jvmHeap, emitNode st.heap node)
-        | _, _, _, _, _ => none
+          [labelVal, curVal, allVals, cbVal, modVal, .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 15) != 0 then none
+        else
+          let mods? := if (dfltMask &&& 16) != 0 then some []
+            else match modVal with | .ext (.modifier ms) => some ms | _ => none
+          let curStr? : Option String :=
+            match curVal with
+            | .ext (.user (.algOption c)) => some c.optionName
+            | .ext (.user (.darkOption c)) => some c.optionName
+            | _ => none
+          let allStr? : Option String :=
+            match allVals with
+            | .ext (.user .algOptionsList) => some "AlgorithmOptions"
+            | .ext (.user .darkOptionsList) => some "DarkThemeOptions"
+            | _ => none
+          match extractStr? labelVal, curStr?, allStr?, extractStr? cbVal, mods? with
+          | some lbl, some curStr, some allStr, some cbStr, some ms =>
+            let node := UiNode.custom "TextFieldDropdown"
+              [("label", lbl), ("currentValue", curStr), ("allValues", allStr), ("onValueChange", cbStr)]
+              ms []
+            some (none, st.jvmHeap, emitNode st.heap node)
+          | _, _, _, _, _ => none
       | "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt", "LabeledSwitch",
-          [labelVal, checkedVal, cbVal, modVal, _, _, _, _, _] =>
-        match extractStr? labelVal, extractBool? checkedVal, extractStr? cbVal, extractMods? modVal with
-        | some lbl, some chk, some cbStr, some ms =>
-          let chkStr := if chk then "true" else "false"
-          let node := UiNode.custom "LabeledSwitch"
-            [("label", lbl), ("checked", chkStr), ("onCheckedChange", cbStr)] ms []
-          some (none, st.jvmHeap, emitNode st.heap node)
-        | _, _, _, _ => none
+          [labelVal, checkedVal, cbVal, modVal, enVal, intSrcVal, .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 7) != 0 then none
+        else
+          let mods? := if (dfltMask &&& 8) != 0 then some []
+            else match modVal with | .ext (.modifier ms) => some ms | _ => none
+          let en? := if (dfltMask &&& 16) != 0 then some true else extractBool? enVal
+          let intOk := (dfltMask &&& 32) != 0 ||
+            match intSrcVal with | .null | .ext (.interactionSource _) => true | _ => false
+          if !intOk then none
+          else
+            match extractStr? labelVal, extractBool? checkedVal, extractStr? cbVal, mods?, en? with
+            | some lbl, some chk, some cbStr, some ms, some _en =>
+              let chkStr := if chk then "true" else "false"
+              let node := UiNode.custom "LabeledSwitch"
+                [("label", lbl), ("checked", chkStr), ("onCheckedChange", cbStr)] ms []
+              some (none, st.jvmHeap, emitNode st.heap node)
+            | _, _, _, _, _ => none
       | "kotlinx/coroutines/BuildersKt", "launch$default",
-          [.ext .coroutineScope, _, _, .ext (.user (.suspendBlock setter arg)), _, _] =>
-        some (some (.ext (.user .jobObj)), st.jvmHeap,
-          { st.heap with user := { st.heap.user with launchedSetter := some setter, launchedArg := some arg } })
+          [.ext .coroutineScope, _, _, .ext (.user (.suspendBlock setter arg)), .i32 mask, handler] =>
+        if mask == 3 && handler.isNull then
+          some (some (.ext (.user .jobObj)), st.jvmHeap,
+            { st.heap with user := { st.heap.user with launchedSetter := some setter, launchedArg := some arg } })
+        else none
       | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt", "AlgorithmImplementationUi",
           [a@(.ext (.user (.algType _))), b, c, d, e, f] =>
         runInner cls [a, b, c, d, e, f] st.jvmHeap st.heap
@@ -309,6 +328,15 @@ def settingsCtrlHooksWith
       | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt", "EnableClipboardWatchingUi", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)
+    (userEqualsModeled := fun
+      | .stringsSingleton
+      | .algType _
+      | .algOption _
+      | .algOptionCompanion
+      | .darkType _
+      | .darkOption _
+      | .darkOptionCompanion => true
+      | _ => false)
     (userRefEq? := fun a b =>
       match a, b with
       | .stringsSingleton, .stringsSingleton => some true

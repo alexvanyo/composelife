@@ -383,7 +383,9 @@ private theorem traceEnabled_startRestart (m : Compose.ComposerModel JvmVal) (k 
 private theorem traceEnabled_startDefaults (m : Compose.ComposerModel JvmVal) :
     (Compose.startDefaults m).traceEnabled = m.traceEnabled := by
   dsimp only [Compose.startDefaults, Compose.startDefaults?]
-  cases m.groupStack <;> rfl
+  cases m.groupStack with
+  | nil => rfl
+  | cons f _ => dsimp only; cases f.inDefaults <;> rfl
 
 private theorem traceEnabled_skipToGroupEnd (m : Compose.ComposerModel JvmVal) :
     (Compose.skipToGroupEnd m).traceEnabled = m.traceEnabled := by
@@ -395,7 +397,9 @@ private theorem traceEnabled_skipToGroupEnd (m : Compose.ComposerModel JvmVal) :
 private theorem traceEnabled_endDefaults (m : Compose.ComposerModel JvmVal) :
     (Compose.endDefaults m).traceEnabled = m.traceEnabled := by
   dsimp only [Compose.endDefaults, Compose.endDefaults?]
-  cases m.groupStack <;> rfl
+  cases m.groupStack with
+  | nil => rfl
+  | cons f _ => dsimp only; cases f.inDefaults <;> rfl
 
 private theorem traceEnabled_allocMutable (m : Compose.ComposerModel JvmVal) (v : JvmVal) :
     (Compose.allocMutableState m v).2.traceEnabled = m.traceEnabled := rfl
@@ -947,12 +951,12 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
     dsimp only [hpPreScr, c7, c6, c5r]
     rfl
   have hGroupsPre : ∃ gApp0 fApp0, hpPreScr.composer.groups = [gApp0] ∧ gApp0.path = appGroupPath ∧
-      hpPreScr.composer.groupStack = [fApp0] ∧ fApp0.path = appGroupPath ∧ fApp0.nextChildOrdinal = 0 :=
+      hpPreScr.composer.groupStack = [fApp0] ∧ fApp0.path = appGroupPath ∧ fApp0.nextChildOrdinal = 0 ∧ fApp0.inDefaults = false :=
     ⟨{ path := appGroupPath, key := 54337357, slots := [.ext (.stateRef 0), .ext (.closureRef cidOnKey)],
         dirty := false, defaultsDirty := false, reads := [0], defaultsReads := [], restartClosure? := none },
      { path := appGroupPath, key := 54337357, kind := .restart, cursor := 2, nextChildOrdinal := 0,
         lastReadIdx? := none, inDefaults := false, skipped := false },
-      rfl, rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hsingPre : HasSingletonRowLambdas jh hpPreScr.closures := by
     obtain ⟨id0, id1, id2, id3, hs0, hs1, hs2, hs3, hsi, hc0, hc1, hc2, hc3⟩ := hsing
     have hlt0 : id0 < hp.closures.size := (Array.getElem?_eq_some_iff.mp hc0).1
@@ -1680,7 +1684,7 @@ theorem CalculatorApp_recompose_equiv (d subFuel fuel : Nat)
   have hscrRaw := CalculatorScreen_recompose_equiv (d - 1) subFuel subFuel (by omega) (by omega)
     (by omega) oldSt cSt hne (.ext (.closureRef cidOnKey)) rfl cidKey hpPreScr jh
     rfl rfl gScr (by exact hgScrPath) hgScrSlots
-    (.inr ⟨gAppRead, fApp, rfl, hgAppPath, rfl, rfl, rfl⟩)
+    (.inr ⟨gAppRead, fApp, rfl, hgAppPath, rfl, rfl, rfl, rfl⟩)
     hw.errSwitch hw.staticsClean hsing
   obtain ⟨stScr, hrunScr, hjhScr, hhpScr⟩ := hscrRaw
   let gScrNew : Compose.GroupEntry JvmVal := {
@@ -1811,7 +1815,7 @@ theorem CalculatorApp_recompose_skip_equiv (d subFuel fuel : Nat)
   have hscrRaw := CalculatorScreen_skip_equiv_ch (d - 1) subFuel subFuel (by omega) (by omega)
     432 (Or.inr rfl) cSt (.ext (.closureRef cidOnKey)) rfl cidKey hpPreScr jh rfl gScr
     (by exact hgScrPath) hgScrSlots hgScrClean
-    (.inr ⟨gAppRead, fApp, rfl, hgAppPath, rfl, rfl, rfl⟩)
+    (.inr ⟨gAppRead, fApp, rfl, hgAppPath, rfl, rfl, rfl, rfl⟩)
   obtain ⟨stScr, hrunScr, hjhScr, hhpScr⟩ := hscrRaw
   let gScrNew : Compose.GroupEntry JvmVal := {
     gScr with
