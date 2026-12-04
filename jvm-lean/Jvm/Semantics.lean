@@ -172,14 +172,10 @@ def HeapObj.arrayLength? {Ext : Type} : HeapObj Ext → Option Nat
   | _ => none
 
 def jvmArrayTypeName (elemCls : String) : String :=
-  match elemCls.toList with
-  | '[' :: _ => "[" ++ elemCls
-  | _ => "[L" ++ elemCls ++ ";"
+  if elemCls.toUTF8[0]? == some 91 then "[" ++ elemCls else "[L" ++ elemCls ++ ";"
 
 private def startsWithBracket (s : String) : Bool :=
-  match s.toList with
-  | '[' :: _ => true
-  | _ => false
+  s.toUTF8[0]? == some 91
 
 private def extractArrayElemType? (cls : String) : Option String :=
   match cls.toList with
@@ -215,7 +211,7 @@ def isArraySubtypeOf (isSubtypeOf : String → String → Bool) (subArr supCls :
       supCls == "java/lang/Cloneable" || supCls == "java/io/Serializable" then
     true
   else
-    isArraySubtypeOfAux isSubtypeOf subArr.toList.length subArr supCls
+    isArraySubtypeOfAux isSubtypeOf subArr.toUTF8.size subArr supCls
 
 def HeapObj.matchesType {Ext : Type} (isSubtypeOf : String → String → Bool := fun a b => a == b)
     (cls : String) : HeapObj Ext → Bool
@@ -540,9 +536,10 @@ def lookupswitchTarget (key : UInt32) (cases : List (Int32 × Nat)) (defaultTarg
 
 def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
   subCls == supCls || supCls == "java/lang/Object" ||
-  match subCls.toList with
-  | '[' :: _ => isArraySubtypeOf defaultClassIsSubtypeOf subCls supCls
-  | _ => defaultClassIsSubtypeOf subCls supCls
+  if startsWithBracket subCls then
+    isArraySubtypeOf defaultClassIsSubtypeOf subCls supCls
+  else
+    defaultClassIsSubtypeOf subCls supCls
 
 def defaultCheckInstanceOf {Ext : Type} (extFn : String → Ext → Bool) (cls : String) (v : JvmVal Ext) : Bool :=
   match v with
@@ -1563,6 +1560,18 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
       if v.isCat2 then .inr none
       else .inl (some { st with pc := st.pc + 1, stack := rest })
     | _ => .inr none
+  | .pop2 =>
+    match st.stack with
+    | v :: rest =>
+      if v.isCat2 then
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      else
+        match rest with
+        | v2 :: rest2 =>
+          if v2.isCat2 then .inr none
+          else .inl (some { st with pc := st.pc + 1, stack := rest2 })
+        | [] => .inr none
+    | [] => .inr none
   | .swap =>
     match st.stack with
     | a :: b :: rest =>

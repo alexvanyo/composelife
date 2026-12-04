@@ -549,28 +549,31 @@ theorem isValidUuid_examples :
     isValidUuid "not-a-uuid" = false := by
   decide
 
-/-- Format a 7-field `DateTimePeriod` (non-negative components) as an ISO-8601 period string. -/
+/-- Signed 32-bit two's-complement conversion matching JVM `int`. -/
+private def signedInt32 (x : UInt32) : Int :=
+  if x.toNat < 2147483648 then Int.ofNat x.toNat
+  else Int.ofNat x.toNat - 4294967296
+
+/-- Signed 64-bit two's-complement conversion matching JVM `long`. -/
+private def signedInt64 (x : UInt64) : Int :=
+  if x.toNat < 9223372036854775808 then Int.ofNat x.toNat
+  else Int.ofNat x.toNat - 18446744073709551616
+
+/-- Format a 7-field `DateTimePeriod(years, months, days, hours, minutes, seconds, nanoseconds)` as a
+normalized ISO-8601 period string matching `kotlinx.datetime.DateTimePeriod` (`totalMonths` / `days` /
+`totalNanos` bounds checks, carry normalization, and 9-digit zero-padded fractional seconds). -/
 def formatIsoDateTimePeriod (y mo d h mi s : UInt32) (ns : UInt64) : Option String :=
-  if y >= 0x80000000 || mo >= 0x80000000 || d >= 0x80000000 ||
-     h >= 0x80000000 || mi >= 0x80000000 || s >= 0x80000000 ||
-     ns >= 0x8000000000000000 then
-    none
-  else if y == 0 && mo == 0 && d == 0 && h == 0 && mi == 0 && s == 0 && ns == 0 then
-    some "P0D"
+  let totalMonths : Int := signedInt32 y * 12 + signedInt32 mo
+  let daysInt : Int := signedInt32 d
+  let totalNanos : Int :=
+    signedInt32 h * 3600000000000 +
+    signedInt32 mi * 60000000000 +
+    signedInt32 s * 1000000000 +
+    signedInt64 ns
+  if inInt32Bounds totalMonths && inInt32Bounds daysInt && inInt64Bounds totalNanos then
+    some (formatNormalizedIsoPeriod totalMonths daysInt totalNanos)
   else
-    let datePart :=
-      (if y != 0 then s!"{y.toNat}Y" else "") ++
-      (if mo != 0 then s!"{mo.toNat}M" else "") ++
-      (if d != 0 then s!"{d.toNat}D" else "")
-    let secPart :=
-      if ns != 0 then s!"{s.toNat}.{ns.toNat}S"
-      else if s != 0 then s!"{s.toNat}S"
-      else ""
-    let timePart :=
-      (if h != 0 then s!"{h.toNat}H" else "") ++
-      (if mi != 0 then s!"{mi.toNat}M" else "") ++
-      secPart
-    some ("P" ++ datePart ++ (if timePart.isEmpty then "" else "T" ++ timePart))
+    none
 
 def optRRToVal : Option RoundRectangleModel → PVal
   | none => .null

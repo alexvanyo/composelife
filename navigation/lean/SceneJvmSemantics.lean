@@ -37,12 +37,12 @@ inductive SceneExt where
   | metadataMap
   | unitObj
   | clsTag (name : String)
-  | composableLambda (tag : String)
+  | composableLambda (tag : String) (recvAddr : Nat)
   | composer (id : Nat)
   deriving DecidableEq, Repr, Inhabited
 
 structure SceneHeap where
-  evalStrategy : Nat → List (Nat × Nat) → Option Nat := fun _ _ => none
+  evalStrategy : Nat → Nat → List (Nat × Nat) → Option Nat := fun _ _ _ => none
   hashOf : SceneExt → UInt32 := fun _ => 0
   toStringOf : SceneExt → String := fun _ => ""
   shouldExecute : Bool := true
@@ -94,7 +94,7 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
     match cls, v with
     | "androidx/navigation3/runtime/NavEntry", .ext (.navEntry _ _) => some v
     | "androidx/navigation3/scene/Scene", .ext (.scene _) => some v
-    | "kotlin/jvm/functions/Function2", .ext (.composableLambda _) => some v
+    | "kotlin/jvm/functions/Function2", .ext (.composableLambda _ _) => some v
     | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
   resolveStatic st cls field _desc :=
     match cls, field with
@@ -132,10 +132,10 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
       | _ => .inr none
     | "androidx/compose/runtime/internal/ComposableLambdaKt", "composableLambdaInstance",
         "(IZLjava/lang/Object;)Landroidx/compose/runtime/internal/ComposableLambda;",
-        .ext (.composableLambda tag) :: vTracked :: vKey :: rest =>
+        .ext (.composableLambda tag recvAddr) :: vTracked :: vKey :: rest =>
       match vKey.asI32?, vTracked.asI32? with
       | some _, some _ =>
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.composableLambda tag) :: rest })
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.composableLambda tag recvAddr) :: rest })
       | _, _ => .inr none
     | "androidx/compose/runtime/ComposerKt", "sourceInformation",
         "(Landroidx/compose/runtime/Composer;Ljava/lang/String;)V",
@@ -177,8 +177,8 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
     match cls, method, desc, st.stack with
     | "com/alexvanyo/composelife/navigation3/scene/SceneStrategy", "calculateScene",
         "(Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategyScope;Ljava/util/List;)Landroidx/navigation3/scene/Scene;",
-        .ext (.entryList xs) :: .ext (.scope _) :: .ext (.strategy sid) :: rest =>
-      let res : ScVal := match st.heap.evalStrategy sid xs with
+        .ext (.entryList xs) :: .ext (.scope scopeId) :: .ext (.strategy sid) :: rest =>
+      let res : ScVal := match st.heap.evalStrategy sid scopeId xs with
         | some scId => .ext (.scene scId)
         | none => .null
       .inl (some { st with pc := st.pc + 1, stack := res :: rest })
@@ -209,7 +209,7 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
         .heapRef addr :: rest =>
       match st.jvmHeap.get? addr with
       | some (.instance "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene" _) =>
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.composableLambda bsmArg) :: rest })
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.composableLambda bsmArg addr) :: rest })
       | _ => .inr none
     | _, _, _, _ => .inr none
 

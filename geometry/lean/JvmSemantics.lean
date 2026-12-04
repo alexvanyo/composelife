@@ -159,15 +159,17 @@ def stepIntOffsetStatic (st : JvmState) (cls method desc : String) :
         | some vfuel, some vsx, some vsy, some vadx, some vady,
             some vstx, some vsty, some vex, some vey, some vcx, some vcy,
             some (.objArray cls elems) =>
-          match decodeCoordArray elems with
-          | some acc =>
-            let out := Geometry.rayMarchLoop
-              vfuel vsx vsy 0.0 0.0 vadx vady
-              vstx.toInt32 vsty.toInt32 vex.toInt32 vey.toInt32
-              vcx.toInt32 vcy.toInt32 acc
-            let (outAddr, h') := st.jvmHeap.alloc (.objArray cls (encodeCoordPairs out))
-            .inl (some { st with pc := st.pc + 1, stack := .heapRef outAddr :: rest, jvmHeap := h' })
-          | none => .inr none
+          if elems.size + vfuel.toNat < 2 ^ 31 then
+            match decodeCoordArray elems with
+            | some acc =>
+              let out := Geometry.rayMarchLoop
+                vfuel vsx vsy 0.0 0.0 vadx vady
+                vstx.toInt32 vsty.toInt32 vex.toInt32 vey.toInt32
+                vcx.toInt32 vcy.toInt32 acc
+              let (outAddr, h') := st.jvmHeap.alloc (.objArray cls (encodeCoordPairs out))
+              .inl (some { st with pc := st.pc + 1, stack := .heapRef outAddr :: rest, jvmHeap := h' })
+            | none => .inr none
+          else .inr none
         | _, _, _, _, _, _, _, _, _, _, _, _ => .inr none
       | _, _, _, _ => .inr none
 

@@ -57,14 +57,14 @@ private val sectionBoundaryPattern = Regex(
         """(?:private\s+|protected\s+)?""" +
         """(?:def|theorem|abbrev|structure|inductive|namespace|end)\s+([A-Za-z0-9_.']+)|""" +
         """([A-Za-z0-9_]*(?:[Ss]tepInvoke(?:Static|Virtual|Interface|Special)|""" +
-        """userInvoke(?:Static|Virtual|Interface|Special)|[Rr]esolveStatic|userGetStatic|""" +
+        """[Uu]serInvoke(?:Static|Virtual|Interface|Special)|[Rr]esolveStatic|userGetStatic|""" +
         """stepInvokeDynamic|invokeComposableLambda|userInstanceOf|userCheckCast|""" +
         """checkInstanceOf|checkCast|isSubtypeOf|stepNewClass|stepGetField|stepPutField))\b[^:=\n]*:=""" +
         """)""",
 )
 
 private val invokeKindNamePattern = Regex(
-    """(?:[Ss]tepInvoke|userInvoke|step[A-Za-z0-9_]*)(Static|Virtual|Interface|Special)""",
+    """(?:[Ss]tepInvoke|[Uu]serInvoke|(?:step|dispatch)[A-Za-z0-9_]*)(Static|Virtual|Interface|Special)""",
 )
 
 private val invokeArmPattern = Regex(
@@ -251,11 +251,7 @@ private fun auditMethodRefAgainstLiveClass(
     val expectedArgs = ref.expectedArgsCount
     if (expectedArgs != null) {
         val expectedParams = if (ref.kind.includesReceiver) expectedArgs - 1 else expectedArgs
-        val arityMatches = matchingDesc.any { sig ->
-            sig.paramCount == expectedParams ||
-                // Kotlin default-interface/static bridges may appear as static or virtual on the class.
-                (ref.kind.includesReceiver && sig.isStatic && sig.paramCount == expectedArgs)
-        }
+        val arityMatches = matchingDesc.any { sig -> sig.paramCount == expectedParams }
         assertTrue(
             arityMatches,
             "Hook in $sourceLabel matches `$expectedArgs` args for " +

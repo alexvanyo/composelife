@@ -202,7 +202,7 @@ private theorem rememberBackstackMap_1_step (d : Nat) (idA : String) (isReified 
         some (.heapRef mapIdx, endSt) ∧
       endSt.jvmHeap = hOut ∧
       endSt.heap = hpOut := by
-  rcases hp with ⟨bi, ba, rem, wr, ln⟩
+  rcases hp with ⟨bi, ba, rem, wr, ln, rp⟩
   simp only at hrem; subst hrem
   dsimp only
   let hooks := mkBackstackStateHooks (d + 1) 220
@@ -211,7 +211,7 @@ private theorem rememberBackstackMap_1_step (d : Nat) (idA : String) (isReified 
   let n := hBase.objects.size
   let h91 : Jvm.JvmHeap BsExt := { objects := hBase.objects.push (.objArray "java/lang/Object" #[]) }
   let hOut : Jvm.JvmHeap BsExt := { objects := hBase.objects ++ remMapPostObjs idA n }
-  let hp0 : BsHeap := ⟨bi, ba, [], wr, ln⟩
+  let hp0 : BsHeap := ⟨bi, ba, [], wr, ln, rp⟩
   let hpOut : BsHeap := { hp0 with writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])] }
   let st0 := initBsSt [(0, .heapRef 2), (1, remCtrlSerVal isReified), (2, .ext (.composer 0)), (3, .i32 0)] hBase hp0
   let stk91 : List BsVal :=
@@ -272,17 +272,18 @@ private theorem rememberBackstackMap_1_step (d : Nat) (idA : String) (isReified 
   exact hrun
 
 private theorem remCtrl1_steps_45_114 (d m : Nat) (idA : String) (isReified : Bool) (bi : Bool)
-    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) :
+    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) (rp : List (String × BsVal)) :
     let hooks := mkBackstackStateHooks (d + 2) 220
     let p1 := MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog
     let hBase := remCtrlBaseHeap idA isReified
     let n := hBase.objects.size
     let st0 := initBsSt [(0, .heapRef 2), (1, remCtrlSerVal isReified), (2, .ext (.composer 0)), (3, .i32 0)]
-      hBase ⟨bi, ba, [], wr, ln⟩
+      hBase ⟨bi, ba, [], wr, ln, rp⟩
     let h45 : Jvm.JvmHeap BsExt := { objects := hBase.objects ++ remMapPostObjs idA n }
     let hp45 : BsHeap :=
       { blockInvoked := bi, blockInvokedArgs := ba, rememberedSlots := [],
-        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln }
+        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln,
+        restoredPrevs := rp }
     let st45 : BsState := { st0 with pc := 45, stack := [.heapRef (n + 2)], jvmHeap := h45, heap := hp45 }
     let h114 : Jvm.JvmHeap BsExt := { objects := h45.objects.push (.objArray "java/lang/Object" #[]) }
     let hp114 : BsHeap :=
@@ -308,11 +309,12 @@ private theorem remCtrl1_steps_45_114 (d m : Nat) (idA : String) (isReified : Bo
   let hBase := remCtrlBaseHeap idA isReified
   let n := hBase.objects.size
   let st0 := initBsSt [(0, .heapRef 2), (1, remCtrlSerVal isReified), (2, .ext (.composer 0)), (3, .i32 0)]
-    hBase ⟨bi, ba, [], wr, ln⟩
+    hBase ⟨bi, ba, [], wr, ln, rp⟩
   let h45 : Jvm.JvmHeap BsExt := { objects := hBase.objects ++ remMapPostObjs idA n }
   let hp45 : BsHeap :=
     { blockInvoked := bi, blockInvokedArgs := ba, rememberedSlots := [],
-      writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln }
+      writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln,
+      restoredPrevs := rp }
   let st45 : BsState := { st0 with pc := 45, stack := [.heapRef (n + 2)], jvmHeap := h45, heap := hp45 }
   let h114 : Jvm.JvmHeap BsExt := { objects := h45.objects.push (.objArray "java/lang/Object" #[]) }
   let hp114 : BsHeap :=
@@ -351,17 +353,18 @@ private theorem remCtrl1_steps_45_114 (d m : Nat) (idA : String) (isReified : Bo
   exact (h45_88 (m + 25)).trans (h88_114 m)
 
 private theorem remCtrl1_steps_114_141 (d m : Nat) (idA : String) (isReified : Bool) (bi : Bool)
-    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) :
+    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) (rp : List (String × BsVal)) :
     let hooks := mkBackstackStateHooks (d + 2) 220
     let p1 := MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog
     let hBase := remCtrlBaseHeap idA isReified
     let n := hBase.objects.size
     let st0 := initBsSt [(0, .heapRef 2), (1, remCtrlSerVal isReified), (2, .ext (.composer 0)), (3, .i32 0)]
-      hBase ⟨bi, ba, [], wr, ln⟩
+      hBase ⟨bi, ba, [], wr, ln, rp⟩
     let h45 : Jvm.JvmHeap BsExt := { objects := hBase.objects ++ remMapPostObjs idA n }
     let hp45 : BsHeap :=
       { blockInvoked := bi, blockInvokedArgs := ba, rememberedSlots := [],
-        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln }
+        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln,
+        restoredPrevs := rp }
     let st45 : BsState := { st0 with pc := 45, stack := [.heapRef (n + 2)], jvmHeap := h45, heap := hp45 }
     let h114 : Jvm.JvmHeap BsExt := { objects := h45.objects.push (.objArray "java/lang/Object" #[]) }
     let hp114 : BsHeap :=
@@ -396,17 +399,18 @@ private theorem remCtrl1_steps_114_141 (d m : Nat) (idA : String) (isReified : B
   cases isReified <;> rfl
 
 private theorem remCtrl1_steps_141_142 (d m : Nat) (idA : String) (isReified : Bool) (bi : Bool)
-    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) :
+    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) (rp : List (String × BsVal)) :
     let hooks := mkBackstackStateHooks (d + 2) 220
     let p1 := MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog
     let hBase := remCtrlBaseHeap idA isReified
     let n := hBase.objects.size
     let st0 := initBsSt [(0, .heapRef 2), (1, remCtrlSerVal isReified), (2, .ext (.composer 0)), (3, .i32 0)]
-      hBase ⟨bi, ba, [], wr, ln⟩
+      hBase ⟨bi, ba, [], wr, ln, rp⟩
     let h45 : Jvm.JvmHeap BsExt := { objects := hBase.objects ++ remMapPostObjs idA n }
     let hp45 : BsHeap :=
       { blockInvoked := bi, blockInvokedArgs := ba, rememberedSlots := [],
-        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln }
+        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln,
+        restoredPrevs := rp }
     let st45 : BsState := { st0 with pc := 45, stack := [.heapRef (n + 2)], jvmHeap := h45, heap := hp45 }
     let h114 : Jvm.JvmHeap BsExt := { objects := h45.objects.push (.objArray "java/lang/Object" #[]) }
     let hp114 : BsHeap :=
@@ -441,17 +445,18 @@ private theorem remCtrl1_steps_141_142 (d m : Nat) (idA : String) (isReified : B
   cases isReified <;> rfl
 
 private theorem remCtrl1_steps_142_154 (d m : Nat) (idA : String) (isReified : Bool) (bi : Bool)
-    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) :
+    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) (rp : List (String × BsVal)) :
     let hooks := mkBackstackStateHooks (d + 2) 220
     let p1 := MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog
     let hBase := remCtrlBaseHeap idA isReified
     let n := hBase.objects.size
     let st0 := initBsSt [(0, .heapRef 2), (1, remCtrlSerVal isReified), (2, .ext (.composer 0)), (3, .i32 0)]
-      hBase ⟨bi, ba, [], wr, ln⟩
+      hBase ⟨bi, ba, [], wr, ln, rp⟩
     let h45 : Jvm.JvmHeap BsExt := { objects := hBase.objects ++ remMapPostObjs idA n }
     let hp45 : BsHeap :=
       { blockInvoked := bi, blockInvokedArgs := ba, rememberedSlots := [],
-        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln }
+        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln,
+        restoredPrevs := rp }
     let st45 : BsState := { st0 with pc := 45, stack := [.heapRef (n + 2)], jvmHeap := h45, heap := hp45 }
     let hp114 : BsHeap :=
       { hp45 with writtenRemembered := hp45.writtenRemembered ++ [.ext (.fn0 remCtrlLamTag [.heapRef 2])] }
@@ -479,17 +484,18 @@ private theorem remCtrl1_steps_142_154 (d m : Nat) (idA : String) (isReified : B
   cases isReified <;> rfl
 
 private theorem remCtrl1_steps_154_end (d k : Nat) (idA : String) (isReified : Bool) (bi : Bool)
-    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) :
+    (ba : Option (BsVal × BsVal)) (wr : List BsVal) (ln : Option NavCallRecord) (rp : List (String × BsVal)) :
     let hooks := mkBackstackStateHooks (d + 2) 220
     let p1 := MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog
     let hBase := remCtrlBaseHeap idA isReified
     let n := hBase.objects.size
     let st0 := initBsSt [(0, .heapRef 2), (1, remCtrlSerVal isReified), (2, .ext (.composer 0)), (3, .i32 0)]
-      hBase ⟨bi, ba, [], wr, ln⟩
+      hBase ⟨bi, ba, [], wr, ln, rp⟩
     let h45 : Jvm.JvmHeap BsExt := { objects := hBase.objects ++ remMapPostObjs idA n }
     let hp45 : BsHeap :=
       { blockInvoked := bi, blockInvokedArgs := ba, rememberedSlots := [],
-        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln }
+        writtenRemembered := wr ++ [.ext (.fn0 remMapLamTag [.heapRef 2])], lastNavCall := ln,
+        restoredPrevs := rp }
     let st45 : BsState := { st0 with pc := 45, stack := [.heapRef (n + 2)], jvmHeap := h45, heap := hp45 }
     let hp114 : BsHeap :=
       { hp45 with writtenRemembered := hp45.writtenRemembered ++ [.ext (.fn0 remCtrlLamTag [.heapRef 2])] }
@@ -535,7 +541,7 @@ theorem rememberController_1_step (d : Nat) (idA : String) (isReified : Bool)
         some (.heapRef (n + 8), endSt) ∧
       endSt.jvmHeap = hOut := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
-  rcases hp with ⟨bi, ba, rem, wr, ln⟩
+  rcases hp with ⟨bi, ba, rem, wr, ln, rp⟩
   simp only at hrem; subst hrem
   dsimp only
   let hooks := mkBackstackStateHooks (d + 2) 220
@@ -543,13 +549,13 @@ theorem rememberController_1_step (d : Nat) (idA : String) (isReified : Bool)
   let hBase := remCtrlBaseHeap idA isReified
   let n := hBase.objects.size
   let st0 := initBsSt [(0, .heapRef 2), (1, remCtrlSerVal isReified), (2, .ext (.composer 0)), (3, .i32 0)]
-    hBase ⟨bi, ba, [], wr, ln⟩
+    hBase ⟨bi, ba, [], wr, ln, rp⟩
   have h0to44 : ∀ m, Jvm.runJvmRes hooks (m + 30) p1 st0 =
       Jvm.runJvmRes hooks m p1
         { st0 with pc := 44, stack := [.i32 0, .ext (.composer 0), remCtrlSerVal isReified, .heapRef 2] } :=
     fun _ => by cases isReified <;> rfl
   obtain ⟨endMap, hMapRun, hMapHeap, hMapAux⟩ :=
-    rememberBackstackMap_1_step d idA isReified ⟨bi, ba, [], wr, ln⟩ rfl
+    rememberBackstackMap_1_step d idA isReified ⟨bi, ba, [], wr, ln, rp⟩ rfl
   let st44 : BsState := { st0 with pc := 44, stack := [.i32 0, .ext (.composer 0), remCtrlSerVal isReified, .heapRef 2] }
   have hStep44 : Jvm.stepInstr hooks
       (.invokestatic "com/alexvanyo/composelife/navigation/BackstackStateKt" "rememberBackstackMap"
@@ -560,15 +566,15 @@ theorem rememberController_1_step (d : Nat) (idA : String) (isReified : Bool)
       "com/alexvanyo/composelife/navigation/BackstackStateKt" "rememberBackstackMap"
       "(Ljava/util/List;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Ljava/util/Map;"
       BackstackStateKt_rememberBackstackMap_1_prog 4 false rfl rfl (Nat.le_refl 4) _ (.heapRef (n + 2)) endMap hMapRun
-  obtain ⟨endSt, h154End, hHeap⟩ := remCtrl1_steps_154_end d k idA isReified bi ba wr ln
+  obtain ⟨endSt, h154End, hHeap⟩ := remCtrl1_steps_154_end d k idA isReified bi ba wr ln rp
   refine ⟨endSt, ?_, hHeap⟩
   rw [h0to44 (k + 120), Jvm.runJvmRes_nonbranch hooks (k + 119) p1 _ _ rfl rfl,
       hStep44, hMapHeap, hMapAux]
   dsimp only
-  have h45 := remCtrl1_steps_45_114 d (k + 53) idA isReified bi ba wr ln
-  have h114 := remCtrl1_steps_114_141 d (k + 26) idA isReified bi ba wr ln
-  have h141 := remCtrl1_steps_141_142 d (k + 25) idA isReified bi ba wr ln
-  have h142 := remCtrl1_steps_142_154 d (k + 14) idA isReified bi ba wr ln
+  have h45 := remCtrl1_steps_45_114 d (k + 53) idA isReified bi ba wr ln rp
+  have h114 := remCtrl1_steps_114_141 d (k + 26) idA isReified bi ba wr ln rp
+  have h141 := remCtrl1_steps_141_142 d (k + 25) idA isReified bi ba wr ln rp
+  have h142 := remCtrl1_steps_142_154 d (k + 14) idA isReified bi ba wr ln rp
   exact (((h45.trans h114).trans h141).trans h142).trans h154End
 
 end Navigation.KotlinJvmVerification

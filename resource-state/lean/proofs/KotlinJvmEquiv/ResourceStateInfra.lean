@@ -1955,7 +1955,7 @@ theorem runJvmResFast_checkcast_arrayList {resolveProg : (String × String × St
   have hgl := hb.2.2.2.1
   have hci : jh.checkInstanceOf tgtCls listAddr (mkRsHooks resolveProg (d + 1) subFuel).isSubtypeOf = true := by
     rcases hsub with rfl | rfl | rfl <;>
-      simp [Jvm.JvmHeap.checkInstanceOf, hgl, Jvm.HeapObj.matchesType, mkRsHooks, rsIsSubtypeOf, Jvm.defaultIsSubtypeOf]
+      (simp only [Jvm.JvmHeap.checkInstanceOf, hgl, Jvm.HeapObj.matchesType, mkRsHooks]; decide)
   dsimp only [Jvm.stepInstr, Jvm.evalCheckCast, Jvm.JvmHeap.checkCast]
   rw [hci]
   rfl

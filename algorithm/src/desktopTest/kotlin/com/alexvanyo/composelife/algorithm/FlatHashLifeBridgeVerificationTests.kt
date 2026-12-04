@@ -33,20 +33,45 @@ class FlatHashLifeBridgeVerificationTests {
             theoremName = "real_flatHashLifeBridge_bytecode_equiv",
             leanBody = """
                 |theorem real_flatHashLifeBridge_bytecode_equiv
-                |    (off key mask x0 y0 cnt : UInt64) (hmask : mask ≠ 0)
+                |    (arId : Nat) (off key mask x0 y0 cnt bits : UInt64) (hmask : mask ≠ 0)
                 |    (leafFn : UInt64 → UInt64 → UInt32 → UInt64)
-                |    (rid : UInt32) (rf px py : Bool) :
+                |    (maskFn : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt32 → UInt64)
+                |    (rid : UInt32)
+                |    (rfFn : Nat → UInt32 → UInt32 → UInt32 → Bool)
+                |    (curFn : Nat → UInt32 → UInt32 → UInt32 → Bool × Nat)
+                |    (pxFn pyFn : Nat → Bool → Nat → Bool) :
                 |    Jvm.runJvm fbHooks 30 Algorithm.RealJvmBytecode.FlatHashLifeCellStateKt_cellKeyOf_prog
                 |      (initFBState [(0, .i64 off)]) = some (.i64 (cellKeyOfModel off)) ∧
                 |    Jvm.runJvm fbHooks 45 Algorithm.RealJvmBytecode.FlatHashLifeCellStateKt_keyCell_prog
                 |      (initFBState [(0, .i64 key)]) = some (.i64 (keyCellModel key)) ∧
+                |    (let jhLeaf : Jvm.JvmHeap FlatBridgeExt := { objects := #[
+                |       .objArray "java/lang/Object" #[.boxedInt 0],
+                |       .objArray "java/lang/Object" #[.boxedInt 1, .ext (.leafFrame bits x0 y0), .heapRef 0]
+                |     ] }
+                |     let mx := maskFn bits x0 y0 2147483648 9223372036854775808
+                |       9223372036854775807 9223372036854775807 0
+                |     let my := maskFn bits x0 y0 9223372036854775808 2147483648
+                |       9223372036854775807 9223372036854775807 0
+                |     Jvm.runJvm fbHooks 120 Algorithm.RealJvmBytecode.FlatHashLifeCellStateKt_emitsAnyCellPastX_prog
+                |       (initFBState [(0, .ext (.arena arId)), (1, .heapRef 1)] { leafRowMaskFn := maskFn } jhLeaf) =
+                |       some (.i32 (if mx != 0 then 1 else 0)) ∧
+                |     Jvm.runJvm fbHooks 120 Algorithm.RealJvmBytecode.FlatHashLifeCellStateKt_emitsAnyCellPastY_prog
+                |       (initFBState [(0, .ext (.arena arId)), (1, .heapRef 1)] { leafRowMaskFn := maskFn } jhLeaf) =
+                |       some (.i32 (if my != 0 then 1 else 0))) ∧
                 |    (let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
                 |       (.instance "com/alexvanyo/composelife/model/FlatHashLifeCellState"
-                |         [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena 0))])
+                |         [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena arId))])
+                |     let ox := unpackIntOffsetX off
+                |     let oy := unpackIntOffsetY off
+                |     let rf := rfFn arId rid ox oy
+                |     let cur := curFn arId rid ox oy
+                |     let px := pxFn arId cur.1 cur.2
+                |     let py := pyFn arId cur.1 cur.2
                 |     Jvm.runJvm fbHooks 60
                 |       Algorithm.RealJvmBytecode.FlatHashLifeCellState_fitsInIntRange_ComposeLife_algorithm_prog
                 |       (initFBState [(0, .heapRef addr)]
-                |         { rootFits := rf, emitsPastX := px, emitsPastY := py } jh) =
+                |         { rootFitsFn := rfFn, cellCursorStartFn := curFn,
+                |           emitsPastXFn := pxFn, emitsPastYFn := pyFn } jh) =
                 |       some (.i32 (if fitsInIntRangeModel rf px py then 1 else 0))) ∧
                 |    (let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
                 |       (.instance "com/alexvanyo/composelife/model/CellCursorIterator"
@@ -70,9 +95,15 @@ class FlatHashLifeBridgeVerificationTests {
                 |    rfl
                 |  have h4 : Algorithm.RealJvmBytecode.CellCursorIterator_next_prog =
                 |      Algorithm.KotlinJvmBytecode.CellCursorIterator_next_prog := rfl
-                |  rw [h1, h2, h3, h4]
+                |  have h5 : Algorithm.RealJvmBytecode.FlatHashLifeCellStateKt_emitsAnyCellPastX_prog =
+                |      Algorithm.KotlinJvmBytecode.FlatHashLifeCellStateKt_emitsAnyCellPastX_prog := rfl
+                |  have h6 : Algorithm.RealJvmBytecode.FlatHashLifeCellStateKt_emitsAnyCellPastY_prog =
+                |      Algorithm.KotlinJvmBytecode.FlatHashLifeCellStateKt_emitsAnyCellPastY_prog := rfl
+                |  rw [h1, h2, h3, h4, h5, h6]
                 |  exact ⟨flat_cellKeyOf_equiv off, flat_keyCell_equiv key,
-                |    flat_state_fitsInIntRange_equiv off rid rf px py,
+                |    ⟨(flat_emitsAnyCellPastX_equiv arId bits x0 y0 maskFn).2,
+                |     (flat_emitsAnyCellPastY_equiv arId bits x0 y0 maskFn).2⟩,
+                |    flat_state_fitsInIntRange_equiv arId off rid rfFn curFn pxFn pyFn,
                 |    flat_cursor_next_clearsLowestBit_equiv mask x0 y0 cnt hmask leafFn⟩
             """.trimMargin(),
         )
@@ -92,6 +123,8 @@ class FlatHashLifeBridgeVerificationTests {
             requiredProgs = listOf(
                 "FlatHashLifeCellStateKt_cellKeyOf_prog",
                 "FlatHashLifeCellStateKt_keyCell_prog",
+                "FlatHashLifeCellStateKt_emitsAnyCellPastX_prog",
+                "FlatHashLifeCellStateKt_emitsAnyCellPastY_prog",
                 "FlatHashLifeCellState_fitsInIntRange_ComposeLife_algorithm_prog",
                 "CellCursorIterator_next_prog",
             ),

@@ -1268,6 +1268,236 @@ def evalPureKotlinFromHeap (jh : Jvm.JvmHeap AlgExt) (w : UInt64) : Option UInt3
       | _, _ => none
     | _, _ => none
 
+/-- Bounds certifying `id` is a valid non-negative index into all L4 arena arrays. -/
+def arenaL4IdxOk (a : Algorithm.FlatHashLifeArena) (id : UInt32) : Bool :=
+  id.toNat < 2147483648 &&
+  id.toNat < a.l4Nw.size && id.toNat < a.l4Ne.size &&
+  id.toNat < a.l4Sw.size && id.toNat < a.l4Se.size &&
+  id.toNat < a.l4StepRes.size && id.toNat < a.l4HasRes.size
+
+/-- Bounds certifying `id` is a valid non-negative index into all Cell arena arrays. -/
+def arenaCellIdxOk (a : Algorithm.FlatHashLifeArena) (id : UInt32) : Bool :=
+  id.toNat < 2147483648 &&
+  id.toNat < a.cellNw.size && id.toNat < a.cellNe.size &&
+  id.toNat < a.cellSw.size && id.toNat < a.cellSe.size &&
+  id.toNat < a.cellLevel.size && id.toNat < a.cellPop.size &&
+  id.toNat < a.cellStepRes.size
+
+/-- All L4 arrays cover `[0, l4Mask + 1)` within signed 32-bit JVM limits, and `l4Count ≤ l4Mask + 1`. -/
+def arenaL4TableOk (a : Algorithm.FlatHashLifeArena) : Bool :=
+  let cap := a.l4Mask.toNat + 1
+  cap < 2147483648 &&
+  a.l4Count.toNat ≤ cap &&
+  cap ≤ a.l4Nw.size && cap ≤ a.l4Ne.size &&
+  cap ≤ a.l4Sw.size && cap ≤ a.l4Se.size &&
+  cap ≤ a.l4StepRes.size && cap ≤ a.l4HasRes.size
+
+/-- All Cell arrays cover `[0, cellMask + 1)` within signed 32-bit JVM limits, and `cellCount ≤ cellMask + 1`. -/
+def arenaCellTableOk (a : Algorithm.FlatHashLifeArena) : Bool :=
+  let cap := a.cellMask.toNat + 1
+  cap < 2147483648 &&
+  a.cellCount.toNat ≤ cap &&
+  cap ≤ a.cellNw.size && cap ≤ a.cellNe.size &&
+  cap ≤ a.cellSw.size && cap ≤ a.cellSe.size &&
+  cap ≤ a.cellLevel.size && cap ≤ a.cellPop.size &&
+  cap ≤ a.cellStepRes.size
+
+/-- Bounds certifying 1-level child indices for `nodeId` in `a` match `a.cellLevel[nodeId]`. -/
+def arenaCellChildrenOk (a : Algorithm.FlatHashLifeArena) (id : UInt32) : Bool :=
+  arenaCellIdxOk a id &&
+  let nw := a.cellNw[id.toNat]!
+  let ne := a.cellNe[id.toNat]!
+  let sw := a.cellSw[id.toNat]!
+  let se := a.cellSe[id.toNat]!
+  if a.cellLevel[id.toNat]! == 5 then
+    arenaL4IdxOk a nw && arenaL4IdxOk a ne && arenaL4IdxOk a sw && arenaL4IdxOk a se
+  else
+    arenaCellIdxOk a nw && arenaCellIdxOk a ne && arenaCellIdxOk a sw && arenaCellIdxOk a se
+
+/-- Bounds guard for `FlatHashLifeArena.centeredHorizontal`. -/
+def arenaCenteredHorizOk (a : Algorithm.FlatHashLifeArena) (wId eId : UInt32) : Bool :=
+  !(wId < a.cellCount && eId < a.cellCount) ||
+  (arenaCellIdxOk a wId && arenaCellIdxOk a eId &&
+   let w_ne := a.cellNe[wId.toNat]!
+   let w_se := a.cellSe[wId.toNat]!
+   let e_nw := a.cellNw[eId.toNat]!
+   let e_sw := a.cellSw[eId.toNat]!
+   if a.cellLevel[wId.toNat]! == 5 then
+     arenaL4IdxOk a w_ne && arenaL4IdxOk a e_nw && arenaL4IdxOk a w_se && arenaL4IdxOk a e_sw
+   else
+     arenaCellIdxOk a w_ne && arenaCellIdxOk a e_nw && arenaCellIdxOk a w_se && arenaCellIdxOk a e_sw)
+
+/-- Bounds guard for `FlatHashLifeArena.centeredVertical`. -/
+def arenaCenteredVertOk (a : Algorithm.FlatHashLifeArena) (nId sId : UInt32) : Bool :=
+  !(nId < a.cellCount && sId < a.cellCount) ||
+  (arenaCellIdxOk a nId && arenaCellIdxOk a sId &&
+   let n_sw := a.cellSw[nId.toNat]!
+   let n_se := a.cellSe[nId.toNat]!
+   let s_nw := a.cellNw[sId.toNat]!
+   let s_ne := a.cellNe[sId.toNat]!
+   if a.cellLevel[nId.toNat]! == 5 then
+     arenaL4IdxOk a n_sw && arenaL4IdxOk a n_se && arenaL4IdxOk a s_nw && arenaL4IdxOk a s_ne
+   else
+     arenaCellIdxOk a n_sw && arenaCellIdxOk a n_se && arenaCellIdxOk a s_nw && arenaCellIdxOk a s_ne)
+
+/-- Bounds guard for `FlatHashLifeArena.centeredSubnode`. -/
+def arenaCenteredSubnodeOk (a : Algorithm.FlatHashLifeArena) (nodeId : UInt32) : Bool :=
+  !(nodeId < a.cellCount) || arenaCellChildrenOk a nodeId
+
+/-- Bounds guard for `FlatHashLifeArena.centeredSubSubnode`. -/
+def arenaCenteredSubSubnodeOk (a : Algorithm.FlatHashLifeArena) (nodeId : UInt32) : Bool :=
+  !(nodeId < a.cellCount) ||
+  (arenaCellIdxOk a nodeId &&
+   let nw := a.cellNw[nodeId.toNat]!
+   let ne := a.cellNe[nodeId.toNat]!
+   let sw := a.cellSw[nodeId.toNat]!
+   let se := a.cellSe[nodeId.toNat]!
+   arenaCellIdxOk a nw && arenaCellIdxOk a ne && arenaCellIdxOk a sw && arenaCellIdxOk a se &&
+   let nw_se := a.cellSe[nw.toNat]!
+   let ne_sw := a.cellSw[ne.toNat]!
+   let sw_ne := a.cellNe[sw.toNat]!
+   let se_nw := a.cellNw[se.toNat]!
+   if a.cellLevel[nodeId.toNat]! == 6 then
+     arenaL4IdxOk a nw_se && arenaL4IdxOk a ne_sw && arenaL4IdxOk a sw_ne && arenaL4IdxOk a se_nw
+   else
+     arenaCellIdxOk a nw_se && arenaCellIdxOk a ne_sw && arenaCellIdxOk a sw_ne && arenaCellIdxOk a se_nw)
+
+/-- Bounds guard for `centeredSubSubnodeSizeCell`. -/
+def arenaSubSubSizeOk (a : Algorithm.FlatHashLifeArena) (nodeId : UInt32) : Bool :=
+  !(nodeId < a.cellCount) ||
+  (arenaCellIdxOk a nodeId &&
+   let lvl := a.cellLevel[nodeId.toNat]!
+   let nw := a.cellNw[nodeId.toNat]!
+   let ne := a.cellNe[nodeId.toNat]!
+   let sw := a.cellSw[nodeId.toNat]!
+   let se := a.cellSe[nodeId.toNat]!
+   if lvl == 5 then
+     arenaL4IdxOk a nw && arenaL4IdxOk a ne && arenaL4IdxOk a sw && arenaL4IdxOk a se
+   else
+     arenaCellIdxOk a nw && arenaCellIdxOk a ne && arenaCellIdxOk a sw && arenaCellIdxOk a se &&
+     let nw_se := a.cellSe[nw.toNat]!
+     let ne_sw := a.cellSw[ne.toNat]!
+     let sw_ne := a.cellNe[sw.toNat]!
+     let se_nw := a.cellNw[se.toNat]!
+     if lvl == 6 then
+       arenaL4IdxOk a nw_se && arenaL4IdxOk a ne_sw && arenaL4IdxOk a sw_ne && arenaL4IdxOk a se_nw
+     else
+       arenaCellIdxOk a nw_se && arenaCellIdxOk a ne_sw && arenaCellIdxOk a sw_ne && arenaCellIdxOk a se_nw &&
+       let a_id := a.cellSe[nw_se.toNat]!
+       let b_id := a.cellSw[ne_sw.toNat]!
+       let c_id := a.cellNe[sw_ne.toNat]!
+       let d_id := a.cellNw[se_nw.toNat]!
+       if lvl == 7 then
+         (!(a_id < a.l4Count) || arenaL4IdxOk a a_id) &&
+         (!(b_id < a.l4Count) || arenaL4IdxOk a b_id) &&
+         (!(c_id < a.l4Count) || arenaL4IdxOk a c_id) &&
+         (!(d_id < a.l4Count) || arenaL4IdxOk a d_id)
+       else
+         arenaCellIdxOk a a_id && arenaCellIdxOk a b_id && arenaCellIdxOk a c_id && arenaCellIdxOk a d_id)
+
+/-- Structural child and memo index closure for cell node `i < a.cellCount`. -/
+def arenaNodeGraphOk (a : Algorithm.FlatHashLifeArena) (i : Nat) : Bool :=
+  let lvl := a.cellLevel[i]!
+  let nw := a.cellNw[i]!
+  let ne := a.cellNe[i]!
+  let sw := a.cellSw[i]!
+  let se := a.cellSe[i]!
+  let sr := a.cellStepRes[i]!
+  5 ≤ lvl &&
+  if lvl == 5 then
+    nw < a.l4Count && ne < a.l4Count && sw < a.l4Count && se < a.l4Count &&
+    (sr == Algorithm.UNCOMPUTED || sr < a.l4Count)
+  else
+    nw < a.cellCount && ne < a.cellCount && sw < a.cellCount && se < a.cellCount &&
+    a.cellLevel[nw.toNat]! == lvl - 1 && a.cellLevel[ne.toNat]! == lvl - 1 &&
+    a.cellLevel[sw.toNat]! == lvl - 1 && a.cellLevel[se.toNat]! == lvl - 1 &&
+    (sr == Algorithm.UNCOMPUTED || (sr < a.cellCount && a.cellLevel[sr.toNat]! == lvl - 1))
+
+/-- Simple computable bounded universal quantifier over `0 ..< n`. -/
+def natAll (n : Nat) (p : Nat → Bool) : Bool :=
+  match n with
+  | 0 => true
+  | k + 1 => natAll k p && p k
+
+/-- Global structural graph validity for a `FlatHashLifeArena`: all tables cover their masks within
+    signed 32-bit JVM limits, pre-interned empty slots (when present) carry their expected levels,
+    and every node `< cellCount` has closed, level-consistent children and step memos. -/
+def arenaValidGraph (a : Algorithm.FlatHashLifeArena) : Bool :=
+  arenaL4TableOk a &&
+  arenaCellTableOk a &&
+  56 ≤ a.cellCount.toNat &&
+  natAll 56 (fun k => a.cellLevel[k]! == (k + 5).toUInt8) &&
+  natAll a.cellCount.toNat (fun i => arenaNodeGraphOk a i)
+
+/-- Frame-slot bounds for `expandFrame` writes at `base + 1 .. base + 4`. -/
+def arenaFrameBaseOk (a : Algorithm.FlatHashLifeArena) (base : UInt32) : Bool :=
+  (base + 1).toNat < 2147483648 && (base + 1).toNat < a.remapL4.size &&
+  (base + 2).toNat < 2147483648 && (base + 2).toNat < a.remapL4.size &&
+  (base + 3).toNat < 2147483648 && (base + 3).toNat < a.remapL4.size &&
+  (base + 4).toNat < 2147483648 && (base + 4).toNat < a.remapL4.size
+
+/-- Bounds guard for `FlatHashLifeArena.expandFrame`. -/
+def arenaExpandFrameOk (a : Algorithm.FlatHashLifeArena) (nodeId base : UInt32) : Bool :=
+  !(nodeId < a.cellCount) ||
+  (arenaValidGraph a && 5 < a.cellLevel[nodeId.toNat]! && arenaFrameBaseOk a base)
+
+/-- Bounds guard for `FlatHashLifeArena.expandFrameIfNeeded`. -/
+def arenaExpandFrameIfNeededOk (a : Algorithm.FlatHashLifeArena) (nodeId base : UInt32) : Bool :=
+  (base + 1).toNat < 2147483648 && (base + 1).toNat < a.remapL4.size &&
+  (!(a.remapL4[(base + 1).toNat]! == Algorithm.UNCOMPUTED) || arenaExpandFrameOk a nodeId base)
+
+/-- Per-frame validity for active work-stack frame `f` in `stepCellSerialLoop`. -/
+def arenaFrameOk (a : Algorithm.FlatHashLifeArena) (f : Nat) : Bool :=
+  let base := f * 5
+  let nid := a.remapL4[base]!
+  a.remapL4[base + 1]! == Algorithm.UNCOMPUTED ||
+  (nid < a.cellCount &&
+   (a.cellLevel[nid.toNat]! <= 5 ||
+    let lvl := a.cellLevel[nid.toNat]!
+    let q1 := a.remapL4[base + 1]!
+    let q2 := a.remapL4[base + 2]!
+    let q3 := a.remapL4[base + 3]!
+    let q4 := a.remapL4[base + 4]!
+    q1 < a.cellCount && a.cellLevel[q1.toNat]! == lvl - 1 &&
+    q2 < a.cellCount && a.cellLevel[q2.toNat]! == lvl - 1 &&
+    q3 < a.cellCount && a.cellLevel[q3.toNat]! == lvl - 1 &&
+    q4 < a.cellCount && a.cellLevel[q4.toNat]! == lvl - 1))
+
+/-- Work-stack and graph bounds guard for `FlatHashLifeArena.stepCellSerialLoop`. -/
+def arenaStepSerialLoopOk (a : Algorithm.FlatHashLifeArena) (sp stackLimit : UInt32) : Bool :=
+  arenaValidGraph a &&
+  stackLimit.toNat * 5 ≤ a.remapL4.size &&
+  stackLimit.toNat * 5 < 2147483648 &&
+  sp.toNat ≤ stackLimit.toNat &&
+  natAll sp.toNat (fun f => arenaFrameOk a f)
+
+/-- Bounds guard for `FlatHashLifeArena.copyL4From`. -/
+def arenaCopyL4Ok (dst src : Algorithm.FlatHashLifeArena) (l4Id : UInt32) : Bool :=
+  l4Id == 0 || l4Id >= src.l4Count ||
+  (arenaL4IdxOk src l4Id && l4Id.toNat < dst.remapL4.size && arenaL4TableOk dst)
+
+/-- Bounds guard for `copyCellTryStep`. -/
+def arenaCopyCellTryStepOk (dst src : Algorithm.FlatHashLifeArena) (cellId : UInt32) : Bool :=
+  arenaCellIdxOk src cellId &&
+  cellId.toNat < dst.remapCell.size &&
+  dst.remapCell.size < 2147483648 &&
+  arenaL4TableOk dst &&
+  arenaCellTableOk dst &&
+  arenaL4TableOk src &&
+  src.l4Count.toNat ≤ dst.remapL4.size
+
+/-- Bounds guard for `FlatHashLifeArena.copyCellFromLoop`. -/
+def arenaCopyCellLoopOk (dst src : Algorithm.FlatHashLifeArena) (stackBase sp : UInt32) : Bool :=
+  arenaL4TableOk dst &&
+  arenaCellTableOk dst &&
+  arenaL4TableOk src &&
+  arenaCellTableOk src &&
+  src.l4Count.toNat ≤ dst.remapL4.size &&
+  src.cellCount.toNat ≤ dst.remapCell.size &&
+  dst.remapCell.size < 2147483648 &&
+  stackBase.toNat + 256 ≤ dst.remapCell.size &&
+  sp.toNat ≤ 256
+
 def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmState ⊕ Option JvmVal :=
   match cls, method, desc, st.stack with
   | "com/alexvanyo/composelife/algorithm/BitComputationKt", "computeQuadInfo", "(I)I", .i32 q :: rest =>
@@ -1537,154 +1767,251 @@ def algStepInvokeStatic (st : JvmState) (cls method desc : String) : Option JvmS
     | "f_Algorithm_FlatHashLifeArena_centeredHorizontal", .i32 eId :: .i32 wId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.centeredHorizontal wId eId
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if arenaCenteredHorizOk a wId eId then
+          let (r, a') := a.centeredHorizontal wId eId
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_centeredVertical", .i32 sId :: .i32 nId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.centeredVertical nId sId
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if arenaCenteredVertOk a nId sId then
+          let (r, a') := a.centeredVertical nId sId
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_centeredSubnode", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.centeredSubnode nodeId
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if arenaCenteredSubnodeOk a nodeId then
+          let (r, a') := a.centeredSubnode nodeId
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_centeredSubSubnode", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.centeredSubSubnode nodeId
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if arenaCenteredSubSubnodeOk a nodeId then
+          let (r, a') := a.centeredSubSubnode nodeId
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_centeredSubSubnodeSizeCell", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i64 (Algorithm.centeredSubSubnodeSizeCell a nodeId) :: rest })
+        if arenaSubSubSizeOk a nodeId then
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i64 (Algorithm.centeredSubSubnodeSizeCell a nodeId) :: rest })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_quadrantNW", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.quadrantNW nodeId
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.quadrantNW nodeId
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_quadrantNE", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.quadrantNE nodeId
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.quadrantNE nodeId
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_quadrantSW", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.quadrantSW nodeId
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.quadrantSW nodeId
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_quadrantSE", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.quadrantSE nodeId
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.quadrantSE nodeId
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_combineQuadrants",
         .i32 se :: .i32 sw :: .i32 ne :: .i32 nw :: .i32 lvl :: .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.combineQuadrants nodeId lvl.toUInt8 nw ne sw se
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if nodeId.toNat < 2147483648 && nodeId.toNat < a.cellStepRes.size then
+          let (r, a') := a.combineQuadrants nodeId lvl.toUInt8 nw ne sw se
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_stepLevel4", .i32 l4Id :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.stepLevel4 l4Id
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i64 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if !(l4Id < a.l4Count) || arenaL4IdxOk a l4Id then
+          let (r, a') := a.stepLevel4 l4Id
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i64 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_stepLevel5", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        let (r, a') := a.stepLevel5 nodeId
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        if !(nodeId < a.cellCount) || arenaValidGraph a then
+          let (r, a') := a.stepLevel5 nodeId
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id a' } })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_getCellStepRes", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        .inl (some { st with pc := st.pc + 1, stack := .i32 (Algorithm.getCellStepRes a nodeId) :: rest })
+        if !(nodeId < a.cellCount) || (nodeId.toNat < 2147483648 && nodeId.toNat < a.cellStepRes.size) then
+          .inl (some { st with pc := st.pc + 1, stack := .i32 (Algorithm.getCellStepRes a nodeId) :: rest })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_getRemapCell", .i32 nodeId :: .ext (.arenaRef id) :: rest =>
       match st.heap.arenas[id]? with
       | some a =>
-        .inl (some { st with pc := st.pc + 1, stack := .i32 (Algorithm.getRemapCell a nodeId) :: rest })
+        if !(nodeId < a.remapCell.size.toUInt32) || (nodeId.toNat < 2147483648 && nodeId.toNat < a.remapCell.size) then
+          .inl (some { st with pc := st.pc + 1, stack := .i32 (Algorithm.getRemapCell a nodeId) :: rest })
+        else .inr none
       | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_setRemapL4", .i32 val :: .i32 idx :: .ext (.arenaRef id) :: rest =>
-      .inl (updateArena { st with stack := rest } id (fun a => a.setRemapL4 idx val))
+      match st.heap.arenas[id]? with
+      | some a =>
+        if idx.toNat < 2147483648 && idx.toNat < a.remapL4.size then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id (a.setRemapL4 idx val) } })
+        else .inr none
+      | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_setRemapCell", .i32 val :: .i32 idx :: .ext (.arenaRef id) :: rest =>
-      .inl (updateArena { st with stack := rest } id (fun a => a.setRemapCell idx val))
+      match st.heap.arenas[id]? with
+      | some a =>
+        if idx.toNat < 2147483648 && idx.toNat < a.remapCell.size then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id (a.setRemapCell idx val) } })
+        else .inr none
+      | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_setCellStepRes", .i32 val :: .i32 idx :: .ext (.arenaRef id) :: rest =>
-      .inl (updateArena { st with stack := rest } id (fun a => a.setCellStepRes idx val))
+      match st.heap.arenas[id]? with
+      | some a =>
+        if idx.toNat < 2147483648 && idx.toNat < a.cellStepRes.size then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id (a.setCellStepRes idx val) } })
+        else .inr none
+      | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_setL4StepRes", .i64 val :: .i32 idx :: .ext (.arenaRef id) :: rest =>
-      .inl (updateArena { st with stack := rest } id (fun a => a.setL4StepRes idx val))
+      match st.heap.arenas[id]? with
+      | some a =>
+        if idx.toNat < 2147483648 && idx.toNat < a.l4StepRes.size && idx.toNat < a.l4HasRes.size then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id (a.setL4StepRes idx val) } })
+        else .inr none
+      | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_setOverflow", .ext (.arenaRef id) :: rest =>
       .inl (updateArena { st with stack := rest } id (fun a => a.setOverflow))
     | "f_Algorithm_FlatHashLifeArena_expandFrame", .i32 base :: .i32 nodeId :: .ext (.arenaRef id) :: rest =>
-      .inl (updateArena { st with stack := rest } id (fun a => a.expandFrame nodeId base))
+      match st.heap.arenas[id]? with
+      | some a =>
+        if arenaExpandFrameOk a nodeId base then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id (a.expandFrame nodeId base) } })
+        else .inr none
+      | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_expandFrameIfNeeded", .i32 base :: .i32 nodeId :: .ext (.arenaRef id) :: rest =>
-      .inl (updateArena { st with stack := rest } id (fun a => a.expandFrameIfNeeded nodeId base))
+      match st.heap.arenas[id]? with
+      | some a =>
+        if arenaExpandFrameIfNeededOk a nodeId base then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id (a.expandFrameIfNeeded nodeId base) } })
+        else .inr none
+      | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_stepCellSerialLoop", .i32 fuel :: .i32 limit :: .i32 sp :: .ext (.arenaRef id) :: rest =>
-      .inl (updateArena { st with stack := rest } id (fun a => a.stepCellSerialLoop sp limit fuel))
+      match st.heap.arenas[id]? with
+      | some a =>
+        if arenaStepSerialLoopOk a sp limit then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id (a.stepCellSerialLoop sp limit fuel) } })
+        else .inr none
+      | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_initRemapL4Loop", .i32 limit :: .i32 i :: .ext (.arenaRef id) :: rest =>
-      .inl (updateArena { st with stack := rest } id (fun a => a.initRemapL4Loop i limit))
+      match st.heap.arenas[id]? with
+      | some a =>
+        if !(i < limit) || (limit.toNat < 2147483648 && limit.toNat ≤ a.remapL4.size) then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id (a.initRemapL4Loop i limit) } })
+        else .inr none
+      | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_initRemapCellLoop", .i32 limit :: .i32 i :: .ext (.arenaRef id) :: rest =>
-      .inl (updateArena { st with stack := rest } id (fun a => a.initRemapCellLoop i limit))
+      match st.heap.arenas[id]? with
+      | some a =>
+        if !(i < limit) || (limit.toNat < 2147483648 && limit.toNat ≤ a.remapCell.size) then
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set id (a.initRemapCellLoop i limit) } })
+        else .inr none
+      | none => .inr none
     | "f_Algorithm_FlatHashLifeArena_copyL4From",
         .i32 copyMemos :: .i32 l4Id :: .ext (.arenaRef srcId) :: .ext (.arenaRef dstId) :: rest =>
       match st.heap.arenas[dstId]?, st.heap.arenas[srcId]? with
       | some dst, some src =>
-        let (r, dst') := dst.copyL4From src l4Id (copyMemos != 0)
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set dstId dst' } })
+        if arenaCopyL4Ok dst src l4Id then
+          let (r, dst') := dst.copyL4From src l4Id (copyMemos != 0)
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set dstId dst' } })
+        else .inr none
       | _, _ => .inr none
     | "f_Algorithm_copyCellTryStep",
         .i32 copyMemos :: .i32 cellId :: .ext (.arenaRef srcId) :: .ext (.arenaRef dstId) :: rest =>
       match st.heap.arenas[dstId]?, st.heap.arenas[srcId]? with
       | some dst, some src =>
-        let (r, dst') := Algorithm.copyCellTryStep dst src cellId (copyMemos != 0)
-        .inl (some { st with
-          pc := st.pc + 1, stack := .i32 r :: rest,
-          heap := { st.heap with arenas := st.heap.arenas.set dstId dst' } })
+        if arenaCopyCellTryStepOk dst src cellId then
+          let (r, dst') := Algorithm.copyCellTryStep dst src cellId (copyMemos != 0)
+          .inl (some { st with
+            pc := st.pc + 1, stack := .i32 r :: rest,
+            heap := { st.heap with arenas := st.heap.arenas.set dstId dst' } })
+        else .inr none
       | _, _ => .inr none
     | "f_Algorithm_FlatHashLifeArena_copyCellFromLoop",
         .i32 fuel :: .i32 sp :: .i32 stackBase :: .i32 copyMemos :: .ext (.arenaRef srcId) :: .ext (.arenaRef dstId) :: rest =>
       match st.heap.arenas[dstId]?, st.heap.arenas[srcId]? with
       | some dst, some src =>
-        let dst' := dst.copyCellFromLoop src (copyMemos != 0) stackBase sp fuel
-        .inl (some { st with
-          pc := st.pc + 1, stack := rest,
-          heap := { st.heap with arenas := st.heap.arenas.set dstId dst' } })
+        if arenaCopyCellLoopOk dst src stackBase sp then
+          let dst' := dst.copyCellFromLoop src (copyMemos != 0) stackBase sp fuel
+          .inl (some { st with
+            pc := st.pc + 1, stack := rest,
+            heap := { st.heap with arenas := st.heap.arenas.set dstId dst' } })
+        else .inr none
       | _, _ => .inr none
     | "f_Algorithm_GrowBuf_empty___redArg", .null :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.strGrowBuf Algorithm.GrowBuf.empty) :: rest })
