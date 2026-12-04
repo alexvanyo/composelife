@@ -313,4 +313,114 @@ theorem controller_remember_restored_recompose_equiv (idA idSaved : String) :
   rw [h150, h0_44 120, h120, Jvm.runJvmRes_nonbranch hooks 119 p1 _ _ rfl rfl, hStep44]
   exact h45_run
 
+/-- Verifies the genuine Compose recomposition cache-hit path for
+`rememberMutableBackstackNavigationController`: with pre-populated `rememberedSlots`
+(including a cached controller `.heapRef`) and `changedInstanceResult = false`,
+`if_acmpne Composer.Empty` against `.heapRef cachedCtrlAddr` succeeds via `extDisjointFromHeap`,
+returns the exact cached controller reference without allocating a new controller, and performs
+zero `updateRememberedValue` writes (`writtenRemembered = []`). -/
+theorem controller_remember_cache_hit_equiv (idA idSaved : String) :
+    let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA))])
+    let (lAddr, h1) := allocColl h0 "java/util/List" #[.heapRef e0]
+    let (savedMapAddr, h2) := allocMap h1 "androidx/compose/runtime/snapshots/SnapshotStateMap"
+      #[(.ext (.uuid idSaved), .heapRef e0)]
+    let (savedStateAddr, h3) := h2.alloc (.instance "androidx/compose/runtime/MutableState"
+      [("value", .ext (.uuid idSaved))])
+    let (cachedCtrlAddr, h4) := h3.alloc (.instance ctrlImplCls
+      [("entryMap", .heapRef savedMapAddr), ("$currentEntryId$delegate", .heapRef savedStateAddr)])
+    let remMapTag :=
+      "REF_invokeStatic com/alexvanyo/composelife/navigation/BackstackStateKt.rememberBackstackMap$lambda$1$0:(Ljava/util/List;)Ljava/util/Map;"
+    let remStateTag :=
+      "REF_invokeStatic com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.rememberMutableBackstackNavigationController$lambda$1$0:(Ljava/util/List;)Landroidx/compose/runtime/MutableState;"
+    let hp0 : BsHeap :=
+      { rememberedSlots :=
+          [.ext (.fn0 remMapTag [.heapRef lAddr]),
+           .ext (.fn0 remStateTag [.heapRef lAddr]),
+           .heapRef cachedCtrlAddr] }
+    let hooks := mkBackstackStateHooks (depth := 3) (subFuel := 150)
+      (changedInstanceResult := false)
+      (restoredMap? := some (.heapRef savedMapAddr))
+      (restoredState? := some (.heapRef savedStateAddr))
+    ∃ endSt,
+      Jvm.runJvmRes hooks 150
+        MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog
+        (initBsSt [(0, .heapRef lAddr), (1, .ext (.kser "mapSer")), (2, .ext (.composer 0)), (3, .i32 0)] h4 hp0) =
+        some (.heapRef cachedCtrlAddr, endSt) ∧
+      endSt.heap.writtenRemembered = [] ∧
+      endSt.heap.rememberedSlots = [] ∧
+      bsHeapGetField? endSt.jvmHeap cachedCtrlAddr ctrlImplCls "entryMap" = some (.heapRef savedMapAddr) ∧
+      bsHeapGetField? endSt.jvmHeap cachedCtrlAddr ctrlImplCls "$currentEntryId$delegate" = some (.heapRef savedStateAddr) := by
+  dsimp only
+  let h4 : Jvm.JvmHeap BsExt := { objects := #[
+    .instance entryCls [("id", .ext (.uuid idA))],
+    .objArray "java/lang/Object" #[.heapRef 0],
+    .instance "java/util/List" [("arr", .heapRef 1)],
+    .objArray "java/lang/Object" #[.pair (.ext (.uuid idSaved)) (.heapRef 0)],
+    .instance "androidx/compose/runtime/snapshots/SnapshotStateMap" [("entries", .heapRef 3)],
+    .instance "androidx/compose/runtime/MutableState" [("value", .ext (.uuid idSaved))],
+    .instance ctrlImplCls [("entryMap", .heapRef 4), ("$currentEntryId$delegate", .heapRef 5)]
+  ] }
+  let remMapTag :=
+    "REF_invokeStatic com/alexvanyo/composelife/navigation/BackstackStateKt.rememberBackstackMap$lambda$1$0:(Ljava/util/List;)Ljava/util/Map;"
+  let remStateTag :=
+    "REF_invokeStatic com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.rememberMutableBackstackNavigationController$lambda$1$0:(Ljava/util/List;)Landroidx/compose/runtime/MutableState;"
+  let hp0 : BsHeap :=
+    { rememberedSlots :=
+        [.ext (.fn0 remMapTag [.heapRef 2]),
+         .ext (.fn0 remStateTag [.heapRef 2]),
+         .heapRef 6] }
+  let hooks := mkBackstackStateHooks (depth := 3) (subFuel := 150)
+    (changedInstanceResult := false)
+    (restoredMap? := some (.heapRef 4))
+    (restoredState? := some (.heapRef 5))
+  let hooksInner := mkBackstackStateHooks (depth := 2) (subFuel := 150)
+    (changedInstanceResult := false)
+    (restoredMap? := some (.heapRef 4))
+    (restoredState? := some (.heapRef 5))
+  let p1 := MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog
+  let st0 := initBsSt [(0, .heapRef 2), (1, .ext (.kser "mapSer")), (2, .ext (.composer 0)), (3, .i32 0)] h4 hp0
+  let st44 : BsState := { st0 with pc := 44, stack := [.i32 0, .ext (.composer 0), .ext (.kser "mapSer"), .heapRef 2] }
+  have h0_44 : ∀ m, Jvm.runJvmRes hooks (m + 30) p1 st0 = Jvm.runJvmRes hooks m p1 st44 := fun _ => rfl
+  let h45 : Jvm.JvmHeap BsExt := { objects := h4.objects.push (.objArray "java/lang/Object" #[]) }
+  let hp45 : BsHeap := { rememberedSlots := [.ext (.fn0 remStateTag [.heapRef 2]), .heapRef 6] }
+  have hMap : ∃ endMap,
+      Jvm.runJvmRes hooksInner 150 BackstackStateKt_rememberBackstackMap_1_prog st0 =
+        some (.heapRef 4, endMap) ∧
+      endMap.jvmHeap = h45 ∧ endMap.heap = hp45 :=
+    ⟨_, rfl, rfl, rfl⟩
+  obtain ⟨endMap, hMapRun, hMapJh, hMapHp⟩ := hMap
+  have hStep44 : Jvm.stepInstr hooks
+      (.invokestatic "com/alexvanyo/composelife/navigation/BackstackStateKt" "rememberBackstackMap"
+        "(Ljava/util/List;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Ljava/util/Map;")
+      st44 =
+      .inl (some { st0 with pc := 45, stack := [.heapRef 4], jvmHeap := h45, heap := hp45 }) := by
+    have hdef : Jvm.stepInstr hooks
+        (.invokestatic "com/alexvanyo/composelife/navigation/BackstackStateKt" "rememberBackstackMap"
+          "(Ljava/util/List;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Ljava/util/Map;")
+        st44 =
+        match Jvm.runJvmRes hooksInner 150 BackstackStateKt_rememberBackstackMap_1_prog st0 with
+        | some (retVal, endSt) =>
+          .inl (some { st0 with pc := 45, stack := [retVal], jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+        | none => .inr none := rfl
+    rw [hdef, hMapRun]
+    dsimp only
+    rw [hMapJh, hMapHp]
+  let st45 : BsState := { st0 with pc := 45, stack := [.heapRef 4], jvmHeap := h45, heap := hp45 }
+  have h45_end : ∃ endSt,
+      Jvm.runJvmResFast hooks 119 p1 45 (p1.drop 45) st45 = some (.heapRef 6, endSt) ∧
+      endSt.heap.writtenRemembered = [] ∧
+      endSt.heap.rememberedSlots = [] ∧
+      bsHeapGetField? endSt.jvmHeap 6 ctrlImplCls "entryMap" = some (.heapRef 4) ∧
+      bsHeapGetField? endSt.jvmHeap 6 ctrlImplCls "$currentEntryId$delegate" = some (.heapRef 5) :=
+    ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨endSt, hFast, hW, hRem, hF1, hF2⟩ := h45_end
+  have h45_run : Jvm.runJvmRes hooks 119 p1 st45 = some (.heapRef 6, endSt) :=
+    Jvm.runJvmRes_of_runJvmResFast hooks 119 p1 45 (p1.drop 45) st45 (.heapRef 6, endSt) rfl rfl hFast
+  refine ⟨endSt, ?_, hW, hRem, hF1, hF2⟩
+  have h150 : (150 : Nat) = 120 + 30 := rfl
+  have h120 : (120 : Nat) = 119 + 1 := rfl
+  change Jvm.runJvmRes hooks 150 p1 st0 = some (.heapRef 6, endSt)
+  rw [h150, h0_44 120, h120, Jvm.runJvmRes_nonbranch hooks 119 p1 _ _ rfl rfl, hStep44]
+  exact h45_run
+
 end Navigation.KotlinJvmVerification

@@ -168,11 +168,11 @@ theorem runJvmResFast_mono {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap) :
               split at hfast <;> simp_all <;> exact ih f1 (Nat.lt_succ_self f1) hle' hfast
             · dsimp only [Jvm.dispatchBranch] at hfast ⊢
               rcases hstk : st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> simp [hstk] at hfast ⊢
-              rcases hr : Jvm.JvmVal.refEq? hooks.beqRefExt a b with _ | r <;> simp [hr] at hfast ⊢
+              rcases hr : Jvm.JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with _ | r <;> simp [hr] at hfast ⊢
               split at hfast <;> simp_all <;> exact ih f1 (Nat.lt_succ_self f1) hle' hfast
             · dsimp only [Jvm.dispatchBranch] at hfast ⊢
               rcases hstk : st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> simp [hstk] at hfast ⊢
-              rcases hr : Jvm.JvmVal.refEq? hooks.beqRefExt a b with _ | r <;> simp [hr] at hfast ⊢
+              rcases hr : Jvm.JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with _ | r <;> simp [hr] at hfast ⊢
               split at hfast <;> simp_all <;> exact ih f1 (Nat.lt_succ_self f1) hle' hfast
             · exact ih f1 (Nat.lt_succ_self f1) hle' hfast
             · dsimp only [Jvm.dispatchBranch] at hfast ⊢

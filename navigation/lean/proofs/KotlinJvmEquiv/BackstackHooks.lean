@@ -315,6 +315,7 @@ def mkBsBaseHooks
     Jvm.JvmHooks BsExt BsHeap := {
     beqExt := bsBeqExt
     beqRefExt := bsBeqRefExt
+    extDisjointFromHeap := fun | .composerEmpty => true | _ => false
     isSubtypeOf := bsIsSubtype
     formatConcatArgExt := fun _jh _hp v =>
       match v with
