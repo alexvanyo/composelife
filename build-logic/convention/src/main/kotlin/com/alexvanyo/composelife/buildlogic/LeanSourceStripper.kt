@@ -54,8 +54,7 @@ private class LeanBuildLogicSourceScanner(private val source: String, private va
 
     private fun isInterpStart(i: Int): Boolean {
         val ch = source[i]
-        val allowed = ch == 's' || (allowMessageInterpolation && (ch == 'm' || ch == 'f'))
-        return allowed && isTokenStart(i) && source.startsWith("!\"", i + 1)
+        return (ch == 's' || ch == 'f' || ch == 'm') && isTokenStart(i) && source.startsWith("!\"", i + 1)
     }
 
     private fun stepToken(i: Int): Int = when {
@@ -108,7 +107,7 @@ private class LeanBuildLogicSourceScanner(private val source: String, private va
     }
 
     private fun skipInterpolatedString(start: Int): Int {
-        out.append("   ")
+        out.append(if (source[start] == 'm' && !allowMessageInterpolation) "m!\"" else "   ")
         var i = start + 3
         var closed = false
         while (i < source.length) {
