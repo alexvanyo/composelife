@@ -248,41 +248,206 @@ private def jvmBoxCellBox (b : Int32 × Int32 × Int32 × Int32) : JvmVal :=
     (.pair (.boxedInt b.2.1.toUInt32)
       (.pair (.boxedInt b.2.2.1.toUInt32) (.boxedInt b.2.2.2.toUInt32)))
 
-theorem cellBox_equiv (cells : Array UInt64) :
-    runJvm 60 PlaintextLeanKt_f_Algorithm_cellBox_prog (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
-      some (jvmBoxCellBox (Algorithm.cellBox cells)) := by
-  apply runJvm_of_runJvmValFast0 60 _ _ _ rfl
-  rcases cells with ⟨l⟩
-  cases l with
-  | nil => rfl
-  | cons k ks =>
-    have heval : runJvmValFast 60 PlaintextLeanKt_f_Algorithm_cellBox_prog 0 PlaintextLeanKt_f_Algorithm_cellBox_prog
-        (initJvmState [(0, (.ext (.u64Ref 0)))] [] [⟨k :: ks⟩]) =
-        (if ((k :: ks).length.toUInt32 == 0) then some (jvmBoxCellBox (0, 0, 0, 0))
-         else
-           let x := (k >>> 32).toUInt32.toInt32
-           let y := k.toUInt32.toInt32
-           some (jvmBoxCellBox (Algorithm.cellBounds ⟨k :: ks⟩ 1 (k :: ks).length.toUInt32 x x y y))) := rfl
-    rw [heval]; unfold Algorithm.cellBox Algorithm.cellKeyX Algorithm.cellKeyY
-    split <;> simp_all
+private theorem runJvmValFast_invokestatic_step {f1 : Nat} {prog : List JvmInstr} {pc : Nat}
+    {cls method desc : String} {rest : List JvmInstr} {pc0 : Nat} {stk stk' : List JvmVal}
+    {locs : Nat → JvmVal} {jh jh' : Jvm.JvmHeap AlgExt} {hp hp' : AlgHeap}
+    (hs : stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩ cls method desc =
+      .inl (some ⟨pc + 1, stk', locs, jh', hp'⟩)) :
+    runJvmValFast (f1 + 1) prog pc (.invokestatic cls method desc :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
+      runJvmValFast f1 prog (pc + 1) rest ⟨pc + 1, stk', locs, jh', hp'⟩ := by
+  rw [runJvmValFast_step_nonbranch f1 prog pc (.invokestatic cls method desc) rest _ rfl (by intro ⟨h, _⟩; cases h)]
+  change (match stepInvokeStatic ⟨pc, stk, locs, jh, hp⟩ cls method desc with
+    | .inl (some st') => if st'.pc = pc + 1 then runJvmValFast f1 prog (pc + 1) rest st'
+        else runJvmValFast f1 prog st'.pc (prog.drop st'.pc) st'
+    | .inl none => none
+    | .inr (some v) => some v
+    | .inr none => none) = _
+  rw [hs]; simp
 
-theorem cellBox_1_equiv (cells : Array UInt64) :
-    runJvm 60 RleLeanKt_f_Algorithm_cellBox_prog (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
+private theorem runJvmValFast_ifeq_fallthrough {f1 pc target pc0 : Nat} {prog rest : List JvmInstr}
+    {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
+    (hne : (v == 0) = false) :
+    runJvmValFast (f1 + 1) prog pc (.ifeq target :: rest) ⟨pc0, .i32 v :: stk, locs, jh, hp⟩ =
+      runJvmValFast f1 prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ := by
+  rw [runJvmValFast_at_branch_cons f1 prog pc (.ifeq target) rest _ rfl]
+  change (if (v == 0) = true then runJvmValFast f1 prog target (prog.drop target) ⟨target, stk, locs, jh, hp⟩
+    else runJvmValFast f1 prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩) = _
+  rw [hne]; rfl
+
+private theorem stepStatic_cellBounds_plaintext (pc : Nat)
+    (i limit minX maxX minY maxY : UInt32) (rest : List JvmVal) (locs : Nat → JvmVal)
+    (jh : Jvm.JvmHeap AlgExt) (ar : List Algorithm.FlatHashLifeArena)
+    (cells : Array UInt64) (asc : List Algorithm.AsciiBytes)
+    (hlim : (limit.toNat ≤ cells.size && limit.toNat < 2147483648) = true) :
+    stepInvokeStatic ⟨pc,
+        .i32 maxY :: .i32 minY :: .i32 maxX :: .i32 minX :: .i32 limit :: .i32 i :: .ext (.u64Ref 0) :: rest,
+        locs, jh, ⟨ar, [cells], asc⟩⟩
+        "com/alexvanyo/composelife/model/PlaintextLeanKt"
+        "f_Algorithm_cellBounds-iqUxbHk" "([JIIIIII)Lkotlin/Pair;" =
+      .inl (some ⟨pc + 1,
+        boxCellBox (Algorithm.cellBounds cells i limit minX.toInt32 maxX.toInt32 minY.toInt32 maxY.toInt32) :: rest,
+        locs, jh, ⟨ar, [cells], asc⟩⟩) := by
+  have hfn : stepInvokeStatic ⟨pc,
+        .i32 maxY :: .i32 minY :: .i32 maxX :: .i32 minX :: .i32 limit :: .i32 i :: .ext (.u64Ref 0) :: rest,
+        locs, jh, ⟨ar, [cells], asc⟩⟩
+      "com/alexvanyo/composelife/model/PlaintextLeanKt"
+      "f_Algorithm_cellBounds-iqUxbHk" "([JIIIIII)Lkotlin/Pair;" =
+      (if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+        .inl (some ⟨pc + 1,
+          boxCellBox (Algorithm.cellBounds cells i limit minX.toInt32 maxX.toInt32 minY.toInt32 maxY.toInt32) :: rest,
+          locs, jh, ⟨ar, [cells], asc⟩⟩)
+      else .inr none) := rfl
+  rw [hfn]; simp only [hlim, ↓reduceIte]
+
+private theorem stepStatic_cellBounds_rle (pc : Nat)
+    (i limit minX maxX minY maxY : UInt32) (rest : List JvmVal) (locs : Nat → JvmVal)
+    (jh : Jvm.JvmHeap AlgExt) (ar : List Algorithm.FlatHashLifeArena)
+    (cells : Array UInt64) (asc : List Algorithm.AsciiBytes)
+    (hlim : (limit.toNat ≤ cells.size && limit.toNat < 2147483648) = true) :
+    stepInvokeStatic ⟨pc,
+        .i32 maxY :: .i32 minY :: .i32 maxX :: .i32 minX :: .i32 limit :: .i32 i :: .ext (.u64Ref 0) :: rest,
+        locs, jh, ⟨ar, [cells], asc⟩⟩
+        "com/alexvanyo/composelife/model/RleLeanKt"
+        "f_Algorithm_cellBounds-iqUxbHk" "([JIIIIII)Lkotlin/Pair;" =
+      .inl (some ⟨pc + 1,
+        boxCellBox (Algorithm.cellBounds cells i limit minX.toInt32 maxX.toInt32 minY.toInt32 maxY.toInt32) :: rest,
+        locs, jh, ⟨ar, [cells], asc⟩⟩) := by
+  have hfn : stepInvokeStatic ⟨pc,
+        .i32 maxY :: .i32 minY :: .i32 maxX :: .i32 minX :: .i32 limit :: .i32 i :: .ext (.u64Ref 0) :: rest,
+        locs, jh, ⟨ar, [cells], asc⟩⟩
+      "com/alexvanyo/composelife/model/RleLeanKt"
+      "f_Algorithm_cellBounds-iqUxbHk" "([JIIIIII)Lkotlin/Pair;" =
+      (if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+        .inl (some ⟨pc + 1,
+          boxCellBox (Algorithm.cellBounds cells i limit minX.toInt32 maxX.toInt32 minY.toInt32 maxY.toInt32) :: rest,
+          locs, jh, ⟨ar, [cells], asc⟩⟩)
+      else .inr none) := rfl
+  rw [hfn]; simp only [hlim, ↓reduceIte]
+
+private theorem stepStatic_asciiReplicate_plaintext (pc : Nat) (n v : UInt32)
+    (rest : List JvmVal) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt)
+    (ar : List Algorithm.FlatHashLifeArena) (u64 : List (Array UInt64))
+    (hb : v.toUInt8 < 128) (hn : n.toNat < 2147483648) :
+    stepInvokeStatic ⟨pc, .i32 v :: .i32 n :: rest, locs, jh, ⟨ar, u64, []⟩⟩
+        "com/alexvanyo/composelife/model/PlaintextLeanKt"
+        "f_Algorithm_AsciiBytes_replicate___redArg-LMfZGw8" "(IB)[B" =
+      .inl (some ⟨pc + 1, .ext (.asciiRef 0) :: rest, locs, jh,
+        ⟨ar, u64, [Algorithm.AsciiBytes.replicate n v.toUInt8 hb]⟩⟩) := by
+  have h : stepInvokeStatic ⟨pc, .i32 v :: .i32 n :: rest, locs, jh, ⟨ar, u64, []⟩⟩
+      "com/alexvanyo/composelife/model/PlaintextLeanKt"
+      "f_Algorithm_AsciiBytes_replicate___redArg-LMfZGw8" "(IB)[B" =
+      (if h : v.toUInt8 < 128 then
+        if n.toNat < 2147483648 then
+          .inl (some ⟨pc + 1, .ext (.asciiRef 0) :: rest, locs, jh,
+            ⟨ar, u64, [Algorithm.AsciiBytes.replicate n v.toUInt8 h]⟩⟩)
+        else .inr none
+      else .inr none) := rfl
+  rw [h]; simp only [hb, hn, ↓reduceIte, ↓reduceDIte]
+
+private theorem stepStatic_fillGrid_plaintext (pc : Nat)
+    (minX minY w h alive i limit : UInt32)
+    (rest : List JvmVal) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt)
+    (ar : List Algorithm.FlatHashLifeArena) (cells : Array UInt64) (g : Algorithm.AsciiBytes)
+    (ha : alive.toUInt8 < 128) (hlim : (limit.toNat ≤ cells.size && limit.toNat < 2147483648) = true) :
+    stepInvokeStatic ⟨pc,
+        .ext (.asciiRef 0) :: .i32 limit :: .i32 i :: .i32 alive :: .i32 h :: .i32 w ::
+          .i32 minY :: .i32 minX :: .ext (.u64Ref 0) :: rest,
+        locs, jh, ⟨ar, [cells], [g]⟩⟩
+        "com/alexvanyo/composelife/model/PlaintextLeanKt"
+        "f_Algorithm_fillGrid___redArg-RyWfpmY" "([JIIIIBII[B)V" =
+      .inl (some ⟨pc + 1, rest, locs, jh,
+        ⟨ar, [cells], [Algorithm.fillGrid cells minX.toInt32 minY.toInt32 w h alive.toUInt8 ha i limit g]⟩⟩) := by
+  have hfn : stepInvokeStatic ⟨pc,
+        .ext (.asciiRef 0) :: .i32 limit :: .i32 i :: .i32 alive :: .i32 h :: .i32 w ::
+          .i32 minY :: .i32 minX :: .ext (.u64Ref 0) :: rest,
+        locs, jh, ⟨ar, [cells], [g]⟩⟩
+      "com/alexvanyo/composelife/model/PlaintextLeanKt"
+      "f_Algorithm_fillGrid___redArg-RyWfpmY" "([JIIIIBII[B)V" =
+      (if ha' : alive.toUInt8 < 128 then
+        if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+          .inl (some ⟨pc + 1, rest, locs, jh,
+            ⟨ar, [cells], [Algorithm.fillGrid cells minX.toInt32 minY.toInt32 w h alive.toUInt8 ha' i limit g]⟩⟩)
+        else .inr none
+      else .inr none) := rfl
+  rw [hfn]; simp only [ha, hlim, ↓reduceIte, ↓reduceDIte]
+
+private theorem prove_cellBox_aux (prog : List JvmInstr) (cls : String)
+    (hcls : cls = "com/alexvanyo/composelife/model/PlaintextLeanKt" ∨
+      cls = "com/alexvanyo/composelife/model/RleLeanKt")
+    (hprog : prog = [.aload 0, .invokestatic "kotlin/ULongArray" "getSize-impl" "([J)I",
+      .invokestatic "kotlin/UInt" "constructor-impl" "(I)I", .istore 1, .iload 1, .ifeq 30,
+      .aload 0, .iconst 0, .invokestatic "kotlin/ULongArray" "get-s-VKNKU" "([JI)J", .lstore 2,
+      .lload 2, .iconst 32, .lushr, .invokestatic "kotlin/ULong" "constructor-impl" "(J)J", .l2i,
+      .invokestatic "kotlin/UInt" "constructor-impl" "(I)I", .istore 4, .lload 2, .l2i,
+      .invokestatic "kotlin/UInt" "constructor-impl" "(I)I", .istore 5, .aload 0, .iconst 1, .iload 1,
+      .iload 4, .iload 4, .iload 5, .iload 5,
+      .invokestatic cls "f_Algorithm_cellBounds-iqUxbHk" "([JIIIIII)Lkotlin/Pair;", .areturn,
+      .newClass "kotlin/Pair", .dup, .iconst 0, .invokestatic "java/lang/Integer" "valueOf" "(I)Ljava/lang/Integer;",
+      .newClass "kotlin/Pair", .dup, .iconst 0, .invokestatic "java/lang/Integer" "valueOf" "(I)Ljava/lang/Integer;",
+      .newClass "kotlin/Pair", .dup, .iconst 0, .invokestatic "java/lang/Integer" "valueOf" "(I)Ljava/lang/Integer;",
+      .iconst 0, .invokestatic "java/lang/Integer" "valueOf" "(I)Ljava/lang/Integer;",
+      .invokespecial "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V",
+      .invokespecial "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V",
+      .invokespecial "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V", .areturn])
+    (cells : Array UInt64) (hcells31 : cells.size < 2 ^ 31) :
+    runJvm 60 prog (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
       some (jvmBoxCellBox (Algorithm.cellBox cells)) := by
+  subst hprog
   apply runJvm_of_runJvmValFast0 60 _ _ _ rfl
   rcases cells with ⟨l⟩
   cases l with
-  | nil => rfl
+  | nil => rcases hcls with rfl | rfl <;> rfl
   | cons k ks =>
-    have heval : runJvmValFast 60 RleLeanKt_f_Algorithm_cellBox_prog 0 RleLeanKt_f_Algorithm_cellBox_prog
-        (initJvmState [(0, (.ext (.u64Ref 0)))] [] [⟨k :: ks⟩]) =
-        (if ((k :: ks).length.toUInt32 == 0) then some (jvmBoxCellBox (0, 0, 0, 0))
-         else
-           let x := (k >>> 32).toUInt32.toInt32
-           let y := k.toUInt32.toInt32
-           some (jvmBoxCellBox (Algorithm.cellBounds ⟨k :: ks⟩ 1 (k :: ks).length.toUInt32 x x y y))) := rfl
-    rw [heval]; unfold Algorithm.cellBox Algorithm.cellKeyX Algorithm.cellKeyY
-    split <;> simp_all
+    let arr : Array UInt64 := { toList := k :: ks }
+    change arr.size < 2 ^ 31 at hcells31
+    have harr_sz : arr.size = ks.length + 1 := rfl
+    have hlen : arr.size.toUInt32.toNat = arr.size := by
+      simp only [Nat.toUInt32]; exact Nat.mod_eq_of_lt (by omega)
+    have hne : (arr.size.toUInt32 == 0) = false := by
+      apply beq_false_of_ne; intro h; have := congrArg UInt32.toNat h
+      rw [hlen, harr_sz] at this; simp at this
+    have hlim : (arr.size.toUInt32.toNat ≤ arr.size && arr.size.toUInt32.toNat < 2147483648) = true := by
+      rw [hlen]; simp; omega
+    rcases hcls with rfl | rfl
+    · (conv => lhs; rw [runJvmValFast_stepBlockChunk 5]; arg 1; jvm_whnf_blk)
+      rw [afterBlockChunk_cont]
+      (conv => lhs; norm_jvm_locals; jvm_whnf_run_args)
+      rw [runJvmValFast_ifeq_fallthrough hne]
+      (conv => lhs; rw [runJvmValFast_stepBlockChunk 22]; arg 1; jvm_whnf_blk)
+      rw [afterBlockChunk_cont]
+      (conv => lhs; norm_jvm_locals; jvm_whnf_run_args)
+      rw [runJvmValFast_invokestatic_step (stepStatic_cellBounds_plaintext _ _ _ _ _ _ _ _ _ _ _ _ _ hlim)]
+      (conv => lhs; rw [runJvmValFast_stepBlockChunk 5]; arg 1; jvm_whnf_blk)
+      rw [afterBlockChunk_done]
+      unfold Algorithm.cellBox Algorithm.cellKeyX Algorithm.cellKeyY
+      have hne' : (({ toList := k :: ks } : Array UInt64).size.toUInt32 == 0) = false := hne
+      simp only [hne', Bool.false_eq_true, ↓reduceIte]
+      rfl
+    · (conv => lhs; rw [runJvmValFast_stepBlockChunk 5]; arg 1; jvm_whnf_blk)
+      rw [afterBlockChunk_cont]
+      (conv => lhs; norm_jvm_locals; jvm_whnf_run_args)
+      rw [runJvmValFast_ifeq_fallthrough hne]
+      (conv => lhs; rw [runJvmValFast_stepBlockChunk 22]; arg 1; jvm_whnf_blk)
+      rw [afterBlockChunk_cont]
+      (conv => lhs; norm_jvm_locals; jvm_whnf_run_args)
+      rw [runJvmValFast_invokestatic_step (stepStatic_cellBounds_rle _ _ _ _ _ _ _ _ _ _ _ _ _ hlim)]
+      (conv => lhs; rw [runJvmValFast_stepBlockChunk 5]; arg 1; jvm_whnf_blk)
+      rw [afterBlockChunk_done]
+      unfold Algorithm.cellBox Algorithm.cellKeyX Algorithm.cellKeyY
+      have hne' : (({ toList := k :: ks } : Array UInt64).size.toUInt32 == 0) = false := hne
+      simp only [hne', Bool.false_eq_true, ↓reduceIte]
+      rfl
+
+theorem cellBox_equiv (cells : Array UInt64) (hcells31 : cells.size < 2 ^ 31) :
+    runJvm 60 PlaintextLeanKt_f_Algorithm_cellBox_prog (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
+      some (jvmBoxCellBox (Algorithm.cellBox cells)) :=
+  prove_cellBox_aux _ _ (Or.inl rfl) rfl cells hcells31
+
+theorem cellBox_1_equiv (cells : Array UInt64) (hcells31 : cells.size < 2 ^ 31) :
+    runJvm 60 RleLeanKt_f_Algorithm_cellBox_prog (initJvmState [(0, (.ext (.u64Ref 0)))] [] [cells]) =
+      some (jvmBoxCellBox (Algorithm.cellBox cells)) :=
+  prove_cellBox_aux _ _ (Or.inr rfl) rfl cells hcells31
 
 theorem emptyAtHeight_equiv (h : UInt32) :
     runJvm 30 f_Algorithm_emptyAtHeight_prog (initJvmState [(0, .i32 h)]) =
@@ -300,7 +465,9 @@ theorem emptyAtHeight_equiv (h : UInt32) :
     conv => rhs; rw [Algorithm.emptyAtHeight]
     simp [hh]
 
-theorem serializePlaintext_equiv (cells : Array UInt64) (minX maxX minY maxY : Int32) :
+theorem serializePlaintext_equiv (cells : Array UInt64) (minX maxX minY maxY : Int32)
+    (hcells31 : cells.size < 2 ^ 31)
+    (hwh31 : ((maxX - minX + 1).toUInt32 * (maxY - minY + 1).toUInt32).toNat < 2 ^ 31) :
     runJvm 70 f_Algorithm_serializePlaintext_prog
       (initJvmState [(0, (.ext (.u64Ref 0))), (1, .i32 minX.toUInt32), (2, .i32 maxX.toUInt32),
         (3, .i32 minY.toUInt32), (4, .i32 maxY.toUInt32)] [] [cells]) =
@@ -312,8 +479,25 @@ theorem serializePlaintext_equiv (cells : Array UInt64) (minX maxX minY maxY : I
   · simp only [h0, ↓reduceIte]
     jvm_step_blk f_Algorithm_serializePlaintext_prog
   · simp only [h0, Bool.false_eq_true, ↓reduceIte]
-    jvm_step_blk f_Algorithm_serializePlaintext_prog
-    rw [show (1 : UInt32) = Int32.toUInt32 1 from rfl, Int32.toUInt32_add, Int32.toUInt32_sub]
+    have hcsz : cells.size.toUInt32.toNat = cells.size := by
+      simp only [Nat.toUInt32]; exact Nat.mod_eq_of_lt (by omega)
+    have h1 : ((maxX.toUInt32 - minX.toUInt32 + 1) * (maxY.toUInt32 - minY.toUInt32 + 1)).toNat < 2147483648 := by
+      rw [Int32.toUInt32_add, Int32.toUInt32_sub, Int32.toUInt32_add, Int32.toUInt32_sub] at hwh31
+      exact hwh31
+    have h2 : (cells.size.toUInt32.toNat ≤ cells.size && cells.size.toUInt32.toNat < 2147483648) = true := by
+      simp [hcsz]; omega
+    (conv => lhs; rw [runJvmValFast_stepBlockChunk 20]; arg 1; jvm_whnf_blk)
+    rw [afterBlockChunk_cont]
+    (conv => lhs; norm_jvm_locals; jvm_whnf_run_args)
+    rw [runJvmValFast_invokestatic_step (stepStatic_asciiReplicate_plaintext _ _ _ _ _ _ _ _ (by decide) h1)]
+    (conv => lhs; rw [runJvmValFast_stepBlockChunk 12]; arg 1; jvm_whnf_blk)
+    rw [afterBlockChunk_cont]
+    (conv => lhs; norm_jvm_locals; jvm_whnf_run_args)
+    rw [runJvmValFast_invokestatic_step (stepStatic_fillGrid_plaintext _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide) h2)]
+    (conv => lhs; rw [runJvmValFast_stepBlockChunk 25]; arg 1; jvm_whnf_blk)
+    rw [afterBlockChunk_done]
+    rw [Int32.toUInt32_add, Int32.toUInt32_sub, Int32.toUInt32_add, Int32.toUInt32_sub,
+      Int32.toInt32_toUInt32, Int32.toInt32_toUInt32]
     rfl
 
 theorem instBEqOption_findLastLeafRow_equiv (a b : Option UInt32) :
@@ -809,6 +993,36 @@ private theorem u64Buf_copy_size (arr : Array UInt64) (lim i : UInt32) (n : Nat)
       · rfl
   rw [hgen]; simp
 
+private theorem runJvmResFast_copyU64 (fuel : Nat) (prog : List JvmInstr) (pc : Nat)
+    (cls : String) (rest : List JvmInstr) (pc0 : Nat)
+    (srcId dstId : Nat) (i n : UInt32) (stk : List JvmVal) (locs : Nat → JvmVal)
+    (jh : Jvm.JvmHeap AlgExt) (ar : List Algorithm.FlatHashLifeArena) (u64 : List (Array UInt64))
+    (asc : List Algorithm.AsciiBytes) (src dst : Array UInt64)
+    (hcls : cls = "com/alexvanyo/composelife/model/Life105LeanKt" ∨
+      cls = "com/alexvanyo/composelife/model/Life106LeanKt" ∨
+      cls = "com/alexvanyo/composelife/model/MacroCellLeanKt" ∨
+      cls = "com/alexvanyo/composelife/model/PlaintextLeanKt" ∨
+      cls = "com/alexvanyo/composelife/model/RleLeanKt")
+    (hsrc : u64[srcId]? = some src) (hdst : u64[dstId]? = some dst)
+    (hns : n.toNat ≤ src.size) (hnd : n.toNat ≤ dst.size) (hn31 : n.toNat < 2147483648) :
+    runJvmResFast (fuel + 1) prog pc
+      (.invokestatic cls "f_Algorithm_copyU64-5j98i2w" "([JII[J)V" :: rest)
+      ⟨pc0, .ext (.u64Ref dstId) :: .i32 i :: .i32 n :: .ext (.u64Ref srcId) :: stk, locs, jh, ⟨ar, u64, asc⟩⟩ =
+      runJvmResFast fuel prog (pc + 1) rest
+        ⟨pc + 1, stk, locs, jh, ⟨ar, u64.set dstId (Algorithm.copyU64 src n i dst), asc⟩⟩ := by
+  apply Jvm.runJvmResFast_invokestatic_step algHooks
+  have hcond : (decide (n.toNat ≤ src.size) && decide (n.toNat ≤ dst.size) && decide (n.toNat < 2147483648)) = true := by
+    simp [hns, hnd, hn31]
+  rcases hcls with rfl | rfl | rfl | rfl | rfl <;>
+    (change (match u64[srcId]?, u64[dstId]? with
+       | some s, some d =>
+         if s.size ≥ n.toNat && d.size ≥ n.toNat && n.toNat < 2147483648 then
+           Sum.inl (some (Jvm.JvmState.mk (pc + 1) stk locs jh
+             (AlgHeap.mk ar (u64.set dstId (Algorithm.copyU64 s n i d)) asc)))
+         else Sum.inr none
+       | _, _ => Sum.inr none) = _
+     rw [hsrc, hdst]; simp only [ge_iff_le, hcond, ↓reduceIte])
+
 macro "prove_u64Buf_push" prog:ident arr:ident hsz:ident : tactic =>
   `(tactic| (
     apply runJvmRes_map_of_runJvmResFast0 _ 65 _ _ _ rfl
@@ -862,8 +1076,15 @@ macro "prove_u64Buf_push" prog:ident arr:ident hsz:ident : tactic =>
           rw [show (1 : Nat) % 32 = 1 from rfl, Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by omega)]
           omega
         rw [UInt32.toNat_add, hshl, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
-      -- Step pc 25..33 (through copyU64 to set-k8EXiF4 at cnt)
-      (conv => lhs; arg 2; rw [runJvmResFast_stepBlockChunk 9]; arg 1; jvm_whnf_blk)
+      have hsz_nat : ($arr).size.toUInt32.toNat = ($arr).size := Nat.mod_eq_of_lt (by omega)
+      -- Step pc 25..29 (up to copyU64 at pc 30)
+      (conv => lhs; arg 2; rw [runJvmResFast_stepBlockChunk 5]; arg 1; jvm_whnf_blk)
+      rw [afterResBlockChunk_cont]
+      (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
+      rw [runJvmResFast_copyU64 (hcls := by simp) (hsrc := rfl) (hdst := rfl)
+        (hns := by omega) (hnd := by simp only [Array.size_replicate]; omega) (hn31 := by omega)]
+      -- Step pc 31..33 (up to set-k8EXiF4 at cnt)
+      (conv => lhs; arg 2; rw [runJvmResFast_stepBlockChunk 3]; arg 1; jvm_whnf_blk)
       rw [afterResBlockChunk_cont]
       (conv => lhs; arg 2; norm_jvm_locals; jvm_whnf_run_args)
       rw [runJvmResFast_ulongArrSetU64 (hu := rfl) (hslt := hcnt_slt)

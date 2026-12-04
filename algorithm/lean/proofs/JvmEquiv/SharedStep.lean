@@ -342,7 +342,8 @@ theorem stepStatic_cellBoundsLoop_heap
     {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {ar : List Algorithm.FlatHashLifeArena}
     {u64 : List (Array UInt64)} {asc : List Algorithm.AsciiBytes} {cells : Array UInt64}
-    (hu : u64[cId]? = some cells) :
+    (hu : u64[cId]? = some cells)
+    (hlim : limit.toNat ≤ cells.size) (hlim31 : limit.toNat < 2147483648) :
     stepInvokeStatic ⟨pc, .i64 maxY :: .i64 maxX :: .i64 minY :: .i64 minX :: .i32 limit :: .i32 i :: .ext (.u64Ref cId) :: rest,
         locs, jh, ⟨ar, u64, asc⟩⟩
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_cellBoundsLoop-Z0bPxiI" "([JIIJJJJ)Lkotlin/Pair;" =
@@ -355,12 +356,14 @@ theorem stepStatic_cellBoundsLoop_heap
       "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_cellBoundsLoop-Z0bPxiI" "([JIIJJJJ)Lkotlin/Pair;" =
       match u64[cId]? with
       | some cells =>
-        let r := Algorithm.cellBoundsLoop cells i limit minX minY maxX maxY
-        let boxed := .pair (.boxedULong r.1)
-          (.pair (.boxedULong r.2.1) (.pair (.boxedULong r.2.2.1) (.boxedULong r.2.2.2)))
-        .inl (some ⟨pc + 1, boxed :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+        if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+          let r := Algorithm.cellBoundsLoop cells i limit minX minY maxX maxY
+          let boxed := .pair (.boxedULong r.1)
+            (.pair (.boxedULong r.2.1) (.pair (.boxedULong r.2.2.1) (.boxedULong r.2.2.2)))
+          .inl (some ⟨pc + 1, boxed :: rest, locs, jh, ⟨ar, u64, asc⟩⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [h1, hu]
+  rw [h1, hu]; simp [hlim, hlim31]
 
 theorem stepStatic_levelForSpanLoop_heap
     {pc : Nat} {lvl : UInt32} {span : UInt64} {rest : List JvmVal} {locs : Nat → JvmVal}

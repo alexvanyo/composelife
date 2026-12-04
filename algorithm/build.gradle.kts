@@ -77,6 +77,8 @@ lean {
         "com/alexvanyo/composelife/model/FlatHashLifeCellStateKt.class",
         "com/alexvanyo/composelife/model/FlatHashLifeCellState.class",
         "com/alexvanyo/composelife/model/CellCursorIterator.class",
+        "com/alexvanyo/composelife/model/AllCellsIterator.class",
+        "com/alexvanyo/composelife/model/WindowCellsIterator.class",
         "com/alexvanyo/composelife/model/IdentityKey.class",
         // Area 23: HashLifeCellState & MacroCell.jb
         "com/alexvanyo/composelife/model/MacroCell_jbKt.class",

@@ -274,7 +274,7 @@ private theorem copyCellTryStep_lvlGt5_equiv (dst src : Algorithm.FlatHashLifeAr
       (sw := Algorithm.getRemapCell dst src.cellSw[cellId.toNat]!)
       (se := Algorithm.getRemapCell dst src.cellSe[cellId.toNat]!) hdC hov1
     rw [internCellNode_size_cellStepRes] at hnsr
-    clear hd4 hdC hs4 hl4_rm
+    clear hs4 hl4_rm
     cases copyMemos <;> (
       simp only [Bool.false_eq_true, ite_false, ite_true]
       apply runJvmRes_map_of_runJvmResFast0 _ 350 _ _ _ rfl
@@ -288,7 +288,7 @@ private theorem copyCellTryStep_lvlGt5_equiv (dst src : Algorithm.FlatHashLifeAr
         (Algorithm.getRemapCell dst src.cellNe[cellId.toNat]!)
         (Algorithm.getRemapCell dst src.cellSw[cellId.toNat]!)
         (Algorithm.getRemapCell dst src.cellSe[cellId.toNat]!)).2.overflow != 0) = true := bne_iff_ne.mpr hov1
-    clear hd4 hdC hs4 hl4_rm
+    clear hs4 hl4_rm
     cases copyMemos
     · simp only [Bool.false_eq_true, ite_false]
       apply runJvmRes_map_of_runJvmResFast0 _ 350 _ _ _ rfl

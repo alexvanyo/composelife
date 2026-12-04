@@ -1073,7 +1073,7 @@ private theorem stepSerialBounds_of_ok {a : Algorithm.FlatHashLifeArena} {sp sl 
   rcases hok with ⟨⟨⟨⟨hv, h1⟩, h2⟩, h3⟩, _⟩
   have hct := arenaValidGraph_cellTable hv
   simp only [arenaCellTableOk, Bool.and_eq_true, decide_eq_true_eq] at hct
-  rcases hct with ⟨⟨⟨⟨⟨⟨⟨⟨hcm31, hcc⟩, _⟩, _⟩, _⟩, _⟩, hlv⟩, _⟩, hsr⟩
+  rcases hct with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcm31, hcc⟩, _⟩, _⟩, _⟩, _⟩, hlv⟩, _⟩, hsr⟩, _⟩, _⟩
   exact ⟨⟨h1, h2, hcm31, hcc, hsr, hlv⟩, h3, hv⟩
 
 private theorem getCellStepRes_guard_of_valid {a : Algorithm.FlatHashLifeArena}
@@ -1617,10 +1617,14 @@ private theorem stepCellSerialLoop_aux (m : Nat) :
                           have hrses : (r_se == 4294967295) = false := by simpa [Algorithm.UNCOMPUTED] using hrseb
                           have hnode_a4_lt : nodeId < a4.cellCount :=
                             UInt32.lt_iff_toNat_lt.mpr (Nat.lt_of_lt_of_le hnode_lt ha4_mono.cellCountLe)
-                          have hcomb_guard : (nodeId.toNat < 2147483648 && nodeId.toNat < a4.cellStepRes.size) = true := by
+                          have hcomb_guard : (arenaCellTableOk a4 &&
+                              (lvl.toInt8.toInt32.toUInt32.toUInt8 != 5 || arenaL4TableOk a4) &&
+                              nodeId.toNat < 2147483648 && nodeId.toNat < a4.cellStepRes.size) = true := by
                             have hidx := arenaCellIdxOk_of_table (arenaValidGraph_cellTable ha4_v) hnode_a4_lt
                             simp only [arenaCellIdxOk, Bool.and_eq_true, decide_eq_true_eq] at hidx
-                            exact Bool.and_eq_true _ _ |>.mpr ⟨decide_eq_true hidx.1.1.1.1.1.1.1, decide_eq_true hidx.2⟩
+                            simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+                            exact ⟨⟨⟨arenaValidGraph_cellTable ha4_v, Or.inr (arenaValidGraph_l4Table ha4_v)⟩,
+                              hidx.1.1.1.1.1.1.1⟩, hidx.2⟩
                           (conv => lhs; rw [ite_eq_right (by dsimp only [Algorithm.getCellStepRes]; change ¬ ((r_se == 4294967295) = true); rw [hrses]; exact Bool.false_ne_true)])
                           (conv => lhs; arg 2; norm_jvm_locals; norm_flat_run; jvm_whnf_run_args)
                           flat_step_blk f_Algorithm_FlatHashLifeArena_stepCellSerialLoop_prog
