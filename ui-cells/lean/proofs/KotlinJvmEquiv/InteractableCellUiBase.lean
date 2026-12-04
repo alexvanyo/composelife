@@ -213,6 +213,12 @@ def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
       | "com/alexvanyo/composelife/ui/cells/InteractableCellKt", "InteractableCell", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)
+    (userEqualsModeled := fun
+      | .themeObj
+      | .drawState _
+      | .roundRectShape _ _
+      | .onValueChangeFn => true
+      | _ => false)
     (userRefEq? := fun a b =>
       match a, b with
       | .themeObj, .themeObj => some true

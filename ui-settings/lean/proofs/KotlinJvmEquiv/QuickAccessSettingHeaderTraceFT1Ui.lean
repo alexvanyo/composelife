@@ -42,7 +42,11 @@ private def qahTraceOpenMidLocals (isFavorite : Bool) : Nat → QahVal :=
   stores.foldl (fun f (k, v) => Jvm.setLocal f k v) init
 
 def qahTraceOpenMidState (isFavorite : Bool) : Jvm.JvmState QahExt QahHeap :=
-  ⟨356, [], qahTraceOpenMidLocals isFavorite, {},
+  ⟨356, [], qahTraceOpenMidLocals isFavorite,
+    ({} : Jvm.JvmHeap QahExt).setStatic
+      "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt"
+      "lambda$1125326365"
+      (.ext (.composableLambda 1125326365 qahSing1125Sig 1)),
     { composer := {
         inserting := true
         groups :=
@@ -64,10 +68,11 @@ def qahTraceOpenMidState (isFavorite : Bool) : Jvm.JvmState QahExt QahHeap :=
                 [.plainTooltip [] [.text "OpenInSettings" []]] []
                 [.iconButton "onOpenInSettings" [] [.icon "Icons.Filled.OpenInFull" (some "OpenInSettings") []]]] }]
       lambdas :=
-        [(2, qahSing994Sig, []),
-         (1, qahLam00Sig, [.ext (.lambda "onOpenInSettings" 0)]),
+        [(3, qahSing994Sig, []),
+         (2, qahLam00Sig, [.ext (.lambda "onOpenInSettings" 0)]),
+         (1, qahSing1125Sig, []),
          (0, qahSingNeg768Sig, [])]
-      nextLambdaId := 3
+      nextLambdaId := 4
       user := () }⟩
 
 def qahProjRes (r : Option (QahVal × Jvm.JvmState QahExt QahHeap)) :

@@ -152,31 +152,24 @@ def mkViewportBaseHooks
           .inl (some { st with pc := st.pc + 1, stack := rest })
         else .inr none
     | "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl$Companion", "<init>",
-        "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V", _ :: recv :: rest =>
-      if recv.isRef && !recv.isNull then
+        "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V", marker :: recv :: rest =>
+      if marker.isNull && recv.isRef && !recv.isNull then
         .inl (some { st with pc := st.pc + 1, stack := rest })
       else .inr none
-    | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "<init>",
-        "(JFLkotlin/jvm/internal/DefaultConstructorMarker;)V",
-        _ :: sc :: off :: .heapRef addr :: rest =>
-      match ucSetField? st.jvmHeap addr vpCls "offset" off with
-      | some h1 =>
-        match ucSetField? h1 addr vpCls "scale" sc with
-        | some h2 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h2 })
-        | none => .inr none
-      | none => .inr none
     | "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl$Surrogate", "<init>",
         "(JFLkotlin/ranges/ClosedRange;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
-        _ :: rng :: sc :: off :: .heapRef addr :: rest =>
-      match ucSetField? st.jvmHeap addr surrCls "offset" off with
-      | some h1 =>
-        match ucSetField? h1 addr surrCls "scale" sc with
-        | some h2 =>
-          match ucSetField? h2 addr surrCls "scaleRange" rng with
-          | some h3 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
+        marker :: rng :: sc :: off :: .heapRef addr :: rest =>
+      if !marker.isNull then .inr none
+      else
+        match ucSetField? st.jvmHeap addr surrCls "offset" off with
+        | some h1 =>
+          match ucSetField? h1 addr surrCls "scale" sc with
+          | some h2 =>
+            match ucSetField? h2 addr surrCls "scaleRange" rng with
+            | some h3 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
+            | none => .inr none
           | none => .inr none
         | none => .inr none
-      | none => .inr none
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
@@ -191,16 +184,6 @@ def mkViewportBaseHooks
     | "androidx/compose/ui/geometry/Offset$Companion", "getZero-F1C5BW0", "()J",
         .allocRef "androidx/compose/ui/geometry/Offset$Companion" :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 0 :: rest })
-    | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "getOffset-F1C5BW0", "()J",
-        .heapRef addr :: rest =>
-      match ucGetField? st.jvmHeap addr vpCls "offset" with
-      | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
-      | none => .inr none
-    | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "getScale", "()F",
-        .heapRef addr :: rest =>
-      match ucGetField? st.jvmHeap addr vpCls "scale" with
-      | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
-      | none => .inr none
     | "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl$Surrogate", "getOffset-F1C5BW0", "()J",
         .heapRef addr :: rest =>
       match ucGetField? st.jvmHeap addr surrCls "offset" with
@@ -443,6 +426,15 @@ def mkViewportHooksDepth (depth : Nat)
         | "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl", "set_scale",
             "(F)V", f :: recv :: rest =>
           callVoid st 25 MutableCellWindowViewportStateImpl_set_scale_prog [(0, recv), (1, f)] rest
+        | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "<init>",
+            "(JF)V", sc :: off :: recv :: rest =>
+          callVoid st 20 CellWindowViewport_init_prog [(0, recv), (1, off), (3, sc)] rest
+        | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "<init>",
+            "(JFLkotlin/jvm/internal/DefaultConstructorMarker;)V",
+            marker :: sc :: off :: recv :: rest =>
+          if marker.isNull then
+            callVoid st 25 CellWindowViewport_init_1_prog [(0, recv), (1, off), (3, sc), (4, marker)] rest
+          else .inr none
         | "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl", "getSurrogate",
             "()Lcom/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl$Surrogate;",
             recv :: rest =>
@@ -472,6 +464,12 @@ def mkViewportHooksDepth (depth : Nat)
         | "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl", "setScale",
             "(F)V", f :: recv :: rest =>
           callVoid st 30 MutableCellWindowViewportStateImpl_setScale_prog [(0, recv), (1, f)] rest
+        | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "getOffset-F1C5BW0", "()J",
+            recv :: rest =>
+          callVal st 10 CellWindowViewport_getOffset_prog [(0, recv)] rest
+        | "com/alexvanyo/composelife/ui/cells/CellWindowViewport", "getScale", "()F",
+            recv :: rest =>
+          callVal st 10 CellWindowViewport_getScale_prog [(0, recv)] rest
         | "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl", "setOffset-k-4lQ0M",
             "(J)V", v :: recv :: rest =>
           callVoid st 25 MutableCellWindowViewportStateImpl_setOffset_prog [(0, recv), (1, v)] rest

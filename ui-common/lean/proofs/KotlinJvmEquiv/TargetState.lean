@@ -2619,6 +2619,61 @@ theorem single_equals_single_equiv (resolveProg : String → Option (List JvmIns
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
 
+theorem single_equals_null_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 10 ≤ fuel)
+    (addr : Nat) (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_equals_prog
+          (initUiJvmState [(0, .heapRef addr), (1, .null)] hp jh) =
+        some (.i32 0, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h0 : (initUiJvmState [(0, .heapRef addr), (1, .null)] hp jh).locals 0 = .heapRef addr := rfl
+  have h1 : (initUiJvmState [(0, .heapRef addr), (1, .null)] hp jh).locals 1 = .null := rfl
+  refine ⟨⟨9, [.i32 0], (initUiJvmState [(0, .heapRef addr), (1, .null)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 10) TargetState_Single_equals_prog
+      ⟨0, [], (initUiJvmState [(0, .heapRef addr), (1, .null)] hp jh).locals, jh, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+  rw [runJvmRes_if_acmpne_heapRef_null _ _ _ 2 5 addr _ _ _ _ (by rfl)]
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
+  rw [stepInstr_instanceof_null]
+  simp only [Jvm.evalInstanceOf, Bool.false_eq_true, ↓reduceIte]
+  rw [runJvmRes_ifne_i32 _ _ _ 7 10 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
+  simp only [show ((0 : UInt32) != 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 0) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
+
+theorem single_equals_inProgress_equiv (resolveProg : String → Option (List JvmInstr))
+    (d sf fuel : Nat) (hf : 10 ≤ fuel)
+    {jh : Jvm.JvmHeap UiExt} {addr1 addr2 : Nat} (hne : addr1 ≠ addr2)
+    {c2 p2 m2 : JvmVal} {pr2 : Float32} (hi2 : HasInProgressFields jh addr2 c2 p2 pr2 m2) (hp : UiHeap) :
+    ∃ st',
+      Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel TargetState_Single_equals_prog
+          (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh) =
+        some (.i32 0, st') ∧
+      st'.jvmHeap = jh ∧ st'.heap = hp := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have h0 : (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals 0 = .heapRef addr1 := rfl
+  have h1 : (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals 1 = .heapRef addr2 := rfl
+  refine ⟨⟨9, [.i32 0], (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals, jh, hp⟩, ?_, rfl, rfl⟩
+  change Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) (k + 10) TargetState_Single_equals_prog
+      ⟨0, [], (initUiJvmState [(0, .heapRef addr1), (1, .heapRef addr2)] hp jh).locals, jh, hp⟩ = _
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+  rw [runJvmRes_if_acmpne_heapRef _ _ _ 2 5 addr1 addr2 _ _ _ _ (by rfl)]
+  simp only [beq_false_of_ne hne, Bool.false_eq_true, ↓reduceIte]
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.instanceof "com/alexvanyo/composelife/ui/util/TargetState$Single") (by rfl) rfl]
+  rw [stepInstr_instanceof_inProgress hi2]
+  simp only [Jvm.evalInstanceOf, checkInstanceOf_inProgress_not_single resolveProg d sf hi2,
+    Bool.false_eq_true, ↓reduceIte]
+  rw [runJvmRes_ifne_i32 _ _ _ 7 10 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
+  simp only [show ((0 : UInt32) != 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 0) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
+  rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
+
 /-! ### `TargetStateKt$not$1` Method Equivalence Theorems (4 methods) -/
 
 theorem not1_init_equiv (resolveProg : String → Option (List JvmInstr))

@@ -171,12 +171,12 @@ def boolSettingHooksWith
         if recv.isRef && !recv.isNull then
           some (some (.ext (.user (.kfunc2 "setCompletedClipboardWatchingOnboarding"))), st.jvmHeap, st.heap)
         else none
-      | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1", "<init>", [recv, setVal, bVal, _]
-      | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1", "<init>", [recv, setVal, bVal, _]
-      | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1", "<init>", [recv, setVal, bVal, _]
-      | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1", "<init>", [recv, setVal, bVal, _]
-      | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1", "<init>", [recv, setVal, bVal, _] =>
-        if !recv.isRef || recv.isNull then none
+      | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1", "<init>", [recv, setVal, bVal, comp]
+      | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1", "<init>", [recv, setVal, bVal, comp]
+      | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1", "<init>", [recv, setVal, bVal, comp]
+      | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1", "<init>", [recv, setVal, bVal, comp]
+      | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1", "<init>", [recv, setVal, bVal, comp] =>
+        if !recv.isRef || recv.isNull || !comp.isNull then none
         else
           let setter? := match setVal with | .ext (.user (.kfunc2 s)) => some s | _ => extractStr? setVal
           match setter?, extractBool? bVal with
@@ -251,18 +251,29 @@ def boolSettingHooksWith
           "parameterizedStringResource", [.ext (.user (.paramStr k)), _, _] =>
         some (some (.str k), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt", "LabeledSwitch",
-          [labelVal, checkedVal, cbVal, modVal, _, _, _, _, _] =>
-        match extractStr? labelVal, extractBool? checkedVal, extractStr? cbVal, extractMods? modVal with
-        | some lbl, some chk, some cbStr, some ms =>
-          let chkStr := if chk then "true" else "false"
-          let node := UiNode.custom "LabeledSwitch"
-            [("label", lbl), ("checked", chkStr), ("onCheckedChange", cbStr)] ms []
-          some (none, st.jvmHeap, emitNode st.heap node)
-        | _, _, _, _ => none
+          [labelVal, checkedVal, cbVal, modVal, enVal, intSrcVal, .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 7) != 0 then none
+        else
+          let mods? := if (dfltMask &&& 8) != 0 then some []
+            else match modVal with | .ext (.modifier ms) => some ms | _ => none
+          let en? := if (dfltMask &&& 16) != 0 then some true else extractBool? enVal
+          let intOk := (dfltMask &&& 32) != 0 ||
+            match intSrcVal with | .null | .ext (.interactionSource _) => true | _ => false
+          if !intOk then none
+          else
+            match extractStr? labelVal, extractBool? checkedVal, extractStr? cbVal, mods?, en? with
+            | some lbl, some chk, some cbStr, some ms, some _en =>
+              let chkStr := if chk then "true" else "false"
+              let node := UiNode.custom "LabeledSwitch"
+                [("label", lbl), ("checked", chkStr), ("onCheckedChange", cbStr)] ms []
+              some (none, st.jvmHeap, emitNode st.heap node)
+            | _, _, _, _, _ => none
       | "kotlinx/coroutines/BuildersKt", "launch$default",
-          [.ext .coroutineScope, _, _, .ext (.user (.suspendBlock setter arg)), _, _] =>
-        some (some (.ext (.user .jobObj)), st.jvmHeap,
-          { st.heap with user := { st.heap.user with launchedSetter := some setter, launchedArg := some arg } })
+          [.ext .coroutineScope, _, _, .ext (.user (.suspendBlock setter arg)), .i32 mask, handler] =>
+        if mask == 3 && handler.isNull then
+          some (some (.ext (.user .jobObj)), st.jvmHeap,
+            { st.heap with user := { st.heap.user with launchedSetter := some setter, launchedArg := some arg } })
+        else none
       | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt", "DisableAGSLUi", [a@(.i32 _), b, c, d, e, f]
       | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt", "DisableOpenGLUi", [a@(.i32 _), b, c, d, e, f]
       | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt", "DoNotKeepProcessUi", [a@(.i32 _), b, c, d, e, f]
@@ -276,6 +287,9 @@ def boolSettingHooksWith
       | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt", "ClipboardWatchingOnboardingCompletedUi", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)
+    (userEqualsModeled := fun
+      | .stringsSingleton => true
+      | _ => false)
     (userRefEq? := fun a b =>
       match a, b with
       | .stringsSingleton, .stringsSingleton => some true

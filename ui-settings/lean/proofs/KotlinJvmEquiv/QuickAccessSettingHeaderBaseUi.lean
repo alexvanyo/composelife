@@ -65,7 +65,10 @@ def qahSing994Sig : String :=
 
 /-- Active composer heap for standalone composable lambda execution inside a parent group. -/
 def qahLambdaInitHeap : QahHeap :=
-  { composer := Compose.startRestartGroup {} 0, user := () }
+  { composer := Compose.startRestartGroup {} 0,
+    lambdas := [(0, (qahSing1125Sig, []))],
+    nextLambdaId := 1,
+    user := () }
 
 /-- Compositional hooks for `QuickAccessSettingHeaderKt` and `ComposableSingletons$QuickAccessSettingHeaderKt`:
     `runChild` executes a child composable lambda `(target, captures, jh, hp)`, threading `(jh, hp)`
@@ -75,6 +78,8 @@ def qahHooks
       Option (List UiNode × Jvm.JvmHeap QahExt × QahHeap)) :
     Jvm.JvmHooks QahExt QahHeap :=
   mkComposeHooks
+    (userEqualsModeled := fun _ => true)
+    (userRefEq? := fun a b => some (a == b))
     (descArity := liftedDescArity)
     (userGetStatic := fun st cls field _ =>
       match st.jvmHeap.getStatic? cls field with
@@ -121,7 +126,21 @@ def qahHooks
       | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
           "getLambda$-768061621$ComposeLife_ui_settings", [.ext (.user .singletonsObj)] =>
         match allocLambda st.heap qahSingNeg768Sig [] with
-        | (id, hp') => some (some (.ext (.composableLambda 3526905675 qahSingNeg768Sig id 3)), st.jvmHeap, hp')
+        | (id, hp1) =>
+          let (jh', hp') :=
+            match st.jvmHeap.getStatic?
+                "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt"
+                "lambda$1125326365" with
+            | some _ => (st.jvmHeap, hp1)
+            | none =>
+              match allocLambda hp1 qahSing1125Sig [] with
+              | (id1, hp2) =>
+                (st.jvmHeap.setStatic
+                  "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt"
+                  "lambda$1125326365"
+                  (.ext (.composableLambda 1125326365 qahSing1125Sig id1)),
+                 hp2)
+          some (some (.ext (.composableLambda 3526905675 qahSingNeg768Sig id 3)), jh', hp')
       | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
           "getLambda$994310481$ComposeLife_ui_settings", [.ext (.user .singletonsObj)] =>
         match allocLambda st.heap qahSing994Sig [] with
@@ -145,11 +164,11 @@ def qahThreadChild (hooks : Jvm.JvmHooks QahExt QahHeap) (fuel : Nat) (prog : Li
     (slots : List (Nat × QahVal)) (jh : Jvm.JvmHeap QahExt) (hp : QahHeap) :
     Option (List UiNode × Jvm.JvmHeap QahExt × QahHeap) :=
   match hp with
-  | ⟨comp, fs, rn, lams, nlam, sk, usl, rc, ra, cd, ts, u⟩ =>
-    let innerHp : QahHeap := ⟨comp, [], [], lams, nlam, sk, usl, rc, ra, cd, ts, u⟩
+  | ⟨comp, fs, rn, lams, nlam, nis, sk, usl, rc, ra, cd, ts, u⟩ =>
+    let innerHp : QahHeap := ⟨comp, [], [], lams, nlam, nis, sk, usl, rc, ra, cd, ts, u⟩
     match Jvm.runJvmResFast hooks fuel prog 0 prog (initComposeState slots innerHp jh) with
-    | some (_, ⟨_, _, _, endJh, ⟨endComp, _, endRn, endLams, endNlam, _, _, _, _, _, _, _⟩⟩) =>
-      let hp' : QahHeap := ⟨endComp, fs, rn, endLams, endNlam, sk, usl, rc, ra, cd, ts, u⟩
+    | some (_, ⟨_, _, _, endJh, ⟨endComp, _, endRn, endLams, endNlam, endNis, _, _, _, _, _, _, _⟩⟩) =>
+      let hp' : QahHeap := ⟨endComp, fs, rn, endLams, endNlam, endNis, sk, usl, rc, ra, cd, ts, u⟩
       some (endRn, endJh, hp')
     | none => none
 
