@@ -47,6 +47,7 @@ inductive HLBridgeExt where
   | maskArr
   | level4Companion
   | cellNodeCompanion
+  | resultFailure
   deriving DecidableEq, Repr, Inhabited
 
 /-- Auxiliary heap state for `MacroCell.jb.kt` and `HashLifeCellState.kt` proofs. -/
@@ -63,6 +64,7 @@ structure HLBridgeHeap where
   containsAllFn : Nat → List UInt64 → Bool := fun _ _ => true
   minMacroLevel : UInt32 → UInt32 :=
     fun span => if span ≤ 16 then 4 else if (span - 1).log2 + 1 < 4 then 4 else (span - 1).log2 + 1
+  suspendOnYield : Bool := false
   deriving Inhabited
 
 abbrev HLVal := Jvm.JvmVal HLBridgeExt
@@ -350,7 +352,8 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
           "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
           [.ext (.seqScope _), .ext (.boxedOffset packed), cont] =>
         if isValidCont st.jvmHeap cont then
-          some (some (.ext .unitObj), st.jvmHeap, { st.heap with yielded := st.heap.yielded ++ [packed] })
+          let ret := if st.heap.suspendOnYield then .ext .suspended else .ext .unitObj
+          some (some ret, st.jvmHeap, { st.heap with yielded := st.heap.yielded ++ [packed] })
         else none
       | "java/util/ArrayList", "add", "(Ljava/lang/Object;)Z", [.heapRef addr, v] =>
         if v.isRef then
@@ -1655,6 +1658,7 @@ private theorem yieldLeafNode_loop :
     ∀ (k : Nat), k ≤ 64 →
       ∀ (extra : Nat) (sId : Nat) (leaf off : UInt64) (l t r b : UInt32)
         (locs : Nat → HLVal) (fields : List (String × HLVal)) (hp : HLBridgeHeap),
+        hp.suspendOnYield = false →
         locs 0 = .ext (.seqScope sId) →
         locs 1 = .i64 leaf →
         locs 3 = .i64 off →
@@ -1668,14 +1672,14 @@ private theorem yieldLeafNode_loop :
               jvmHeap := ⟨#[.instance hlYieldCls fields], []⟩, heap := hp } =
             some (.ext .unitObj, endSt) ∧
           endSt.heap.yielded = yieldLeafNodeFrom leaf off l t r b hp.yielded k
-  | 0, _, extra, _, _, _, _, _, _, _, locs, fields, hp, _, _, _, _, h8, _, _ => by
+  | 0, _, extra, _, _, _, _, _, _, _, locs, fields, hp, _, _, _, _, _, h8, _, _ => by
     have h0fuel : 95 * 0 + 10 + extra = (extra + 5) + 5 := by omega
     rw [h0fuel, Jvm.runJvmRes]
     dsimp only [MacroCell_jbKt_yieldLeafNode_prog, Jvm.stepInstr,
       List.getElem?_cons_zero, List.getElem?_cons_succ]
     rw [h8]
     exact ⟨_, rfl, rfl⟩
-  | k + 1, hk, extra, sId, leaf, off, l, t, r, b, locs, fields, hp, h0, h1, h3, h5, h8, h15, h16 => by
+  | k + 1, hk, extra, sId, leaf, off, l, t, r, b, locs, fields, hp, hsusp, h0, h1, h3, h5, h8, h15, h16 => by
     let idx : UInt32 := UInt32.ofNat (64 - (k + 1))
     let jh0 : Jvm.JvmHeap HLBridgeExt := ⟨#[.instance hlYieldCls fields], []⟩
     have hidxLt : idx.toNat < 64 := by
@@ -1756,7 +1760,7 @@ private theorem yieldLeafNode_loop :
         rw [hbitFalse]; rfl
       have hcmp0 : cmpRes = 0 := by simp [cmpRes, hbit]
       obtain ⟨endSt, hrun, hy⟩ := yieldLeafNode_loop k (by omega) (extra + 80) sId leaf off l t r b
-        (Jvm.setLocal locs 8 (.i32 (UInt32.ofNat (64 - k)))) fields hp
+        (Jvm.setLocal locs 8 (.i32 (UInt32.ofNat (64 - k)))) fields hp hsusp
         (by simp [Jvm.setLocal, h0]) (by simp [Jvm.setLocal, h1]) (by simp [Jvm.setLocal, h3])
         (by simp [Jvm.setLocal, h5]) rfl (by simp [Jvm.setLocal, h15]) (by simp [Jvm.setLocal, h16])
       refine ⟨endSt, ?_, ?_⟩
@@ -1865,7 +1869,7 @@ private theorem yieldLeafNode_loop :
         obtain ⟨endSt, hrun, hy⟩ := yieldLeafNode_loop k (by omega)
           (extra + 52 + (if x.toBitVec.slt l.toBitVec then 4 else 0))
           sId leaf off l t r b
-          (Jvm.setLocal locs69 8 (.i32 (UInt32.ofNat (64 - k)))) fields hp
+          (Jvm.setLocal locs69 8 (.i32 (UInt32.ofNat (64 - k)))) fields hp hsusp
           (by simp [locs69, locs59, Jvm.setLocal, h0]) (by simp [locs69, locs59, Jvm.setLocal, h1])
           (by simp [locs69, locs59, Jvm.setLocal, h3]) (by simp [locs69, locs59, Jvm.setLocal, h5])
           rfl (by simp [locs69, locs59, Jvm.setLocal, h15]) (by simp [locs69, locs59, Jvm.setLocal, h16])
@@ -1953,7 +1957,7 @@ private theorem yieldLeafNode_loop :
           obtain ⟨endSt, hrun, hy⟩ := yieldLeafNode_loop k (by omega)
             (extra + 34 + (if y.toBitVec.slt t.toBitVec then 4 else 0))
             sId leaf off l t r b
-            (Jvm.setLocal locs90 8 (.i32 (UInt32.ofNat (64 - k)))) fields hp
+            (Jvm.setLocal locs90 8 (.i32 (UInt32.ofNat (64 - k)))) fields hp hsusp
             (by simp [locs90, locs69, locs59, Jvm.setLocal, h0]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h1])
             (by simp [locs90, locs69, locs59, Jvm.setLocal, h3]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h5])
             rfl (by simp [locs90, locs69, locs59, Jvm.setLocal, h15]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h16])
@@ -2078,13 +2082,17 @@ private theorem yieldLeafNode_loop :
                     stack := [.ext .unitObj, .ext .unitObj],
                     locals := locs90,
                     jvmHeap := ⟨#[.instance hlYieldCls fields'], []⟩,
-                    heap := hp' } := rfl
+                    heap := hp' } := by
+              cases hp with
+              | mk _ _ _ _ _ _ _ _ _ _ _ susp =>
+                cases hsusp
+                rfl
             exact h127_131.trans (by
               rw [hl_runRes_nonbranch_step (by rfl) rfl (hl_step_aload hl16_90)]
               rfl)
           let remFuel := 95 * k + 10 + (extra + 2)
           obtain ⟨endSt, hrun, hy⟩ := yieldLeafNode_loop k (by omega) (extra + 2) sId leaf off l t r b
-            (Jvm.setLocal locs90 8 (.i32 (UInt32.ofNat (64 - k)))) fields' hp'
+            (Jvm.setLocal locs90 8 (.i32 (UInt32.ofNat (64 - k)))) fields' hp' hsusp
             (by simp [locs90, locs69, locs59, Jvm.setLocal, h0]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h1])
             (by simp [locs90, locs69, locs59, Jvm.setLocal, h3]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h5])
             rfl (by simp [locs90, locs69, locs59, Jvm.setLocal, h15]) (by simp [locs90, locs69, locs59, Jvm.setLocal, h16])
@@ -2133,7 +2141,228 @@ theorem macroCell_yieldLeafNode_equiv (sId cId : Nat) (leaf off : UInt64) (l t r
           jvmHeap := ⟨#[.instance hlYieldCls [("label", .i32 0), ("result", .ext .unitObj), ("cont", .ext (.cont cId))]], []⟩,
           heap := {} } := fun _ => rfl
   rw [show 95 * 64 + 10 + 30 = (95 * 64 + 10 + 8) + 22 by omega, hinit]
-  exact yieldLeafNode_loop 64 (by omega) 8 sId leaf off l t r b _ _ {} rfl rfl rfl rfl rfl rfl rfl
+  exact yieldLeafNode_loop 64 (by omega) 8 sId leaf off l t r b _ _ {} rfl rfl rfl rfl rfl rfl rfl rfl
+
+/-- When `SequenceScope.yield` returns `COROUTINE_SUSPENDED` (`suspendOnYield = true`) on a live
+in-window bit, `yieldLeafNode` spills `label = 1` and all coroutine state fields (`L$0`, `L$1`,
+`J$0`, `J$1`, `I$0`, `J$2`) into the `MacroCell_jbKt$yieldLeafNode$1` continuation object, records
+the yielded cell, and returns `COROUTINE_SUSPENDED`. -/
+theorem macroCell_yieldLeafNode_suspends_equiv (sId cId : Nat) (leaf off : UInt64) (l t r b : UInt32)
+    (hbit : (leaf &&& 1) ≠ 0)
+    (hxl : ((0 : UInt32).toBitVec.slt l.toBitVec) = false)
+    (hxr : ((0 : UInt32).toBitVec.slt r.toBitVec) = true)
+    (hyt : ((0 : UInt32).toBitVec.slt t.toBitVec) = false)
+    (hyb : ((0 : UInt32).toBitVec.slt b.toBitVec) = true) :
+    ∃ endSt,
+      Jvm.runJvmRes hlBridgeHooks 160 MacroCell_jbKt_yieldLeafNode_prog
+        (initHLState [(0, .ext (.seqScope sId)), (1, .i64 leaf), (3, .i64 off),
+          (5, .ext (.intRect l t r b)), (6, .ext (.cont cId))] { suspendOnYield := true }) =
+        some (.ext .suspended, endSt) ∧
+      endSt.heap.yielded = [addIntOffset off 0] ∧
+      hlGetField? endSt.jvmHeap 0 "label" = some (.i32 1) ∧
+      hlGetField? endSt.jvmHeap 0 "L$0" = some (.ext (.seqScope sId)) ∧
+      hlGetField? endSt.jvmHeap 0 "L$1" = some (.ext (.intRect l t r b)) ∧
+      hlGetField? endSt.jvmHeap 0 "J$0" = some (.i64 leaf) ∧
+      hlGetField? endSt.jvmHeap 0 "J$1" = some (.i64 off) ∧
+      hlGetField? endSt.jvmHeap 0 "I$0" = some (.i32 0) ∧
+      hlGetField? endSt.jvmHeap 0 "J$2" = some (.i64 0) := by
+  have hbitEqF : ((leaf &&& 1) == 0) = false := beq_false_of_ne hbit
+  let cmpRes : UInt32 :=
+    if (leaf &&& 1) == 0 then 0 else if (leaf &&& 1).toBitVec.slt 0#64 then 4294967295 else 1
+  have hcmpNz : hlBridgeHooks.isZero? (.i32 cmpRes) = some false := by
+    change some (cmpRes == 0) = some false
+    simp only [cmpRes, hbitEqF, Bool.false_eq_true, ↓reduceIte]
+    split <;> decide
+  have hpre49 : ∀ f,
+      Jvm.runJvmRes hlBridgeHooks (f + 34) MacroCell_jbKt_yieldLeafNode_prog
+        (initHLState [(0, .ext (.seqScope sId)), (1, .i64 leaf), (3, .i64 off),
+          (5, .ext (.intRect l t r b)), (6, .ext (.cont cId))] { suspendOnYield := true }) =
+      Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 49, stack := [.i32 cmpRes],
+          locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+            (initHLState [(0, .ext (.seqScope sId)), (1, .i64 leaf), (3, .i64 off),
+              (5, .ext (.intRect l t r b)), (6, .ext (.cont cId))]).locals
+            15 (.heapRef 0)) 14 (.ext .unitObj)) 16 (.ext .suspended)) 7 (.i32 0)) 8 (.i32 0),
+          jvmHeap := ⟨#[.instance hlYieldCls [("label", .i32 0), ("result", .ext .unitObj), ("cont", .ext (.cont cId))]], []⟩,
+          heap := { suspendOnYield := true } } := fun _ => rfl
+  let locs49 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+    (initHLState [(0, .ext (.seqScope sId)), (1, .i64 leaf), (3, .i64 off),
+      (5, .ext (.intRect l t r b)), (6, .ext (.cont cId))]).locals
+    15 (.heapRef 0)) 14 (.ext .unitObj)) 16 (.ext .suspended)) 7 (.i32 0)) 8 (.i32 0)
+  let jh0 : Jvm.JvmHeap HLBridgeExt :=
+    ⟨#[.instance hlYieldCls [("label", .i32 0), ("result", .ext .unitObj), ("cont", .ext (.cont cId))]], []⟩
+  have h50_71 : ∀ f,
+      Jvm.runJvmRes hlBridgeHooks (f + 21) MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 50, stack := [], locals := locs49, jvmHeap := jh0, heap := { suspendOnYield := true } } =
+      Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 71, stack := [.i32 0, .i32 l],
+          locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs49
+            11 (.i32 0)) 12 (.i32 0)) 9 (.i64 0)) 11 (.i32 l)) 12 (.i32 r)) 13 (.i32 0),
+          jvmHeap := jh0, heap := { suspendOnYield := true } } := fun _ => rfl
+  let locs71 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs49
+    11 (.i32 0)) 12 (.i32 0)) 9 (.i64 0)) 11 (.i32 l)) 12 (.i32 r)) 13 (.i32 0)
+  have h71_74 : ∀ f,
+      Jvm.runJvmRes hlBridgeHooks (f + 3) MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 71, stack := [.i32 0, .i32 l], locals := locs71, jvmHeap := jh0, heap := { suspendOnYield := true } } =
+      Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 74, stack := [.i32 r, .i32 0], locals := locs71, jvmHeap := jh0, heap := { suspendOnYield := true } } := by
+    intro f
+    have hstep71 : Jvm.runJvmRes hlBridgeHooks (f + 3) MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 71, stack := [.i32 0, .i32 l], locals := locs71, jvmHeap := jh0, heap := { suspendOnYield := true } } =
+        (if (0 : UInt32).toBitVec.slt l.toBitVec = true then
+          Jvm.runJvmRes hlBridgeHooks (f + 2) MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 79, stack := [], locals := locs71, jvmHeap := jh0, heap := { suspendOnYield := true } }
+         else
+          Jvm.runJvmRes hlBridgeHooks (f + 2) MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 72, stack := [], locals := locs71, jvmHeap := jh0, heap := { suspendOnYield := true } }) := rfl
+    rw [hstep71, hxl]; rfl
+  have h74_92 : ∀ f,
+      Jvm.runJvmRes hlBridgeHooks (f + 15) MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 74, stack := [.i32 r, .i32 0], locals := locs71, jvmHeap := jh0, heap := { suspendOnYield := true } } =
+      Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 92, stack := [.i32 0, .i32 t],
+          locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs71
+            11 (.i32 t)) 12 (.i32 b)) 13 (.i32 0),
+          jvmHeap := jh0, heap := { suspendOnYield := true } } := by
+    intro f
+    have hsle : r.toBitVec.sle (0 : UInt32).toBitVec = false := by
+      rw [BitVec.sle_eq_decide]; rw [BitVec.slt_eq_decide] at hxr; simp only [decide_eq_true_eq] at hxr
+      exact decide_eq_false (by omega)
+    have hstep74 : Jvm.runJvmRes hlBridgeHooks (f + 15) MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 74, stack := [.i32 r, .i32 0], locals := locs71, jvmHeap := jh0, heap := { suspendOnYield := true } } =
+        (if r.toBitVec.sle (0 : UInt32).toBitVec = true then
+          Jvm.runJvmRes hlBridgeHooks (f + 14) MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 77, stack := [], locals := locs71, jvmHeap := jh0, heap := { suspendOnYield := true } }
+         else
+          Jvm.runJvmRes hlBridgeHooks (f + 14) MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 75, stack := [], locals := locs71, jvmHeap := jh0, heap := { suspendOnYield := true } }) := rfl
+    rw [hstep74, hsle]; rfl
+  let locs92 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs71 11 (.i32 t)) 12 (.i32 b)) 13 (.i32 0)
+  have h92_95 : ∀ f,
+      Jvm.runJvmRes hlBridgeHooks (f + 3) MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 92, stack := [.i32 0, .i32 t], locals := locs92, jvmHeap := jh0, heap := { suspendOnYield := true } } =
+      Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 95, stack := [.i32 b, .i32 0], locals := locs92, jvmHeap := jh0, heap := { suspendOnYield := true } } := by
+    intro f
+    have hstep92 : Jvm.runJvmRes hlBridgeHooks (f + 3) MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 92, stack := [.i32 0, .i32 t], locals := locs92, jvmHeap := jh0, heap := { suspendOnYield := true } } =
+        (if (0 : UInt32).toBitVec.slt t.toBitVec = true then
+          Jvm.runJvmRes hlBridgeHooks (f + 2) MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 100, stack := [], locals := locs92, jvmHeap := jh0, heap := { suspendOnYield := true } }
+         else
+          Jvm.runJvmRes hlBridgeHooks (f + 2) MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 93, stack := [], locals := locs92, jvmHeap := jh0, heap := { suspendOnYield := true } }) := rfl
+    rw [hstep92, hyt]; rfl
+  have h95_end :
+      ∃ endSt,
+        Jvm.runJvmRes hlBridgeHooks 83 MacroCell_jbKt_yieldLeafNode_prog
+          { pc := 95, stack := [.i32 b, .i32 0], locals := locs92, jvmHeap := jh0, heap := { suspendOnYield := true } } =
+          some (.ext .suspended, endSt) ∧
+        endSt.heap.yielded = [addIntOffset off 0] ∧
+        hlGetField? endSt.jvmHeap 0 "label" = some (.i32 1) ∧
+        hlGetField? endSt.jvmHeap 0 "L$0" = some (.ext (.seqScope sId)) ∧
+        hlGetField? endSt.jvmHeap 0 "L$1" = some (.ext (.intRect l t r b)) ∧
+        hlGetField? endSt.jvmHeap 0 "J$0" = some (.i64 leaf) ∧
+        hlGetField? endSt.jvmHeap 0 "J$1" = some (.i64 off) ∧
+        hlGetField? endSt.jvmHeap 0 "I$0" = some (.i32 0) ∧
+        hlGetField? endSt.jvmHeap 0 "J$2" = some (.i64 0) := by
+    have hsle : b.toBitVec.sle (0 : UInt32).toBitVec = false := by
+      rw [BitVec.sle_eq_decide]; rw [BitVec.slt_eq_decide] at hyb; simp only [decide_eq_true_eq] at hyb
+      exact decide_eq_false (by omega)
+    have hstep95 : Jvm.runJvmRes hlBridgeHooks 83 MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 95, stack := [.i32 b, .i32 0], locals := locs92, jvmHeap := jh0, heap := { suspendOnYield := true } } =
+        (if b.toBitVec.sle (0 : UInt32).toBitVec = true then
+          Jvm.runJvmRes hlBridgeHooks 82 MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 98, stack := [], locals := locs92, jvmHeap := jh0, heap := { suspendOnYield := true } }
+         else
+          Jvm.runJvmRes hlBridgeHooks 82 MacroCell_jbKt_yieldLeafNode_prog
+            { pc := 96, stack := [], locals := locs92, jvmHeap := jh0, heap := { suspendOnYield := true } }) := rfl
+    rw [hstep95, hsle]
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨endSt, hrun, hy, hl, hl0, hl1, hj0, hj1, hi0, hj2⟩ := h95_end
+  refine ⟨endSt, ?_, hy, hl, hl0, hl1, hj0, hj1, hi0, hj2⟩
+  rw [show (160 : Nat) = 126 + 34 by omega, hpre49]
+  rw [show (126 : Nat) = 125 + 1 by omega, hl_runRes_ifeq_nonzero (by rfl) rfl hcmpNz]
+  rw [show (125 : Nat) = 104 + 21 by omega, h50_71]
+  rw [show (104 : Nat) = 101 + 3 by omega, h71_74]
+  rw [show (101 : Nat) = 86 + 15 by omega, h74_92]
+  rw [show (86 : Nat) = 83 + 3 by omega, h92_95]
+  exact hrun
+
+/-- Resuming a suspended `MacroCell_jbKt$yieldLeafNode$1` continuation at `label = 1`
+(with `Int.MIN_VALUE` bit set as passed by `invokeSuspend`) restores all spilled locals
+(`L$0`, `L$1`, `J$0`, `J$1`, `I$0`, `J$2`), checks `ResultKt.throwOnFailure`, increments the loop
+index `idx`, and runs the remaining `63 - idx.toNat` Morton-order iterations to completion. -/
+theorem macroCell_yieldLeafNode_resume_equiv (sId : Nat) (leaf off savedP : UInt64)
+    (l t r b idx : UInt32) (hidx : idx.toNat < 64) (prevYielded : List UInt64) :
+    let contFields : List (String × HLVal) := [
+      ("label", .i32 2147483649),
+      ("result", .ext .unitObj),
+      ("L$0", .ext (.seqScope sId)),
+      ("L$1", .ext (.intRect l t r b)),
+      ("J$0", .i64 leaf),
+      ("J$1", .i64 off),
+      ("I$0", .i32 idx),
+      ("J$2", .i64 savedP)
+    ]
+    let jh : Jvm.JvmHeap HLBridgeExt := ⟨#[.instance hlYieldCls contFields], []⟩
+    ∃ endSt,
+      Jvm.runJvmRes hlBridgeHooks (95 * (63 - idx.toNat) + 10 + 60) MacroCell_jbKt_yieldLeafNode_prog
+        (initHLState [(6, .heapRef 0)] { yielded := prevYielded } jh) =
+        some (.ext .unitObj, endSt) ∧
+      endSt.heap.yielded = yieldLeafNodeFrom leaf off l t r b prevYielded (63 - idx.toNat) := by
+  dsimp only
+  let contFields : List (String × HLVal) := [
+    ("label", .i32 2147483649),
+    ("result", .ext .unitObj),
+    ("L$0", .ext (.seqScope sId)),
+    ("L$1", .ext (.intRect l t r b)),
+    ("J$0", .i64 leaf),
+    ("J$1", .i64 off),
+    ("I$0", .i32 idx),
+    ("J$2", .i64 savedP)
+  ]
+  let jh : Jvm.JvmHeap HLBridgeExt := ⟨#[.instance hlYieldCls contFields], []⟩
+  have hinc : idx + 1 = UInt32.ofNat (64 - (63 - idx.toNat)) := by
+    apply UInt32.eq_of_toBitVec_eq; apply BitVec.eq_of_toNat_eq
+    have hlt : idx.toNat < 64 := hidx
+    change (idx.toNat + 1) % 4294967296 = (64 - (63 - idx.toNat)) % 4294967296
+    omega
+  have hresume : ∀ f,
+      Jvm.runJvmRes hlBridgeHooks (f + 54) MacroCell_jbKt_yieldLeafNode_prog
+        (initHLState [(6, .heapRef 0)] { yielded := prevYielded } jh) =
+      Jvm.runJvmRes hlBridgeHooks f MacroCell_jbKt_yieldLeafNode_prog
+        { pc := 37, stack := [],
+          locals := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+            (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+              (initHLState [(6, .heapRef 0)]).locals
+              15 (.heapRef 0)) 14 (.ext .unitObj)) 16 (.ext .suspended)) 7 (.i32 0))
+              9 (.i64 savedP)) 8 (.i32 idx)) 3 (.i64 off)) 1 (.i64 leaf))
+              5 (.ext (.intRect l t r b))) 0 (.ext (.seqScope sId))) 8 (.i32 (idx + 1)),
+          jvmHeap := ⟨#[.instance hlYieldCls
+            (("label", .i32 1) :: contFields.filter (·.1 != "label"))], []⟩,
+          heap := { yielded := prevYielded } } := fun _ => rfl
+  rw [show 95 * (63 - idx.toNat) + 10 + 60 = (95 * (63 - idx.toNat) + 10 + 6) + 54 by omega, hresume]
+  exact yieldLeafNode_loop (63 - idx.toNat) (by omega) 6 sId leaf off l t r b _ _
+    { yielded := prevYielded } rfl rfl rfl rfl rfl (by simp [Jvm.setLocal, hinc]) rfl rfl
+
+/-- `yieldLeafNode` propagates `Result$Failure` via `ResultKt.throwOnFailure` (trapping `none`)
+at both `label = 0` and `label = 1`, and throws `IllegalStateException` on any invalid label. -/
+theorem macroCell_yieldLeafNode_throwOnFailure_and_invalidLabel_equiv
+    (sId : Nat) (leaf off savedP : UInt64) (l t r b idx : UInt32) :
+    let jh0 : Jvm.JvmHeap HLBridgeExt :=
+      ⟨#[.instance hlYieldCls [("label", .i32 2147483648), ("result", .ext .resultFailure)]], []⟩
+    let jh1 : Jvm.JvmHeap HLBridgeExt :=
+      ⟨#[.instance hlYieldCls [
+        ("label", .i32 2147483649), ("result", .ext .resultFailure),
+        ("L$0", .ext (.seqScope sId)), ("L$1", .ext (.intRect l t r b)),
+        ("J$0", .i64 leaf), ("J$1", .i64 off), ("I$0", .i32 idx), ("J$2", .i64 savedP)]], []⟩
+    let jhBad : Jvm.JvmHeap HLBridgeExt :=
+      ⟨#[.instance hlYieldCls [("label", .i32 2147483650), ("result", .ext .unitObj)]], []⟩
+    Jvm.runJvmRes hlBridgeHooks 60 MacroCell_jbKt_yieldLeafNode_prog (initHLState [(6, .heapRef 0)] {} jh0) = none ∧
+    Jvm.runJvmRes hlBridgeHooks 60 MacroCell_jbKt_yieldLeafNode_prog (initHLState [(6, .heapRef 0)] {} jh1) = none ∧
+    Jvm.runJvmRes hlBridgeHooks 60 MacroCell_jbKt_yieldLeafNode_prog (initHLState [(6, .heapRef 0)] {} jhBad) = none :=
+  ⟨rfl, rfl, rfl⟩
 
 theorem macroCell_yieldLeafNode_zero_equiv (sId cId : Nat) (off : UInt64) (l t r b : UInt32) :
     ∃ endSt,
@@ -2635,12 +2864,13 @@ private theorem toHashLife_nonEmpty_xLoop (hp : HLBridgeHeap)
       Jvm.runJvmRes hlBridgeHooks g HashLifeCellStateKt_toHashLifeCellState_prog
         { pc := 52, stack := [], locals := toHashLifeLoc52, jvmHeap := toHashLifeJh52,
           heap := { hp with iters := [(0, [])], nextIterId := 1 } } := by
-  cases hp with | mk iters lists nextIterId nextListId yielded expandTag withCellTag createNodeTag createNodeSize containsAllFn minMacroLevel =>
+  cases hp with | mk iters lists nextIterId nextListId yielded expandTag withCellTag createNodeTag createNodeSize containsAllFn minMacroLevel suspendOnYield =>
   dsimp only at hIt hNext; subst hIt; subst hNext
   let hp : HLBridgeHeap :=
     { iters := [], lists := lists, nextIterId := 0, nextListId := nextListId, yielded := yielded,
       expandTag := expandTag, withCellTag := withCellTag, createNodeTag := createNodeTag,
-      createNodeSize := createNodeSize, containsAllFn := containsAllFn, minMacroLevel := minMacroLevel }
+      createNodeSize := createNodeSize, containsAllFn := containsAllFn, minMacroLevel := minMacroLevel,
+      suspendOnYield := suspendOnYield }
   let p0 := packIntOffset 5 4294967293
   let p1 := packIntOffset 4294967294 21
   let p2 := packIntOffset 1 4

@@ -29,14 +29,30 @@ set_option maxRecDepth 2000
 
 private def pathCls : String := "com/alexvanyo/composelife/geometry/LineSegmentPath"
 
+/-- Distinct boxed value-class wrappers so `Offset` and `IntOffset` never alias at runtime. -/
+inductive LineSegExt where
+  | boxedOffset (v : UInt64)
+  | boxedIntOffset (v : UInt64)
+  deriving DecidableEq, Repr, Inhabited
+
+abbrev LineSegVal := Jvm.JvmVal LineSegExt
+abbrev LineSegState := Jvm.JvmState LineSegExt Unit
+
+def boxOffset (v : UInt64) : LineSegVal := .ext (.boxedOffset v)
+def boxIntOffset (v : UInt64) : LineSegVal := .ext (.boxedIntOffset v)
+
+def initLineSegState (slots : List (Nat × LineSegVal))
+    (jvmHeap : Jvm.JvmHeap LineSegExt := {}) : LineSegState :=
+  Jvm.initJvmState slots (.i32 0) () jvmHeap
+
 /-- Helper to read an instance field from a `JvmHeap`. -/
-def heapGetField? (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : String) : Option JvmVal :=
+def heapGetField? (h : Jvm.JvmHeap LineSegExt) (addr : Nat) (cls field : String) : Option LineSegVal :=
   match h.get? addr with
   | some obj => obj.getField? (fun a b => a == b) cls field
   | none => none
 
 /-- Helper to write an instance field in a `JvmHeap`. -/
-def heapSetField (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : String) (v : JvmVal) : Jvm.JvmHeap Empty :=
+def heapSetField (h : Jvm.JvmHeap LineSegExt) (addr : Nat) (cls field : String) (v : LineSegVal) : Jvm.JvmHeap LineSegExt :=
   match h.get? addr with
   | some obj =>
     match obj.setField (fun a b => a == b) cls field v with
@@ -45,12 +61,12 @@ def heapSetField (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : String) (v : 
   | none => h
 
 /-- Allocate a JVM `List` or `Set` wrapper instance backed by an `.objArray`. -/
-def allocCollection (h : Jvm.JvmHeap Empty) (cls : String) (elems : Array JvmVal) : Nat × Jvm.JvmHeap Empty :=
+def allocCollection (h : Jvm.JvmHeap LineSegExt) (cls : String) (elems : Array LineSegVal) : Nat × Jvm.JvmHeap LineSegExt :=
   let (arrAddr, h1) := h.alloc (.objArray "java/lang/Object" elems)
   h1.alloc (.instance cls [("arr", .heapRef arrAddr)])
 
 /-- Read the backing elements of a `List` or `Set` wrapper instance. -/
-def getCollectionElems? (h : Jvm.JvmHeap Empty) (colAddr : Nat) (cls : String) : Option (Array JvmVal) :=
+def getCollectionElems? (h : Jvm.JvmHeap LineSegExt) (colAddr : Nat) (cls : String) : Option (Array LineSegVal) :=
   match heapGetField? h colAddr cls "arr" with
   | some (.heapRef arrAddr) =>
     match h.get? arrAddr with
@@ -59,15 +75,15 @@ def getCollectionElems? (h : Jvm.JvmHeap Empty) (colAddr : Nat) (cls : String) :
   | _ => none
 
 /-- Update the backing elements of a `List` or `Set` wrapper instance. -/
-def setCollectionElems (h : Jvm.JvmHeap Empty) (colAddr : Nat) (cls : String) (elems : Array JvmVal) : Jvm.JvmHeap Empty :=
+def setCollectionElems (h : Jvm.JvmHeap LineSegExt) (colAddr : Nat) (cls : String) (elems : Array LineSegVal) : Jvm.JvmHeap LineSegExt :=
   match heapGetField? h colAddr cls "arr" with
   | some (.heapRef arrAddr) => h.set arrAddr (.objArray "java/lang/Object" elems)
   | _ => h
 
-/-- Insert `elem` into a backing set array if not already present under `JvmVal.beqVal`.
+/-- Insert `elem` into a backing set array if not already present under `LineSegVal.beqVal`.
 Returns `(true, elems.push elem)` if newly inserted, `(false, elems)` if already present. -/
-def setAddElem (elems : Array JvmVal) (elem : JvmVal) : Bool × Array JvmVal :=
-  if elems.any (fun y => Jvm.JvmVal.beqVal (fun _ _ => false) y elem) then
+def setAddElem (elems : Array LineSegVal) (elem : LineSegVal) : Bool × Array LineSegVal :=
+  if elems.any (fun y => Jvm.JvmVal.beqVal (fun a b => a == b) y elem) then
     (false, elems)
   else
     (true, elems.push elem)
@@ -104,14 +120,14 @@ def polylineIntersectionsModel
 Hooks for `LineSegmentKt`, `LineSegmentPath`, and `LineSegmentPathKt`.
 - `List<Offset>` / `MutableSet<IntOffset>` are represented as `.instance "java/util/List"` /
   `.instance "java/util/Set"` pointing to a backing `.objArray`.
-- `Set.add` deduplicates elements using `JvmVal.beqVal`, returning `1` on new insertion and `0` on duplicate.
+- `Set.add` deduplicates elements using `LineSegVal.beqVal`, returning `1` on new insertion and `0` on duplicate.
 - `LineSegmentKt.cellIntersections-Wko1d7g(Offset, Offset, MutableSet)` deduplicates `segOracle` cells into the set.
 - `LineSegmentKt.cellIntersections(List<Offset>)` decodes boxed `Offset` elements and delegates to the
   parameterized `listIntersectionsOracle` (defaulting to `polylineIntersectionsModel floorFn segOracle`),
   boxing deduplicated `IntOffset` results into a new `"java/util/Set"`.
 -/
 def mkLineSegHooks
-    (hashCodeFn : JvmVal → UInt32 := fun _ => 0)
+    (hashCodeFn : LineSegVal → UInt32 := fun _ => 0)
     (rayMarchFn : Float → Float → Float → Float → Int32 → Int32 → Int32 → Int32 →
       Array (Int32 × Int32) := Geometry.rayMarchSegmentCoords)
     (floorFn : UInt64 → UInt64 := floorModel)
@@ -123,7 +139,13 @@ def mkLineSegHooks
         (offsetFloatX b).toFloat (offsetFloatY b).toFloat
         (offsetX sa) (offsetY sa) (offsetX sb) (offsetY sb)).map fun (x, y) => packOffset x y)
     (listIntersectionsOracle : List UInt64 → List UInt64 := polylineIntersectionsModel floorFn segOracle) :
-    Jvm.JvmHooks Empty Unit where
+    Jvm.JvmHooks LineSegExt Unit where
+  beqExt a b := a == b
+  beqRefExt a b :=
+    match a, b with
+    | .boxedOffset _, .boxedIntOffset _ | .boxedIntOffset _, .boxedOffset _ => some false
+    | _, _ => none
+  extDisjointFromHeap _ := true
   isSubtypeOf sub sup :=
     sub == sup ||
     (sub == "java/util/List" && sup == "java/util/Collection") ||
@@ -131,18 +153,26 @@ def mkLineSegHooks
     sup == "java/lang/Object"
   checkInstanceOf cls v :=
     match cls, v with
-    | "androidx/compose/ui/geometry/Offset", .boxedLong _ => true
-    | "androidx/compose/ui/unit/IntOffset", .boxedLong _ => true
+    | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => true
+    | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => true
+    | "java/lang/Object", .ext _ => true
     | "kotlin/Pair", .pair _ _ => true
     | "java/lang/Integer", .boxedInt _ => true
     | _, _ => false
   checkCast cls v :=
     match cls, v with
-    | "androidx/compose/ui/geometry/Offset", .boxedLong _ => some v
-    | "androidx/compose/ui/unit/IntOffset", .boxedLong _ => some v
+    | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => some v
+    | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => some v
+    | "java/lang/Object", .ext _ => some v
     | "kotlin/Pair", .pair _ _ => some v
     | "java/lang/Integer", .boxedInt _ => some v
-    | _, _ => Jvm.defaultCheckCast (fun _ a => nomatch a) cls v
+    | _, _ =>
+      Jvm.defaultCheckCast (fun c e =>
+        match c, e with
+        | "androidx/compose/ui/geometry/Offset", .boxedOffset _
+        | "androidx/compose/ui/unit/IntOffset", .boxedIntOffset _
+        | "java/lang/Object", _ => some (.ext e)
+        | _, _ => none) cls v
   stepNewClass st cls :=
     let (addr, h') := st.jvmHeap.alloc (.instance cls [])
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
@@ -172,7 +202,9 @@ def mkLineSegHooks
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
-    | "androidx/compose/ui/geometry/Offset", "unbox-impl", "()J", .boxedLong v :: rest =>
+    | "androidx/compose/ui/geometry/Offset", "unbox-impl", "()J", .ext (.boxedOffset v) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i64 v :: rest })
+    | "androidx/compose/ui/unit/IntOffset", "unbox-impl", "()J", .ext (.boxedIntOffset v) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 v :: rest })
     | "java/lang/Object", "toString", "()Ljava/lang/String;", .str s :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
@@ -226,8 +258,8 @@ def mkLineSegHooks
     | "java/util/Set", "add", "(Ljava/lang/Object;)Z", elem :: .heapRef setAddr :: rest =>
       match getCollectionElems? st.jvmHeap setAddr "java/util/Set" with
       | some elems =>
-        if !elem.equalsModeled st.jvmHeap (fun _ => false) ||
-            !elems.toList.all (·.equalsModeled st.jvmHeap (fun _ => false)) then
+        if !elem.equalsModeled st.jvmHeap (fun _ => true) ||
+            !elems.toList.all (·.equalsModeled st.jvmHeap (fun _ => true)) then
           .inr none
         else
           let (added, elems') := setAddElem elems elem
@@ -239,119 +271,140 @@ def mkLineSegHooks
       | none => .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
-    match stepIntOffsetStatic st cls method desc with
-    | .inl (some st') => .inl (some st')
-    | _ =>
-      match cls, method, desc, st.stack with
-      | "kotlin/collections/SetsKt", "createSetBuilder", "()Ljava/util/Set;", rest =>
-        let (addr, h') := allocCollection st.jvmHeap "java/util/Set" #[]
-        .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
-      | "kotlin/collections/SetsKt", "build", "(Ljava/util/Set;)Ljava/util/Set;",
-          .heapRef setAddr :: rest =>
-        match getCollectionElems? st.jvmHeap setAddr "java/util/Set" with
-        | some _ => .inl (some { st with pc := st.pc + 1, stack := .heapRef setAddr :: rest })
+    match cls, method, desc, st.stack with
+    | "androidx/compose/ui/unit/IntOffset", "constructor-impl", "(J)J", .i64 p :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i64 p :: rest })
+    | "androidx/compose/ui/unit/IntOffset", "getX-impl", "(J)I", v :: rest =>
+      match v.asI64? with
+      | some p => .inl (some { st with pc := st.pc + 1, stack := .i32 (unpackIntOffsetX p).toUInt32 :: rest })
+      | none => .inr none
+    | "androidx/compose/ui/unit/IntOffset", "getY-impl", "(J)I", v :: rest =>
+      match v.asI64? with
+      | some p => .inl (some { st with pc := st.pc + 1, stack := .i32 (unpackIntOffsetY p).toUInt32 :: rest })
+      | none => .inr none
+    | "androidx/compose/ui/unit/IntOffset", "box-impl", "(J)Landroidx/compose/ui/unit/IntOffset;", v :: rest =>
+      match v.asI64? with
+      | some p => .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedIntOffset p) :: rest })
+      | none => .inr none
+    | "androidx/compose/ui/geometry/Offset", "constructor-impl", "(J)J", .i64 p :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i64 p :: rest })
+    | "androidx/compose/ui/geometry/Offset", "box-impl", "(J)Landroidx/compose/ui/geometry/Offset;", v :: rest =>
+      match v.asI64? with
+      | some p => .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedOffset p) :: rest })
+      | none => .inr none
+    | "kotlin/collections/SetsKt", "createSetBuilder", "()Ljava/util/Set;", rest =>
+      let (addr, h') := allocCollection st.jvmHeap "java/util/Set" #[]
+      .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+    | "kotlin/collections/SetsKt", "build", "(Ljava/util/Set;)Ljava/util/Set;",
+        .heapRef setAddr :: rest =>
+      match getCollectionElems? st.jvmHeap setAddr "java/util/Set" with
+      | some _ => .inl (some { st with pc := st.pc + 1, stack := .heapRef setAddr :: rest })
+      | none => .inr none
+    | "kotlin/collections/CollectionsKt", "first", "(Ljava/util/List;)Ljava/lang/Object;",
+        .heapRef addr :: rest =>
+      match getCollectionElems? st.jvmHeap addr "java/util/List" with
+      | some elems =>
+        match elems[0]? with
+        | some e => .inl (some { st with pc := st.pc + 1, stack := e :: rest })
         | none => .inr none
-      | "kotlin/collections/CollectionsKt", "first", "(Ljava/util/List;)Ljava/lang/Object;",
-          .heapRef addr :: rest =>
-        match getCollectionElems? st.jvmHeap addr "java/util/List" with
-        | some elems =>
-          match elems[0]? with
-          | some e => .inl (some { st with pc := st.pc + 1, stack := e :: rest })
-          | none => .inr none
-        | none => .inr none
-      | "com/alexvanyo/composelife/geometry/GeometryExtensionsKt", "floor-k-4lQ0M", "(J)J",
-          .i64 p :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := .i64 (floorFn p) :: rest })
-      | "com/alexvanyo/composelife/geometry/LineSegmentLeanKt", "f_Geometry_rayMarchSegmentCoords",
-          "(DDDDIIII)[Ljava/lang/Object;",
-          ey' :: ex' :: cy :: cx :: ey :: ex :: sy :: sx :: rest =>
-        match sx.asF64?, sy.asF64?, ex.asF64?, ey.asF64?,
-            cx.asI32?, cy.asI32?, ex'.asI32?, ey'.asI32? with
-        | some vsx, some vsy, some vex, some vey, some vcx, some vcy, some vex', some vey' =>
+      | none => .inr none
+    | "com/alexvanyo/composelife/geometry/GeometryExtensionsKt", "floor-k-4lQ0M", "(J)J",
+        .i64 p :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i64 (floorFn p) :: rest })
+    | "com/alexvanyo/composelife/geometry/LineSegmentLeanKt", "f_Geometry_rayMarchSegmentCoords",
+        "(DDDDIIII)[Ljava/lang/Object;",
+        ey' :: ex' :: cy :: cx :: ey :: ex :: sy :: sx :: rest =>
+      match sx.asF64?, sy.asF64?, ex.asF64?, ey.asF64?,
+          cx.asI32?, cy.asI32?, ex'.asI32?, ey'.asI32? with
+      | some vsx, some vsy, some vex, some vey, some vcx, some vcy, some vex', some vey' =>
+        if !(2 + (Geometry.absInt (vex'.toInt32 - vcx.toInt32) +
+            Geometry.absInt (vey'.toInt32 - vcy.toInt32) + 2).toNat < 2 ^ 31) then
+          .inr none
+        else
           let coords := rayMarchFn vsx vsy vex vey
             vcx.toInt32 vcy.toInt32 vex'.toInt32 vey'.toInt32
           let pairs := Array.mk (coords.toList.map fun (x, y) =>
             Jvm.JvmVal.pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32))
-          let (addr, h') := st.jvmHeap.alloc (.objArray "[Ljava/lang/Object;" pairs)
+          let (addr, h') := st.jvmHeap.alloc (.objArray "java/lang/Object" pairs)
           .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
-        | _, _, _, _, _, _, _, _ => .inr none
-      | "com/alexvanyo/composelife/geometry/IntOffset_jbKt", "IntOffset", "(II)J",
-          y :: x :: rest =>
-        match x.asI32?, y.asI32? with
-        | some vx, some vy =>
-          .inl (some { st with pc := st.pc + 1, stack := .i64 (packOffset vx.toInt32 vy.toInt32) :: rest })
-        | _, _ => .inr none
-      | "com/alexvanyo/composelife/geometry/LineSegmentKt", "cellIntersections-Wko1d7g",
-          "(JJLjava/util/Set;)V", .heapRef setAddr :: .i64 pb :: .i64 pa :: rest =>
-        match getCollectionElems? st.jvmHeap setAddr "java/util/Set" with
-        | some elems =>
-          if !elems.toList.all (·.equalsModeled st.jvmHeap (fun _ => false)) then .inr none
+      | _, _, _, _, _, _, _, _ => .inr none
+    | "com/alexvanyo/composelife/geometry/IntOffset_jbKt", "IntOffset", "(II)J",
+        y :: x :: rest =>
+      match x.asI32?, y.asI32? with
+      | some vx, some vy =>
+        .inl (some { st with pc := st.pc + 1, stack := .i64 (packOffset vx.toInt32 vy.toInt32) :: rest })
+      | _, _ => .inr none
+    | "com/alexvanyo/composelife/geometry/LineSegmentKt", "cellIntersections-Wko1d7g",
+        "(JJLjava/util/Set;)V", .heapRef setAddr :: .i64 pb :: .i64 pa :: rest =>
+      match getCollectionElems? st.jvmHeap setAddr "java/util/Set" with
+      | some elems =>
+        if !elems.toList.all (·.equalsModeled st.jvmHeap (fun _ => true)) then .inr none
+        else
+          let elems' := (segOracle pa pb).toList.foldl
+            (fun acc cell => (setAddElem acc (boxIntOffset cell)).2) elems
+          let h' := setCollectionElems st.jvmHeap setAddr "java/util/Set" elems'
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      | none => .inr none
+    | "com/alexvanyo/composelife/geometry/LineSegmentKt", "cellIntersections",
+        "(Ljava/util/List;)Ljava/util/Set;", .heapRef listAddr :: rest =>
+      match getCollectionElems? st.jvmHeap listAddr "java/util/List" with
+      | some elems =>
+        match elems.toList.mapM (fun | .ext (.boxedOffset v) => some v | _ => none) with
+        | some pts =>
+          if pts.isEmpty then .inr none
           else
-            let elems' := (segOracle pa pb).toList.foldl
-              (fun acc cell => (setAddElem acc (.boxedLong cell)).2) elems
-            let h' := setCollectionElems st.jvmHeap setAddr "java/util/Set" elems'
-            .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+            let out := Array.mk ((dedupU64 (listIntersectionsOracle pts)).map boxIntOffset)
+            let (setAddr, h') := allocCollection st.jvmHeap "java/util/Set" out
+            .inl (some { st with pc := st.pc + 1, stack := .heapRef setAddr :: rest, jvmHeap := h' })
         | none => .inr none
-      | "com/alexvanyo/composelife/geometry/LineSegmentKt", "cellIntersections",
-          "(Ljava/util/List;)Ljava/util/Set;", .heapRef listAddr :: rest =>
-        match getCollectionElems? st.jvmHeap listAddr "java/util/List" with
-        | some elems =>
-          match elems.toList.mapM (fun | .boxedLong v => some v | _ => none) with
-          | some pts =>
-            if pts.isEmpty then .inr none
-            else
-              let out := Array.mk ((dedupU64 (listIntersectionsOracle pts)).map Jvm.JvmVal.boxedLong)
-              let (setAddr, h') := allocCollection st.jvmHeap "java/util/Set" out
-              .inl (some { st with pc := st.pc + 1, stack := .heapRef setAddr :: rest, jvmHeap := h' })
-          | none => .inr none
-        | none => .inr none
-      | _, _, _, _ => .inr none
+      | none => .inr none
+    | _, _, _, _ => .inr none
 
-abbrev lineSegHooks : Jvm.JvmHooks Empty Unit := mkLineSegHooks
+abbrev lineSegHooks : Jvm.JvmHooks LineSegExt Unit := mkLineSegHooks
 
 /-! ### Pure helper lemmas -/
 
-private theorem boxedLong_list_all_modeled (h : Jvm.JvmHeap Empty) (xs : List UInt64) :
-    (xs.map (Jvm.JvmVal.boxedLong (Ext := Empty))).all (·.equalsModeled h (fun _ => false)) = true := by
+private theorem boxedIntOffset_list_all_modeled (h : Jvm.JvmHeap LineSegExt) (xs : List UInt64) :
+    (xs.map boxIntOffset).all (·.equalsModeled h (fun _ => true)) = true := by
   induction xs with
   | nil => rfl
-  | cons _ _ ih => simp [Jvm.JvmVal.equalsModeled, ih]
+  | cons _ _ ih => simp [boxIntOffset, Jvm.JvmVal.equalsModeled, ih]
 
-private theorem setAddElem_boxedLong (acc : List UInt64) (x : UInt64) :
-    setAddElem (Array.mk (acc.map (Jvm.JvmVal.boxedLong (Ext := Empty)))) (.boxedLong x) =
-      (!(acc.any (· == x)), Array.mk ((insertU64 acc x).map (Jvm.JvmVal.boxedLong (Ext := Empty)))) := by
+private theorem setAddElem_boxedIntOffset (acc : List UInt64) (x : UInt64) :
+    setAddElem (Array.mk (acc.map boxIntOffset)) (boxIntOffset x) =
+      (!(acc.any (· == x)), Array.mk ((insertU64 acc x).map boxIntOffset)) := by
   unfold setAddElem insertU64
-  have hany : (Array.mk (acc.map (Jvm.JvmVal.boxedLong (Ext := Empty)))).any
-      (fun y => Jvm.JvmVal.beqVal (fun _ _ => false) y (.boxedLong x)) = acc.any (· == x) := by
+  have hany : (Array.mk (acc.map boxIntOffset)).any
+      (fun y => Jvm.JvmVal.beqVal (fun a b => a == b) y (boxIntOffset x)) = acc.any (· == x) := by
     by_cases h : acc.any (· == x) = true
     · rw [h, Array.any_eq_true]
       rw [List.any_eq_true] at h
       rcases h with ⟨a, ha, haeq⟩
       rcases List.mem_iff_getElem.mp ha with ⟨i, hi, rfl⟩
       refine ⟨i, by simpa using hi, ?_⟩
-      simpa [Jvm.JvmVal.beqVal] using haeq
+      simpa [boxIntOffset, Jvm.JvmVal.beqVal] using haeq
     · have hf : acc.any (· == x) = false := Bool.eq_false_iff.mpr h
       rw [hf, Bool.eq_false_iff]
       intro htrue
       rw [Array.any_eq_true] at htrue
       rcases htrue with ⟨i, hi, hbeq⟩
       have hi' : i < acc.length := by simpa using hi
-      have heq : acc[i] == x := by simpa [Jvm.JvmVal.beqVal] using hbeq
+      have heq : acc[i] == x := by simpa [boxIntOffset, Jvm.JvmVal.beqVal] using hbeq
       exact h (List.any_eq_true.mpr ⟨acc[i], List.getElem_mem hi', heq⟩)
   rw [hany]
   cases acc.any (· == x)
   · simp [Array.push, List.map_append]
   · simp
 
-private theorem foldl_setAddElem_boxedLong (acc xs : List UInt64) :
-    xs.foldl (fun cur cell => (setAddElem cur (.boxedLong cell)).2)
-        (Array.mk (acc.map (Jvm.JvmVal.boxedLong (Ext := Empty)))) =
-      Array.mk ((insertAllU64 acc xs).map (Jvm.JvmVal.boxedLong (Ext := Empty))) := by
+private theorem foldl_setAddElem_boxedIntOffset (acc xs : List UInt64) :
+    xs.foldl (fun cur cell => (setAddElem cur (boxIntOffset cell)).2)
+        (Array.mk (acc.map boxIntOffset)) =
+      Array.mk ((insertAllU64 acc xs).map boxIntOffset) := by
   induction xs generalizing acc with
   | nil => rfl
   | cons x xs ih =>
     simp only [List.foldl_cons, insertAllU64]
-    rw [setAddElem_boxedLong]
+    rw [setAddElem_boxedIntOffset]
     exact ih (insertU64 acc x)
 
 private theorem u64_lshr32_toUInt32 (v : UInt64) :
@@ -379,12 +432,12 @@ private theorem u64_land_mask32_toUInt32 (v : UInt64) :
     simp [hi, h64]
   simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_and, hi, hmask, decide_true, Bool.true_and, Bool.and_true]
 
-private theorem mapM_boxedLong (xs : List UInt64) :
-    (xs.map (Jvm.JvmVal.boxedLong (Ext := Empty))).mapM
-        (fun (v : JvmVal) => match v with | .boxedLong x => some x | _ => none) = some xs := by
+private theorem mapM_boxedOffset (xs : List UInt64) :
+    (xs.map boxOffset).mapM
+        (fun (v : LineSegVal) => match v with | .ext (.boxedOffset x) => some x | _ => none) = some xs := by
   induction xs with
   | nil => rfl
-  | cons x xs ih => simp [ih]
+  | cons x xs ih => simp [boxOffset, ih]
 
 private theorem ui32_sle_iff_le_of_lt (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
     (UInt32.ofNat b).toBitVec.sle (UInt32.ofNat a).toBitVec = decide (b ≤ a) := by
@@ -403,8 +456,8 @@ private theorem ui32_sle_iff_le_of_lt (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 
   · have h' : ¬ ((b : Int) ≤ (a : Int)) := by omega
     simp [h, h']
 
-private theorem getCollectionElems?_of_parts {h : Jvm.JvmHeap Empty} {colAddr arrAddr : Nat}
-    {cls arrCls : String} {elems : Array JvmVal}
+private theorem getCollectionElems?_of_parts {h : Jvm.JvmHeap LineSegExt} {colAddr arrAddr : Nat}
+    {cls arrCls : String} {elems : Array LineSegVal}
     (hcol : h.get? colAddr = some (.instance cls [("arr", .heapRef arrAddr)]))
     (harr : h.get? arrAddr = some (.objArray arrCls elems)) :
     getCollectionElems? h colAddr cls = some elems := by
@@ -428,8 +481,8 @@ private theorem ui32_ofNat_sub_one (a : Nat) (ha : 1 ≤ a) :
   apply UInt32.eq_of_toBitVec_eq
   simp
 
-private theorem setCollectionElems_get_self {h : Jvm.JvmHeap Empty} {colAddr arrAddr : Nat}
-    {cls : String} {elems elems' : Array JvmVal}
+private theorem setCollectionElems_get_self {h : Jvm.JvmHeap LineSegExt} {colAddr arrAddr : Nat}
+    {cls : String} {elems elems' : Array LineSegVal}
     (hcol : h.get? colAddr = some (.instance cls [("arr", .heapRef arrAddr)]))
     (harr : h.get? arrAddr = some (.objArray "java/lang/Object" elems))
     (hne : arrAddr ≠ colAddr) :
@@ -446,71 +499,71 @@ private theorem setCollectionElems_get_self {h : Jvm.JvmHeap Empty} {colAddr arr
 
 /-! ### Fast single-instruction `runJvmRes` stepping lemmas (never unfold `hooks`) -/
 
-private theorem ls_iload {hooks : Jvm.JvmHooks Empty Unit} {f pc idx : Nat} {prog : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_iload {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc idx : Nat} {prog : List JvmInstr}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.iload idx)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, locs idx :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_aload {hooks : Jvm.JvmHooks Empty Unit} {f pc idx : Nat} {prog : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_aload {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc idx : Nat} {prog : List JvmInstr}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.aload idx)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, locs idx :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_lload {hooks : Jvm.JvmHooks Empty Unit} {f pc idx : Nat} {prog : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_lload {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc idx : Nat} {prog : List JvmInstr}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.lload idx)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, locs idx :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_istore {hooks : Jvm.JvmHooks Empty Unit} {f pc idx : Nat} {prog : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_istore {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc idx : Nat} {prog : List JvmInstr}
+    {v : LineSegVal} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.istore idx)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, stk, Jvm.setLocal locs idx v, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_astore {hooks : Jvm.JvmHooks Empty Unit} {f pc idx : Nat} {prog : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_astore {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc idx : Nat} {prog : List JvmInstr}
+    {v : LineSegVal} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.astore idx)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, stk, Jvm.setLocal locs idx v, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_lstore {hooks : Jvm.JvmHooks Empty Unit} {f pc idx : Nat} {prog : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_lstore {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc idx : Nat} {prog : List JvmInstr}
+    {v : LineSegVal} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.lstore idx)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, stk, Jvm.setLocal locs idx v, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_iconst {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {c : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_iconst {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {c : UInt32} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.iconst c)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, .i32 c :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_lconst {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {c : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_lconst {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {c : UInt64} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.lconst c)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, .i64 c :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_ldcStr {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {s : String} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_ldcStr {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {s : String} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.ldcStr s)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, .str s :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_dup {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_dup {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {v : LineSegVal} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .dup)
     (hcat : Jvm.JvmVal.isCat2 v = false) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, v :: stk, locs, jh, ()⟩ =
@@ -519,8 +572,8 @@ private theorem ls_dup {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : Li
   dsimp only [Jvm.stepInstr]
   rw [hcat]; rfl
 
-private theorem ls_pop {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_pop {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {v : LineSegVal} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .pop)
     (hcat : Jvm.JvmVal.isCat2 v = false) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, v :: stk, locs, jh, ()⟩ =
@@ -529,29 +582,29 @@ private theorem ls_pop {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : Li
   dsimp only [Jvm.stepInstr]
   rw [hcat]; rfl
 
-private theorem ls_nop {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_nop {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .nop) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_iadd {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {a b : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_iadd {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {a b : UInt32} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .iadd) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, .i32 (a + b) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_isub {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {a b : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_isub {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {a b : UInt32} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .isub) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, .i32 (a - b) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_iinc1 {hooks : Jvm.JvmHooks Empty Unit} {f pc idx : Nat} {prog : List JvmInstr}
-    {x : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_iinc1 {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc idx : Nat} {prog : List JvmInstr}
+    {x : UInt32} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.iinc idx 1))
     (hloc : locs idx = .i32 x) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
@@ -561,44 +614,44 @@ private theorem ls_iinc1 {hooks : Jvm.JvmHooks Empty Unit} {f pc idx : Nat} {pro
   rw [hloc]
   rfl
 
-private theorem ls_lshr {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {va : UInt64} {vb : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_lshr {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {va : UInt64} {vb : UInt32} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .lshr) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .i32 vb :: .i64 va :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog
         ⟨pc + 1, .i64 (UInt64.ofBitVec (va.toBitVec.sshiftRight (vb &&& 63).toNat)) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_land {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {va vb : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_land {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {va vb : UInt64} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .land) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .i64 vb :: .i64 va :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, .i64 (va &&& vb) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_l2i {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {va : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_l2i {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {va : UInt64} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .l2i) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .i64 va :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, .i32 va.toUInt32 :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_f2d {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {va : Float32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_f2d {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {va : Float32} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .f2d) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .f32 va :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, .f64 va.toFloat :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_intBitsToFloat {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {bits : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_intBitsToFloat {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {bits : UInt32} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "java/lang/Float" "intBitsToFloat" "(I)F")) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .i32 bits :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, .f32 (Float32.ofBits bits) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_checkNotNullParam {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {v : JvmVal} {msg : String} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_checkNotNullParam {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {v : LineSegVal} {msg : String} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNullParameter"
       "(Ljava/lang/Object;Ljava/lang/String;)V"))
     (hnn : Jvm.JvmVal.isNull v = false) :
@@ -608,8 +661,8 @@ private theorem ls_checkNotNullParam {hooks : Jvm.JvmHooks Empty Unit} {f pc : N
   unfold Jvm.stepInstr Jvm.stepInvokeStaticGeneric
   simp [hnn]
 
-private theorem ls_checkNotNull {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {v : JvmVal} {msg : String} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_checkNotNull {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {v : LineSegVal} {msg : String} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNull"
       "(Ljava/lang/Object;Ljava/lang/String;)V"))
     (hnn : Jvm.JvmVal.isNull v = false) :
@@ -619,23 +672,23 @@ private theorem ls_checkNotNull {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {
   unfold Jvm.stepInstr Jvm.stepInvokeStaticGeneric
   simp [hnn]
 
-private theorem ls_pair_getFirst {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {a b : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_pair_getFirst {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {a b : LineSegVal} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokevirtual "kotlin/Pair" "getFirst" "()Ljava/lang/Object;")) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .pair a b :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, a :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_pair_getSecond {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {a b : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_pair_getSecond {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {a b : LineSegVal} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokevirtual "kotlin/Pair" "getSecond" "()Ljava/lang/Object;")) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .pair a b :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨pc + 1, b :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_aaload {hooks : Jvm.JvmHooks Empty Unit} {f pc addr idx : Nat} {prog : List JvmInstr}
-    {cls : String} {elems : Array JvmVal} {elem : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_aaload {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc addr idx : Nat} {prog : List JvmInstr}
+    {cls : String} {elems : Array LineSegVal} {elem : LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .aaload)
     (harr : jh.get? addr = some (.objArray cls elems))
     (hlt : idx < 2 ^ 31)
@@ -650,9 +703,9 @@ private theorem ls_aaload {hooks : Jvm.JvmHooks Empty Unit} {f pc addr idx : Nat
   rw [Jvm.stepInstr_aaload hooks harr hslt hlt']
   simp only [hnat, helem]
 
-private theorem ls_arraylength {hooks : Jvm.JvmHooks Empty Unit} {f pc addr : Nat} {prog : List JvmInstr}
-    {cls : String} {elems : Array JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_arraylength {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc addr : Nat} {prog : List JvmInstr}
+    {cls : String} {elems : Array LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .arraylength)
     (harr : jh.get? addr = some (.objArray cls elems)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .heapRef addr :: stk, locs, jh, ()⟩ =
@@ -661,8 +714,8 @@ private theorem ls_arraylength {hooks : Jvm.JvmHooks Empty Unit} {f pc addr : Na
   dsimp only [Jvm.stepInstr]
   rw [harr]; rfl
 
-private theorem ls_if_acmpne {hooks : Jvm.JvmHooks Empty Unit} {f pc target a1 a2 : Nat}
-    {prog : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_if_acmpne {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc target a1 a2 : Nat}
+    {prog : List JvmInstr} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.if_acmpne target))
     (hne : (a1 == a2) = false) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .heapRef a2 :: .heapRef a1 :: stk, locs, jh, ()⟩ =
@@ -672,23 +725,23 @@ private theorem ls_if_acmpne {hooks : Jvm.JvmHooks Empty Unit} {f pc target a1 a
   dsimp only [Jvm.JvmVal.refEq?]
   rw [hne]
 
-private theorem ls_areturn {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_areturn {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {v : LineSegVal} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .areturn) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, v :: stk, locs, jh, ()⟩ =
       some (v, ⟨pc, v :: stk, locs, jh, ()⟩) := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_vreturn {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_vreturn {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .vreturn) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       some (.unit, ⟨pc, stk, locs, jh, ()⟩) := by
   rw [Jvm.runJvmRes_nonbranch hooks f prog _ _ hget rfl]; rfl
 
-private theorem ls_ifne {hooks : Jvm.JvmHooks Empty Unit} {f pc target : Nat}
-    {prog : List JvmInstr} {x : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty}
+private theorem ls_ifne {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc target : Nat}
+    {prog : List JvmInstr} {x : UInt32} {stk : List LineSegVal} {locs : Nat → LineSegVal}
+    {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.ifne target))
     (hzero : hooks.isZero? (.i32 x) = some (x == 0)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .i32 x :: stk, locs, jh, ()⟩ =
@@ -699,9 +752,9 @@ private theorem ls_ifne {hooks : Jvm.JvmHooks Empty Unit} {f pc target : Nat}
   rw [hzero]
   cases (x == 0) <;> rfl
 
-private theorem ls_if_icmpge {hooks : Jvm.JvmHooks Empty Unit} {f pc target : Nat}
-    {prog : List JvmInstr} {a b : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty}
+private theorem ls_if_icmpge {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc target : Nat}
+    {prog : List JvmInstr} {a b : UInt32} {stk : List LineSegVal} {locs : Nat → LineSegVal}
+    {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.if_icmpge target)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨if b.toBitVec.sle a.toBitVec then target else pc + 1, stk, locs, jh, ()⟩ := by
@@ -710,9 +763,9 @@ private theorem ls_if_icmpge {hooks : Jvm.JvmHooks Empty Unit} {f pc target : Na
   dsimp only [Jvm.JvmVal.asI32?]
   cases b.toBitVec.sle a.toBitVec <;> rfl
 
-private theorem ls_if_icmpne {hooks : Jvm.JvmHooks Empty Unit} {f pc target : Nat}
-    {prog : List JvmInstr} {a b : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty}
+private theorem ls_if_icmpne {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc target : Nat}
+    {prog : List JvmInstr} {a b : UInt32} {stk : List LineSegVal} {locs : Nat → LineSegVal}
+    {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.if_icmpne target)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨if !(a == b) then target else pc + 1, stk, locs, jh, ()⟩ := by
@@ -721,9 +774,9 @@ private theorem ls_if_icmpne {hooks : Jvm.JvmHooks Empty Unit} {f pc target : Na
   dsimp only [Jvm.JvmVal.asI32?]
   cases (a == b) <;> rfl
 
-private theorem ls_goto {hooks : Jvm.JvmHooks Empty Unit} {f pc target : Nat}
-    {prog : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty}
+private theorem ls_goto {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc target : Nat}
+    {prog : List JvmInstr} {stk : List LineSegVal} {locs : Nat → LineSegVal}
+    {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.goto target)) :
     Jvm.runJvmRes hooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes hooks f prog ⟨target, stk, locs, jh, ()⟩ := by
@@ -731,9 +784,9 @@ private theorem ls_goto {hooks : Jvm.JvmHooks Empty Unit} {f pc target : Nat}
   rw [hget]
   rfl
 
-private theorem ls_nonbranch {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {prog : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
-    {st' : JvmState} {instr : JvmInstr}
+private theorem ls_nonbranch {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc : Nat} {prog : List JvmInstr}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
+    {st' : LineSegState} {instr : JvmInstr}
     (hget : prog[pc]? = some instr)
     (hbr : Jvm.isBranchInstr instr = false)
     (hstep : Jvm.stepInstr hooks instr ⟨pc, stk, locs, jh, ()⟩ = .inl (some st')) :
@@ -743,7 +796,7 @@ private theorem ls_nonbranch {hooks : Jvm.JvmHooks Empty Unit} {f pc : Nat} {pro
 /-! ### Specialized hook-stepping lemmas for `mkLineSegHooks` (never unfold `rayMarchFn` or `segOracle`) -/
 
 section HookStepLemmas
-variable {hc : JvmVal → UInt32}
+variable {hc : LineSegVal → UInt32}
   {rm : Float → Float → Float → Float → Int32 → Int32 → Int32 → Int32 → Array (Int32 × Int32)}
   {fl : UInt64 → UInt64} {so : UInt64 → UInt64 → Array UInt64} {lo : List UInt64 → List UInt64}
 
@@ -751,42 +804,42 @@ private theorem ls_h_isZero (x : UInt32) :
     (mkLineSegHooks hc rm fl so lo).isZero? (.i32 x) = some (x == 0) := rfl
 
 private theorem ls_h_checkcast_offset {f pc : Nat} {prog : List JvmInstr} {v : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.checkcast "androidx/compose/ui/geometry/Offset")) :
-    Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .boxedLong v :: stk, locs, jh, ()⟩ =
-      Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, .boxedLong v :: stk, locs, jh, ()⟩ := by
+    Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, boxOffset v :: stk, locs, jh, ()⟩ =
+      Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, boxOffset v :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
-private theorem ls_h_checkcast_pair {f pc : Nat} {prog : List JvmInstr} {a b : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_h_checkcast_pair {f pc : Nat} {prog : List JvmInstr} {a b : LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.checkcast "kotlin/Pair")) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .pair a b :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, .pair a b :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
 private theorem ls_h_checkcast_integer {f pc : Nat} {prog : List JvmInstr} {v : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.checkcast "java/lang/Integer")) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .boxedInt v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, .boxedInt v :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
 private theorem ls_h_offset_unbox {f pc : Nat} {prog : List JvmInstr} {v : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokevirtual "androidx/compose/ui/geometry/Offset" "unbox-impl" "()J")) :
-    Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .boxedLong v :: stk, locs, jh, ()⟩ =
+    Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, boxOffset v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, .i64 v :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
 private theorem ls_h_integer_intValue {f pc : Nat} {prog : List JvmInstr} {v : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokevirtual "java/lang/Integer" "intValue" "()I")) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .boxedInt v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, .i32 v :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
 private theorem ls_h_floor {f pc : Nat} {prog : List JvmInstr} {v : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "com/alexvanyo/composelife/geometry/GeometryExtensionsKt"
       "floor-k-4lQ0M" "(J)J")) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .i64 v :: stk, locs, jh, ()⟩ =
@@ -794,21 +847,21 @@ private theorem ls_h_floor {f pc : Nat} {prog : List JvmInstr} {v : UInt64}
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
 private theorem ls_h_intOffset_getX {f pc : Nat} {prog : List JvmInstr} {v : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "androidx/compose/ui/unit/IntOffset" "getX-impl" "(J)I")) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .i64 v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, .i32 (v >>> 32).toUInt32 :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
 private theorem ls_h_intOffset_getY {f pc : Nat} {prog : List JvmInstr} {v : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "androidx/compose/ui/unit/IntOffset" "getY-impl" "(J)I")) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .i64 v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, .i32 v.toUInt32 :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
 private theorem ls_h_intOffset_ctor {f pc : Nat} {prog : List JvmInstr} {x y : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "com/alexvanyo/composelife/geometry/IntOffset_jbKt"
       "IntOffset" "(II)J")) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .i32 y :: .i32 x :: stk, locs, jh, ()⟩ =
@@ -817,22 +870,22 @@ private theorem ls_h_intOffset_ctor {f pc : Nat} {prog : List JvmInstr} {x y : U
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
 private theorem ls_h_intOffset_box {f pc : Nat} {prog : List JvmInstr} {v : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "androidx/compose/ui/unit/IntOffset"
       "box-impl" "(J)Landroidx/compose/ui/unit/IntOffset;")) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .i64 v :: stk, locs, jh, ()⟩ =
-      Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, .boxedLong v :: stk, locs, jh, ()⟩ := by
+      Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog ⟨pc + 1, boxIntOffset v :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
 private theorem ls_h_ireturn {f pc : Nat} {prog : List JvmInstr} {v : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some .ireturn) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .i32 v :: stk, locs, jh, ()⟩ =
       some (.i32 v, ⟨pc, .i32 v :: stk, locs, jh, ()⟩) := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
 
-private theorem ls_h_getfield_points {f pc addr : Nat} {prog : List JvmInstr} {pts : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_h_getfield_points {f pc addr : Nat} {prog : List JvmInstr} {pts : LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.getfield pathCls "points" "Ljava/util/List;"))
     (hobj : jh.get? addr = some (.instance pathCls [("points", pts)])) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .heapRef addr :: stk, locs, jh, ()⟩ =
@@ -847,8 +900,8 @@ private theorem ls_h_getfield_points {f pc addr : Nat} {prog : List JvmInstr} {p
     rfl
   rw [hstep]
 
-private theorem ls_h_hashCode {f pc : Nat} {prog : List JvmInstr} {pts : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_h_hashCode {f pc : Nat} {prog : List JvmInstr} {pts : LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokevirtual "java/lang/Object" "hashCode" "()I"))
     (href : Jvm.JvmVal.isRef pts = true) (hnn : Jvm.JvmVal.isNull pts = false) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, pts :: stk, locs, jh, ()⟩ =
@@ -862,8 +915,8 @@ private theorem ls_h_hashCode {f pc : Nat} {prog : List JvmInstr} {pts : JvmVal}
   rw [hstep, href, hnn]; rfl
 
 private theorem ls_h_instanceof_path {f pc addr : Nat} {prog : List JvmInstr}
-    {objCls : String} {fields : List (String × JvmVal)}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {objCls : String} {fields : List (String × LineSegVal)}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.instanceof pathCls))
     (hobj : jh.get? addr = some (.instance objCls fields)) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .heapRef addr :: stk, locs, jh, ()⟩ =
@@ -881,8 +934,8 @@ private theorem ls_h_instanceof_path {f pc addr : Nat} {prog : List JvmInstr}
   rw [hstep]
 
 private theorem ls_h_checkcast_path {f pc addr : Nat} {prog : List JvmInstr}
-    {fields : List (String × JvmVal)}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {fields : List (String × LineSegVal)}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.checkcast pathCls))
     (hobj : jh.get? addr = some (.instance pathCls fields)) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .heapRef addr :: stk, locs, jh, ()⟩ =
@@ -899,8 +952,8 @@ private theorem ls_h_checkcast_path {f pc addr : Nat} {prog : List JvmInstr}
   rw [hstep]
 
 private theorem ls_h_path_init {f pc listAddr addr : Nat} {prog : List JvmInstr}
-    {fields : List (String × JvmVal)} {elems : Array JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {fields : List (String × LineSegVal)} {elems : Array LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokespecial pathCls "<init>" "(Ljava/util/List;)V"))
     (hobj : jh.get? addr = some (.instance pathCls fields))
     (hlist : getCollectionElems? jh listAddr "java/util/List" = some elems)
@@ -921,8 +974,8 @@ private theorem ls_h_path_init {f pc listAddr addr : Nat} {prog : List JvmInstr}
   rw [hstep, hobj, hlist]; dsimp only; rw [hne]; rfl
 
 private theorem ls_h_path_copy {f pc listAddr selfAddr : Nat} {prog : List JvmInstr}
-    {fields : List (String × JvmVal)} {elems : Array JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {fields : List (String × LineSegVal)} {elems : Array LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokevirtual pathCls "copy"
       "(Ljava/util/List;)Lcom/alexvanyo/composelife/geometry/LineSegmentPath;"))
     (hobj : jh.get? selfAddr = some (.instance pathCls fields))
@@ -946,8 +999,8 @@ private theorem ls_h_path_copy {f pc listAddr selfAddr : Nat} {prog : List JvmIn
       | _, _ => .inr none := rfl
   rw [hstep, hobj, hlist]; dsimp only; rw [hne]; rfl
 
-private theorem ls_h_list_isEmpty {f pc addr : Nat} {prog : List JvmInstr} {elems : Array JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_h_list_isEmpty {f pc addr : Nat} {prog : List JvmInstr} {elems : Array LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokeinterface "java/util/Collection" "isEmpty" "()Z"))
     (hlist : getCollectionElems? jh addr "java/util/List" = some elems) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .heapRef addr :: stk, locs, jh, ()⟩ =
@@ -964,8 +1017,8 @@ private theorem ls_h_list_isEmpty {f pc addr : Nat} {prog : List JvmInstr} {elem
         | none => .inr none := rfl
   rw [hstep, hlist]
 
-private theorem ls_h_list_size {f pc addr : Nat} {prog : List JvmInstr} {elems : Array JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_h_list_size {f pc addr : Nat} {prog : List JvmInstr} {elems : Array LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokeinterface "java/util/List" "size" "()I"))
     (hlist : getCollectionElems? jh addr "java/util/List" = some elems) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog ⟨pc, .heapRef addr :: stk, locs, jh, ()⟩ =
@@ -980,8 +1033,8 @@ private theorem ls_h_list_size {f pc addr : Nat} {prog : List JvmInstr} {elems :
   rw [hstep, hlist]
 
 private theorem ls_h_list_get {f pc addr idx : Nat} {prog : List JvmInstr}
-    {elems : Array JvmVal} {elem : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {elems : Array LineSegVal} {elem : LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokeinterface "java/util/List" "get" "(I)Ljava/lang/Object;"))
     (hlist : getCollectionElems? jh addr "java/util/List" = some elems)
     (hlt : idx < 2 ^ 31)
@@ -1005,8 +1058,8 @@ private theorem ls_h_list_get {f pc addr idx : Nat} {prog : List JvmInstr}
     Bool.false_eq_true, ↓reduceIte, helem]
 
 private theorem ls_h_list_first {f pc addr : Nat} {prog : List JvmInstr}
-    {elems : Array JvmVal} {elem : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {elems : Array LineSegVal} {elem : LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "kotlin/collections/CollectionsKt" "first"
       "(Ljava/util/List;)Ljava/lang/Object;"))
     (hlist : getCollectionElems? jh addr "java/util/List" = some elems)
@@ -1027,8 +1080,8 @@ private theorem ls_h_list_first {f pc addr : Nat} {prog : List JvmInstr}
   dsimp only
   rw [helem]
 
-private theorem ls_h_set_build {f pc setAddr : Nat} {prog : List JvmInstr} {elems : Array JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+private theorem ls_h_set_build {f pc setAddr : Nat} {prog : List JvmInstr} {elems : Array LineSegVal}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "kotlin/collections/SetsKt" "build"
       "(Ljava/util/Set;)Ljava/util/Set;"))
     (hset : getCollectionElems? jh setAddr "java/util/Set" = some elems) :
@@ -1043,58 +1096,59 @@ private theorem ls_h_set_build {f pc setAddr : Nat} {prog : List JvmInstr} {elem
       | none => .inr none := rfl
   rw [hstep, hset]
 
-private theorem ls_h_set_add_boxedLong {f pc setAddr : Nat} {prog : List JvmInstr}
+private theorem ls_h_set_add_boxedIntOffset {f pc setAddr : Nat} {prog : List JvmInstr}
     {acc : List UInt64} {cell : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokeinterface "java/util/Set" "add" "(Ljava/lang/Object;)Z"))
     (hset : getCollectionElems? jh setAddr "java/util/Set" =
-      some (Array.mk (acc.map (Jvm.JvmVal.boxedLong (Ext := Empty))))) :
+      some (Array.mk (acc.map boxIntOffset))) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog
-        ⟨pc, .boxedLong cell :: .heapRef setAddr :: stk, locs, jh, ()⟩ =
+        ⟨pc, boxIntOffset cell :: .heapRef setAddr :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog
         ⟨pc + 1,
           .i32 (if acc.any (· == cell) then 0 else 1) :: stk,
           locs,
           if acc.any (· == cell) then jh
           else setCollectionElems jh setAddr "java/util/Set"
-            (Array.mk ((insertU64 acc cell).map (Jvm.JvmVal.boxedLong (Ext := Empty)))),
+            (Array.mk ((insertU64 acc cell).map boxIntOffset)),
           ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]
   have hstep : Jvm.stepInstr (mkLineSegHooks hc rm fl so lo)
       (.invokeinterface "java/util/Set" "add" "(Ljava/lang/Object;)Z")
-      ⟨pc, .boxedLong cell :: .heapRef setAddr :: stk, locs, jh, ()⟩ =
+      ⟨pc, boxIntOffset cell :: .heapRef setAddr :: stk, locs, jh, ()⟩ =
       match getCollectionElems? jh setAddr "java/util/Set" with
       | some elems =>
-        if !((Jvm.JvmVal.boxedLong cell).equalsModeled jh (fun _ => false)) ||
-            !(elems.toList.all (·.equalsModeled jh (fun _ => false))) then
+        if !((boxIntOffset cell).equalsModeled jh (fun _ => true)) ||
+            !(elems.toList.all (·.equalsModeled jh (fun _ => true))) then
           .inr none
         else
-          let (added, elems') := setAddElem elems (.boxedLong cell)
+          let (added, elems') := setAddElem elems (boxIntOffset cell)
           if added then
             .inl (some ⟨pc + 1, .i32 1 :: stk, locs, setCollectionElems jh setAddr "java/util/Set" elems', ()⟩)
           else
             .inl (some ⟨pc + 1, .i32 0 :: stk, locs, jh, ()⟩)
       | none => .inr none := rfl
   rw [hstep, hset]
-  have hall := boxedLong_list_all_modeled jh acc
-  have hadd := setAddElem_boxedLong acc cell
-  dsimp only [Jvm.JvmVal.equalsModeled]
+  have hall := boxedIntOffset_list_all_modeled jh acc
+  have hadd := setAddElem_boxedIntOffset acc cell
+  dsimp only
   rw [hall, hadd]
+  dsimp only [boxIntOffset, Jvm.JvmVal.equalsModeled]
   cases acc.any (· == cell) <;> rfl
 
 private theorem ls_h_cellIntersections_Wko1d7g {f pc setAddr : Nat} {prog : List JvmInstr}
     {acc : List UInt64} {pa pb : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "com/alexvanyo/composelife/geometry/LineSegmentKt"
       "cellIntersections-Wko1d7g" "(JJLjava/util/Set;)V"))
     (hset : getCollectionElems? jh setAddr "java/util/Set" =
-      some (Array.mk (acc.map (Jvm.JvmVal.boxedLong (Ext := Empty))))) :
+      some (Array.mk (acc.map boxIntOffset))) :
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog
         ⟨pc, .heapRef setAddr :: .i64 pb :: .i64 pa :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog
         ⟨pc + 1, stk, locs,
           setCollectionElems jh setAddr "java/util/Set"
-            (Array.mk ((insertAllU64 acc (so pa pb).toList).map (Jvm.JvmVal.boxedLong (Ext := Empty)))),
+            (Array.mk ((insertAllU64 acc (so pa pb).toList).map boxIntOffset)),
           ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]
   have hstep : Jvm.stepInstr (mkLineSegHooks hc rm fl so lo)
@@ -1103,14 +1157,14 @@ private theorem ls_h_cellIntersections_Wko1d7g {f pc setAddr : Nat} {prog : List
       ⟨pc, .heapRef setAddr :: .i64 pb :: .i64 pa :: stk, locs, jh, ()⟩ =
       match getCollectionElems? jh setAddr "java/util/Set" with
       | some elems =>
-        if !(elems.toList.all (·.equalsModeled jh (fun _ => false))) then .inr none
+        if !(elems.toList.all (·.equalsModeled jh (fun _ => true))) then .inr none
         else
-          let elems' := (so pa pb).toList.foldl (fun cur cell => (setAddElem cur (.boxedLong cell)).2) elems
+          let elems' := (so pa pb).toList.foldl (fun cur cell => (setAddElem cur (boxIntOffset cell)).2) elems
           .inl (some ⟨pc + 1, stk, locs, setCollectionElems jh setAddr "java/util/Set" elems', ()⟩)
       | none => .inr none := rfl
   rw [hstep, hset]
-  have hall := boxedLong_list_all_modeled jh acc
-  have hfold := foldl_setAddElem_boxedLong acc (so pa pb).toList
+  have hall := boxedIntOffset_list_all_modeled jh acc
+  have hfold := foldl_setAddElem_boxedIntOffset acc (so pa pb).toList
   dsimp only
   rw [hall]
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
@@ -1118,12 +1172,12 @@ private theorem ls_h_cellIntersections_Wko1d7g {f pc setAddr : Nat} {prog : List
 
 private theorem ls_h_cellIntersections_list {f pc listAddr : Nat} {prog : List JvmInstr}
     {p : UInt64} {ps : List UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "com/alexvanyo/composelife/geometry/LineSegmentKt"
       "cellIntersections" "(Ljava/util/List;)Ljava/util/Set;"))
     (hlist : getCollectionElems? jh listAddr "java/util/List" =
-      some (Array.mk ((p :: ps).map (Jvm.JvmVal.boxedLong (Ext := Empty))))) :
-    let out : Array JvmVal := Array.mk ((dedupU64 (lo (p :: ps))).map Jvm.JvmVal.boxedLong)
+      some (Array.mk ((p :: ps).map boxOffset))) :
+    let out : Array LineSegVal := Array.mk ((dedupU64 (lo (p :: ps))).map boxIntOffset)
     let (setAddr, h') := allocCollection jh "java/util/Set" out
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog
         ⟨pc, .heapRef listAddr :: stk, locs, jh, ()⟩ =
@@ -1136,35 +1190,53 @@ private theorem ls_h_cellIntersections_list {f pc listAddr : Nat} {prog : List J
       ⟨pc, .heapRef listAddr :: stk, locs, jh, ()⟩ =
       match getCollectionElems? jh listAddr "java/util/List" with
       | some elems =>
-        match elems.toList.mapM (fun | .boxedLong v => some v | _ => none) with
+        match elems.toList.mapM (fun | .ext (.boxedOffset v) => some v | _ => none) with
         | some pts =>
           if pts.isEmpty then .inr none
           else
-            let out := Array.mk ((dedupU64 (lo pts)).map Jvm.JvmVal.boxedLong)
+            let out := Array.mk ((dedupU64 (lo pts)).map boxIntOffset)
             let (setAddr, h') := allocCollection jh "java/util/Set" out
             .inl (some ⟨pc + 1, .heapRef setAddr :: stk, locs, h', ()⟩)
         | none => .inr none
       | none => .inr none := rfl
   rw [hstep, hlist]
   dsimp only
-  rw [mapM_boxedLong (p :: ps)]
+  rw [mapM_boxedOffset (p :: ps)]
   rfl
 
 private theorem ls_h_rayMarch {f pc : Nat} {prog : List JvmInstr}
     {sx sy ex ey : Float} {cx cy ex' ey' : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hget : prog[pc]? = some (.invokestatic "com/alexvanyo/composelife/geometry/LineSegmentLeanKt"
-      "f_Geometry_rayMarchSegmentCoords" "(DDDDIIII)[Ljava/lang/Object;")) :
+      "f_Geometry_rayMarchSegmentCoords" "(DDDDIIII)[Ljava/lang/Object;"))
+    (hbound : 2 + (Geometry.absInt (ex'.toInt32 - cx.toInt32) +
+      Geometry.absInt (ey'.toInt32 - cy.toInt32) + 2).toNat < 2 ^ 31) :
     let coords := rm sx sy ex ey cx.toInt32 cy.toInt32 ex'.toInt32 ey'.toInt32
-    let pairs : Array JvmVal := Array.mk (coords.toList.map fun (x, y) =>
+    let pairs : Array LineSegVal := Array.mk (coords.toList.map fun (x, y) =>
       Jvm.JvmVal.pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32))
-    let (addr, h') := jh.alloc (.objArray "[Ljava/lang/Object;" pairs)
+    let (addr, h') := jh.alloc (.objArray "java/lang/Object" pairs)
     Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) (f + 1) prog
         ⟨pc, .i32 ey' :: .i32 ex' :: .i32 cy :: .i32 cx ::
           .f64 ey :: .f64 ex :: .f64 sy :: .f64 sx :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes (mkLineSegHooks hc rm fl so lo) f prog
         ⟨pc + 1, .heapRef addr :: stk, locs, h', ()⟩ := by
-  rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]; rfl
+  rw [Jvm.runJvmRes_nonbranch _ f prog _ _ hget rfl]
+  have hstep : Jvm.stepInstr (mkLineSegHooks hc rm fl so lo)
+      (.invokestatic "com/alexvanyo/composelife/geometry/LineSegmentLeanKt"
+        "f_Geometry_rayMarchSegmentCoords" "(DDDDIIII)[Ljava/lang/Object;")
+      ⟨pc, .i32 ey' :: .i32 ex' :: .i32 cy :: .i32 cx ::
+        .f64 ey :: .f64 ex :: .f64 sy :: .f64 sx :: stk, locs, jh, ()⟩ =
+      if !(2 + (Geometry.absInt (ex'.toInt32 - cx.toInt32) +
+          Geometry.absInt (ey'.toInt32 - cy.toInt32) + 2).toNat < 2 ^ 31) then
+        .inr none
+      else
+        let coords := rm sx sy ex ey cx.toInt32 cy.toInt32 ex'.toInt32 ey'.toInt32
+        let pairs := Array.mk (coords.toList.map fun (x, y) =>
+          Jvm.JvmVal.pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32))
+        let (addr, h') := jh.alloc (.objArray "java/lang/Object" pairs)
+        .inl (some ⟨pc + 1, .heapRef addr :: stk, locs, h', ()⟩) := rfl
+  rw [hstep]
+  simp only [hbound, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
 
 end HookStepLemmas
 
@@ -1172,7 +1244,7 @@ end HookStepLemmas
 
 theorem lineSegmentPath_clinit_equiv :
     ∃ endSt,
-      Jvm.runJvmRes lineSegHooks 10 LineSegmentPath_clinit_prog (initJvmState []) =
+      Jvm.runJvmRes lineSegHooks 10 LineSegmentPath_clinit_prog (initLineSegState []) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? pathCls "$stable" = some (.i32 8) :=
   ⟨_, rfl, rfl⟩
@@ -1181,32 +1253,32 @@ theorem lineSegmentPath_init_empty_throws :
     let (listAddr, h0) := allocCollection {} "java/util/List" #[]
     let (selfAddr, h1) := h0.alloc (.instance pathCls [])
     Jvm.runJvm lineSegHooks 40 LineSegmentPath_init_prog
-      (initJvmState [(0, .heapRef selfAddr), (1, .heapRef listAddr)] h1) = none := rfl
+      (initLineSegState [(0, .heapRef selfAddr), (1, .heapRef listAddr)] h1) = none := rfl
 
 /-- Universally quantified `LineSegmentPath.<init>`: succeeds for ANY non-empty backing `elems`. -/
-theorem lineSegmentPath_init_nonempty_equiv (elems : Array JvmVal) (hne : elems.isEmpty = false) :
+theorem lineSegmentPath_init_nonempty_equiv (elems : Array LineSegVal) (hne : elems.isEmpty = false) :
     let (listAddr, h0) := allocCollection {} "java/util/List" elems
     let (selfAddr, h1) := h0.alloc (.instance pathCls [])
     ∃ endSt,
       Jvm.runJvmRes lineSegHooks 40 LineSegmentPath_init_prog
-        (initJvmState [(0, .heapRef selfAddr), (1, .heapRef listAddr)] h1) = some (.unit, endSt) ∧
+        (initLineSegState [(0, .heapRef selfAddr), (1, .heapRef listAddr)] h1) = some (.unit, endSt) ∧
       heapGetField? endSt.jvmHeap selfAddr pathCls "points" = some (.heapRef listAddr) := by
   dsimp only [allocCollection]
-  let h1 : Jvm.JvmHeap Empty :=
+  let h1 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" elems,
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls []], statics := [] }
   have hrun : Jvm.runJvmRes lineSegHooks 40 LineSegmentPath_init_prog
-      (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1) =
-      some (.unit, ⟨28, [], (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals,
+      (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1) =
+      some (.unit, ⟨28, [], (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals,
         { objects := #[.objArray "java/lang/Object" elems,
             .instance "java/util/List" [("arr", .heapRef 0)],
             .instance pathCls [("points", .heapRef 1)]], statics := [] }, ()⟩) := by
     have h0_14 : Jvm.runJvmRes lineSegHooks 40 LineSegmentPath_init_prog
-        (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1) =
+        (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1) =
         Jvm.runJvmRes lineSegHooks 26 LineSegmentPath_init_prog
           ⟨14, [.i32 (if elems.isEmpty then 1 else 0)],
-            (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals,
+            (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals,
             { objects := #[.objArray "java/lang/Object" elems,
                 .instance "java/util/List" [("arr", .heapRef 0)],
                 .instance pathCls [("points", .heapRef 1)]], statics := [] }, ()⟩ := rfl
@@ -1214,96 +1286,96 @@ theorem lineSegmentPath_init_nonempty_equiv (elems : Array JvmVal) (hne : elems.
     rfl
   exact ⟨_, hrun, rfl⟩
 
-theorem lineSegmentPath_getPoints_equiv (pts : JvmVal) :
-    let (selfAddr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance pathCls [("points", pts)])
+theorem lineSegmentPath_getPoints_equiv (pts : LineSegVal) :
+    let (selfAddr, h) := ({} : Jvm.JvmHeap LineSegExt).alloc (.instance pathCls [("points", pts)])
     Jvm.runJvm lineSegHooks 10 LineSegmentPath_getPoints_prog
-      (initJvmState [(0, .heapRef selfAddr)] h) = some pts := rfl
+      (initLineSegState [(0, .heapRef selfAddr)] h) = some pts := rfl
 
-theorem lineSegmentPath_component1_equiv (pts : JvmVal) :
-    let (selfAddr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance pathCls [("points", pts)])
+theorem lineSegmentPath_component1_equiv (pts : LineSegVal) :
+    let (selfAddr, h) := ({} : Jvm.JvmHeap LineSegExt).alloc (.instance pathCls [("points", pts)])
     Jvm.runJvm lineSegHooks 10 LineSegmentPath_component1_prog
-      (initJvmState [(0, .heapRef selfAddr)] h) = some pts := rfl
+      (initLineSegState [(0, .heapRef selfAddr)] h) = some pts := rfl
 
-theorem lineSegmentPath_copy_empty_throws (selfPts : JvmVal) :
+theorem lineSegmentPath_copy_empty_throws (selfPts : LineSegVal) :
     let (listAddr, h0) := allocCollection {} "java/util/List" #[]
     let (selfAddr, h1) := h0.alloc (.instance pathCls [("points", selfPts)])
     Jvm.runJvm lineSegHooks 20 LineSegmentPath_copy_prog
-      (initJvmState [(0, .heapRef selfAddr), (1, .heapRef listAddr)] h1) = none := rfl
+      (initLineSegState [(0, .heapRef selfAddr), (1, .heapRef listAddr)] h1) = none := rfl
 
 /-- Universally quantified `LineSegmentPath.copy`: succeeds for ANY non-empty `elems`. -/
-theorem lineSegmentPath_copy_nonempty_equiv (selfPts : JvmVal) (elems : Array JvmVal)
+theorem lineSegmentPath_copy_nonempty_equiv (selfPts : LineSegVal) (elems : Array LineSegVal)
     (hne : elems.isEmpty = false) :
     let (listAddr, h0) := allocCollection {} "java/util/List" elems
     let (selfAddr, h1) := h0.alloc (.instance pathCls [("points", selfPts)])
     ∃ newAddr endSt,
       Jvm.runJvmRes lineSegHooks 20 LineSegmentPath_copy_prog
-        (initJvmState [(0, .heapRef selfAddr), (1, .heapRef listAddr)] h1) =
+        (initLineSegState [(0, .heapRef selfAddr), (1, .heapRef listAddr)] h1) =
         some (.heapRef newAddr, endSt) ∧
       heapGetField? endSt.jvmHeap newAddr pathCls "points" = some (.heapRef listAddr) := by
   dsimp only [allocCollection]
-  let h1 : Jvm.JvmHeap Empty :=
+  let h1 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" elems,
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls [("points", selfPts)]], statics := [] }
-  let h2 : Jvm.JvmHeap Empty :=
+  let h2 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" elems,
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls [("points", selfPts)],
         .instance pathCls []], statics := [] }
-  let h3 : Jvm.JvmHeap Empty :=
+  let h3 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" elems,
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls [("points", selfPts)],
         .instance pathCls [("points", .heapRef 1)]], statics := [] }
   have hrun : Jvm.runJvmRes lineSegHooks 20 LineSegmentPath_copy_prog
-      (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1) =
-      some (.heapRef 3, ⟨7, [.heapRef 3], (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h3, ()⟩) := by
+      (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1) =
+      some (.heapRef 3, ⟨7, [.heapRef 3], (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h3, ()⟩) := by
     have h0_6 : Jvm.runJvmRes lineSegHooks 20 LineSegmentPath_copy_prog
-        (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1) =
+        (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1) =
         Jvm.runJvmRes lineSegHooks 14 LineSegmentPath_copy_prog
           ⟨6, [.heapRef 1, .heapRef 3, .heapRef 3],
-            (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h2, ()⟩ := rfl
+            (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h2, ()⟩ := rfl
     rw [h0_6]
     have hstep6 : Jvm.stepInstr lineSegHooks (.invokespecial pathCls "<init>" "(Ljava/util/List;)V")
         ⟨6, [.heapRef 1, .heapRef 3, .heapRef 3],
-          (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h2, ()⟩ =
-        .inl (some ⟨7, [.heapRef 3], (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h3, ()⟩) := by
+          (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h2, ()⟩ =
+        .inl (some ⟨7, [.heapRef 3], (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h3, ()⟩) := by
       have hstep6' : Jvm.stepInstr lineSegHooks (.invokespecial pathCls "<init>" "(Ljava/util/List;)V")
           ⟨6, [.heapRef 1, .heapRef 3, .heapRef 3],
-            (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h2, ()⟩ =
+            (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h2, ()⟩ =
           if elems.isEmpty then .inr none
-          else .inl (some ⟨7, [.heapRef 3], (initJvmState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h3, ()⟩) := rfl
+          else .inl (some ⟨7, [.heapRef 3], (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals, h3, ()⟩) := rfl
       rw [hstep6', hne]; rfl
     rw [ls_nonbranch (prog := LineSegmentPath_copy_prog) (pc := 6) rfl rfl hstep6]
     exact ls_areturn (prog := LineSegmentPath_copy_prog) (pc := 7) rfl
   exact ⟨3, _, hrun, rfl⟩
 
 /-- Universally quantified `LineSegmentPath.copy$default` with mask bit 0 set (defaults to `this.points`). -/
-theorem lineSegmentPath_copy_default_equiv (elems : Array JvmVal) (hne : elems.isEmpty = false)
-    (arg1 : JvmVal := .null) :
+theorem lineSegmentPath_copy_default_equiv (elems : Array LineSegVal) (hne : elems.isEmpty = false)
+    (arg1 : LineSegVal := .null) :
     let (listAddr, h0) := allocCollection {} "java/util/List" elems
     let (selfAddr, h1) := h0.alloc (.instance pathCls [("points", .heapRef listAddr)])
     ∃ newAddr endSt,
       Jvm.runJvmRes lineSegHooks 20 LineSegmentPath_copy_default_prog
-        (initJvmState [(0, .heapRef selfAddr), (1, arg1), (2, .i32 1)] h1) =
+        (initLineSegState [(0, .heapRef selfAddr), (1, arg1), (2, .i32 1)] h1) =
         some (.heapRef newAddr, endSt) ∧
       heapGetField? endSt.jvmHeap newAddr pathCls "points" = some (.heapRef listAddr) := by
   dsimp only [allocCollection]
-  let h1 : Jvm.JvmHeap Empty :=
+  let h1 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" elems,
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls [("points", .heapRef 1)]], statics := [] }
-  let h2 : Jvm.JvmHeap Empty :=
+  let h2 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" elems,
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls [("points", .heapRef 1)],
         .instance pathCls [("points", .heapRef 1)]], statics := [] }
-  let locs9 := Jvm.setLocal (initJvmState [(0, .heapRef 2), (1, arg1), (2, .i32 1)] h1).locals 1 (.heapRef 1)
+  let locs9 := Jvm.setLocal (initLineSegState [(0, .heapRef 2), (1, arg1), (2, .i32 1)] h1).locals 1 (.heapRef 1)
   have hrun : Jvm.runJvmRes lineSegHooks 20 LineSegmentPath_copy_default_prog
-      (initJvmState [(0, .heapRef 2), (1, arg1), (2, .i32 1)] h1) =
+      (initLineSegState [(0, .heapRef 2), (1, arg1), (2, .i32 1)] h1) =
       some (.heapRef 3, ⟨10, [.heapRef 3], locs9, h2, ()⟩) := by
     have h0_9 : Jvm.runJvmRes lineSegHooks 20 LineSegmentPath_copy_default_prog
-        (initJvmState [(0, .heapRef 2), (1, arg1), (2, .i32 1)] h1) =
+        (initLineSegState [(0, .heapRef 2), (1, arg1), (2, .i32 1)] h1) =
         Jvm.runJvmRes lineSegHooks 11 LineSegmentPath_copy_default_prog
           ⟨9, [.heapRef 1, .heapRef 2], locs9, h1, ()⟩ := rfl
     rw [h0_9]
@@ -1322,31 +1394,31 @@ theorem lineSegmentPath_copy_default_equiv (elems : Array JvmVal) (hne : elems.i
   exact ⟨3, _, hrun, rfl⟩
 
 /-- Universally quantified `LineSegmentPath.copy$default` with mask bit 0 clear (overrides `points`). -/
-theorem lineSegmentPath_copy_default_override_equiv (selfPts : JvmVal)
-    (newElems : Array JvmVal) (hne : newElems.isEmpty = false) :
+theorem lineSegmentPath_copy_default_override_equiv (selfPts : LineSegVal)
+    (newElems : Array LineSegVal) (hne : newElems.isEmpty = false) :
     let (listAddr, h0) := allocCollection {} "java/util/List" newElems
     let (selfAddr, h1) := h0.alloc (.instance pathCls [("points", selfPts)])
     ∃ newAddr endSt,
       Jvm.runJvmRes lineSegHooks 20 LineSegmentPath_copy_default_prog
-        (initJvmState [(0, .heapRef selfAddr), (1, .heapRef listAddr), (2, .i32 0)] h1) =
+        (initLineSegState [(0, .heapRef selfAddr), (1, .heapRef listAddr), (2, .i32 0)] h1) =
         some (.heapRef newAddr, endSt) ∧
       heapGetField? endSt.jvmHeap newAddr pathCls "points" = some (.heapRef listAddr) := by
   dsimp only [allocCollection]
-  let h1 : Jvm.JvmHeap Empty :=
+  let h1 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" newElems,
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls [("points", selfPts)]], statics := [] }
-  let h2 : Jvm.JvmHeap Empty :=
+  let h2 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" newElems,
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls [("points", selfPts)],
         .instance pathCls [("points", .heapRef 1)]], statics := [] }
-  let locs0 := (initJvmState [(0, .heapRef 2), (1, .heapRef 1), (2, .i32 0)] h1).locals
+  let locs0 := (initLineSegState [(0, .heapRef 2), (1, .heapRef 1), (2, .i32 0)] h1).locals
   have hrun : Jvm.runJvmRes lineSegHooks 20 LineSegmentPath_copy_default_prog
-      (initJvmState [(0, .heapRef 2), (1, .heapRef 1), (2, .i32 0)] h1) =
+      (initLineSegState [(0, .heapRef 2), (1, .heapRef 1), (2, .i32 0)] h1) =
       some (.heapRef 3, ⟨10, [.heapRef 3], locs0, h2, ()⟩) := by
     have h0_9 : Jvm.runJvmRes lineSegHooks 20 LineSegmentPath_copy_default_prog
-        (initJvmState [(0, .heapRef 2), (1, .heapRef 1), (2, .i32 0)] h1) =
+        (initLineSegState [(0, .heapRef 2), (1, .heapRef 1), (2, .i32 0)] h1) =
         Jvm.runJvmRes lineSegHooks 14 LineSegmentPath_copy_default_prog
           ⟨9, [.heapRef 1, .heapRef 2], locs0, h1, ()⟩ := rfl
     rw [h0_9]
@@ -1365,11 +1437,11 @@ theorem lineSegmentPath_copy_default_override_equiv (selfPts : JvmVal)
   exact ⟨3, _, hrun, rfl⟩
 
 theorem lineSegmentPath_toString_equiv (s : String) :
-    let (selfAddr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance pathCls [("points", .str s)])
+    let (selfAddr, h) := ({} : Jvm.JvmHeap LineSegExt).alloc (.instance pathCls [("points", .str s)])
     Jvm.runJvm lineSegHooks 10 LineSegmentPath_toString_prog
-      (initJvmState [(0, .heapRef selfAddr)] h) = some (.str ("LineSegmentPath(points=" ++ s ++ ")")) := rfl
+      (initLineSegState [(0, .heapRef selfAddr)] h) = some (.str ("LineSegmentPath(points=" ++ s ++ ")")) := rfl
 
-private theorem ls_runJvm_eq_map_fst {hooks : Jvm.JvmHooks Empty Unit}
+private theorem ls_runJvm_eq_map_fst {hooks : Jvm.JvmHooks LineSegExt Unit}
     (hiteZ : ∀ v t e, hooks.iteZero? v t e =
       match hooks.isZero? v with | some true => t | some false => e | none => none := by
         intro v t e
@@ -1384,17 +1456,17 @@ private theorem ls_runJvm_eq_map_fst {hooks : Jvm.JvmHooks Empty Unit}
         cases hv : Jvm.JvmVal.asI32? v with
         | none => rfl
         | some x => by_cases hx : (x == 0) = true <;> simp [Jvm.defaultIteVal, hx] <;> split <;> rfl)
-    (fuel : Nat) (prog : List JvmInstr) (st : Jvm.JvmState Empty Unit) :
+    (fuel : Nat) (prog : List JvmInstr) (st : LineSegState) :
     Jvm.runJvm hooks fuel prog st = (Jvm.runJvmRes hooks fuel prog st).map Prod.fst :=
   Jvm.runJvm_eq_runJvmRes hooks hiteZ hiteNZ fuel prog st
 
-theorem lineSegmentPath_hashCode_equiv (hashCodeFn : JvmVal → UInt32) (pts : JvmVal)
+theorem lineSegmentPath_hashCode_equiv (hashCodeFn : LineSegVal → UInt32) (pts : LineSegVal)
     (href : Jvm.JvmVal.isRef pts = true) (hnn : Jvm.JvmVal.isNull pts = false) :
-    let (selfAddr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance pathCls [("points", pts)])
+    let (selfAddr, h) := ({} : Jvm.JvmHeap LineSegExt).alloc (.instance pathCls [("points", pts)])
     Jvm.runJvm (mkLineSegHooks hashCodeFn) 10 LineSegmentPath_hashCode_prog
-      (initJvmState [(0, .heapRef selfAddr)] h) = some (.i32 (hashCodeFn pts)) := by
-  let h : Jvm.JvmHeap Empty := { objects := #[.instance pathCls [("points", pts)]], statics := [] }
-  let locs := (initJvmState [(0, .heapRef 0)] h).locals
+      (initLineSegState [(0, .heapRef selfAddr)] h) = some (.i32 (hashCodeFn pts)) := by
+  let h : Jvm.JvmHeap LineSegExt := { objects := #[.instance pathCls [("points", pts)]], statics := [] }
+  let locs := (initLineSegState [(0, .heapRef 0)] h).locals
   let prog := LineSegmentPath_hashCode_prog
   dsimp only [Jvm.JvmHeap.alloc]
   rw [ls_runJvm_eq_map_fst]
@@ -1405,26 +1477,26 @@ theorem lineSegmentPath_hashCode_equiv (hashCodeFn : JvmVal → UInt32) (pts : J
   rw [ls_h_hashCode (prog := prog) (pc := 2) rfl href hnn]
   rfl
 
-theorem lineSegmentPath_equals_refl (pts : JvmVal) :
-    let (selfAddr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance pathCls [("points", pts)])
+theorem lineSegmentPath_equals_refl (pts : LineSegVal) :
+    let (selfAddr, h) := ({} : Jvm.JvmHeap LineSegExt).alloc (.instance pathCls [("points", pts)])
     Jvm.runJvm lineSegHooks 20 LineSegmentPath_equals_prog
-      (initJvmState [(0, .heapRef selfAddr), (1, .heapRef selfAddr)] h) = some (.i32 1) := rfl
+      (initLineSegState [(0, .heapRef selfAddr), (1, .heapRef selfAddr)] h) = some (.i32 1) := rfl
 
 /-- Universally quantified `LineSegmentPath.equals` on two distinct instances with arbitrary modeled fields. -/
-theorem lineSegmentPath_equals_distinct (h0 : Jvm.JvmHeap Empty) (v1 v2 : JvmVal)
-    (hv1 : v1.equalsModeled h0 (fun _ => false) = true)
-    (hv2 : v2.equalsModeled h0 (fun _ => false) = true) :
+theorem lineSegmentPath_equals_distinct (h0 : Jvm.JvmHeap LineSegExt) (v1 v2 : LineSegVal)
+    (hv1 : v1.equalsModeled h0 (fun _ => true) = true)
+    (hv2 : v2.equalsModeled h0 (fun _ => true) = true) :
     let (a1, h1) := h0.alloc (.instance pathCls [("points", v1)])
     let (a2, h2) := h1.alloc (.instance pathCls [("points", v2)])
     Jvm.runJvm lineSegHooks 30 LineSegmentPath_equals_prog
-      (initJvmState [(0, .heapRef a1), (1, .heapRef a2)] h2) =
-      some (.i32 (if Jvm.JvmVal.beqVal (fun _ _ => false) v1 v2 then 1 else 0)) := by
+      (initLineSegState [(0, .heapRef a1), (1, .heapRef a2)] h2) =
+      some (.i32 (if Jvm.JvmVal.beqVal (fun a b => a == b) v1 v2 then 1 else 0)) := by
   let a1 := h0.objects.size
   let h1 := (h0.alloc (.instance pathCls [("points", v1)])).2
   let a2 := h1.objects.size
   let h2 := (h1.alloc (.instance pathCls [("points", v2)])).2
   let prog := LineSegmentPath_equals_prog
-  let locs0 := (initJvmState [(0, .heapRef a1), (1, .heapRef a2)] h2).locals
+  let locs0 := (initLineSegState [(0, .heapRef a1), (1, .heapRef a2)] h2).locals
   have ha1_ne_a2 : a1 ≠ a2 := by
     have : a2 = a1 + 1 := by simp [a1, a2, h1, Jvm.JvmHeap.alloc]
     omega
@@ -1436,9 +1508,9 @@ theorem lineSegmentPath_equals_distinct (h0 : Jvm.JvmHeap Empty) (v1 v2 : JvmVal
     exact hg1_h1
   have hg2_h2 : h2.get? a2 = some (.instance pathCls [("points", v2)]) :=
     Jvm.jvmHeap_get?_alloc_self h1 _
-  have hv1_h2 : v1.equalsModeled h2 (fun _ => false) = true :=
+  have hv1_h2 : v1.equalsModeled h2 (fun _ => true) = true :=
     Jvm.jvmVal_equalsModeled_alloc _ v1 (Jvm.jvmVal_equalsModeled_alloc _ v1 hv1)
-  have hv2_h2 : v2.equalsModeled h2 (fun _ => false) = true :=
+  have hv2_h2 : v2.equalsModeled h2 (fun _ => true) = true :=
     Jvm.jvmVal_equalsModeled_alloc _ v2 (Jvm.jvmVal_equalsModeled_alloc _ v2 hv2)
   dsimp only [Jvm.JvmHeap.alloc]
   rw [ls_runJvm_eq_map_fst]
@@ -1468,36 +1540,35 @@ theorem lineSegmentPath_equals_distinct (h0 : Jvm.JvmHeap Empty) (v1 v2 : JvmVal
   rw [ls_aload (prog := prog) (pc := 15) rfl]
   rw [show Jvm.setLocal locs0 2 (.heapRef a2) 2 = .heapRef a2 from rfl]
   rw [ls_h_getfield_points (prog := prog) (pc := 16) rfl hg2_h2]
+  have hbeq_self : (fun e : LineSegExt => lineSegHooks.beqExt e e) = (fun _ => true) :=
+    funext fun e => beq_self_eq_true e
   have hm1 : v1.equalsModeled h2 (fun e => lineSegHooks.beqExt e e) = true := by
-    have : (fun e : Empty => lineSegHooks.beqExt e e) = (fun _ => false) := funext fun e => nomatch e
-    rw [this]; exact hv1_h2
+    rw [hbeq_self]; exact hv1_h2
   have hm2 : v2.equalsModeled h2 (fun e => lineSegHooks.beqExt e e) = true := by
-    have : (fun e : Empty => lineSegHooks.beqExt e e) = (fun _ => false) := funext fun e => nomatch e
-    rw [this]; exact hv2_h2
-  have hbeq_fn : lineSegHooks.beqExt = (fun _ _ => false) := funext fun e => nomatch e
+    rw [hbeq_self]; exact hv2_h2
   have h17 := Jvm.stepInstr_areEqual lineSegHooks (pc := 17)
     (stkRest := []) (locs := Jvm.setLocal locs0 2 (.heapRef a2)) (jh := h2) (hp := ()) hm1 hm2
-  rw [hbeq_fn] at h17
   rw [ls_nonbranch (prog := prog) (pc := 17) rfl rfl h17]
-  cases hEq : Jvm.JvmVal.beqVal (fun _ _ => false) v1 v2
+  rw [show lineSegHooks.beqExt = (fun a b => a == b) from rfl]
+  cases hEq : Jvm.JvmVal.beqVal (fun a b => a == b) v1 v2
   · rfl
   · rfl
 
-theorem lineSegmentPath_equals_null (pts : JvmVal) :
-    let (selfAddr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance pathCls [("points", pts)])
+theorem lineSegmentPath_equals_null (pts : LineSegVal) :
+    let (selfAddr, h) := ({} : Jvm.JvmHeap LineSegExt).alloc (.instance pathCls [("points", pts)])
     Jvm.runJvm lineSegHooks 20 LineSegmentPath_equals_prog
-      (initJvmState [(0, .heapRef selfAddr), (1, .null)] h) = some (.i32 0) := rfl
+      (initLineSegState [(0, .heapRef selfAddr), (1, .null)] h) = some (.i32 0) := rfl
 
-theorem lineSegmentPath_equals_other_class (pts : JvmVal) (otherCls : String) (hne : otherCls ≠ pathCls) :
-    let (a1, h1) := ({} : Jvm.JvmHeap Empty).alloc (.instance pathCls [("points", pts)])
+theorem lineSegmentPath_equals_other_class (pts : LineSegVal) (otherCls : String) (hne : otherCls ≠ pathCls) :
+    let (a1, h1) := ({} : Jvm.JvmHeap LineSegExt).alloc (.instance pathCls [("points", pts)])
     let (a2, h2) := h1.alloc (.instance otherCls [])
     Jvm.runJvm lineSegHooks 20 LineSegmentPath_equals_prog
-      (initJvmState [(0, .heapRef a1), (1, .heapRef a2)] h2) = some (.i32 0) := by
+      (initLineSegState [(0, .heapRef a1), (1, .heapRef a2)] h2) = some (.i32 0) := by
   have hneq : (otherCls == pathCls) = false := beq_false_of_ne hne
   have hobj : (pathCls == otherCls) = false := beq_false_of_ne hne.symm
   let prog := LineSegmentPath_equals_prog
-  let h : Jvm.JvmHeap Empty := { objects := #[.instance pathCls [("points", pts)], .instance otherCls []], statics := [] }
-  let locs := (initJvmState [(0, .heapRef 0), (1, .heapRef 1)] h).locals
+  let h : Jvm.JvmHeap LineSegExt := { objects := #[.instance pathCls [("points", pts)], .instance otherCls []], statics := [] }
+  let locs := (initLineSegState [(0, .heapRef 0), (1, .heapRef 1)] h).locals
   dsimp only [Jvm.JvmHeap.alloc]
   rw [ls_runJvm_eq_map_fst]
   change (Jvm.runJvmRes lineSegHooks 20 prog ⟨0, [], locs, h, ()⟩).map Prod.fst = _
@@ -1530,7 +1601,7 @@ theorem lineSegment_cellIntersections_empty_throws
     let (listAddr, h) := allocCollection {} "java/util/List" #[]
     Jvm.runJvm (mkLineSegHooks (floorFn := floorFn) (segOracle := segOracle)) 40
       LineSegmentKt_cellIntersections_prog
-      (initJvmState [(0, .heapRef listAddr)] h) = none := rfl
+      (initLineSegState [(0, .heapRef listAddr)] h) = none := rfl
 
 private def segmentsFromIdx (segOracle : UInt64 → UInt64 → Array UInt64)
     (pts : List UInt64) : Nat → List UInt64 → List UInt64
@@ -1581,11 +1652,11 @@ private theorem lineSegment_cellIntersections_loop
     (listAddr setAddr : Nat)
     (i : Nat) (hi : i ≤ pts.length - 1)
     (acc : List UInt64)
-    (h : Jvm.JvmHeap Empty) (locs : Nat → JvmVal)
-    (hlist : getCollectionElems? h listAddr "java/util/List" = some (Array.mk (pts.map Jvm.JvmVal.boxedLong)))
-    (hset : getCollectionElems? h setAddr "java/util/Set" = some (Array.mk (acc.map Jvm.JvmVal.boxedLong)))
+    (h : Jvm.JvmHeap LineSegExt) (locs : Nat → LineSegVal)
+    (hlist : getCollectionElems? h listAddr "java/util/List" = some (Array.mk (pts.map boxOffset)))
+    (hset : getCollectionElems? h setAddr "java/util/Set" = some (Array.mk (acc.map boxIntOffset)))
     (hset_inst : ∃ arrAddr, h.get? setAddr = some (.instance "java/util/Set" [("arr", .heapRef arrAddr)]) ∧
-      h.get? arrAddr = some (.objArray "java/lang/Object" (Array.mk (acc.map Jvm.JvmVal.boxedLong))) ∧
+      h.get? arrAddr = some (.objArray "java/lang/Object" (Array.mk (acc.map boxIntOffset))) ∧
       arrAddr ≠ setAddr ∧ arrAddr ≠ listAddr ∧
       (∀ la, heapGetField? h listAddr "java/util/List" "arr" = some (.heapRef la) → arrAddr ≠ la))
     (hl0 : locs 0 = .heapRef listAddr)
@@ -1601,9 +1672,9 @@ private theorem lineSegment_cellIntersections_loop
         ⟨34, [], locs, h, ()⟩ =
         Jvm.runJvmRes hooks extraFuel LineSegmentKt_cellIntersections_prog
           ⟨53, [], locs_end, h_end, ()⟩ ∧
-      getCollectionElems? h_end listAddr "java/util/List" = some (Array.mk (pts.map Jvm.JvmVal.boxedLong)) ∧
+      getCollectionElems? h_end listAddr "java/util/List" = some (Array.mk (pts.map boxOffset)) ∧
       getCollectionElems? h_end setAddr "java/util/Set" =
-        some (Array.mk ((segmentsFromIdx segOracle pts i acc).map Jvm.JvmVal.boxedLong)) ∧
+        some (Array.mk ((segmentsFromIdx segOracle pts i acc).map boxIntOffset)) ∧
       locs_end 0 = .heapRef listAddr ∧
       locs_end 1 = .heapRef setAddr ∧
       locs_end 2 = .heapRef setAddr := by
@@ -1633,17 +1704,17 @@ private theorem lineSegment_cellIntersections_loop
       simp only [hilt, ↓reduceDIte]
     rcases hset_inst with ⟨setArrAddr, hsetObj, hsetArr, hne_sa, hne_la, hne_listArr⟩
     let acc' := insertAllU64 acc (segOracle pts[i] pts[i + 1]).toList
-    let h' := setCollectionElems h setAddr "java/util/Set" (Array.mk (acc'.map Jvm.JvmVal.boxedLong))
-    have hset_upd := setCollectionElems_get_self (elems' := Array.mk (acc'.map Jvm.JvmVal.boxedLong))
+    let h' := setCollectionElems h setAddr "java/util/Set" (Array.mk (acc'.map boxIntOffset))
+    have hset_upd := setCollectionElems_get_self (elems' := Array.mk (acc'.map boxIntOffset))
       hsetObj hsetArr hne_sa
     have hset'_col : getCollectionElems? h' setAddr "java/util/Set" =
-        some (Array.mk (acc'.map Jvm.JvmVal.boxedLong)) :=
+        some (Array.mk (acc'.map boxIntOffset)) :=
       getCollectionElems?_of_parts hset_upd.1 hset_upd.2
     have hlist'_col : getCollectionElems? h' listAddr "java/util/List" =
-        some (Array.mk (pts.map Jvm.JvmVal.boxedLong)) := by
+        some (Array.mk (pts.map boxOffset)) := by
       have hgf_set : heapGetField? h setAddr "java/util/Set" "arr" = some (.heapRef setArrAddr) := by
         simp [heapGetField?, hsetObj, Jvm.HeapObj.getField?]
-      have hh' : h' = h.set setArrAddr (.objArray "java/lang/Object" (Array.mk (acc'.map Jvm.JvmVal.boxedLong))) := by
+      have hh' : h' = h.set setArrAddr (.objArray "java/lang/Object" (Array.mk (acc'.map boxIntOffset))) := by
         simp [h', setCollectionElems, hgf_set]
       dsimp only [getCollectionElems?, heapGetField?] at hlist ⊢
       rw [hh', Jvm.jvmHeap_get?_set_ne _ _ hne_la.symm]
@@ -1666,7 +1737,7 @@ private theorem lineSegment_cellIntersections_loop
       intro la hla
       have hgf_set : heapGetField? h setAddr "java/util/Set" "arr" = some (.heapRef setArrAddr) := by
         simp [heapGetField?, hsetObj, Jvm.HeapObj.getField?]
-      have hh' : h' = h.set setArrAddr (.objArray "java/lang/Object" (Array.mk (acc'.map Jvm.JvmVal.boxedLong))) := by
+      have hh' : h' = h.set setArrAddr (.objArray "java/lang/Object" (Array.mk (acc'.map boxIntOffset))) := by
         simp [h', setCollectionElems, hgf_set]
       apply hne_listArr la
       dsimp only [heapGetField?] at hla ⊢
@@ -1688,14 +1759,14 @@ private theorem lineSegment_cellIntersections_loop
       simp only [hnotle, decide_false, Bool.false_eq_true, ↓reduceIte]
       rw [ls_aload (prog := prog) (pc := 37) rfl, hl0]
       rw [ls_iload (prog := prog) (pc := 38) rfl, hl4]
-      rw [ls_h_list_get (prog := prog) (pc := 39) (elem := .boxedLong pts[i]) rfl hlist (by omega) (by simp [hi_lt])]
+      rw [ls_h_list_get (prog := prog) (pc := 39) (elem := boxOffset pts[i]) rfl hlist (by omega) (by simp [hi_lt])]
       rw [ls_h_checkcast_offset (prog := prog) (pc := 40) rfl]
       rw [ls_h_offset_unbox (prog := prog) (pc := 41) rfl]
       rw [ls_aload (prog := prog) (pc := 42) rfl, hl0]
       rw [ls_iload (prog := prog) (pc := 43) rfl, hl4]
       rw [ls_iconst (prog := prog) (pc := 44) rfl]
       rw [ls_iadd (prog := prog) (pc := 45) rfl, ui32_ofNat_add_one]
-      rw [ls_h_list_get (prog := prog) (pc := 46) (elem := .boxedLong pts[i + 1]) rfl hlist (by omega) (by simp [hilt])]
+      rw [ls_h_list_get (prog := prog) (pc := 46) (elem := boxOffset pts[i + 1]) rfl hlist (by omega) (by simp [hilt])]
       rw [ls_h_checkcast_offset (prog := prog) (pc := 47) rfl]
       rw [ls_h_offset_unbox (prog := prog) (pc := 48) rfl]
       rw [ls_aload (prog := prog) (pc := 49) rfl, hl2]
@@ -1721,38 +1792,38 @@ theorem lineSegment_cellIntersections_equiv
     (floorFn : UInt64 → UInt64)
     (segOracle : UInt64 → UInt64 → Array UInt64)
     (pts : List UInt64) (hne : pts ≠ []) (hlen : pts.length < 2 ^ 31) :
-    let (listAddr, h) := allocCollection {} "java/util/List" (Array.mk (pts.map Jvm.JvmVal.boxedLong))
+    let (listAddr, h) := allocCollection {} "java/util/List" (Array.mk (pts.map boxOffset))
     let hooks := mkLineSegHooks (floorFn := floorFn) (segOracle := segOracle)
     ∃ setAddr endSt,
       Jvm.runJvmRes hooks (pts.length * 19 + 40)
         LineSegmentKt_cellIntersections_prog
-        (initJvmState [(0, .heapRef listAddr)] h) = some (.heapRef setAddr, endSt) ∧
+        (initLineSegState [(0, .heapRef listAddr)] h) = some (.heapRef setAddr, endSt) ∧
       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
-        some (Array.mk ((polylineIntersectionsModel floorFn segOracle pts).map Jvm.JvmVal.boxedLong)) := by
+        some (Array.mk ((polylineIntersectionsModel floorFn segOracle pts).map boxIntOffset)) := by
   let hooks := mkLineSegHooks (floorFn := floorFn) (segOracle := segOracle)
   let prog := LineSegmentKt_cellIntersections_prog
   have hpos : 1 ≤ pts.length := List.length_pos_iff.mpr hne
-  have hne_arr : (Array.mk (pts.map (Jvm.JvmVal.boxedLong (Ext := Empty)))).isEmpty = false := by
+  have hne_arr : (Array.mk (pts.map boxOffset)).isEmpty = false := by
     cases pts with
     | nil => exact absurd rfl hne
     | cons _ _ => rfl
-  let listElems : Array JvmVal := Array.mk (pts.map Jvm.JvmVal.boxedLong)
-  let h0 : Jvm.JvmHeap Empty :=
+  let listElems : Array LineSegVal := Array.mk (pts.map boxOffset)
+  let h0 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" listElems,
         .instance "java/util/List" [("arr", .heapRef 0)]], statics := [] }
-  let h1 : Jvm.JvmHeap Empty :=
+  let h1 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" listElems,
         .instance "java/util/List" [("arr", .heapRef 0)],
         .objArray "java/lang/Object" #[],
         .instance "java/util/Set" [("arr", .heapRef 2)]], statics := [] }
-  let locs0 := (initJvmState [(0, .heapRef 1)] h0).locals
+  let locs0 := (initLineSegState [(0, .heapRef 1)] h0).locals
   let locs34 :=
     Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs0
       1 (.heapRef 3)) 2 (.heapRef 3)) 3 (.i32 0)) 4 (.i32 0)) 5 (.i32 (UInt32.ofNat (pts.length - 1)))
   have hlist_h1 : getCollectionElems? h1 1 "java/util/List" = some listElems := rfl
-  have hset_h1 : getCollectionElems? h1 3 "java/util/Set" = some (Array.mk (([] : List UInt64).map Jvm.JvmVal.boxedLong)) := rfl
+  have hset_h1 : getCollectionElems? h1 3 "java/util/Set" = some (Array.mk (([] : List UInt64).map boxIntOffset)) := rfl
   have hprologue : ∀ fuelRem : Nat,
-      Jvm.runJvmRes hooks (fuelRem + 23) prog (initJvmState [(0, .heapRef 1)] h0) =
+      Jvm.runJvmRes hooks (fuelRem + 23) prog (initLineSegState [(0, .heapRef 1)] h0) =
       Jvm.runJvmRes hooks fuelRem prog ⟨34, [], locs34, h1, ()⟩ := by
     intro fuelRem
     have hf : fuelRem + 23 =
@@ -1805,7 +1876,7 @@ theorem lineSegment_cellIntersections_equiv
     rw [ls_istore (prog := prog) (pc := 33) rfl]
   have hfuel_split : pts.length * 19 + 40 = (((pts.length - 1) - 0) * 19 + 3 + 33) + 23 := by omega
   have hset_inst_h1 : ∃ arrAddr, h1.get? 3 = some (.instance "java/util/Set" [("arr", .heapRef arrAddr)]) ∧
-      h1.get? arrAddr = some (.objArray "java/lang/Object" (Array.mk (([] : List UInt64).map Jvm.JvmVal.boxedLong))) ∧
+      h1.get? arrAddr = some (.objArray "java/lang/Object" (Array.mk (([] : List UInt64).map boxIntOffset))) ∧
       arrAddr ≠ 3 ∧ arrAddr ≠ 1 ∧
       (∀ la, heapGetField? h1 1 "java/util/List" "arr" = some (.heapRef la) → arrAddr ≠ la) := by
     refine ⟨2, rfl, rfl, by omega, by omega, ?_⟩
@@ -1814,7 +1885,7 @@ theorem lineSegment_cellIntersections_equiv
     omega
   rcases lineSegment_cellIntersections_loop floorFn segOracle pts hlen hpos 1 3 0 (Nat.zero_le _) []
       h1 locs34 hlist_h1 hset_h1 hset_inst_h1
-      (by simp [locs34, Jvm.setLocal, locs0, initJvmState, Jvm.initJvmState])
+      (by simp [locs34, Jvm.setLocal, locs0, initLineSegState, Jvm.initJvmState])
       (by simp [locs34, Jvm.setLocal])
       (by simp [locs34, Jvm.setLocal])
       (by simp [locs34, Jvm.setLocal])
@@ -1822,15 +1893,15 @@ theorem lineSegment_cellIntersections_equiv
       33 with
     ⟨h_end, locs_end, hloop, hlist_e, hset_e, hl0_e, hl1_e, hl2_e⟩
   have hrun53 :
-      Jvm.runJvmRes hooks (pts.length * 19 + 40) prog (initJvmState [(0, .heapRef 1)] h0) =
+      Jvm.runJvmRes hooks (pts.length * 19 + 40) prog (initLineSegState [(0, .heapRef 1)] h0) =
       Jvm.runJvmRes hooks 33 prog ⟨53, [], locs_end, h_end, ()⟩ := by
     rw [hfuel_split, hprologue, hloop]
   dsimp only [allocCollection]
   change ∃ setAddr endSt,
-      Jvm.runJvmRes hooks (pts.length * 19 + 40) prog (initJvmState [(0, .heapRef 1)] h0) =
+      Jvm.runJvmRes hooks (pts.length * 19 + 40) prog (initLineSegState [(0, .heapRef 1)] h0) =
         some (.heapRef setAddr, endSt) ∧
       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
-        some (Array.mk ((polylineIntersectionsModel floorFn segOracle pts).map Jvm.JvmVal.boxedLong))
+        some (Array.mk ((polylineIntersectionsModel floorFn segOracle pts).map boxIntOffset))
   rw [hrun53]
   have h53_56 :
       Jvm.runJvmRes hooks 33 prog ⟨53, [], locs_end, h_end, ()⟩ =
@@ -1838,7 +1909,7 @@ theorem lineSegment_cellIntersections_equiv
         ⟨if !(UInt32.ofNat pts.length == (1 : UInt32)) then 66 else 57, [], locs_end, h_end, ()⟩ := by
     rw [ls_aload (prog := prog) (pc := 53) rfl, hl0_e]
     rw [ls_h_list_size (prog := prog) (pc := 54) rfl hlist_e]
-    have hsz : (Array.mk (pts.map (Jvm.JvmVal.boxedLong (Ext := Empty)))).size = pts.length := by simp
+    have hsz : (Array.mk (pts.map boxOffset)).size = pts.length := by simp
     rw [hsz]
     rw [ls_iconst (prog := prog) (pc := 55) rfl]
     exact ls_if_icmpne (prog := prog) (pc := 56) (target := 66) rfl
@@ -1853,8 +1924,8 @@ theorem lineSegment_cellIntersections_equiv
       have hseg_empty : segmentsFromIdx segOracle [p] 0 [] = [] := by
         unfold segmentsFromIdx; simp
       rw [hseg_empty] at hset_e
-      let h_fin := setCollectionElems h_end 3 "java/util/Set" #[.boxedLong (floorFn p)]
-      have hfin_set : getCollectionElems? h_fin 3 "java/util/Set" = some #[.boxedLong (floorFn p)] := by
+      let h_fin := setCollectionElems h_end 3 "java/util/Set" #[boxIntOffset (floorFn p)]
+      have hfin_set : getCollectionElems? h_fin 3 "java/util/Set" = some #[boxIntOffset (floorFn p)] := by
         dsimp only [getCollectionElems?, heapGetField?] at hset_e
         cases hg3 : h_end.get? 3 with
         | none => simp [hg3] at hset_e
@@ -1877,7 +1948,7 @@ theorem lineSegment_cellIntersections_equiv
                     simp [Jvm.HeapObj.getField?] at hgf
                   have hgf' : heapGetField? h_end 3 "java/util/Set" "arr" = some (.heapRef sa) := by
                     simp [heapGetField?, hg3, hgf]
-                  have hhfin : h_fin = h_end.set sa (.objArray "java/lang/Object" #[.boxedLong (floorFn p)]) := by
+                  have hhfin : h_fin = h_end.set sa (.objArray "java/lang/Object" #[boxIntOffset (floorFn p)]) := by
                     simp [h_fin, setCollectionElems, hgf']
                   simp only [getCollectionElems?, heapGetField?, hhfin,
                     Jvm.jvmHeap_get?_set_ne _ _ hne_sa3.symm, hg3, hgf, Jvm.jvmHeap_get?_set_self hgsa]
@@ -1887,12 +1958,12 @@ theorem lineSegment_cellIntersections_equiv
           some (.heapRef 3, ⟨69, [.heapRef 3], locs_end, h_fin, ()⟩) := by
         rw [ls_aload (prog := prog) (pc := 57) rfl, hl2_e]
         rw [ls_aload (prog := prog) (pc := 58) rfl, hl0_e]
-        rw [ls_h_list_first (prog := prog) (pc := 59) (elem := .boxedLong p) rfl hlist_e rfl]
+        rw [ls_h_list_first (prog := prog) (pc := 59) (elem := boxOffset p) rfl hlist_e rfl]
         rw [ls_h_checkcast_offset (prog := prog) (pc := 60) rfl]
         rw [ls_h_offset_unbox (prog := prog) (pc := 61) rfl]
         rw [ls_h_floor (prog := prog) (pc := 62) rfl]
         rw [ls_h_intOffset_box (prog := prog) (pc := 63) rfl]
-        rw [ls_h_set_add_boxedLong (prog := prog) (pc := 64) rfl hset_e]
+        rw [ls_h_set_add_boxedIntOffset (prog := prog) (pc := 64) rfl hset_e]
         simp only [List.any, Bool.false_eq_true, ↓reduceIte, insertU64, List.nil_append, List.map]
         rw [ls_pop (prog := prog) (pc := 65) rfl rfl]
         rw [ls_nop (prog := prog) (pc := 66) rfl]
@@ -1923,12 +1994,12 @@ theorem lineSegment_cellIntersections_equiv
 /-- Corollary: singleton polyline `[p]` produces `{floorFn p}` for any `floorFn`, `segOracle`, and `p`. -/
 theorem lineSegment_cellIntersections_singleton_equiv
     (floorFn : UInt64 → UInt64) (segOracle : UInt64 → UInt64 → Array UInt64) (p : UInt64) :
-    let (listAddr, h) := allocCollection {} "java/util/List" #[.boxedLong p]
+    let (listAddr, h) := allocCollection {} "java/util/List" #[boxOffset p]
     let hooks := mkLineSegHooks (floorFn := floorFn) (segOracle := segOracle)
     ∃ setAddr endSt,
       Jvm.runJvmRes hooks 59 LineSegmentKt_cellIntersections_prog
-        (initJvmState [(0, .heapRef listAddr)] h) = some (.heapRef setAddr, endSt) ∧
-      getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" = some #[.boxedLong (floorFn p)] := by
+        (initLineSegState [(0, .heapRef listAddr)] h) = some (.heapRef setAddr, endSt) ∧
+      getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" = some #[boxIntOffset (floorFn p)] := by
   have h := lineSegment_cellIntersections_equiv floorFn segOracle [p] (by simp) (by simp)
   exact h
 
@@ -1938,26 +2009,26 @@ theorem lineSegment_cellIntersections_1_equiv
     (segOracle : UInt64 → UInt64 → Array UInt64) (a b : UInt64) :
     ∃ setAddr endSt,
       Jvm.runJvmRes (mkLineSegHooks (segOracle := segOracle)) 40 LineSegmentKt_cellIntersections_1_prog
-        (initJvmState [(0, .i64 a), (2, .i64 b)]) = some (.heapRef setAddr, endSt) ∧
+        (initLineSegState [(0, .i64 a), (2, .i64 b)]) = some (.heapRef setAddr, endSt) ∧
       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
-        some (Array.mk ((dedupU64 (segOracle a b).toList).map Jvm.JvmVal.boxedLong)) := by
+        some (Array.mk ((dedupU64 (segOracle a b).toList).map boxIntOffset)) := by
   let hooks := mkLineSegHooks (segOracle := segOracle)
   let prog := LineSegmentKt_cellIntersections_1_prog
   let locs9 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
-    (initJvmState [(0, .i64 a), (2, .i64 b)]).locals 4 (.heapRef 1))
+    (initLineSegState [(0, .i64 a), (2, .i64 b)]).locals 4 (.heapRef 1))
     5 (.heapRef 1)) 6 (.i32 0)
-  let h9 : Jvm.JvmHeap Empty :=
+  let h9 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" #[],
         .instance "java/util/Set" [("arr", .heapRef 0)]], statics := [] }
-  let outArr : Array JvmVal := Array.mk ((dedupU64 (segOracle a b).toList).map Jvm.JvmVal.boxedLong)
-  let h10 : Jvm.JvmHeap Empty :=
+  let outArr : Array LineSegVal := Array.mk ((dedupU64 (segOracle a b).toList).map boxIntOffset)
+  let h10 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" outArr,
         .instance "java/util/Set" [("arr", .heapRef 0)]], statics := [] }
-  have h0_9 : Jvm.runJvmRes hooks 40 prog (initJvmState [(0, .i64 a), (2, .i64 b)]) =
+  have h0_9 : Jvm.runJvmRes hooks 40 prog (initLineSegState [(0, .i64 a), (2, .i64 b)]) =
       Jvm.runJvmRes hooks 31 prog ⟨9, [.heapRef 1, .i64 b, .i64 a], locs9, h9, ()⟩ := rfl
   have hset9 : getCollectionElems? h9 1 "java/util/Set" =
-      some (Array.mk (([] : List UInt64).map Jvm.JvmVal.boxedLong)) := rfl
-  have hrun : Jvm.runJvmRes hooks 40 prog (initJvmState [(0, .i64 a), (2, .i64 b)]) =
+      some (Array.mk (([] : List UInt64).map boxIntOffset)) := rfl
+  have hrun : Jvm.runJvmRes hooks 40 prog (initLineSegState [(0, .i64 a), (2, .i64 b)]) =
       some (.heapRef 1, ⟨13, [.heapRef 1], locs9, h10, ()⟩) := by
     rw [h0_9]
     rw [ls_h_cellIntersections_Wko1d7g (prog := prog) (pc := 9) rfl hset9]
@@ -1972,8 +2043,8 @@ theorem lineSegment_cellIntersections_1_equiv
 /-! ### LineSegmentKt.cellIntersections(Offset, Offset, MutableSet) — universally quantified -/
 
 private theorem res_unpackOffsetX_f2d
-    {hooks : Jvm.JvmHooks Empty Unit} {f pc srcLoc : Nat} {prog : List JvmInstr}
-    {pt : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc srcLoc : Nat} {prog : List JvmInstr}
+    {pt : UInt64} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hsrc : locs srcLoc = .i64 pt)
     (h0 : prog[pc]? = some (.lload srcLoc))
     (h1 : prog[pc + 1]? = some (.lstore 10))
@@ -2022,8 +2093,8 @@ private theorem res_unpackOffsetX_f2d
       show k ≠ 13 by omega, show k ≠ 12 by omega, show k ≠ 10 by omega]
 
 private theorem res_unpackOffsetY_f2d
-    {hooks : Jvm.JvmHooks Empty Unit} {f pc srcLoc : Nat} {prog : List JvmInstr}
-    {pt : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {hooks : Jvm.JvmHooks LineSegExt Unit} {f pc srcLoc : Nat} {prog : List JvmInstr}
+    {pt : UInt64} {stk : List LineSegVal} {locs : Nat → LineSegVal} {jh : Jvm.JvmHeap LineSegExt}
     (hsrc : locs srcLoc = .i64 pt)
     (h0 : prog[pc]? = some (.lload srcLoc))
     (h1 : prog[pc + 1]? = some (.lstore 10))
@@ -2105,11 +2176,11 @@ private theorem lineSegment_cellIntersections_2_loop
     (hne_sa : setArrAddr ≠ setAddr) (hne_sp : setArrAddr ≠ pairsAddr)
     (i : Nat) (hi : i ≤ coords.length)
     (acc : List UInt64)
-    (h : Jvm.JvmHeap Empty) (locs : Nat → JvmVal)
-    (hpairs : h.get? pairsAddr = some (.objArray "[Ljava/lang/Object;"
+    (h : Jvm.JvmHeap LineSegExt) (locs : Nat → LineSegVal)
+    (hpairs : h.get? pairsAddr = some (.objArray "java/lang/Object"
       (Array.mk (coords.map fun (x, y) => Jvm.JvmVal.pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32)))))
     (hsetObj : h.get? setAddr = some (.instance "java/util/Set" [("arr", .heapRef setArrAddr)]))
-    (hsetArr : h.get? setArrAddr = some (.objArray "java/lang/Object" (Array.mk (acc.map Jvm.JvmVal.boxedLong))))
+    (hsetArr : h.get? setArrAddr = some (.objArray "java/lang/Object" (Array.mk (acc.map boxIntOffset))))
     (hl4 : locs 4 = .heapRef setAddr)
     (hl9 : locs 9 = .heapRef pairsAddr)
     (hl10 : locs 10 = .i32 (UInt32.ofNat i))
@@ -2120,7 +2191,7 @@ private theorem lineSegment_cellIntersections_2_loop
         LineSegmentKt_cellIntersections_2_prog ⟨104, [], locs, h, ()⟩ =
         some (.unit, endSt) ∧
       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
-        some (Array.mk ((pairsFromIdx coords i acc).map Jvm.JvmVal.boxedLong)) := by
+        some (Array.mk ((pairsFromIdx coords i acc).map boxIntOffset)) := by
   let hooks := mkLineSegHooks (rayMarchFn := rayMarchFn) (floorFn := floorFn)
   let prog := LineSegmentKt_cellIntersections_2_prog
   induction rem : coords.length - i generalizing i acc h locs with
@@ -2128,7 +2199,7 @@ private theorem lineSegment_cellIntersections_2_loop
     have hnot : ¬ (i < coords.length) := by omega
     have hpf : pairsFromIdx coords i acc = acc := by unfold pairsFromIdx; simp only [hnot, ↓reduceDIte]
     have hset_col : getCollectionElems? h setAddr "java/util/Set" =
-        some (Array.mk (acc.map Jvm.JvmVal.boxedLong)) :=
+        some (Array.mk (acc.map boxIntOffset)) :=
       getCollectionElems?_of_parts hsetObj hsetArr
     have hrun_end : Jvm.runJvmRes hooks (0 * 34 + 4) prog ⟨104, [], locs, h, ()⟩ =
         some (.unit, ⟨138, [], locs, h, ()⟩) := by
@@ -2151,26 +2222,26 @@ private theorem lineSegment_cellIntersections_2_loop
       simp only [hilt, ↓reduceDIte]
       rfl
     have hset_col : getCollectionElems? h setAddr "java/util/Set" =
-        some (Array.mk (acc.map Jvm.JvmVal.boxedLong)) :=
+        some (Array.mk (acc.map boxIntOffset)) :=
       getCollectionElems?_of_parts hsetObj hsetArr
-    let pairVal : JvmVal := Jvm.JvmVal.pair (.boxedInt pxy.1.toUInt32) (.boxedInt pxy.2.toUInt32)
+    let pairVal : LineSegVal := Jvm.JvmVal.pair (.boxedInt pxy.1.toUInt32) (.boxedInt pxy.2.toUInt32)
     let locs12 := Jvm.setLocal locs 12 pairVal
     let locs13 := Jvm.setLocal locs12 13 pairVal
     let locs' := Jvm.setLocal locs13 10 (.i32 (UInt32.ofNat (i + 1)))
     let h_next := if acc.any (· == cell) then h else
-      setCollectionElems h setAddr "java/util/Set" (Array.mk (acc'.map Jvm.JvmVal.boxedLong))
+      setCollectionElems h setAddr "java/util/Set" (Array.mk (acc'.map boxIntOffset))
     have hnext_props :
-        h_next.get? pairsAddr = some (.objArray "[Ljava/lang/Object;"
+        h_next.get? pairsAddr = some (.objArray "java/lang/Object"
           (Array.mk (coords.map fun (x, y) => Jvm.JvmVal.pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32)))) ∧
         h_next.get? setAddr = some (.instance "java/util/Set" [("arr", .heapRef setArrAddr)]) ∧
-        h_next.get? setArrAddr = some (.objArray "java/lang/Object" (Array.mk (acc'.map Jvm.JvmVal.boxedLong))) := by
+        h_next.get? setArrAddr = some (.objArray "java/lang/Object" (Array.mk (acc'.map boxIntOffset))) := by
       by_cases hmem : acc.any (· == cell) = true
       · have hacc' : acc' = acc := by simp [acc', insertU64, hmem]
         simp only [h_next, hmem, ↓reduceIte, hacc']
         exact ⟨hpairs, hsetObj, hsetArr⟩
       · have hmemF : acc.any (· == cell) = false := Bool.eq_false_iff.mpr hmem
         simp only [h_next, hmemF, Bool.false_eq_true, ↓reduceIte]
-        have hupd := setCollectionElems_get_self (elems' := Array.mk (acc'.map Jvm.JvmVal.boxedLong))
+        have hupd := setCollectionElems_get_self (elems' := Array.mk (acc'.map boxIntOffset))
           hsetObj hsetArr hne_sa
         have hgf_set : heapGetField? h setAddr "java/util/Set" "arr" = some (.heapRef setArrAddr) := by
           simp [heapGetField?, hsetObj, Jvm.HeapObj.getField?]
@@ -2197,7 +2268,7 @@ private theorem lineSegment_cellIntersections_2_loop
       rw [ls_aaload (prog := prog) (pc := 109) (elem := pairVal) rfl hpairs (by omega) (by simp [hilt])
         (by
           change (List.map (fun x : Int32 × Int32 =>
-            match x with | (x, y) => (JvmVal.boxedInt x.toUInt32).pair (JvmVal.boxedInt y.toUInt32)) coords)[i]'(by simp [hilt]) = pairVal
+            match x with | (x, y) => (Jvm.JvmVal.boxedInt x.toUInt32).pair (Jvm.JvmVal.boxedInt y.toUInt32)) coords)[i]'(by simp [hilt]) = pairVal
           rw [List.getElem_map])]
       rw [ls_astore (prog := prog) (pc := 110) rfl]
       rw [ls_aload (prog := prog) (pc := 111) rfl, show Jvm.setLocal locs 12 pairVal 12 = pairVal from rfl]
@@ -2224,7 +2295,7 @@ private theorem lineSegment_cellIntersections_2_loop
       rw [ls_h_integer_intValue (prog := prog) (pc := 131) rfl]
       rw [ls_h_intOffset_ctor (prog := prog) (pc := 132) rfl]
       rw [ls_h_intOffset_box (prog := prog) (pc := 133) rfl]
-      rw [ls_h_set_add_boxedLong (prog := prog) (pc := 134) rfl hset_col]
+      rw [ls_h_set_add_boxedIntOffset (prog := prog) (pc := 134) rfl hset_col]
       rw [ls_pop (prog := prog) (pc := 135) rfl rfl]
       rw [ls_iinc1 (prog := prog) (pc := 136) rfl
         (show locs13 10 = .i32 (UInt32.ofNat i) by simp [locs13, locs12, Jvm.setLocal, hl10]), ui32_ofNat_add_one]
@@ -2251,8 +2322,11 @@ theorem lineSegment_cellIntersections_2_equiv
       (rayMarchFn
         (offsetFloatX startPt).toFloat (offsetFloatY startPt).toFloat
         (offsetFloatX endPt).toFloat (offsetFloatY endPt).toFloat
-        (offsetX s) (offsetY s) (offsetX e) (offsetY e)).size) < 2 ^ 31) :
-    let (setAddr, h) := allocCollection {} "java/util/Set" (Array.mk (initCells.map Jvm.JvmVal.boxedLong))
+        (offsetX s) (offsetY s) (offsetX e) (offsetY e)).size) < 2 ^ 31)
+    (hbound : let s := floorFn startPt; let e := floorFn endPt
+      2 + (Geometry.absInt (offsetX e - offsetX s) +
+        Geometry.absInt (offsetY e - offsetY s) + 2).toNat < 2 ^ 31) :
+    let (setAddr, h) := allocCollection {} "java/util/Set" (Array.mk (initCells.map boxIntOffset))
     let hooks := mkLineSegHooks (rayMarchFn := rayMarchFn) (floorFn := floorFn)
     let s := floorFn startPt
     let e := floorFn endPt
@@ -2263,11 +2337,11 @@ theorem lineSegment_cellIntersections_2_equiv
     ∃ endSt,
       Jvm.runJvmRes hooks (coords.size * 34 + 108)
         LineSegmentKt_cellIntersections_2_prog
-        (initJvmState [(0, .i64 startPt), (2, .i64 endPt), (4, .heapRef setAddr)] h) =
+        (initLineSegState [(0, .i64 startPt), (2, .i64 endPt), (4, .heapRef setAddr)] h) =
         some (.unit, endSt) ∧
       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
         some (Array.mk ((insertAllU64 initCells (coords.toList.map fun (x, y) => packOffset x y)).map
-          Jvm.JvmVal.boxedLong)) := by
+          boxIntOffset)) := by
   let hooks := mkLineSegHooks (rayMarchFn := rayMarchFn) (floorFn := floorFn)
   let prog := LineSegmentKt_cellIntersections_2_prog
   let s := floorFn startPt
@@ -2276,28 +2350,28 @@ theorem lineSegment_cellIntersections_2_equiv
     (offsetFloatX startPt).toFloat (offsetFloatY startPt).toFloat
     (offsetFloatX endPt).toFloat (offsetFloatY endPt).toFloat
     (offsetX s) (offsetY s) (offsetX e) (offsetY e)
-  let initArr : Array JvmVal := Array.mk (initCells.map Jvm.JvmVal.boxedLong)
-  let h0 : Jvm.JvmHeap Empty :=
+  let initArr : Array LineSegVal := Array.mk (initCells.map boxIntOffset)
+  let h0 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" initArr,
         .instance "java/util/Set" [("arr", .heapRef 0)]], statics := [] }
-  let pairsArr : Array JvmVal := Array.mk (coords.toList.map fun (x, y) =>
+  let pairsArr : Array LineSegVal := Array.mk (coords.toList.map fun (x, y) =>
     Jvm.JvmVal.pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32))
-  let h1 : Jvm.JvmHeap Empty :=
+  let h1 : Jvm.JvmHeap LineSegExt :=
     { objects := #[.objArray "java/lang/Object" initArr,
         .instance "java/util/Set" [("arr", .heapRef 0)],
-        .objArray "[Ljava/lang/Object;" pairsArr], statics := [] }
-  let locs0 := (initJvmState [(0, .i64 startPt), (2, .i64 endPt), (4, .heapRef 1)] h0).locals
+        .objArray "java/lang/Object" pairsArr], statics := [] }
+  let locs0 := (initLineSegState [(0, .i64 startPt), (2, .i64 endPt), (4, .heapRef 1)] h0).locals
   dsimp only [allocCollection]
   change ∃ endSt,
       Jvm.runJvmRes hooks (coords.size * 34 + 108) prog
-        (initJvmState [(0, .i64 startPt), (2, .i64 endPt), (4, .heapRef 1)] h0) =
+        (initLineSegState [(0, .i64 startPt), (2, .i64 endPt), (4, .heapRef 1)] h0) =
         some (.unit, endSt) ∧
       getCollectionElems? endSt.jvmHeap 1 "java/util/Set" =
         some (Array.mk ((insertAllU64 initCells (coords.toList.map fun (x, y) => packOffset x y)).map
-          Jvm.JvmVal.boxedLong))
+          boxIntOffset))
   have h0_9 :
       Jvm.runJvmRes hooks (coords.size * 34 + 108) prog
-        (initJvmState [(0, .i64 startPt), (2, .i64 endPt), (4, .heapRef 1)] h0) =
+        (initLineSegState [(0, .i64 startPt), (2, .i64 endPt), (4, .heapRef 1)] h0) =
       Jvm.runJvmRes hooks (coords.size * 34 + 99) prog
         ⟨9, [], Jvm.setLocal (Jvm.setLocal locs0 5 (.i64 s)) 7 (.i64 e), h0, ()⟩ := by
     have hf : coords.size * 34 + 108 = (coords.size * 34 + 99) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 := by omega
@@ -2368,7 +2442,7 @@ theorem lineSegment_cellIntersections_2_equiv
     rw [ls_h_intOffset_getX (prog := prog) (pc := 94) rfl]
     rw [ls_lload (prog := prog) (pc := 95) rfl, h89_7]
     rw [ls_h_intOffset_getY (prog := prog) (pc := 96) rfl]
-    rw [ls_h_rayMarch (prog := prog) (pc := 97) rfl]
+    rw [ls_h_rayMarch (prog := prog) (pc := 97) rfl hbound]
     change Jvm.runJvmRes hooks (coords.size * 34 + 4 + 1 + 1 + 1 + 1 + 1 + 1) prog
       ⟨98, [.heapRef 2], locs89, h1, ()⟩ = _
     rw [ls_astore (prog := prog) (pc := 98) rfl]
@@ -2415,33 +2489,33 @@ theorem lineSegmentPathKt_cellIntersections_equiv
         (offsetFloatX a).toFloat (offsetFloatY a).toFloat
         (offsetFloatX b).toFloat (offsetFloatY b).toFloat
         (offsetX sa) (offsetY sa) (offsetX sb) (offsetY sb)).map fun (x, y) => packOffset x y) :
-    let (listAddr, h0) := allocCollection {} "java/util/List" (Array.mk ((p :: ps).map Jvm.JvmVal.boxedLong))
+    let (listAddr, h0) := allocCollection {} "java/util/List" (Array.mk ((p :: ps).map boxOffset))
     let (selfAddr, h1) := h0.alloc (.instance pathCls [("points", .heapRef listAddr)])
     let hooks := mkLineSegHooks (floorFn := floorFn) (segOracle := segOracle)
       (listIntersectionsOracle := listIntersectionsOracle)
     ∃ setAddr endSt,
       Jvm.runJvmRes hooks 30 LineSegmentPathKt_cellIntersections_prog
-        (initJvmState [(0, .heapRef selfAddr)] h1) = some (.heapRef setAddr, endSt) ∧
+        (initLineSegState [(0, .heapRef selfAddr)] h1) = some (.heapRef setAddr, endSt) ∧
       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
-        some (Array.mk ((dedupU64 (listIntersectionsOracle (p :: ps))).map Jvm.JvmVal.boxedLong)) := by
+        some (Array.mk ((dedupU64 (listIntersectionsOracle (p :: ps))).map boxIntOffset)) := by
   let hooks := mkLineSegHooks (floorFn := floorFn) (segOracle := segOracle)
     (listIntersectionsOracle := listIntersectionsOracle)
   let prog := LineSegmentPathKt_cellIntersections_prog
-  let h1 : Jvm.JvmHeap Empty :=
-    { objects := #[.objArray "java/lang/Object" (Array.mk ((p :: ps).map Jvm.JvmVal.boxedLong)),
+  let h1 : Jvm.JvmHeap LineSegExt :=
+    { objects := #[.objArray "java/lang/Object" (Array.mk ((p :: ps).map boxOffset)),
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls [("points", .heapRef 1)]], statics := [] }
-  let outArr : Array JvmVal := Array.mk ((dedupU64 (listIntersectionsOracle (p :: ps))).map Jvm.JvmVal.boxedLong)
-  let h2 : Jvm.JvmHeap Empty :=
-    { objects := #[.objArray "java/lang/Object" (Array.mk ((p :: ps).map Jvm.JvmVal.boxedLong)),
+  let outArr : Array LineSegVal := Array.mk ((dedupU64 (listIntersectionsOracle (p :: ps))).map boxIntOffset)
+  let h2 : Jvm.JvmHeap LineSegExt :=
+    { objects := #[.objArray "java/lang/Object" (Array.mk ((p :: ps).map boxOffset)),
         .instance "java/util/List" [("arr", .heapRef 0)],
         .instance pathCls [("points", .heapRef 1)],
         .objArray "java/lang/Object" outArr,
         .instance "java/util/Set" [("arr", .heapRef 3)]], statics := [] }
-  let locs0 := (initJvmState [(0, .heapRef 2)] h1).locals
-  have h0_5 : Jvm.runJvmRes hooks 30 prog (initJvmState [(0, .heapRef 2)] h1) =
+  let locs0 := (initLineSegState [(0, .heapRef 2)] h1).locals
+  have h0_5 : Jvm.runJvmRes hooks 30 prog (initLineSegState [(0, .heapRef 2)] h1) =
       Jvm.runJvmRes hooks 25 prog ⟨5, [.heapRef 1], locs0, h1, ()⟩ := rfl
-  have hrun : Jvm.runJvmRes hooks 30 prog (initJvmState [(0, .heapRef 2)] h1) =
+  have hrun : Jvm.runJvmRes hooks 30 prog (initLineSegState [(0, .heapRef 2)] h1) =
       some (.heapRef 4, ⟨6, [.heapRef 4], locs0, h2, ()⟩) := by
     rw [h0_5, ls_h_cellIntersections_list (prog := prog) (pc := 5) rfl rfl]
     exact ls_areturn (prog := prog) (pc := 6) rfl
@@ -2452,13 +2526,13 @@ theorem lineSegmentPathKt_cellIntersections_equiv
 returns `[floorFn p]` on singleton `[p]` (not the raw `Offset` float bits!). -/
 theorem lineSegmentPathKt_cellIntersections_singleton_equiv
     (floorFn : UInt64 → UInt64) (segOracle : UInt64 → UInt64 → Array UInt64) (p : UInt64) :
-    let (listAddr, h0) := allocCollection {} "java/util/List" #[.boxedLong p]
+    let (listAddr, h0) := allocCollection {} "java/util/List" #[boxOffset p]
     let (selfAddr, h1) := h0.alloc (.instance pathCls [("points", .heapRef listAddr)])
     let hooks := mkLineSegHooks (floorFn := floorFn) (segOracle := segOracle)
     ∃ setAddr endSt,
       Jvm.runJvmRes hooks 30 LineSegmentPathKt_cellIntersections_prog
-        (initJvmState [(0, .heapRef selfAddr)] h1) = some (.heapRef setAddr, endSt) ∧
-      getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" = some #[.boxedLong (floorFn p)] := by
+        (initLineSegState [(0, .heapRef selfAddr)] h1) = some (.heapRef setAddr, endSt) ∧
+      getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" = some #[boxIntOffset (floorFn p)] := by
   simpa [polylineIntersectionsModel, dedupU64, insertAllU64, insertU64] using
     lineSegmentPathKt_cellIntersections_equiv (polylineIntersectionsModel floorFn segOracle) p []
       floorFn segOracle

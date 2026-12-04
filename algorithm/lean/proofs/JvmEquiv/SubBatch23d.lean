@@ -57,7 +57,7 @@ theorem flatHashLifeArena_quadrantNW_equiv (arena : Algorithm.FlatHashLifeArena)
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k2
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k3
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k4
-      clear hv hkids5 hkidsgt
+      clear hkids5 hkidsgt
       apply runJvmRes_map_of_runJvmResFast0 _ 500 _ _ _ rfl
       flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_quadrantNW_prog
       (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false hge_f]; exact Bool.false_ne_true)])
@@ -104,6 +104,11 @@ theorem flatHashLifeArena_quadrantNW_equiv (arena : Algorithm.FlatHashLifeArena)
       obtain ⟨hv3, hm3, _, _, _⟩ := h3
       have hm13 := hm12.trans hm3
       have hg4 := arenaValidGraph_centeredSubSubnodeOk (nodeId := nodeId) hv3 (fun _ => by rw [hm13.lvlEq hlt]; exact h5)
+      flat_step_through "f_Algorithm_FlatHashLifeArena_centeredSubSubnode-Qn1smSk"
+      (conv => lhs; dsimp only [getArenaU32, getArenaU64, getArenaU8])
+      have h4 := centeredSubSubnode_spec (id := nodeId) hv3 (fun _ => by rw [hm13.lvlEq hlt]; exact h5)
+      generalize a3.centeredSubSubnode nodeId = p4 at h4 ⊢; rcases p4 with ⟨n11, a4⟩
+      obtain ⟨hv4, _, _, _, _⟩ := h4
       flat_step_opaque
       (conv => lhs; dsimp only [getArenaU32, getArenaU64, getArenaU8])
       close_flat_leaf
@@ -136,7 +141,7 @@ theorem flatHashLifeArena_quadrantNE_equiv (arena : Algorithm.FlatHashLifeArena)
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k2
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k3
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k4
-      clear hv hkids5 hkidsgt
+      clear hkids5 hkidsgt
       apply runJvmRes_map_of_runJvmResFast0 _ 500 _ _ _ rfl
       flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_quadrantNE_prog
       (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false hge_f]; exact Bool.false_ne_true)])
@@ -182,6 +187,12 @@ theorem flatHashLifeArena_quadrantNE_equiv (arena : Algorithm.FlatHashLifeArena)
       have hm13 := hm12.trans hm3
       have hg4 := arenaValidGraph_centeredVertOk (nId := arena.cellNe[nodeId.toNat]!) (sId := arena.cellSe[nodeId.toNat]!) hv3
         (fun _ _ => by rw [hm13.lvlEq k2, hm13.lvlEq k4, l2, l4])
+      flat_step_through "f_Algorithm_FlatHashLifeArena_centeredVertical-BltQuoY"
+      (conv => lhs; dsimp only [getArenaU32, getArenaU64, getArenaU8])
+      have h4 := centeredVertical_spec (nId := arena.cellNe[nodeId.toNat]!) (sId := arena.cellSe[nodeId.toNat]!) hv3
+        (fun _ _ => by rw [hm13.lvlEq k2, hm13.lvlEq k4, l2, l4])
+      generalize a3.centeredVertical arena.cellNe[nodeId.toNat]! arena.cellSe[nodeId.toNat]! = p4 at h4 ⊢; rcases p4 with ⟨n12, a4⟩
+      obtain ⟨hv4, _, _, _, _⟩ := h4
       flat_step_opaque
       (conv => lhs; dsimp only [getArenaU32, getArenaU64, getArenaU8])
       close_flat_leaf
@@ -214,7 +225,7 @@ theorem flatHashLifeArena_quadrantSW_equiv (arena : Algorithm.FlatHashLifeArena)
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k2
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k3
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k4
-      clear hv hkids5 hkidsgt
+      clear hkids5 hkidsgt
       apply runJvmRes_map_of_runJvmResFast0 _ 500 _ _ _ rfl
       flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_quadrantSW_prog
       (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false hge_f]; exact Bool.false_ne_true)])
@@ -260,6 +271,12 @@ theorem flatHashLifeArena_quadrantSW_equiv (arena : Algorithm.FlatHashLifeArena)
       have hm13 := hm12.trans hm3
       have hg4 := arenaValidGraph_centeredHorizOk (wId := arena.cellSw[nodeId.toNat]!) (eId := arena.cellSe[nodeId.toNat]!) hv3
         (fun _ _ => by rw [hm13.lvlEq k3, hm13.lvlEq k4, l3, l4])
+      flat_step_through "f_Algorithm_FlatHashLifeArena_centeredHorizontal-BltQuoY"
+      (conv => lhs; dsimp only [getArenaU32, getArenaU64, getArenaU8])
+      have h4 := centeredHorizontal_spec (wId := arena.cellSw[nodeId.toNat]!) (eId := arena.cellSe[nodeId.toNat]!) hv3
+        (fun _ _ => by rw [hm13.lvlEq k3, hm13.lvlEq k4, l3, l4])
+      generalize a3.centeredHorizontal arena.cellSw[nodeId.toNat]! arena.cellSe[nodeId.toNat]! = p4 at h4 ⊢; rcases p4 with ⟨n21, a4⟩
+      obtain ⟨hv4, _, _, _, _⟩ := h4
       flat_step_opaque
       (conv => lhs; dsimp only [getArenaU32, getArenaU64, getArenaU8])
       close_flat_leaf
@@ -292,7 +309,7 @@ theorem flatHashLifeArena_quadrantSE_equiv (arena : Algorithm.FlatHashLifeArena)
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k2
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k3
       have ⟨_, _, _, _, _, _, _⟩ := l4IdxBounds_of_valid hv k4
-      clear hv hkids5 hkidsgt
+      clear hkids5 hkidsgt
       apply runJvmRes_map_of_runJvmResFast0 _ 500 _ _ _ rfl
       flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_quadrantSE_prog
       (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false hge_f]; exact Bool.false_ne_true)])
@@ -338,6 +355,11 @@ theorem flatHashLifeArena_quadrantSE_equiv (arena : Algorithm.FlatHashLifeArena)
       generalize a2.centeredHorizontal arena.cellSw[nodeId.toNat]! arena.cellSe[nodeId.toNat]! = p3 at h3 ⊢; rcases p3 with ⟨n21, a3⟩
       obtain ⟨hv3, hm3, _, _, _⟩ := h3
       have hg4 := arenaValidGraph_centeredSubnodeOk (nodeId := arena.cellSe[nodeId.toNat]!) hv3
+      flat_step_through "f_Algorithm_FlatHashLifeArena_centeredSubnode-Qn1smSk"
+      (conv => lhs; dsimp only [getArenaU32, getArenaU64, getArenaU8])
+      have h4 := centeredSubnode_spec (id := arena.cellSe[nodeId.toNat]!) hv3
+      generalize a3.centeredSubnode arena.cellSe[nodeId.toNat]! = p4 at h4 ⊢; rcases p4 with ⟨n22, a4⟩
+      obtain ⟨hv4, _, _, _, _⟩ := h4
       flat_step_opaque
       (conv => lhs; dsimp only [getArenaU32, getArenaU64, getArenaU8])
       close_flat_leaf

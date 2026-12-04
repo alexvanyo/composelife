@@ -1785,7 +1785,7 @@ private theorem stepStatic_serializeRLE_closed0_6c
 private theorem stepStatic_asciiBytesReplicate6c
     {pc : Nat} {n : UInt32} {v : UInt32} {rest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
-    (hb : v.toUInt8 < 128) :
+    (hb : v.toUInt8 < 128) (hn31 : n.toNat < 2147483648) :
     stepInvokeStatic ⟨pc, .i32 v :: .i32 n :: rest, locs, jh, hp⟩
       "com/alexvanyo/composelife/model/RleLeanKt" "f_Algorithm_AsciiBytes_replicate___redArg-LMfZGw8" "(IB)[B" =
       let newId := hp.asciiArrays.length
@@ -1795,13 +1795,15 @@ private theorem stepStatic_asciiBytesReplicate6c
   have hfn : stepInvokeStatic ⟨pc, .i32 v :: .i32 n :: rest, locs, jh, hp⟩
       "com/alexvanyo/composelife/model/RleLeanKt" "f_Algorithm_AsciiBytes_replicate___redArg-LMfZGw8" "(IB)[B" =
       if hb' : v.toUInt8 < 128 then
-        let newId := hp.asciiArrays.length
-        let arr := Algorithm.AsciiBytes.replicate n v.toUInt8 hb'
-        .inl (some ⟨pc + 1, .ext (.asciiRef newId) :: rest, locs, jh,
-          { hp with asciiArrays := hp.asciiArrays ++ [arr] }⟩)
+        if n.toNat < 2147483648 then
+          let newId := hp.asciiArrays.length
+          let arr := Algorithm.AsciiBytes.replicate n v.toUInt8 hb'
+          .inl (some ⟨pc + 1, .ext (.asciiRef newId) :: rest, locs, jh,
+            { hp with asciiArrays := hp.asciiArrays ++ [arr] }⟩)
+        else .inr none
       else .inr none := rfl
   rw [hfn]
-  simp only [hb, ↓reduceDIte]
+  simp only [hb, hn31, ↓reduceDIte, ↓reduceIte]
 
 private theorem int32_toInt32_toUInt32_6c (x : Int32) : x.toUInt32.toInt32 = x := by
   cases x; rfl
@@ -1811,7 +1813,7 @@ private theorem stepStatic_fillGrid6c
     {cells : Array UInt64} {g : Algorithm.AsciiBytes} {rest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap}
     (hc : hp.u64Arrays[cId]? = some cells) (hg : hp.asciiArrays[gId]? = some g)
-    (ha : ab < 128) :
+    (ha : ab < 128) (hlim : limit.toNat ≤ cells.size) (hlim31 : limit.toNat < 2147483648) :
     stepInvokeStatic ⟨pc, .ext (.asciiRef gId) :: .i32 limit :: .i32 i :: .i32 ab.toUInt32 ::
         .i32 h :: .i32 w :: .i32 minY.toUInt32 :: .i32 minX.toUInt32 ::
         .ext (.u64Ref cId) :: rest, locs, jh, hp⟩
@@ -1827,15 +1829,18 @@ private theorem stepStatic_fillGrid6c
       match hp.u64Arrays[cId]?, hp.asciiArrays[gId]? with
       | some cells, some g =>
         if ha' : ab' < 128 then
-          let g' := Algorithm.fillGrid cells minX.toUInt32.toInt32 minY.toUInt32.toInt32
-            w h ab' ha' i limit g
-          .inl (some ⟨pc + 1, rest, locs, jh,
-            { hp with asciiArrays := hp.asciiArrays.set gId g' }⟩)
+          if limit.toNat ≤ cells.size && limit.toNat < 2147483648 then
+            let g' := Algorithm.fillGrid cells minX.toUInt32.toInt32 minY.toUInt32.toInt32
+              w h ab' ha' i limit g
+            .inl (some ⟨pc + 1, rest, locs, jh,
+              { hp with asciiArrays := hp.asciiArrays.set gId g' }⟩)
+          else .inr none
         else .inr none
       | _, _ => .inr none := rfl
   rw [hfn, hc, hg]
   dsimp only
-  simp only [u8_toUInt32_toUInt8, int32_toInt32_toUInt32_6c, ha, ↓reduceDIte]
+  simp only [u8_toUInt32_toUInt8, int32_toInt32_toUInt32_6c, ha, hlim, hlim31, decide_true,
+    Bool.and_self, ↓reduceDIte, ↓reduceIte]
 
 private theorem stepStatic_gridItems6c
     {pc gId : Nat} {w total k runLen rowEnds : UInt32} {runTag : UInt8}
@@ -2047,6 +2052,8 @@ private theorem uint32_slt_zero_false6c (x : UInt32) (hx : x.toNat < 2 ^ 31) :
 theorem serializeRLE_equiv (cells : Array UInt64) (minX maxX minY maxY : Int32)
     (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap) (cId : Nat)
     (hc : hp.u64Arrays[cId]? = some cells)
+    (hcells31 : cells.size < 2 ^ 31)
+    (hwh31 : ((maxX - minX + 1).toUInt32 * (maxY - minY + 1).toUInt32).toNat < 2 ^ 31)
     (hsz : ((let width := (maxX - minX + 1).toUInt32
              let height := (maxY - minY + 1).toUInt32
              let grid := Algorithm.fillGrid cells minX minY width height Algorithm.rleAlive
@@ -2224,7 +2231,7 @@ theorem serializeRLE_equiv (cells : Array UInt64) (minX maxX minY maxY : Int32)
       rw [runJvmResFast_invokestatic_step stepStatic_uintCtor6c]
       step_res_plain 3
       rw [hw_eq, hh_eq]
-      rw [runJvmResFast_invokestatic_step (stepStatic_asciiBytesReplicate6c (by decide))]
+      rw [runJvmResFast_invokestatic_step (stepStatic_asciiBytesReplicate6c (by decide) hwh31)]
       step_drop6c 26
       step_res_plain 5
       rw [runJvmResFast_invokestatic_step stepStatic_uintCtor6c]
@@ -2237,7 +2244,9 @@ theorem serializeRLE_equiv (cells : Array UInt64) (minX maxX minY maxY : Int32)
           [Algorithm.AsciiBytes.replicate (width * height) (UInt32.toUInt8 98) (by decide)] } :
           AlgHeap) = hp1 := rfl
       rw [hhp1]
-      rw [runJvmResFast_invokestatic_step (stepStatic_fillGrid6c hc1 hget_g0 (by decide))]
+      have hcsz31 : cells.size.toUInt32.toNat = cells.size := by
+        simp only [Nat.toUInt32]; exact Nat.mod_eq_of_lt (by omega)
+      rw [runJvmResFast_invokestatic_step (stepStatic_fillGrid6c hc1 hget_g0 (by decide) (by omega) (by omega))]
       have hhp2 : ({ hp1 with asciiArrays := hp1.asciiArrays.set gId (Algorithm.fillGrid cells
           minX minY width height Algorithm.rleAlive (by decide) 0 cells.size.toUInt32 g0) } :
           AlgHeap) = hp2 := rfl

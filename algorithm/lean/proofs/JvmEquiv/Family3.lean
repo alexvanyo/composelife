@@ -2178,7 +2178,7 @@ private theorem cellsToMacroCell_zero
   · rfl
 
 private theorem cellsToMacroCell_pre71
-    (cells : Array UInt64) (hne0 : (cells.size.toUInt32 == 0) = false)
+    (cells : Array UInt64) (hsz : cells.size < 2 ^ 31) (hne0 : (cells.size.toUInt32 == 0) = false)
     (cid : Nat) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt)
     (ar : List Algorithm.FlatHashLifeArena)
     (u64 : List (Array UInt64)) (asc : List Algorithm.AsciiBytes)
@@ -2224,7 +2224,9 @@ private theorem cellsToMacroCell_pre71
   heap_step_nonbranch_chunks; norm_res_fuel
   conv => lhs; arg 5; simp only [hsh]
   split_res_fuel 1
-  rw [runJvmResFast_invokestatic_step (stepStatic_cellBoundsLoop_heap hu)]; norm_res_fuel
+  have hcsz31 : cells.size.toUInt32.toNat = cells.size := by
+    simp only [Nat.toUInt32]; exact Nat.mod_eq_of_lt (by omega)
+  rw [runJvmResFast_invokestatic_step (stepStatic_cellBoundsLoop_heap hu (by omega) (by omega))]; norm_res_fuel
   have hkh : ∀ x : UInt64, x >>> 32 = Algorithm.keyHi x := fun _ => rfl
   have hkl : ∀ x : UInt64, x &&& 4294967295 = Algorithm.keyLo x := fun _ => rfl
   conv => lhs; arg 5; simp only [hkh, hkl]
@@ -2251,7 +2253,7 @@ private theorem cellsToMacroCell_pre71
   rfl
 
 theorem cellsToMacroCell_equiv
-    (cells : Array UInt64) (hsz : cells.size < 2 ^ 32)
+    (cells : Array UInt64) (hsz : cells.size < 2 ^ 31)
     (cid : Nat) (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt)
     (ar : List Algorithm.FlatHashLifeArena)
     (u64 : List (Array UInt64)) (asc : List Algorithm.AsciiBytes)
@@ -2268,7 +2270,7 @@ theorem cellsToMacroCell_equiv
   · have hne : cells.size.toUInt32 ≠ 0 := by
       intro h
       have hm := congrArg UInt32.toNat h
-      rw [show cells.size.toUInt32.toNat = cells.size % 2 ^ 32 from rfl, Nat.mod_eq_of_lt hsz,
+      rw [show cells.size.toUInt32.toNat = cells.size % 2 ^ 32 from rfl, Nat.mod_eq_of_lt (by omega),
         show (0 : UInt32).toNat = 0 from rfl] at hm
       exact hzero hm
     have hne0 : (cells.size.toUInt32 == 0) = false := beq_false_of_ne hne
@@ -2285,7 +2287,7 @@ theorem cellsToMacroCell_equiv
           10 (.i64 cb.1)) 12 (.i64 cb.2.1))
           14 (.pair (.boxedULong cb.2.2.1) (.boxedULong cb.2.2.2))) 15 (.i64 0))
           17 (.i64 (cb.2.2.1 - cb.1))) 19 (.i64 (cb.2.2.2 - cb.2.1))
-    have hpre71 := cellsToMacroCell_pre71 cells hne0 cid locs jh ar u64 asc hu h0 cb hcb
+    have hpre71 := cellsToMacroCell_pre71 cells hsz hne0 cid locs jh ar u64 asc hu h0 cb hcb
     have hdxdy :
         Algorithm.cellsToMacroCell cells =
           let span := max (cb.2.2.1 - cb.1) (cb.2.2.2 - cb.2.1) + 1

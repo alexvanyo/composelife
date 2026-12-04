@@ -92,7 +92,7 @@ theorem arenaL4IdxOk_of_table {a : Algorithm.FlatHashLifeArena} {id : UInt32}
     (ht : arenaL4TableOk a = true) (hlt : id < a.l4Count) :
     arenaL4IdxOk a id = true := by
   simp only [arenaL4TableOk, arenaL4IdxOk, Bool.and_eq_true, decide_eq_true_eq] at ht ⊢
-  rcases ht with ⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩
+  rcases ht with ⟨⟨⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, _⟩, _⟩
   have hid : id.toNat < a.l4Count.toNat := hlt
   omega
 
@@ -100,7 +100,7 @@ theorem arenaCellIdxOk_of_table {a : Algorithm.FlatHashLifeArena} {id : UInt32}
     (ht : arenaCellTableOk a = true) (hlt : id < a.cellCount) :
     arenaCellIdxOk a id = true := by
   simp only [arenaCellTableOk, arenaCellIdxOk, Bool.and_eq_true, decide_eq_true_eq] at ht ⊢
-  rcases ht with ⟨⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩
+  rcases ht with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, _⟩, _⟩
   have hid : id.toNat < a.cellCount.toNat := hlt
   omega
 
@@ -152,13 +152,13 @@ theorem arenaL4TableOk_internLevel4 {a : Algorithm.FlatHashLifeArena} {nw ne sw 
         · exact h
         · rename_i hge
           simp only [arenaL4TableOk, Bool.and_eq_true, decide_eq_true_eq, Array.size_set!] at h ⊢
-          rcases h with ⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩
+          rcases h with ⟨⟨⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩
           have hltN : a.l4Count.toNat < (a.l4Mask + 1).toNat := by
             have : ¬((a.l4Mask + 1).toNat ≤ a.l4Count.toNat) := hge; omega
           have hm : (a.l4Mask + 1).toNat = a.l4Mask.toNat + 1 := ui32_toNat_mask_add1 hcap
           have hc1 : (a.l4Count + 1).toNat = a.l4Count.toNat + 1 := by
             rw [UInt32.toNat_add]; simp only [UInt32.toNat_one]; omega
-          exact ⟨⟨⟨⟨⟨⟨⟨hcap, by omega⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩
+          exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨hcap, by omega⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩
 
 theorem arenaCellTableOk_internLevel4 {a : Algorithm.FlatHashLifeArena} {nw ne sw se : UInt64}
     (h : arenaCellTableOk a = true) : arenaCellTableOk (a.internLevel4 nw ne sw se).2 = true := by
@@ -188,13 +188,13 @@ theorem arenaCellTableOk_internCellNode {a : Algorithm.FlatHashLifeArena}
         · exact h
         · rename_i hge
           simp only [arenaCellTableOk, Bool.and_eq_true, decide_eq_true_eq, Array.size_set!] at h ⊢
-          rcases h with ⟨⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩
+          rcases h with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩
           have hltN : a.cellCount.toNat < (a.cellMask + 1).toNat := by
             have : ¬((a.cellMask + 1).toNat ≤ a.cellCount.toNat) := hge; omega
           have hm : (a.cellMask + 1).toNat = a.cellMask.toNat + 1 := ui32_toNat_mask_add1 hcap
           have hc1 : (a.cellCount + 1).toNat = a.cellCount.toNat + 1 := by
             rw [UInt32.toNat_add]; simp only [UInt32.toNat_one]; omega
-          exact ⟨⟨⟨⟨⟨⟨⟨⟨hcap, by omega⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩
+          exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcap, by omega⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩
 
 theorem internLevel4_remap_eq (a : Algorithm.FlatHashLifeArena) (nw ne sw se : UInt64) :
     (a.internLevel4 nw ne sw se).2.remapL4 = a.remapL4 ∧
@@ -403,7 +403,7 @@ theorem internLevel4_spec {a : Algorithm.FlatHashLifeArena} {nw ne sw se : UInt6
           dsimp only
           have hl4t' := hl4t
           simp only [arenaL4TableOk, Bool.and_eq_true, decide_eq_true_eq] at hl4t'
-          have hcap := hl4t'.1.1.1.1.1.1.1
+          have hcap := hl4t'.1.1.1.1.1.1.1.1.1
           have hltN : a.l4Count.toNat < (a.l4Mask + 1).toNat := by
             have : ¬((a.l4Mask + 1).toNat ≤ a.l4Count.toNat) := hge; omega
           have hm : (a.l4Mask + 1).toNat = a.l4Mask.toNat + 1 := ui32_toNat_mask_add1 hcap
@@ -414,8 +414,8 @@ theorem internLevel4_spec {a : Algorithm.FlatHashLifeArena} {nw ne sw se : UInt6
           · simp only [arenaValidGraph, Bool.and_eq_true]
             refine ⟨⟨⟨⟨?_, hv'.1.1.1.2⟩, hv'.1.1.2⟩, hv'.1.2⟩, natAll_true_iff.mpr fun i hi => ?_⟩
             · simp only [arenaL4TableOk, Bool.and_eq_true, decide_eq_true_eq, Array.size_set!] at hl4t ⊢
-              rcases hl4t with ⟨⟨⟨⟨⟨⟨⟨_, _⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩
-              exact ⟨⟨⟨⟨⟨⟨⟨hcap, by omega⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩
+              rcases hl4t with ⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩
+              exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨hcap, by omega⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩
             · exact arenaNodeGraphOk_of_mono_l4 (a := a) (by dsimp only; omega) rfl rfl rfl rfl rfl rfl rfl
                 (arenaValidGraph_node hv hi)
           · intro _
@@ -496,7 +496,7 @@ theorem internCellNode_spec {a : Algorithm.FlatHashLifeArena} {lvl : UInt8} {nw 
           dsimp only
           have hct' := hct
           simp only [arenaCellTableOk, Bool.and_eq_true, decide_eq_true_eq] at hct'
-          rcases hct' with ⟨⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, hnwS⟩, hneS⟩, hswS⟩, hseS⟩, hlvlS⟩, hpopS⟩, hsrS⟩
+          rcases hct' with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcap, hcnt⟩, hnwS⟩, hneS⟩, hswS⟩, hseS⟩, hlvlS⟩, hpopS⟩, hsrS⟩, hbkS⟩, hnxS⟩
           have hltN : a.cellCount.toNat < (a.cellMask + 1).toNat := by
             have : ¬((a.cellMask + 1).toNat ≤ a.cellCount.toNat) := hge; omega
           have hm : (a.cellMask + 1).toNat = a.cellMask.toNat + 1 := ui32_toNat_mask_add1 hcap
@@ -534,7 +534,7 @@ theorem internCellNode_spec {a : Algorithm.FlatHashLifeArena} {lvl : UInt8} {nw 
             have h56old := arenaValidGraph_cellCount56 hv
             refine ⟨⟨⟨⟨hv'.1.1.1.1, ?_⟩, by simp only [decide_eq_true_eq]; omega⟩, ?_⟩, fun i hi => ?_⟩
             · simp only [arenaCellTableOk, Bool.and_eq_true, decide_eq_true_eq, Array.size_set!]
-              exact ⟨⟨⟨⟨⟨⟨⟨⟨hcap, by omega⟩, hnwS⟩, hneS⟩, hswS⟩, hseS⟩, hlvlS⟩, hpopS⟩, hsrS⟩
+              exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcap, by omega⟩, hnwS⟩, hneS⟩, hswS⟩, hseS⟩, hlvlS⟩, hpopS⟩, hsrS⟩, hbkS⟩, hnxS⟩
             · simp only [beq_iff_eq]
               intro k hk
               rw [array_getElem!_set!_ne _ _ _ _ (by omega)]

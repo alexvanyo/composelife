@@ -20,8 +20,10 @@ import proofs.JvmEquiv.SubBatch23
 namespace Algorithm.JvmVerification
 open Algorithm.JvmBytecode
 
+set_option maxHeartbeats 800000 in
 theorem flatHashLifeArena_expandLevel4Centered_equiv (arena : Algorithm.FlatHashLifeArena) (l4Id : UInt32)
-    (hb : L4IdxBounds arena l4Id) :
+    (hb : L4IdxBounds arena l4Id)
+    (h4 : arenaL4TableOk arena = true) (hC : arenaCellTableOk arena = true) :
     (runJvmRes 200 f_Algorithm_FlatHashLifeArena_expandLevel4Centered_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 l4Id)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
@@ -33,7 +35,8 @@ theorem flatHashLifeArena_expandLevel4Centered_equiv (arena : Algorithm.FlatHash
 
 set_option maxHeartbeats 800000 in
 theorem flatHashLifeArena_centeredSubnode_equiv (arena : Algorithm.FlatHashLifeArena) (nodeId : UInt32)
-    (hb : CellChildrenBounds arena nodeId) :
+    (hb : CellChildrenBounds arena nodeId)
+    (h4 : arenaL4TableOk arena = true) (hC : arenaCellTableOk arena = true) :
     (runJvmRes 200 f_Algorithm_FlatHashLifeArena_centeredSubnode_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 nodeId)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
@@ -47,7 +50,8 @@ theorem flatHashLifeArena_centeredSubnode_equiv (arena : Algorithm.FlatHashLifeA
 
 set_option maxHeartbeats 800000 in
 theorem flatHashLifeArena_centeredHorizontal_equiv (arena : Algorithm.FlatHashLifeArena) (wId eId : UInt32)
-    (hbw : CellChildrenBounds arena wId) (hbe : CellChildrenBounds arena eId) :
+    (hbw : CellChildrenBounds arena wId) (hbe : CellChildrenBounds arena eId)
+    (h4 : arenaL4TableOk arena = true) (hC : arenaCellTableOk arena = true) :
     (runJvmRes 200 f_Algorithm_FlatHashLifeArena_centeredHorizontal_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 wId), (2, .i32 eId)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
@@ -64,7 +68,8 @@ theorem flatHashLifeArena_centeredHorizontal_equiv (arena : Algorithm.FlatHashLi
 
 set_option maxHeartbeats 800000 in
 theorem flatHashLifeArena_centeredVertical_equiv (arena : Algorithm.FlatHashLifeArena) (nId sId : UInt32)
-    (hbn : CellChildrenBounds arena nId) (hbs : CellChildrenBounds arena sId) :
+    (hbn : CellChildrenBounds arena nId) (hbs : CellChildrenBounds arena sId)
+    (h4 : arenaL4TableOk arena = true) (hC : arenaCellTableOk arena = true) :
     (runJvmRes 200 f_Algorithm_FlatHashLifeArena_centeredVertical_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 nId), (2, .i32 sId)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
@@ -81,7 +86,8 @@ theorem flatHashLifeArena_centeredVertical_equiv (arena : Algorithm.FlatHashLife
 
 set_option maxHeartbeats 800000 in
 theorem flatHashLifeArena_centeredSubSubnode_equiv (arena : Algorithm.FlatHashLifeArena) (nodeId : UInt32)
-    (hb : CellGrandchildrenBounds arena nodeId) :
+    (hb : CellGrandchildrenBounds arena nodeId)
+    (h4 : arenaL4TableOk arena = true) (hC : arenaCellTableOk arena = true) :
     (runJvmRes 200 f_Algorithm_FlatHashLifeArena_centeredSubSubnode_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 nodeId)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
@@ -99,16 +105,185 @@ theorem flatHashLifeArena_centeredSubSubnode_equiv (arena : Algorithm.FlatHashLi
   step_flat_tree f_Algorithm_FlatHashLifeArena_centeredSubSubnode_prog
   all_goals (simp only [Algorithm.FlatHashLifeArena.centeredSubSubnode]; close_flat_leaf)
 
+private def expandCenteredBody (arena : Algorithm.FlatHashLifeArena)
+    (nodeId ek ek1 : UInt32) (lvl : UInt8) : UInt32 × Algorithm.FlatHashLifeArena :=
+  let idx := nodeId.toNat
+  let nw := arena.cellNw[idx]!
+  let (nw_se, a1) := arena.internCellNode lvl ek ek ek nw
+  let ne := a1.cellNe[idx]!
+  let (ne_sw, a2) := a1.internCellNode lvl ek ek ne ek
+  let sw := a2.cellSw[idx]!
+  let (sw_ne, a3) := a2.internCellNode lvl ek sw ek ek
+  let se := a3.cellSe[idx]!
+  let (se_nw, a4) := a3.internCellNode lvl se ek ek ek
+  let (q_nw, a5) := a4.internCellNode (lvl + 1) ek1 ek1 ek1 nw_se
+  let (q_ne, a6) := a5.internCellNode (lvl + 1) ek1 ek1 ne_sw ek1
+  let (q_sw, a7) := a6.internCellNode (lvl + 1) ek1 sw_ne ek1 ek1
+  let (q_se, a8) := a7.internCellNode (lvl + 1) se_nw ek1 ek1 ek1
+  a8.internCellNode (lvl + 2) q_nw q_ne q_sw q_se
+
+private theorem expandCentered_eq_body (arena : Algorithm.FlatHashLifeArena) (nodeId : UInt32)
+    (hge : ¬(arena.cellCount ≤ nodeId)) :
+    arena.expandCentered nodeId =
+      expandCenteredBody arena nodeId
+        (Algorithm.emptyNodeForLevel (arena.cellLevel[nodeId.toNat]!.toUInt32 - 1))
+        (Algorithm.emptyNodeForLevel arena.cellLevel[nodeId.toNat]!.toUInt32)
+        arena.cellLevel[nodeId.toNat]! := by
+  rw [Algorithm.FlatHashLifeArena.expandCentered, ite_eq_right (by simpa [ge_iff_le] using hge)]
+  rfl
+
+private theorem runJvmResFast_goto_sb23b {f1 pc target : Nat} {prog rest : List JvmInstr} {st : JvmState} :
+    runJvmResFast (f1 + 1) prog pc (.goto target :: rest) st =
+      runJvmResFast f1 prog target (prog.drop target) { st with pc := target } := by
+  rw [runJvmResFast_at_branch_cons f1 prog pc (.goto target) rest st rfl]; rfl
+
+private theorem expandCentered_from71 (arena : Algorithm.FlatHashLifeArena)
+    (nodeId ek ek1 : UInt32) (lvl : UInt8) (locs : Nat → JvmVal) (fuel : Nat)
+    (hfuel : fuel ≥ 140)
+    (h0 : locs 0 = .ext (.arenaRef 0)) (h1 : locs 1 = .i32 nodeId)
+    (h4l : locs 4 = .i32 lvl.toInt8.toInt32.toUInt32)
+    (h6 : locs 6 = .i32 ek) (h7 : locs 7 = .i32 ek1)
+    (h31 : nodeId.toNat < 2147483648)
+    (hne : nodeId.toNat < arena.cellNe.size)
+    (hsw : nodeId.toNat < arena.cellSw.size) (hse : nodeId.toNat < arena.cellSe.size)
+    (h4 : arenaL4TableOk arena = true) (hC : arenaCellTableOk arena = true) :
+    (runJvmResFast fuel f_Algorithm_FlatHashLifeArena_expandCentered_prog 71
+      (f_Algorithm_FlatHashLifeArena_expandCentered_prog.drop 71)
+      ⟨71, [.i32 arena.cellNw[nodeId.toNat]!], locs, {}, ⟨[arena], [], []⟩⟩).map (fun p => (p.1, p.2.heap.arenas)) =
+      some (.i32 (expandCenteredBody arena nodeId ek ek1 lvl).1,
+        [(expandCenteredBody arena nodeId ek ek1 lvl).2]) := by
+  obtain ⟨df, rfl⟩ : ∃ df, fuel = df + 140 := ⟨fuel - 140, by omega⟩
+  have hlocs : locs = setLocal (setLocal (setLocal (setLocal (setLocal locs
+      0 (.ext (.arenaRef 0))) 1 (.i32 nodeId)) 4 (.i32 lvl.toInt8.toInt32.toUInt32))
+      6 (.i32 ek)) 7 (.i32 ek1) := by
+    funext i; unfold setLocal
+    rcases i with _ | _ | _ | _ | _ | _ | _ | _ | n <;> simp_all
+  rw [hlocs]; clear hlocs
+  unfold expandCenteredBody
+  dsimp only
+  -- a1
+  have h1_4 : arenaL4TableOk (arena.internCellNode lvl ek ek ek arena.cellNw[nodeId.toNat]!).2 = true :=
+    arenaL4TableOk_internCellNode h4
+  have h1_C : arenaCellTableOk (arena.internCellNode lvl ek ek ek arena.cellNw[nodeId.toNat]!).2 = true :=
+    arenaCellTableOk_internCellNode hC
+  have h1_ne : nodeId.toNat < (arena.internCellNode lvl ek ek ek arena.cellNw[nodeId.toNat]!).2.cellNe.size := by
+    rw [internCellNode_size_cellNe]; exact hne
+  have h1_sw : nodeId.toNat < (arena.internCellNode lvl ek ek ek arena.cellNw[nodeId.toNat]!).2.cellSw.size := by
+    rw [internCellNode_size_cellSw]; exact hsw
+  have h1_se : nodeId.toNat < (arena.internCellNode lvl ek ek ek arena.cellNw[nodeId.toNat]!).2.cellSe.size := by
+    rw [internCellNode_size_cellSe]; exact hse
+  flat_step_through "internCellNode-gt5aIGQ"
+  (conv => lhs; dsimp only [getArenaU32]; simp only [u8_sext_toUInt8])
+  generalize arena.internCellNode lvl ek ek ek arena.cellNw[nodeId.toNat]! = p1 at h1_4 h1_C h1_ne h1_sw h1_se ⊢
+  rcases p1 with ⟨nw_se, a1⟩; dsimp only at h1_4 h1_C h1_ne h1_sw h1_se ⊢
+  -- a2
+  have h2_4 : arenaL4TableOk (a1.internCellNode lvl ek ek a1.cellNe[nodeId.toNat]! ek).2 = true :=
+    arenaL4TableOk_internCellNode h1_4
+  have h2_C : arenaCellTableOk (a1.internCellNode lvl ek ek a1.cellNe[nodeId.toNat]! ek).2 = true :=
+    arenaCellTableOk_internCellNode h1_C
+  have h2_sw : nodeId.toNat < (a1.internCellNode lvl ek ek a1.cellNe[nodeId.toNat]! ek).2.cellSw.size := by
+    rw [internCellNode_size_cellSw]; exact h1_sw
+  have h2_se : nodeId.toNat < (a1.internCellNode lvl ek ek a1.cellNe[nodeId.toNat]! ek).2.cellSe.size := by
+    rw [internCellNode_size_cellSe]; exact h1_se
+  flat_step_through "internCellNode-gt5aIGQ"
+  (conv => lhs; dsimp only [getArenaU32]; simp only [u8_sext_toUInt8])
+  generalize a1.internCellNode lvl ek ek a1.cellNe[nodeId.toNat]! ek = p2 at h2_4 h2_C h2_sw h2_se ⊢
+  rcases p2 with ⟨ne_sw, a2⟩; dsimp only at h2_4 h2_C h2_sw h2_se ⊢
+  -- a3
+  have h3_4 : arenaL4TableOk (a2.internCellNode lvl ek a2.cellSw[nodeId.toNat]! ek ek).2 = true :=
+    arenaL4TableOk_internCellNode h2_4
+  have h3_C : arenaCellTableOk (a2.internCellNode lvl ek a2.cellSw[nodeId.toNat]! ek ek).2 = true :=
+    arenaCellTableOk_internCellNode h2_C
+  have h3_se : nodeId.toNat < (a2.internCellNode lvl ek a2.cellSw[nodeId.toNat]! ek ek).2.cellSe.size := by
+    rw [internCellNode_size_cellSe]; exact h2_se
+  flat_step_through "internCellNode-gt5aIGQ"
+  (conv => lhs; dsimp only [getArenaU32]; simp only [u8_sext_toUInt8])
+  generalize a2.internCellNode lvl ek a2.cellSw[nodeId.toNat]! ek ek = p3 at h3_4 h3_C h3_se ⊢
+  rcases p3 with ⟨sw_ne, a3⟩; dsimp only at h3_4 h3_C h3_se ⊢
+  -- a4
+  have h4_4 : arenaL4TableOk (a3.internCellNode lvl a3.cellSe[nodeId.toNat]! ek ek ek).2 = true :=
+    arenaL4TableOk_internCellNode h3_4
+  have h4_C : arenaCellTableOk (a3.internCellNode lvl a3.cellSe[nodeId.toNat]! ek ek ek).2 = true :=
+    arenaCellTableOk_internCellNode h3_C
+  flat_step_through "internCellNode-gt5aIGQ"
+  (conv => lhs; dsimp only [getArenaU32]; simp only [u8_sext_toUInt8])
+  generalize a3.internCellNode lvl a3.cellSe[nodeId.toNat]! ek ek ek = p4 at h4_4 h4_C ⊢
+  rcases p4 with ⟨se_nw, a4⟩; dsimp only at h4_4 h4_C ⊢
+  -- a5..a9 + return (depth 5 after generalizing a1..a4)
+  flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_expandCentered_prog
+  close_flat_leaf
+
 theorem flatHashLifeArena_expandCentered_equiv (arena : Algorithm.FlatHashLifeArena) (nodeId : UInt32)
-    (hb : CellIdxBounds arena nodeId) :
+    (hb : CellIdxBounds arena nodeId)
+    (h4 : arenaL4TableOk arena = true) (hC : arenaCellTableOk arena = true) :
     (runJvmRes 300 f_Algorithm_FlatHashLifeArena_expandCentered_prog
       (initJvmState [(0, (.ext (.arenaRef 0))), (1, .i32 nodeId)] [arena])).map
         (fun p => (p.1, p.2.heap.arenas)) =
       some (.i32 (arena.expandCentered nodeId).1, [(arena.expandCentered nodeId).2]) := by
-  rcases hb with ⟨_, _, _, _, _, _, _, _⟩
+  rcases hb with ⟨h31, hnw, hne, hsw, hse, hlv, _, _⟩
   apply runJvmRes_map_of_runJvmResFast0 _ 300 _ _ _ rfl
-  step_flat_tree f_Algorithm_FlatHashLifeArena_expandCentered_prog
-  all_goals (simp only [Algorithm.FlatHashLifeArena.expandCentered, Algorithm.emptyNodeForLevel]; close_flat_leaf)
+  flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_expandCentered_prog
+  by_cases hge : arena.cellCount ≤ nodeId
+  · (conv => lhs; rw [ite_eq_left (by rw [compareUnsigned_sle']; exact decide_eq_true hge)])
+    flat_norm_opaque
+    flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_expandCentered_prog
+    simp only [Algorithm.FlatHashLifeArena.expandCentered, ge_iff_le, hge, ↓reduceIte, Algorithm.UNCOMPUTED]
+  · (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false hge]; exact Bool.false_ne_true)])
+    flat_norm_opaque
+    flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_expandCentered_prog
+    have hlvl_and : (arena.cellLevel[nodeId.toNat]!.toInt8.toInt32.toUInt32 &&& 255) =
+        arena.cellLevel[nodeId.toNat]!.toUInt32 := Jvm.u8_and255_sext_jvm _
+    (conv => lhs; simp only [getArenaU8, hlvl_and])
+    have hbody := expandCentered_eq_body arena nodeId hge
+    rw [hbody]
+    by_cases hk : arena.cellLevel[nodeId.toNat]!.toUInt32 - 1 ≤ 4
+    · (conv => lhs; rw [ite_eq_left (by rw [compareUnsigned_sle']; exact decide_eq_true hk)])
+      flat_norm_opaque
+      flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_expandCentered_prog
+      by_cases hk1 : arena.cellLevel[nodeId.toNat]!.toUInt32 ≤ 4
+      · (conv => lhs; rw [ite_eq_left (by rw [compareUnsigned_sle']; exact decide_eq_true hk1)])
+        flat_norm_opaque
+        flat_step_through "get-pVg5ArA"
+        (conv => lhs; dsimp only [getArenaU32])
+        simp only [Algorithm.emptyNodeForLevel, hk, hk1, ↓reduceIte]
+        exact expandCentered_from71 arena nodeId 0 0 arena.cellLevel[nodeId.toNat]! _ _ (by omega)
+          rfl rfl rfl rfl rfl h31 hne hsw hse h4 hC
+      · (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false hk1]; exact Bool.false_ne_true)])
+        flat_norm_opaque
+        flat_step_through "constructor-impl"
+        flat_step_one_chunk
+        (conv => lhs; arg 2; rw [runJvmResFast_goto_sb23b])
+        flat_norm_opaque
+        flat_step_through "get-pVg5ArA"
+        (conv => lhs; dsimp only [getArenaU32])
+        simp only [Algorithm.emptyNodeForLevel, hk, hk1, ↓reduceIte]
+        exact expandCentered_from71 arena nodeId 0 (arena.cellLevel[nodeId.toNat]!.toUInt32 - 5)
+          arena.cellLevel[nodeId.toNat]! _ _ (by omega)
+          rfl rfl rfl rfl rfl h31 hne hsw hse h4 hC
+    · (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false hk]; exact Bool.false_ne_true)])
+      flat_norm_opaque
+      flat_step_blk_opaque f_Algorithm_FlatHashLifeArena_expandCentered_prog
+      by_cases hk1 : arena.cellLevel[nodeId.toNat]!.toUInt32 ≤ 4
+      · (conv => lhs; rw [ite_eq_left (by rw [compareUnsigned_sle']; exact decide_eq_true hk1)])
+        flat_norm_opaque
+        flat_step_through "get-pVg5ArA"
+        (conv => lhs; dsimp only [getArenaU32])
+        simp only [Algorithm.emptyNodeForLevel, hk, hk1, ↓reduceIte]
+        exact expandCentered_from71 arena nodeId (arena.cellLevel[nodeId.toNat]!.toUInt32 - 1 - 5) 0
+          arena.cellLevel[nodeId.toNat]! _ _ (by omega)
+          rfl rfl rfl rfl rfl h31 hne hsw hse h4 hC
+      · (conv => lhs; rw [ite_eq_right (by rw [compareUnsigned_sle', decide_eq_false hk1]; exact Bool.false_ne_true)])
+        flat_norm_opaque
+        flat_step_through "constructor-impl"
+        flat_step_one_chunk
+        (conv => lhs; arg 2; rw [runJvmResFast_goto_sb23b])
+        flat_norm_opaque
+        flat_step_through "get-pVg5ArA"
+        (conv => lhs; dsimp only [getArenaU32])
+        simp only [Algorithm.emptyNodeForLevel, hk, hk1, ↓reduceIte]
+        exact expandCentered_from71 arena nodeId (arena.cellLevel[nodeId.toNat]!.toUInt32 - 1 - 5)
+          (arena.cellLevel[nodeId.toNat]!.toUInt32 - 5) arena.cellLevel[nodeId.toNat]! _ _ (by omega)
+          rfl rfl rfl rfl rfl h31 hne hsw hse h4 hC
 
 theorem getRemapCell_guard_of_lt31 {a : Algorithm.FlatHashLifeArena} (h : a.remapCell.size < 2147483648)
     (id : UInt32) :
@@ -299,7 +474,7 @@ theorem flatHashLifeArena_expandFrame_equiv (arena : Algorithm.FlatHashLifeArena
             (a9.cellLevel[nodeId.toNat]! - 1) n01 n02 n11 n12).2.internCellNode
             (a9.cellLevel[nodeId.toNat]! - 1) n10 n11 n20 n21).2.internCellNode
             (a9.cellLevel[nodeId.toNat]! - 1) n11 n12 n21 n22).2.remapL4.size := by rw [hrm_b4]; exact hb4_sz9
-    clear hv hv1 hv2 hv3 hv4 hv5 hv6 hv7 hv8 hv9 hm1 hm2 hm3 hm4 hm5 hm6 hm7 hm8 hm9
+    clear hv hv1 hv2 hv3 hv4 hv5 hv6 hv7 hv8 hm1 hm2 hm3 hm4 hm5 hm6 hm7 hm8 hm9
       hm12 hm13 hm14 hm15 hm16 hm17 hm18 hm19 hlvl hk
       hg1 hg2 hg3 hg4 hg5 hg6 hg7 hg8 hg9 hrm_b4
     simp only [sb23b_add_1, sb23b_add_2, sb23b_add_3, sb23b_add_4] at hb1_31 hb2_31 hb3_31 hb4_31 hb1_b4 hb2_b4 hb3_b4 hb4_b4 hb1_sz9 hb2_sz9 hb3_sz9 hb4_sz9

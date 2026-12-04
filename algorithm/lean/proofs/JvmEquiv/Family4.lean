@@ -2997,7 +2997,8 @@ private theorem stepStatic_life105Bounds
     {pc : Nat} {maxY minY minX limit i : UInt32} {cId : Nat}
     {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} {cells : Array UInt64}
-    (hget : hp.u64Arrays[cId]? = some cells) :
+    (hget : hp.u64Arrays[cId]? = some cells)
+    (hlim : limit.toNat ≤ cells.size) (hlim31 : limit.toNat < 2147483648) :
     stepInvokeStatic ⟨pc, .i32 maxY :: .i32 minY :: .i32 minX :: .i32 limit :: .i32 i ::
         .ext (.u64Ref cId) :: rest, locs, jh, hp⟩
       "com/alexvanyo/composelife/model/Life105LeanKt" "f_Algorithm_life105Bounds-lLpu_l0" "([JIIIII)Lkotlin/Pair;" =
@@ -3009,11 +3010,13 @@ private theorem stepStatic_life105Bounds
       "com/alexvanyo/composelife/model/Life105LeanKt" "f_Algorithm_life105Bounds-lLpu_l0" "([JIIIII)Lkotlin/Pair;" =
       match hp.u64Arrays[cId]? with
       | some cs =>
-        let b := Algorithm.life105Bounds cs i limit minX.toInt32 minY.toInt32 maxY.toInt32
-        .inl (some ⟨pc + 1, .pair (.boxedInt b.1.toUInt32)
-          (.pair (.boxedInt b.2.1.toUInt32) (.boxedInt b.2.2.toUInt32)) :: rest, locs, jh, hp⟩)
+        if limit.toNat ≤ cs.size && limit.toNat < 2147483648 then
+          let b := Algorithm.life105Bounds cs i limit minX.toInt32 minY.toInt32 maxY.toInt32
+          .inl (some ⟨pc + 1, .pair (.boxedInt b.1.toUInt32)
+            (.pair (.boxedInt b.2.1.toUInt32) (.boxedInt b.2.2.toUInt32)) :: rest, locs, jh, hp⟩)
+        else .inr none
       | none => .inr none := rfl
-  rw [hfn, hget]
+  rw [hfn, hget]; simp [hlim, hlim31]
 
 private theorem stepStatic_serializeLife105Block
     {pc : Nat} {maxY minY minX : UInt32} {cId : Nat}
@@ -3041,7 +3044,8 @@ private theorem stepStatic_life105Rest
     {pc : Nat} {accId : Nat} {limit i minX : UInt32} {cId : Nat}
     {rest : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} {cells acc : Array UInt64}
-    (hc : hp.u64Arrays[cId]? = some cells) (ha : hp.u64Arrays[accId]? = some acc) :
+    (hc : hp.u64Arrays[cId]? = some cells) (ha : hp.u64Arrays[accId]? = some acc)
+    (hlim : limit.toNat ≤ cells.size) (hlim31 : limit.toNat < 2147483648) :
     stepInvokeStatic ⟨pc, .ext (.u64Ref accId) :: .i32 limit :: .i32 i :: .i32 minX ::
         .ext (.u64Ref cId) :: rest, locs, jh, hp⟩
       "com/alexvanyo/composelife/model/Life105LeanKt" "f_Algorithm_life105Rest-dlT0rtU" "([JIII[J)[J" =
@@ -3053,11 +3057,13 @@ private theorem stepStatic_life105Rest
       "com/alexvanyo/composelife/model/Life105LeanKt" "f_Algorithm_life105Rest-dlT0rtU" "([JIII[J)[J" =
       match hp.u64Arrays[cId]?, hp.u64Arrays[accId]? with
       | some cs, some ac =>
-        .inl (some ⟨pc + 1, .ext (.u64Ref hp.u64Arrays.length) :: rest, locs, jh,
-          { hp with u64Arrays := hp.u64Arrays ++
-            [Algorithm.life105Rest cs minX.toInt32 i limit ac] }⟩)
+        if limit.toNat ≤ cs.size && limit.toNat < 2147483648 then
+          .inl (some ⟨pc + 1, .ext (.u64Ref hp.u64Arrays.length) :: rest, locs, jh,
+            { hp with u64Arrays := hp.u64Arrays ++
+              [Algorithm.life105Rest cs minX.toInt32 i limit ac] }⟩)
+        else .inr none
       | _, _ => .inr none := rfl
-  rw [hfn, hc, ha]
+  rw [hfn, hc, ha]; simp [hlim, hlim31]
 
 private theorem serializeLife105_loop_drain (rem : Nat) :
     ∀ (fuel : UInt32) (cId : Nat) (cells : Array UInt64)
@@ -3218,11 +3224,106 @@ private theorem serializeLife105_loop_drain (rem : Nat) :
       rw [h34 f (by omega), hrec (f - 34) (by omega),
         show f - 34 - (6 + 34 * rem) = f - (6 + 34 * (rem + 1)) by omega]
 
+private theorem copyU64_size_eq (src : Array UInt64) (lim i : UInt32) (dst : Array UInt64) :
+    (Algorithm.copyU64 src lim i dst).size = dst.size := by
+  induction hk : (lim.toNat - i.toNat) generalizing i dst with
+  | zero =>
+    rw [Algorithm.copyU64]; split
+    · rename_i hlt; have : i.toNat < lim.toNat := hlt; omega
+    · rfl
+  | succ k ih =>
+    rw [Algorithm.copyU64]; split
+    · rename_i hlt
+      have hlt_n : i.toNat < lim.toNat := hlt
+      have hlim : lim.toNat < 2 ^ 32 := lim.toBitVec.isLt
+      have hi1 : (i + 1).toNat = i.toNat + 1 := by
+        rw [UInt32.toNat_add]; simp only [UInt32.toNat_one]; exact Nat.mod_eq_of_lt (by omega)
+      rw [ih (i + 1) (dst.set! i.toNat src[i.toNat]!) (by omega), Array.size_set!]
+    · rfl
+
+private theorem array_set_zero_get_zero (a : Array UInt64) (v : UInt64) (h : 0 < a.size) :
+    (a.set! 0 v)[0]! = v := by
+  simp [Array.set!, Array.setIfInBounds, h]
+
+private theorem u64Buf_push_meta (b : Algorithm.U64Buf) (x : UInt64) (hb : 0 < b.size) :
+    0 < (Algorithm.U64Buf.push b x).size ∧
+    (Algorithm.U64Buf.push b x)[0]! = (b[0]!.toUInt32 + 1).toUInt64 := by
+  unfold Algorithm.U64Buf.push
+  dsimp only
+  split
+  · have hpos : 0 < (b.set! (b[0]!.toUInt32 + 1).toNat x).size := by simp [hb]
+    exact ⟨by rw [Array.size_set!]; exact hpos, array_set_zero_get_zero _ _ hpos⟩
+  · have hodd : 0 < (2 * b.size.toUInt32 + 1).toNat := by
+      have hm : (2 * b.size.toUInt32 + 1).toNat % 2 = 1 := by
+        rw [UInt32.toNat_add, UInt32.toNat_mul]
+        have h2 : (2 : UInt32).toNat = 2 := rfl
+        have h1 : (1 : UInt32).toNat = 1 := rfl
+        rw [h2, h1]; omega
+      omega
+    have hpos : 0 < ((Algorithm.copyU64 b b.size.toUInt32 0
+        (Array.replicate (2 * b.size.toUInt32 + 1).toNat 0)).set!
+        (b[0]!.toUInt32 + 1).toNat x).size := by
+      rw [Array.size_set!, copyU64_size_eq, Array.size_replicate]; exact hodd
+    exact ⟨by rw [Array.size_set!]; exact hpos, array_set_zero_get_zero _ _ hpos⟩
+
+private theorem life105Rest_toArray_size_le (cells : Array UInt64) (minX : Int32)
+    (h31 : cells.size < 2 ^ 31) :
+    (Algorithm.U64Buf.toArray
+      (Algorithm.life105Rest cells minX 0 cells.size.toUInt32 Algorithm.U64Buf.empty)).size ≤
+      cells.size := by
+  have hgen : ∀ (k : Nat) (i : UInt32) (acc : Algorithm.U64Buf),
+      cells.size.toUInt32.toNat - i.toNat = k →
+      0 < acc.size →
+      acc[0]!.toUInt32.toNat + k < 2 ^ 31 →
+      0 < (Algorithm.life105Rest cells minX i cells.size.toUInt32 acc).size ∧
+      (Algorithm.life105Rest cells minX i cells.size.toUInt32 acc)[0]!.toUInt32.toNat ≤
+        acc[0]!.toUInt32.toNat + k := by
+    intro k
+    induction k with
+    | zero =>
+      intro i acc hk hpos hlt
+      rw [Algorithm.life105Rest]
+      split
+      · rename_i hlt'; have h1 : i.toNat < cells.size.toUInt32.toNat := hlt'; omega
+      · exact ⟨hpos, by omega⟩
+    | succ k ih =>
+      intro i acc hk hpos hlt
+      rw [Algorithm.life105Rest]
+      have hcsz : cells.size.toUInt32.toNat = cells.size := by
+        simp only [Nat.toUInt32]; exact Nat.mod_eq_of_lt (by omega)
+      have hilt : i < cells.size.toUInt32 := UInt32.lt_iff_toNat_lt.mpr (by omega)
+      simp only [hilt, ↓reduceDIte]
+      have hi1 : (i + 1).toNat = i.toNat + 1 := by
+        rw [UInt32.toNat_add]; simp only [UInt32.toNat_one]; exact Nat.mod_eq_of_lt (by omega)
+      split
+      · obtain ⟨hp, hle⟩ := ih (i + 1) acc (by omega) hpos (by omega)
+        exact ⟨hp, by omega⟩
+      · obtain ⟨hp1, h01⟩ := u64Buf_push_meta acc cells[i.toNat]! hpos
+        have h32_64_32 : ∀ x : UInt32, x.toUInt64.toUInt32.toNat = x.toNat := fun x => by
+          rw [UInt64.toNat_toUInt32, UInt32.toNat_toUInt64]
+          exact Nat.mod_eq_of_lt x.toBitVec.isLt
+        have hcnt1 : (Algorithm.U64Buf.push acc cells[i.toNat]!)[0]!.toUInt32.toNat =
+            acc[0]!.toUInt32.toNat + 1 := by
+          rw [h01, h32_64_32, UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+        obtain ⟨hp, hle⟩ := ih (i + 1) _ (by omega) hp1 (by omega)
+        exact ⟨hp, by omega⟩
+  have hcsz : cells.size.toUInt32.toNat = cells.size := by
+    simp only [Nat.toUInt32]; exact Nat.mod_eq_of_lt (by omega)
+  have h0e : Algorithm.U64Buf.empty[0]!.toUInt32.toNat = 0 := by decide
+  have hpe : 0 < Algorithm.U64Buf.empty.size := by decide
+  obtain ⟨_, hle⟩ := hgen cells.size 0 Algorithm.U64Buf.empty (by simp [hcsz]) hpe (by omega)
+  simp only [Algorithm.U64Buf.toArray, Array.size_extract]
+  have h1 : ((Algorithm.life105Rest cells minX 0 cells.size.toUInt32 Algorithm.U64Buf.empty)[0]!.toUInt32 + 1).toNat =
+      (Algorithm.life105Rest cells minX 0 cells.size.toUInt32 Algorithm.U64Buf.empty)[0]!.toUInt32.toNat + 1 := by
+    rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+  omega
+
 private theorem serializeLife105_loop_from6 (fuelN : Nat) :
     ∀ (fuel : UInt32) (cId : Nat) (cells : Array UInt64)
       (block : Array String) (j : UInt32) (acc : Algorithm.GrowBuf String)
       (locs : Nat → JvmVal) (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap),
       fuel.toNat = fuelN →
+      cells.size < 2 ^ 31 →
       block.size < 2 ^ 31 →
       (∀ cs minX minY maxY, (Algorithm.serializeLife105Block cs minX minY maxY).size < 2 ^ 31) →
       locs 0 = .i32 fuel → locs 1 = .ext (.u64Ref cId) → locs 2 = .strArr block →
@@ -3236,7 +3337,7 @@ private theorem serializeLife105_loop_from6 (fuelN : Nat) :
         st'.heap.asciiArrays = hp.asciiArrays := by
   induction fuelN with
   | zero =>
-    intro fuel cId cells block j acc locs jh hp hfuelN hblk31 hblocks31 hl0 hl1 hl2 hl3 hl4 hcells
+    intro fuel cId cells block j acc locs jh hp hfuelN _hcells31 hblk31 hblocks31 hl0 hl1 hl2 hl3 hl4 hcells
     have hfuel0 : fuel = 0 :=
       UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq (by exact hfuelN))
     let rem := block.size.toUInt32.toNat - j.toNat
@@ -3257,7 +3358,7 @@ private theorem serializeLife105_loop_from6 (fuelN : Nat) :
     rw [runJvmResFast_aload, h4']; norm_res_fuel
     exact runJvmResFast_areturn_step
   | succ fuelN' ih =>
-    intro fuel cId cells block j acc locs jh hp hfuelN hblk31 hblocks31 hl0 hl1 hl2 hl3 hl4 hcells
+    intro fuel cId cells block j acc locs jh hp hfuelN hcells31 hblk31 hblocks31 hl0 hl1 hl2 hl3 hl4 hcells
     have hfuel_ne : fuel ≠ 0 := by
       intro h0
       rw [h0] at hfuelN
@@ -3364,8 +3465,12 @@ private theorem serializeLife105_loop_from6 (fuelN : Nat) :
         dsimp only [locsNext]; rw [setLocal_ne (by decide), setLocal_self]
       have hln4 : locsNext 4 = .ext (.strGrowBuf acc') := by
         dsimp only [locsNext]; rw [setLocal_self]
+      have hrest31 : rest.size < 2 ^ 31 :=
+        Nat.lt_of_le_of_lt (life105Rest_toArray_size_le cells minX hcells31) hcells31
+      have hcsz31 : cells.size.toUInt32.toNat = cells.size := by
+        simp only [Nat.toUInt32]; exact Nat.mod_eq_of_lt (by omega)
       rcases ih (fuel - 1) hp2.u64Arrays.length rest block' 0 acc' locsNext jh hp3
-          hfm1_toNat (hblocks31 cells minX b.2.1 b.2.2) hblocks31 hln0 hln1 hln2 hln3 hln4
+          hfm1_toNat hrest31 (hblocks31 cells minX b.2.1 b.2.2) hblocks31 hln0 hln1 hln2 hln3 hln4
           hrest_get with
         ⟨fRec, st', hrec, hjh', har', hasc'⟩
       have hloop_eq : Algorithm.serializeLife105.loop fuel cells block j acc =
@@ -3415,7 +3520,7 @@ private theorem serializeLife105_loop_from6 (fuelN : Nat) :
       rw [runJvmResFast_uintCtor]; norm_res_fuel
       rw [runJvmResFast_iload, setLocal_self]; norm_res_fuel
       rw [runJvmResFast_iload, setLocal_self]; norm_res_fuel
-      rw [runJvmResFast_invokestatic_step (hs := stepStatic_life105Bounds hcells)]
+      rw [runJvmResFast_invokestatic_step (hs := stepStatic_life105Bounds hcells (by omega) (by omega))]
       rw [show (kCell >>> 32).toUInt32 = Algorithm.cellKeyX kCell from rfl,
         show kCell.toUInt32.toInt32 = y from rfl]
       norm_res_fuel
@@ -3466,7 +3571,7 @@ private theorem serializeLife105_loop_from6 (fuelN : Nat) :
           AlgHeap.mk hp.arenas (hp.u64Arrays ++ [Algorithm.U64Buf.empty]) hp.asciiArrays = hp1 :=
         rfl
       rw [hhp1]
-      rw [runJvmResFast_invokestatic_step (hs := stepStatic_life105Rest hc1 hbuf_empty)]
+      rw [runJvmResFast_invokestatic_step (hs := stepStatic_life105Rest hc1 hbuf_empty (by omega) (by omega))]
       rw [Int32.toInt32_toUInt32 b.1]
       have hhp2 :
           AlgHeap.mk hp1.arenas
@@ -3521,6 +3626,7 @@ theorem serializeLife105_loop_equiv
     (hl0 : locs 0 = .i32 fuel) (hl1 : locs 1 = .ext (.u64Ref cId))
     (hl2 : locs 2 = .strArr block) (hl3 : locs 3 = .i32 j) (hl4 : locs 4 = .ext (.strGrowBuf acc))
     (hcells : hp.u64Arrays[cId]? = some cells)
+    (hcells31 : cells.size < 2 ^ 31)
     (hblk31 : block.size < 2 ^ 31)
     (hblocks31 : ∀ cs minX minY maxY, (Algorithm.serializeLife105Block cs minX minY maxY).size < 2 ^ 31) :
     ∃ f st',
@@ -3529,7 +3635,7 @@ theorem serializeLife105_loop_equiv
       st'.jvmHeap = jh ∧ st'.heap.arenas = hp.arenas ∧
       st'.heap.asciiArrays = hp.asciiArrays := by
   rcases serializeLife105_loop_from6 fuel.toNat fuel cId cells block j acc locs jh hp
-      rfl hblk31 hblocks31 hl0 hl1 hl2 hl3 hl4 hcells with
+      rfl hcells31 hblk31 hblocks31 hl0 hl1 hl2 hl3 hl4 hcells with
     ⟨f6, st', h6, hjh', har', hasc'⟩
   refine ⟨6 + f6, st', ?_, hjh', har', hasc'⟩
   apply runJvmRes_of_runJvmResFast0 _ _ _ _ rfl
