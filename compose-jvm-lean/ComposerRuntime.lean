@@ -33,6 +33,7 @@ structure GroupEntry (Val : Type) where
   key : Int32
   dataKey? : Option Val := none
   slots : List Val := []
+  defaultsSlots : List Val := []
   dirty : Bool := false
   defaultsDirty : Bool := false
   reads : List Nat := []
@@ -47,6 +48,8 @@ structure ActiveGroupFrame where
   kind : GroupKind := .restart
   cursor : Nat := 0
   nextChildOrdinal : Nat := 0
+  savedCursor : Nat := 0
+  savedNextChildOrdinal : Nat := 0
   lastReadIdx? : Option Nat := none
   inDefaults : Bool := false
   skipped : Bool := false
@@ -157,8 +160,9 @@ private def allocChildPath {Val : Type} (m : ComposerModel Val) (key : Int32) :
   | parent :: rest =>
     let ord := parent.nextChildOrdinal
     let parent' := { parent with nextChildOrdinal := ord + 1 }
-    let childPath := (ord, key) :: parent.path
-    (ord, parent.path, childPath, { m with groupStack := parent' :: rest })
+    let basePath := if parent.inDefaults then (0, (-127 : Int32)) :: parent.path else parent.path
+    let childPath := (ord, key) :: basePath
+    (ord, basePath, childPath, { m with groupStack := parent' :: rest })
   | [] =>
     let ord := m.topChildOrdinal
     let childPath := [(ord, key)]
@@ -226,10 +230,26 @@ def shouldExecute? {Val : Type} (m : ComposerModel Val) (parametersChanged : Boo
   | some g => some (m.inserting || parametersChanged || g.dirty)
   | none => none
 
-/-- Fail-closed `Composer.startDefaults`: returns `none` if no active group frame is open. -/
+/-- Fail-closed `Composer.startDefaults`: isolates the defaults sub-phase's slots (`defaultsSlots`) and
+    child-group namespace (`(0, -127) :: f.path`) from the body's `cursor` and `nextChildOrdinal`,
+    returning `none` if no active group frame is open or already inside defaults. -/
 def startDefaults? {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
   match m.groupStack with
-  | f :: rest => some { m with groupStack := { f with inDefaults := true } :: rest }
+  | f :: rest =>
+    if f.inDefaults then none
+    else
+      some {
+        m with
+        groupStack := {
+          f with
+          savedCursor := f.cursor
+          savedNextChildOrdinal := f.nextChildOrdinal
+          cursor := 0
+          nextChildOrdinal := 0
+          lastReadIdx? := none
+          inDefaults := true
+        } :: rest
+      }
   | [] => none
 
 /-- Enter defaults sub-phase (`Composer.startDefaults`). -/
@@ -240,30 +260,40 @@ def startDefaults {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
 def getDefaultsInvalid {Val : Type} (m : ComposerModel Val) : Bool :=
   m.inserting || ((currentGroup? m).map (·.defaultsDirty)).getD false
 
-/-- Fail-closed `Composer.endDefaults`: returns `none` if no active group frame is open or not in defaults. -/
+/-- Fail-closed `Composer.endDefaults`: restores the parent body's `cursor` and `nextChildOrdinal` so
+    skipping defaults during recomposition never misaligns body slots or child ordinals.
+    Returns `none` if no active group frame is open or not in defaults. -/
 def endDefaults? {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
     if f.inDefaults then
       let groups' := updateGroup f.path (fun g => { g with defaultsDirty := false }) m.groups
-      some { m with groups := groups', groupStack := { f with inDefaults := false } :: rest }
+      some {
+        m with
+        groups := groups'
+        groupStack := {
+          f with
+          cursor := f.savedCursor
+          nextChildOrdinal := f.savedNextChildOrdinal
+          savedCursor := 0
+          savedNextChildOrdinal := 0
+          lastReadIdx? := none
+          inDefaults := false
+          skipped := false
+        } :: rest
+      }
     else none
   | [] => none
 
 /-- Leave defaults sub-phase (`Composer.endDefaults`), clearing `defaultsDirty` on the active group. -/
 def endDefaults {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
-  match m.groupStack with
-  | f :: rest =>
-    let groups' := updateGroup f.path (fun g => { g with defaultsDirty := false }) m.groups
-    { m with groups := groups', groupStack := { f with inDefaults := false } :: rest }
-  | [] => m
+  (endDefaults? m).getD m
 
 /-- Fail-closed `Composer.skipToGroupEnd`: returns `none` if no active group frame is open. -/
 def skipToGroupEnd? {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    if f.inDefaults then some m
-    else some { m with groupStack := { f with skipped := true } :: rest }
+    some { m with groupStack := { f with skipped := true } :: rest }
   | [] => none
 
 /-- Skip remaining composition in defaults or body (`Composer.skipToGroupEnd`). -/
@@ -291,13 +321,14 @@ def setGroupRestartClosure {Val : Type} (m : ComposerModel Val) (path : GroupPat
     ComposerModel Val :=
   { m with groups := updateGroup path (fun g => { g with restartClosure? := some closure }) m.groups }
 
-private def updateSlotChanged {Val : Type} (beqVal : Val → Val → Bool)
-    (newVal : Val) : List Val → Nat → Bool × List Val
-  | [], _ => (true, [newVal])
-  | oldVal :: rest, 0 => (!(beqVal oldVal newVal), newVal :: rest)
+private def updateSlotChanged? {Val : Type} (beqVal? : Val → Val → Option Bool)
+    (newVal : Val) : List Val → Nat → Option (Bool × List Val)
+  | [], 0 => some (true, [newVal])
+  | [], _ + 1 => none
+  | oldVal :: rest, 0 =>
+    (beqVal? oldVal newVal).map fun eq => (!eq, newVal :: rest)
   | x :: rest, n + 1 =>
-    match updateSlotChanged beqVal newVal rest n with
-    | (ch, rest') => (ch, x :: rest')
+    (updateSlotChanged? beqVal? newVal rest n).map fun (ch, rest') => (ch, x :: rest')
 
 private def setOrAppendSlot? {Val : Type} (val : Val) : List Val → Nat → Option (List Val)
   | [], 0 => some [val]
@@ -312,28 +343,35 @@ private def updateGroup? {Val : Type} (p : GroupPath) (f : GroupEntry Val → Op
     if beqGroupPath g.path p then (f g).map (· :: gs)
     else (updateGroup? p f gs).map (g :: ·)
 
-private def checkChangedSlotInGroups {Val : Type} (beqVal : Val → Val → Bool)
-    (p : GroupPath) (cursor : Nat) (newVal : Val) :
-    List (GroupEntry Val) → Bool × List (GroupEntry Val)
-  | [] => (true, [])
+private def checkChangedSlotInGroups? {Val : Type} (beqVal? : Val → Val → Option Bool)
+    (p : GroupPath) (inDefaults : Bool) (cursor : Nat) (newVal : Val) :
+    List (GroupEntry Val) → Option (Bool × List (GroupEntry Val))
+  | [] => none
   | g :: gs =>
     if beqGroupPath g.path p then
-      match updateSlotChanged beqVal newVal g.slots cursor with
-      | (changed, slots') => (changed, { g with slots := slots' } :: gs)
+      let curSlots := if inDefaults then g.defaultsSlots else g.slots
+      (updateSlotChanged? beqVal? newVal curSlots cursor).map fun (changed, slots') =>
+        let g' := if inDefaults then { g with defaultsSlots := slots' } else { g with slots := slots' }
+        (changed, g' :: gs)
     else
-      match checkChangedSlotInGroups beqVal p cursor newVal gs with
-      | (ch, gs') => (ch, g :: gs')
+      (checkChangedSlotInGroups? beqVal? p inDefaults cursor newVal gs).map fun (ch, gs') => (ch, g :: gs')
 
-/-- Fail-closed `checkChangedSlot`: returns `none` if no active group frame is open. -/
-def checkChangedSlot? {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool)
+/-- Fail-closed `checkChangedSlotWith?`: returns `none` if no active group frame is open, the group is missing,
+    `slots.length < cursor`, or `beqVal?` cannot soundly decide equality (`none`). -/
+def checkChangedSlotWith? {Val : Type} (beqVal? : Val → Val → Option Bool)
     (m : ComposerModel Val) (newVal : Val) : Option (Bool × ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    match checkChangedSlotInGroups beqVal f.path f.cursor newVal m.groups with
-    | (changed, groups') =>
+    (checkChangedSlotInGroups? beqVal? f.path f.inDefaults f.cursor newVal m.groups).map fun (changed, groups') =>
       let f' := { f with cursor := f.cursor + 1 }
-      some (changed, { m with groups := groups', groupStack := f' :: rest })
+      (changed, { m with groups := groups', groupStack := f' :: rest })
   | [] => none
+
+/-- Fail-closed `checkChangedSlot?`: returns `none` if no active group frame is open, the group is missing,
+    or `slots.length < cursor`. -/
+def checkChangedSlot? {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool)
+    (m : ComposerModel Val) (newVal : Val) : Option (Bool × ComposerModel Val) :=
+  checkChangedSlotWith? (fun a b => some (beqVal a b)) m newVal
 
 /-- Check and update a `changed`/`changedInstance` slot; returns `(hasChanged, updatedComposer)`. -/
 def checkChangedSlot {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool)
@@ -347,7 +385,8 @@ def readRememberSlot? {Val : Type} (m : ComposerModel Val) : Option (Option Val 
     match findGroup? f.path m.groups with
     | some g =>
       let idx := f.cursor
-      let val? := g.slots[idx]?
+      let curSlots := if f.inDefaults then g.defaultsSlots else g.slots
+      let val? := curSlots[idx]?
       let f' := { f with cursor := idx + 1, lastReadIdx? := some idx }
       some (val?, { m with groupStack := f' :: rest })
     | none => none
@@ -364,7 +403,10 @@ def writeRememberSlot? {Val : Type} (m : ComposerModel Val) (val : Val) : Option
     match f.lastReadIdx? with
     | some idx =>
       (updateGroup? f.path
-        (fun g => (setOrAppendSlot? val g.slots idx).map fun slots' => { g with slots := slots' })
+        (fun g =>
+          let curSlots := if f.inDefaults then g.defaultsSlots else g.slots
+          (setOrAppendSlot? val curSlots idx).map fun slots' =>
+            if f.inDefaults then { g with defaultsSlots := slots' } else { g with slots := slots' })
         m.groups).map fun groups' =>
           { m with groups := groups', groupStack := { f with lastReadIdx? := none } :: rest }
     | none => none

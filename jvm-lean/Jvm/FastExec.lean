@@ -184,14 +184,14 @@ so symbolic conditions stay outside `Option` and reduce definitionally (`rfl`). 
   | .if_acmpeq target =>
     match stack with
     | b :: a :: s =>
-      match JvmVal.refEq? hooks.beqRefExt a b with
+      match JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
       | some c => if c then onTaken target s else onFallthrough s
       | none => none
     | _ => none
   | .if_acmpne target =>
     match stack with
     | b :: a :: s =>
-      match JvmVal.refEq? hooks.beqRefExt a b with
+      match JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
       | some c => if c then onFallthrough s else onTaken target s
       | none => none
     | _ => none
@@ -240,7 +240,7 @@ private theorem dispatchBranch_eq_evalBranchTarget {Ext Heap α : Type} (hooks :
         | some _ => cases h0 : v0.asI32? with
           | none => simp
           | some _ => simp; split <;> rfl); done)
-    | ((cases h1 : JvmVal.refEq? hooks.beqRefExt v1 v0 <;> simp <;> try (split <;> rfl)); done))
+    | ((cases h1 : JvmVal.refEq? hooks.beqRefExt v1 v0 hooks.extDisjointFromHeap <;> simp <;> try (split <;> rfl)); done))
 
 private theorem dispatchBranch_map {Ext Heap α β : Type} (hooks : JvmHooks Ext Heap) (pc : Nat)
     (instr : JvmInstr) (stack : List (JvmVal Ext)) (f : α → β)
@@ -266,7 +266,7 @@ private theorem evalBranchTarget_false_pc {Ext Heap : Type} (hooks : JvmHooks Ex
       try (cases h0 : hooks.isZero? v0 <;> simp [h0] at hev)
       try (cases h0 : v0.asI32? <;> simp [h0] at hev)
       try (cases h1 : v1.asI32? <;> simp [h1] at hev)
-      try (cases h1 : JvmVal.refEq? hooks.beqRefExt v1 v0 <;> simp [h1] at hev)
+      try (cases h1 : JvmVal.refEq? hooks.beqRefExt v1 v0 hooks.extDisjointFromHeap <;> simp [h1] at hev)
       all_goals (try split at hev) <;> simp_all
 
 private theorem runJvmRes_branch_of_evalBranchTarget {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
@@ -321,9 +321,9 @@ private theorem runJvmRes_branch_of_evalBranchTarget {Ext Heap : Type} (hooks : 
     cases ha : a.asI32? <;> cases hb : b.asI32? <;> simp [ha, hb]
     split <;> rfl
   · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
-    cases hc : JvmVal.refEq? hooks.beqRefExt a b with | none => simp [hc] | some c => cases c <;> simp [hc]
+    cases hc : JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with | none => simp [hc] | some c => cases c <;> simp [hc]
   · rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
-    cases hc : JvmVal.refEq? hooks.beqRefExt a b with | none => simp [hc] | some c => cases c <;> simp [hc]
+    cases hc : JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with | none => simp [hc] | some c => cases c <;> simp [hc]
   · unfold stepInstr; rfl
   · rcases st.stack with _ | ⟨k, s⟩
     · rfl
@@ -567,7 +567,7 @@ theorem runJvm_eq_runJvmRes {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
         | if_acmpeq _ | if_acmpne _ =>
           simp only [runJvm, runJvmRes, h]
           rcases st.stack with _ | ⟨b, _ | ⟨a, s⟩⟩ <;> try rfl
-          cases hc : JvmVal.refEq? hooks.beqRefExt a b with
+          cases hc : JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
           | none => simp [hc]
           | some c => cases c <;> simp [hc, ih]
         | tableswitch _ _ _ | lookupswitch _ _ =>

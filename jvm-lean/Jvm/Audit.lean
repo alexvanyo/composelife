@@ -306,22 +306,30 @@ private def stateStartsAtPcZeroM (env : Environment) (stExpr : Expr) : MetaM Boo
   isZeroNatM env pcProj
 
 open Lean Meta in
-private def isDirectExecOfM (env : Environment) (e : Expr) (progName : Name) : MetaM Bool := do
+private def isDirectExecOfM (env : Environment) (e : Expr) (progName : Name)
+    (minFuel : Nat := 1) : MetaM Bool := do
   let e' ← stripTrivialWrappers e
   if !e'.isApp then return false
+  let fuelOk (fuelExpr : Expr) : MetaM Bool := do
+    if minFuel ≤ 1 then
+      return !(← isZeroNatM env fuelExpr)
+    else
+      match ← extractGroundNatM env fuelExpr with
+      | some k => return minFuel ≤ k
+      | none => return false
   match e'.getAppFn.constName? >>= (resolveJvmExecKind env ·) with
   | none => return false
   | some (.standard progIdx fuelIdx stateIdx) =>
     let args := e'.getAppArgs
     if !(progIdx < args.size && fuelIdx < args.size && stateIdx < args.size) then return false
     if !(← isExactProgConstM args[progIdx]! progName) then return false
-    if ← isZeroNatM env args[fuelIdx]! then return false
+    if !(← fuelOk args[fuelIdx]!) then return false
     stateStartsAtPcZeroM env args[stateIdx]!
   | some (.fast fuelIdx progIdx pcIdx instrsIdx) =>
     let args := e'.getAppArgs
     if !(fuelIdx < args.size && progIdx < args.size && pcIdx < args.size && instrsIdx < args.size) then
       return false
-    if ← isZeroNatM env args[fuelIdx]! then return false
+    if !(← fuelOk args[fuelIdx]!) then return false
     if !(← isZeroNatM env args[pcIdx]!) then return false
     if !(← isExactProgConstM args[progIdx]! progName) then return false
     isExactProgConstM args[instrsIdx]! progName
@@ -336,9 +344,61 @@ private def isGroundCtorApp (env : Environment) (e : Expr) : Bool :=
   | none => false
 
 open Lean in
-/-- Whether `progName`'s lifted instruction list contains `athrow` and no return instruction, so normal
-    termination is mathematically impossible on the JVM (e.g. Kotlin read-only `Iterator.remove`). -/
-private def isAlwaysThrowingProg (env : Environment) (progName : Name) : Bool :=
+private def extractListElements (e : Expr) : Option (Array Expr) :=
+  let rec go (cur : Expr) (acc : Array Expr) (fuel : Nat) : Option (Array Expr) :=
+    match fuel with
+    | 0 => none
+    | f + 1 =>
+      let cur := cur.consumeMData
+      if cur.isAppOfArity ``List.nil 1 then
+        some acc
+      else if cur.isAppOfArity ``List.cons 3 then
+        go (cur.getArg! 2) (acc.push (cur.getArg! 1)) f
+      else
+        none
+  go e #[] 100000
+
+open Lean in
+private def instrSuccs (pc : Nat) (instr : Expr) : Bool × Array Nat :=
+  let instr := instr.consumeMData
+  let fn := instr.getAppFn.constName?
+  let args := instr.getAppArgs
+  match fn with
+  | some `Jvm.JvmInstr.athrow => (true, #[])
+  | some `Jvm.JvmInstr.goto =>
+    match args[0]? >>= extractGroundNat? with
+    | some t => (false, #[t])
+    | none => (false, #[])
+  | some `Jvm.JvmInstr.ifeq | some `Jvm.JvmInstr.ifne | some `Jvm.JvmInstr.iflt
+  | some `Jvm.JvmInstr.ifge | some `Jvm.JvmInstr.ifgt | some `Jvm.JvmInstr.ifle
+  | some `Jvm.JvmInstr.if_icmpeq | some `Jvm.JvmInstr.if_icmpne | some `Jvm.JvmInstr.if_icmplt
+  | some `Jvm.JvmInstr.if_icmpge | some `Jvm.JvmInstr.if_icmpgt | some `Jvm.JvmInstr.if_icmple
+  | some `Jvm.JvmInstr.if_acmpeq | some `Jvm.JvmInstr.if_acmpne
+  | some `Jvm.JvmInstr.ifnull | some `Jvm.JvmInstr.ifnonnull =>
+    match args[0]? >>= extractGroundNat? with
+    | some t => (false, #[pc + 1, t])
+    | none => (false, #[pc + 1])
+  | some `Jvm.JvmInstr.tableswitch =>
+    let dArr : Array Nat := match args[2]? >>= extractGroundNat? with | some d => #[d] | none => #[]
+    let tArr : Array Nat := match args[1]? >>= extractListElements with
+      | some ts => ts.filterMap extractGroundNat?
+      | none => #[]
+    (false, dArr ++ tArr)
+  | some `Jvm.JvmInstr.lookupswitch =>
+    let dArr : Array Nat := match args[1]? >>= extractGroundNat? with | some d => #[d] | none => #[]
+    let tArr : Array Nat := match args[0]? >>= extractListElements with
+      | some ps => ps.filterMap fun p =>
+        let p := p.consumeMData
+        if p.isAppOfArity ``Prod.mk 4 then extractGroundNat? (p.getArg! 3) else none
+      | none => #[]
+    (false, dArr ++ tArr)
+  | _ => (false, #[pc + 1])
+
+open Lean in
+/-- If `progName` is an always-throwing lifted program (`athrow` present, no `*return`), returns
+    `some minSteps` where `minSteps ≥ 1` is the exact shortest CFG path length (in steps, including
+    executing `.athrow`) from PC 0 to any `.athrow` instruction. Prevents trivial `fuel = 1` trap proofs. -/
+private def minStepsToAthrow? (env : Environment) (progName : Name) : Option Nat :=
   match env.find? progName with
   | some (.defnInfo info) =>
     let used := info.value.getUsedConstants
@@ -346,8 +406,31 @@ private def isAlwaysThrowingProg (env : Environment) (progName : Name) : Bool :=
     let hasReturn := used.any fun c =>
       c == `Jvm.JvmInstr.ireturn || c == `Jvm.JvmInstr.lreturn || c == `Jvm.JvmInstr.freturn ||
       c == `Jvm.JvmInstr.dreturn || c == `Jvm.JvmInstr.areturn || c == `Jvm.JvmInstr.vreturn
-    hasThrow && !hasReturn
-  | _ => false
+    if !(hasThrow && !hasReturn) then none
+    else
+      match extractListElements info.value with
+      | none => none
+      | some instrs =>
+        if instrs.isEmpty then none
+        else
+          let rec bfs (frontier : List (Nat × Nat)) (visited : Array Bool) (fuel : Nat) : Option Nat :=
+            match fuel, frontier with
+            | 0, _ | _, [] => none
+            | f + 1, (pc, dist) :: rest =>
+              if h : pc < instrs.size then
+                let (isThrow, succs) := instrSuccs pc instrs[pc]
+                if isThrow then some (dist + 1)
+                else
+                  let (nextF, vis') := succs.foldl (init := (rest, visited)) fun (q, v) nxt =>
+                    if hn : nxt < v.size then
+                      if v[nxt] then (q, v)
+                      else (q ++ [(nxt, dist + 1)], v.set nxt true)
+                    else (q, v)
+                  bfs nextF vis' f
+              else bfs rest visited f
+          let vis0 := (Array.replicate instrs.size false).set! 0 true
+          bfs [(0, 0)] vis0 (instrs.size + 1)
+  | _ => none
 
 open Lean Meta in
 private def fnUsesItsArgM (env : Environment) (fn : Expr) (depth : Nat := 3) : MetaM Bool := do
@@ -398,29 +481,30 @@ private def withAltBody {α : Type} (alt : Expr) (numParams : Nat) (k : Expr →
 open Lean Meta in
 /-- Checks whether a conclusion expression proves a direct trapping (`= none`) equation for `progName`,
 or `False` (for unreachable secondary arms of `match`/`if`). -/
-private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (progName : Name) : MetaM Bool := do
+private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (progName : Name)
+    (minFuel : Nat) : MetaM Bool := do
   let e := e.consumeMData
   match e with
   | .letE n t v body _ =>
-    withLetDecl n t v fun fv => conclusionProvesTrapOfM env (body.instantiate1 fv) progName
+    withLetDecl n t v fun fv => conclusionProvesTrapOfM env (body.instantiate1 fv) progName minFuel
   | _ =>
     if e.isConstOf ``False then return true
     else if e.isAppOf ``Prod.casesOn && e.getAppNumArgs ≥ 5 then
       lambdaBoundedTelescope (e.getArg! 4) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesTrapOfM env body progName else return false
+        if xs.size == 2 then conclusionProvesTrapOfM env body progName minFuel else return false
     else if e.isAppOf ``Prod.rec && e.getAppNumArgs ≥ 5 then
       lambdaBoundedTelescope (e.getArg! 3) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesTrapOfM env body progName else return false
+        if xs.size == 2 then conclusionProvesTrapOfM env body progName minFuel else return false
     else if e.isAppOfArity ``And 2 then
-      if ← conclusionProvesTrapOfM env (e.getArg! 0) progName then return true
-      conclusionProvesTrapOfM env (e.getArg! 1) progName
+      if ← conclusionProvesTrapOfM env (e.getArg! 0) progName minFuel then return true
+      conclusionProvesTrapOfM env (e.getArg! 1) progName minFuel
     else if e.isAppOfArity ``Eq 3 then
       let lhs ← stripTrivialWrappers (e.getArg! 1)
       let rhs ← stripTrivialWrappers (e.getArg! 2)
-      if ← isDirectExecOfM env lhs progName then
+      if ← isDirectExecOfM env lhs progName minFuel then
         let rhsW ← whnfSafeNoExec env rhs
         return isOptionNoneExpr rhsW
-      else if ← isDirectExecOfM env rhs progName then
+      else if ← isDirectExecOfM env rhs progName minFuel then
         let lhsW ← whnfSafeNoExec env lhs
         return isOptionNoneExpr lhsW
       else
@@ -433,7 +517,7 @@ private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (prog
         let firstAlt := info.getFirstAltPos
         if numAlts == 1 && firstAlt + 1 ≤ args.size then
           return (← withAltBody args[firstAlt]! info.altNumParams[0]! fun body =>
-            conclusionProvesTrapOfM env body progName).getD false
+            conclusionProvesTrapOfM env body progName minFuel).getD false
         else
           return false
       | none => return false
@@ -567,7 +651,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
           for i in List.range numAlts do
             let res? ← withAltBody args[firstAlt + i]! info.altNumParams[i]! fun body => do
               let provesExec ← conclusionProvesExecOfM env body progName exFVars constrainedFVars
-              let provesTrap ← conclusionProvesTrapOfM env body progName
+              let provesTrap ← conclusionProvesTrapOfM env body progName 1
               let isTrapOnly := !provesExec && provesTrap && !body.consumeMData.isConstOf ``False
               return (provesExec, provesExec || provesTrap, isTrapOnly)
             match res? with
@@ -599,8 +683,8 @@ def provesExecutionOfM (ty : Expr) (progName : Name) : MetaM Bool := do
           constrainedFVars := constrainedFVars.push other.fvarId!
     if ← conclusionProvesExecOfM env concl progName #[] constrainedFVars then
       return true
-    if isAlwaysThrowingProg env progName then
-      conclusionProvesTrapOfM env concl progName
+    if let some minSteps := minStepsToAthrow? env progName then
+      conclusionProvesTrapOfM env concl progName minSteps
     else
       return false
 

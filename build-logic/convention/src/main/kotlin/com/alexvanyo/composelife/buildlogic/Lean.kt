@@ -324,12 +324,14 @@ private val leanForbiddenNonTcbRules = listOf(
     "initialize/builtin_initialize" to Regex("""(?<![`.\w])(?:builtin_)?initialize(?![`.\w])"""),
     "#eval/#exit command" to Regex("""#(?:eval|exit)\b"""),
     "command/term elaborator or elab_rules/macro_rules" to Regex(
-        """(?<![`.\w])(?:elab_rules|macro_rules)\b|""" +
-            """(?<![`.\w])elab\b(?:(?!=>)[\s\S])*?:\s*(?:command|term)\s*=>""",
+        """(?<![`.\w])(?:elab_rules|macro_rules|syntax|declare_syntax_cat)\b|""" +
+            """(?<![`.\w])(?:elab|macro)\b(?:(?!=>)[\s\S])*?:\s*(?!tactic\b|conv\b)\w+\s*=>""",
     ),
-    "environment mutation API" to Regex(
+    "message interpolation (m!\"...\")" to Regex("""(?<![`.\w])m!""""),
+    "environment/state mutation or dynamic syntax API" to Regex(
         """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
-            """setEnv|modifyEnv|Environment\.add)(?![`\w])""",
+            """setEnv|modifyEnv|Environment\.add|modifyThe|setThe|Core\.State|Core\.Context|""" +
+            """withOptions|mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|Name\.mkStr)(?![`\w])""",
     ),
     "implemented_by/csimp/elab/tactic/init attribute" to Regex(
         """(?:@\[|\battribute\s*\[)[^\]"]*\b""" +
