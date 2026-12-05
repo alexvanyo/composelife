@@ -29,6 +29,7 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
@@ -38,6 +39,28 @@ metro {
     @OptIn(dev.zacsweers.metro.gradle.DelicateMetroGradleApi::class, dev.zacsweers.metro.gradle.RequiresIdeSupport::class)
     enableTopLevelFunctionInjection = true
     unusedGraphInputsSeverity = DiagnosticSeverity.NONE
+}
+
+lean {
+    target = "UiCells:static"
+    packageName = "com.alexvanyo.composelife.ui.cells"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/cells/GridDraggableAnchors2d.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl.class",
+        "com/alexvanyo/composelife/ui/cells/TrackingCellWindowViewportState.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowViewport.class",
+        "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Fixed.class",
+        "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Navigable.class",
+        "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Tracking.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionStateKt.class",
+        "com/alexvanyo/composelife/ui/cells/CellStateDropState\$DropPreview.class",
+        "com/alexvanyo/composelife/ui/cells/InteractableCellKt.class",
+        "com/alexvanyo/composelife/ui/cells/SelectingBoxKt.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCells_skikoKt.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionHandleKt.class",
+        "com/alexvanyo/composelife/ui/cells/ComposableSingletons\$SelectionHandleKt.class",
+        "com/alexvanyo/composelife/ui/cells/TransientSelectingBoxOverlayKt.class",
+    )
 }
 
 kotlin {
@@ -183,6 +206,8 @@ kotlin {
         val desktopTest = getByName("desktopTest") {
             dependsOn(jvmTest)
             dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
                 implementation(libs.kotlinx.coroutines.swing)
             }
         }

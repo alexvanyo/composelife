@@ -28,9 +28,37 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "UiCommon:static"
+    packageName = "com.alexvanyo.composelife.ui.util"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/util/TargetStateKt.class",
+        "com/alexvanyo/composelife/ui/util/TargetState\$InProgress.class",
+        "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt.class",
+        "com/alexvanyo/composelife/ui/util/ColorComponentKt.class",
+        "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt.class",
+        "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt\$lerp\$1.class",
+        "com/alexvanyo/composelife/ui/util/PaddingValuesExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/PaddingValuesExtensionsKt\$plus\$1.class",
+        "com/alexvanyo/composelife/ui/util/NonNegativeLong.class",
+        "com/alexvanyo/composelife/ui/util/NonNegativeLongKt.class",
+        "com/alexvanyo/composelife/ui/util/NonNegativeDouble.class",
+        "com/alexvanyo/composelife/ui/util/NonNegativeDoubleKt.class",
+        "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/PlaceableExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/LayoutCoordinatesExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/DraggableAnchors2DConfig.class",
+        "com/alexvanyo/composelife/ui/util/MapDraggableAnchors2D.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.class",
+        "com/alexvanyo/composelife/ui/util/CrossfadeKt.class",
+        "com/alexvanyo/composelife/ui/util/EdgeToEdgeDialog_nonAndroidKt.class",
+    )
 }
 
 metro {
@@ -140,6 +168,10 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jbTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jbTest)

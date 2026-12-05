@@ -26,7 +26,19 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "UiMobile:static"
+    packageName = "com.alexvanyo.composelife.ui.mobile.component"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/mobile/ThemeKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/TextFieldDropdownKt.class",
+    )
 }
 
 kotlin {
@@ -116,6 +128,9 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jbTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jbTest)

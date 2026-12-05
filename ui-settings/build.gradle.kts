@@ -29,9 +29,30 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "UiSettings:static"
+    packageName = "com.alexvanyo.composelife.ui.settings"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt.class",
+        "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$QuickAccessSettingHeaderKt.class",
+        "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/FullscreenSettingsPaneKt.class",
+        "com/alexvanyo/composelife/ui/settings/SettingUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiKt.class",
+    )
 }
 
 metro {
@@ -185,6 +206,7 @@ kotlin {
         val desktopTest = getByName("desktopTest") {
             dependsOn(jvmTest)
             dependencies {
+                implementation(projects.leanTestFixtures)
                 implementation(libs.kotlinx.coroutines.swing)
             }
         }

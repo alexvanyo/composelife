@@ -26,8 +26,26 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "Navigation:static"
+    packageName = "com.alexvanyo.composelife.navigation"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/navigation/BackstackNavigationKt.class",
+        "com/alexvanyo/composelife/navigation/BackstackEntry.class",
+        "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.class",
+        "com/alexvanyo/composelife/navigation/BackstackStateKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneStrategy.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope.class",
+        "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene.class",
+        "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy.class",
+        "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneState.class",
+    )
 }
 
 kotlin {
@@ -111,6 +129,10 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jbTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jbTest)

@@ -1,0 +1,11 @@
+name = "ComposeJvm"
+defaultTargets = ["ComposeJvm"]
+
+[[lean_lib]]
+name = "ComposeJvm"
+roots = ["ComposeJvmSemantics"]
+
+[[lean_lib]]
+name = "Jvm"
+srcDir = "../jvm-lean"
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]

@@ -1,0 +1,41 @@
+name = "UiCommon"
+version = "0.1.0"
+defaultTargets = ["UiCommon"]
+moreLeanArgs = ["-M4096", "-j2"]
+
+[[lean_lib]]
+name = "UiCommon"
+roots = [
+  "models.TargetStateModel",
+  "models.EasingPiecewiseModel",
+  "models.ColorComponentModel",
+  "models.UiUtilModel",
+  "models.LayoutAndAnchorsModel",
+  "models.AnimatedVisibilityUiModel",
+  "proofs.TargetStateModelProofs",
+  "proofs.EasingPiecewiseModelProofs",
+  "proofs.ColorComponentModelProofs",
+  "proofs.UiUtilModelProofs",
+  "proofs.LayoutAndAnchorsModelProofs",
+  "proofs.AnimatedVisibilityUiModelProofs",
+  "theorems.TargetStateModelTheorems",
+  "theorems.EasingPiecewiseModelTheorems",
+  "theorems.ColorComponentModelTheorems",
+  "theorems.UiUtilModelTheorems",
+  "theorems.LayoutAndAnchorsModelTheorems",
+  "theorems.AnimatedVisibilityUiModelTheorems",
+  "proofs.Mutations",
+  "JvmSemantics",
+  "LayoutAnchorsJvmSemantics",
+  "AxiomAudit",
+]
+
+[[lean_lib]]
+name = "Jvm"
+srcDir = "../../jvm-lean"
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]
+
+[[lean_lib]]
+name = "ComposeJvm"
+srcDir = "../../compose-jvm-lean"
+roots = ["ComposeJvmSemantics"]

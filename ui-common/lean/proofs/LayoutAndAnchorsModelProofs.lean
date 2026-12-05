@@ -1,0 +1,64 @@
+/-
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ -/
+
+import models.LayoutAndAnchorsModel
+
+namespace UiCommon.LayoutAnchorsTheorems
+
+open UiCommon.LayoutAnchorsModel
+
+theorem packIntSize_high_Impl (w h : UInt32) :
+    (packIntSize w h >>> 32).toUInt32 = w := by
+  unfold packIntSize
+  cases w with | ofBitVec wb =>
+  cases h with | ofBitVec hb =>
+  apply UInt32.eq_of_toBitVec_eq
+  ext i hi
+  have h1 : 32 + i < 64 := by omega
+  have h2 : ¬ (32 + i < 32) := by omega
+  have h3 : i < 64 := by omega
+  simp [hi, h1, h2, h3, BitVec.getLsbD_eq_getElem]
+
+theorem packIntSize_low_Impl (w h : UInt32) :
+    (packIntSize w h).toUInt32 = h := by
+  unfold packIntSize
+  cases w with | ofBitVec wb =>
+  cases h with | ofBitVec hb =>
+  apply UInt32.eq_of_toBitVec_eq
+  ext i hi
+  simp only [UInt64.toBitVec_toUInt32]
+  have hmask : (4294967295#32)[i] = true := by
+    rw [show (4294967295#32) = BitVec.allOnes 32 from by decide]
+    exact BitVec.getElem_allOnes i hi
+  simp [hmask]
+
+theorem positionOf_missing_Impl {K : Type} [BEq K]
+    (anchors : List (K × UInt64)) (unspec : UInt64) (k : K)
+    (h : hasPositionFor anchors k = false) :
+    positionOf anchors unspec k = unspec := by
+  unfold hasPositionFor at h
+  unfold positionOf
+  cases hl : anchors.lookup k with
+  | none => rfl
+  | some _ => simp [hl] at h
+
+theorem positionOf_present_Impl {K : Type} [BEq K]
+    (anchors : List (K × UInt64)) (unspec o : UInt64) (k : K)
+    (h : anchors.lookup k = some o) :
+    positionOf anchors unspec k = o := by
+  simp [positionOf, h]
+
+end UiCommon.LayoutAnchorsTheorems
