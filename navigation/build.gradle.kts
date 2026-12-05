@@ -60,6 +60,7 @@ kotlin {
                 implementation(libs.androidx.compose.runtime.retain)
                 implementation(libs.androidx.compose.runtime.saveable)
                 implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.kotlinx.serialization.json)
             }
         }
         val jbMain = create("jbMain") {
@@ -93,6 +94,9 @@ kotlin {
         }
         val wasmJsMain = getByName("wasmJsMain") {
             dependsOn(jbMain)
+            dependencies {
+                api(libs.kotlinx.browser)
+            }
         }
         val commonTest = getByName("commonTest") {
             dependencies {
