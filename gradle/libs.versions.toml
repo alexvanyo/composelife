@@ -158,7 +158,7 @@ testParameterInjector = "1.25"
 #turbine
 turbine = "1.2.1"
 #wire
-wire = "8.0.0-alpha01"
+wire = "8.0.0-alpha03"
 
 [libraries]
 android-desugarJdkLibs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "androidDesugarJdkLibs" }
