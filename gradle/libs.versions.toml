@@ -132,7 +132,7 @@ leakCanary = "3.0-alpha-8"
 #metro
 metro = "1.6.0"
 #molecule
-molecule = "2.2.0"
+molecule = "2.3.0"
 #okio
 okio = "3.18.2"
 #proguard
