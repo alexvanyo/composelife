@@ -42,23 +42,31 @@ class HashLifeComputationVerificationTests {
                 |          (Jvm.initJvmState [(0, .i32 nw), (1, .i32 ne), (2, .i32 sw), (3, .i32 se)] (.i32 0) hp jh) =
                 |        some (.i64 w, endSt) ∧ endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
                 |      (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 8
-                |          Algorithm.RealJvmBytecode.HashLifeComputationKt_getNw_prog (Jvm.initJvmState [(0, .i64 w)] (.i32 0) hp jh) =
+                |          Algorithm.RealJvmBytecode.HashLifeComputationKt_getNw_prog
+                |            (Jvm.initJvmState [(0, .i64 w)] (.i32 0) hp jh) =
                 |        some (.i32 (nw &&& 0xffff), endSt) ∧ endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
                 |      (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 11
-                |          Algorithm.RealJvmBytecode.HashLifeComputationKt_getNe_prog (Jvm.initJvmState [(0, .i64 w)] (.i32 0) hp jh) =
+                |          Algorithm.RealJvmBytecode.HashLifeComputationKt_getNe_prog
+                |            (Jvm.initJvmState [(0, .i64 w)] (.i32 0) hp jh) =
                 |        some (.i32 (ne &&& 0xffff), endSt) ∧ endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
                 |      (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 11
-                |          Algorithm.RealJvmBytecode.HashLifeComputationKt_getSw_prog (Jvm.initJvmState [(0, .i64 w)] (.i32 0) hp jh) =
+                |          Algorithm.RealJvmBytecode.HashLifeComputationKt_getSw_prog
+                |            (Jvm.initJvmState [(0, .i64 w)] (.i32 0) hp jh) =
                 |        some (.i32 (sw &&& 0xffff), endSt) ∧ endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
                 |      (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 8
-                |          Algorithm.RealJvmBytecode.HashLifeComputationKt_getSe_prog (Jvm.initJvmState [(0, .i64 w)] (.i32 0) hp jh) =
+                |          Algorithm.RealJvmBytecode.HashLifeComputationKt_getSe_prog
+                |            (Jvm.initJvmState [(0, .i64 w)] (.i32 0) hp jh) =
                 |        some (.i32 (se &&& 0xffff), endSt) ∧ endSt.jvmHeap = jh ∧ endSt.heap = hp) := by
                 |  have hP : Algorithm.RealJvmBytecode.HashLifeComputationKt_packLeafNode_prog =
                 |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_packLeafNode_prog := rfl
-                |  have hNw : Algorithm.RealJvmBytecode.HashLifeComputationKt_getNw_prog = Algorithm.KotlinJvmBytecode.HashLifeComputationKt_getNw_prog := rfl
-                |  have hNe : Algorithm.RealJvmBytecode.HashLifeComputationKt_getNe_prog = Algorithm.KotlinJvmBytecode.HashLifeComputationKt_getNe_prog := rfl
-                |  have hSw : Algorithm.RealJvmBytecode.HashLifeComputationKt_getSw_prog = Algorithm.KotlinJvmBytecode.HashLifeComputationKt_getSw_prog := rfl
-                |  have hSe : Algorithm.RealJvmBytecode.HashLifeComputationKt_getSe_prog = Algorithm.KotlinJvmBytecode.HashLifeComputationKt_getSe_prog := rfl
+                |  have hNw : Algorithm.RealJvmBytecode.HashLifeComputationKt_getNw_prog =
+                |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_getNw_prog := rfl
+                |  have hNe : Algorithm.RealJvmBytecode.HashLifeComputationKt_getNe_prog =
+                |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_getNe_prog := rfl
+                |  have hSw : Algorithm.RealJvmBytecode.HashLifeComputationKt_getSw_prog =
+                |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_getSw_prog := rfl
+                |  have hSe : Algorithm.RealJvmBytecode.HashLifeComputationKt_getSe_prog =
+                |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_getSe_prog := rfl
                 |  rw [hP, hNw, hNe, hSw, hSe]
                 |  refine ⟨packLeafNodeModel nw ne sw se, packLeafNode_equiv resolveProg d subFuel 28 (Nat.le_refl _)
                 |    nw ne sw se jh hp, ?_, ?_, ?_, ?_⟩
@@ -222,9 +230,9 @@ class HashLifeComputationVerificationTests {
                 |        some (.allocRef HashLifeComputation.lambdaClass2)) :
                 |    ∃ out : UInt64,
                 |      (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 14
-                |          Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_qFGr5tM_default_prog
-                |          (Jvm.initJvmState [(0, .i64 nw), (2, .i64 ne), (4, .i64 sw), (6, .i64 se), (8, fn),
-                |            (9, .i32 mask1), (10, marker)] (.i32 0) hp jh) = some (.i64 out, endSt) ∧
+                |  Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_qFGr5tM_default_prog
+                |        (Jvm.initJvmState [(0, .i64 nw), (2, .i64 ne), (4, .i64 sw), (6, .i64 se), (8, fn),
+                |          (9, .i32 mask1), (10, marker)] (.i32 0) hp jh) = some (.i64 out, endSt) ∧
                 |        endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
                 |      (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 11
                 |          Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_default_prog
@@ -233,8 +241,11 @@ class HashLifeComputationVerificationTests {
                 |        endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
                 |      ∀ x y : Int, 0 ≤ x ∧ x < 8 → 0 ≤ y ∧ y < 8 →
                 |        Algorithm.leafAt out x y = Algorithm.nextGenAt (level4CellAt nw ne sw se) (x + 4) (y + 4) := by
-                |  have h1 : Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_qFGr5tM_default_prog =
-                |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_qFGr5tM_default_prog := rfl
+                |  have h1 :
+                |    Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_qFGr5tM_default_prog
+                |    =
+                |    Algorithm.KotlinJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_qFGr5tM_default_prog
+                |    := rfl
                 |  have h2 : Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_default_prog =
                 |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_default_prog := rfl
                 |  rw [h1, h2]
@@ -265,7 +276,7 @@ class HashLifeComputationVerificationTests {
                 |    (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 5
                 |        Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_1_clinit_prog
                 |        (Jvm.initJvmState [] (.i32 0) hp jh) = some (.unit, endSt) ∧
-                |      endSt.jvmHeap = jh.setStatic "com/alexvanyo/composelife/algorithm/HashLifeComputationKt${'$'}computeLevel4NextGeneration${'$'}1"
+                |      endSt.jvmHeap = jh.setStatic HashLifeComputation.lambdaClass1
                 |        "INSTANCE" (.allocRef HashLifeComputation.lambdaClass1) ∧ endSt.heap = hp) ∧
                 |    ∃ r : UInt32,
                 |      (∃ endSt, Jvm.runJvmRes (mkAlgKotlinHooks resolveProg d subFuel) 6
@@ -278,7 +289,10 @@ class HashLifeComputationVerificationTests {
                 |  have h1 : Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_1_clinit_prog =
                 |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_1_clinit_prog :=
                 |    rfl
-                |  have h2 : Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_1_invoke_1_prog = Algorithm.KotlinJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_1_invoke_1_prog := rfl
+                |  have h2 :
+                |      Algorithm.RealJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_1_invoke_1_prog =
+                |      Algorithm.KotlinJvmBytecode.HashLifeComputationKt_computeLevel4NextGeneration_1_invoke_1_prog :=
+                |    rfl
                 |  rw [h1, h2]
                 |  exact ⟨clinit_HashLifeComputationKt_computeLevel4NextGeneration_1_equiv resolveProg hinit d subFuel 5
                 |      (Nat.le_refl _) jh hp,

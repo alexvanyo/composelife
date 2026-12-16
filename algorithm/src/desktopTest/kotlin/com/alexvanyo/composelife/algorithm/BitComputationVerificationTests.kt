@@ -128,7 +128,8 @@ class BitComputationVerificationTests {
                 |  · exact computeNextGenerationPureKotlin_equiv w jh hp hqi hng
                 |  · exact computeNextGenerationPureKotlinModel_correct w x y hx hy
                 |  · exact computeNextGenerationPureKotlinModel_lt_65536 w
-                |  · rw [computeNextGenerationPureKotlin_equiv 0 jh hp hqi hng, computeNextGenerationPureKotlinModel_zero]
+                |  · rw [computeNextGenerationPureKotlin_equiv 0 jh hp hqi hng,
+                |      computeNextGenerationPureKotlinModel_zero]
                 |  · rw [computeNextGenerationPureKotlin_equiv (w ^^^ c) jh hp hqi hng,
                 |      computeNextGenerationPureKotlin_equiv w jh hp hqi hng,
                 |      computeNextGenerationPureKotlinModel_corner_indep w c hc]

@@ -3759,7 +3759,7 @@ private theorem runJvmResFast_i2l_mask {f pc pc0 : Nat} {prog rest : List JvmIns
         ⟨pc0, .i32 v :: stk, locs, jh, hp⟩ =
       runJvmResFast f prog (pc + 3) rest ⟨pc + 3, .i64 v.toUInt64 :: stk, locs, jh, hp⟩ := by
   conv => lhs; dsimp only [runJvmResFast]; rw [Jvm.runJvmResFast.eq_def]
-  simp only [runJvmResFast]
+  simp only [runJvmResFast, Jvm.JvmVal.asI32?]
 
 private theorem stepSpecial_life105UnexpectedInput_init
     {pc : Nat} {marker col lineNum input : JvmVal} {rest : List JvmVal}

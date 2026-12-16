@@ -89,9 +89,11 @@ class FlatHashLifeBridgeVerificationTests {
                 |       (match endSt.jvmHeap.get? addr with
                 |        | some (.instance _ fs) => (fs.find? (fun (f, _) => f == "count")).map Prod.snd
                 |        | _ => none) = some (.i64 (cnt + 1))) ∧
-                |    (let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
+                |    (let expV : FBVal := if useExp then .ext (.boxedULong cnt) else .null
+                |     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
                 |       (.instance "com/alexvanyo/composelife/model/CellCursorIterator"
-                |         [("mask", .i64 0), ("x0", .i64 x0), ("y0", .i64 y0), ("count", .i64 cnt)])
+                |         [("stack", .ext (.cursorStack true sId)), ("expectedCount", expV),
+                |          ("mask", .i64 0), ("x0", .i64 x0), ("y0", .i64 y0), ("count", .i64 cnt)])
                 |     Jvm.runJvmRes fbHooks 20 Algorithm.RealJvmBytecode.CellCursorIterator_next_prog
                 |       (initFBState [(0, .heapRef addr)] {} jh) = none) ∧
                 |    (let expV : FBVal := if useExp then .ext (.boxedULong cnt) else .null
@@ -196,7 +198,7 @@ class FlatHashLifeBridgeVerificationTests {
                 |    flat_emitsAnyCellPastY_stack_equiv arVal jhP hstat pAddr frames hok maskFn,
                 |    flat_state_fitsInIntRange_equiv arId off rid rfFn curFn pxFn pyFn,
                 |    flat_cursor_next_clearsLowestBit_equiv mask x0 y0 cnt hmask leafFn,
-                |    flat_cursor_next_empty_throws x0 y0 cnt, ?_,
+                |    flat_cursor_next_empty_throws x0 y0 cnt sId useExp, ?_,
                 |    flat_buildQuadtreeBottomUp_inductive_equiv arId cells hlen cellsFn dagFn,
                 |    (flat_allCellsIterator_init_equiv arId stk cnt hstk).1,
                 |    (flat_windowCellsIterator_init_equiv arId stk l t r b hstk).1,

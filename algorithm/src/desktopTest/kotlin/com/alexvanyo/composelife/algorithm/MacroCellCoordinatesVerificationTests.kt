@@ -45,14 +45,16 @@ class MacroCellCoordinatesVerificationTests {
                 |    | some b =>
                 |      (0 ≤ x.toInt ∧ x.toInt < 8 ∧ 0 ≤ y.toInt ∧ y.toInt < 8) ∧
                 |      ∃ endSt,
-                |        Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog
+                |        Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel
+                |          Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog
                 |            (Jvm.initJvmState [(0, .i32 x.toUInt32), (1, .i32 y.toUInt32)] (.i32 0) hp jh) =
                 |          some (.i32 b, endSt) ∧
                 |        endSt.jvmHeap = jh ∧ endSt.heap = hp ∧
                 |        b.toNat = Algorithm.mortonIndex x.toInt.toNat y.toInt.toNat
                 |    | none =>
                 |      ¬(0 ≤ x.toInt ∧ x.toInt < 8 ∧ 0 ≤ y.toInt ∧ y.toInt < 8) ∧
-                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog
+                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel
+                |        Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog
                 |          (Jvm.initJvmState [(0, .i32 x.toUInt32), (1, .i32 y.toUInt32)] (.i32 0) hp jh) = none) := by
                 |  have hprog : Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog =
                 |      Algorithm.KotlinJvmBytecode.MacroCellCoordinatesKt_cellToLeafBit_prog := rfl
@@ -97,7 +99,8 @@ class MacroCellCoordinatesVerificationTests {
                 |    (hcoll : algKotlinColl? jh setAddr =
                 |      some (cls, arrAddr, ec, MacroCellCoordinates.encodeCoords coords)) :
                 |    ∃ leaf : UInt64, ∃ endSt,
-                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_coordinatesToLeaf_prog
+                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel
+                |        Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_coordinatesToLeaf_prog
                 |          (Jvm.initJvmState [(0, .heapRef setAddr), (1, .i32 ox.toUInt32), (2, .i32 oy.toUInt32)]
                 |            (.i32 0) hp jh) = some (.i64 leaf, endSt) ∧
                 |      endSt.jvmHeap = (jh.alloc (MacroCellCoordinates.iterObj arrAddr coords.length)).2 ∧
@@ -133,7 +136,8 @@ class MacroCellCoordinatesVerificationTests {
                 |    (d sf fuel : Nat) (hd : 1 ≤ d) (hsf : 45 ≤ sf) (hf : 1888 ≤ fuel) (leaf : UInt64)
                 |    (ox oy : Int32) (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap) :
                 |    ∃ a endSt, ∃ cells : List (Int32 × Int32), ∃ cls : String,
-                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_leafToCoordinates_prog
+                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel
+                |        Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_leafToCoordinates_prog
                 |          (Jvm.initJvmState [(0, .i64 leaf), (2, .i32 ox.toUInt32), (3, .i32 oy.toUInt32)]
                 |            (.i32 0) hp jh) = some (.heapRef a, endSt) ∧
                 |      endSt.heap = hp ∧
@@ -203,7 +207,8 @@ class MacroCellCoordinatesVerificationTests {
                 |      jh.getStatic? MacroCellCoordinates.level4Node "Companion" =
                 |        some (.allocRef MacroCellCoordinates.level4Companion)) :
                 |    ∃ nw ne sw se : UInt64, ∃ endSt,
-                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_coordinatesToLevel4_prog
+                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) fuel
+                |        Algorithm.RealJvmBytecode.MacroCellCoordinatesKt_coordinatesToLevel4_prog
                 |          (Jvm.initJvmState [(0, .heapRef setAddr), (1, .i32 ox.toUInt32), (2, .i32 oy.toUInt32)]
                 |            (.i32 0) hp jh) = some (.ext (.mc (Algorithm.makeLevel4Node nw ne sw se)), endSt) ∧
                 |      endSt.jvmHeap = MacroCellCoordinates.iter4 jh arrAddr coords.length ∧ endSt.heap = hp ∧

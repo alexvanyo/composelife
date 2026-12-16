@@ -52,7 +52,8 @@ class CellWindowVerificationTests {
                 |        some (cellWindowIntRect w, jh)
                 |    | none =>
                 |      ¬(t ≤ b ∧ l ≤ r) ∧
-                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 28) Algorithm.RealJvmBytecode.CellWindow_constructor_impl_prog
+                |      Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 28)
+                |        Algorithm.RealJvmBytecode.CellWindow_constructor_impl_prog
                 |          (initKotlinJvmState [(0, .ext (.intRect l.toUInt32 t.toUInt32 r.toUInt32 b.toUInt32))] jh) =
                 |        none) := by
                 |  have hprog : Algorithm.RealJvmBytecode.CellWindow_constructor_impl_prog =
@@ -123,16 +124,20 @@ class CellWindowVerificationTests {
                 |    (rp : String → Option (List JvmInstr)) (hR : ResolvesCellWindowProgs rp) (d sf k : Nat)
                 |    (w w' : CellWindowModel) (dx dy : Int32) (jh : Jvm.JvmHeap AlgExt) (a a' : Nat)
                 |    (ha : jh.get? a = some (boxedCellWindowObj w)) (ha' : jh.get? a' = some (boxedCellWindowObj w')) :
-                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 3) Algorithm.RealJvmBytecode.CellWindow_getTopLeft_prog
+                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 3)
+                |        Algorithm.RealJvmBytecode.CellWindow_getTopLeft_prog
                 |        (initKotlinJvmState [(0, cellWindowIntRect w)] jh)).map cellWindowRunOut =
                 |      some (cellWindowOffset w.left w.top, jh) ∧
-                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 3) Algorithm.RealJvmBytecode.CellWindow_getBottomRight_prog
+                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 3)
+                |        Algorithm.RealJvmBytecode.CellWindow_getBottomRight_prog
                 |        (initKotlinJvmState [(0, cellWindowIntRect w)] jh)).map cellWindowRunOut =
                 |      some (cellWindowOffset w.right w.bottom, jh) ∧
-                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 3) Algorithm.RealJvmBytecode.CellWindow_getWidth_impl_prog
+                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 3)
+                |        Algorithm.RealJvmBytecode.CellWindow_getWidth_impl_prog
                 |        (initKotlinJvmState [(0, cellWindowIntRect w)] jh)).map cellWindowRunOut =
                 |      some (.i32 w.width.toUInt32, jh) ∧
-                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 3) Algorithm.RealJvmBytecode.CellWindow_getHeight_impl_prog
+                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 3)
+                |        Algorithm.RealJvmBytecode.CellWindow_getHeight_impl_prog
                 |        (initKotlinJvmState [(0, cellWindowIntRect w)] jh)).map cellWindowRunOut =
                 |      some (.i32 w.height.toUInt32, jh) ∧
                 |    (Jvm.runJvmRes (mkAlgKotlinHooks rp (d + 1) (sf + 28)) (k + 5)
@@ -140,7 +145,8 @@ class CellWindowVerificationTests {
                 |        (initKotlinJvmState [(0, cellWindowIntRect w), (1, cellWindowOffset dx dy)] jh)).map
                 |        cellWindowRunOut =
                 |      (w.translate dx dy).map (fun w2 => (cellWindowIntRect w2, jh)) ∧
-                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 4) Algorithm.RealJvmBytecode.CellWindow_equals_impl0_prog
+                |    (Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 4)
+                |        Algorithm.RealJvmBytecode.CellWindow_equals_impl0_prog
                 |        (initKotlinJvmState [(0, cellWindowIntRect w), (1, cellWindowIntRect w')] jh)).map
                 |        cellWindowRunOut =
                 |      some (.bool (decide (w = w')), jh) ∧
@@ -160,7 +166,8 @@ class CellWindowVerificationTests {
                 |      Algorithm.KotlinJvmBytecode.CellWindow_translate_prog := rfl
                 |  have h6 : Algorithm.RealJvmBytecode.CellWindow_equals_impl0_prog =
                 |      Algorithm.KotlinJvmBytecode.CellWindow_equals_impl0_prog := rfl
-                |  have h7 : Algorithm.RealJvmBytecode.CellWindow_equals_prog = Algorithm.KotlinJvmBytecode.CellWindow_equals_prog := rfl
+                |  have h7 : Algorithm.RealJvmBytecode.CellWindow_equals_prog =
+                |      Algorithm.KotlinJvmBytecode.CellWindow_equals_prog := rfl
                 |  rw [h1, h2, h3, h4, h5, h6, h7]
                 |  exact ⟨cellWindow_getTopLeft_equiv rp d sf k w jh, cellWindow_getBottomRight_equiv rp d sf k w jh,
                 |    cellWindow_getWidth_equiv rp d sf k w jh, cellWindow_getHeight_equiv rp d sf k w jh,
