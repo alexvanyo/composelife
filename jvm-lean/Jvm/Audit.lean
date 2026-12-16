@@ -194,16 +194,52 @@ private def mentionsAnyJvmExecOrStepper (env : Environment) (ty : Expr) : Bool :
     | none => false).isSome
 
 open Lean in
-private def defnMentionsProgOrExec (env : Environment) (c progName : Name) : Nat → Bool
-  | 0 => false
-  | d + 1 =>
-    if c == progName || isJvmExecOrStepper env c then true
-    else
-      match env.find? c with
-      | some (.defnInfo info) =>
-        info.value.getUsedConstants.any fun sub =>
-          sub == progName || isJvmExecOrStepper env sub || defnMentionsProgOrExec env sub progName d
-      | _ => false
+private def isStdLibRoot (n : Name) : Bool :=
+  match n.getRoot with
+  | `Init | `Std | `Lean | `Batteries | `Mathlib | `Aesop | `Qq | `ProofWidgets => true
+  | _ => false
+
+open Lean in
+/-- Worklist traversal over user-defined constants (both `.defnInfo` and `.inductInfo` constructors)
+checking whether `pred` is reachable from `roots`. Fails closed (`true`) if `budget` is exhausted. -/
+private def constGraphMentions (env : Environment) (roots : Array Name)
+    (pred : Name → Bool) (budget : Nat := 4096) : Bool :=
+  let rec go (fuel : Nat) (work : List Name) (visited : NameSet) : Bool :=
+    match work with
+    | [] => false
+    | c :: rest =>
+      if pred c then true
+      else if visited.contains c || isStdLibRoot c then go fuel rest visited
+      else
+        match fuel with
+        | 0 => true
+        | fuel' + 1 =>
+          let visited' := visited.insert c
+          let nextConsts : Array Name :=
+            match env.find? c with
+            | some (.defnInfo info) => info.value.getUsedConstants ++ info.type.getUsedConstants
+            | some (.inductInfo info) =>
+              let ctorConsts := info.ctors.foldl (init := #[]) fun acc ctor =>
+                match env.find? ctor with
+                | some (.ctorInfo ci) => acc ++ ci.type.getUsedConstants
+                | _ => acc
+              info.type.getUsedConstants ++ ctorConsts
+            | some (.thmInfo info) => info.type.getUsedConstants
+            | _ => #[]
+          go fuel' (nextConsts.toList ++ rest) visited'
+  go budget roots.toList {}
+
+open Lean in
+private def defnMentionsProgOrExec (env : Environment) (c progName : Name) : Bool :=
+  constGraphMentions env #[c] (fun sub => sub == progName || isJvmExecOrStepper env sub)
+
+open Lean in
+private def exprGraphMentionsExec (env : Environment) (e : Expr) : Bool :=
+  constGraphMentions env e.getUsedConstants (isJvmExecOrStepper env)
+
+open Lean in
+private def exprGraphMentionsProg (env : Environment) (e : Expr) (progName : Name) : Bool :=
+  constGraphMentions env e.getUsedConstants (· == progName)
 
 open Lean in
 private def mentionsProgConst (e : Expr) (progName : Name) : Bool :=
@@ -285,7 +321,7 @@ private def resolverBindingFVarM (env : Environment) (e : Expr) : MetaM (Option 
 
 open Lean Meta in
 private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progName : Name)
-    (depth : Nat := 6) : MetaM Expr := do
+    (depth : Nat := 32) : MetaM Expr := do
   let e ← Core.betaReduce e.consumeMData
   if depth == 0 then return e
   Meta.transform e (pre := fun sub => do
@@ -295,7 +331,7 @@ private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progNa
       | some c =>
         if c != progName && !isJvmExecOrStepper env c then
           let argsHaveProg := sub.getAppArgs.any fun a => (a.find? (·.isConstOf progName)).isSome
-          if argsHaveProg || defnMentionsProgOrExec env c progName depth then
+          if argsHaveProg || defnMentionsProgOrExec env c progName then
             match env.find? c with
             | some (.defnInfo info) =>
               if info.levelParams.length == sub.getAppFn.constLevels!.length then
@@ -306,7 +342,7 @@ private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progNa
             | _ => pure ()
       | none => pure ()
     else if let .const c ls := sub then
-      if c != progName && !isJvmExecOrStepper env c && defnMentionsProgOrExec env c progName depth then
+      if c != progName && !isJvmExecOrStepper env c && defnMentionsProgOrExec env c progName then
         match env.find? c with
         | some (.defnInfo info) =>
           if info.levelParams.length == ls.length then
@@ -318,16 +354,17 @@ private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progNa
 
 open Lean Meta in
 /-- Whether hypothesis `dom` assumes any JVM execution/stepper result (preventing equivalent-program
-copying and `stepListAt`/`stepInstr` assumption begging, even behind wrapper defs or beta-redexes)
-or mentions `progName` outside a benign callee-resolver binding hypothesis. -/
+copying and `stepListAt`/`stepInstr` assumption begging, even behind wrapper defs, structures, or
+beta-redexes) or mentions `progName` outside a benign callee-resolver binding hypothesis. -/
 def assumesProgM (dom : Expr) (progName : Name) : MetaM Bool := do
   let env ← getEnv
-  if mentionsAnyJvmExecOrStepper env dom then
+  if mentionsAnyJvmExecOrStepper env dom || exprGraphMentionsExec env dom then
     return true
-  let expanded ← expandHypForProgCheck env dom progName 6
-  if mentionsAnyJvmExecOrStepper env expanded then
+  let hasProg := mentionsProgConst dom progName || exprGraphMentionsProg env dom progName
+  let expanded ← expandHypForProgCheck env dom progName 32
+  if mentionsAnyJvmExecOrStepper env expanded || exprGraphMentionsExec env expanded then
     return true
-  if mentionsProgConst dom progName || mentionsProgConst expanded progName then
+  if hasProg || mentionsProgConst expanded progName then
     if (← resolverBindingFVarM env expanded).isSome then
       return false
     return true
@@ -413,8 +450,47 @@ private def isVacuousEqM (env : Environment) (lhs0 rhs0 : Expr) : Nat → MetaM 
         | _, _ => return false
 
 open Lean Meta in
-private def isVacuousPropM (env : Environment) (dom : Expr) : Nat → MetaM Bool
-  | 0 => return false
+private def isTriviallyTrueOrInhabitedM (env : Environment) (e0 : Expr) (depth : Nat) : MetaM Bool := do
+  let e ← whnfSafeNoExec env e0
+  if e.isConstOf ``True || e.isConstOf ``Unit || e.isConstOf ``PUnit then
+    return true
+  else if e.isAppOfArity ``Eq 3 then
+    let lhs ← whnfSafeNoExec env (e.getArg! 1)
+    let rhs ← whnfSafeNoExec env (e.getArg! 2)
+    return lhs == rhs
+  else if e.isAppOfArity ``Ne 3 then
+    isVacuousEqM env (e.getArg! 1) (e.getArg! 2) depth
+  else if e.isAppOfArity ``LT.lt 4 then
+    match ← extractGroundNatM env (e.getArg! 2), ← extractGroundNatM env (e.getArg! 3) with
+    | some a, some b => return a < b
+    | _, _ => return false
+  else if e.isAppOfArity ``LE.le 4 then
+    match ← extractGroundNatM env (e.getArg! 2), ← extractGroundNatM env (e.getArg! 3) with
+    | some a, some b => return a ≤ b
+    | _, _ => return false
+  else if e.isAppOfArity ``Nat.lt 2 then
+    match ← extractGroundNatM env (e.getArg! 0), ← extractGroundNatM env (e.getArg! 1) with
+    | some a, some b => return a < b
+    | _, _ => return false
+  else if e.isAppOfArity ``Nat.le 2 then
+    match ← extractGroundNatM env (e.getArg! 0), ← extractGroundNatM env (e.getArg! 1) with
+    | some a, some b => return a ≤ b
+    | _, _ => return false
+  else
+    try
+      if !(← isProp e) then
+        let u ← getLevel e
+        if (← synthInstance? (mkApp (mkConst ``Inhabited [u]) e)).isSome then return true
+        if (← synthInstance? (mkApp (mkConst ``Nonempty [u]) e)).isSome then return true
+      return false
+    catch _ =>
+      return false
+
+open Lean Meta in
+private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
+    (visitedInds : NameSet := {}) : MetaM Bool :=
+  match depth with
+  | 0 => return true
   | depth + 1 => do
   let d0 ← stripTrivialWrappers dom
   let d ← if d0.isConstOf ``False || d0.isConstOf ``Empty || d0.isConstOf ``PEmpty ||
@@ -433,26 +509,16 @@ private def isVacuousPropM (env : Environment) (dom : Expr) : Nat → MetaM Bool
     let rhs ← whnfSafeNoExec env (d.getArg! 2)
     return lhs == rhs
   else if d.isAppOfArity ``Not 1 then
-    let inner ← whnfSafeNoExec env (d.getArg! 0)
-    if inner.isConstOf ``True then return true
-    else if inner.isAppOfArity ``Eq 3 then
-      let lhs ← whnfSafeNoExec env (inner.getArg! 1)
-      let rhs ← whnfSafeNoExec env (inner.getArg! 2)
-      return lhs == rhs
-    else return false
+    isTriviallyTrueOrInhabitedM env (d.getArg! 0) depth
   else if let .forallE _ lhs body _ := d then
     if !body.hasLooseBVar 0 && body.isConstOf ``False then
-      let inner ← whnfSafeNoExec env lhs
-      if inner.isConstOf ``True then return true
-      else if inner.isAppOfArity ``Eq 3 then
-        let a ← whnfSafeNoExec env (inner.getArg! 1)
-        let b ← whnfSafeNoExec env (inner.getArg! 2)
-        return a == b
-      else return false
+      isTriviallyTrueOrInhabitedM env lhs depth
     else return false
   else if d.isAppOfArity ``Eq 3 then
     isVacuousEqM env (d.getArg! 1) (d.getArg! 2) depth
   else if d.isAppOfArity ``LT.lt 4 then
+    let ty ← whnfSafeNoExec env (d.getArg! 0)
+    if ty.isConstOf ``Nat && (← isZeroNatM env (d.getArg! 3)) then return true
     match ← extractGroundNatM env (d.getArg! 2), ← extractGroundNatM env (d.getArg! 3) with
     | some a, some b => return !(a < b)
     | _, _ => return false
@@ -461,6 +527,7 @@ private def isVacuousPropM (env : Environment) (dom : Expr) : Nat → MetaM Bool
     | some a, some b => return !(a ≤ b)
     | _, _ => return false
   else if d.isAppOfArity ``Nat.lt 2 then
+    if ← isZeroNatM env (d.getArg! 1) then return true
     match ← extractGroundNatM env (d.getArg! 0), ← extractGroundNatM env (d.getArg! 1) with
     | some a, some b => return !(a < b)
     | _, _ => return false
@@ -471,43 +538,46 @@ private def isVacuousPropM (env : Environment) (dom : Expr) : Nat → MetaM Bool
   else if d.isAppOfArity ``And 2 then
     let p := d.getArg! 0
     let q := d.getArg! 1
-    if ← isVacuousPropM env p depth then return true
-    if ← isVacuousPropM env q depth then return true
+    if ← isVacuousPropM env p depth visitedInds then return true
+    if ← isVacuousPropM env q depth visitedInds then return true
     return (q.isAppOfArity ``Not 1 && q.getArg! 0 == p) ||
       (p.isAppOfArity ``Not 1 && p.getArg! 0 == q)
   else if d.isAppOfArity ``Or 2 then
-    return (← isVacuousPropM env (d.getArg! 0) depth) && (← isVacuousPropM env (d.getArg! 1) depth)
+    return (← isVacuousPropM env (d.getArg! 0) depth visitedInds) &&
+      (← isVacuousPropM env (d.getArg! 1) depth visitedInds)
   else if d.isAppOfArity ``Exists 2 || d.isAppOfArity ``Subtype 2 then
     lambdaBoundedTelescope (d.getArg! 1) 1 fun xs body => do
       if xs.size == 1 then
-        if ← isVacuousPropM env (← inferType xs[0]!) depth then return true
-        isVacuousPropM env body depth
+        if ← isVacuousPropM env (← inferType xs[0]!) depth visitedInds then return true
+        isVacuousPropM env body depth visitedInds
       else return false
   else
     match d.getAppFn.constName? with
     | some indName =>
+      if visitedInds.contains indName then return false
       match env.find? indName with
       | some (.inductInfo info) =>
         if info.ctors.isEmpty then return true
-        else if info.ctors.length == 1 then
-          match env.find? info.ctors.head! with
-          | some (.ctorInfo ci) =>
-            let fnLevels := d.getAppFn.constLevels!
-            let dArgs := d.getAppArgs
-            if ci.levelParams.length == fnLevels.length && dArgs.size ≥ ci.numParams then
-              let mut ctorTy := ci.type.instantiateLevelParams ci.levelParams fnLevels
-              let mut paramsOk := true
-              for i in List.range ci.numParams do
-                match ctorTy with
-                | .forallE _ _ b _ => ctorTy := b.instantiate1 dArgs[i]!
-                | _ => paramsOk := false
-              if paramsOk then
-                forallTelescope ctorTy fun fvs _ => do
-                  fvs.anyM fun fv => do isVacuousPropM env (← inferType fv) depth
+        else
+          let visited' := visitedInds.insert indName
+          let fnLevels := d.getAppFn.constLevels!
+          let dArgs := d.getAppArgs
+          info.ctors.allM fun ctorName => do
+            match env.find? ctorName with
+            | some (.ctorInfo ci) =>
+              if ci.levelParams.length == fnLevels.length && dArgs.size ≥ ci.numParams then
+                let mut ctorTy := ci.type.instantiateLevelParams ci.levelParams fnLevels
+                let mut paramsOk := true
+                for i in List.range ci.numParams do
+                  match ctorTy with
+                  | .forallE _ _ b _ => ctorTy := b.instantiate1 dArgs[i]!
+                  | _ => paramsOk := false
+                if paramsOk then
+                  forallTelescope ctorTy fun fvs _ => do
+                    fvs.anyM fun fv => do isVacuousPropM env (← inferType fv) depth visited'
+                else return false
               else return false
-            else return false
-          | _ => return false
-        else return false
+            | _ => return false
       | _ => return false
     | none => return false
 
@@ -908,7 +978,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
         if numAlts == 0 || firstAlt + numAlts > args.size then return false
         else if numAlts == 1 then
           return (← withAltBodyAndVars args[firstAlt]! info.altNumParams[0]! fun xs body => do
-            if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 8) then
+            if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 64) then
               return false
             conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars).getD false
         else
@@ -937,7 +1007,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
           let trapMinFuel? := minStepsToAnyTrap? env progName
           for i in List.range numAlts do
             let res? ← withAltBodyAndVars args[firstAlt + i]! info.altNumParams[i]! fun xs body => do
-              if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 8) then
+              if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 64) then
                 return (false, true, false)
               let provesExec ← conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars
               let provesTrap ← match trapMinFuel? with
@@ -968,10 +1038,11 @@ def provesExecutionOfM (ty : Expr) (progName : Name) : MetaM Bool := do
     let mut resolverBindings : Array (FVarId × FVarId) := #[]
     for fv in fvars do
       let dom ← inferType fv
-      if ← isVacuousPropM env dom 8 then return false
+      if ← isVacuousPropM env dom 64 then return false
       if ← assumesProgM dom progName then return false
-      let expanded ← expandHypForProgCheck env dom progName 6
-      if mentionsProgConst dom progName || mentionsProgConst expanded progName then
+      let expanded ← expandHypForProgCheck env dom progName 32
+      if mentionsProgConst dom progName || exprGraphMentionsProg env dom progName ||
+          mentionsProgConst expanded progName then
         match ← resolverBindingFVarM env expanded with
         | some rpId => resolverBindings := resolverBindings.push (fv.fvarId!, rpId)
         | none => return false

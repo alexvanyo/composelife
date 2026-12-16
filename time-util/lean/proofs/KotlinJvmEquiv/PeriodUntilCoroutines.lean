@@ -169,9 +169,11 @@ private def beqRefCoroExt : TimeCoroExt → TimeCoroExt → Option Bool
   | .coroutineSuspended, .coroutineSuspended => some true
   | .coroutineSuspended, .unit | .unit, .coroutineSuspended => some false
   | .unit, .unit => some true
-  | .produceStateScope, .produceStateScope => some true
-  | .continuation, .continuation => some true
   | _, _ => none
+
+private def coroExtDisjointFromHeap : TimeCoroExt → Bool
+  | .coroutineSuspended | .unit => true
+  | _ => false
 
 private def coroResolveStatic (_st : CoroState) (cls field _desc : String) : Option CoroVal :=
   match cls, field with
@@ -379,7 +381,7 @@ def mkTimeCoroHooks (depth fuel : Nat) : Jvm.JvmHooks TimeCoroExt TimeCoroHeap :
       isSubtypeOf := isCoroSubtypeOf
       beqExt := beqCoroExt
       beqRefExt := beqRefCoroExt
-      extDisjointFromHeap := fun _ => true
+      extDisjointFromHeap := coroExtDisjointFromHeap
       checkInstanceOf := checkCoroInstanceOf
       checkCast := checkCoroCast
       resolveStatic := coroResolveStatic
@@ -389,7 +391,7 @@ def mkTimeCoroHooks (depth fuel : Nat) : Jvm.JvmHooks TimeCoroExt TimeCoroHeap :
       isSubtypeOf := isCoroSubtypeOf
       beqExt := beqCoroExt
       beqRefExt := beqRefCoroExt
-      extDisjointFromHeap := fun _ => true
+      extDisjointFromHeap := coroExtDisjointFromHeap
       checkInstanceOf := checkCoroInstanceOf
       checkCast := checkCoroCast
       resolveStatic := coroResolveStatic
@@ -671,24 +673,24 @@ theorem coro_goto_step {hooks : Jvm.JvmHooks TimeCoroExt TimeCoroHeap}
 
 theorem coro_if_acmpne_branch {d subFuel f pc target : Nat} {prog rest : List JvmInstr}
     {a b : CoroVal} {srest : List CoroVal} {locs : Nat → CoroVal} {jh : Jvm.JvmHeap TimeCoroExt} {hp : TimeCoroHeap}
-    (hne : Jvm.JvmVal.refEq? beqRefCoroExt a b (fun _ => true) = some false) :
+    (hne : Jvm.JvmVal.refEq? beqRefCoroExt a b coroExtDisjointFromHeap = some false) :
     Jvm.runJvmResFast (mkTimeCoroHooks d subFuel) (f + 1) prog pc (.if_acmpne target :: rest)
         ⟨pc, b :: a :: srest, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkTimeCoroHooks d subFuel) f prog target (prog.drop target) ⟨target, srest, locs, jh, hp⟩ := by
   rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl)]
   have hdef : (mkTimeCoroHooks d subFuel).beqRefExt = beqRefCoroExt := by cases d <;> rfl
-  have hdisj : (mkTimeCoroHooks d subFuel).extDisjointFromHeap = (fun _ => true) := by cases d <;> rfl
+  have hdisj : (mkTimeCoroHooks d subFuel).extDisjointFromHeap = coroExtDisjointFromHeap := by cases d <;> rfl
   simp [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, Jvm.dispatchBranch, hdef, hdisj, hne]
 
 theorem coro_if_acmpne_fallthrough {d subFuel f pc target : Nat} {prog rest : List JvmInstr}
     {a b : CoroVal} {srest : List CoroVal} {locs : Nat → CoroVal} {jh : Jvm.JvmHeap TimeCoroExt} {hp : TimeCoroHeap}
-    (heq : Jvm.JvmVal.refEq? beqRefCoroExt a b (fun _ => true) = some true) :
+    (heq : Jvm.JvmVal.refEq? beqRefCoroExt a b coroExtDisjointFromHeap = some true) :
     Jvm.runJvmResFast (mkTimeCoroHooks d subFuel) (f + 1) prog pc (.if_acmpne target :: rest)
         ⟨pc, b :: a :: srest, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkTimeCoroHooks d subFuel) f prog (pc + 1) rest ⟨pc + 1, srest, locs, jh, hp⟩ := by
   rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl)]
   have hdef : (mkTimeCoroHooks d subFuel).beqRefExt = beqRefCoroExt := by cases d <;> rfl
-  have hdisj : (mkTimeCoroHooks d subFuel).extDisjointFromHeap = (fun _ => true) := by cases d <;> rfl
+  have hdisj : (mkTimeCoroHooks d subFuel).extDisjointFromHeap = coroExtDisjointFromHeap := by cases d <;> rfl
   simp [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, Jvm.dispatchBranch, hdef, hdisj, heq]
 
 section CoroTactics

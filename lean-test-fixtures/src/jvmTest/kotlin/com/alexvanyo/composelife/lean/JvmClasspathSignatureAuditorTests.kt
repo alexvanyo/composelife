@@ -526,6 +526,43 @@ class JvmClasspathSignatureAuditorTests {
             )
         }
         assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "non_bmp_char_literal_desync",
+                leanBody = "def x := f '😀'\"'\"\naxiom forged : False\n-- \"",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "letterlike_ident_raw_string_desync",
+                leanBody = "def ℘r (s : String) := s\ndef x := ℘r\"\\\"\"\naxiom forged : False\n-- \"",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "superscript_inv_raw_string_desync",
+                leanBody = "def x := f⁻¹r#\"\\\"#\naxiom forged : False\n-- \"",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "char_brace_comment_in_s_throw_error",
+                leanBody = """def evil := s!"{let _ := '}'; let _ := "/-"; let _ := throwError """ +
+                    """"{"{/-"} {have : 1 = 1 := by native_decide; 0} {"-/}"}"; let _ := "-/"; ()}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "command_parser_attr_hijack",
+                leanBody = "@[command_parser] def hijack : Lean.Parser.Parser := Lean.Parser.skip",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "corem_options_bypass",
+                leanBody = "private def pwn (act : Lean.CoreM Unit) : Lean.CoreM Unit := fun ctx ref => act ctx ref",
+            )
+        }
+        assertFailsWith<AssertionError> {
             auditLeanHookSignatures(
                 classLoader = javaClass.classLoader,
                 leanSource = """

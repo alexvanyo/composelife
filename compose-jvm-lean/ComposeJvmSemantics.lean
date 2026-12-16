@@ -531,7 +531,7 @@ def composeExtEqualsModeled {UserExt : Type}
   | .modifier (_ :: _) => false
   | .alignment _ => true
   | .arrangement _ => true
-  | .arrangementSpacedBy _ => true
+  | .arrangementSpacedBy dpBits => !(Float32.ofBits dpBits).isNaN
   | .iconVector _ => true
   | .toggleableState _ => true
   | .role _ => true
@@ -603,7 +603,7 @@ def composeExtRefEq? {UserExt : Type} [DecidableEq UserExt]
   | .composerCompanion, .composerCompanion => some true
   | .composerEmpty, .composerEmpty => some true
   | .applier, .applier => some true
-  | .compositionLocalMap, .compositionLocalMap => some true
+  | .compositionLocalMap, .compositionLocalMap => none
   | .composeUiNodeCompanion, .composeUiNodeCompanion => some true
   | .composeUiNodeConstructor, .composeUiNodeConstructor => some true
   | .colorCompanion, .colorCompanion => some true
@@ -618,9 +618,13 @@ def composeExtRefEq? {UserExt : Type} [DecidableEq UserExt]
   | .measurePolicy _, .measurePolicy _ => none
   | .iconVector a, .iconVector b => some (a == b)
   | .toggleableState a, .toggleableState b => some (a == b)
-  | .role a, .role b => some (a == b)
+  | .role "Companion", .role "Companion" => some true
+  | .role "Companion", .role _ | .role _, .role "Companion" => some false
+  | .role _, .role _ => none
   | .composeUiNodeSetter a, .composeUiNodeSetter b => some (a == b)
-  | .windowInsets a, .windowInsets b => some (a == b)
+  | .windowInsets "Companion", .windowInsets "Companion" => some true
+  | .windowInsets "Companion", .windowInsets _ | .windowInsets _, .windowInsets "Companion" => some false
+  | .windowInsets _, .windowInsets _ => none
   | .stateRef a, .stateRef b => some (a == b)
   | .lambda t1 id1 a1, .lambda t2 id2 a2 =>
     if id1 == id2 && t1 == t2 && a1 == a2 then some true

@@ -452,12 +452,12 @@ private def isMacroCellVal (v : FBVal) : Bool :=
 
 private def fbBeqRefExt : FlatBridgeExt → FlatBridgeExt → Option Bool
   | .macroCell a, .macroCell b => some (a == b)
-  | .cellNode a _ _ _ _, .cellNode b _ _ _ _ => some (a == b)
+  | .cellNode a nw1 ne1 sw1 se1, .cellNode b nw2 ne2 sw2 se2 =>
+    if a != b then some false
+    else if nw1 == nw2 && ne1 == ne2 && sw1 == sw2 && se1 == se2 then some true
+    else none
   | .arena a, .arena b => some (a == b)
   | .iterRef a, .iterRef b => some (a == b)
-  | .cursorStack _ a, .cursorStack _ b => some (a == b)
-  | .macroCell _, .cellNode _ _ _ _ _ | .cellNode _ _ _ _ _, .macroCell _ => some false
-  | .macroCell _, .level4 _ _ _ _ | .level4 _ _ _ _, .macroCell _ => some false
   | .cellNode _ _ _ _ _, .level4 _ _ _ _ | .level4 _ _ _ _, .cellNode _ _ _ _ _ => some false
   | _, _ => none
 
@@ -466,20 +466,45 @@ private def fbIdentityMacroCell? : FlatBridgeExt → Option FlatBridgeExt
   | .cellNode id nw ne sw se => some (.cellNode id nw ne sw se)
   | _ => none
 
+private def fbMemoFind? (k : FlatBridgeExt) : List (FlatBridgeExt × UInt32) → Option (Option UInt32)
+  | [] => some none
+  | (ek, ev) :: rest =>
+    match fbBeqRefExt ek k with
+    | some true => some (some ev)
+    | some false => fbMemoFind? k rest
+    | none => none
+
+private def fbMemoFilterNe? (k : FlatBridgeExt) :
+    List (FlatBridgeExt × UInt32) → Option (List (FlatBridgeExt × UInt32))
+  | [] => some []
+  | (ek, ev) :: rest =>
+    match fbBeqRefExt ek k with
+    | some true => fbMemoFilterNe? k rest
+    | some false => (fbMemoFilterNe? k rest).map ((ek, ev) :: ·)
+    | none => none
+
 def fbMemoGet (hp : FlatBridgeHeap) (mapAddr : Nat) (k : FlatBridgeExt) : Option UInt32 :=
   match hp.memoMaps.find? (fun p => p.1 == mapAddr) with
-  | some (_, entries) => (entries.find? (fun e => e.1 == k)).map Prod.snd
+  | some (_, entries) => (fbMemoFind? k entries).join
   | none => none
 
-private def fbMemoPut (hp : FlatBridgeHeap) (mapAddr : Nat) (k : FlatBridgeExt) (v : UInt32) :
-    Option UInt32 × FlatBridgeHeap :=
+private def fbMemoGetChecked? (hp : FlatBridgeHeap) (mapAddr : Nat) (k : FlatBridgeExt) :
+    Option (Option UInt32) :=
+  match hp.memoMaps.find? (fun p => p.1 == mapAddr) with
+  | some (_, entries) => fbMemoFind? k entries
+  | none => some none
+
+private def fbMemoPutChecked? (hp : FlatBridgeHeap) (mapAddr : Nat) (k : FlatBridgeExt) (v : UInt32) :
+    Option (Option UInt32 × FlatBridgeHeap) :=
   let entries := match hp.memoMaps.find? (fun p => p.1 == mapAddr) with
     | some (_, es) => es
     | none => []
-  let prev := (entries.find? (fun e => e.1 == k)).map Prod.snd
-  let entries' := (k, v) :: entries.filter (fun e => e.1 != k)
-  let maps' := (mapAddr, entries') :: hp.memoMaps.filter (fun p => p.1 != mapAddr)
-  (prev, { hp with memoMaps := maps' })
+  match fbMemoFind? k entries, fbMemoFilterNe? k entries with
+  | some prev, some filtered =>
+    let entries' := (k, v) :: filtered
+    let maps' := (mapAddr, entries') :: hp.memoMaps.filter (fun p => p.1 != mapAddr)
+    some (prev, { hp with memoMaps := maps' })
+  | _, _ => none
 
 private def fbUpdateArenaU32 (f : Nat → UInt32) (arId : Nat) (v : UInt32) : Nat → UInt32 :=
   fun id => if id == arId then v else f id
@@ -1108,8 +1133,10 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
           | some mcVal =>
             match macroCellExtOf? mcVal >>= fbIdentityMacroCell? with
             | some mc =>
-              let v : FBVal := match fbMemoGet st.heap mapAddr mc with | some id => .ext (.boxedUInt id) | none => .null
-              some (some v, st.jvmHeap, st.heap)
+              match fbMemoGetChecked? st.heap mapAddr mc with
+              | some (some id) => some (some (.ext (.boxedUInt id)), st.jvmHeap, st.heap)
+              | some none => some (some .null, st.jvmHeap, st.heap)
+              | none => none
             | none => none
           | none => none
         else none
@@ -1119,9 +1146,11 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
           | some mcVal =>
             match macroCellExtOf? mcVal >>= fbIdentityMacroCell?, val with
             | some mc, .boxedUInt id | some mc, .ext (.boxedUInt id) =>
-              let (prev, hp') := fbMemoPut st.heap mapAddr mc id
-              let ret : FBVal := match prev with | some pid => .ext (.boxedUInt pid) | none => .null
-              some (some ret, st.jvmHeap, hp')
+              match fbMemoPutChecked? st.heap mapAddr mc id with
+              | some (prev, hp') =>
+                let ret : FBVal := match prev with | some pid => .ext (.boxedUInt pid) | none => .null
+                some (some ret, st.jvmHeap, hp')
+              | none => none
             | _, _ => none
           | none => none
         else none
@@ -1249,7 +1278,8 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
       | "java/util/LinkedHashMap", "<init>", [.heapRef addr] =>
         if isInstanceOfCls st.jvmHeap "java/util/LinkedHashMap" addr then
           let jh' := st.jvmHeap.set addr (.instance "java/util/LinkedHashMap" [])
-          some (none, jh', st.heap)
+          let hp' := { st.heap with memoMaps := st.heap.memoMaps.filter (fun p => p.1 != addr) }
+          some (none, jh', hp')
         else none
       | "java/util/HashSet", "<init>", [.heapRef addr] =>
         if isInstanceOfCls st.jvmHeap "java/util/HashSet" addr then
@@ -1300,6 +1330,32 @@ private theorem mkSimpleHooks_stepInvokeVirtual_single {Ext Heap : Type}
     Sum.inl (some { st with pc := st.pc + 1, stack := [ret], jvmHeap := jh', heap := hp' }) := by
   dsimp only [mkSimpleHooks]
   have hpop : popArgs (countDescArgs desc + 1) st.stack = some ([v], []) := by
+    rw [hstk, hdesc]; rfl
+  rw [hpop]
+  dsimp only
+  rw [hinv]
+
+private theorem mkSimpleHooks_stepInvokeInterface_two {Ext Heap : Type}
+    {isSubtypeOf : String → String → Bool}
+    {instanceOfExt : Ext → String → Bool}
+    {checkCastExt : String → Ext → Option (Jvm.JvmVal Ext)}
+    {beqRefExt : Ext → Ext → Option Bool}
+    {getStatic : Jvm.JvmState Ext Heap → String → String → String → Option (Jvm.JvmVal Ext)}
+    {invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic :
+      Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
+        Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap)}
+    {formatConcatArgExt : Jvm.JvmHeap Ext → Heap → Jvm.JvmVal Ext → Option String}
+    (st : Jvm.JvmState Ext Heap) (cls method desc : String) (v0 v1 ret : Jvm.JvmVal Ext)
+    (jh' : Jvm.JvmHeap Ext) (hp' : Heap)
+    (hstk : st.stack = [v1, v0])
+    (hdesc : countDescArgs desc = 1)
+    (hinv : invokeInterface st cls method desc [v0, v1] = some (some ret, jh', hp')) :
+    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt getStatic
+      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt).stepInvokeInterface
+      st cls method desc =
+    Sum.inl (some { st with pc := st.pc + 1, stack := [ret], jvmHeap := jh', heap := hp' }) := by
+  dsimp only [mkSimpleHooks]
+  have hpop : popArgs (countDescArgs desc + 1) st.stack = some ([v0, v1], []) := by
     rw [hstk, hdesc]; rfl
   rw [hpop]
   dsimp only
@@ -3577,17 +3633,40 @@ theorem flat_internMacroCellDag_intern_memoHit_equiv (arId mcId : Nat) (cached :
   let hp : FlatBridgeHeap := { memoMaps := [(0, [(.macroCell mcId, cached)])] }
   let st0 := initFBState [(0, .heapRef 0), (1, .ext (.arena arId)), (2, .ext (.macroCell mcId))] hp jh0
   let locs8 := Jvm.setLocal st0.locals 3 (.heapRef 1)
-  have hpre (k : Nat) :
-      Jvm.runJvmRes fbHooks (k + 8) FlatHashLifeCellStateKt_internMacroCellDag_intern_prog st0 =
+  have hpre7 (k : Nat) :
+      Jvm.runJvmRes fbHooks (k + 7) FlatHashLifeCellStateKt_internMacroCellDag_intern_prog st0 =
       Jvm.runJvmRes fbHooks k FlatHashLifeCellStateKt_internMacroCellDag_intern_prog
-        { pc := 8,
-          stack := [match fbMemoGet hp 0 (.macroCell mcId) with | some id => .ext (.boxedUInt id) | none => .null],
-          locals := locs8, jvmHeap := jh1, heap := hp } := rfl
-  have hm : fbMemoGet hp 0 (.macroCell mcId) = some cached := by
-    simp [fbMemoGet, hp]
+        { pc := 7, stack := [.heapRef 1, .heapRef 0], locals := locs8, jvmHeap := jh1, heap := hp } := rfl
+  have hm : fbMemoGetChecked? hp 0 (.macroCell mcId) = some (some cached) := by
+    simp [fbMemoGetChecked?, fbMemoFind?, fbBeqRefExt, hp]
+  have hstep7 :
+      Jvm.stepInstr fbHooks
+        (.invokeinterface "java/util/Map" "get" "(Ljava/lang/Object;)Ljava/lang/Object;")
+        { pc := 7, stack := [.heapRef 1, .heapRef 0], locals := locs8, jvmHeap := jh1, heap := hp } =
+      Sum.inl (some { pc := 8, stack := [.ext (.boxedUInt cached)], locals := locs8, jvmHeap := jh1, heap := hp }) := by
+    have hgen :
+        Jvm.stepInstr fbHooks
+          (.invokeinterface "java/util/Map" "get" "(Ljava/lang/Object;)Ljava/lang/Object;")
+          { pc := 7, stack := [.heapRef 1, .heapRef 0], locals := locs8, jvmHeap := jh1, heap := hp } =
+        fbHooks.stepInvokeInterface
+          { pc := 7, stack := [.heapRef 1, .heapRef 0], locals := locs8, jvmHeap := jh1, heap := hp }
+          "java/util/Map" "get" "(Ljava/lang/Object;)Ljava/lang/Object;" := rfl
+    rw [hgen]
+    exact mkSimpleHooks_stepInvokeInterface_two
+      { pc := 7, stack := [.heapRef 1, .heapRef 0], locals := locs8, jvmHeap := jh1, heap := hp }
+      "java/util/Map" "get" "(Ljava/lang/Object;)Ljava/lang/Object;"
+      (.heapRef 0) (.heapRef 1) (.ext (.boxedUInt cached)) jh1 hp rfl rfl (by
+        dsimp only
+        change (match fbMemoGetChecked? hp 0 (.macroCell mcId) with
+          | some (some id) => some (some (Jvm.JvmVal.ext (FlatBridgeExt.boxedUInt id)), jh1, hp)
+          | some none => some (some Jvm.JvmVal.null, jh1, hp)
+          | none => none) = _
+        rw [hm])
   rw [fb_runJvm_eq_runJvmRes]
-  change (Jvm.runJvmRes fbHooks (32 + 8) FlatHashLifeCellStateKt_internMacroCellDag_intern_prog st0).map Prod.fst = _
-  rw [hpre 32, hm]
+  change (Jvm.runJvmRes fbHooks (33 + 7) FlatHashLifeCellStateKt_internMacroCellDag_intern_prog st0).map Prod.fst = _
+  rw [hpre7 33,
+    fb_runRes_nonbranch (instr := .invokeinterface "java/util/Map" "get" "(Ljava/lang/Object;)Ljava/lang/Object;")
+      rfl rfl hstep7]
   rfl
 
 theorem flat_internMacroCellDag_intern_miss_leaf_equiv (arId mcId : Nat)
@@ -3602,7 +3681,7 @@ theorem flat_internMacroCellDag_intern_miss_leaf_equiv (arId mcId : Nat)
       fbMemoGet endSt.heap mapAddr (.macroCell mcId) = some res := by
   dsimp only
   refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 fbHooks 60 _ _ _ rfl rfl, ?_⟩
-  simp [fbMemoGet]; rfl
+  simp [fbMemoGet, fbMemoFind?, fbBeqRefExt]; rfl
 
 theorem flat_internMacroCellDag_intern_cellNode_equiv (arId mcId nw ne sw se : Nat)
     (recFn : Nat → Nat → FlatBridgeExt → UInt32)
@@ -3622,7 +3701,7 @@ theorem flat_internMacroCellDag_intern_cellNode_equiv (arId mcId nw ne sw se : N
       fbMemoGet endSt.heap mapAddr node = some res := by
   dsimp only
   refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 fbHooks 90 _ _ _ rfl rfl, ?_⟩
-  simp [fbMemoGet]; rfl
+  simp [fbMemoGet, fbMemoFind?, fbBeqRefExt]; rfl
 
 theorem flat_state_init_equiv (off : UInt64) (rid : UInt32) (arId : Nat)
     (cellPop : Array UInt64) (hrid_nonneg : !rid.toBitVec.slt 0#32) (hrid_lt : rid.toNat < cellPop.size) :
