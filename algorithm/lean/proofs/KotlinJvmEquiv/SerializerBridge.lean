@@ -3175,7 +3175,8 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
             stack := [.ext (.macroCell (.level4 nId1)), .ext (.macroCell (.level4 nId1))] } := fun _ => rfl
     have hp8 : MacrocellDag_IdentityKey_equals_prog[8]? = some (.if_acmpne 11) := rfl
     have href : Jvm.JvmVal.refEq? (sbHooks env).beqRefExt
-        (.ext (.macroCell (.level4 nId1))) (.ext (.macroCell (.level4 nId1))) = some true := by
+        (.ext (.macroCell (.level4 nId1))) (.ext (.macroCell (.level4 nId1)))
+        (sbHooks env).extDisjointFromHeap = some true := by
       conv => lhs; whnf
       rw [heq]
     have hcmp : ∀ (fuel : Nat),
@@ -3213,7 +3214,8 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
             stack := [.ext (.macroCell (.level4 nId1)), .ext (.macroCell (.level4 nId2))] } := fun _ => rfl
     have hp8 : MacrocellDag_IdentityKey_equals_prog[8]? = some (.if_acmpne 11) := rfl
     have href : Jvm.JvmVal.refEq? (sbHooks env).beqRefExt
-        (.ext (.macroCell (.level4 nId2))) (.ext (.macroCell (.level4 nId1))) = some false := by
+        (.ext (.macroCell (.level4 nId2))) (.ext (.macroCell (.level4 nId1)))
+        (sbHooks env).extDisjointFromHeap = some false := by
       conv => lhs; whnf
       rw [hneq']
     have hcmp : ∀ (fuel : Nat),

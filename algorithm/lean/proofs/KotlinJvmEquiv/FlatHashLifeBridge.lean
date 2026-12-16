@@ -363,18 +363,18 @@ private def flatAliveCls : String := "com/alexvanyo/composelife/model/FlatHashLi
 private def flatWinCls : String :=
   "com/alexvanyo/composelife/model/FlatHashLifeCellState$getAliveCellsInWindow-buPXSGY$$inlined$Iterable$1"
 private def cursorCls : String := "com/alexvanyo/composelife/model/CellCursorIterator"
-private def allIterCls : String := "com/alexvanyo/composelife/model/AllCellsIterator"
-private def winIterCls : String := "com/alexvanyo/composelife/model/WindowCellsIterator"
+def allIterCls : String := "com/alexvanyo/composelife/model/AllCellsIterator"
+def winIterCls : String := "com/alexvanyo/composelife/model/WindowCellsIterator"
 private def idKeyCls : String := "com/alexvanyo/composelife/model/IdentityKey"
-private def arenaCls : String := "com/alexvanyo/composelife/algorithm/FlatHashLifeArena"
+def arenaCls : String := "com/alexvanyo/composelife/algorithm/FlatHashLifeArena"
 private def hlStateCls : String := "com/alexvanyo/composelife/model/HashLifeCellState"
 private def arenaExCls : String := "com/alexvanyo/composelife/algorithm/FlatHashLifeArenaException"
-private def cellFrameCls : String := "com/alexvanyo/composelife/algorithm/CellFrame"
-private def cellFrameNodeCls : String := "com/alexvanyo/composelife/algorithm/CellFrame$Node"
-private def cellFrameL4Cls : String := "com/alexvanyo/composelife/algorithm/CellFrame$L4"
-private def cellFrameLeafCls : String := "com/alexvanyo/composelife/algorithm/CellFrame$Leaf"
+def cellFrameCls : String := "com/alexvanyo/composelife/algorithm/CellFrame"
+def cellFrameNodeCls : String := "com/alexvanyo/composelife/algorithm/CellFrame$Node"
+def cellFrameL4Cls : String := "com/alexvanyo/composelife/algorithm/CellFrame$L4"
+def cellFrameLeafCls : String := "com/alexvanyo/composelife/algorithm/CellFrame$Leaf"
 
-private def fbIsSubtype (sub sup : String) : Bool :=
+def fbIsSubtype (sub sup : String) : Bool :=
   bridgeStdIsSubtypeOf sub sup ||
   (sub == flatStateCls && sup == "com/alexvanyo/composelife/model/CellState") ||
   (sub == hlStateCls && sup == "com/alexvanyo/composelife/model/CellState") ||
@@ -386,19 +386,48 @@ private def fbIsSubtype (sub sup : String) : Bool :=
   (sub == "java/util/LinkedHashMap" && sup == "java/util/Map") ||
   (sub == "java/util/HashSet" && (sup == "java/util/Set" || sup == "java/util/Collection" || sup == "java/lang/Iterable"))
 
-private def fbGetField? (jh : Jvm.JvmHeap FlatBridgeExt) (addr : Nat) (field : String) : Option FBVal :=
+def fbGetField? (jh : Jvm.JvmHeap FlatBridgeExt) (addr : Nat) (field : String) : Option FBVal :=
   match jh.get? addr with
   | some (.instance _ fields) => (fields.find? (fun (f, _) => f == field)).map Prod.snd
   | _ => none
 
+private def fbSetFieldInList (field : String) (v : FBVal) :
+    List (Jvm.HeapObj FlatBridgeExt) → Nat → Option (List (Jvm.HeapObj FlatBridgeExt))
+  | [], _ => none
+  | obj :: objs, 0 =>
+    match obj with
+    | .instance objCls fields =>
+      some (.instance objCls ((field, v) :: fields.filter (fun (f, _) => f != field)) :: objs)
+    | _ => none
+  | obj :: objs, n + 1 =>
+    (fbSetFieldInList field v objs n).map (obj :: ·)
+
 private def fbSetField (jh : Jvm.JvmHeap FlatBridgeExt) (addr : Nat) (field : String) (v : FBVal) :
     Option (Jvm.JvmHeap FlatBridgeExt) :=
-  match jh.get? addr with
-  | some (.instance objCls fields) =>
-    some (jh.set addr (.instance objCls ((field, v) :: fields.filter (fun (f, _) => f != field))))
-  | _ => none
+  match jh with
+  | ⟨⟨objs⟩, statics⟩ =>
+    (fbSetFieldInList field v objs addr).map fun objs' => ⟨⟨objs'⟩, statics⟩
 
-private def isInstanceOfCls (jh : Jvm.JvmHeap FlatBridgeExt) (cls : String) (addr : Nat) : Bool :=
+private def fbInitInstanceInList (cls : String) (newFields : List (String × FBVal)) :
+    List (Jvm.HeapObj FlatBridgeExt) → Nat → Option (List (Jvm.HeapObj FlatBridgeExt))
+  | [], _ => none
+  | obj :: objs, 0 =>
+    match obj with
+    | .instance objCls _ =>
+      if objCls == cls || fbIsSubtype objCls cls then
+        some (.instance objCls newFields :: objs)
+      else none
+    | _ => none
+  | obj :: objs, n + 1 =>
+    (fbInitInstanceInList cls newFields objs n).map (obj :: ·)
+
+private def fbInitInstance (jh : Jvm.JvmHeap FlatBridgeExt) (addr : Nat) (cls : String)
+    (newFields : List (String × FBVal)) : Option (Jvm.JvmHeap FlatBridgeExt) :=
+  match jh with
+  | ⟨⟨objs⟩, statics⟩ =>
+    (fbInitInstanceInList cls newFields objs addr).map fun objs' => ⟨⟨objs'⟩, statics⟩
+
+def isInstanceOfCls (jh : Jvm.JvmHeap FlatBridgeExt) (cls : String) (addr : Nat) : Bool :=
   match jh.get? addr with
   | some (.instance objCls _) => objCls == cls || fbIsSubtype objCls cls
   | _ => false
@@ -1150,25 +1179,19 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
         else none
       | "com/alexvanyo/composelife/algorithm/CellFrame$Node", "<init>",
           [.heapRef addr, .i32 id, .i64 x0, .i64 y0, .i32 fuel, .null] =>
-        if isInstanceOfCls st.jvmHeap cellFrameNodeCls addr then
-          let jh' := st.jvmHeap.set addr (.instance cellFrameNodeCls
-            [("id", .i32 id), ("x0", .i64 x0), ("y0", .i64 y0), ("fuel", .i32 fuel)])
-          some (none, jh', st.heap)
-        else none
+        (fbInitInstance st.jvmHeap addr cellFrameNodeCls
+          [("id", .i32 id), ("x0", .i64 x0), ("y0", .i64 y0), ("fuel", .i32 fuel)]).map
+          (fun jh' => (none, jh', st.heap))
       | "com/alexvanyo/composelife/algorithm/CellFrame$L4", "<init>",
           [.heapRef addr, .i32 id, .i64 x0, .i64 y0, .null] =>
-        if isInstanceOfCls st.jvmHeap cellFrameL4Cls addr then
-          let jh' := st.jvmHeap.set addr (.instance cellFrameL4Cls
-            [("id", .i32 id), ("x0", .i64 x0), ("y0", .i64 y0)])
-          some (none, jh', st.heap)
-        else none
+        (fbInitInstance st.jvmHeap addr cellFrameL4Cls
+          [("id", .i32 id), ("x0", .i64 x0), ("y0", .i64 y0)]).map
+          (fun jh' => (none, jh', st.heap))
       | "com/alexvanyo/composelife/algorithm/CellFrame$Leaf", "<init>",
           [.heapRef addr, .i64 bits, .i64 x0, .i64 y0, .null] =>
-        if isInstanceOfCls st.jvmHeap cellFrameLeafCls addr then
-          let jh' := st.jvmHeap.set addr (.instance cellFrameLeafCls
-            [("bits", .i64 bits), ("x0", .i64 x0), ("y0", .i64 y0)])
-          some (none, jh', st.heap)
-        else none
+        (fbInitInstance st.jvmHeap addr cellFrameLeafCls
+          [("bits", .i64 bits), ("x0", .i64 x0), ("y0", .i64 y0)]).map
+          (fun jh' => (none, jh', st.heap))
       | "java/util/NoSuchElementException", "<init>", [.heapRef addr] =>
         if isInstanceOfCls st.jvmHeap "java/util/NoSuchElementException" addr then
           some (none, st.jvmHeap, st.heap)
@@ -1221,25 +1244,25 @@ private theorem fb_run_nonbranch {fuel : Nat} {prog : List Jvm.JvmInstr} {st st'
     Jvm.runJvm fbHooks (fuel + 1) prog st = Jvm.runJvm fbHooks fuel prog st' := by
   rw [Jvm.runJvm_nonbranch fbHooks fuel prog st instr hget hnbr, hstep]
 
-private theorem fb_step_aload {pc slot : Nat} {stk : List FBVal} {locs : Nat → FBVal}
+theorem fb_step_aload {pc slot : Nat} {stk : List FBVal} {locs : Nat → FBVal}
     {jh : Jvm.JvmHeap FlatBridgeExt} {hp : FlatBridgeHeap} {v : FBVal} (hv : locs slot = v) :
     Jvm.stepInstr fbHooks (.aload slot) ⟨pc, stk, locs, jh, hp⟩ =
       Sum.inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
   cases hv; rfl
 
-private theorem fb_step_iload {pc slot : Nat} {stk : List FBVal} {locs : Nat → FBVal}
+theorem fb_step_iload {pc slot : Nat} {stk : List FBVal} {locs : Nat → FBVal}
     {jh : Jvm.JvmHeap FlatBridgeExt} {hp : FlatBridgeHeap} {v : FBVal} (hv : locs slot = v) :
     Jvm.stepInstr fbHooks (.iload slot) ⟨pc, stk, locs, jh, hp⟩ =
       Sum.inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
   cases hv; rfl
 
-private theorem fb_step_lload {pc slot : Nat} {stk : List FBVal} {locs : Nat → FBVal}
+theorem fb_step_lload {pc slot : Nat} {stk : List FBVal} {locs : Nat → FBVal}
     {jh : Jvm.JvmHeap FlatBridgeExt} {hp : FlatBridgeHeap} {v : FBVal} (hv : locs slot = v) :
     Jvm.stepInstr fbHooks (.lload slot) ⟨pc, stk, locs, jh, hp⟩ =
       Sum.inl (some ⟨pc + 1, v :: stk, locs, jh, hp⟩) := by
   cases hv; rfl
 
-private theorem fb_iteZero (v : FBVal) (t e : Option FBVal) :
+theorem fb_iteZero (v : FBVal) (t e : Option FBVal) :
     fbHooks.iteZero? v t e =
       match fbHooks.isZero? v with | some true => t | some false => e | none => none := by
   change (match v.asI32? with | some iv => Jvm.defaultIteVal (iv == 0) t e | none => none) =
@@ -1248,7 +1271,7 @@ private theorem fb_iteZero (v : FBVal) (t e : Option FBVal) :
   | none => rfl
   | some iv => dsimp only [Option.map]; rw [Jvm.defaultIteVal_eq_if]; cases (iv == 0) <;> rfl
 
-private theorem fb_iteNonZero (v : FBVal) (t e : Option FBVal) :
+theorem fb_iteNonZero (v : FBVal) (t e : Option FBVal) :
     fbHooks.iteNonZero? v t e =
       match fbHooks.isZero? v with | some true => e | some false => t | none => none := by
   change (match v.asI32? with | some iv => Jvm.defaultIteVal (iv != 0) t e | none => none) =
@@ -2997,15 +3020,15 @@ theorem flat_access_emitsPastX_and_Y_equiv (arId cid : Nat) (done : Bool)
   · exact Jvm.runJvm_of_runJvmValFast0 fbHooks fb_iteZero fb_iteNonZero _ _ _ _ rfl rfl
   · exact Jvm.runJvm_of_runJvmValFast0 fbHooks fb_iteZero fb_iteNonZero _ _ _ _ rfl rfl
 
-private abbrev fbLcmp (a b : UInt64) : UInt32 :=
+abbrev fbLcmp (a b : UInt64) : UInt32 :=
   if a == b then 0 else if a.toBitVec.slt b.toBitVec then 4294967295 else 1
 
-private theorem fbLcmp_zero_ne_zero {m : UInt64} (hne : m ≠ 0) : fbLcmp m 0 ≠ 0 := by
+theorem fbLcmp_zero_ne_zero {m : UInt64} (hne : m ≠ 0) : fbLcmp m 0 ≠ 0 := by
   have hbeq : (m == 0) = false := beq_false_of_ne hne
   unfold fbLcmp
   by_cases hlt : m.toBitVec.slt 0#64 <;> simp [hbeq, hlt]
 
-private theorem fb_isZero_i32 (x : UInt32) : fbHooks.isZero? (.i32 x) = some (x == 0) := rfl
+theorem fb_isZero_i32 (x : UInt32) : fbHooks.isZero? (.i32 x) = some (x == 0) := rfl
 
 private theorem fb_emitsPast_tail (prog : List Jvm.JvmInstr) (m bits x0 y0 : UInt64)
     (locs : Nat → FBVal) (hp : FlatBridgeHeap)
@@ -4866,5 +4889,37 @@ theorem flat_windowCellsIterator_step_done_and_leaf_equiv (arId : Nat) (bits x0 
     obtain ⟨locsEnd, hf⟩ := hfast
     exact ⟨⟨936, [], locsEnd, jhLeafEnd, { leafRowMaskFn := maskFn }⟩,
       Jvm.runJvmRes_of_runJvmResFast0 fbHooks _ _ _ _ rfl hf, rfl, rfl, rfl, rfl⟩
+
+/-- Minimal heap for testing level-5 `CellFrame$Node` expansion in `AllCellsIterator` or `WindowCellsIterator`. -/
+def fbIterNodeHeap (cls : String) (extraFields : List (String × FBVal))
+    (nwId neId swId seId : UInt32) : Jvm.JvmHeap FlatBridgeExt :=
+  { objects := #[
+      .instance arenaCls [
+        ("cellCount", .i32 1), ("cellLevel", .heapRef 1), ("cellPop", .heapRef 2),
+        ("cellNw", .heapRef 3), ("cellNe", .heapRef 4), ("cellSw", .heapRef 5), ("cellSe", .heapRef 6)
+      ],
+      .byteArray #[5], .longArray #[1],
+      .intArray #[nwId], .intArray #[neId], .intArray #[swId], .intArray #[seId],
+      .objArray "java/lang/Object" #[.boxedInt 0],
+      .instance cellFrameNodeCls [("id", .i32 0), ("x0", .i64 0), ("y0", .i64 0), ("fuel", .i32 4)],
+      .objArray "java/lang/Object" #[.boxedInt 1, .heapRef 8, .heapRef 7],
+      .instance cls ([("arena", .heapRef 0)] ++ extraFields ++
+        [("stack", .heapRef 9), ("mask", .i64 0), ("x0", .i64 0), ("y0", .i64 0)])
+    ] }
+
+/-- Minimal heap for testing `CellFrame$L4` expansion in `AllCellsIterator` or `WindowCellsIterator`. -/
+def fbIterL4Heap (cls : String) (extraFields : List (String × FBVal)) : Jvm.JvmHeap FlatBridgeExt :=
+  { objects := #[
+      .instance arenaCls [
+        ("l4Count", .i32 2), ("l4Nw", .heapRef 1), ("l4Ne", .heapRef 2), ("l4Sw", .heapRef 3), ("l4Se", .heapRef 4)
+      ],
+      .longArray #[0, 1], .longArray #[0, 2], .longArray #[0, 4], .longArray #[0, 8],
+      .objArray "java/lang/Object" #[.boxedInt 0],
+      .instance cellFrameL4Cls [("id", .i32 1), ("x0", .i64 0), ("y0", .i64 0)],
+      .objArray "java/lang/Object" #[.boxedInt 1, .heapRef 6, .heapRef 5],
+      .instance cls ([("arena", .heapRef 0)] ++ extraFields ++
+        [("stack", .heapRef 7), ("mask", .i64 0), ("x0", .i64 0), ("y0", .i64 0)])
+    ] }
+
 
 end Algorithm.KotlinJvmVerification
