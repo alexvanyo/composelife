@@ -126,34 +126,40 @@ def infoHooks
       | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt", "InfoItem", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
-          [.ext (.user (.targetState cur)), modVal, _, _, _, _, _, _, _, lamVal, _, _, _] =>
-        match extractMods? modVal, lamVal with
-        | some ms, .ext (.composableLambda _ _ capId _) | some ms, .ext (.lambda _ capId _) =>
-          match getLambda? st.heap capId with
-          | some (t', cs) =>
-            match runAnimContent t' cs cur st.jvmHeap st.heap with
-            | some (children, jh', hp') =>
-              let node := UiNode.animatedContent (if cur then "true" else "false") ms children
-              some (none, jh', emitNode hp' node)
-            | none => none
-          | none => none
-        | _, _ => none
-      | "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt", "AnimatedVisibility",
-          [_, .ext (.user (.targetState vis)), modVal, _, _, lamVal, _, _, _] =>
-        match extractMods? modVal, lamVal with
-        | some ms, .ext (.composableLambda _ _ capId _) =>
-          if vis then
+          [.ext (.user (.targetState cur)), modVal, _, _, _, _, _, _, _, lamVal,
+            .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 513) != 0 then none
+        else
+          match extractDefaultedMods? dfltMask 2 modVal, lamVal with
+          | some ms, .ext (.composableLambda _ _ capId _) | some ms, .ext (.lambda _ capId _) =>
             match getLambda? st.heap capId with
             | some (t', cs) =>
-              match runAnimVis t' cs st.jvmHeap st.heap with
+              match runAnimContent t' cs cur st.jvmHeap st.heap with
               | some (children, jh', hp') =>
-                let node := UiNode.animatedVisibility true ms children
+                let node := UiNode.animatedContent (if cur then "true" else "false") ms children
                 some (none, jh', emitNode hp' node)
               | none => none
             | none => none
-          else
-            some (none, st.jvmHeap, emitNode st.heap (UiNode.animatedVisibility false ms []))
-        | _, _ => none
+          | _, _ => none
+      | "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt", "AnimatedVisibility",
+          [.ext .columnScope, .ext (.user (.targetState vis)), modVal, _, _, lamVal,
+            .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 17) != 0 then none
+        else
+          match extractDefaultedMods? dfltMask 2 modVal, lamVal with
+          | some ms, .ext (.composableLambda _ _ capId _) =>
+            if vis then
+              match getLambda? st.heap capId with
+              | some (t', cs) =>
+                match runAnimVis t' cs st.jvmHeap st.heap with
+                | some (children, jh', hp') =>
+                  let node := UiNode.animatedVisibility true ms children
+                  some (none, jh', emitNode hp' node)
+                | none => none
+              | none => none
+            else
+              some (none, st.jvmHeap, emitNode st.heap (UiNode.animatedVisibility false ms []))
+          | _, _ => none
       | _, _, _ => none)
 
 /-- Base (non-recursive) hooks for innermost lambdas (`lambda$0$0$0`, `lambda$0$1$0`, `lambda$0$2$1`, `lambda$1`, and singletons). -/

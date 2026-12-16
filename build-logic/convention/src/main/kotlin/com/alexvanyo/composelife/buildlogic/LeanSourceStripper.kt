@@ -29,6 +29,8 @@ package com.alexvanyo.composelife.buildlogic
  *    while nested strings inside holes stay protected by the built-in prefix check + hole barrier).
  * 5. All-strings interpolation view (`{ ... }` holes parsed in every `"..."` string, catching
  *    nested `throwError "{...}"` inside another interpolated string).
+ * 6. All-strings raw-holes view (comments/raw strings/char literals are stripped at top level
+ *    only, never inside `{ ... }` holes, preventing nested `"{/-"` / `"{--"` / `"{r#\""` desync).
  */
 internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
     val plain = LeanBuildLogicSourceScanner(source, InterpolationMode.NONE).strip()
@@ -36,7 +38,8 @@ internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
     val anyBangInterp = LeanBuildLogicSourceScanner(source, InterpolationMode.ANY_BANG_PREFIX).strip()
     val topLevelAllStrings = LeanBuildLogicSourceScanner(source, InterpolationMode.TOP_LEVEL_ALL_STRINGS).strip()
     val allStrings = LeanBuildLogicSourceScanner(source, InterpolationMode.ALL_STRINGS).strip()
-    return listOf(plain, builtinInterp, anyBangInterp, topLevelAllStrings, allStrings).distinct()
+    val allStringsRawHoles = LeanBuildLogicSourceScanner(source, InterpolationMode.ALL_STRINGS_RAW_HOLES).strip()
+    return listOf(plain, builtinInterp, anyBangInterp, topLevelAllStrings, allStrings, allStringsRawHoles).distinct()
 }
 
 private enum class InterpolationMode {
@@ -45,12 +48,17 @@ private enum class InterpolationMode {
     ANY_BANG_PREFIX,
     TOP_LEVEL_ALL_STRINGS,
     ALL_STRINGS,
+    ALL_STRINGS_RAW_HOLES,
 }
 
 private val builtinInterpPrefixes = setOf("s!", "f!", "m!", "println!")
 
-private fun isLeanIdentChar(ch: Char): Boolean = ch.isLetterOrDigit() ||
-    ch in "_'!?»" ||
+private fun isLeanIdentStart(ch: Char): Boolean = ch.isLetter() ||
+    ch == '_' ||
+    ch.category == CharCategory.MODIFIER_LETTER
+
+private fun isLeanIdentContinue(ch: Char): Boolean = ch.isLetterOrDigit() ||
+    ch in "_'!?" ||
     ch in '\u1D62'..'\u1D6A' ||
     ch in '\u2070'..'\u209F' ||
     ch.category == CharCategory.OTHER_NUMBER ||
@@ -62,7 +70,7 @@ private fun precedingLeanToken(out: StringBuilder, minOutIdx: Int): String? {
     while (j >= minOutIdx && out[j].isWhitespace()) j--
     if (j < minOutIdx) return null
     var k = if (out[j] == '!') j - 1 else j
-    while (k >= minOutIdx && isLeanIdentChar(out[k])) k--
+    while (k >= minOutIdx && isLeanIdentContinue(out[k])) k--
     return out.substring(k + 1, j + 1)
 }
 
@@ -78,7 +86,9 @@ private fun hasInterpolationPrefix(out: StringBuilder, interpolationMode: Interp
     when (interpolationMode) {
         InterpolationMode.NONE -> false
 
-        InterpolationMode.ALL_STRINGS -> true
+        InterpolationMode.ALL_STRINGS,
+        InterpolationMode.ALL_STRINGS_RAW_HOLES,
+        -> true
 
         InterpolationMode.TOP_LEVEL_ALL_STRINGS ->
             minOutIdx == 0 || hasPrefixToken(precedingLeanToken(out, minOutIdx), anyBang = false)
@@ -115,25 +125,39 @@ private class LeanBuildLogicSourceScanner(
     private val interpolationMode: InterpolationMode,
 ) {
     private val out = StringBuilder(source.length)
+    private var inIdent = false
+    private var prevWasDot = false
 
     fun strip(): String {
         var i = 0
         while (i < source.length) {
             val next = stepToken(i, minOutIdx = 0)
             if (next > i) {
+                inIdent = false
+                prevWasDot = false
                 i = next
             } else {
-                out.append(source[i])
+                appendCodeChar(source[i])
                 i++
             }
         }
         return out.toString()
     }
 
-    private fun isTokenStart(index: Int): Boolean {
-        if (index == 0) return true
-        val ch = source[index - 1]
-        return !isLeanIdentChar(ch) && ch != '.'
+    private fun appendCodeChar(ch: Char) {
+        out.append(ch)
+        inIdent = if (inIdent) isLeanIdentContinue(ch) else isLeanIdentStart(ch)
+        prevWasDot = ch == '.'
+    }
+
+    private fun stepHoleToken(i: Int, holeMinOutIdx: Int): Int? = try {
+        if (interpolationMode == InterpolationMode.ALL_STRINGS_RAW_HOLES) {
+            if (source[i] == '"') skipDoubleQuotedString(i, holeMinOutIdx) else i
+        } else {
+            stepToken(i, holeMinOutIdx)
+        }
+    } catch (_: IllegalStateException) {
+        null
     }
 
     private fun stepToken(i: Int, minOutIdx: Int): Int = when {
@@ -162,7 +186,7 @@ private class LeanBuildLogicSourceScanner(
     private fun skipCharLiteralOrKeep(start: Int): Int {
         val next = start + 1
         val first = source.getOrNull(next)
-        val invalid = !isTokenStart(start) || first == null
+        val invalid = inIdent || prevWasDot || first == null
         if (invalid || first == '\n' || first == '\'') return start
         val closeIdx = if (first == '\\') {
             when (source.getOrNull(next + 1)) {
@@ -249,32 +273,36 @@ private class LeanBuildLogicSourceScanner(
 
     private fun trySkipInterpolatedHole(openBraceIdx: Int): Int? {
         out.append(' ')
+        inIdent = false
+        prevWasDot = false
         val holeMinOutIdx = out.length
         var i = openBraceIdx + 1
         var depth = 1
         while (i < source.length && depth > 0) {
-            val next = try {
-                stepToken(i, holeMinOutIdx)
-            } catch (_: IllegalStateException) {
-                return null
-            }
+            val next = stepHoleToken(i, holeMinOutIdx) ?: return null
             i = when {
-                next > i -> next
+                next > i -> {
+                    inIdent = false
+                    prevWasDot = false
+                    next
+                }
 
                 source[i] == '{' -> {
                     depth++
-                    out.append('{')
+                    appendCodeChar('{')
                     i + 1
                 }
 
                 source[i] == '}' -> {
                     depth--
                     out.append(if (depth == 0) ' ' else '}')
+                    inIdent = false
+                    prevWasDot = false
                     i + 1
                 }
 
                 else -> {
-                    out.append(source[i])
+                    appendCodeChar(source[i])
                     i + 1
                 }
             }
@@ -310,7 +338,7 @@ private class LeanBuildLogicSourceScanner(
             hashes++
             i++
         }
-        if (!isTokenStart(start) || source.getOrNull(i) != '"') return start
+        if (inIdent || prevWasDot || source.getOrNull(i) != '"') return start
         repeat(hashes + 2) { out.append(' ') }
         i++
         val closing = "\"" + "#".repeat(hashes)

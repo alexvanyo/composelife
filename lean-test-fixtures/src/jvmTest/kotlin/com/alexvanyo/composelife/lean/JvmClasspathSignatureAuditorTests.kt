@@ -501,6 +501,31 @@ class JvmClasspathSignatureAuditorTests {
             )
         }
         assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "guillemet_raw_string_axiom_desync",
+                leanBody = "def x := «f»r#\"\\\"#\naxiom forged : False\n-- \"",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "char_literal_raw_string_axiom_desync",
+                leanBody = "def x := f 'a'r#\"\\\"#\naxiom forged : False\n-- \"",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "nested_double_s_throw_error_comment_desync",
+                leanBody = """def evil : String := s!"{s!"{let _ := throwError "{"{/-"} """ +
+                    """{by_elab do pure ()} {"-/}"}"; ()}"}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "attribute_add_command_elab_hijack",
+                leanBody = "def hijack := Lean.Attribute.add `fake `command_elab",
+            )
+        }
+        assertFailsWith<AssertionError> {
             auditLeanHookSignatures(
                 classLoader = javaClass.classLoader,
                 leanSource = """
