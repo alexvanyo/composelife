@@ -64,6 +64,7 @@ A run under `H2` with more fuel gives the result of a run under `H1`, when both 
 -/
 theorem runJvmRes_transfer {Ext Heap : Type} (H1 H2 : Jvm.JvmHooks Ext Heap) (prog : List JvmInstr)
     (hz : H1.isZero? = H2.isZero?) (hr : H1.beqRefExt = H2.beqRefExt)
+    (hdisj : H1.extDisjointFromHeap = H2.extDisjointFromHeap)
     (hs : ∀ i ∈ prog, ∀ st, Jvm.stepInstr H1 i st = Jvm.stepInstr H2 i st) :
     ∀ (n m : Nat) (st : Jvm.JvmState Ext Heap) (r : Jvm.JvmVal Ext × Jvm.JvmState Ext Heap),
       Jvm.runJvmRes H1 n prog st = some r → Jvm.runJvmRes H2 (n + m) prog st = some r := by
@@ -74,7 +75,7 @@ theorem runJvmRes_transfer {Ext Heap : Type} (H1 H2 : Jvm.JvmHooks Ext Heap) (pr
     intro m st r h
     rw [show n + 1 + m = (n + m) + 1 by omega]
     rw [Jvm.runJvmRes.eq_2] at h ⊢
-    rw [hz, hr] at h
+    rw [hz, hr, hdisj] at h
     cases hpc : prog[st.pc]? with
     | none => simp [hpc] at h
     | some i =>
@@ -98,17 +99,23 @@ def algKotlinAgreeInstr : JvmInstr → Bool
     c == "com/alexvanyo/composelife/algorithm/AlgorithmLeanKt" && m == "getNEXT_GEN_4X4_LUT" && d == "()[B"
   | _ => false
 
-theorem stepInstr_alg_eq_kotlin (r : String → Option (List JvmInstr)) (d sf : Nat) (i : JvmInstr)
-    (h : algKotlinAgreeInstr i = true) (st : JvmState) :
-    Jvm.stepInstr algHooks i st = Jvm.stepInstr (mkAlgKotlinHooks r d sf) i st := by
+private theorem stepInstr_alg_eq_algKotlinHooksWith
+    (invokeProg : String → JvmState → List (Nat × JvmVal) → Option (Option (JvmVal × JvmState)))
+    (i : JvmInstr) (h : algKotlinAgreeInstr i = true) (st : JvmState) :
+    Jvm.stepInstr algHooks i st = Jvm.stepInstr (algKotlinHooksWith invokeProg) i st := by
   cases i <;> simp only [algKotlinAgreeInstr, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
   case getstatic c f desc =>
     obtain ⟨rfl, rfl⟩ := h
-    cases d <;> rfl
+    rfl
   case invokestatic c m desc =>
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
-    cases d <;> rfl
-  all_goals (cases d <;> rfl)
+    rfl
+  all_goals rfl
+
+theorem stepInstr_alg_eq_kotlin (r : String → Option (List JvmInstr)) (d sf : Nat) (i : JvmInstr)
+    (h : algKotlinAgreeInstr i = true) (st : JvmState) :
+    Jvm.stepInstr algHooks i st = Jvm.stepInstr (mkAlgKotlinHooks r d sf) i st := by
+  cases d <;> exact stepInstr_alg_eq_algKotlinHooksWith _ i h st
 
 theorem pureKotlin_prog_agree :
     BitComputationKt_computeNextGenerationPureKotlin_prog.all algKotlinAgreeInstr = true := by decide
@@ -804,7 +811,7 @@ theorem pureKotlin_run_kotlin (r : String → Option (List JvmInstr)) (d sf : Na
       some (.i32 (computeNextGenerationPureKotlinModel w), endSt) ∧ endSt.jvmHeap = jh ∧ endSt.heap = hp := by
   obtain ⟨st', hrun, hj, hh⟩ := computeNextGenerationPureKotlin_res_equiv w jh hp hqi hng
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hsf
-  refine ⟨st', runJvmRes_transfer algHooks _ _ (by cases d <;> rfl) (by cases d <;> rfl) ?_ 250 m _ _ hrun, hj, hh⟩
+  refine ⟨st', runJvmRes_transfer algHooks _ _ (by cases d <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl) ?_ 250 m _ _ hrun, hj, hh⟩
   intro i hi st
   exact stepInstr_alg_eq_kotlin r d _ i (List.all_eq_true.mp pureKotlin_prog_agree i hi) st
 
