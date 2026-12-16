@@ -84,8 +84,10 @@ def selHandleHooksWith
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
-      | "androidx/compose/animation/core/AnimateAsStateKt", "animateDpAsState-AjpBEmI", .f32 d :: _ =>
-        some (some (.ext (.user (.dpState d))), st.jvmHeap, st.heap)
+      | "androidx/compose/animation/core/AnimateAsStateKt", "animateDpAsState-AjpBEmI",
+          [.f32 d, _, _, _, .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 1) != 0 then none
+        else some (some (.ext (.user (.dpState d))), st.jvmHeap, st.heap)
       | "androidx/compose/foundation/shape/RoundedCornerShapeKt", "getCircleShape", [] =>
         some (some (.ext (.user .circleShape)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$0", args =>

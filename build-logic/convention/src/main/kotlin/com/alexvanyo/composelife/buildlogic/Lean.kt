@@ -325,30 +325,37 @@ private val leanForbiddenNonTcbRules = listOf(
     "initialize/builtin_initialize" to Regex("""(?<![`.\w])(?:builtin_)?initialize(?![`.\w])"""),
     "#eval/#exit command" to Regex("""#(?:eval|exit)\b"""),
     "command/term elaborator, simproc, or elab_rules/macro_rules" to Regex(
-        """(?<![`.\w])(?:elab_rules|macro_rules|syntax|declare_syntax_cat|""" +
-            """simproc|dsimproc|simproc_decl|builtin_simproc|builtin_dsimproc)\b|""" +
-            """(?<![`.\w])(?:elab|macro)\b(?:(?!=>)[\s\S])*?:\s*""" +
-            """(?!tactic\b|conv\b)\S+(?:\s*<=\s*\S+)?\s*=>""",
+        """(?<![`.\w])(?:(?:builtin_)?(?:elab_rules|macro_rules|syntax)|declare_syntax_cat|""" +
+            """(?:builtin_)?d?simproc(?:_decl)?|builtin_elab|builtin_macro)\b|""" +
+            """(?<![`.\w])(?:elab|macro)\b(?:(?!=>|\|)[\s\S])*?:\s*""" +
+            """(?!tactic\b|conv\b)\S+(?:\s*<=\s*\S+)?\s*(?:=>|\|)""",
     ),
     "message interpolation (m!...)" to Regex("""(?<![`.\w])m!(?![`.\w'!])"""),
     "environment/state mutation or dynamic syntax API" to Regex(
         """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
-            """setEnv|modifyEnv|Environment\.add|Attribute\.add|liftCoreM|modifyThe|""" +
-            """modifyGetThe|setThe|withReader|MonadState|MonadStateOf|MonadEnv|""" +
-            """Core\.State|Core\.Context|withOptions|setBool|toName|mkAtom|mkNode|""" +
-            """Syntax\.node|Syntax\.atom|Elab\.Command|CommandElab|TermElab|""" +
+            """setEnv|modifyEnv|Environment\.add|Attribute\.add|\bAttribute\b|\bEnvironment\b|""" +
+            """liftCoreM|CoreM|monadLift|\bliftM\b|modifyThe|modifyGetThe|setThe|withReader|""" +
+            """MonadState|MonadStateOf|MonadEnv|Core\.State|Core\.Context|KVMap|IO\.Ref|ST\.Ref|""" +
+            """withOptions|setBool|toName|Name\.str|Name\.mkStr|mkAuxTheorem|mkAuxLemma|""" +
+            """mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|CommandElab|TermElab|""" +
             """commandElabAttribute|termElabAttribute|tacticElabAttribute|macroAttribute|""" +
             """implementedByAttr|csimpAttr|initAttr|builtinInitAttr|""" +
             """PersistentEnvExtension|SimplePersistentEnvExtension|ScopedEnvExtension|""" +
-            """EnvExtension|BVDecide\.Frontend|bvDecide|Name\.mkStr|""" +
-            """command_elab|term_elab|implemented_by|csimp)(?![`\w])""",
+            """EnvExtension|BVDecide\.Frontend|BVDecide\.LRAT|evalBvDecide|bvDecide|""" +
+            """command_elab|term_elab|implemented_by|csimp|""" +
+            """command_parser|term_parser|tactic_parser|trailing_parser|leading_parser|""" +
+            """category_parser)(?![`\w])|\.(?:options|env)\b""",
     ),
 )
 
 private val leanForbiddenAttrRules = listOf(
-    "implemented_by/csimp/elab/simproc/tactic/init attribute" to Regex(
+    "implemented_by/csimp/elab/parser/simproc/tactic/init attribute" to Regex(
         """\b(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
             """tactic|macro|init|app_elaborator|builtin_app_elaborator|simproc|dsimproc|""" +
+            """builtin_simproc|builtin_dsimproc|seval|builtin_seval|""" +
+            """command_parser|term_parser|tactic_parser|parser|trailing_parser|leading_parser|""" +
+            """category_parser|builtin_command_parser|builtin_term_parser|builtin_tactic_parser|""" +
+            """builtin_trailing_parser|builtin_leading_parser|""" +
             """builtin_command_elab|builtin_term_elab|builtin_tactic|builtin_macro|builtin_init)\b""",
     ),
     "extern attribute" to Regex("""\bextern\b"""),
@@ -596,7 +603,7 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
     private fun verifyBytecodeTarget(target: BytecodeTargetSpec) {
         val rootFile = File(target.workDir, target.rootProofFile)
         val rootViews = stripLeanCommentsAndStringsViews(rootFile.readText())
-        val auditRegex = Regex("""(?m)^\s*#audit_jvm_equiv_axioms\s+\S+\s+${Regex.escape(target.leanNamespace)}\b""")
+        val auditRegex = Regex("""(?m)^\s*#audit_jvm_equiv_axioms\s+\S+\s+${Regex.escape(target.leanNamespace)}\s*$""")
         check(rootViews.all { auditRegex.containsMatchIn(it) }) {
             "${rootFile.path} must invoke `#audit_jvm_equiv_axioms <VerifNs> ${target.leanNamespace}`."
         }

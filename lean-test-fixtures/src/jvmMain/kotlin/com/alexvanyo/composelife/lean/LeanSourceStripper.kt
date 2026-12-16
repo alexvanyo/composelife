@@ -42,12 +42,12 @@ internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
         preserveStrings = false,
         interpolationMode = InterpolationMode.ALL_STRINGS,
     ).strip()
-    val allStringsRawHoles = LeanFixturesSourceScanner(
+    val noHoleComments = LeanFixturesSourceScanner(
         source = source,
         preserveStrings = false,
-        interpolationMode = InterpolationMode.ALL_STRINGS_RAW_HOLES,
+        interpolationMode = InterpolationMode.ALL_NONBARE_NO_HOLE_COMMENTS,
     ).strip()
-    return listOf(plain, builtinInterp, anyBangInterp, topLevelAllStrings, allStrings, allStringsRawHoles).distinct()
+    return listOf(plain, builtinInterp, anyBangInterp, topLevelAllStrings, allStrings, noHoleComments).distinct()
 }
 
 internal fun stripLeanCommentsPreservingStrings(source: String): String = LeanFixturesSourceScanner(
@@ -62,22 +62,37 @@ private enum class InterpolationMode {
     ANY_BANG_PREFIX,
     TOP_LEVEL_ALL_STRINGS,
     ALL_STRINGS,
-    ALL_STRINGS_RAW_HOLES,
+    ALL_NONBARE_NO_HOLE_COMMENTS,
 }
 
 private val builtinInterpPrefixes = setOf("s!", "f!", "m!", "println!")
 
-private fun isLeanIdentStart(ch: Char): Boolean = ch.isLetter() ||
-    ch == '_' ||
-    ch.category == CharCategory.MODIFIER_LETTER
+private object LeanIdentChars {
+    fun isStart(cp: Int): Boolean = cp != 0x03BB && cp != 0x03A0 && cp != 0x03A3 && (
+        cp == '_'.code ||
+            Character.isLetter(cp) ||
+            cp in 0x1F00..0x1FFE ||
+            cp in 0x2100..0x214F ||
+            cp in 0x1D49C..0x1D59F
+        )
 
-private fun isLeanIdentContinue(ch: Char): Boolean = ch.isLetterOrDigit() ||
-    ch in "_'!?" ||
-    ch in '\u1D62'..'\u1D6A' ||
-    ch in '\u2070'..'\u209F' ||
-    ch.category == CharCategory.OTHER_NUMBER ||
-    ch.category == CharCategory.MODIFIER_LETTER ||
-    ch.category == CharCategory.NON_SPACING_MARK
+    fun isContinue(cp: Int): Boolean = isStart(cp) ||
+        cp in '0'.code..'9'.code ||
+        cp == '\''.code ||
+        cp == '!'.code ||
+        cp == '?'.code ||
+        isSubSuper(cp) ||
+        Character.getType(cp) == Character.NON_SPACING_MARK.toInt()
+
+    private fun isSubSuper(cp: Int): Boolean = cp == 0x2070 ||
+        cp == 0x00B9 ||
+        cp in 0x00B2..0x00B3 ||
+        cp in 0x2074..0x2079 ||
+        cp == 0x207F ||
+        cp in 0x2080..0x2089 ||
+        cp in 0x2090..0x209C ||
+        cp in 0x1D62..0x1D6A
+}
 
 private fun charLiteralCloseIdx(source: String, next: Int, first: Char): Int = if (first == '\\') {
     when (source.getOrNull(next + 1)) {
@@ -86,6 +101,8 @@ private fun charLiteralCloseIdx(source: String, next: Int, first: Char): Int = i
         'u' -> next + 6
         else -> next + 2
     }
+} else if (first.isHighSurrogate() && source.getOrNull(next + 1)?.isLowSurrogate() == true) {
+    next + 2
 } else {
     next + 1
 }
@@ -94,9 +111,22 @@ private fun precedingLeanToken(out: StringBuilder, minOutIdx: Int): String? {
     var j = out.length - 1
     while (j >= minOutIdx && out[j].isWhitespace()) j--
     if (j < minOutIdx) return null
-    var k = if (out[j] == '!') j - 1 else j
-    while (k >= minOutIdx && isLeanIdentContinue(out[k])) k--
-    return out.substring(k + 1, j + 1)
+    var k = if (out[j] == '!') j else j + 1
+    while (k > minOutIdx) {
+        val cp = Character.codePointBefore(out, k)
+        val count = Character.charCount(cp)
+        if (k - count < minOutIdx || !LeanIdentChars.isContinue(cp)) break
+        k -= count
+    }
+    return out.substring(k, j + 1)
+}
+
+private fun hasNonBareInterpPrefix(out: StringBuilder, minOutIdx: Int): Boolean {
+    var j = out.length - 1
+    while (j >= minOutIdx && out[j].isWhitespace()) j--
+    if (j < minOutIdx) return false
+    val ch = out[j]
+    return ch == ']' || ch == ')' || ch == '!' || LeanIdentChars.isContinue(Character.codePointBefore(out, j + 1))
 }
 
 private fun hasPrefixToken(token: String?, anyBang: Boolean): Boolean = when {
@@ -111,9 +141,10 @@ private fun hasInterpolationPrefix(out: StringBuilder, interpolationMode: Interp
     when (interpolationMode) {
         InterpolationMode.NONE -> false
 
-        InterpolationMode.ALL_STRINGS,
-        InterpolationMode.ALL_STRINGS_RAW_HOLES,
-        -> true
+        InterpolationMode.ALL_STRINGS -> true
+
+        InterpolationMode.ALL_NONBARE_NO_HOLE_COMMENTS ->
+            minOutIdx == 0 || hasNonBareInterpPrefix(out, minOutIdx)
 
         InterpolationMode.TOP_LEVEL_ALL_STRINGS ->
             minOutIdx == 0 || hasPrefixToken(precedingLeanToken(out, minOutIdx), anyBang = false)
@@ -163,17 +194,19 @@ private class LeanFixturesSourceScanner(
                 prevWasDot = false
                 i = next
             } else {
-                appendCodeChar(source[i])
-                i++
+                i = appendCodePoint(i)
             }
         }
         return out.toString()
     }
 
-    private fun appendCodeChar(ch: Char) {
-        out.append(ch)
-        inIdent = if (inIdent) isLeanIdentContinue(ch) else isLeanIdentStart(ch)
-        prevWasDot = ch == '.'
+    private fun appendCodePoint(i: Int): Int {
+        val cp = Character.codePointAt(source, i)
+        val count = Character.charCount(cp)
+        out.append(source, i, i + count)
+        inIdent = if (inIdent) LeanIdentChars.isContinue(cp) else LeanIdentChars.isStart(cp)
+        prevWasDot = cp == '.'.code
+        return i + count
     }
 
     private fun stepToken(i: Int, preserve: Boolean, minOutIdx: Int): Int = when {
@@ -295,8 +328,9 @@ private class LeanFixturesSourceScanner(
         var depth = 1
         while (i < source.length && depth > 0) {
             val next = try {
-                if (interpolationMode == InterpolationMode.ALL_STRINGS_RAW_HOLES) {
-                    if (source[i] == '"') scanDoubleQuotedString(i, preserve = false, minOutIdx = holeMinOutIdx) else i
+                val skipComments = interpolationMode != InterpolationMode.ALL_NONBARE_NO_HOLE_COMMENTS
+                if (!skipComments && (source.startsWith("--", i) || source.startsWith("/-", i))) {
+                    i
                 } else {
                     stepToken(i, preserve = false, minOutIdx = holeMinOutIdx)
                 }
@@ -312,8 +346,7 @@ private class LeanFixturesSourceScanner(
 
                 source[i] == '{' -> {
                     depth++
-                    appendCodeChar('{')
-                    i + 1
+                    appendCodePoint(i)
                 }
 
                 source[i] == '}' -> {
@@ -324,10 +357,7 @@ private class LeanFixturesSourceScanner(
                     i + 1
                 }
 
-                else -> {
-                    appendCodeChar(source[i])
-                    i + 1
-                }
+                else -> appendCodePoint(i)
             }
         }
         return if (depth == 0) i else null

@@ -147,8 +147,8 @@ def cellsOverlayHooks
           [.ext (.user .imageLoader), .ext (.user .gameState), .f32 dpSize,
            .ext (.user .cellWindow), .ext (.user .shapeObj), .i64 pixelOff, modVal,
            .ext .composer, .i32 _, .i32 dfltMask] =>
-        if (dfltMask &&& 63) != 0 then none
-        else match extractDefaultedMods? dfltMask 64 modVal with
+        if (dfltMask &&& 31) != 0 then none
+        else match extractDefaultedMods? dfltMask 32 modVal with
         | some ms =>
           let props := [("scaledCellDpSize", toString dpSize.toBits), ("pixelOffset", toString pixelOff)]
           some (none, st.jvmHeap,

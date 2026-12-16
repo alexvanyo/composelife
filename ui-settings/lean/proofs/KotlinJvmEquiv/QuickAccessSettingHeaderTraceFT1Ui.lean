@@ -56,8 +56,10 @@ def qahTraceOpenMidState (isFavorite : Bool) : Jvm.JvmState QahExt QahHeap :=
            { path := [(0, -832611533), (0, -563313641)], key := -832611533,
              slots := [.ext (.composableLambda 2963169843 qahLam00Sig 2 2), .ext .tooltipScope] }]
         groupStack :=
-          [{ path := [(0, -832611533), (0, -563313641)], key := -832611533, kind := .replace, cursor := 2 },
-           { path := [(0, -563313641)], key := -563313641, kind := .restart, cursor := 4, nextChildOrdinal := 1 }]
+          [{ path := [(0, -832611533), (0, -563313641)], key := -832611533, kind := .replace, cursor := 2,
+             prevInserting := true },
+           { path := [(0, -563313641)], key := -563313641, kind := .restart, cursor := 4, nextChildOrdinal := 1,
+             prevInserting := true }]
         topChildOrdinal := 1
         traceEnabled := true }
       frameStack :=

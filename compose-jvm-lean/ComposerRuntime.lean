@@ -53,6 +53,7 @@ structure ActiveGroupFrame where
   lastReadIdx? : Option Nat := none
   inDefaults : Bool := false
   skipped : Bool := false
+  prevInserting : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
 /-- Compose slot table + active group cursor + snapshot `MutableState` cell store. -/
@@ -212,53 +213,84 @@ private def allocChildPath {Val : Type} (m : ComposerModel Val) (key : Int32) :
     let childPath := [(ord, key)]
     (ord, [], childPath, { m with topChildOrdinal := ord + 1 })
 
-/-- Enter a restart group (`Composer.startRestartGroup`). -/
+/-- Enter a restart group (`Composer.startRestartGroup`).
+If no prior group exists at `childPath`, enters inserting mode until the matching `endRestartGroup`. -/
 def startRestartGroup {Val : Type} (m : ComposerModel Val) (key : Int32) : ComposerModel Val :=
   let (_, _, childPath, m1) := allocChildPath m key
+  let existed := (findGroup? childPath m1.groups).isSome
   let groups' := upsertGroup childPath key none m1.groups
-  let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .restart, cursor := 0 }
-  { m1 with groups := groups', groupStack := frame :: m1.groupStack }
+  let frame : ActiveGroupFrame :=
+    { path := childPath, key := key, kind := .restart, cursor := 0, prevInserting := m1.inserting }
+  { m1 with inserting := m1.inserting || !existed, groups := groups', groupStack := frame :: m1.groupStack }
 
 /-- Enter a replace group (`Composer.startReplaceGroup`).
-If a different branch key occupied this slot ordinal on a prior pass, it and all its descendant groups are pruned. -/
+If a different branch key occupied this slot ordinal on a prior pass, it and all its descendant groups are pruned
+and inserting mode is entered for the new branch until the matching `endReplaceGroup`. -/
 def startReplaceGroup {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val) (key : Int32) :
     ComposerModel Val :=
   let (ord, parentPath, childPath, m1) := allocChildPath m key
+  let reused :=
+    match findSlotGroup? ord parentPath m1.groups with
+    | some g => beqInt32 g.key key && g.dataKey?.isNone
+    | none => false
   let groups' := pruneDescendantsOfReplacedSlot ord parentPath key beqVal none m1.groups
-  let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .replace, cursor := 0 }
-  { m1 with groups := groups', groupStack := frame :: m1.groupStack }
+  let frame : ActiveGroupFrame :=
+    { path := childPath, key := key, kind := .replace, cursor := 0, prevInserting := m1.inserting }
+  { m1 with inserting := m1.inserting || !reused, groups := groups', groupStack := frame :: m1.groupStack }
 
 /-- Exit a replace group (`Composer.endReplaceGroup`). Fails closed (`none`) if unbalanced. -/
 def endReplaceGroup {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    if f.kind == .replace then some { m with groupStack := rest }
+    if f.kind == .replace then some { m with inserting := f.prevInserting, groupStack := rest }
     else none
   | [] => none
 
 /-- Fail-closed `Composer.startMovableGroup`: returns `none` if comparing `dataKey` against the
-prior slot entry's `dataKey` yields `none` (unmodeled equality or ambiguous lambda identity). -/
+prior slot entry's `dataKey` yields `none` (unmodeled equality or ambiguous lambda identity).
+Enters inserting mode whenever creating or replacing a group. -/
 def startMovableGroupWith? {Val : Type} (beqVal? : Val → Val → Option Bool) (m : ComposerModel Val)
     (key : Int32) (dataKey : Val) : Option (ComposerModel Val) :=
   let (ord, parentPath, childPath, m1) := allocChildPath m key
-  (pruneDescendantsOfReplacedSlotWith? ord parentPath key beqVal? (some dataKey) m1.groups).map fun groups' =>
-    let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .movable, cursor := 0 }
-    { m1 with groups := groups', groupStack := frame :: m1.groupStack }
+  let reused? : Option Bool :=
+    match findSlotGroup? ord parentPath m1.groups with
+    | some g =>
+      if beqInt32 g.key key then
+        match g.dataKey? with
+        | some a => beqVal? a dataKey
+        | none => some false
+      else some false
+    | none => some false
+  (pruneDescendantsOfReplacedSlotWith? ord parentPath key beqVal? (some dataKey) m1.groups).bind fun groups' =>
+    reused?.map fun reused =>
+      let frame : ActiveGroupFrame :=
+        { path := childPath, key := key, kind := .movable, cursor := 0, prevInserting := m1.inserting }
+      { m1 with inserting := m1.inserting || !reused, groups := groups', groupStack := frame :: m1.groupStack }
 
 /-- Enter a movable group (`Composer.startMovableGroup`).
-If either the key or `dataKey` changed since the prior pass, it and all its descendant groups are pruned. -/
+If either the key or `dataKey` changed since the prior pass, it and all its descendant groups are pruned
+and inserting mode is entered for the new branch until the matching `endMovableGroup`. -/
 def startMovableGroup {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val)
     (key : Int32) (dataKey : Val) : ComposerModel Val :=
   let (ord, parentPath, childPath, m1) := allocChildPath m key
+  let reused :=
+    match findSlotGroup? ord parentPath m1.groups with
+    | some g =>
+      beqInt32 g.key key &&
+        match g.dataKey? with
+        | some a => beqVal a dataKey
+        | none => false
+    | none => false
   let groups' := pruneDescendantsOfReplacedSlot ord parentPath key beqVal (some dataKey) m1.groups
-  let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .movable, cursor := 0 }
-  { m1 with groups := groups', groupStack := frame :: m1.groupStack }
+  let frame : ActiveGroupFrame :=
+    { path := childPath, key := key, kind := .movable, cursor := 0, prevInserting := m1.inserting }
+  { m1 with inserting := m1.inserting || !reused, groups := groups', groupStack := frame :: m1.groupStack }
 
 /-- Exit a movable group (`Composer.endMovableGroup`). Fails closed (`none`) if unbalanced. -/
 def endMovableGroup {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    if f.kind == .movable then some { m with groupStack := rest }
+    if f.kind == .movable then some { m with inserting := f.prevInserting, groupStack := rest }
     else none
   | [] => none
 
@@ -359,7 +391,7 @@ def endRestartGroup? {Val : Type} (m : ComposerModel Val) : Option (GroupPath ×
   | f :: rest =>
     if f.kind == .restart then
       let groups' := updateGroup f.path (fun g => { g with dirty := false }) m.groups
-      some (f.path, { m with groups := groups', groupStack := rest })
+      some (f.path, { m with inserting := f.prevInserting, groups := groups', groupStack := rest })
     else none
   | [] => none
 
