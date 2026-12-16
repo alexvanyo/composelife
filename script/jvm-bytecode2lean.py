@@ -218,7 +218,7 @@ def read_class_const_pool(
     # Parse methods table
     methods_count = struct.unpack_from(">H", data, pos)[0]
     pos += 2
-    binary_methods: list[tuple[str, str, bool]] = []
+    binary_methods: list[tuple[str, str, bool, bool]] = []
     for _ in range(methods_count):
         acc, name_idx, desc_idx, attr_count = struct.unpack_from(">HHHH", data, pos)
         pos += 8
@@ -1098,10 +1098,11 @@ def generate_lean_bytecode_file(
 
     if skipped:
         lines.append("")
-        lines.append(f"/- Not lifted ({len(skipped)} methods using out-of-subset JVM opcodes):")
+        lines.append(f"-- Not lifted ({len(skipped)} methods using out-of-subset JVM opcodes):")
         for _, full_id, reason in skipped:
-            lines.append(f"   {full_id}: {reason}")
-        lines.append("-/")
+            safe_id = full_id.replace("\r", " ").replace("\n", " ")
+            safe_reason = reason.replace("\r", " ").replace("\n", " ")
+            lines.append(f"--   {safe_id}: {safe_reason}")
 
     if namespace:
         lines.append("")

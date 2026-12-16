@@ -1011,7 +1011,7 @@ private fun buildComposeRuntimeDifferentialDriver(flagSamples: List<Int>): Strin
     appendLine("  let some gp := gp? | throw (IO.userError \"endRestartGroup must return group path\")")
     appendLine("  let m8 := setGroupRestartClosure m7 gp 999")
     appendLine("  if rootRestartClosure? m8 != some 999 then throw (IO.userError \"rootRestartClosure mismatch\")")
-    appendLine("  -- Recomposition pass with unchanged param and clean state should skip (unless force bit set)")
+    appendLine("  -- Recomposition pass with unchanged param and clean state should skip even when flags&1 is set")
     appendLine("  let r0 := startRestartGroup (beginRecompose m8) 100")
     appendLine("  let (ch2, r1) := checkChangedSlot (· == ·) r0 42")
     appendLine("  if ch2 then throw (IO.userError \"unchanged slot must return false on recompose\")")
@@ -1020,7 +1020,7 @@ private fun buildComposeRuntimeDifferentialDriver(flagSamples: List<Int>): Strin
     )
     appendLine(
         "  if shouldExecute? r1 false 1 != some false then " +
-            "throw (IO.userError \"flags&1 must not force skip\")",
+            "throw (IO.userError \"flags&1 must not force execution\")",
     )
     appendLine(
         "  if shouldExecute? r1 true 0 != some true then throw (IO.userError \"parametersChanged must execute\")",

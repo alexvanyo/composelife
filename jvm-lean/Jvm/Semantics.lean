@@ -50,7 +50,8 @@ def JvmVal.isNull {Ext : Type} : JvmVal Ext → Bool
   | _ => false
 
 /-- Category-2 (two-slot) computational types: `long` and `double`. `Unit.INSTANCE` and
-uninitialized `new` results are ordinary one-slot references. -/
+uninitialized `new` results occupy one stack slot (`isCat2 = false`), while `isRef` conservatively
+excludes `.unit` and `.uninit` unless represented via `.heapRef`/`.ext`. -/
 def JvmVal.isCat2 {Ext : Type} : JvmVal Ext → Bool
   | .i64 _ | .f64 _ => true
   | _ => false
