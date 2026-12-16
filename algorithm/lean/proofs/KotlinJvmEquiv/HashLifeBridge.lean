@@ -60,6 +60,7 @@ private def hlBeqRefExt : HLBridgeExt → HLBridgeExt → Option Bool
   | .cellNodeCompanion, .cellNodeCompanion => some true
   | .suspended, _ | _, .suspended => some false
   | .unitObj, _ | _, .unitObj => some false
+  | .intOffsetList, .offsetList _ | .offsetList _, .intOffsetList => none
   | .intOffsetList, _ | _, .intOffsetList => some false
   | .maskArr, _ | _, .maskArr => some false
   | .level4Companion, _ | _, .level4Companion => some false

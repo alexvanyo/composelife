@@ -48,21 +48,28 @@ private val forbiddenLeanBodyRules = listOf(
     "environment/state mutation or dynamic syntax API" to
         Regex(
             """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
-                """setEnv|modifyEnv|Environment\.add|Attribute\.add|liftCoreM|modifyThe|""" +
-                """modifyGetThe|setThe|withReader|MonadState|MonadStateOf|MonadEnv|""" +
-                """Core\.State|Core\.Context|withOptions|setBool|toName|mkAtom|mkNode|""" +
-                """Syntax\.node|Syntax\.atom|Elab\.Command|CommandElab|TermElab|""" +
+                """setEnv|modifyEnv|Environment\.add|Attribute\.add|\bAttribute\b|\bEnvironment\b|""" +
+                """liftCoreM|CoreM|monadLift|\bliftM\b|modifyThe|modifyGetThe|setThe|withReader|""" +
+                """MonadState|MonadStateOf|MonadEnv|Core\.State|Core\.Context|KVMap|IO\.Ref|ST\.Ref|""" +
+                """withOptions|setBool|toName|Name\.str|Name\.mkStr|mkAuxTheorem|mkAuxLemma|""" +
+                """mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|CommandElab|TermElab|""" +
                 """commandElabAttribute|termElabAttribute|tacticElabAttribute|macroAttribute|""" +
                 """implementedByAttr|csimpAttr|initAttr|builtinInitAttr|""" +
                 """PersistentEnvExtension|SimplePersistentEnvExtension|ScopedEnvExtension|""" +
-                """EnvExtension|BVDecide\.Frontend|bvDecide|Name\.mkStr|""" +
-                """command_elab|term_elab|implemented_by|csimp)(?![`\w])""",
+                """EnvExtension|BVDecide\.Frontend|BVDecide\.LRAT|evalBvDecide|bvDecide|""" +
+                """command_elab|term_elab|implemented_by|csimp|""" +
+                """command_parser|term_parser|tactic_parser|trailing_parser|leading_parser|""" +
+                """category_parser)(?![`\w])|\.(?:options|env)\b""",
         ),
 )
 
 private val forbiddenLeanAttrPattern = Regex(
     """\b(?:implemented_by|extern|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
         """tactic|macro|init|app_elaborator|builtin_app_elaborator|simproc|dsimproc|""" +
+        """builtin_simproc|builtin_dsimproc|seval|builtin_seval|""" +
+        """command_parser|term_parser|tactic_parser|parser|trailing_parser|leading_parser|""" +
+        """category_parser|builtin_command_parser|builtin_term_parser|builtin_tactic_parser|""" +
+        """builtin_trailing_parser|builtin_leading_parser|""" +
         """builtin_command_elab|builtin_term_elab|builtin_tactic|builtin_macro|builtin_init)\b""",
 )
 
@@ -111,10 +118,12 @@ internal fun buildKernelAxiomAuditSnippet(spec: JvmBytecodeVerificationSpec, the
     |  unless ← realProgs.anyM (_root_.Jvm.provesExecutionOfM ci.type) do
     |    _root_.Lean.throwError
     |      m!"Theorem {thmName} must conclude non-trivially about running (`runJvm*`) lifted real bytecode under {ns}."
-    |  for h in _root_.Jvm.theoremBinderTypes ci.type do
-    |    if ← realProgs.anyM (_root_.Jvm.assumesProgM h) then
-    |      _root_.Lean.throwError
-    |        m!"Theorem {thmName} must not assume running or constraining real bytecode in a hypothesis."
+    |  _root_.Lean.Meta.forallTelescope ci.type fun fvars _ => do
+    |    for fv in fvars do
+    |      let h ← _root_.Lean.Meta.inferType fv
+    |      if ← realProgs.anyM (_root_.Jvm.assumesProgM h) then
+    |        _root_.Lean.throwError
+    |          m!"Theorem {thmName} must not assume running or constraining real bytecode in a hypothesis."
     |  let bad ← _root_.Jvm.nonStandardAxioms thmName
     |  unless bad.isEmpty do
     |    _root_.Lean.throwError m!"Theorem depended on non-standard axioms: {bad.toList}"

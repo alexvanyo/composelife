@@ -927,7 +927,7 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
   let c5r : Compose.ComposerModel JvmVal := {
     inserting := true
     groups := [{ path := appGroupPath, key := 54337357, slots := [.ext (.stateRef 0)], dirty := false, defaultsDirty := false, reads := [0], defaultsReads := [], restartClosure? := none }]
-    groupStack := [{ path := appGroupPath, key := 54337357, kind := .restart, cursor := 1, nextChildOrdinal := 0, lastReadIdx? := none, inDefaults := false, skipped := false }]
+    groupStack := [{ path := appGroupPath, key := 54337357, kind := .restart, cursor := 1, nextChildOrdinal := 0, lastReadIdx? := none, inDefaults := false, skipped := false, prevInserting := true }]
     topChildOrdinal := 1
     stateCells := [(0, .ext (.calcState .initial))]
     nextStateId := 1
@@ -961,7 +961,7 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
     ⟨{ path := appGroupPath, key := 54337357, slots := [.ext (.stateRef 0), .ext (.closureRef cidOnKey)],
         dirty := false, defaultsDirty := false, reads := [0], defaultsReads := [], restartClosure? := none },
      { path := appGroupPath, key := 54337357, kind := .restart, cursor := 2, nextChildOrdinal := 0,
-        lastReadIdx? := none, inDefaults := false, skipped := false },
+        lastReadIdx? := none, inDefaults := false, skipped := false, prevInserting := true },
       rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hsingPre : HasSingletonRowLambdas jh hpPreScr.closures := by
     obtain ⟨id0, id1, id2, id3, hs0, hs1, hs2, hs3, hsi, hc0, hc1, hc2, hc3⟩ := hsing
@@ -1012,9 +1012,9 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
       ]
       groupStack := [
         { path := scrGroupPath, key := 2094116101, kind := .restart, cursor := 2,
-          nextChildOrdinal := 0, lastReadIdx? := none, inDefaults := false, skipped := false },
+          nextChildOrdinal := 0, lastReadIdx? := none, inDefaults := false, skipped := false, prevInserting := true },
         { path := appGroupPath, key := 54337357, kind := .restart, cursor := 2,
-          nextChildOrdinal := 1, lastReadIdx? := none, inDefaults := false, skipped := false }
+          nextChildOrdinal := 1, lastReadIdx? := none, inDefaults := false, skipped := false, prevInserting := true }
       ]
       topChildOrdinal := 1
       stateCells := [(0, .ext (.calcState .initial))]
@@ -1035,7 +1035,7 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
       ]
       groupStack := [{
         path := appGroupPath, key := 54337357, kind := .restart, cursor := 2,
-        nextChildOrdinal := 1, lastReadIdx? := none, inDefaults := false, skipped := false }]
+        nextChildOrdinal := 1, lastReadIdx? := none, inDefaults := false, skipped := false, prevInserting := true }]
       topChildOrdinal := 1
       stateCells := [(0, .ext (.calcState .initial))]
       nextStateId := 1
@@ -1278,10 +1278,10 @@ private theorem startRestart_app_recomp (m : Compose.ComposerModel JvmVal)
     Compose.startRestartGroup m 54337357 =
       { m with
         groups := [gApp, gScr]
-        groupStack := [{ path := appGroupPath, key := 54337357, kind := .restart, cursor := 0 }]
+        groupStack := [{ path := appGroupPath, key := 54337357, kind := .restart, cursor := 0, prevInserting := m.inserting }]
         topChildOrdinal := 1 } := by
-  cases m; cases gApp; dsimp only at hgroups hgAppPath hgs htop
-  subst hgroups; subst hgAppPath; subst hgs; subst htop; rfl
+  rcases m with ⟨ins, _, _, _, _, _, _⟩; cases gApp; dsimp only at hgroups hgAppPath hgs htop
+  subst hgroups; subst hgAppPath; subst hgs; subst htop; cases ins <;> rfl
 
 /-- Shared `CalculatorApp(ch = 1, defF = 3)` recomposition driver parameterized by the `CalculatorScreen` outcome. -/
 private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)

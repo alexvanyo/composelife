@@ -1365,10 +1365,15 @@ private theorem startRestart_scr_nil_empty (m : Compose.ComposerModel JvmVal)
     (hg : m.groups = []) (hgs : m.groupStack = []) (hord : m.topChildOrdinal = 0) :
     Compose.startRestartGroup m 2094116101 =
       { m with
+        inserting := true
         groups := [{ path := [(0, (2094116101 : Int32))], key := 2094116101 }]
-        groupStack := [{ path := [(0, (2094116101 : Int32))], key := 2094116101, kind := .restart, cursor := 0 }]
+        groupStack :=
+          [{ path := [(0, (2094116101 : Int32))], key := 2094116101, kind := .restart, cursor := 0,
+             prevInserting := m.inserting }]
         topChildOrdinal := 1 } := by
-  cases m; dsimp only at hg hgs hord; subst hg; subst hgs; subst hord; rfl
+  rcases m with ⟨ins, _, _, _, _, _, _⟩
+  dsimp only at hg hgs hord; subst hg; subst hgs; subst hord
+  cases ins <;> rfl
 
 private theorem startRestart_scr_cons_app (m : Compose.ComposerModel JvmVal)
     (gApp : Compose.GroupEntry JvmVal) (fApp : Compose.ActiveGroupFrame)
@@ -1377,14 +1382,16 @@ private theorem startRestart_scr_cons_app (m : Compose.ComposerModel JvmVal)
     (hfo : fApp.nextChildOrdinal = 0) (hfnd : fApp.inDefaults = false) :
     Compose.startRestartGroup m 2094116101 =
       { m with
+        inserting := true
         groups := [gApp, { path := [(0, (2094116101 : Int32)), (0, (54337357 : Int32))], key := 2094116101 }]
         groupStack :=
-          [{ path := [(0, (2094116101 : Int32)), (0, (54337357 : Int32))], key := 2094116101, kind := .restart, cursor := 0 },
+          [{ path := [(0, (2094116101 : Int32)), (0, (54337357 : Int32))], key := 2094116101, kind := .restart,
+             cursor := 0, prevInserting := m.inserting },
            { fApp with nextChildOrdinal := 1 }] } := by
-  cases m; cases gApp; cases fApp
+  rcases m with ⟨ins, _, _, _, _, _, _⟩; cases gApp; cases fApp
   dsimp only at hg hgp hgs hfp hfo hfnd
   subst hg; subst hgp; subst hgs; subst hfp; subst hfo; subst hfnd
-  rfl
+  cases ins <;> rfl
 
 private theorem startRestart_scr_nil_scr (m : Compose.ComposerModel JvmVal)
     (gScr : Compose.GroupEntry JvmVal)
@@ -1393,12 +1400,14 @@ private theorem startRestart_scr_nil_scr (m : Compose.ComposerModel JvmVal)
     Compose.startRestartGroup m 2094116101 =
       { m with
         groups := [gScr]
-        groupStack := [{ path := [(0, (2094116101 : Int32))], key := 2094116101, kind := .restart, cursor := 0 }]
+        groupStack :=
+          [{ path := [(0, (2094116101 : Int32))], key := 2094116101, kind := .restart, cursor := 0,
+             prevInserting := m.inserting }]
         topChildOrdinal := 1 } := by
-  cases m; cases gScr
+  rcases m with ⟨ins, _, _, _, _, _, _⟩; cases gScr
   dsimp only at hg hsp hgs hord
   subst hg; subst hsp; subst hgs; subst hord
-  rfl
+  cases ins <;> rfl
 
 private theorem startRestart_scr_cons_app_scr (m : Compose.ComposerModel JvmVal)
     (gApp gScr : Compose.GroupEntry JvmVal) (fApp : Compose.ActiveGroupFrame)
@@ -1410,12 +1419,13 @@ private theorem startRestart_scr_cons_app_scr (m : Compose.ComposerModel JvmVal)
       { m with
         groups := [gApp, gScr]
         groupStack :=
-          [{ path := [(0, (2094116101 : Int32)), (0, (54337357 : Int32))], key := 2094116101, kind := .restart, cursor := 0 },
+          [{ path := [(0, (2094116101 : Int32)), (0, (54337357 : Int32))], key := 2094116101, kind := .restart,
+             cursor := 0, prevInserting := m.inserting },
            { fApp with nextChildOrdinal := 1 }] } := by
-  cases m; cases gApp; cases gScr; cases fApp
+  rcases m with ⟨ins, _, _, _, _, _, _⟩; cases gApp; cases gScr; cases fApp
   dsimp only at hg hgp hsp hgs hfp hfo hfnd
   subst hg; subst hgp; subst hsp; subst hgs; subst hfp; subst hfo; subst hfnd
-  rfl
+  cases ins <;> rfl
 
 private theorem groupStack_head_checkChanged (m : Compose.ComposerModel JvmVal) (v : JvmVal)
     (p : Compose.GroupPath) (h : ∃ f rest, m.groupStack = f :: rest ∧ f.path = p ∧ f.kind = .restart) :
