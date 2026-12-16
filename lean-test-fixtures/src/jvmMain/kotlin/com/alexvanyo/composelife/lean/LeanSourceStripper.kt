@@ -32,7 +32,17 @@ internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
         preserveStrings = false,
         interpolationMode = InterpolationMode.ANY_BANG_PREFIX,
     ).strip()
-    return listOf(plain, builtinInterp, anyBangInterp).distinct()
+    val topLevelAllStrings = LeanFixturesSourceScanner(
+        source = source,
+        preserveStrings = false,
+        interpolationMode = InterpolationMode.TOP_LEVEL_ALL_STRINGS,
+    ).strip()
+    val allStrings = LeanFixturesSourceScanner(
+        source = source,
+        preserveStrings = false,
+        interpolationMode = InterpolationMode.ALL_STRINGS,
+    ).strip()
+    return listOf(plain, builtinInterp, anyBangInterp, topLevelAllStrings, allStrings).distinct()
 }
 
 internal fun stripLeanCommentsPreservingStrings(source: String): String = LeanFixturesSourceScanner(
@@ -45,6 +55,8 @@ private enum class InterpolationMode {
     NONE,
     BUILTIN_ONLY,
     ANY_BANG_PREFIX,
+    TOP_LEVEL_ALL_STRINGS,
+    ALL_STRINGS,
 }
 
 private val builtinInterpPrefixes = setOf("s!", "f!", "m!", "println!")
@@ -57,25 +69,37 @@ private fun isLeanIdentChar(ch: Char): Boolean = ch.isLetterOrDigit() ||
     ch.category == CharCategory.MODIFIER_LETTER ||
     ch.category == CharCategory.NON_SPACING_MARK
 
-private fun hasInterpolationPrefix(out: StringBuilder, interpolationMode: InterpolationMode): Boolean {
+private fun precedingLeanToken(out: StringBuilder, minOutIdx: Int): String? {
     var j = out.length - 1
-    while (j >= 0 && out[j].isWhitespace()) j--
-    return if (interpolationMode == InterpolationMode.NONE || j < 0) {
-        false
-    } else if (out[j] == '!') {
-        var k = j - 1
-        while (k >= 0 && isLeanIdentChar(out[k])) k--
-        val ident = out.substring(k + 1, j + 1)
-        when (interpolationMode) {
-            InterpolationMode.NONE -> false
-            InterpolationMode.BUILTIN_ONLY -> ident in builtinInterpPrefixes
-            InterpolationMode.ANY_BANG_PREFIX -> ident.length >= 2
-        }
-    } else {
-        var k = j
-        while (k >= 0 && isLeanIdentChar(out[k])) k--
-        out.substring(k + 1, j + 1) == "dbg_trace"
-    }
+    while (j >= minOutIdx && out[j].isWhitespace()) j--
+    if (j < minOutIdx) return null
+    var k = if (out[j] == '!') j - 1 else j
+    while (k >= minOutIdx && isLeanIdentChar(out[k])) k--
+    return out.substring(k + 1, j + 1)
+}
+
+private fun hasPrefixToken(token: String?, anyBang: Boolean): Boolean = when {
+    token == null -> false
+    token == "dbg_trace" -> true
+    !token.endsWith('!') -> false
+    anyBang -> token.length >= 2
+    else -> token in builtinInterpPrefixes
+}
+
+private fun hasInterpolationPrefix(out: StringBuilder, interpolationMode: InterpolationMode, minOutIdx: Int,): Boolean =
+    when (interpolationMode) {
+    InterpolationMode.NONE -> false
+
+    InterpolationMode.ALL_STRINGS -> true
+
+    InterpolationMode.TOP_LEVEL_ALL_STRINGS ->
+        minOutIdx == 0 || hasPrefixToken(precedingLeanToken(out, minOutIdx), anyBang = false)
+
+    InterpolationMode.BUILTIN_ONLY ->
+        hasPrefixToken(precedingLeanToken(out, minOutIdx), anyBang = false)
+
+    InterpolationMode.ANY_BANG_PREFIX ->
+        hasPrefixToken(precedingLeanToken(out, minOutIdx), anyBang = true)
 }
 
 internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, String>> {
@@ -108,7 +132,7 @@ private class LeanFixturesSourceScanner(
     fun strip(): String {
         var i = 0
         while (i < source.length) {
-            val next = stepToken(i, preserveStrings)
+            val next = stepToken(i, preserveStrings, minOutIdx = 0)
             if (next > i) {
                 i = next
             } else {
@@ -125,12 +149,12 @@ private class LeanFixturesSourceScanner(
         return !isLeanIdentChar(ch) && ch != '.'
     }
 
-    private fun stepToken(i: Int, preserve: Boolean): Int = when {
+    private fun stepToken(i: Int, preserve: Boolean, minOutIdx: Int): Int = when {
         source.startsWith("--", i) || source.startsWith("/-", i) -> skipComment(i)
         source[i] == '«' -> copyGuillemetIdent(i)
         source[i] == '\'' -> scanCharLiteralOrKeep(i, preserve)
         source[i] == 'r' -> scanRawStringOrKeep(i, preserve)
-        source[i] == '"' -> scanDoubleQuotedString(i, preserve)
+        source[i] == '"' -> scanDoubleQuotedString(i, preserve, minOutIdx)
         else -> i
     }
 
@@ -214,8 +238,8 @@ private class LeanFixturesSourceScanner(
         }
     }
 
-    private fun scanDoubleQuotedString(start: Int, preserve: Boolean): Int {
-        val parseHoles = !preserve && hasInterpolationPrefix(out, interpolationMode)
+    private fun scanDoubleQuotedString(start: Int, preserve: Boolean, minOutIdx: Int): Int {
+        val parseHoles = !preserve && hasInterpolationPrefix(out, interpolationMode, minOutIdx)
         out.append(if (preserve) '"' else ' ')
         var i = start + 1
         var closed = false
@@ -246,11 +270,12 @@ private class LeanFixturesSourceScanner(
 
     private fun tryScanInterpolatedExpr(openBrace: Int): Int? {
         out.append(' ')
+        val holeMinOutIdx = out.length
         var i = openBrace + 1
         var depth = 1
         while (i < source.length && depth > 0) {
             val next = try {
-                stepToken(i, preserve = false)
+                stepToken(i, preserve = false, minOutIdx = holeMinOutIdx)
             } catch (_: IllegalStateException) {
                 return null
             }

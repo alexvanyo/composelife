@@ -1145,12 +1145,13 @@ private val builtLakeDirs = mutableSetOf<Path>()
 private fun ensureLakeBuilt(dir: Path) {
     val normalized = dir.toAbsolutePath().normalize()
     synchronized(builtLakeDirsLock) {
-        if (builtLakeDirs.add(normalized)) {
+        if (normalized !in builtLakeDirs) {
             runCommand(
                 workingDir = normalized,
                 env = mapOf("ELAN_NO_OVERRIDE_NOTICE" to "1"),
                 command = listOf("lake", "build", "--wfail"),
             )
+            builtLakeDirs.add(normalized)
         }
     }
 }

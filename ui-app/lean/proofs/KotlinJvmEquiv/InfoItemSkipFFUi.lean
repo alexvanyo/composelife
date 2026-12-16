@@ -109,7 +109,9 @@ def infoPass1HeapFT (s : String) : InfoHeap :=
               key := 1523818210
               slots :=
                 [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState false)),
-                 .ext (.modifier []), .ext (.lambda skipLam010Sig 1 1), .i32 0, .i32 0]
+                 .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2),
+                 .ext (.lambda skipLam010Sig 1 1), .i32 0,
+                 .ext (.composableLambda 1787049282 skipLam021Sig 3 3), .i32 0]
               restartClosure? := some (.ext (.lambda skipLam1Sig 4 2)) }
           , { path := [(0, 1889443986), (0, 1523818210)], key := 1889443986 }
           , { path := [(1, -1712464900), (0, 1523818210)], key := -1712464900 }
@@ -134,7 +136,9 @@ def infoPass2HeapFT (s : String) : InfoHeap :=
               key := 1523818210
               slots :=
                 [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState false)),
-                 .ext (.modifier []), .ext (.lambda skipLam010Sig 1 1), .i32 0, .i32 0]
+                 .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2),
+                 .ext (.lambda skipLam010Sig 1 1), .i32 0,
+                 .ext (.composableLambda 1787049282 skipLam021Sig 3 3), .i32 0]
               restartClosure? := some (.ext (.lambda skipLam1Sig 5 2)) }
           , { path := [(0, 1889443986), (0, 1523818210)], key := 1889443986 }
           , { path := [(1, -1712464900), (0, 1523818210)], key := -1712464900 }
@@ -150,7 +154,9 @@ def infoPass1HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
               key := 1523818210
               slots :=
                 [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState true)),
-                 .ext (.modifier []), .ext (.lambda skipLam010Sig 2 1), .i32 1, .i32 1]
+                 .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2),
+                 .ext (.lambda skipLam010Sig 2 1), .i32 1,
+                 .ext (.composableLambda 1787049282 skipLam021Sig 4 3), .i32 1]
               restartClosure? := some (.ext (.lambda skipLam1Sig 5 2)) }
           , { path := [(0, 1889079829), (0, 1523818210)]
               key := 1889079829
@@ -178,7 +184,9 @@ def infoPass2HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
               key := 1523818210
               slots :=
                 [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState true)),
-                 .ext (.modifier []), .ext (.lambda skipLam010Sig 2 1), .i32 1, .i32 1]
+                 .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2),
+                 .ext (.lambda skipLam010Sig 2 1), .i32 1,
+                 .ext (.composableLambda 1787049282 skipLam021Sig 4 3), .i32 1]
               restartClosure? := some (.ext (.lambda skipLam1Sig 6 2)) }
           , { path := [(0, 1889079829), (0, 1523818210)]
               key := 1889079829

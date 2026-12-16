@@ -335,7 +335,7 @@ structure FlatBridgeHeap where
     fun _ x y _ _ _ _ => (x, y, 7)
   memoMaps : List (Nat × List (FlatBridgeExt × UInt32)) := []
   internFn : Nat → Nat → FlatBridgeExt → UInt32 := fun _ _ _ => 7
-  internDagFn : Nat → UInt64 → FlatBridgeExt → UInt32 := fun _ _ _ => 7
+  internDagFn : Nat → UInt64 → FlatBridgeExt → Option (UInt64 × UInt32) := fun _ off _ => some (off, 7)
   leafChunkKeyFn : UInt64 → UInt64 → UInt32 → UInt64 := fun _ _ _ => 0
   leafRowMaskFn : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt32 → UInt64 :=
     fun _ _ _ _ _ _ _ _ => 0
@@ -627,8 +627,11 @@ private def fbInvokeStatic (st : FBState) (cls method desc : String) (args : Lis
         | some (.i64 off), some mcVal =>
           match macroCellExtOf? mcVal with
           | some mc =>
-            let rid := st.heap.internDagFn arId off mc
-            some (some (.ext (.pairVal (.boxedOffset off) (.boxedUInt rid))), st.jvmHeap, st.heap)
+            let retVal : FBVal :=
+              match st.heap.internDagFn arId off mc with
+              | some (outOff, rid) => .ext (.pairVal (.boxedOffset outOff) (.boxedUInt rid))
+              | none => .null
+            some (some retVal, st.jvmHeap, st.heap)
           | none => none
         | _, _ => none
       else none
@@ -3269,28 +3272,33 @@ theorem flat_buildQuadtreeBottomUp_maxSize_throws :
       (initFBState [(0, .ext (.cellState [] (some 2147483647))), (1, .ext (.arena 0))]) = none := rfl
 
 theorem flat_buildQuadtreeBottomUp_empty_equiv (arId : Nat)
-    (dagFn : Nat → UInt64 → FlatBridgeExt → UInt32) :
+    (dagFn : Nat → UInt64 → FlatBridgeExt → Option (UInt64 × UInt32)) :
+    let expected : FBVal :=
+      match dagFn arId 0 (.macroCell 0) with
+      | some (outOff, rid) => .ext (.pairVal (.boxedOffset outOff) (.boxedUInt rid))
+      | none => .null
     ∃ endSt,
       Jvm.runJvmRes fbHooks 180 FlatHashLifeCellStateKt_buildQuadtreeBottomUp_prog
         (initFBState [(0, .ext (.cellState [] none)), (1, .ext (.arena arId))] { internDagFn := dagFn }) =
-      some (.ext (.pairVal (.boxedOffset 0) (.boxedUInt (dagFn arId 0 (.macroCell 0)))), endSt) := by
+      some (expected, endSt) := by
+  dsimp only
+  let rawOff : UInt64 :=
+    UInt64.ofBitVec ((keyCoordinateModel flatKeyBias).toBitVec.signExtend 64) <<< 32 |||
+      (keyCoordinateModel flatKeyBias).toUInt64
   have hstep :
       ∃ endSt,
         Jvm.runJvmResFast fbHooks 180 FlatHashLifeCellStateKt_buildQuadtreeBottomUp_prog
           0 FlatHashLifeCellStateKt_buildQuadtreeBottomUp_prog
           (initFBState [(0, .ext (.cellState [] none)), (1, .ext (.arena arId))] { internDagFn := dagFn }) =
-        some (.ext (.pairVal (.boxedOffset
-          (UInt64.ofBitVec ((keyCoordinateModel flatKeyBias).toBitVec.signExtend 64) <<< 32 |||
-            (keyCoordinateModel flatKeyBias).toUInt64))
-          (.boxedUInt (dagFn arId
-            (UInt64.ofBitVec ((keyCoordinateModel flatKeyBias).toBitVec.signExtend 64) <<< 32 |||
-              (keyCoordinateModel flatKeyBias).toUInt64) (.macroCell 0)))), endSt) :=
+        some ((match dagFn arId rawOff (.macroCell 0) with
+          | some (outOff, rid) => .ext (.pairVal (.boxedOffset outOff) (.boxedUInt rid))
+          | none => .null), endSt) :=
     ⟨_, rfl⟩
   obtain ⟨endSt, hfast⟩ := hstep
   have hrun := Jvm.runJvmRes_of_runJvmResFast0 fbHooks 180 _ _ _ rfl hfast
+  have hoff : rawOff = 0 := by dsimp only [rawOff]; rw [i2l_shl32]; rfl
   refine ⟨endSt, ?_⟩
-  rw [hrun, i2l_shl32]
-  rfl
+  rw [hrun, hoff]
 
 private theorem runJvmRes_invokestatic {Ext Heap : Type} (H : Jvm.JvmHooks Ext Heap) (fuel : Nat)
     (prog : List Jvm.JvmInstr) (st st' : Jvm.JvmState Ext Heap) (cls m desc : String)
@@ -3363,15 +3371,18 @@ private theorem runJvmRes_if_icmpeq_ne {Ext Heap : Type} (H : Jvm.JvmHooks Ext H
 theorem flat_buildQuadtreeBottomUp_nonEmpty_equiv
     (arId : Nat) (c1 c2 : UInt64)
     (cellsFn : Array UInt64 → UInt64 × UInt64 × Nat)
-    (dagFn : Nat → UInt64 → FlatBridgeExt → UInt32) :
+    (dagFn : Nat → UInt64 → FlatBridgeExt → Option (UInt64 × UInt32)) :
     let res := cellsFn #[cellKeyOfModel c1, cellKeyOfModel c2]
     let cornerOff := packIntOffset (keyCoordinateModel res.1) (keyCoordinateModel res.2.1)
-    let rid := dagFn arId cornerOff (.macroCell res.2.2)
+    let expected : FBVal :=
+      match dagFn arId cornerOff (.macroCell res.2.2) with
+      | some (outOff, rid) => .ext (.pairVal (.boxedOffset outOff) (.boxedUInt rid))
+      | none => .null
     ∃ endSt,
       Jvm.runJvmRes fbHooks 240 FlatHashLifeCellStateKt_buildQuadtreeBottomUp_prog
         (initFBState [(0, .ext (.cellState [c1, c2] none)), (1, .ext (.arena arId))]
           { internDagFn := dagFn, cellsToMacroCellFn := cellsFn }) =
-        some (.ext (.pairVal (.boxedOffset cornerOff) (.boxedUInt rid)), endSt) ∧
+        some (expected, endSt) ∧
       endSt.jvmHeap.get? 0 = some (.longArray #[cellKeyOfModel c1, cellKeyOfModel c2]) := by
   dsimp only
   let res := cellsFn #[cellKeyOfModel c1, cellKeyOfModel c2]
@@ -3383,7 +3394,9 @@ theorem flat_buildQuadtreeBottomUp_nonEmpty_equiv
           0 FlatHashLifeCellStateKt_buildQuadtreeBottomUp_prog
           (initFBState [(0, .ext (.cellState [c1, c2] none)), (1, .ext (.arena arId))]
             { internDagFn := dagFn, cellsToMacroCellFn := cellsFn }) =
-          some (.ext (.pairVal (.boxedOffset rawOff) (.boxedUInt (dagFn arId rawOff (.macroCell res.2.2)))), endSt) ∧
+          some ((match dagFn arId rawOff (.macroCell res.2.2) with
+            | some (outOff, rid) => .ext (.pairVal (.boxedOffset outOff) (.boxedUInt rid))
+            | none => .null), endSt) ∧
         endSt.jvmHeap.get? 0 = some (.longArray #[cellKeyOfModel c1, cellKeyOfModel c2]) :=
     ⟨_, rfl, rfl⟩
   obtain ⟨endSt, hfast, harr⟩ := hstep
@@ -4550,7 +4563,7 @@ private theorem fb_u32_ofNat_nonneg (n : Nat) (hn : n < 2147483647) :
 
 private theorem fb_buildQuadtree_loop
     (cellsFn : Array UInt64 → UInt64 × UInt64 × Nat)
-    (dagFn : Nat → UInt64 → FlatBridgeExt → UInt32) :
+    (dagFn : Nat → UInt64 → FlatBridgeExt → Option (UInt64 × UInt32)) :
     ∀ (rem done : List UInt64) (locs : Nat → FBVal) (extra : Nat),
       done.length + rem.length < 2147483647 →
       locs 3 = .heapRef 0 →
@@ -4727,16 +4740,19 @@ population with `cellKeyOf`, `f_Algorithm_cellsToMacroCell`, `IntOffset` corner 
 theorem flat_buildQuadtreeBottomUp_inductive_equiv
     (arId : Nat) (cells : List UInt64) (hlen : cells.length < 2147483647)
     (cellsFn : Array UInt64 → UInt64 × UInt64 × Nat)
-    (dagFn : Nat → UInt64 → FlatBridgeExt → UInt32) :
+    (dagFn : Nat → UInt64 → FlatBridgeExt → Option (UInt64 × UInt32)) :
     let keys := (cells.map cellKeyOfModel).toArray
     let res := cellsFn keys
     let cornerOff := packIntOffset (keyCoordinateModel res.1) (keyCoordinateModel res.2.1)
-    let rid := dagFn arId cornerOff (.macroCell res.2.2)
+    let expected : FBVal :=
+      match dagFn arId cornerOff (.macroCell res.2.2) with
+      | some (outOff, rid) => .ext (.pairVal (.boxedOffset outOff) (.boxedUInt rid))
+      | none => .null
     ∃ endSt,
       Jvm.runJvmRes fbHooks (27 * cells.length + 96) FlatHashLifeCellStateKt_buildQuadtreeBottomUp_prog
         (initFBState [(0, .ext (.cellState cells none)), (1, .ext (.arena arId))]
           { internDagFn := dagFn, cellsToMacroCellFn := cellsFn }) =
-        some (.ext (.pairVal (.boxedOffset cornerOff) (.boxedUInt rid)), endSt) ∧
+        some (expected, endSt) ∧
       endSt.jvmHeap.get? 0 = some (.longArray keys) := by
   dsimp only
   let keys := (cells.map cellKeyOfModel).toArray
@@ -4807,7 +4823,9 @@ theorem flat_buildQuadtreeBottomUp_inductive_equiv
   have htail :
       ∃ endSt,
         Jvm.runJvmRes fbHooks 66 FlatHashLifeCellStateKt_buildQuadtreeBottomUp_prog ⟨60, [], locs60, jh60, hp60⟩ =
-          some (.ext (.pairVal (.boxedOffset rawOff) (.boxedUInt (dagFn arId rawOff (.macroCell res.2.2)))), endSt) ∧
+          some ((match dagFn arId rawOff (.macroCell res.2.2) with
+            | some (outOff, rid) => .ext (.pairVal (.boxedOffset outOff) (.boxedUInt rid))
+            | none => .null), endSt) ∧
         endSt.jvmHeap.get? 0 = some (.longArray keys) := by
     rw [hwrap]; exact ⟨_, rfl, rfl⟩
   obtain ⟨endSt, hres, harr⟩ := htail

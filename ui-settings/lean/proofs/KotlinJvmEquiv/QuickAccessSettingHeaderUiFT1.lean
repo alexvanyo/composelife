@@ -55,9 +55,9 @@ def qahUiOpenMidState (isFavorite : Bool) : Jvm.JvmState QahExt QahHeap :=
              slots := [.i32 (if isFavorite then 1 else 0), .ext (.lambda "setIsFavorite" 0),
                .ext (.modifier []), .ext (.lambda "onOpenInSettings" 0)] },
            { path := [(0, -832611533), (0, -563313641)], key := -832611533,
-             slots := [.ext .tooltipScope] }]
+             slots := [.ext (.composableLambda 2963169843 qahLam00Sig 2 2), .ext .tooltipScope] }]
         groupStack :=
-          [{ path := [(0, -832611533), (0, -563313641)], key := -832611533, kind := .replace, cursor := 1 },
+          [{ path := [(0, -832611533), (0, -563313641)], key := -832611533, kind := .replace, cursor := 2 },
            { path := [(0, -563313641)], key := -563313641, kind := .restart, cursor := 4, nextChildOrdinal := 1 }]
         topChildOrdinal := 1
         traceEnabled := false }

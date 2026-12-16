@@ -500,7 +500,7 @@ private def sbDagAdd (dagAddr : Nat) :
     let entryIdsAddr ← sbGetRefField? jh dagAddr dagCls "entryIds"
     let mapEntries ← sbGetMap? hp entryIdsAddr
     match ← sbFindNodeInMap? jh mc mapEntries with
-    | some (.ext (.boxedUInt cached)) => pure (cached, jh, hp)
+    | some (.boxedUInt cached) | some (.ext (.boxedUInt cached)) => pure (cached, jh, hp)
     | some _ => none
     | none => do
       let (newId, jh1, hp1) ← sbDagAddFinish jh hp dagAddr mc 0 0 0 0
@@ -515,7 +515,7 @@ private def sbDagAdd (dagAddr : Nat) :
     let entryIdsAddr ← sbGetRefField? jh dagAddr dagCls "entryIds"
     let mapEntries ← sbGetMap? hp entryIdsAddr
     match ← sbFindNodeInMap? jh mc mapEntries with
-    | some (.ext (.boxedUInt cached)) => pure (cached, jh, hp)
+    | some (.boxedUInt cached) | some (.ext (.boxedUInt cached)) => pure (cached, jh, hp)
     | some _ => none
     | none => do
       let (id0, jh1, hp1) ← sbDagAdd dagAddr nw jh hp
@@ -1184,8 +1184,6 @@ def sbHooks (env : SerBridgeEnv := {}) : Jvm.JvmHooks SerBridgeExt SerBridgeHeap
       match cls, method, desc, args with
       | "kotlin/UInt", "constructor-impl", "(I)I", [.i32 v] =>
         some (some (.i32 v), st.jvmHeap, st.heap)
-      | "kotlin/UInt", "box-impl", "(I)Lkotlin/UInt;", [.i32 v] =>
-        some (some (.ext (.boxedUInt v)), st.jvmHeap, st.heap)
       | "kotlin/UInt", "toString-impl", "(I)Ljava/lang/String;", [.i32 v] =>
         some (some (.str (Nat.repr v.toNat)), st.jvmHeap, st.heap)
       | "kotlin/ULong", "constructor-impl", "(J)J", [.i64 v] =>
@@ -3006,7 +3004,7 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
             rfl
           have h1 : sbDagAdd 3 leafB jhA hpA =
               (sbFindNodeInMap? jhA leafB [(.heapRef 5, .ext (.boxedUInt 0))]).bind (fun
-                | some (.ext (.boxedUInt cached)) => some (cached, jhA, hpA)
+                | some (.boxedUInt cached) | some (.ext (.boxedUInt cached)) => some (cached, jhA, hpA)
                 | some _ => none
                 | none =>
                   (sbMapInsert? jhB (.heapRef 6) (.ext (.boxedUInt 1)) [(.heapRef 5, .ext (.boxedUInt 0))]).bind
@@ -3066,7 +3064,7 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
           have h1 : sbDagAdd 3 leafA jhB1 hpB =
               (sbFindNodeInMap? jhB1 leafA
                 [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))]).bind (fun
-                | some (.ext (.boxedUInt cached)) => some (cached, jhB1, hpB)
+                | some (.boxedUInt cached) | some (.ext (.boxedUInt cached)) => some (cached, jhB1, hpB)
                 | some _ => none
                 | none =>
                   (sbDagAddFinish jhB1 hpB 3 leafA 0 0 0 0).bind (fun (newId, jh1, hp1) =>
@@ -3127,7 +3125,7 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
           have h1 : sbDagAdd 3 leafB jhB1 hpB =
               (sbFindNodeInMap? jhB1 leafB
                 [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))]).bind (fun
-                | some (.ext (.boxedUInt cached)) => some (cached, jhB1, hpB)
+                | some (.boxedUInt cached) | some (.ext (.boxedUInt cached)) => some (cached, jhB1, hpB)
                 | some _ => none
                 | none =>
                   (sbDagAddFinish jhB1 hpB 3 leafB 0 0 0 0).bind (fun (newId, jh1, hp1) =>
