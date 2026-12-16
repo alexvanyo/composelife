@@ -37,8 +37,11 @@ lean {
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/navigation/BackstackNavigationKt.class",
         "com/alexvanyo/composelife/navigation/BackstackEntry.class",
+        "com/alexvanyo/composelife/navigation/BackstackEntry\$iterator\$1.class",
         "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.class",
+        "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt\$rememberMutableBackstackNavigationController\$2\$1.class",
         "com/alexvanyo/composelife/navigation/BackstackStateKt.class",
+        "com/alexvanyo/composelife/navigation/BackstackStateKt\$BackstackMapSerializer\$\$inlined\$SurrogatingSerializer\$1.class",
         "com/alexvanyo/composelife/navigation3/scene/SceneStrategy.class",
         "com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope.class",
         "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene.class",

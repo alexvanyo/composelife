@@ -132,6 +132,10 @@ def assignParamLocalsAux (idx : Nat) : List Char → List JvmVal → List (Nat �
   | _ :: tags, v :: vs => (idx, v) :: assignParamLocalsAux (idx + 1) tags vs
   | _, _ => []
 
+/-- Kernel-reducible check for JVM void return descriptors (`...)V`). -/
+def isVoidDesc (desc : String) : Bool :=
+  desc.toList.getLast? == some 'V'
+
 /-- Extract `(fnTag, boxBoolReturn)` from a `LambdaMetafactory` bootstrap method handle. -/
 def extractBsmTarget : String → Option (String × Bool)
   | "REF_invokeStatic com/alexvanyo/composelife/navigation/BackstackNavigationKt.popUpTo$lambda$2:(Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/navigation/BackstackEntry;)Z" =>
@@ -290,7 +294,9 @@ def mkNavHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : N
             let rest := stackNow.drop nArgs
             let fnTag := nCls ++ "." ++ method ++ ":" ++ desc
             match invokeProg st fnTag desc popped.reverse with
-            | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
+            | some (res, st') =>
+              let stk' := if isVoidDesc desc then rest else res :: rest
+              .inl (some { st' with pc := st.pc + 1, stack := stk' })
             | none => .inr none
       stepInvokeInterface := fun st cls method desc =>
         match cls, method, desc, st.stack with

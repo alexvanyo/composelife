@@ -719,7 +719,9 @@ private theorem stepInvokeStatic_backstack_eval (resolveProg : String → Option
           | some (res, endSt) => some (res, (⟨pc, stkNow, locs, endSt.jvmHeap, endSt.heap⟩ : JvmState))
           | none => none
         | none => none with
-      | some (res, st') => .inl (some ⟨pc + 1, res :: rest, st'.locals, st'.jvmHeap, st'.heap⟩)
+      | some (res, st') =>
+        let stk' := if isVoidDesc desc then rest else res :: rest
+        .inl (some ⟨pc + 1, stk', st'.locals, st'.jvmHeap, st'.heap⟩)
       | none => .inr none := by
   rcases stkNow with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;> rfl
 
@@ -736,7 +738,8 @@ private theorem runJvmResFast_invokeBackstackStatic_some {resolveProg : String �
     (hres : resolveProg fnTag = some targetProg)
     (hcall : Jvm.runJvmRes (mkNavHooks resolveProg d subFuel) subFuel targetProg
       (initNavJvmState [(0, a3), (1, a2), (2, a1), (3, a0)] hp jh) = some (res, endSt))
-    (hjh' : endSt.jvmHeap = jh') (hhp' : endSt.heap = hp') :
+    (hjh' : endSt.jvmHeap = jh') (hhp' : endSt.heap = hp')
+    (hnonvoid : isVoidDesc desc = false := by rfl) :
     Jvm.runJvmResFast (mkNavHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokestatic "com/alexvanyo/composelife/navigation/BackstackNavigationKt" method desc :: rest)
         ⟨pc0, a0 :: a1 :: a2 :: a3 :: stk, locs, jh, hp⟩ =
@@ -748,7 +751,7 @@ private theorem runJvmResFast_invokeBackstackStatic_some {resolveProg : String �
   have hdrop : (a0 :: a1 :: a2 :: a3 :: stk).drop 4 = stk := rfl
   have hrev : ([a0, a1, a2, a3] : List JvmVal).reverse = [a3, a2, a1, a0] := rfl
   rw [stepInvokeStatic_backstack_eval]
-  simp only [htags, hftag, hlen, hlt, htake, hdrop, hrev, hassign, hres]
+  simp only [htags, hftag, hlen, hlt, htake, hdrop, hrev, hassign, hres, hnonvoid, Bool.false_eq_true, ↓reduceIte]
   change (match
       match Jvm.runJvmRes (mkNavHooks resolveProg d subFuel) subFuel targetProg
           (initNavJvmState [(0, a3), (1, a2), (2, a1), (3, a0)] hp jh) with
@@ -792,7 +795,9 @@ private theorem runJvmResFast_invokeBackstackStatic_none {resolveProg : String �
         | some (res, endSt) => some (res, (⟨pc, a0 :: a1 :: a2 :: a3 :: stk, locs, endSt.jvmHeap, endSt.heap⟩ : JvmState))
         | none => none with
       | some (res, st') =>
-        Sum.inl (some (⟨pc + 1, res :: (a0 :: a1 :: a2 :: a3 :: stk).drop 4, st'.locals, st'.jvmHeap, st'.heap⟩ : JvmState))
+        let stk' := if isVoidDesc desc then (a0 :: a1 :: a2 :: a3 :: stk).drop 4
+          else res :: (a0 :: a1 :: a2 :: a3 :: stk).drop 4
+        Sum.inl (some (⟨pc + 1, stk', st'.locals, st'.jvmHeap, st'.heap⟩ : JvmState))
       | none => Sum.inr none) = .inr none
     rw [hcall]
   rw [hs]
