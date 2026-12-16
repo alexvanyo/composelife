@@ -317,13 +317,13 @@ private theorem remMapState_1_run (d fuel : Nat) (hf : 95 ≤ fuel) (idA : Strin
       getMapEntries? endSt.jvmHeap mapIdx = some #[(.ext (.uuid idA), .heapRef 0)] := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
   rcases hInit with ⟨objs, statics⟩
-  rcases hp with ⟨bi, ba, rem, wr, ln, rp⟩
+  rcases hp with ⟨bi, ba, rem, wr, ln, rp, ye, sp⟩
   simp only at hstat hrem hser hlam; subst hstat; subst hrem
   let hooks := mkBackstackStateHooks (d + 1) 180
   let p := BackstackStateKt_rememberBackstackMap_1_prog
   let hInit' : Jvm.JvmHeap BsExt := { objects := objs }
   let h91 : Jvm.JvmHeap BsExt := { objects := objs.push (.objArray "java/lang/Object" #[]) }
-  let hp0 : BsHeap := ⟨bi, ba, [], wr, ln, rp⟩
+  let hp0 : BsHeap := ⟨bi, ba, [], wr, ln, rp, ye, sp⟩
   let hpOut : BsHeap := { hp0 with writtenRemembered := wr ++ [.ext (.fn0 remMapStateLamTag [.heapRef 2])] }
   let st0 := initBsSt [(0, .heapRef 2), (1, serVal), (2, .ext (.composer 0)), (3, .i32 0)] hInit' hp0
   let stk91 : List BsVal :=
@@ -436,8 +436,8 @@ theorem backstackState_remember_and_serializer_equiv (convTag idA valA : String)
     (∃ serAddr endSt,
       Jvm.runJvmRes bsHooks 30 BackstackStateKt_BackstackMapSerializer_prog
         (initBsSt [(0, .ext (.fn1 convTag))] h1) = some (.heapRef serAddr, endSt) ∧
-      bsHeapGetField? endSt.jvmHeap serAddr surrSerCls "serialName" =
-        some (.str "com.alexvanyo.composelife.navigation.BackstackMap") ∧
+      bsHeapGetField? endSt.jvmHeap serAddr surrSerCls "descriptor" =
+        some (.ext (.serialDesc "com.alexvanyo.composelife.navigation.BackstackMap" "ListSerializer")) ∧
       bsHeapGetField? endSt.jvmHeap serAddr surrSerCls "$surrogateSerializer" =
         some (.ext (.kser "ListSerializer")) ∧
       bsHeapGetField? endSt.jvmHeap serAddr surrSerCls "$convertFromSurrogate" =
@@ -447,8 +447,8 @@ theorem backstackState_remember_and_serializer_equiv (convTag idA valA : String)
     (∃ serAddr endSt,
       Jvm.runJvmRes bsHooks 40 BackstackStateKt_BackstackMapSerializer_1_prog
         (initBsSt [(0, .ext (.fn1 convTag)), (1, .ext (.kser "ser"))] h1) = some (.heapRef serAddr, endSt) ∧
-      bsHeapGetField? endSt.jvmHeap serAddr surrSerCls "serialName" =
-        some (.str "com.alexvanyo.composelife.navigation.BackstackMap") ∧
+      bsHeapGetField? endSt.jvmHeap serAddr surrSerCls "descriptor" =
+        some (.ext (.serialDesc "com.alexvanyo.composelife.navigation.BackstackMap" "ListSerializer")) ∧
       bsHeapGetField? endSt.jvmHeap serAddr surrSerCls "$surrogateSerializer" =
         some (.ext (.kser "ListSerializer")) ∧
       bsHeapGetField? endSt.jvmHeap serAddr surrSerCls "$convertFromSurrogate" =
@@ -522,10 +522,10 @@ theorem backstackState_remember_and_serializer_equiv (convTag idA valA : String)
           .instance "java/util/List" [("arr", .heapRef 1)]] }
     let serObj : Jvm.HeapObj BsExt :=
       .instance surrSerCls [
+        ("descriptor", .ext (.serialDesc "com.alexvanyo.composelife.navigation.BackstackMap" "ListSerializer")),
         ("$convertToSurrogate", .ext (.fn1 mapSerLam0Tag [.fn1 convTag])),
         ("$convertFromSurrogate", .ext (.fn1 mapSerLam1Tag [])),
-        ("$surrogateSerializer", .ext (.kser "ListSerializer")),
-        ("serialName", .str "com.alexvanyo.composelife.navigation.BackstackMap")
+        ("$surrogateSerializer", .ext (.kser "ListSerializer"))
       ]
     let hSer : Jvm.JvmHeap BsExt := { objects := hInit.objects.push serObj }
     let st0 := initBsSt [(0, .ext (.fn1 convTag))] hInit
@@ -539,10 +539,10 @@ theorem backstackState_remember_and_serializer_equiv (convTag idA valA : String)
           .instance "java/util/List" [("arr", .heapRef 1)]] }
     let serObj : Jvm.HeapObj BsExt :=
       .instance surrSerCls [
+        ("descriptor", .ext (.serialDesc "com.alexvanyo.composelife.navigation.BackstackMap" "ListSerializer")),
         ("$convertToSurrogate", .ext (.fn1 mapSerLam0Tag [.fn1 convTag])),
         ("$convertFromSurrogate", .ext (.fn1 mapSerLam1Tag [])),
-        ("$surrogateSerializer", .ext (.kser "ListSerializer")),
-        ("serialName", .str "com.alexvanyo.composelife.navigation.BackstackMap")
+        ("$surrogateSerializer", .ext (.kser "ListSerializer"))
       ]
     let hSer : Jvm.JvmHeap BsExt := { objects := hInit.objects.push serObj }
     let st0 := initBsSt [(0, .ext (.fn1 convTag)), (1, .ext (.kser "ser"))] hInit

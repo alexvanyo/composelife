@@ -95,22 +95,27 @@ class ResourceStateVerificationTests {
                 |    (hclK : hp.closures[cidK]? =
                 |      some (.fn1 (fun v => (RsVal.ofJvmVal? v).map (fun x => .ext (.res (k x)))))) :
                 |    (∃ e1 e2 e3,
-                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceState.RealJvmBytecode.ResourceStateKt_map_prog
+                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel
+                |          ResourceState.RealJvmBytecode.ResourceStateKt_map_prog
                 |          (initRsJvmState [(0, .ext (.res r)), (1, .ext (.closureRef 1 cidF))] hp jh) =
                 |        some (.ext (.res (r.map f)), e1) ∧
-                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceState.RealJvmBytecode.ResourceStateKt_map_prog
+                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel
+                |          ResourceState.RealJvmBytecode.ResourceStateKt_map_prog
                 |          (initRsJvmState [(0, .ext (.res (r.map f))), (1, .ext (.closureRef 1 cidG))]
                 |            e1.heap e1.jvmHeap) =
                 |        some (.ext (.res ((r.map f).map g)), e2) ∧
-                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceState.RealJvmBytecode.ResourceStateKt_map_prog
+                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel
+                |          ResourceState.RealJvmBytecode.ResourceStateKt_map_prog
                 |          (initRsJvmState [(0, .ext (.res r)), (1, .ext (.closureRef 1 cidGF))] hp jh) =
                 |        some (.ext (.res ((r.map f).map g)), e3)) ∧
                 |    ∃ endSt,
-                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceState.RealJvmBytecode.ResourceStateKt_flatMap_prog
+                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel
+                |          ResourceState.RealJvmBytecode.ResourceStateKt_flatMap_prog
                 |          (initRsJvmState [(0, .ext (.res r)), (1, .ext (.closureRef 1 cidK))] hp jh) =
                 |        some (.ext (.res (r.flatMap k)), endSt) ∧
                 |      endSt.jvmHeap = jh ∧ endSt.heap = hp := by
-                |  have hM : ResourceState.RealJvmBytecode.ResourceStateKt_map_prog = ResourceState.KotlinJvmBytecode.ResourceStateKt_map_prog := rfl
+                |  have hM : ResourceState.RealJvmBytecode.ResourceStateKt_map_prog =
+                |      ResourceState.KotlinJvmBytecode.ResourceStateKt_map_prog := rfl
                 |  have hFM : ResourceState.RealJvmBytecode.ResourceStateKt_flatMap_prog =
                 |      ResourceState.KotlinJvmBytecode.ResourceStateKt_flatMap_prog := rfl
                 |  rw [hM, hFM]
@@ -154,13 +159,15 @@ class ResourceStateVerificationTests {
                 |        (states.map fun r => (.ext (.res r) : JvmVal)).toArray))
                 |    (hclN : hp.closures[cidN]? = some (.listFn1 fN)) :
                 |    (∃ endSt,
-                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 400 ResourceState.RealJvmBytecode.ResourceStateKt_combine_prog
+                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 400
+                |          ResourceState.RealJvmBytecode.ResourceStateKt_combine_prog
                 |          (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.closureRef 2 cid2))]
                 |            hp jh) =
                 |        some (.ext (.res (Model.combine2 r1 r2 f2)), endSt) ∧
                 |      HasRsStaticsClean endSt.jvmHeap ∧ endSt.heap = hp) ∧
                 |    (∃ endSt,
-                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 500 ResourceState.RealJvmBytecode.ResourceStateKt_combine_1_prog
+                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 500
+                |          ResourceState.RealJvmBytecode.ResourceStateKt_combine_1_prog
                 |          (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.res r3)),
                 |            (3, .ext (.closureRef 3 cid3))] hp jh) =
                 |        some (.ext (.res (Model.combine3 r1 r2 r3 f3)), endSt) ∧
@@ -205,11 +212,13 @@ class ResourceStateVerificationTests {
                 |      | _, _ => none))
                 |    (hclN : hp.closures[cidN]? = some (.listFn1 t)) :
                 |    ∃ res e2 eN,
-                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 400 ResourceState.RealJvmBytecode.ResourceStateKt_combine_prog
+                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 400
+                |          ResourceState.RealJvmBytecode.ResourceStateKt_combine_prog
                 |          (initRsJvmState [(0, .ext (.res r1)), (1, .ext (.res r2)), (2, .ext (.closureRef 2 cid2))]
                 |            hp jh) =
                 |        some (.ext (.res res), e2) ∧
-                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 400 ResourceState.RealJvmBytecode.ResourceStateKt_combine_2_prog
+                |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 400
+                |          ResourceState.RealJvmBytecode.ResourceStateKt_combine_2_prog
                 |          (initRsJvmState [(0, .heapRef arrAddr), (1, .ext (.closureRef 1 cidN))] hp jh) =
                 |        some (.ext (.res res), eN) ∧
                 |      res = Model.combineMany [r1, r2] t := by
@@ -235,34 +244,50 @@ class ResourceStateVerificationTests {
             theoremName = "real_flow_operators_implement_model",
             leanBody = """
                 |theorem real_flow_operators_implement_model
-                |    (resolveProg : (String × String × String) → Option (List JvmInstr)) (hext : ExtendsRsProgs resolveProg)
-                |    (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsub : 20 ≤ subFuel) (hf : 40 ≤ fuel)
+                |    (resolveProg : (String × String × String) → Option (List JvmInstr))
+                |    (hext : ExtendsRsProgs resolveProg)
+                |    (d subFuel fuel : Nat) (hd : 7 ≤ d) (hsub : 90 ≤ subFuel) (hf : 40 ≤ fuel)
                 |    (tr : Model.FlowTrace (Model.ResourceState RsVal)) (hNoFail : tr.terminalFailure? = none)
                 |    (values : Model.FlowTrace RsVal)
                 |    (changed : UInt32) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) (hclean : HasRsStaticsClean jh) :
-                |    (∃ endSt,
+                |    (∃ flowAddr endSt jhCol hpCol,
                 |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel
                 |          ResourceState.RealJvmBytecode.ResourceStateKt_successes_prog
                 |          (initRsJvmState [(0, .ext (.resFlow tr))] hp jh) =
-                |        some (.ext (.resFlow (Model.successesFlow tr)), endSt) ∧
-                |      endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
+                |        some (.heapRef flowAddr, endSt) ∧
+                |      collectRsFlow resolveProg d subFuel endSt.jvmHeap endSt.heap
+                |          (.heapRef flowAddr) (.ext .sinkCollector) (.ext .continuation) =
+                |        some (.ext .unit, jhCol, hpCol) ∧
+                |      hpCol = { hp with
+                |        emitted := hp.emitted ++
+                |          (Model.successesFlow tr).emissions.map (fun r => (.ext (.res r) : JvmVal))
+                |        pendingFailure? := match tr.terminalFailure? with
+                |          | some t => some t | none => hp.pendingFailure? }) ∧
                 |    (∀ headRes, Model.firstSuccessModel tr = some headRes →
                 |      ∃ endSt,
                 |        Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel
                 |            ResourceState.RealJvmBytecode.ResourceStateKt_firstSuccess_prog
                 |            (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh) =
                 |          some (.ext (.res headRes), endSt) ∧
-                |        endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
-                |    (∃ endSt,
+                |        endSt.jvmHeap.statics = jh.statics ∧ endSt.heap = hp) ∧
+                |    (∃ flowAddr endSt jhCol hpCol,
                 |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel
                 |          ResourceState.RealJvmBytecode.ResourceStateKt_asResourceState_prog
                 |          (initRsJvmState [(0, .ext (.flow values))] hp jh) =
-                |        some (.ext (.resFlow (Model.asResourceStateFlow values)), endSt) ∧
-                |      endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
+                |        some (.heapRef flowAddr, endSt) ∧
+                |      collectRsFlow resolveProg d subFuel endSt.jvmHeap endSt.heap
+                |          (.heapRef flowAddr) (.ext .sinkCollector) (.ext .continuation) =
+                |        some (.ext .unit, jhCol, hpCol) ∧
+                |      jhCol.statics = jh.statics ∧
+                |      hpCol = { hp with
+                |        emitted := hp.emitted ++
+                |          (Model.asResourceStateFlow values).emissions.map (fun r => (.ext (.res r) : JvmVal))
+                |        pendingFailure? := hp.pendingFailure? }) ∧
                 |    (∃ endSt,
                 |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel
                 |          ResourceState.RealJvmBytecode.ResourceStateKt_collectAsState_prog
-                |          (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .composer), (2, .i32 changed)] hp jh) =
+                |          (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .composer), (2, .i32 changed)]
+                |            hp jh) =
                 |        some (.ext (.composeState (Model.collectAsStateModel tr)), endSt) ∧
                 |      endSt.jvmHeap = jh ∧ endSt.heap = hp) := by
                 |  have hS : ResourceState.RealJvmBytecode.ResourceStateKt_successes_prog =
@@ -273,11 +298,46 @@ class ResourceStateVerificationTests {
                 |      ResourceState.KotlinJvmBytecode.ResourceStateKt_asResourceState_prog := rfl
                 |  have hC : ResourceState.RealJvmBytecode.ResourceStateKt_collectAsState_prog =
                 |      ResourceState.KotlinJvmBytecode.ResourceStateKt_collectAsState_prog := rfl
+                |  have _ : ResourceState.RealJvmBytecode.ResourceStateKt_successes__inlined_transform_1_init_prog =
+                |      ResourceState.KotlinJvmBytecode.ResourceStateKt_successes__inlined_transform_1_init_prog := rfl
+                |  have _ :
+                |      RealJvmBytecode.ResourceStateKt_successes__inlined_transform_1_invokeSuspend_prog =
+                |      KotlinJvmBytecode.ResourceStateKt_successes__inlined_transform_1_invokeSuspend_prog := rfl
+                |  have _ : RealJvmBytecode.ResourceStateKt_successes__inlined_transform_1_create_prog =
+                |      KotlinJvmBytecode.ResourceStateKt_successes__inlined_transform_1_create_prog := rfl
+                |  have _ : RealJvmBytecode.ResourceStateKt_successes__inlined_transform_1_invoke_prog =
+                |      KotlinJvmBytecode.ResourceStateKt_successes__inlined_transform_1_invoke_prog := rfl
+                |  have _ : RealJvmBytecode.ResourceStateKt_successes__inlined_transform_1_invoke_1_prog =
+                |      KotlinJvmBytecode.ResourceStateKt_successes__inlined_transform_1_invoke_1_prog := rfl
+                |  have _ : RealJvmBytecode.ResourceStateKt_successes__inlined_transform_1_1_init_prog =
+                |      KotlinJvmBytecode.ResourceStateKt_successes__inlined_transform_1_1_init_prog := rfl
+                |  have _ : RealJvmBytecode.ResourceStateKt_successes__inlined_transform_1_1_emit_prog =
+                |      KotlinJvmBytecode.ResourceStateKt_successes__inlined_transform_1_1_emit_prog := rfl
+                |  have _ : RealJvmBytecode.ResourceStateKt_asResourceState__inlined_map_1_init_prog =
+                |      KotlinJvmBytecode.ResourceStateKt_asResourceState__inlined_map_1_init_prog := rfl
+                |  have _ : RealJvmBytecode.ResourceStateKt_asResourceState__inlined_map_1_collect_prog =
+                |      KotlinJvmBytecode.ResourceStateKt_asResourceState__inlined_map_1_collect_prog := rfl
+                |  have _ :
+                |      ResourceState.RealJvmBytecode.ResourceStateKt_asResourceState__inlined_map_1_2_init_prog =
+                |      ResourceState.KotlinJvmBytecode.ResourceStateKt_asResourceState__inlined_map_1_2_init_prog := rfl
+                |  have _ :
+                |      ResourceState.RealJvmBytecode.ResourceStateKt_asResourceState__inlined_map_1_2_emit_prog =
+                |      ResourceState.KotlinJvmBytecode.ResourceStateKt_asResourceState__inlined_map_1_2_emit_prog := rfl
+                |  have _ : ResourceState.RealJvmBytecode.ResourceStateKt_asResourceState_2_init_prog =
+                |      ResourceState.KotlinJvmBytecode.ResourceStateKt_asResourceState_2_init_prog := rfl
+                |  have _ : ResourceState.RealJvmBytecode.ResourceStateKt_asResourceState_2_invokeSuspend_prog =
+                |      ResourceState.KotlinJvmBytecode.ResourceStateKt_asResourceState_2_invokeSuspend_prog := rfl
+                |  have _ : ResourceState.RealJvmBytecode.ResourceStateKt_asResourceState_2_invoke_prog =
+                |      ResourceState.KotlinJvmBytecode.ResourceStateKt_asResourceState_2_invoke_prog := rfl
+                |  have _ : ResourceState.RealJvmBytecode.ResourceStateKt_asResourceState_2_invoke_1_prog =
+                |      ResourceState.KotlinJvmBytecode.ResourceStateKt_asResourceState_2_invoke_1_prog := rfl
                 |  rw [hS, hFS, hA, hC]
-                |  exact ⟨successes_equiv resolveProg d subFuel fuel (by omega) (by omega) tr hp jh,
-                |    fun headRes hhead => firstSuccess_equiv resolveProg hext d subFuel fuel hd hsub (by omega)
-                |      tr headRes hhead hp jh,
-                |    asResourceState_equiv resolveProg d subFuel fuel (by omega) (by omega) values hp jh,
+                |  exact ⟨successes_collect_equiv resolveProg hext d subFuel fuel hd (by omega) (by omega)
+                |      tr hp jh hclean,
+                |    fun headRes hhead => firstSuccess_equiv resolveProg hext d subFuel fuel hd (by omega) (by omega)
+                |      tr headRes hhead hp jh hclean,
+                |    asResourceState_collect_equiv resolveProg hext d subFuel fuel (by omega) hsub (by omega)
+                |      values hp jh hclean,
                 |    collectAsState_equiv resolveProg d subFuel fuel (by omega) hf tr hNoFail changed hp jh hclean⟩
             """.trimMargin(),
         )
@@ -290,18 +350,20 @@ class ResourceStateVerificationTests {
             theoremName = "real_asResourceState_collectAsState_surfaces_failure",
             leanBody = """
                 |theorem real_asResourceState_collectAsState_surfaces_failure
-                |    (resolveProg : (String × String × String) → Option (List JvmInstr)) (d subFuel : Nat) (hd : 1 ≤ d)
+                |    (resolveProg : (String × String × String) → Option (List JvmInstr))
+                |    (hext : ExtendsRsProgs resolveProg)
+                |    (d subFuel : Nat) (hd : 4 ≤ d) (hsub : 90 ≤ subFuel)
                 |    (elems : List RsVal) (t : Model.ThrowableModel) (changed : UInt32)
                 |    (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) (hclean : HasRsStaticsClean jh) :
-                |    ∃ flow e1 e2,
+                |    ∃ flowAddr e1 e2,
                 |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 30
                 |          ResourceState.RealJvmBytecode.ResourceStateKt_asResourceState_prog
                 |          (initRsJvmState [(0, .ext (.flow { emissions := elems, terminalFailure? := some t }))]
                 |            hp jh) =
-                |        some (.ext (.resFlow flow), e1) ∧
+                |        some (.heapRef flowAddr, e1) ∧
                 |      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 40
                 |          ResourceState.RealJvmBytecode.ResourceStateKt_collectAsState_prog
-                |          (initRsJvmState [(0, .ext (.resFlow flow)), (1, .ext .composer), (2, .i32 changed)]
+                |          (initRsJvmState [(0, .heapRef flowAddr), (1, .ext .composer), (2, .i32 changed)]
                 |            e1.heap e1.jvmHeap) =
                 |        some (.ext (.composeState (.failure t)), e2) := by
                 |  have hA : ResourceState.RealJvmBytecode.ResourceStateKt_asResourceState_prog =
@@ -309,19 +371,16 @@ class ResourceStateVerificationTests {
                 |  have hC : ResourceState.RealJvmBytecode.ResourceStateKt_collectAsState_prog =
                 |      ResourceState.KotlinJvmBytecode.ResourceStateKt_collectAsState_prog := rfl
                 |  rw [hA, hC]
-                |  obtain ⟨e1, h1, hj1, -⟩ := asResourceState_equiv resolveProg d subFuel 30 hd (Nat.le_refl _)
-                |    { emissions := elems, terminalFailure? := some t } hp jh
-                |  obtain ⟨e2, h2, -, -⟩ := collectAsState_equiv resolveProg d subFuel 40 hd (Nat.le_refl _)
-                |    (Model.asResourceStateFlow { emissions := elems, terminalFailure? := some t })
-                |    (by simp [Model.asResourceStateFlow]) changed
-                |    e1.heap e1.jvmHeap (hj1 ▸ hclean)
+                |  obtain ⟨flowAddr, e1, e2, h1, h2⟩ :=
+                |    asResourceState_then_collectAsState_equiv resolveProg hext d subFuel hd hsub
+                |      { emissions := elems, terminalFailure? := some t } changed hp jh hclean
                 |  have hModel : Model.collectAsStateModel
                 |      (Model.asResourceStateFlow { emissions := elems, terminalFailure? := some t }) =
                 |      (.failure t : Model.ResourceState RsVal) := by
                 |    rw [Model.asResourceStateFlow_catches_failure]
                 |    simp [Model.collectAsStateModel]
                 |  rw [hModel] at h2
-                |  exact ⟨_, e1, e2, h1, h2⟩
+                |  exact ⟨flowAddr, e1, e2, h1, h2⟩
             """.trimMargin(),
         )
     }
@@ -355,7 +414,8 @@ class ResourceStateVerificationTests {
                 |    let jhBuilt : Jvm.JvmHeap RsExt := {
                 |      objects := #[
                 |        .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
-                |          [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef 2)],
+                |          [("message", .str (Model.ThrowableModel.message (.composite ts))),
+                |           ("exceptions", .heapRef 2)],
                 |        .objArray "java/lang/Object" elems,
                 |        .instance "java/util/ArrayList" [("arr", .heapRef 1)]
                 |      ]
@@ -372,8 +432,10 @@ class ResourceStateVerificationTests {
                 |          ResourceState.RealJvmBytecode.CompositeException_init_prog
                 |          (initRsJvmState [(0, .heapRef 0), (1, .heapRef 2)] hp jhInit) =
                 |        some (.unit, endSt) ∧
-                |      endSt.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/resourcestate/CompositeException"
-                |        [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef 2)])) ∧
+                |      endSt.jvmHeap.get? 0 = some (
+                |        .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
+                |          [("message", .str (Model.ThrowableModel.message (.composite ts))),
+                |           ("exceptions", .heapRef 2)])) ∧
                 |    Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) 40
                 |        ResourceState.RealJvmBytecode.CompositeException_init_prog
                 |        (initRsJvmState [(0, .heapRef 0), (1, .heapRef 2)] hp jhBad) = none ∧
@@ -421,18 +483,21 @@ class ResourceStateVerificationTests {
                 |    hsub (Nat.le_refl _) (t0 :: t1 :: tsRest) (by simp) hlt hp
                 |  obtain ⟨e3, h3, -, -⟩ := compositeException_getExceptions_equiv resolveProg d subFuel 10 (by omega)
                 |    (Nat.le_refl _) 2 (Model.ThrowableModel.message (.composite (t0 :: t1 :: tsRest)))
-                |    [.objArray "java/lang/Object" (((t0 :: t1 :: tsRest).map fun t => (.ext (.throwable t) : JvmVal)).toArray),
+                |    [.objArray "java/lang/Object"
+                |       (((t0 :: t1 :: tsRest).map fun t => (.ext (.throwable t) : JvmVal)).toArray),
                 |     .instance "java/util/ArrayList" [("arr", .heapRef 1)]] hp
                 |  obtain ⟨e3b, h3b, -, -⟩ := compositeException_getMessage_equiv resolveProg d subFuel 10 (by omega)
                 |    (Nat.le_refl _) (t0 :: t1 :: tsRest) 2
-                |    [.objArray "java/lang/Object" (((t0 :: t1 :: tsRest).map fun t => (.ext (.throwable t) : JvmVal)).toArray),
+                |    [.objArray "java/lang/Object"
+                |       (((t0 :: t1 :: tsRest).map fun t => (.ext (.throwable t) : JvmVal)).toArray),
                 |     .instance "java/util/ArrayList" [("arr", .heapRef 1)]] hp
                 |  obtain ⟨e4, h4, -, -, -⟩ := compositeException_getCause_equiv resolveProg d subFuel 15 (by omega)
                 |    (Nat.le_refl _) t0 (t1 :: tsRest) hp
                 |  obtain ⟨e5, h5, -, -⟩ := compositeException_clinit_equiv resolveProg d subFuel 10 (by omega)
                 |    (Nat.le_refl _) hp jh
                 |  exact ⟨⟨e1, h1, hg1⟩,
-                |    compositeException_init_lt2_traps resolveProg d subFuel 40 (by omega) (Nat.le_refl _) [t0] (by simp) hp,
+                |    compositeException_init_lt2_traps resolveProg d subFuel 40 (by omega)
+                |      (Nat.le_refl _) [t0] (by simp) hp,
                 |    ⟨e2, h2⟩, ⟨e3, h3⟩, ⟨e3b, h3b⟩, ⟨e4, h4⟩, ⟨e5, h5⟩⟩
             """.trimMargin(),
         )
@@ -444,6 +509,11 @@ class ResourceStateVerificationTests {
             classResourcePath = "com/alexvanyo/composelife/resourcestate/ResourceStateKt.class",
             extraClassResourcePaths = listOf(
                 "com/alexvanyo/composelife/resourcestate/CompositeException.class",
+                "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$successes\$\$inlined\$transform\$1.class",
+                "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$successes\$\$inlined\$transform\$1\$1.class",
+                "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1.class",
+                "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1\$2.class",
+                "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$2.class",
             ),
             realBytecodeNamespace = "ResourceState.RealJvmBytecode",
             instrType = "ResourceState.JvmVerification.JvmInstr",
@@ -466,6 +536,21 @@ class ResourceStateVerificationTests {
                 "CompositeException_getMessage_prog",
                 "CompositeException_getCause_prog",
                 "CompositeException_clinit_prog",
+                "ResourceStateKt_successes__inlined_transform_1_init_prog",
+                "ResourceStateKt_successes__inlined_transform_1_invokeSuspend_prog",
+                "ResourceStateKt_successes__inlined_transform_1_create_prog",
+                "ResourceStateKt_successes__inlined_transform_1_invoke_prog",
+                "ResourceStateKt_successes__inlined_transform_1_invoke_1_prog",
+                "ResourceStateKt_successes__inlined_transform_1_1_init_prog",
+                "ResourceStateKt_successes__inlined_transform_1_1_emit_prog",
+                "ResourceStateKt_asResourceState__inlined_map_1_init_prog",
+                "ResourceStateKt_asResourceState__inlined_map_1_collect_prog",
+                "ResourceStateKt_asResourceState__inlined_map_1_2_init_prog",
+                "ResourceStateKt_asResourceState__inlined_map_1_2_emit_prog",
+                "ResourceStateKt_asResourceState_2_init_prog",
+                "ResourceStateKt_asResourceState_2_invokeSuspend_prog",
+                "ResourceStateKt_asResourceState_2_invoke_prog",
+                "ResourceStateKt_asResourceState_2_invoke_1_prog",
             ),
             defaultImports = listOf(
                 "JvmSemantics",
@@ -473,6 +558,7 @@ class ResourceStateVerificationTests {
                 "theorems.ResourceStateModelTheorems",
                 "KotlinJvmBytecode",
                 "proofs.KotlinJvmEquiv.ResourceState",
+                "proofs.KotlinJvmEquiv.ResourceStateFlows",
             ),
             defaultOpens = listOf(
                 "ResourceState",

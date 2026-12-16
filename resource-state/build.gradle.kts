@@ -35,6 +35,21 @@ lean {
     packageName = "com.alexvanyo.composelife.resourcestate"
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceStateKt.class")
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/CompositeException.class")
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$successes\$\$inlined\$transform\$1.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$successes\$\$inlined\$transform\$1\$1.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1\$2.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$2.class",
+    )
 }
 
 kotlin {

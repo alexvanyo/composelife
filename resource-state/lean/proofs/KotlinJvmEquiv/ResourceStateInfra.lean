@@ -69,6 +69,51 @@ def rsProgLookup (key : String × String × String) : Option (List JvmInstr) :=
     some CompositeException_getMessage_prog
   | ("CompositeException", "getCause", "()Ljava/lang/Throwable;") =>
     some CompositeException_getCause_prog
+  | ("ResourceStateKt$successes$$inlined$transform$1", "<init>",
+      "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)V") =>
+    some ResourceStateKt_successes__inlined_transform_1_init_prog
+  | ("ResourceStateKt$successes$$inlined$transform$1", "invokeSuspend",
+      "(Ljava/lang/Object;)Ljava/lang/Object;") =>
+    some ResourceStateKt_successes__inlined_transform_1_invokeSuspend_prog
+  | ("ResourceStateKt$successes$$inlined$transform$1", "create",
+      "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;") =>
+    some ResourceStateKt_successes__inlined_transform_1_create_prog
+  | ("ResourceStateKt$successes$$inlined$transform$1", "invoke",
+      "(Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") =>
+    some ResourceStateKt_successes__inlined_transform_1_invoke_prog
+  | ("ResourceStateKt$successes$$inlined$transform$1", "invoke",
+      "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;") =>
+    some ResourceStateKt_successes__inlined_transform_1_invoke_1_prog
+  | ("ResourceStateKt$successes$$inlined$transform$1$1", "<init>",
+      "(Lkotlinx/coroutines/flow/FlowCollector;)V") =>
+    some ResourceStateKt_successes__inlined_transform_1_1_init_prog
+  | ("ResourceStateKt$successes$$inlined$transform$1$1", "emit",
+      "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") =>
+    some ResourceStateKt_successes__inlined_transform_1_1_emit_prog
+  | ("ResourceStateKt$asResourceState$$inlined$map$1", "<init>",
+      "(Lkotlinx/coroutines/flow/Flow;)V") =>
+    some ResourceStateKt_asResourceState__inlined_map_1_init_prog
+  | ("ResourceStateKt$asResourceState$$inlined$map$1", "collect",
+      "(Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") =>
+    some ResourceStateKt_asResourceState__inlined_map_1_collect_prog
+  | ("ResourceStateKt$asResourceState$$inlined$map$1$2", "<init>",
+      "(Lkotlinx/coroutines/flow/FlowCollector;)V") =>
+    some ResourceStateKt_asResourceState__inlined_map_1_2_init_prog
+  | ("ResourceStateKt$asResourceState$$inlined$map$1$2", "emit",
+      "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") =>
+    some ResourceStateKt_asResourceState__inlined_map_1_2_emit_prog
+  | ("ResourceStateKt$asResourceState$2", "<init>",
+      "(Lkotlin/coroutines/Continuation;)V") =>
+    some ResourceStateKt_asResourceState_2_init_prog
+  | ("ResourceStateKt$asResourceState$2", "invokeSuspend",
+      "(Ljava/lang/Object;)Ljava/lang/Object;") =>
+    some ResourceStateKt_asResourceState_2_invokeSuspend_prog
+  | ("ResourceStateKt$asResourceState$2", "invoke",
+      "(Lkotlinx/coroutines/flow/FlowCollector;Ljava/lang/Throwable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") =>
+    some ResourceStateKt_asResourceState_2_invoke_prog
+  | ("ResourceStateKt$asResourceState$2", "invoke",
+      "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;") =>
+    some ResourceStateKt_asResourceState_2_invoke_1_prog
   | _ => none
 
 def ExtendsRsProgs (resolveProg : (String × String × String) → Option (List JvmInstr)) : Prop :=
@@ -78,9 +123,10 @@ theorem rsProgLookup_extends : ExtendsRsProgs rsProgLookup :=
   fun _ _ h => h
 
 def HasRsStaticsClean (jh : Jvm.JvmHeap RsExt) : Prop :=
-  jh.getStatic? "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE" = none
+  jh.getStatic? "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE" = none ∧
+  jh.getStatic? "kotlin/Unit" "INSTANCE" = none
 
-theorem emptyJvmHeap_staticsClean : HasRsStaticsClean ({} : Jvm.JvmHeap RsExt) := rfl
+theorem emptyJvmHeap_staticsClean : HasRsStaticsClean ({} : Jvm.JvmHeap RsExt) := ⟨rfl, rfl⟩
 
 instance (resolveProg : (String × String × String) → Option (List JvmInstr)) (d fuel : Nat) :
     Jvm.HasDefaultIsZero (mkRsHooks resolveProg d fuel) where
@@ -202,11 +248,11 @@ theorem runJvmResFast_mono {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap) :
                       cases hstk : st.stack with
                       | nil => simp [Jvm.runJvmResFast, hstk] at hfast
                       | cons hd tl =>
-                        cases hd with
-                        | i32 x =>
-                          simp only [Jvm.runJvmResFast, hstk] at hfast ⊢
+                        cases has : hd.asI32? with
+                        | some x =>
+                          simp only [Jvm.runJvmResFast, hstk, has] at hfast ⊢
                           exact ih f1c (by omega) (by omega) hfast
-                        | _ => simp [Jvm.runJvmResFast, hstk] at hfast
+                        | none => simp [Jvm.runJvmResFast, hstk, has] at hfast
             · rw [Jvm.runJvmResFast_step_nonbranch hooks f1 prog pc instr rest st hbrf hi2l] at hfast
               rw [Jvm.runJvmResFast_step_nonbranch hooks f2 prog pc instr rest st hbrf hi2l]
               cases hstep : Jvm.stepInstr hooks instr { st with pc := pc } with
@@ -276,6 +322,11 @@ open Lean Elab Tactic Meta
 def rsOpaqueConsts : NameSet :=
   NameSet.empty
     |>.insert ``mkRsHooks
+    |>.insert ``mkRsHooksAndCollect
+    |>.insert ``collectRsFlow
+    |>.insert ``collectRsFlowWith
+    |>.insert ``emitRsCollectorWith
+    |>.insert ``emitAllWith
     |>.insert ``rsProgLookup
     |>.insert ``ResourceStateKt_isLoading_prog
     |>.insert ``ResourceStateKt_isSuccess_prog
@@ -295,6 +346,21 @@ def rsOpaqueConsts : NameSet :=
     |>.insert ``CompositeException_getMessage_prog
     |>.insert ``CompositeException_getCause_prog
     |>.insert ``CompositeException_clinit_prog
+    |>.insert ``ResourceStateKt_successes__inlined_transform_1_init_prog
+    |>.insert ``ResourceStateKt_successes__inlined_transform_1_invokeSuspend_prog
+    |>.insert ``ResourceStateKt_successes__inlined_transform_1_create_prog
+    |>.insert ``ResourceStateKt_successes__inlined_transform_1_invoke_prog
+    |>.insert ``ResourceStateKt_successes__inlined_transform_1_invoke_1_prog
+    |>.insert ``ResourceStateKt_successes__inlined_transform_1_1_init_prog
+    |>.insert ``ResourceStateKt_successes__inlined_transform_1_1_emit_prog
+    |>.insert ``ResourceStateKt_asResourceState__inlined_map_1_init_prog
+    |>.insert ``ResourceStateKt_asResourceState__inlined_map_1_collect_prog
+    |>.insert ``ResourceStateKt_asResourceState__inlined_map_1_2_init_prog
+    |>.insert ``ResourceStateKt_asResourceState__inlined_map_1_2_emit_prog
+    |>.insert ``ResourceStateKt_asResourceState_2_init_prog
+    |>.insert ``ResourceStateKt_asResourceState_2_invokeSuspend_prog
+    |>.insert ``ResourceStateKt_asResourceState_2_invoke_prog
+    |>.insert ``ResourceStateKt_asResourceState_2_invoke_1_prog
     |>.insert ``RsVal.toJvmVal
     |>.insert ``RsVal.ofJvmVal?
     |>.insert ``Model.ResourceState.isLoading
@@ -557,7 +623,21 @@ theorem runJvmResFast_getstatic_loading {resolveProg : (String × String × Stri
         ⟨pc + 1, .ext (.res .loading) :: stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
   dsimp only [Jvm.stepInstr]
-  rw [hclean]
+  rw [hclean.1]
+  rfl
+
+theorem runJvmResFast_getstatic_unit {resolveProg : (String × String × String) → Option (List JvmInstr)}
+    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
+    (hclean : HasRsStaticsClean jh) :
+    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
+        (.getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" :: rest)
+        ⟨pc0, stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
+        ⟨pc + 1, .ext .unit :: stk, locs, jh, hp⟩ := by
+  apply runJvmResFast_of_step _ rfl (by simp) _ rfl
+  dsimp only [Jvm.stepInstr]
+  rw [hclean.2]
   rfl
 
 theorem runJvmResFast_instanceof_res {resolveProg : (String × String × String) → Option (List JvmInstr)}
@@ -1103,124 +1183,7 @@ theorem flatMap_equiv (resolveProg : (String × String × String) → Option (Li
     rw [runJvmResFast_areturn_rs]
     all_goals try rfl
 
-/-! ### 6-9: Flow & Compose Helper Equivalence Theorems (`successes`, `firstSuccess`, `asResourceState`, `collectAsState`)
-
-**Trusted Flow/Coroutine Modeling Boundary**:
-Kotlin compiles the suspend lambdas inside `successes()` and `asResourceState()` into generated
-`SuspendLambda` / `Flow` state-machine inner classes (`ResourceStateKt$successes$$inlined$transform$1`,
-`ResourceStateKt$asResourceState$$inlined$map$1`, `ResourceStateKt$asResourceState$2`) whose coroutine
-dispatch methods use JVM exception tables and `COROUTINE_SUSPENDED` continuation state machines outside
-`jvm-lean`'s exception-free subset. Accordingly, `JvmSemantics.lean` models those 3 inner-class
-constructors and the `FlowKt.{flow, first, catch}` / `SnapshotStateKt.collectAsState` boundaries directly
-in terms of `Model.FlowTrace`, while the theorems below verify the lifted `ResourceStateKt` bytecode's
-outer wiring, null checks, casts, tracing guards, and `firstSuccess → successes` inter-method dispatch.
--/
-
-theorem runJvmResFast_successes_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
-    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {tr : Model.FlowTrace (Model.ResourceState RsVal)}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
-    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
-        (.invokespecial "com/alexvanyo/composelife/resourcestate/ResourceStateKt$successes$$inlined$transform$1"
-          "<init>" "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)V" :: rest)
-        ⟨pc0, .null :: .ext (.resFlow tr) ::
-          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$successes$$inlined$transform$1" ::
-          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$successes$$inlined$transform$1" :: stk,
-          locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.transformStub "successes" (some tr)) :: stk, locs, jh, hp⟩ :=
-  runJvmResFast_of_step _ rfl (by simp) rfl rfl
-
-theorem runJvmResFast_flowkt_flow {resolveProg : (String × String × String) → Option (List JvmInstr)}
-    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {tr : Model.FlowTrace (Model.ResourceState RsVal)}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
-    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
-        (.invokestatic "kotlinx/coroutines/flow/FlowKt" "flow"
-          "(Lkotlin/jvm/functions/Function2;)Lkotlinx/coroutines/flow/Flow;" :: rest)
-        ⟨pc0, .ext (.transformStub "successes" (some tr)) :: stk, locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.resFlow (Model.successesFlow tr)) :: stk, locs, jh, hp⟩ :=
-  runJvmResFast_of_step _ rfl (by simp) rfl rfl
-
-theorem runJvmResFast_flowkt_first {resolveProg : (String × String × String) → Option (List JvmInstr)}
-    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {tr : Model.FlowTrace (Model.ResourceState RsVal)} {headRes : Model.ResourceState RsVal}
-    (hhead : tr.emissions.head? = some headRes)
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
-    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
-        (.invokestatic "kotlinx/coroutines/flow/FlowKt" "first"
-          "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;" :: rest)
-        ⟨pc0, .ext .continuation :: .ext (.resFlow tr) :: stk, locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.res headRes) :: stk, locs, jh, hp⟩ := by
-  apply runJvmResFast_of_step _ rfl (by simp) _ rfl
-  have h1 :
-      Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
-        (.invokestatic "kotlinx/coroutines/flow/FlowKt" "first"
-          "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
-        ⟨pc, .ext .continuation :: .ext (.resFlow tr) :: stk, locs, jh, hp⟩ =
-      (match tr.emissions.head? with
-       | some headRes => .inl (some ⟨pc + 1, .ext (.res headRes) :: stk, locs, jh, hp⟩)
-       | none => .inr none) := rfl
-  rw [h1, hhead]
-
-theorem runJvmResFast_asResourceState_map_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
-    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {tr : Model.FlowTrace RsVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
-    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
-        (.invokespecial "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$$inlined$map$1"
-          "<init>" "(Lkotlinx/coroutines/flow/Flow;)V" :: rest)
-        ⟨pc0, .ext (.flow tr) ::
-          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$$inlined$map$1" ::
-          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$$inlined$map$1" :: stk,
-          locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.resFlow { emissions := tr.emissions.map Model.ResourceState.success,
-                                   terminalFailure? := tr.terminalFailure? }) :: stk,
-         locs, jh, hp⟩ :=
-  runJvmResFast_of_step _ rfl (by simp) rfl rfl
-
-theorem runJvmResFast_asResourceState_catch_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
-    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
-    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
-        (.invokespecial "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$2"
-          "<init>" "(Lkotlin/coroutines/Continuation;)V" :: rest)
-        ⟨pc0, .null ::
-          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$2" ::
-          .allocRef "com/alexvanyo/composelife/resourcestate/ResourceStateKt$asResourceState$2" :: stk,
-          locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.transformStub "asResourceState$catch" none) :: stk, locs, jh, hp⟩ :=
-  runJvmResFast_of_step _ rfl (by simp) rfl rfl
-
-theorem runJvmResFast_flowkt_catch {resolveProg : (String × String × String) → Option (List JvmInstr)}
-    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {tr : Model.FlowTrace RsVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
-    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
-        (.invokestatic "kotlinx/coroutines/flow/FlowKt" "catch"
-          "(Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function3;)Lkotlinx/coroutines/flow/Flow;" :: rest)
-        ⟨pc0, .ext (.transformStub "asResourceState$catch" none) ::
-          .ext (.resFlow { emissions := tr.emissions.map Model.ResourceState.success,
-                           terminalFailure? := tr.terminalFailure? }) :: stk,
-         locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.resFlow (Model.asResourceStateFlow tr)) :: stk, locs, jh, hp⟩ := by
-  apply runJvmResFast_of_step _ rfl (by simp) _ rfl
-  have h1 :
-      Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
-        (.invokestatic "kotlinx/coroutines/flow/FlowKt" "catch"
-          "(Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function3;)Lkotlinx/coroutines/flow/Flow;")
-        ⟨pc, .ext (.transformStub "asResourceState$catch" none) ::
-          .ext (.resFlow { emissions := tr.emissions.map Model.ResourceState.success,
-                           terminalFailure? := tr.terminalFailure? }) :: stk,
-         locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, .ext (.resFlow (Model.asResourceStateFlow tr)) :: stk, locs, jh, hp⟩) := by
-    cases htf : tr.terminalFailure? <;> simp [Model.asResourceStateFlow, htf] <;> rfl
-  exact h1
+/-! ### Compose Tracing Step Lemmas -/
 
 theorem runJvmResFast_composer_markerStart {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
@@ -1277,118 +1240,7 @@ theorem runJvmResFast_composer_traceEnd {resolveProg : (String × String × Stri
         ⟨pc + 1, stk, locs, jh, hp⟩ :=
   runJvmResFast_of_step _ rfl (by simp) rfl rfl
 
-theorem runJvmResFast_collectAsState_call {resolveProg : (String × String × String) → Option (List JvmInstr)}
-    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {tr : Model.FlowTrace (Model.ResourceState RsVal)} {initVal : Model.ResourceState RsVal}
-    (hNoFail : tr.terminalFailure? = none)
-    {a0 a1 a2 a3 : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
-    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
-        (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
-          "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;" ::
-          rest)
-        ⟨pc0, a3 :: a2 :: .ext .composer :: a1 :: a0 :: .ext (.res initVal) :: .ext (.resFlow tr) :: stk,
-         locs, jh, hp⟩ =
-      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.composeState (tr.emissions.getLast?.getD initVal)) :: stk, locs, jh, hp⟩ := by
-  apply runJvmResFast_of_step _ rfl (by simp) _ rfl
-  have h1 :
-      Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
-        (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
-          "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
-        ⟨pc, a3 :: a2 :: .ext .composer :: a1 :: a0 :: .ext (.res initVal) :: .ext (.resFlow tr) :: stk,
-         locs, jh, hp⟩ =
-      (match tr.terminalFailure? with
-       | some _ => .inr none
-       | none => .inl (some ⟨pc + 1, .ext (.composeState (tr.emissions.getLast?.getD initVal)) :: stk, locs, jh, hp⟩)) :=
-    rfl
-  rw [h1, hNoFail]
-
-theorem successes_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
-    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 20 ≤ fuel)
-    (tr : Model.FlowTrace (Model.ResourceState RsVal))
-    (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) :
-    ∃ endSt,
-      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_successes_prog
-          (initRsJvmState [(0, .ext (.resFlow tr))] hp jh) =
-        some (.ext (.resFlow (Model.successesFlow tr)), endSt) ∧
-      endSt.jvmHeap = jh ∧ endSt.heap = hp := by
-  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  apply exists_run_done _ rfl
-  apply runJvmResFast_mono _ hf
-  rs_step_blk
-  rw [runJvmResFast_checkNotNullParam (by rfl)]
-  rs_step_blk
-  rw [runJvmResFast_newClass_rs (by decide)]
-  rs_step_blk
-  rw [runJvmResFast_successes_init]
-  rs_step_blk
-  rw [runJvmResFast_checkcast_res rfl]
-  rw [runJvmResFast_flowkt_flow]
-  rs_step_blk
-  rw [runJvmResFast_areturn_rs]
-
-theorem firstSuccess_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
-    (hext : ExtendsRsProgs resolveProg)
-    (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsub : 20 ≤ subFuel) (hf : 10 ≤ fuel)
-    (tr : Model.FlowTrace (Model.ResourceState RsVal))
-    (headRes : Model.ResourceState RsVal)
-    (hhead : Model.firstSuccessModel tr = some headRes)
-    (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) :
-    ∃ endSt,
-      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_firstSuccess_prog
-          (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh) =
-        some (.ext (.res headRes), endSt) ∧
-      endSt.jvmHeap = jh ∧ endSt.heap = hp := by
-  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 2 := ⟨d - 2, by omega⟩
-  obtain ⟨subSt, hSucc, hjhSub, hhpSub⟩ :=
-    successes_equiv resolveProg (d' + 1) subFuel subFuel (by omega) hsub tr hp jh
-  have hLookup :
-      resolveProg ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") =
-        some ResourceStateKt_successes_prog :=
-    hext ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
-      ResourceStateKt_successes_prog rfl
-  have hFirst : (Model.successesFlow tr).emissions.head? = some headRes := hhead
-  apply exists_run_done _ rfl
-  apply runJvmResFast_mono _ hf
-  rs_step_blk
-  have hSubStep (locs : Nat → JvmVal) :
-      Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
-        (.invokestatic "com/alexvanyo/composelife/resourcestate/ResourceStateKt" "successes" "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
-        ⟨1, [.ext (.resFlow tr)], locs, jh, hp⟩ =
-      .inl (some ⟨2, [.ext (.resFlow (Model.successesFlow tr))], locs, jh, hp⟩) := by
-    have hTags : Jvm.parseMethodParamTags "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;" = ['L'] := rfl
-    have hBase :
-        Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
-          (.invokestatic "com/alexvanyo/composelife/resourcestate/ResourceStateKt" "successes" "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
-          ⟨1, [.ext (.resFlow tr)], locs, jh, hp⟩ =
-        (match
-          (match resolveProg ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") with
-          | some prog =>
-            match Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) subFuel prog
-                (initRsJvmState [(0, .ext (.resFlow tr))] hp jh) with
-            | some (res, endSt) =>
-              some (res, (⟨1, [.ext (.resFlow tr)], locs, endSt.jvmHeap, endSt.heap⟩ : JvmState))
-            | none => none
-          | none => none) with
-        | some (res, st') => .inl (some ⟨2, [res], st'.locals, st'.jvmHeap, st'.heap⟩)
-        | none => .inr none) := by
-      dsimp only [Jvm.stepInstr, Jvm.stepInvokeStaticGeneric, mkRsHooks, normalizeRsClass]
-      rw [hTags]
-      rfl
-    rw [hBase, hLookup]
-    dsimp only
-    rw [hSucc]
-    dsimp only
-    rw [hjhSub, hhpSub]
-  rw [runJvmResFast_of_step _ rfl (by simp) (hSubStep _) rfl]
-  rs_step_blk
-  rw [runJvmResFast_flowkt_first hFirst]
-  rs_step_blk
-  rw [runJvmResFast_areturn_rs]
-  all_goals try rfl
-
-private theorem runJvmRes_step_instr {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
+theorem runJvmRes_step_instr {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext Heap)
     {f : Nat} {prog : List JvmInstr} {st : Jvm.JvmState Ext Heap} {instr : JvmInstr}
     (hinstr : prog[st.pc]? = some instr) (hbr : Jvm.isBranchInstr instr = false := by rfl) :
     Jvm.runJvmRes hooks (f + 1) prog st =
@@ -1398,280 +1250,6 @@ private theorem runJvmRes_step_instr {Ext Heap : Type} (hooks : Jvm.JvmHooks Ext
       | .inr (some v) => some (v, st)
       | .inr none => none := by
   cases instr <;> simp_all [Jvm.isBranchInstr, Jvm.runJvmRes] <;> rfl
-
-theorem firstSuccess_none_traps (resolveProg : (String × String × String) → Option (List JvmInstr))
-    (hext : ExtendsRsProgs resolveProg)
-    (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsub : 20 ≤ subFuel) (hf : 10 ≤ fuel)
-    (tr : Model.FlowTrace (Model.ResourceState RsVal))
-    (hnone : Model.firstSuccessModel tr = none)
-    (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) :
-    Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_firstSuccess_prog
-        (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh) = none := by
-  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 2 := ⟨d - 2, by omega⟩
-  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 4 := ⟨fuel - 4, by omega⟩
-  obtain ⟨subSt, hSucc, hjhSub, hhpSub⟩ :=
-    successes_equiv resolveProg (d' + 1) subFuel subFuel (by omega) hsub tr hp jh
-  have hLookup :
-      resolveProg ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") =
-        some ResourceStateKt_successes_prog :=
-    hext ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
-      ResourceStateKt_successes_prog rfl
-  have hNoneHead : (Model.successesFlow tr).emissions.head? = none := hnone
-  let st0 := initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh
-  have h0 :
-      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) (f' + 4) ResourceStateKt_firstSuccess_prog st0 =
-        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) (f' + 3) ResourceStateKt_firstSuccess_prog
-          ⟨1, [.ext (.resFlow tr)], st0.locals, jh, hp⟩ := rfl
-  rw [h0]
-  rw [runJvmRes_step_instr _ (by rfl)]
-  have hSubStep :
-      Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
-        (.invokestatic "com/alexvanyo/composelife/resourcestate/ResourceStateKt" "successes"
-          "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
-        ⟨1, [.ext (.resFlow tr)], st0.locals, jh, hp⟩ =
-      .inl (some ⟨2, [.ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩) := by
-    have hBase :
-        Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
-          (.invokestatic "com/alexvanyo/composelife/resourcestate/ResourceStateKt" "successes"
-            "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;")
-          ⟨1, [.ext (.resFlow tr)], st0.locals, jh, hp⟩ =
-        (match
-          (match resolveProg ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") with
-          | some prog =>
-            match Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) subFuel prog
-                (initRsJvmState [(0, .ext (.resFlow tr))] hp jh) with
-            | some (res, endSt) =>
-              some (res, (⟨1, [.ext (.resFlow tr)], st0.locals, endSt.jvmHeap, endSt.heap⟩ : JvmState))
-            | none => none
-          | none => none) with
-        | some (res, st') => .inl (some ⟨2, [res], st'.locals, st'.jvmHeap, st'.heap⟩)
-        | none => .inr none) := rfl
-    rw [hBase, hLookup]
-    dsimp only
-    rw [hSucc]
-    dsimp only
-    rw [hjhSub, hhpSub]
-  rw [hSubStep]
-  dsimp only
-  have h2 :
-      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) (f' + 2) ResourceStateKt_firstSuccess_prog
-          ⟨2, [.ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩ =
-        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) (f' + 1) ResourceStateKt_firstSuccess_prog
-          ⟨3, [.ext .continuation, .ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩ := rfl
-  rw [h2]
-  rw [runJvmRes_step_instr _ (by rfl)]
-  have hTrap :
-      Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
-        (.invokestatic "kotlinx/coroutines/flow/FlowKt" "first"
-          "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
-        ⟨3, [.ext .continuation, .ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩ = .inr none := by
-    have hB :
-        Jvm.stepInstr (mkRsHooks resolveProg (d' + 2) subFuel)
-          (.invokestatic "kotlinx/coroutines/flow/FlowKt" "first"
-            "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
-          ⟨3, [.ext .continuation, .ext (.resFlow (Model.successesFlow tr))], st0.locals, jh, hp⟩ =
-        (match (Model.successesFlow tr).emissions.head? with
-         | some headRes => .inl (some ⟨4, [.ext (.res headRes)], st0.locals, jh, hp⟩)
-         | none => .inr none) := rfl
-    rw [hB, hNoneHead]
-  rw [hTrap]
-
-theorem asResourceState_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
-    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 30 ≤ fuel)
-    (tr : Model.FlowTrace RsVal) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) :
-    ∃ endSt,
-      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_asResourceState_prog
-          (initRsJvmState [(0, .ext (.flow tr))] hp jh) =
-        some (.ext (.resFlow (Model.asResourceStateFlow tr)), endSt) ∧
-      endSt.jvmHeap = jh ∧ endSt.heap = hp := by
-  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  apply exists_run_done _ rfl
-  apply runJvmResFast_mono _ hf
-  rs_step_blk
-  rw [runJvmResFast_checkNotNullParam (by rfl)]
-  rs_step_blk
-  rw [runJvmResFast_newClass_rs (by decide)]
-  rs_step_blk
-  rw [runJvmResFast_asResourceState_map_init]
-  rs_step_blk
-  rw [runJvmResFast_checkcast_res rfl]
-  rs_step_blk
-  rw [runJvmResFast_newClass_rs (by decide)]
-  rs_step_blk
-  rw [runJvmResFast_asResourceState_catch_init]
-  rs_step_blk
-  rw [runJvmResFast_checkcast_res rfl]
-  rw [runJvmResFast_flowkt_catch]
-  rs_step_blk
-  rw [runJvmResFast_areturn_rs]
-
-theorem collectAsState_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
-    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 40 ≤ fuel)
-    (tr : Model.FlowTrace (Model.ResourceState RsVal))
-    (hNoFail : tr.terminalFailure? = none)
-    (changed : UInt32) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt)
-    (hclean : HasRsStaticsClean jh) :
-    ∃ endSt,
-      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_collectAsState_prog
-          (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .composer), (2, .i32 changed)] hp jh) =
-        some (.ext (.composeState (Model.collectAsStateModel tr)), endSt) ∧
-      endSt.jvmHeap = jh ∧ endSt.heap = hp := by
-  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  cases htr : hp.traceEnabled with
-  | false =>
-    apply exists_run_done _ rfl
-    apply runJvmResFast_mono _ hf
-    rs_step_blk
-    rw [runJvmResFast_checkNotNullParam (by rfl)]
-    rs_step_blk
-    rw [runJvmResFast_composer_markerStart]
-    rs_step_blk
-    rw [runJvmResFast_composer_isTrace, htr]
-    rs_branch
-    rs_step_blk
-    rw [runJvmResFast_getstatic_loading hclean]
-    rs_step_blk
-    rw [runJvmResFast_collectAsState_call hNoFail]
-    rs_step_blk
-    rw [runJvmResFast_composer_isTrace, htr]
-    rs_branch
-    rs_step_blk
-    rw [runJvmResFast_composer_markerEnd]
-    rs_step_blk
-    rw [runJvmResFast_areturn_rs]
-    all_goals try rfl
-  | true =>
-    apply exists_run_done _ rfl
-    apply runJvmResFast_mono _ hf
-    rs_step_blk
-    rw [runJvmResFast_checkNotNullParam (by rfl)]
-    rs_step_blk
-    rw [runJvmResFast_composer_markerStart]
-    rs_step_blk
-    rw [runJvmResFast_composer_isTrace, htr]
-    rs_branch
-    rs_step_blk
-    rw [runJvmResFast_composer_traceStart]
-    rs_step_blk
-    rw [runJvmResFast_getstatic_loading hclean]
-    rs_step_blk
-    rw [runJvmResFast_collectAsState_call hNoFail]
-    rs_step_blk
-    rw [runJvmResFast_composer_isTrace, htr]
-    rs_branch
-    rs_step_blk
-    rw [runJvmResFast_composer_traceEnd]
-    rs_step_blk
-    rw [runJvmResFast_composer_markerEnd]
-    rs_step_blk
-    rw [runJvmResFast_areturn_rs]
-    all_goals try rfl
-
-theorem collectAsState_terminalFailure_traps (resolveProg : (String × String × String) → Option (List JvmInstr))
-    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 40 ≤ fuel)
-    (tr : Model.FlowTrace (Model.ResourceState RsVal))
-    (err : Model.ThrowableModel) (hFail : tr.terminalFailure? = some err)
-    (changed : UInt32) (hp : RsHeap) (jh : Jvm.JvmHeap RsExt)
-    (hclean : HasRsStaticsClean jh) :
-    Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_collectAsState_prog
-        (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .composer), (2, .i32 changed)] hp jh) = none := by
-  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 40 := ⟨fuel - 40, by omega⟩
-  have hStatClean : jh.getStatic? "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE" = none :=
-    hclean
-  cases hp with
-  | mk closures te =>
-    cases te with
-    | false =>
-      let st0 := initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .composer), (2, .i32 changed)] ⟨closures, false⟩ jh
-      have hStep1 :
-          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 40) ResourceStateKt_collectAsState_prog st0 =
-            Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 30) ResourceStateKt_collectAsState_prog
-              ⟨15, [.ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ := rfl
-      rw [hStep1]
-      rw [runJvmRes_step_instr _ (by rfl)]
-      have hGS :
-          Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
-            (.getstatic "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE"
-              "Lcom/alexvanyo/composelife/resourcestate/ResourceState$Loading;")
-            ⟨15, [.ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ =
-          .inl (some ⟨16, [.ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩) := by
-        dsimp only [Jvm.stepInstr]
-        rw [hStatClean]
-        rfl
-      rw [hGS]
-      dsimp only
-      have hStep2 :
-          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 29) ResourceStateKt_collectAsState_prog
-              ⟨16, [.ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ =
-            Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 20) ResourceStateKt_collectAsState_prog
-              ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
-                .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ := rfl
-      rw [hStep2]
-      rw [runJvmRes_step_instr _ (by rfl)]
-      have hTrap :
-          Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
-            (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
-              "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
-            ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
-              .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ = .inr none := by
-        have hB :
-            Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
-              (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
-                "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
-              ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
-                .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, false⟩⟩ =
-            (match tr.terminalFailure? with
-             | some _ => .inr none
-             | none => .inl (some ⟨26, [.ext (.composeState (tr.emissions.getLast?.getD .loading))],
-                 st0.locals, jh, ⟨closures, false⟩⟩)) := rfl
-        rw [hB, hFail]
-      rw [hTrap]
-    | true =>
-      let st0 := initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .composer), (2, .i32 changed)] ⟨closures, true⟩ jh
-      have hStep1 :
-          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 40) ResourceStateKt_collectAsState_prog st0 =
-            Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 25) ResourceStateKt_collectAsState_prog
-              ⟨15, [.ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ := rfl
-      rw [hStep1]
-      rw [runJvmRes_step_instr _ (by rfl)]
-      have hGS :
-          Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
-            (.getstatic "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE"
-              "Lcom/alexvanyo/composelife/resourcestate/ResourceState$Loading;")
-            ⟨15, [.ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ =
-          .inl (some ⟨16, [.ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩) := by
-        dsimp only [Jvm.stepInstr]
-        rw [hStatClean]
-        rfl
-      rw [hGS]
-      dsimp only
-      have hStep2 :
-          Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 24) ResourceStateKt_collectAsState_prog
-              ⟨16, [.ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ =
-            Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 15) ResourceStateKt_collectAsState_prog
-              ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
-                .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ := rfl
-      rw [hStep2]
-      rw [runJvmRes_step_instr _ (by rfl)]
-      have hTrap :
-          Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
-            (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
-              "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
-            ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
-              .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ = .inr none := by
-        have hB :
-            Jvm.stepInstr (mkRsHooks resolveProg (d' + 1) subFuel)
-              (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "collectAsState"
-                "(Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;")
-              ⟨25, [.i32 6, .i32 (48 ||| (14 &&& changed)), .ext .composer, .null, .null,
-                .ext (.res .loading), .ext (.resFlow tr)], st0.locals, jh, ⟨closures, true⟩⟩ =
-            (match tr.terminalFailure? with
-             | some _ => .inr none
-             | none => .inl (some ⟨26, [.ext (.composeState (tr.emissions.getLast?.getD .loading))],
-                 st0.locals, jh, ⟨closures, true⟩⟩)) := rfl
-        rw [hB, hFail]
-      rw [hTrap]
 
 /-! ### 10-12: `combine` (2-arg, 3-arg, vararg) Equivalence Theorems -/
 
@@ -1954,8 +1532,10 @@ theorem runJvmResFast_checkcast_arrayList {resolveProg : (String × String × St
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
   have hgl := hb.2.2.2.1
   have hci : jh.checkInstanceOf tgtCls listAddr (mkRsHooks resolveProg (d + 1) subFuel).isSubtypeOf = true := by
+    have his : (mkRsHooks resolveProg (d + 1) subFuel).isSubtypeOf = rsIsSubtypeOf := rfl
+    rw [his]
     rcases hsub with rfl | rfl | rfl <;>
-      (simp only [Jvm.JvmHeap.checkInstanceOf, hgl, Jvm.HeapObj.matchesType, mkRsHooks]; decide)
+      (simp only [Jvm.JvmHeap.checkInstanceOf, hgl, Jvm.HeapObj.matchesType]; decide)
   dsimp only [Jvm.stepInstr, Jvm.evalCheckCast, Jvm.JvmHeap.checkCast]
   rw [hci]
   rfl
@@ -2059,9 +1639,18 @@ theorem runJvmResFast_list_get {resolveProg : (String × String × String) → O
         ⟨pc + 1, elems[idx.toNat] :: stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
   have hex := hb.extract
-  dsimp only [Jvm.stepInstr, Jvm.stepInvokeInterfaceGeneric, mkRsHooks]
-  simp only [Jvm.JvmVal.asI32?_i32, hex, hs, hlt]
-  rfl
+  have hBase :
+      Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
+        (.invokeinterface "java/util/List" "get" "(I)Ljava/lang/Object;")
+        ⟨pc, .i32 idx :: .heapRef listAddr :: stk, locs, jh, hp⟩ =
+      (match (some idx : Option UInt32), Jvm.extractListArray? jh listAddr with
+       | some idx, some elems =>
+         if idx.toBitVec.slt 0#32 then .inr none
+         else if h : idx.toNat < elems.size then .inl (some ⟨pc + 1, elems[idx.toNat] :: stk, locs, jh, hp⟩)
+         else .inr none
+       | _, _ => .inr none) := rfl
+  rw [hBase, hex]
+  simp only [hs, hlt, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]
 
 theorem runJvmResFast_collections_first {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 listAddr arrAddr : Nat} {prog rest : List JvmInstr}

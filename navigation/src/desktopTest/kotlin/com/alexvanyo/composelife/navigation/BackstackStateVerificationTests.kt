@@ -30,8 +30,13 @@ class BackstackStateVerificationTests {
         moduleDirName = "navigation",
         classResourcePath = "com/alexvanyo/composelife/navigation/BackstackEntry.class",
         extraClassResourcePaths = listOf(
+            "com/alexvanyo/composelife/navigation/BackstackEntry\$iterator\$1.class",
             "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.class",
+            "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt" +
+                "\$rememberMutableBackstackNavigationController\$2\$1.class",
             "com/alexvanyo/composelife/navigation/BackstackStateKt.class",
+            "com/alexvanyo/composelife/navigation/BackstackStateKt" +
+                "\$BackstackMapSerializer\$\$inlined\$SurrogatingSerializer\$1.class",
         ),
         semanticsImport = "JvmSemantics",
         realBytecodeNamespace = "Navigation.RealJvmBytecode",
@@ -41,6 +46,7 @@ class BackstackStateVerificationTests {
             "models.BackstackStateModel",
             "theorems.BackstackStateModelTheorems",
             "proofs.KotlinJvmEquiv.BackstackState",
+            "proofs.KotlinJvmEquiv.BackstackInnerClasses",
             "proofs.KotlinJvmEquiv.BackstackSerializer",
         ),
         defaultOpens = listOf(
@@ -193,6 +199,21 @@ class BackstackStateVerificationTests {
             "MutableBackstackNavigationControllerKt_navigate_lambda_0_prog",
             "MutableBackstackNavigationControllerKt_access_rememberMutableBackstackNavigationController_lambda_2_prog",
             "MutableBackstackNavigationControllerKt_access_rememberMutableBackstackNavigationController_lambda_3_prog",
+            "BackstackEntry_iterator_1_init_prog",
+            "BackstackEntry_iterator_1_invokeSuspend_prog",
+            "BackstackEntry_iterator_1_create_prog",
+            "BackstackEntry_iterator_1_invoke_prog",
+            "BackstackEntry_iterator_1_invoke_1_prog",
+            "BackstackStateKt_BackstackMapSerializer__inlined_SurrogatingSerializer_1_init_prog",
+            "BackstackStateKt_BackstackMapSerializer__inlined_SurrogatingSerializer_1_getDescriptor_prog",
+            "BackstackStateKt_BackstackMapSerializer__inlined_SurrogatingSerializer_1_deserialize_prog",
+            "BackstackStateKt_BackstackMapSerializer__inlined_SurrogatingSerializer_1_serialize_prog",
+            "MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_2_1_init_prog",
+            "MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_2_1_getEntryMap_prog",
+            "MutableBackstackNavigationControllerKt_" +
+                "rememberMutableBackstackNavigationController_2_1_getCurrentEntryId_prog",
+            "MutableBackstackNavigationControllerKt_" +
+                "rememberMutableBackstackNavigationController_2_1_setCurrentEntryId_prog",
         )
     }
 }

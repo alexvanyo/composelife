@@ -17,5 +17,6 @@
 import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.ResourceState
+import proofs.KotlinJvmEquiv.ResourceStateFlows
 
 #audit_jvm_equiv_axioms ResourceState.KotlinJvmVerification ResourceState.KotlinJvmBytecode
