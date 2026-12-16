@@ -477,6 +477,30 @@ class JvmClasspathSignatureAuditorTests {
             )
         }
         assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "hole_boundary_nested_brace_native_decide",
+                leanBody = """def p : String := s!"{"{x"} {if (by native_decide : 0 = 0) then 1 else 2} {"}"}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "macro_trace_interp_by_elab",
+                leanBody = """def evil := Macro.trace[x] "{by_elab do return Lean.mkStrLit ""}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "throw_error_interp_by_elab",
+                leanBody = """def evil := throwError "{by_elab do return Lean.mkStrLit ""}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "nested_throw_error_interp_by_elab",
+                leanBody = """def evil := s!"{throwError "{by_elab do return Lean.mkStrLit ""}"}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
             auditLeanHookSignatures(
                 classLoader = javaClass.classLoader,
                 leanSource = """

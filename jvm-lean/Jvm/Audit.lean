@@ -363,7 +363,15 @@ private def isVacuousPropM (env : Environment) (dom : Expr) : Nat → MetaM Bool
       | _, _ =>
         match lhs, rhs with
         | .lit (.strVal a), .lit (.strVal b) => return a != b
-        | _, _ => return false
+        | _, _ =>
+          match lhs.getAppFn.constName?, rhs.getAppFn.constName? with
+          | some c1, some c2 =>
+            if c1 != c2 then
+              match env.find? c1, env.find? c2 with
+              | some (.ctorInfo _), some (.ctorInfo _) => return true
+              | _, _ => return false
+            else return false
+          | _, _ => return false
   else if d.isAppOfArity ``LT.lt 4 then
     match ← extractGroundNatM env (d.getArg! 2), ← extractGroundNatM env (d.getArg! 3) with
     | some a, some b => return !(a < b)
@@ -732,30 +740,30 @@ Rejects `True`, `Or`, reflexive `Eq x x` (including `id`-wrapped), `= none` (inc
 subexpression `prog` spoofing, bogus `instrs` in `*Fast` calls, and multi-arm `match`/`if` with ground constructor
 discriminants, compound-discriminant trap arms, or `True` arms. -/
 private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (progName : Name)
-    (exFVars : Array FVarId := #[]) (constrainedFVars : Array FVarId := #[]) : MetaM Bool := do
+    (exFVars : Array FVarId := #[]) (unconstrainedUnivFVars : Array FVarId := #[]) : MetaM Bool := do
   let e := e.consumeMData
   match e with
   | .letE n t v body _ =>
     withLetDecl n t v fun fv =>
-      conclusionProvesExecOfM env (body.instantiate1 fv) progName exFVars constrainedFVars
+      conclusionProvesExecOfM env (body.instantiate1 fv) progName exFVars unconstrainedUnivFVars
   | _ =>
     if e.isConstOf ``True then return false
     else if e.isAppOfArity ``Or 2 then return false
     else if e.isAppOfArity ``Exists 2 then
       lambdaBoundedTelescope (e.getArg! 1) 1 fun xs body => do
         if xs.size == 1 then
-          conclusionProvesExecOfM env body progName (exFVars.push xs[0]!.fvarId!) constrainedFVars
+          conclusionProvesExecOfM env body progName (exFVars.push xs[0]!.fvarId!) unconstrainedUnivFVars
         else
           return false
     else if e.isAppOf ``Prod.casesOn && e.getAppNumArgs ≥ 5 then
       lambdaBoundedTelescope (e.getArg! 4) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesExecOfM env body progName exFVars constrainedFVars else return false
+        if xs.size == 2 then conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars else return false
     else if e.isAppOf ``Prod.rec && e.getAppNumArgs ≥ 5 then
       lambdaBoundedTelescope (e.getArg! 3) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesExecOfM env body progName exFVars constrainedFVars else return false
+        if xs.size == 2 then conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars else return false
     else if e.isAppOfArity ``And 2 then
-      if ← conclusionProvesExecOfM env (e.getArg! 0) progName exFVars constrainedFVars then return true
-      conclusionProvesExecOfM env (e.getArg! 1) progName exFVars constrainedFVars
+      if ← conclusionProvesExecOfM env (e.getArg! 0) progName exFVars unconstrainedUnivFVars then return true
+      conclusionProvesExecOfM env (e.getArg! 1) progName exFVars unconstrainedUnivFVars
     else if e.isAppOfArity ``Eq 3 then
       let lhs ← stripTrivialWrappers (e.getArg! 1)
       let rhs ← stripTrivialWrappers (e.getArg! 2)
@@ -782,7 +790,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
         if numAlts == 0 || firstAlt + numAlts > args.size then return false
         else if numAlts == 1 then
           return (← withAltBody args[firstAlt]! info.altNumParams[0]! fun body =>
-            conclusionProvesExecOfM env body progName exFVars constrainedFVars).getD false
+            conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars).getD false
         else
           let mut discrsNonGround := true
           let mut discrsAllUnconstrainedFVars := true
@@ -795,7 +803,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
               let rawDiscr := args[pos]!.consumeMData
               match rawDiscr with
               | .fvar fid =>
-                if constrainedFVars.contains fid then
+                if !unconstrainedUnivFVars.contains fid then
                   discrsAllUnconstrainedFVars := false
               | _ =>
                 discrsAllUnconstrainedFVars := false
@@ -809,7 +817,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
           let trapMinFuel? := minStepsToAnyTrap? env progName
           for i in List.range numAlts do
             let res? ← withAltBody args[firstAlt + i]! info.altNumParams[i]! fun body => do
-              let provesExec ← conclusionProvesExecOfM env body progName exFVars constrainedFVars
+              let provesExec ← conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars
               let provesTrap ← match trapMinFuel? with
                 | some minSteps => conclusionProvesTrapOfM env body progName minSteps
                 | none => pure (body.consumeMData.isConstOf ``False)
@@ -842,7 +850,10 @@ def provesExecutionOfM (ty : Expr) (progName : Name) : MetaM Bool := do
       for other in fvars do
         if other.fvarId! != fv.fvarId! && dom.containsFVar other.fvarId! then
           constrainedFVars := constrainedFVars.push other.fvarId!
-    if ← conclusionProvesExecOfM env concl progName #[] constrainedFVars then
+    let unconstrainedUnivFVars : Array FVarId :=
+      fvars.filterMap fun fv =>
+        if constrainedFVars.contains fv.fvarId! then none else some fv.fvarId!
+    if ← conclusionProvesExecOfM env concl progName #[] unconstrainedUnivFVars then
       return true
     if let some minSteps := minStepsToAthrow? env progName then
       conclusionProvesTrapOfM env concl progName minSteps

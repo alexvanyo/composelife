@@ -95,13 +95,22 @@ def sdFormatConcatArg (hp : SdHeap) : SdVal → Option String
   | .ext (.cellState cid) => some (hp.cellStateToString cid)
   | _ => none
 
+def sdRefEq? : SdExt → SdExt → Option Bool
+  | .composerEmpty, .composerEmpty => some true
+  | .companion a, .companion b => some (a == b)
+  | .kSerializer, .kSerializer => some true
+  | .selectionSessionVal a, .selectionSessionVal b => some (a == b)
+  | .composer a, .composer b => some (a == b)
+  | .composerEmpty, _ | _, .composerEmpty => some false
+  | .companion _, _ | _, .companion _ => some false
+  | .kSerializer, _ | _, .kSerializer => some false
+  | .selectionSessionVal _, _ | _, .selectionSessionVal _ => some false
+  | .composer _, _ | _, .composer _ => some false
+  | _, _ => none
+
 def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
   beqExt a b := a == b
-  beqRefExt a b :=
-    match a, b with
-    | .composerEmpty, .composerEmpty => some true
-    | .composerEmpty, .lambda _ _ | .lambda _ _, .composerEmpty => some false
-    | _, _ => none
+  beqRefExt := sdRefEq?
   formatConcatArgExt _st hp v := sdFormatConcatArg hp v
   checkCast cls v :=
     match cls, v with
@@ -169,8 +178,10 @@ def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
       .inl (some { st with pc := st.pc + 1, stack := .ext (.syncList []) :: rest })
     | "androidx/compose/animation/core/AnimationSpecKt", "spring$default",
         "(FFLjava/lang/Object;ILjava/lang/Object;)Landroidx/compose/animation/core/SpringSpec;",
-        _ :: _ :: _ :: _ :: _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.animSpec 0) :: rest })
+        handler :: mask :: _vis :: stiff :: damp :: rest =>
+      if handler.isNull && mask.asI32?.isSome && stiff.asF32?.isSome && damp.asF32?.isSome then
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.animSpec 0) :: rest })
+      else .inr none
     | "androidx/compose/runtime/ComposerKt", "sourceInformationMarkerStart",
         "(Landroidx/compose/runtime/Composer;ILjava/lang/String;)V", _ :: _ :: .ext (.composer _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
@@ -205,7 +216,9 @@ def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
     match cls, method, desc, st.stack with
     | "androidx/compose/runtime/Composer", "changedInstance", "(Ljava/lang/Object;)Z",
         v :: .ext (.composer _) :: rest =>
-      match Compose.checkChangedSlot? (Jvm.JvmVal.beqVal (· == ·)) st.heap.composer v with
+      match Compose.checkChangedSlotWith?
+          (fun a b => Jvm.JvmVal.refEq? sdRefEq? a b (fun | .composerEmpty => true | _ => false))
+          st.heap.composer v with
       | some (changed, c') =>
         .inl (some { st with pc := st.pc + 1, stack := .bool changed :: rest, heap := { st.heap with composer := c' } })
       | none => .inr none

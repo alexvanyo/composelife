@@ -20,22 +20,31 @@ package com.alexvanyo.composelife.buildlogic
  * Returns all security-scanning views of a Lean source file:
  * 1. Plain-string view (comments and `"..."` strings stripped, immune to `x!"{"` quote-desync).
  * 2. Built-in interpolation view (`{ ... }` holes parsed only after Lean's built-in interpolation
- *    prefixes `s!`, `f!`, `m!`, `println!`, `dbg_trace`, so nested plain strings like `"{"` or
- *    `x!"{"` inside a hole cannot desync quotes).
+ *    prefixes `s!`, `f!`, `m!`, `println!`, `dbg_trace`, with a hole-start boundary so nested
+ *    plain strings like `"{x"` inside a hole cannot inherit an outer `s!` prefix).
  * 3. General `!`-prefix interpolation view (`{ ... }` holes parsed after any `!`-terminated
  *    identifier or `dbg_trace` to catch library-defined interpolation macros).
+ * 4. Top-level all-strings interpolation view (`{ ... }` holes parsed in top-level `"..."`
+ *    strings regardless of preceding token, catching `throwError "{...}"` and `Macro.trace[x] "{...}"`,
+ *    while nested strings inside holes stay protected by the built-in prefix check + hole barrier).
+ * 5. All-strings interpolation view (`{ ... }` holes parsed in every `"..."` string, catching
+ *    nested `throwError "{...}"` inside another interpolated string).
  */
 internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
     val plain = LeanBuildLogicSourceScanner(source, InterpolationMode.NONE).strip()
     val builtinInterp = LeanBuildLogicSourceScanner(source, InterpolationMode.BUILTIN_ONLY).strip()
     val anyBangInterp = LeanBuildLogicSourceScanner(source, InterpolationMode.ANY_BANG_PREFIX).strip()
-    return listOf(plain, builtinInterp, anyBangInterp).distinct()
+    val topLevelAllStrings = LeanBuildLogicSourceScanner(source, InterpolationMode.TOP_LEVEL_ALL_STRINGS).strip()
+    val allStrings = LeanBuildLogicSourceScanner(source, InterpolationMode.ALL_STRINGS).strip()
+    return listOf(plain, builtinInterp, anyBangInterp, topLevelAllStrings, allStrings).distinct()
 }
 
 private enum class InterpolationMode {
     NONE,
     BUILTIN_ONLY,
     ANY_BANG_PREFIX,
+    TOP_LEVEL_ALL_STRINGS,
+    ALL_STRINGS,
 }
 
 private val builtinInterpPrefixes = setOf("s!", "f!", "m!", "println!")
@@ -47,6 +56,39 @@ private fun isLeanIdentChar(ch: Char): Boolean = ch.isLetterOrDigit() ||
     ch.category == CharCategory.OTHER_NUMBER ||
     ch.category == CharCategory.MODIFIER_LETTER ||
     ch.category == CharCategory.NON_SPACING_MARK
+
+private fun precedingLeanToken(out: StringBuilder, minOutIdx: Int): String? {
+    var j = out.length - 1
+    while (j >= minOutIdx && out[j].isWhitespace()) j--
+    if (j < minOutIdx) return null
+    var k = if (out[j] == '!') j - 1 else j
+    while (k >= minOutIdx && isLeanIdentChar(out[k])) k--
+    return out.substring(k + 1, j + 1)
+}
+
+private fun hasPrefixToken(token: String?, anyBang: Boolean): Boolean = when {
+    token == null -> false
+    token == "dbg_trace" -> true
+    !token.endsWith('!') -> false
+    anyBang -> token.length >= 2
+    else -> token in builtinInterpPrefixes
+}
+
+private fun hasInterpolationPrefix(out: StringBuilder, interpolationMode: InterpolationMode, minOutIdx: Int): Boolean =
+    when (interpolationMode) {
+        InterpolationMode.NONE -> false
+
+        InterpolationMode.ALL_STRINGS -> true
+
+        InterpolationMode.TOP_LEVEL_ALL_STRINGS ->
+            minOutIdx == 0 || hasPrefixToken(precedingLeanToken(out, minOutIdx), anyBang = false)
+
+        InterpolationMode.BUILTIN_ONLY ->
+            hasPrefixToken(precedingLeanToken(out, minOutIdx), anyBang = false)
+
+        InterpolationMode.ANY_BANG_PREFIX ->
+            hasPrefixToken(precedingLeanToken(out, minOutIdx), anyBang = true)
+    }
 
 internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, String>> {
     val result = mutableListOf<Pair<Int, String>>()
@@ -77,7 +119,7 @@ private class LeanBuildLogicSourceScanner(
     fun strip(): String {
         var i = 0
         while (i < source.length) {
-            val next = stepToken(i)
+            val next = stepToken(i, minOutIdx = 0)
             if (next > i) {
                 i = next
             } else {
@@ -94,33 +136,12 @@ private class LeanBuildLogicSourceScanner(
         return !isLeanIdentChar(ch) && ch != '.'
     }
 
-    private fun hasInterpolationPrefix(): Boolean {
-        var j = out.length - 1
-        while (j >= 0 && out[j].isWhitespace()) j--
-        return if (interpolationMode == InterpolationMode.NONE || j < 0) {
-            false
-        } else if (out[j] == '!') {
-            var k = j - 1
-            while (k >= 0 && isLeanIdentChar(out[k])) k--
-            val ident = out.substring(k + 1, j + 1)
-            when (interpolationMode) {
-                InterpolationMode.NONE -> false
-                InterpolationMode.BUILTIN_ONLY -> ident in builtinInterpPrefixes
-                InterpolationMode.ANY_BANG_PREFIX -> ident.length >= 2
-            }
-        } else {
-            var k = j
-            while (k >= 0 && isLeanIdentChar(out[k])) k--
-            out.substring(k + 1, j + 1) == "dbg_trace"
-        }
-    }
-
-    private fun stepToken(i: Int): Int = when {
+    private fun stepToken(i: Int, minOutIdx: Int): Int = when {
         source.startsWith("--", i) || source.startsWith("/-", i) -> skipComment(i)
         source[i] == '«' -> copyGuillemetIdent(i)
         source[i] == '\'' -> skipCharLiteralOrKeep(i)
         source[i] == 'r' -> skipRawStringOrKeep(i)
-        source[i] == '"' -> skipDoubleQuotedString(i)
+        source[i] == '"' -> skipDoubleQuotedString(i, minOutIdx)
         else -> i
     }
 
@@ -196,8 +217,8 @@ private class LeanBuildLogicSourceScanner(
         return i
     }
 
-    private fun skipDoubleQuotedString(start: Int): Int {
-        val parseHoles = hasInterpolationPrefix()
+    private fun skipDoubleQuotedString(start: Int, minOutIdx: Int): Int {
+        val parseHoles = hasInterpolationPrefix(out, interpolationMode, minOutIdx)
         out.append(' ')
         var i = start + 1
         var closed = false
@@ -228,11 +249,12 @@ private class LeanBuildLogicSourceScanner(
 
     private fun trySkipInterpolatedHole(openBraceIdx: Int): Int? {
         out.append(' ')
+        val holeMinOutIdx = out.length
         var i = openBraceIdx + 1
         var depth = 1
         while (i < source.length && depth > 0) {
             val next = try {
-                stepToken(i)
+                stepToken(i, holeMinOutIdx)
             } catch (_: IllegalStateException) {
                 return null
             }

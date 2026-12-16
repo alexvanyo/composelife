@@ -43,7 +43,7 @@ class FlatHashLifeBridgeVerificationTests {
                 |    (steps : List (UInt64 × UInt64 × UInt64 × Bool)) (done useExp : Bool) (sId : Nat)
                 |    (cells : List UInt64) (hlen : cells.length < 2147483647)
                 |    (cellsFn : Array UInt64 → UInt64 × UInt64 × Nat)
-                |    (dagFn : Nat → UInt64 → FlatBridgeExt → UInt32)
+                |    (dagFn : Nat → UInt64 → FlatBridgeExt → Option (UInt64 × UInt32))
                 |    (stk : FBVal)
                 |    (hstk : match stk with | .ext (.cursorStack _ _) | .heapRef _ | .null => true | _ => false)
                 |    (arVal : FBVal) (jhP : Jvm.JvmHeap FlatBridgeExt)
@@ -113,13 +113,16 @@ class FlatHashLifeBridgeVerificationTests {
                 |    (let keys := (cells.map cellKeyOfModel).toArray
                 |     let res := cellsFn keys
                 |     let cornerOff := packIntOffset (keyCoordinateModel res.1) (keyCoordinateModel res.2.1)
-                |     let ridB := dagFn arId cornerOff (.macroCell res.2.2)
+                |     let expectedDag : FBVal :=
+                |       match dagFn arId cornerOff (.macroCell res.2.2) with
+                |       | some (outOff, ridB) => .ext (.pairVal (.boxedOffset outOff) (.boxedUInt ridB))
+                |       | none => .null
                 |     ∃ endSt,
                 |       Jvm.runJvmRes fbHooks (27 * cells.length + 96)
                 |         Algorithm.RealJvmBytecode.FlatHashLifeCellStateKt_buildQuadtreeBottomUp_prog
                 |         (initFBState [(0, .ext (.cellState cells none)), (1, .ext (.arena arId))]
                 |           { internDagFn := dagFn, cellsToMacroCellFn := cellsFn }) =
-                |         some (.ext (.pairVal (.boxedOffset cornerOff) (.boxedUInt ridB)), endSt) ∧
+                |         some (expectedDag, endSt) ∧
                 |       endSt.jvmHeap.get? 0 = some (.longArray keys)) ∧
                 |    (let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc (.instance allIterCls [])
                 |     ∃ endSt,
