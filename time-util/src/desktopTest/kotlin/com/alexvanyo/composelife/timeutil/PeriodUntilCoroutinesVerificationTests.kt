@@ -61,7 +61,22 @@ class PeriodUntilCoroutinesVerificationTests {
                 |    (hProgT : periodUntilWithProgressiveUnitsTimeModel
                 |      [(tu1, periodUntilWithUnitTimeModel (untilTime start now1 tu1) tu1),
                 |       (tu2, periodUntilWithUnitTimeModel (untilTime start now1 tu2) tu2)] =
-                |      some (tuRes, pResT)) :
+                |      some (tuRes, pResT))
+                |    (hM21 : instantMinusNoOverflow
+                |      (plusTz start (nextTargetPeriod pInit u) tz) now0 = true)
+                |    (hP41 : instantPlusValid start dSum = true)
+                |    (hM41 : instantMinusNoOverflow (start + dSum.inWholeNanoseconds) now0 = true)
+                |    (hMP21 : instantMinusNoOverflow
+                |      (if plusTz start (nextTargetPeriod pInit u2) tz <
+                |          plusTz start (nextTargetPeriod pInit u1) tz
+                |       then plusTz start (nextTargetPeriod pInit u2) tz
+                |       else plusTz start (nextTargetPeriod pInit u1) tz) now0 = true)
+                |    (hPP1 : instantPlusValid start d1 = true)
+                |    (hPP2 : instantPlusValid start d2 = true)
+                |    (hMP41 : instantMinusNoOverflow
+                |      (if start + d2.inWholeNanoseconds < start + d1.inWholeNanoseconds
+                |       then start + d2.inWholeNanoseconds
+                |       else start + d1.inWholeNanoseconds) now0 = true) :
                 |    let expD21 := (Duration.ofLongUnit
                 |      (plusTz start (nextTargetPeriod pInit u) tz - now0) .nanoseconds).rawValue
                 |    let expP21 := periodUntilWithUnitModel (untilTz start now1 u tz) u
@@ -406,28 +421,29 @@ class PeriodUntilCoroutinesVerificationTests {
                 |  rw [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20]
                 |  rcases periodUntil_2_1_init_equiv u start tz clk with ⟨s21i, h21i, _⟩
                 |  rcases periodUntil_2_1_create_equiv u start tz clk with ⟨s21c, h21c, _⟩
-                |  have h21b := periodUntil_2_1_invoke_and_bridge_equiv u start now0 tz clk pInit plusTz
+                |  have h21b := periodUntil_2_1_invoke_and_bridge_equiv u start now0 tz clk pInit plusTz hM21
                 |  have h21s := periodUntil_2_1_invokeSuspend_schedule_resume_trap_equiv
-                |    u start now0 now1 tz clk pInit plusTz untilTz huNz
-                |  have h41b := periodUntil_4_1_init_create_invoke_equiv start now0 tu clk pInit dSum hSum
+                |    u start now0 now1 tz clk pInit plusTz untilTz huNz hM21
+                |  have h41b := periodUntil_4_1_init_create_invoke_equiv
+                |    start now0 tu clk pInit dSum hSum hP41 hM41
                 |  rcases h41b.1 with ⟨s41i, h41i, _⟩
                 |  rcases h41b.2.1 with ⟨s41c, h41c, _⟩
                 |  have h41s := periodUntil_4_1_invokeSuspend_schedule_resume_trap_equiv
-                |    tu start now0 now1 clk pInit untilTime dSum htuNz hSum
+                |    tu start now0 now1 clk pInit untilTime dSum htuNz hSum hP41 hM41
                 |  rcases progressivePeriodUntil_2_1_init_equiv listAddr clk start tz with ⟨sp21i, hp21i, _⟩
                 |  rcases progressivePeriodUntil_2_1_create_equiv listAddr clk start tz with ⟨sp21c, hp21c, _⟩
                 |  have hp21b := progressivePeriodUntil_2_1_invoke_and_bridge_equiv
-                |    u1 u2 hNe start now0 tz clk pInit plusTz
+                |    u1 u2 hNe start now0 tz clk pInit plusTz hMP21
                 |  have hp21s := progressivePeriodUntil_2_1_invokeSuspend_minOf_resume_trap_equiv
                 |    u1 u2 uMiss uRes pInit pRes start now0 now1 tz clk plusTz untilTz
-                |    hNe hMiss1 hMiss2 hu1Nz hu2Nz hOk1 hOk2 hProg
+                |    hNe hMiss1 hMiss2 hu1Nz hu2Nz hOk1 hOk2 hProg hMP21
                 |  have hp41b := progressivePeriodUntil_4_1_init_create_invoke_equiv
-                |    tu1 tu2 hNeT start now0 clk pInit d1 d2 hSum1 hSum2
+                |    tu1 tu2 hNeT start now0 clk pInit d1 d2 hSum1 hSum2 hPP1 hPP2 hMP41
                 |  rcases hp41b.1 with ⟨sp41i, hp41i, _⟩
                 |  rcases hp41b.2.1 with ⟨sp41c, hp41c, _⟩
                 |  have hp41s := progressivePeriodUntil_4_1_invokeSuspend_minOf_resume_trap_equiv
                 |    tu1 tu2 tuMiss tuRes pInit pResT start now0 now1 clk untilTime d1 d2
-                |    hNeT hMiss1T hMiss2T hNz1 hNz2 hSum1 hSum2 hOk1T hOk2T hProgT
+                |    hNeT hMiss1T hMiss2T hNz1 hNz2 hSum1 hSum2 hOk1T hOk2T hProgT hPP1 hPP2 hMP41
                 |  exact ⟨⟨s21i, h21i⟩, ⟨s21c, h21c⟩, h21b.2.2.1, h21b.2.2.2, h21s.2.1,
                 |    ⟨s41i, h41i⟩, ⟨s41c, h41c⟩, h41b.2.2.2.2.1, h41b.2.2.2.2.2, h41s.2.1,
                 |    ⟨sp21i, hp21i⟩, ⟨sp21c, hp21c⟩, hp21b.2.2.1, hp21b.2.2.2, hp21s.2.1, hp21s.2.2.2.1,

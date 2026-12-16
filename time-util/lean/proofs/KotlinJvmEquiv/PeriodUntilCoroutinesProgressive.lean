@@ -240,7 +240,11 @@ private theorem prog_2_1_susp_fast_0
     (u1 u2 : DateTimeUnit) (hNe : u1 ≠ u2)
     (start now0 : Int64) (tz : String) (clk : Nat) (pInit : DateTimePeriodModel)
     (plusTz : Int64 → DateTimePeriodModel → String → Int64)
-    (untilTz : Int64 → Int64 → DateTimeUnit → String → Int64) :
+    (untilTz : Int64 → Int64 → DateTimeUnit → String → Int64)
+    (hMinus : instantMinusNoOverflow
+      (if plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
+       then plusTz start (nextTargetPeriod pInit u2) tz
+       else plusTz start (nextTargetPeriod pInit u1) tz) now0 = true) :
     let jh0 : Jvm.JvmHeap TimeCoroExt := { objects := #[
       .instance "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$2$1"
         [("L$0", .ext .produceStateScope), ("L$1", .null), ("I$0", .i32 0),
@@ -273,25 +277,94 @@ private theorem prog_2_1_susp_fast_0
   conv => arg 1; intro _; arg 1; lhs; rw [prog_2_1_when1 (d := 1) (subFuel := 350) (u1 := u1) (uCur := .ext (.timeUnit u2)) (pInit := pInit) 268 rfl rfl rfl rfl (by coro_eq_drop)]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk8
   conv => arg 1; intro _; arg 1; lhs; rw [prog_2_1_when2 (d := 1) (subFuel := 350) (u2 := u2) (uCur := .ext (.timeUnit u2)) (pInit := pInit) (whenUnitRem u1 + 220) rfl rfl rfl rfl (by coro_eq_drop)]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) step_coro_compareTo rfl, show (whenUnitRem u2).add (whenUnitRem u1 + 210) = (whenUnitRem u2 + (whenUnitRem u1 + 209)) + 1 from rfl]
   by_cases hlt : plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
-  · have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
+  · have hM : instantMinusNoOverflow (plusTz start (nextTargetPeriod pInit u2) tz) now0 = true := by
+      simpa only [hlt, ↓reduceIte] using hMinus
+    have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
         then (4294967295 : UInt32)
         else if (plusTz start (nextTargetPeriod pInit u1) tz == plusTz start (nextTargetPeriod pInit u2) tz) = true
         then 0 else 1).toBitVec.sle 0#32) = false := by
       rw [int64_compare_sle]; simp [hlt]
-    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
+    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM) rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
     exact ⟨_, rfl, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
-  · have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
+  · have hM : instantMinusNoOverflow (plusTz start (nextTargetPeriod pInit u1) tz) now0 = true := by
+      simpa only [hlt, ↓reduceIte] using hMinus
+    have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
         then (4294967295 : UInt32)
         else if (plusTz start (nextTargetPeriod pInit u1) tz == plusTz start (nextTargetPeriod pInit u2) tz) = true
         then 0 else 1).toBitVec.sle 0#32) = true := by
       rw [int64_compare_sle]; simp [hlt]
-    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
+    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM) rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
     exact ⟨_, rfl, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
+
+private theorem prog_2_1_created_susp_fast
+    (u1 u2 : DateTimeUnit) (hNe : u1 ≠ u2)
+    (start now0 : Int64) (tz : String) (clk : Nat) (pInit : DateTimePeriodModel)
+    (plusTz : Int64 → DateTimePeriodModel → String → Int64)
+    (hMinus : instantMinusNoOverflow
+      (if plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
+       then plusTz start (nextTargetPeriod pInit u2) tz
+       else plusTz start (nextTargetPeriod pInit u1) tz) now0 = true) :
+    let jhCreated : Jvm.JvmHeap TimeCoroExt := { objects := #[
+      .instance "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$2$1"
+        [("$unitProgression", .heapRef 2), ("$clock", .ext (.clock clk)),
+         ("$this_progressivePeriodUntil", .ext (.instant start)),
+         ("$timeZone", .ext (.timeZone tz)), ("label", .i32 0)],
+      .objArray "kotlinx/datetime/DateTimeUnit" #[.ext (.timeUnit u1), .ext (.timeUnit u2)],
+      .instance "java/util/ArrayList" [("arr", .heapRef 1)],
+      .instance "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$2$1"
+        [("L$0", .ext .produceStateScope), ("label", .i32 0),
+         ("$timeZone", .ext (.timeZone tz)),
+         ("$this_progressivePeriodUntil", .ext (.instant start)),
+         ("$clock", .ext (.clock clk)), ("$unitProgression", .heapRef 2)]
+    ] }
+    let hpAct : TimeCoroHeap := {
+      stateVal := .pair (.ext (.timeUnit u2)) (.ext (.period pInit)),
+      activeSteps := 1, suspendOnDelay := true,
+      clockNow := fun _ => now0, plusTz := plusTz
+    }
+    ∃ subEnd,
+      Jvm.runJvmResFast (mkTimeCoroHooks 3 350) 350 PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 0
+        PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog
+        (initCoroState [(0, .heapRef 3), (1, .ext .unit)] hpAct jhCreated) =
+        some (.ext .coroutineSuspended, subEnd) ∧
+      subEnd.heap.lastDelayDur = some
+        (Model.Duration.ofLongUnit
+          ((if plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
+            then plusTz start (nextTargetPeriod pInit u2) tz
+            else plusTz start (nextTargetPeriod pInit u1) tz) - now0) .nanoseconds).rawValue := by
+  dsimp only
+  conv => arg 1; intro _; arg 1; lhs; coro_chunk; rw [coro_tableswitch_step rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
+  conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_indexOf2_hit rfl hNe) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifne_branch _ rfl]; coro_chunk8
+  conv => arg 1; intro _; arg 1; lhs; rw [prog_2_1_when1 (d := 2) (subFuel := 350) (u1 := u1) (uCur := .ext (.timeUnit u2)) (pInit := pInit) 268 rfl rfl rfl rfl (by coro_eq_drop)]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk8
+  conv => arg 1; intro _; arg 1; lhs; rw [prog_2_1_when2 (d := 2) (subFuel := 350) (u2 := u2) (uCur := .ext (.timeUnit u2)) (pInit := pInit) (whenUnitRem u1 + 220) rfl rfl rfl rfl (by coro_eq_drop)]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) step_coro_compareTo rfl, show (whenUnitRem u2).add (whenUnitRem u1 + 210) = (whenUnitRem u2 + (whenUnitRem u1 + 209)) + 1 from rfl]
+  by_cases hlt : plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
+  · have hM : instantMinusNoOverflow (plusTz start (nextTargetPeriod pInit u2) tz) now0 = true := by
+      simpa only [hlt, ↓reduceIte] using hMinus
+    have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
+        then (4294967295 : UInt32)
+        else if (plusTz start (nextTargetPeriod pInit u1) tz == plusTz start (nextTargetPeriod pInit u2) tz) = true
+        then 0 else 1).toBitVec.sle 0#32) = false := by
+      rw [int64_compare_sle]; simp [hlt]
+    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM) rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
+    exact ⟨_, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
+  · have hM : instantMinusNoOverflow (plusTz start (nextTargetPeriod pInit u1) tz) now0 = true := by
+      simpa only [hlt, ↓reduceIte] using hMinus
+    have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
+        then (4294967295 : UInt32)
+        else if (plusTz start (nextTargetPeriod pInit u1) tz == plusTz start (nextTargetPeriod pInit u2) tz) = true
+        then 0 else 1).toBitVec.sle 0#32) = true := by
+      rw [int64_compare_sle]; simp [hlt]
+    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM) rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
+    exact ⟨_, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
 
 theorem progressivePeriodUntil_2_1_invoke_and_bridge_equiv
     (u1 u2 : DateTimeUnit) (hNe : u1 ≠ u2)
     (start now0 : Int64) (tz : String) (clk : Nat) (pInit : DateTimePeriodModel)
-    (plusTz : Int64 → DateTimePeriodModel → String → Int64) :
+    (plusTz : Int64 → DateTimePeriodModel → String → Int64)
+    (hMinus : instantMinusNoOverflow
+      (if plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
+       then plusTz start (nextTargetPeriod pInit u2) tz
+       else plusTz start (nextTargetPeriod pInit u1) tz) now0 = true) :
     let jh0 : Jvm.JvmHeap TimeCoroExt := { objects := #[
       .instance "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$2$1"
         [("$unitProgression", .heapRef 2), ("$clock", .ext (.clock clk)),
@@ -414,35 +487,7 @@ theorem progressivePeriodUntil_2_1_invoke_and_bridge_equiv
               else plusTz start (nextTargetPeriod pInit u1) tz) - now0) .nanoseconds).rawValue := by
     intro fInv hfInv
     obtain ⟨kInv, rfl⟩ := Nat.exists_eq_add_of_le' hfInv
-    have hsub : ∃ subEnd,
-        Jvm.runJvmResFast (mkTimeCoroHooks 3 350) 350 PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 0
-          PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog
-          (initCoroState [(0, .heapRef 3), (1, .ext .unit)] hpAct jhCreated) =
-          some (.ext .coroutineSuspended, subEnd) ∧
-        subEnd.heap.lastDelayDur = some
-          (Model.Duration.ofLongUnit
-            ((if plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
-              then plusTz start (nextTargetPeriod pInit u2) tz
-              else plusTz start (nextTargetPeriod pInit u1) tz) - now0) .nanoseconds).rawValue := by
-      conv => arg 1; intro _; arg 1; lhs; coro_chunk; rw [coro_tableswitch_step rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
-      conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_indexOf2_hit rfl hNe) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifne_branch _ rfl]; coro_chunk8
-      conv => arg 1; intro _; arg 1; lhs; rw [prog_2_1_when1 (d := 2) (subFuel := 350) (u1 := u1) (uCur := .ext (.timeUnit u2)) (pInit := pInit) 268 rfl rfl rfl rfl (by coro_eq_drop)]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk8
-      conv => arg 1; intro _; arg 1; lhs; rw [prog_2_1_when2 (d := 2) (subFuel := 350) (u2 := u2) (uCur := .ext (.timeUnit u2)) (pInit := pInit) (whenUnitRem u1 + 220) rfl rfl rfl rfl (by coro_eq_drop)]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) step_coro_compareTo rfl, show (whenUnitRem u2).add (whenUnitRem u1 + 210) = (whenUnitRem u2 + (whenUnitRem u1 + 209)) + 1 from rfl]
-      by_cases hlt : plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
-      · have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
-            then (4294967295 : UInt32)
-            else if (plusTz start (nextTargetPeriod pInit u1) tz == plusTz start (nextTargetPeriod pInit u2) tz) = true
-            then 0 else 1).toBitVec.sle 0#32) = false := by
-          rw [int64_compare_sle]; simp [hlt]
-        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
-        exact ⟨_, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
-      · have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
-            then (4294967295 : UInt32)
-            else if (plusTz start (nextTargetPeriod pInit u1) tz == plusTz start (nextTargetPeriod pInit u2) tz) = true
-            then 0 else 1).toBitVec.sle 0#32) = true := by
-          rw [int64_compare_sle]; simp [hlt]
-        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
-        exact ⟨_, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
+    have hsub := prog_2_1_created_susp_fast u1 u2 hNe start now0 tz clk pInit plusTz hMinus
     rcases hsub with ⟨subEnd, hsub, hld⟩
     conv => arg 1; intro _; arg 1; lhs; coro_chunk
     have hstep :
@@ -570,7 +615,11 @@ theorem progressivePeriodUntil_2_1_invokeSuspend_minOf_resume_trap_equiv
     (hOk2 : coroPeriodNoAbsMin (periodUntilWithUnitModel (untilTz start now1 u2 tz) u2) u2 = true)
     (hProg : periodUntilWithProgressiveUnitsModel
       [(u1, periodUntilWithUnitModel (untilTz start now1 u1 tz) u1),
-       (u2, periodUntilWithUnitModel (untilTz start now1 u2 tz) u2)] = some (uRes, pRes)) :
+       (u2, periodUntilWithUnitModel (untilTz start now1 u2 tz) u2)] = some (uRes, pRes))
+    (hMinus : instantMinusNoOverflow
+      (if plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
+       then plusTz start (nextTargetPeriod pInit u2) tz
+       else plusTz start (nextTargetPeriod pInit u1) tz) now0 = true) :
     let mkJh (lbl : UInt32) : Jvm.JvmHeap TimeCoroExt := { objects := #[
       .instance "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$2$1"
         [("L$0", .ext .produceStateScope), ("L$1", .null), ("I$0", .i32 0),
@@ -635,7 +684,7 @@ theorem progressivePeriodUntil_2_1_invokeSuspend_minOf_resume_trap_equiv
     Jvm.runJvmRes (mkTimeCoroHooks 2 350) 350 PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog
       (initCoroState [(0, .heapRef 0), (1, .ext .unit)] hpSusp (mkJh 2)) = none := by
   refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl⟩
-  · rcases prog_2_1_susp_fast_0 u1 u2 hNe start now0 tz clk pInit plusTz untilTz with ⟨endSt, hr, hlbl, hld⟩
+  · rcases prog_2_1_susp_fast_0 u1 u2 hNe start now0 tz clk pInit plusTz untilTz hMinus with ⟨endSt, hr, hlbl, hld⟩
     exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hr, hlbl, hld⟩
   · have h : ∃ endSt,
         Jvm.runJvmResFast (mkTimeCoroHooks 2 350) 350 PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 0
@@ -667,20 +716,26 @@ theorem progressivePeriodUntil_2_1_invokeSuspend_minOf_resume_trap_equiv
       have h00 : ((0 : Nat) == 0) = true := rfl
       have h10 : ((1 : Nat) == 0) = false := rfl
       by_cases hlt : plusTz start (nextTargetPeriod pInit u2) tz < plusTz start (nextTargetPeriod pInit u1) tz
-      · have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
+      · have hM0 : instantMinusNoOverflow (plusTz start (nextTargetPeriod pInit u2) tz)
+            (if ((0 : Nat) == 0) = true then now0 else now1) = true := by
+          simpa only [hlt, h00, ↓reduceIte] using hMinus
+        have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
             then (4294967295 : UInt32)
             else if (plusTz start (nextTargetPeriod pInit u1) tz == plusTz start (nextTargetPeriod pInit u2) tz) = true
             then 0 else 1).toBitVec.sle 0#32) = false := by
           rw [int64_compare_sle]; simp [hlt]
-        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_branch rfl]; coro_chunk
+        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM0) rfl]; coro_chunk; rw [coro_if_acmpne_branch rfl]; coro_chunk
         simpa only [hlt, h00, h10, ↓reduceIte, Bool.false_eq_true, i64_toUInt64_toInt64] using
           prog_2_1_from284 u1 u2 uRes pRes start now1 tz 2 untilTz _ _ _ rfl rfl rfl rfl rfl hu1Nz hu2Nz hOk1 hOk2 hProg _ (by change 10 ≤ whenUnitRem u2 + (whenUnitRem u1 + 164) + 1; omega) _ rfl
-      · have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
+      · have hM0 : instantMinusNoOverflow (plusTz start (nextTargetPeriod pInit u1) tz)
+            (if ((0 : Nat) == 0) = true then now0 else now1) = true := by
+          simpa only [hlt, h00, ↓reduceIte] using hMinus
+        have hsle : ((if plusTz start (nextTargetPeriod pInit u1) tz < plusTz start (nextTargetPeriod pInit u2) tz
             then (4294967295 : UInt32)
             else if (plusTz start (nextTargetPeriod pInit u1) tz == plusTz start (nextTargetPeriod pInit u2) tz) = true
             then 0 else 1).toBitVec.sle 0#32) = true := by
           rw [int64_compare_sle]; simp [hlt]
-        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_branch rfl]; coro_chunk
+        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM0) rfl]; coro_chunk; rw [coro_if_acmpne_branch rfl]; coro_chunk
         simpa only [hlt, h00, h10, ↓reduceIte, Bool.false_eq_true, i64_toUInt64_toInt64] using
           prog_2_1_from284 u1 u2 uRes pRes start now1 tz 2 untilTz _ _ _ rfl rfl rfl rfl rfl hu1Nz hu2Nz hOk1 hOk2 hProg _ (by change 10 ≤ whenUnitRem u2 + (whenUnitRem u1 + 167) + 1; omega) _ rfl
     rcases h with ⟨endSt, hr, hld, hsv⟩
@@ -815,7 +870,13 @@ private theorem prog_4_1_susp_fast_0
     (hSum1 : Model.Duration.plus? (timeComponentDurationModel pInit)
       (Model.Duration.ofLongUnit tu1.nanoseconds .nanoseconds) = some d1)
     (hSum2 : Model.Duration.plus? (timeComponentDurationModel pInit)
-      (Model.Duration.ofLongUnit tu2.nanoseconds .nanoseconds) = some d2) :
+      (Model.Duration.ofLongUnit tu2.nanoseconds .nanoseconds) = some d2)
+    (hPlus1 : instantPlusValid start d1 = true)
+    (hPlus2 : instantPlusValid start d2 = true)
+    (hMinus : instantMinusNoOverflow
+      (if start + d2.inWholeNanoseconds < start + d1.inWholeNanoseconds
+       then start + d2.inWholeNanoseconds
+       else start + d1.inWholeNanoseconds) now0 = true) :
     let jh0 : Jvm.JvmHeap TimeCoroExt := { objects := #[
       .instance "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$4$1"
         [("L$0", .ext .produceStateScope), ("L$1", .null), ("I$0", .i32 0),
@@ -848,24 +909,96 @@ private theorem prog_4_1_susp_fast_0
   cases d2 with | mk r2 =>
   conv => arg 1; intro _; arg 1; lhs; coro_chunk; rw [coro_tableswitch_step rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
   conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_indexOf2_hit rfl hNeU) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifne_branch _ rfl]; coro_chunk
-  conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum1) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
-  conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum2) rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) step_coro_compareTo rfl]
-  simp only [i64_toUInt64_toInt64]
+  conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum1) rfl]; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_plus hPlus1) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
+  conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum2) rfl]; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_plus hPlus2) rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) step_coro_compareTo rfl]
   by_cases hlt : start + (Model.Duration.mk r2).inWholeNanoseconds < start + (Model.Duration.mk r1).inWholeNanoseconds
-  · have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
+  · have hM : instantMinusNoOverflow (start + (Model.Duration.mk r2).inWholeNanoseconds) now0 = true := by
+      simpa only [hlt, ↓reduceIte] using hMinus
+    have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
         then (4294967295 : UInt32)
         else if (start + (Model.Duration.mk r1).inWholeNanoseconds == start + (Model.Duration.mk r2).inWholeNanoseconds) = true
         then 0 else 1).toBitVec.sle 0#32) = false := by
       rw [int64_compare_sle]; simp [hlt]
-    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
+    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM) rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
     exact ⟨_, rfl, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
-  · have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
+  · have hM : instantMinusNoOverflow (start + (Model.Duration.mk r1).inWholeNanoseconds) now0 = true := by
+      simpa only [hlt, ↓reduceIte] using hMinus
+    have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
         then (4294967295 : UInt32)
         else if (start + (Model.Duration.mk r1).inWholeNanoseconds == start + (Model.Duration.mk r2).inWholeNanoseconds) = true
         then 0 else 1).toBitVec.sle 0#32) = true := by
       rw [int64_compare_sle]; simp [hlt]
-    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
+    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM) rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
     exact ⟨_, rfl, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
+
+private theorem prog_4_1_created_susp_fast
+    (tu1 tu2 : TimeBasedUnit) (hNe : tu1 ≠ tu2)
+    (start now0 : Int64) (clk : Nat) (pInit : DateTimePeriodModel)
+    (d1 d2 : Model.Duration)
+    (hSum1 : Model.Duration.plus? (timeComponentDurationModel pInit)
+      (Model.Duration.ofLongUnit tu1.nanoseconds .nanoseconds) = some d1)
+    (hSum2 : Model.Duration.plus? (timeComponentDurationModel pInit)
+      (Model.Duration.ofLongUnit tu2.nanoseconds .nanoseconds) = some d2)
+    (hPlus1 : instantPlusValid start d1 = true)
+    (hPlus2 : instantPlusValid start d2 = true)
+    (hMinus : instantMinusNoOverflow
+      (if start + d2.inWholeNanoseconds < start + d1.inWholeNanoseconds
+       then start + d2.inWholeNanoseconds
+       else start + d1.inWholeNanoseconds) now0 = true) :
+    let jhCreated : Jvm.JvmHeap TimeCoroExt := { objects := #[
+      .instance "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$4$1"
+        [("$unitProgression", .heapRef 2), ("$clock", .ext (.clock clk)),
+         ("$this_progressivePeriodUntil", .ext (.instant start)), ("label", .i32 0)],
+      .objArray "kotlinx/datetime/DateTimeUnit$TimeBased"
+        #[.ext (.timeUnit (.timeBased tu1)), .ext (.timeUnit (.timeBased tu2))],
+      .instance "java/util/ArrayList" [("arr", .heapRef 1)],
+      .instance "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$4$1"
+        [("L$0", .ext .produceStateScope), ("label", .i32 0),
+         ("$this_progressivePeriodUntil", .ext (.instant start)),
+         ("$clock", .ext (.clock clk)), ("$unitProgression", .heapRef 2)]
+    ] }
+    let hpAct : TimeCoroHeap := {
+      stateVal := .pair (.ext (.timeUnit (.timeBased tu2))) (.ext (.period pInit)),
+      activeSteps := 1, suspendOnDelay := true,
+      clockNow := fun _ => now0
+    }
+    ∃ subEnd,
+      Jvm.runJvmResFast (mkTimeCoroHooks 3 350) 350 PeriodUntilKt_progressivePeriodUntil_4_1_invokeSuspend_prog 0
+        PeriodUntilKt_progressivePeriodUntil_4_1_invokeSuspend_prog
+        (initCoroState [(0, .heapRef 3), (1, .ext .unit)] hpAct jhCreated) =
+        some (.ext .coroutineSuspended, subEnd) ∧
+      subEnd.heap.lastDelayDur = some
+        (Model.Duration.ofLongUnit
+          ((if start + d2.inWholeNanoseconds < start + d1.inWholeNanoseconds
+            then start + d2.inWholeNanoseconds
+            else start + d1.inWholeNanoseconds) - now0) .nanoseconds).rawValue := by
+  dsimp only
+  have hNeU : DateTimeUnit.timeBased tu1 ≠ DateTimeUnit.timeBased tu2 := fun h => hNe (DateTimeUnit.timeBased.inj h)
+  cases d1 with | mk r1 =>
+  cases d2 with | mk r2 =>
+  conv => arg 1; intro _; arg 1; lhs; coro_chunk; rw [coro_tableswitch_step rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
+  conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_indexOf2_hit rfl hNeU) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifne_branch _ rfl]; coro_chunk
+  conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum1) rfl]; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_plus hPlus1) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
+  conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum2) rfl]; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_plus hPlus2) rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) step_coro_compareTo rfl]
+  by_cases hlt : start + (Model.Duration.mk r2).inWholeNanoseconds < start + (Model.Duration.mk r1).inWholeNanoseconds
+  · have hM : instantMinusNoOverflow (start + (Model.Duration.mk r2).inWholeNanoseconds) now0 = true := by
+      simpa only [hlt, ↓reduceIte] using hMinus
+    have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
+        then (4294967295 : UInt32)
+        else if (start + (Model.Duration.mk r1).inWholeNanoseconds == start + (Model.Duration.mk r2).inWholeNanoseconds) = true
+        then 0 else 1).toBitVec.sle 0#32) = false := by
+      rw [int64_compare_sle]; simp [hlt]
+    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM) rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
+    exact ⟨_, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
+  · have hM : instantMinusNoOverflow (start + (Model.Duration.mk r1).inWholeNanoseconds) now0 = true := by
+      simpa only [hlt, ↓reduceIte] using hMinus
+    have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
+        then (4294967295 : UInt32)
+        else if (start + (Model.Duration.mk r1).inWholeNanoseconds == start + (Model.Duration.mk r2).inWholeNanoseconds) = true
+        then 0 else 1).toBitVec.sle 0#32) = true := by
+      rw [int64_compare_sle]; simp [hlt]
+    conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM) rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
+    exact ⟨_, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
 
 theorem progressivePeriodUntil_4_1_init_create_invoke_equiv
     (tu1 tu2 : TimeBasedUnit) (hNe : tu1 ≠ tu2)
@@ -874,7 +1007,13 @@ theorem progressivePeriodUntil_4_1_init_create_invoke_equiv
     (hSum1 : Model.Duration.plus? (timeComponentDurationModel pInit)
       (Model.Duration.ofLongUnit tu1.nanoseconds .nanoseconds) = some d1)
     (hSum2 : Model.Duration.plus? (timeComponentDurationModel pInit)
-      (Model.Duration.ofLongUnit tu2.nanoseconds .nanoseconds) = some d2) :
+      (Model.Duration.ofLongUnit tu2.nanoseconds .nanoseconds) = some d2)
+    (hPlus1 : instantPlusValid start d1 = true)
+    (hPlus2 : instantPlusValid start d2 = true)
+    (hMinus : instantMinusNoOverflow
+      (if start + d2.inWholeNanoseconds < start + d1.inWholeNanoseconds
+       then start + d2.inWholeNanoseconds
+       else start + d1.inWholeNanoseconds) now0 = true) :
     let jhBlank : Jvm.JvmHeap TimeCoroExt := { objects := #[.instance
       "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$4$1" []] }
     let jhReady : Jvm.JvmHeap TimeCoroExt := { objects := #[
@@ -1012,38 +1151,7 @@ theorem progressivePeriodUntil_4_1_init_create_invoke_equiv
               else start + d1.inWholeNanoseconds) - now0) .nanoseconds).rawValue := by
     intro fInv hfInv
     obtain ⟨kInv, rfl⟩ := Nat.exists_eq_add_of_le' hfInv
-    have hsub : ∃ subEnd,
-        Jvm.runJvmResFast (mkTimeCoroHooks 3 350) 350 PeriodUntilKt_progressivePeriodUntil_4_1_invokeSuspend_prog 0
-          PeriodUntilKt_progressivePeriodUntil_4_1_invokeSuspend_prog
-          (initCoroState [(0, .heapRef 3), (1, .ext .unit)] hpAct jhCreated) =
-          some (.ext .coroutineSuspended, subEnd) ∧
-        subEnd.heap.lastDelayDur = some
-          (Model.Duration.ofLongUnit
-            ((if start + d2.inWholeNanoseconds < start + d1.inWholeNanoseconds
-              then start + d2.inWholeNanoseconds
-              else start + d1.inWholeNanoseconds) - now0) .nanoseconds).rawValue := by
-      cases d1 with | mk r1 =>
-      cases d2 with | mk r2 =>
-      conv => arg 1; intro _; arg 1; lhs; coro_chunk; rw [coro_tableswitch_step rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
-      conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_indexOf2_hit rfl hNeU) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifne_branch _ rfl]; coro_chunk
-      conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum1) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
-      conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum2) rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) step_coro_compareTo rfl]
-      simp only [i64_toUInt64_toInt64]
-      by_cases hlt : start + (Model.Duration.mk r2).inWholeNanoseconds < start + (Model.Duration.mk r1).inWholeNanoseconds
-      · have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
-            then (4294967295 : UInt32)
-            else if (start + (Model.Duration.mk r1).inWholeNanoseconds == start + (Model.Duration.mk r2).inWholeNanoseconds) = true
-            then 0 else 1).toBitVec.sle 0#32) = false := by
-          rw [int64_compare_sle]; simp [hlt]
-        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
-        exact ⟨_, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
-      · have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
-            then (4294967295 : UInt32)
-            else if (start + (Model.Duration.mk r1).inWholeNanoseconds == start + (Model.Duration.mk r2).inWholeNanoseconds) = true
-            then 0 else 1).toBitVec.sle 0#32) = true := by
-          rw [int64_compare_sle]; simp [hlt]
-        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_fallthrough rfl]; coro_done
-        exact ⟨_, rfl, by simp only [hlt, ↓reduceIte, i64_toUInt64_toInt64]⟩
+    have hsub := prog_4_1_created_susp_fast tu1 tu2 hNe start now0 clk pInit d1 d2 hSum1 hSum2 hPlus1 hPlus2 hMinus
     rcases hsub with ⟨subEnd, hsub, hld⟩
     conv => arg 1; intro _; arg 1; lhs; coro_chunk
     have hstep :
@@ -1175,7 +1283,13 @@ theorem progressivePeriodUntil_4_1_invokeSuspend_minOf_resume_trap_equiv
     (hOk2 : coroTimePeriodNoAbsMin (periodUntilWithUnitTimeModel (untilTime start now1 tu2) tu2) tu2 = true)
     (hProg : periodUntilWithProgressiveUnitsTimeModel
       [(tu1, periodUntilWithUnitTimeModel (untilTime start now1 tu1) tu1),
-       (tu2, periodUntilWithUnitTimeModel (untilTime start now1 tu2) tu2)] = some (tuRes, pRes)) :
+       (tu2, periodUntilWithUnitTimeModel (untilTime start now1 tu2) tu2)] = some (tuRes, pRes))
+    (hPlus1 : instantPlusValid start d1 = true)
+    (hPlus2 : instantPlusValid start d2 = true)
+    (hMinus : instantMinusNoOverflow
+      (if start + d2.inWholeNanoseconds < start + d1.inWholeNanoseconds
+       then start + d2.inWholeNanoseconds
+       else start + d1.inWholeNanoseconds) now0 = true) :
     let mkJh (lbl : UInt32) : Jvm.JvmHeap TimeCoroExt := { objects := #[
       .instance "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$4$1"
         [("L$0", .ext .produceStateScope), ("L$1", .null), ("I$0", .i32 0),
@@ -1243,7 +1357,7 @@ theorem progressivePeriodUntil_4_1_invokeSuspend_minOf_resume_trap_equiv
   have hMiss1U : DateTimeUnit.timeBased tu1 ≠ DateTimeUnit.timeBased tuMiss := fun h => hMiss1 (DateTimeUnit.timeBased.inj h)
   have hMiss2U : DateTimeUnit.timeBased tu2 ≠ DateTimeUnit.timeBased tuMiss := fun h => hMiss2 (DateTimeUnit.timeBased.inj h)
   refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl⟩
-  · rcases prog_4_1_susp_fast_0 tu1 tu2 hNe start now0 clk pInit untilTime d1 d2 hSum1 hSum2 with ⟨endSt, hr, hlbl, hld⟩
+  · rcases prog_4_1_susp_fast_0 tu1 tu2 hNe start now0 clk pInit untilTime d1 d2 hSum1 hSum2 hPlus1 hPlus2 hMinus with ⟨endSt, hr, hlbl, hld⟩
     exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hr, hlbl, hld⟩
   · have h : ∃ endSt,
         Jvm.runJvmResFast (mkTimeCoroHooks 2 350) 350 PeriodUntilKt_progressivePeriodUntil_4_1_invokeSuspend_prog 0
@@ -1272,26 +1386,31 @@ theorem progressivePeriodUntil_4_1_invokeSuspend_minOf_resume_trap_equiv
       cases d2 with | mk r2 =>
       conv => arg 1; intro _; arg 1; lhs; coro_chunk; rw [coro_tableswitch_step rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
       conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_indexOf2_hit rfl hNeU) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifne_branch _ rfl]; coro_chunk
-      conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum1) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
-      conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum2) rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) step_coro_compareTo rfl]
-      simp only [i64_toUInt64_toInt64]
+      conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum1) rfl]; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_plus hPlus1) rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_chunk
+      conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) (step_coro_duration_plus hSum2) rfl]; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_plus hPlus2) rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) step_coro_compareTo rfl]
       have h00 : ((0 : Nat) == 0) = true := rfl
       have h10 : ((1 : Nat) == 0) = false := rfl
       by_cases hlt : start + (Model.Duration.mk r2).inWholeNanoseconds < start + (Model.Duration.mk r1).inWholeNanoseconds
-      · have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
+      · have hM0 : instantMinusNoOverflow (start + (Model.Duration.mk r2).inWholeNanoseconds)
+            (if ((0 : Nat) == 0) = true then now0 else now1) = true := by
+          simpa only [hlt, h00, ↓reduceIte] using hMinus
+        have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
             then (4294967295 : UInt32)
             else if (start + (Model.Duration.mk r1).inWholeNanoseconds == start + (Model.Duration.mk r2).inWholeNanoseconds) = true
             then 0 else 1).toBitVec.sle 0#32) = false := by
           rw [int64_compare_sle]; simp [hlt]
-        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_branch rfl]; coro_chunk
+        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_fallthrough _ hsle]; coro_chunk; rw [coro_goto_step]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM0) rfl]; coro_chunk; rw [coro_if_acmpne_branch rfl]; coro_chunk
         simpa only [hlt, h00, h10, ↓reduceIte, Bool.false_eq_true, i64_toUInt64_toInt64] using
           prog_4_1_from143 tu1 tu2 tuRes pRes start now1 2 untilTime _ _ _ rfl rfl rfl rfl rfl hNz1 hNz2 hOk1 hOk2 hProg _ (by omega) _ rfl
-      · have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
+      · have hM0 : instantMinusNoOverflow (start + (Model.Duration.mk r1).inWholeNanoseconds)
+            (if ((0 : Nat) == 0) = true then now0 else now1) = true := by
+          simpa only [hlt, h00, ↓reduceIte] using hMinus
+        have hsle : ((if start + (Model.Duration.mk r1).inWholeNanoseconds < start + (Model.Duration.mk r2).inWholeNanoseconds
             then (4294967295 : UInt32)
             else if (start + (Model.Duration.mk r1).inWholeNanoseconds == start + (Model.Duration.mk r2).inWholeNanoseconds) = true
             then 0 else 1).toBitVec.sle 0#32) = true := by
           rw [int64_compare_sle]; simp [hlt]
-        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_if_acmpne_branch rfl]; coro_chunk
+        conv => arg 1; intro _; arg 1; lhs; rw [Jvm.runJvmResFast_ifle_branch _ hsle]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_chunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_instant_minus hM0) rfl]; coro_chunk; rw [coro_if_acmpne_branch rfl]; coro_chunk
         simpa only [hlt, h00, h10, ↓reduceIte, Bool.false_eq_true, i64_toUInt64_toInt64] using
           prog_4_1_from143 tu1 tu2 tuRes pRes start now1 2 untilTime _ _ _ rfl rfl rfl rfl rfl hNz1 hNz2 hOk1 hOk2 hProg _ (by omega) _ rfl
     rcases h with ⟨endSt, hr, hld, hsv⟩
