@@ -496,7 +496,9 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
             if line == "{":
                 in_class_body = True
             continue
-        if line == "}" and not in_code and not in_exc_table and in_switch is None:
+        if line == "}" and in_switch is None:
+            in_code = False
+            in_exc_table = False
             flush_current()
             cur_name = None
             in_class_body = False

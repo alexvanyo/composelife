@@ -588,9 +588,9 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
 
     private fun verifyBytecodeTarget(target: BytecodeTargetSpec) {
         val rootFile = File(target.workDir, target.rootProofFile)
-        val strippedRoot = stripLeanCommentsAndStringsViews(rootFile.readText()).first()
-        val auditRegex = Regex("""#audit_jvm_equiv_axioms\s+\S+\s+${Regex.escape(target.leanNamespace)}\b""")
-        check(auditRegex.containsMatchIn(strippedRoot)) {
+        val rootViews = stripLeanCommentsAndStringsViews(rootFile.readText())
+        val auditRegex = Regex("""(?m)^\s*#audit_jvm_equiv_axioms\s+\S+\s+${Regex.escape(target.leanNamespace)}\b""")
+        check(rootViews.all { auditRegex.containsMatchIn(it) }) {
             "${rootFile.path} must invoke `#audit_jvm_equiv_axioms <VerifNs> ${target.leanNamespace}`."
         }
 
