@@ -275,13 +275,9 @@ private theorem runFast_shouldExecute' (d subFuel f pc pc0 : Nat)
   have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) subFuel)
       (.invokeinterface "androidx/compose/runtime/Composer" "shouldExecute" "(ZI)Z")
       ⟨pc, .i32 flags :: .i32 p :: .ext .composer :: stk, locs, jh, hp⟩ =
-      match (match Compose.shouldExecute? hp.composer (p != 0) flags.toInt32 with
-        | some r => (.inl (some ⟨pc + 1, .i32 (if r then 1 else 0) :: stk, locs, jh, hp⟩) : Option JvmState ⊕ Option JvmVal)
-        | none => .inr none) with
-      | .inl (some st') => .inl (some st')
-      | .inl none => .inr none
-      | .inr (some res) => .inr (some res)
-      | .inr none => .inr none := rfl
+      match Compose.shouldExecute? hp.composer (p != 0) flags.toInt32 with
+      | some r => .inl (some ⟨pc + 1, .i32 (if r then 1 else 0) :: stk, locs, jh, hp⟩)
+      | none => .inr none := rfl
   rw [hs, hse]
 
 private theorem runFast_getstatic_calcClean {d subFuel f pc : Nat}
@@ -847,6 +843,7 @@ private abbrev scrGroupPath : Compose.GroupPath := [(0, (2094116101 : Int32)), (
 
 /-! ### `CalculatorApp` Initial & Recomposition Proofs -/
 
+set_option maxHeartbeats 400000 in
 /-- Core initial composition equivalence for `CalculatorApp(ch = 0, defF = 3)`. -/
 theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
     (hd : 4 ≤ d) (hsub : 150 ≤ subFuel) (hf : 200 ≤ fuel)
@@ -891,7 +888,7 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
       gApp.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
       gScr.path = scrGroupPath ∧
       gScr.key = (2094116101 : Int32) ∧
-      gScr.slots = [.ext (.calcState .initial), .ext (.closureRef cidKey)] ∧
+      gScr.slots = [.ext (.calcState .initial), .ext (.closureRef cidKey), .ext (.closureRef cidCol)] ∧
       gScr.dirty = false ∧
       gScr.restartClosure? = some (.ext (.closureRef cidScrRestart)) := by
   obtain ⟨d', rfl⟩ := Nat.exists_eq_add_of_le' hd
@@ -917,9 +914,13 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
   have hsid : sid = 0 := by dsimp only [sid, c4, c3, c2, c1, c0]; rw [hcomp]; rfl
   have hc0Sh : Compose.shouldExecute? c0 ((0 : UInt32) != 0) ((0 ||| 2 ||| 48) &&& (1 : UInt32)).toInt32 = some true := by
     dsimp only [c0]; rw [hcomp]; rfl
-  have hc2Trace : c2.traceEnabled = false := by dsimp only [c2, c1, c0]; rw [hcomp]; rfl
-  have hc3Empty : (Compose.readRememberSlot c2).1 = none := by
+  have hc1EndDef? : Compose.endDefaults? c1 = some c2 := by
     dsimp only [c2, c1, c0]; rw [hcomp]; rfl
+  have hc2Trace : c2.traceEnabled = false := by dsimp only [c2, c1, c0]; rw [hcomp]; rfl
+  have hc2Read? : Compose.readRememberSlot? c2 = some (none, c3) := by
+    dsimp only [c3, c2, c1, c0]; rw [hcomp]; rfl
+  have hc4Write? : Compose.writeRememberSlot? c4 (.ext (.stateRef sid)) = some c5 := by
+    dsimp only [c5, c4, sid, c3, c2, c1, c0]; rw [hcomp]; rfl
   let cidOnKey := hp.closures.size
   let c5r : Compose.ComposerModel JvmVal := {
     inserting := true
@@ -939,8 +940,11 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
   let c7 := Compose.writeRememberSlot c6 (.ext (.closureRef cidOnKey))
   have hlam1 := CalculatorApp_lambda_1_equiv_fuel (d' + 3) subFuel subFuel (by omega)
     (by omega) sid { hp with composer := c5 } jh .initial c5r hc5Read
-  have hc5Empty : (Compose.readRememberSlot c5r).1 = none := by
-    dsimp only [c5r]
+  have hc5rRead? : Compose.readRememberSlot? c5r = some (none, c6) := by
+    dsimp only [c6, c5r]
+    rfl
+  have hc6Write? : Compose.writeRememberSlot? c6 (.ext (.closureRef cidOnKey)) = some c7 := by
+    dsimp only [c7, c6, c5r]
     rfl
   let hpPreScr : CalcHeap := {
     hp with
@@ -988,11 +992,59 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
   let sr2 := (Compose.checkChangedSlot (Jvm.JvmVal.beqVal beqCalcExt) sr1 (.ext (.calcState .initial))).2
   let sr3 := (Compose.readRememberSlot sr2).2
   let sr4 := Compose.writeRememberSlot sr3 (.ext (.closureRef cidKey))
-  let sr5 := (Compose.endRestartGroup sr4).2
+  let sr4a := (Compose.readRememberSlot sr4).2
+  let sr4b := Compose.writeRememberSlot sr4a (.ext (.closureRef cidCol))
+  let sr5 := (Compose.endRestartGroup sr4b).2
   let compScrEnd := Compose.setGroupRestartClosure sr5 scrGroupPath (.ext (.closureRef cidScrRestart))
+  have hsr4Val : sr4 = {
+      inserting := true
+      groups := [
+        { path := appGroupPath, key := (54337357 : Int32),
+          slots := [.ext (.stateRef 0), .ext (.closureRef cidOnKey)],
+          dirty := false, defaultsDirty := false, reads := [0], defaultsReads := [],
+          restartClosure? := none },
+        { path := scrGroupPath, key := (2094116101 : Int32),
+          slots := [.ext (.calcState .initial), .ext (.closureRef cidKey)],
+          dirty := false, defaultsDirty := false, reads := [], defaultsReads := [],
+          restartClosure? := none }
+      ]
+      groupStack := [
+        { path := scrGroupPath, key := 2094116101, kind := .restart, cursor := 2,
+          nextChildOrdinal := 0, lastReadIdx? := none, inDefaults := false, skipped := false },
+        { path := appGroupPath, key := 54337357, kind := .restart, cursor := 2,
+          nextChildOrdinal := 1, lastReadIdx? := none, inDefaults := false, skipped := false }
+      ]
+      topChildOrdinal := 1
+      stateCells := [(0, .ext (.calcState .initial))]
+      nextStateId := 1
+      traceEnabled := false
+    } := rfl
+  have hcompScrEndVal : compScrEnd = {
+      inserting := true
+      groups := [
+        { path := appGroupPath, key := (54337357 : Int32),
+          slots := [.ext (.stateRef 0), .ext (.closureRef cidOnKey)],
+          dirty := false, defaultsDirty := false, reads := [0], defaultsReads := [],
+          restartClosure? := none },
+        { path := scrGroupPath, key := (2094116101 : Int32),
+          slots := [.ext (.calcState .initial), .ext (.closureRef cidKey), .ext (.closureRef cidCol)],
+          dirty := false, defaultsDirty := false, reads := [], defaultsReads := [],
+          restartClosure? := some (.ext (.closureRef cidScrRestart)) }
+      ]
+      groupStack := [{
+        path := appGroupPath, key := 54337357, kind := .restart, cursor := 2,
+        nextChildOrdinal := 1, lastReadIdx? := none, inDefaults := false, skipped := false }]
+      topChildOrdinal := 1
+      stateCells := [(0, .ext (.calcState .initial))]
+      nextStateId := 1
+      traceEnabled := false
+    } := by
+    dsimp only [compScrEnd, sr5, sr4b, sr4a]
+    rw [hsr4Val]
+    rfl
   let hpScrEnd : CalcHeap := {
     emitMosaicNode { hpPreScr with
-      composer := sr4
+      composer := sr4b
       closures := (hpPreScr.closures.push ("CalculatorScreenKt.CalculatorScreen$lambda$0$0",
         [.ext (.closureRef cidOnKey)])).push ("CalculatorScreenKt.CalculatorScreen$lambda$1",
           [.ext (.calcState .initial)]) }
@@ -1005,10 +1057,10 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
   }
   have hhpScr' : stScr.heap = hpScrEnd := by
     rw [hhpScr]
-    dsimp only [hpScrEnd, compScrEnd, sr5, sr4, sr3, sr2, sr1, cidScrRestart, cidCol, cidKey, hpPreScr, cidOnKey,
-      calcScrChildPath, c7, c6, c5r]
-    simp only [Array.size_push]
-    rfl
+    have hsz : hpPreScr.closures.size = cidKey := by dsimp only [hpPreScr, cidKey, cidOnKey]; simp
+    have hpath : calcScrChildPath hpPreScr.composer = scrGroupPath := rfl
+    dsimp only [hpScrEnd, compScrEnd, sr5, sr4b, sr4a, sr4, sr3, sr2, sr1, cidScrRestart, cidCol]
+    rw [hsz, hpath]
   have hscrRun' : Jvm.runJvmRes (mkCalcHooks calcProgLookup (d' + 3) subFuel) subFuel CalculatorScreenKt_CalculatorScreen_prog
       (initCalcJvmState
         [(0, .ext (.calcState .initial)), (1, .ext (.closureRef cidOnKey)), (2, .ext (.modifier none)),
@@ -1017,11 +1069,10 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
       some (.unit, stScr) ∧ stScr.jvmHeap = jh ∧ stScr.heap = hpScrEnd :=
     ⟨hrunScr, hjhScr, hhpScr'⟩
   have htrScrEnd : hpScrEnd.composer.traceEnabled = false := by
-    dsimp only [hpScrEnd, compScrEnd, sr5, sr4, sr3, sr2, sr1, hpPreScr, c7, c6, c5r]
-    rfl
-  have hEndKey : (Compose.endRestartGroup hpScrEnd.composer).1 = some appGroupPath := by
-    dsimp only [hpScrEnd, compScrEnd, sr5, sr4, sr3, sr2, sr1, hpPreScr, c7, c6, c5r]
-    rfl
+    dsimp only [hpScrEnd]; rw [hcompScrEndVal]
+  have hEndKey? : Compose.endRestartGroup? hpScrEnd.composer =
+      some (appGroupPath, (Compose.endRestartGroup hpScrEnd.composer).2) := by
+    dsimp only [hpScrEnd]; rw [hcompScrEndVal]; rfl
   have hnsEnd : hpScrEnd.nodeStack = [] := by
     dsimp only [hpScrEnd, emitMosaicNode, hpPreScr]; rw [hns]
   have hrootEnd : hpScrEnd.emittedRoot? = some (calculatorScreenMosaicNode .initial cidKey) := by
@@ -1070,7 +1121,7 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
         gApp.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
         gScr.path = scrGroupPath ∧
         gScr.key = (2094116101 : Int32) ∧
-        gScr.slots = [.ext (.calcState .initial), .ext (.closureRef cidKey)] ∧
+        gScr.slots = [.ext (.calcState .initial), .ext (.closureRef cidKey), .ext (.closureRef cidCol)] ∧
         gScr.dirty = false ∧
         gScr.restartClosure? = some (.ext (.closureRef cidScrRestart)) := by
     dsimp only [CalculatorScreenKt_CalculatorApp_prog]
@@ -1104,16 +1155,14 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
     rw [runFast_getstatic_calcClean (by dsimp only [Jvm.stepInstr]; rw [hmodStatic]; rfl),
       checkCast_modifier, runFast_astore, runFast_goto']
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
-    rw [runFast_aload]; peel_loc; rw [runFast_endDefaults]
-    rw [show Compose.endDefaults (Compose.startDefaults c0) = c2 from rfl]
+    rw [runFast_aload]; peel_loc
+    rw [show Compose.startDefaults c0 = c1 from rfl, runFast_endDefaults hc1EndDef?]
     rw [runFast_isTraceInProgress' (d' + 3) subFuel _ _ _ (hp := { hp with composer := c2 }) hc2Trace,
       runFast_ifeq_zero]
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
     rw [runFast_aload]; peel_loc; rw [runFast_iconst, runFast_ldcStr, runFast_sourceInfoMarkerStart]
     rw [runFast_aload]; peel_loc; rw [runFast_astore, runFast_iconst, runFast_istore, runFast_iconst, runFast_istore]
-    rw [runFast_aload]; peel_loc; rw [runFast_rememberedValue]
-    dsimp only
-    rw [hc3Empty]
+    rw [runFast_aload]; peel_loc; rw [runFast_rememberedValue hc2Read?]
     dsimp only [Option.getD]
     rw [runFast_astore, runFast_iconst, runFast_istore, runFast_aload]; peel_loc
     rw [runFast_getstatic_calcClean (by dsimp only [Jvm.stepInstr]; rw [hcompStatic]; rfl),
@@ -1123,21 +1172,19 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
     rw [runFast_iconst, runFast_istore, runFast_aload]; peel_loc
     rw [runFast_aconstNull, runFast_iconst, runFast_aconstNull, runFast_mutableStateOfDefault]
     dsimp only
-    rw [runFast_astore, runFast_aload]; peel_loc; rw [runFast_aload]; peel_loc; rw [runFast_updateRememberedValue]
+    rw [runFast_astore, runFast_aload]; peel_loc; rw [runFast_aload]; peel_loc
+    rw [show (Compose.allocMutableState c3 (.ext (.calcState .initial))).2 = c4 from rfl,
+      show (Compose.allocMutableState c3 (.ext (.calcState .initial))).1 = sid from rfl,
+      runFast_updateRememberedValue hc4Write?]
     rw [runFast_aload]; peel_loc; rw [runFast_goto']
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
     rw [runFast_nop, runFast_nop, checkCast_mutableState, runFast_astore]
     rw [runFast_aload]; peel_loc; rw [runFast_sourceInfoMarkerEnd]
     rw [runFast_aload]; peel_loc; rw [runFast_astore, runFast_aload]; peel_loc
-    rw [show Compose.writeRememberSlot (Compose.allocMutableState c3 (.ext (.calcState .initial))).2
-        (.ext (.stateRef (Compose.allocMutableState c3 (.ext (.calcState .initial))).1)) = c5 from rfl]
-    rw [show (Compose.allocMutableState c3 (.ext (.calcState .initial))).1 = sid from rfl]
     rw [invoke_CalculatorApp_lambda_1_step hlam1]
     rw [runFast_aload]; peel_loc; rw [runFast_iconst, runFast_ldcStr, runFast_sourceInfoMarkerStart]
     rw [runFast_aload]; peel_loc; rw [runFast_astore, runFast_iconst, runFast_istore, runFast_iconst, runFast_istore]
-    rw [runFast_aload]; peel_loc; rw [runFast_rememberedValue]
-    dsimp only
-    rw [hc5Empty]
+    rw [runFast_aload]; peel_loc; rw [runFast_rememberedValue hc5rRead?]
     dsimp only [Option.getD]
     rw [runFast_astore, runFast_iconst, runFast_istore, runFast_aload]; peel_loc
     rw [runFast_getstatic_calcClean (by dsimp only [Jvm.stepInstr]; rw [hcompStatic]; rfl),
@@ -1148,7 +1195,7 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
     rw [runFast_invokedynamic_bsm1 parseTags_app_bsm30 bsm_CalculatorApp_lambda_3_0]
     dsimp only [allocClosure]
     rw [runFast_aload]; peel_loc; rw [runFast_swap, runFast_astore]
-    rw [runFast_aload]; peel_loc; rw [runFast_aload]; peel_loc; rw [runFast_updateRememberedValue]
+    rw [runFast_aload]; peel_loc; rw [runFast_aload]; peel_loc; rw [runFast_updateRememberedValue hc6Write?]
     rw [runFast_aload]; peel_loc; rw [runFast_goto']
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
     rw [runFast_nop, runFast_nop, checkCast_function1, runFast_astore]
@@ -1164,16 +1211,13 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
           ((3 : UInt32) &&& (31 : UInt32)) = (432 : UInt32) from by decide]
     rw [show ({
       hp with
-      composer := Compose.writeRememberSlot c6 (.ext (.closureRef cidOnKey))
+      composer := c7
       closures := hp.closures.push ("CalculatorScreenKt.CalculatorApp$lambda$3$0", [.ext (.stateRef sid)])
     } : CalcHeap) = hpPreScr from rfl]
     rw [invoke_CalculatorScreen_step ⟨stScr, hscrRun'⟩]
     rw [runFast_isTraceInProgress' (d' + 3) subFuel _ _ _ htrScrEnd, runFast_ifeq_zero]
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
-    rw [runFast_aload]; peel_loc; rw [runFast_endRestartGroup]
-    dsimp only
-    rw [hEndKey]
-    dsimp only
+    rw [runFast_aload]; peel_loc; rw [runFast_endRestartGroup hEndKey?]
     rw [runFast_dup, runFast_ifnull_fallthrough' rfl]
     rw [runFast_aload]; peel_loc; rw [runFast_aload]; peel_loc; rw [runFast_iload]; peel_loc; rw [hl3]
     rw [runFast_iload]; peel_loc; rw [hl4]
@@ -1195,7 +1239,7 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
     let gScrEnd : Compose.GroupEntry JvmVal := {
       path := scrGroupPath
       key := (2094116101 : Int32)
-      slots := [.ext (.calcState .initial), .ext (.closureRef cidKey)]
+      slots := [.ext (.calcState .initial), .ext (.closureRef cidKey), .ext (.closureRef cidCol)]
       dirty := false
       defaultsDirty := false
       reads := []
@@ -1206,12 +1250,20 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
     · dsimp only [hpScrEnd, hpPreScr]; simp [hsid]
     · dsimp only [hpScrEnd, emitMosaicNode, hpPreScr]; rw [hns]
     · dsimp only [hpScrEnd, emitMosaicNode, hpPreScr]; rw [hns]
-    · dsimp only [hpScrEnd, compScrEnd, sr5, sr4, sr3, sr2, sr1, hpPreScr, c7, c6, c5r]; rfl
-    · dsimp only [hpScrEnd, compScrEnd, sr5, sr4, sr3, sr2, sr1, hpPreScr, c7, c6, c5r]; rfl
-    · dsimp only [hpScrEnd, compScrEnd, sr5, sr4, sr3, sr2, sr1, hpPreScr, c7, c6, c5r]; rfl
-    · dsimp only [hpScrEnd, compScrEnd, sr5, sr4, sr3, sr2, sr1, hpPreScr, c7, c6, c5r]; rfl
-    · dsimp only [hpScrEnd, compScrEnd, sr5, sr4, sr3, sr2, sr1, hpPreScr, c7, c6, c5r, gAppEnd, gScrEnd]
-      simp [hsid]; rfl
+    · dsimp only [hpScrEnd]; rw [hcompScrEndVal]; rfl
+    · dsimp only [hpScrEnd]; rw [hcompScrEndVal]; rfl
+    · dsimp only [hpScrEnd]; rw [hcompScrEndVal]; rfl
+    · dsimp only [hpScrEnd]; rw [hcompScrEndVal]; rfl
+    · dsimp only [hpScrEnd, gAppEnd, gScrEnd]
+      rw [hcompScrEndVal]
+      have hAppSz : (((hpPreScr.closures.push ("CalculatorScreenKt.CalculatorScreen$lambda$0$0",
+          [.ext (.closureRef cidOnKey)])).push ("CalculatorScreenKt.CalculatorScreen$lambda$1",
+            [.ext (.calcState .initial)])).push ("CalculatorScreenKt.CalculatorScreen$lambda$2",
+              [.ext (.calcState .initial), .ext (.closureRef cidOnKey), .ext (.modifier none),
+                .i32 432, .i32 0])).size = cidAppRestart := by
+        dsimp only [hpPreScr, cidAppRestart, cidScrRestart, cidCol, cidKey, cidOnKey]; simp
+      rw [hAppSz]
+      rfl
   obtain ⟨endSt, gApp, gScr, hrunFast, hjh', hclos, hns', hroot, htr, hgs, hcells, hnext,
     hgr, hgp, hgk, hgsl, hgdd, hgdr, hgrc, hsp, hsk, hssl, hsd, hsrc⟩ := hFast
   refine ⟨endSt, gApp, gScr, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hrunFast, hjh',
@@ -1232,7 +1284,7 @@ private theorem startRestart_app_recomp (m : Compose.ComposerModel JvmVal)
 /-- Shared `CalculatorApp(ch = 1, defF = 3)` recomposition driver parameterized by the `CalculatorScreen` outcome. -/
 private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     (hd : 4 ≤ d) (hsub : 150 ≤ subFuel) (hf : 200 ≤ fuel)
-    (initArg cSt : CalculatorState) (cidOnKey cidKey : Nat)
+    (initArg cSt : CalculatorState) (cidOnKey cidKey cidColNew : Nat)
     (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (hins : hp.composer.inserting = false)
     (htrace : hp.composer.traceEnabled = false)
@@ -1268,7 +1320,7 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
       }
       let gScrNew : Compose.GroupEntry JvmVal := {
         gScr with
-        slots := [.ext (.calcState cSt), .ext (.closureRef cidKey)]
+        slots := [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidColNew)]
         dirty := false
         restartClosure? := some (.ext (.closureRef cidScrRestart))
       }
@@ -1323,7 +1375,7 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
       gApp'.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
       gScr'.path = scrGroupPath ∧
       gScr'.key = (2094116101 : Int32) ∧
-      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidColNew)] ∧
       gScr'.dirty = false ∧
       gScr'.restartClosure? = some (.ext (.closureRef cidScrRestart)) := by
   obtain ⟨d', rfl⟩ := Nat.exists_eq_add_of_le' hd
@@ -1335,7 +1387,8 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     hw.staticsClean _ _ (by decide) (by decide)
   let c0 := Compose.startRestartGroup hp.composer 54337357
   let c1 := Compose.startDefaults c0
-  let c2 := Compose.endDefaults (Compose.skipToGroupEnd c1)
+  let c1s := Compose.skipToGroupEnd c1
+  let c2 := Compose.endDefaults c1s
   have hc0Eq : c0 = {
       inserting := false
       groups := [gApp, gScr]
@@ -1355,8 +1408,12 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     rw [hc0Eq]; cases gApp; dsimp only at hgAppPath; subst hgAppPath; rfl
   have hc0DefInv : Compose.getDefaultsInvalid (Compose.startDefaults c0) = false := by
     rw [hc0Eq]; cases gApp; dsimp only at hgAppPath hgAppDefDirty; subst hgAppPath; subst hgAppDefDirty; rfl
+  have hc1Skip? : Compose.skipToGroupEnd? c1 = some c1s := by
+    dsimp only [c1s, c1]; rw [hc0Eq]; rfl
+  have hc1sEndDef? : Compose.endDefaults? c1s = some c2 := by
+    dsimp only [c2, c1s, c1]; rw [hc0Eq]; rfl
   have hc2Trace : c2.traceEnabled = false := by
-    dsimp only [c2, c1]; rw [traceEnabled_endDefaults, traceEnabled_skipToGroupEnd, traceEnabled_startDefaults]
+    dsimp only [c2, c1s, c1]; rw [traceEnabled_endDefaults, traceEnabled_skipToGroupEnd, traceEnabled_startDefaults]
     rw [hc0Eq]
   have hc2Eq : c2 = {
       inserting := false
@@ -1367,13 +1424,10 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
       nextStateId := 1
       traceEnabled := false
     } := by
-    dsimp only [c2, c1]; rw [hc0Eq]
+    dsimp only [c2, c1s, c1]; rw [hc0Eq]
     cases gApp; dsimp only at hgAppPath; subst hgAppPath; rfl
   let gAppClean : Compose.GroupEntry JvmVal := { gApp with defaultsDirty := false }
   let r3 := Compose.readRememberSlot c2
-  have hr3Val : r3.1 = some (.ext (.stateRef 0)) := by
-    dsimp only [r3]; rw [hc2Eq]
-    cases gApp; dsimp only at hgAppPath hgAppSlots; subst hgAppPath; subst hgAppSlots; rfl
   let c3 := r3.2
   have hc3Eq : c3 = {
       inserting := false
@@ -1385,6 +1439,10 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
       traceEnabled := false
     } := by
     dsimp only [c3, r3, gAppClean]; rw [hc2Eq]
+    cases gApp; dsimp only at hgAppPath hgAppSlots; subst hgAppPath; subst hgAppSlots; rfl
+  have hc2Read? : Compose.readRememberSlot? c2 = some (some (.ext (.stateRef 0)), c3) := by
+    rw [hc2Eq, hc3Eq]
+    dsimp only [gAppClean]
     cases gApp; dsimp only at hgAppPath hgAppSlots; subst hgAppPath; subst hgAppSlots; rfl
   let gAppRead : Compose.GroupEntry JvmVal :=
     { gApp with
@@ -1407,11 +1465,6 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     rfl
   have hlam1 := CalculatorApp_lambda_1_equiv_fuel (d' + 3) subFuel subFuel (by omega)
     (by omega) 0 { hp with composer := c3 } jh cSt c4 hc3Read
-  let r5 := Compose.readRememberSlot c4
-  have hr5Val : r5.1 = some (.ext (.closureRef cidOnKey)) := by
-    dsimp only [r5, c4, gAppRead]
-    cases gApp; dsimp only at hgAppPath hgAppSlots; subst hgAppPath; subst hgAppSlots; rfl
-  let c5 := r5.2
   let comp5 : Compose.ComposerModel JvmVal := {
       inserting := false
       groups := [gAppRead, gScr]
@@ -1421,13 +1474,13 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
       nextStateId := 1
       traceEnabled := false
     }
-  have hc5Eq' : c5 = comp5 := by
-    dsimp only [c5, r5, c4, comp5, gAppRead]
+  have hc4Read? : Compose.readRememberSlot? c4 = some (some (.ext (.closureRef cidOnKey)), comp5) := by
+    dsimp only [c4, comp5, gAppRead]
     cases gApp; dsimp only at hgAppPath hgAppSlots; subst hgAppPath; subst hgAppSlots; rfl
   let cidAppRestart := scrClosures.size
   let gScrNew : Compose.GroupEntry JvmVal := {
     gScr with
-    slots := [.ext (.calcState cSt), .ext (.closureRef cidKey)]
+    slots := [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidColNew)]
     dirty := false
     restartClosure? := some (.ext (.closureRef cidScrRestart))
   }
@@ -1447,7 +1500,8 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     emittedRoot? := some (calculatorScreenMosaicNode cSt cidKey)
   }
   have htrScrEnd : hpScrEnd.composer.traceEnabled = false := rfl
-  have hEndKey : (Compose.endRestartGroup hpScrEnd.composer).1 = some appGroupPath := rfl
+  have hEndKey? : Compose.endRestartGroup? hpScrEnd.composer =
+      some (appGroupPath, (Compose.endRestartGroup hpScrEnd.composer).2) := rfl
   let locs0 : Nat → JvmVal :=
     @setLocal CalcExt
       (@setLocal CalcExt
@@ -1487,7 +1541,7 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
         gApp'.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
         gScr'.path = scrGroupPath ∧
         gScr'.key = (2094116101 : Int32) ∧
-        gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+        gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidColNew)] ∧
         gScr'.dirty = false ∧
         gScr'.restartClosure? = some (.ext (.closureRef cidScrRestart)) := by
     dsimp only [CalculatorScreenKt_CalculatorApp_prog]
@@ -1517,19 +1571,17 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [runFast_ifeq_zero]
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
-    rw [runFast_aload]; peel_loc; rw [runFast_skipToGroupEnd]
+    rw [runFast_aload]; peel_loc
+    rw [show Compose.startDefaults c0 = c1 from rfl, runFast_skipToGroupEnd hc1Skip?]
     rw [runFast_iload]; peel_loc; rw [hl4, runFast_iconst, runFast_iand, runFast_ifeq_nonzero (by decide)]
     rw [runFast_iload]; peel_loc; rw [runFast_iconst, runFast_iand, runFast_istore]
-    rw [runFast_aload]; peel_loc; rw [runFast_endDefaults]
-    rw [show Compose.endDefaults (Compose.skipToGroupEnd (Compose.startDefaults c0)) = c2 from rfl]
+    rw [runFast_aload]; peel_loc; rw [runFast_endDefaults hc1sEndDef?]
     rw [runFast_isTraceInProgress' (d' + 3) subFuel _ _ _ (hp := { hp with composer := c2 }) hc2Trace,
       runFast_ifeq_zero]
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
     rw [runFast_aload]; peel_loc; rw [runFast_iconst, runFast_ldcStr, runFast_sourceInfoMarkerStart]
     rw [runFast_aload]; peel_loc; rw [runFast_astore, runFast_iconst, runFast_istore, runFast_iconst, runFast_istore]
-    rw [runFast_aload]; peel_loc; rw [runFast_rememberedValue]
-    dsimp only
-    rw [hr3Val]
+    rw [runFast_aload]; peel_loc; rw [runFast_rememberedValue hc2Read?]
     dsimp only [Option.getD]
     rw [runFast_astore, runFast_iconst, runFast_istore, runFast_aload]; peel_loc
     rw [runFast_getstatic_calcClean (by dsimp only [Jvm.stepInstr]; rw [hcompStatic]; rfl),
@@ -1539,13 +1591,10 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     rw [runFast_aload]; peel_loc; rw [runFast_nop, runFast_nop, checkCast_mutableState, runFast_astore]
     rw [runFast_aload]; peel_loc; rw [runFast_sourceInfoMarkerEnd]
     rw [runFast_aload]; peel_loc; rw [runFast_astore, runFast_aload]; peel_loc
-    rw [show (Compose.readRememberSlot c2).2 = c3 from rfl]
     rw [invoke_CalculatorApp_lambda_1_step hlam1]
     rw [runFast_aload]; peel_loc; rw [runFast_iconst, runFast_ldcStr, runFast_sourceInfoMarkerStart]
     rw [runFast_aload]; peel_loc; rw [runFast_astore, runFast_iconst, runFast_istore, runFast_iconst, runFast_istore]
-    rw [runFast_aload]; peel_loc; rw [runFast_rememberedValue]
-    dsimp only
-    rw [hr5Val]
+    rw [runFast_aload]; peel_loc; rw [runFast_rememberedValue hc4Read?]
     dsimp only [Option.getD]
     rw [runFast_astore, runFast_iconst, runFast_istore, runFast_aload]; peel_loc
     rw [runFast_getstatic_calcClean (by dsimp only [Jvm.stepInstr]; rw [hcompStatic]; rfl),
@@ -1565,7 +1614,6 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     rw [show (48 : UInt32) ||| (0 : UInt32) ||| (896 : UInt32) &&&
         (((1 : UInt32) ||| (2 : UInt32) ||| (48 : UInt32)) &&& (4294967281 : UInt32)) <<<
           ((3 : UInt32) &&& (31 : UInt32)) = (432 : UInt32) from by decide]
-    rw [show (Compose.readRememberSlot c4).2 = comp5 from hc5Eq']
     have hscr' : ∃ stScr,
         Jvm.runJvmRes (mkCalcHooks calcProgLookup (d' + 3) subFuel) subFuel CalculatorScreenKt_CalculatorScreen_prog
             (initCalcJvmState
@@ -1578,10 +1626,7 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     rw [invoke_CalculatorScreen_step hscr']
     rw [runFast_isTraceInProgress' (d' + 3) subFuel _ _ _ (hp := hpScrEnd) htrScrEnd, runFast_ifeq_zero]
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
-    rw [runFast_aload]; peel_loc; rw [runFast_endRestartGroup]
-    dsimp only
-    rw [hEndKey]
-    dsimp only
+    rw [runFast_aload]; peel_loc; rw [runFast_endRestartGroup hEndKey?]
     rw [runFast_dup, runFast_ifnull_fallthrough' rfl]
     rw [runFast_aload]; peel_loc; rw [hl0, runFast_aload]; peel_loc; rw [hl1]
     rw [runFast_iload]; peel_loc; rw [hl3, runFast_iload]; peel_loc; rw [hl4]
@@ -1607,7 +1652,7 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
 /-- Core recomposition equivalence for `CalculatorApp(ch = 1, defF = 3)` when `oldSt ≠ cSt`. -/
 theorem CalculatorApp_recompose_equiv (d subFuel fuel : Nat)
     (hd : 4 ≤ d) (hsub : 150 ≤ subFuel) (hf : 200 ≤ fuel)
-    (initArg cSt oldSt : CalculatorState) (hne : oldSt ≠ cSt) (cidOnKey cidKey : Nat)
+    (initArg cSt oldSt : CalculatorState) (hne : oldSt ≠ cSt) (cidOnKey cidKey oldCol : Nat)
     (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (hins : hp.composer.inserting = false)
     (htrace : hp.composer.traceEnabled = false)
@@ -1625,7 +1670,7 @@ theorem CalculatorApp_recompose_equiv (d subFuel fuel : Nat)
     (hgAppDefReads : gApp.defaultsReads = [])
     (hgScrPath : gScr.path = scrGroupPath)
     (hgScrKey : gScr.key = (2094116101 : Int32))
-    (hgScrSlots : gScr.slots = [.ext (.calcState oldSt), .ext (.closureRef cidKey)])
+    (hgScrSlots : gScr.slots = [.ext (.calcState oldSt), .ext (.closureRef cidKey), .ext (.closureRef oldCol)])
     (hw : HasCalcWhenMappings jh)
     (hsing : HasSingletonRowLambdas jh hp.closures) :
     let cidCol := hp.closures.size
@@ -1661,7 +1706,7 @@ theorem CalculatorApp_recompose_equiv (d subFuel fuel : Nat)
       gApp'.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
       gScr'.path = scrGroupPath ∧
       gScr'.key = (2094116101 : Int32) ∧
-      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)] ∧
       gScr'.dirty = false ∧
       gScr'.restartClosure? = some (.ext (.closureRef cidScrRestart)) := by
   let gAppRead : Compose.GroupEntry JvmVal :=
@@ -1682,14 +1727,14 @@ theorem CalculatorApp_recompose_equiv (d subFuel fuel : Nat)
   }
   let hpPreScr : CalcHeap := { hp with composer := comp5 }
   have hscrRaw := CalculatorScreen_recompose_equiv (d - 1) subFuel subFuel (by omega) (by omega)
-    (by omega) oldSt cSt hne (.ext (.closureRef cidOnKey)) rfl cidKey hpPreScr jh
+    (by omega) oldSt cSt hne (.ext (.closureRef cidOnKey)) rfl cidKey oldCol hpPreScr jh
     rfl rfl gScr (by exact hgScrPath) hgScrSlots
     (.inr ⟨gAppRead, fApp, rfl, hgAppPath, rfl, rfl, rfl, rfl⟩)
     hw.errSwitch hw.staticsClean hsing
   obtain ⟨stScr, hrunScr, hjhScr, hhpScr⟩ := hscrRaw
   let gScrNew : Compose.GroupEntry JvmVal := {
     gScr with
-    slots := [.ext (.calcState cSt), .ext (.closureRef cidKey)]
+    slots := [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef hp.closures.size)]
     dirty := false
     restartClosure? := some (.ext (.closureRef (hp.closures.size + 1)))
   }
@@ -1706,7 +1751,9 @@ theorem CalculatorApp_recompose_equiv (d subFuel fuel : Nat)
       let sr1 := Compose.startRestartGroup comp5 2094116101
       let sr2 := (Compose.checkChangedSlot (Jvm.JvmVal.beqVal beqCalcExt) sr1 (.ext (.calcState cSt))).2
       let sr3 := (Compose.readRememberSlot sr2).2
-      let sr4 := (Compose.endRestartGroup sr3).2
+      let sr3a := (Compose.readRememberSlot sr3).2
+      let sr3b := Compose.writeRememberSlot sr3a (.ext (.closureRef hp.closures.size))
+      let sr4 := (Compose.endRestartGroup sr3b).2
       Compose.setGroupRestartClosure sr4 (calcScrChildPath comp5) (.ext (.closureRef (hp.closures.size + 1))) = compScrEnd := by
     dsimp only [comp5, fApp, compScrEnd, gAppRead, gScrNew, calcScrChildPath]
     cases gApp; cases gScr; dsimp only at hgAppPath hgScrPath hgScrSlots
@@ -1726,7 +1773,7 @@ theorem CalculatorApp_recompose_equiv (d subFuel fuel : Nat)
     rw [hcompScrEndEq]
   dsimp only
   simpa [Array.size_push] using
-    CalculatorApp_recompose_core d subFuel fuel hd hsub hf initArg cSt cidOnKey cidKey hp jh
+    CalculatorApp_recompose_core d subFuel fuel hd hsub hf initArg cSt cidOnKey cidKey hp.closures.size hp jh
       hins htrace hgs htop hcells hnext gApp gScr hgroups hgAppPath hgAppKey hgAppSlots hgAppDefDirty hgAppDefReads
       hgScrPath hgScrKey hw
       ((hp.closures.push ("CalculatorScreenKt.CalculatorScreen$lambda$1", [.ext (.calcState cSt)])).push
@@ -1739,7 +1786,7 @@ theorem CalculatorApp_recompose_equiv (d subFuel fuel : Nat)
 (`CalculatorScreen` takes the `skipToGroupEnd` fast path). -/
 theorem CalculatorApp_recompose_skip_equiv (d subFuel fuel : Nat)
     (hd : 4 ≤ d) (hsub : 150 ≤ subFuel) (hf : 200 ≤ fuel)
-    (initArg cSt : CalculatorState) (cidOnKey cidKey : Nat)
+    (initArg cSt : CalculatorState) (cidOnKey cidKey cidCol : Nat)
     (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (hins : hp.composer.inserting = false)
     (htrace : hp.composer.traceEnabled = false)
@@ -1758,7 +1805,7 @@ theorem CalculatorApp_recompose_skip_equiv (d subFuel fuel : Nat)
     (hgAppDefReads : gApp.defaultsReads = [])
     (hgScrPath : gScr.path = scrGroupPath)
     (hgScrKey : gScr.key = (2094116101 : Int32))
-    (hgScrSlots : gScr.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)])
+    (hgScrSlots : gScr.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)])
     (hgScrClean : gScr.dirty = false)
     (hw : HasCalcWhenMappings jh) :
     let cidScrRestart := hp.closures.size
@@ -1792,7 +1839,7 @@ theorem CalculatorApp_recompose_skip_equiv (d subFuel fuel : Nat)
       gApp'.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
       gScr'.path = scrGroupPath ∧
       gScr'.key = (2094116101 : Int32) ∧
-      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)] ∧
       gScr'.dirty = false ∧
       gScr'.restartClosure? = some (.ext (.closureRef cidScrRestart)) := by
   let gAppRead : Compose.GroupEntry JvmVal :=
@@ -1813,13 +1860,13 @@ theorem CalculatorApp_recompose_skip_equiv (d subFuel fuel : Nat)
   }
   let hpPreScr : CalcHeap := { hp with composer := comp5 }
   have hscrRaw := CalculatorScreen_skip_equiv_ch (d - 1) subFuel subFuel (by omega) (by omega)
-    432 (Or.inr rfl) cSt (.ext (.closureRef cidOnKey)) rfl cidKey hpPreScr jh rfl gScr
+    432 (Or.inr rfl) cSt (.ext (.closureRef cidOnKey)) rfl cidKey cidCol hpPreScr jh rfl gScr
     (by exact hgScrPath) hgScrSlots hgScrClean
     (.inr ⟨gAppRead, fApp, rfl, hgAppPath, rfl, rfl, rfl, rfl⟩)
   obtain ⟨stScr, hrunScr, hjhScr, hhpScr⟩ := hscrRaw
   let gScrNew : Compose.GroupEntry JvmVal := {
     gScr with
-    slots := [.ext (.calcState cSt), .ext (.closureRef cidKey)]
+    slots := [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)]
     dirty := false
     restartClosure? := some (.ext (.closureRef hp.closures.size))
   }
@@ -1855,7 +1902,7 @@ theorem CalculatorApp_recompose_skip_equiv (d subFuel fuel : Nat)
     rw [hcompScrEndEq]
   dsimp only
   simpa [Array.size_push] using
-    CalculatorApp_recompose_core d subFuel fuel hd hsub hf initArg cSt cidOnKey cidKey hp jh
+    CalculatorApp_recompose_core d subFuel fuel hd hsub hf initArg cSt cidOnKey cidKey cidCol hp jh
       hins htrace hgs htop hcells hnext gApp gScr hgroups hgAppPath hgAppKey hgAppSlots hgAppDefDirty hgAppDefReads
       hgScrPath hgScrKey hw
       (hp.closures.push ("CalculatorScreenKt.CalculatorScreen$lambda$2",
@@ -1868,7 +1915,7 @@ set_option maxRecDepth 4096 in
 private theorem CalculatorApp_lambda_4_core (d subFuel fuel : Nat)
     (hd : 5 ≤ d) (hf : 20 ≤ fuel)
     (initArg cSt : CalculatorState) (chArg unusedFlags : UInt32)
-    (hch : chArg = 0 ∨ chArg = 1) (cidOnKey cidKey : Nat)
+    (hch : chArg = 0 ∨ chArg = 1) (cidOnKey cidKey cidColNew : Nat)
     (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (hw : HasCalcWhenMappings jh)
     (scrClosures : Array (String × List JvmVal)) (cidScrRestart : Nat)
@@ -1901,7 +1948,7 @@ private theorem CalculatorApp_lambda_4_core (d subFuel fuel : Nat)
         gApp'.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
         gScr'.path = scrGroupPath ∧
         gScr'.key = (2094116101 : Int32) ∧
-        gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+        gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidColNew)] ∧
         gScr'.dirty = false ∧
         gScr'.restartClosure? = some (.ext (.closureRef cidScrRestart))) :
     let cidAppRestart := scrClosures.size
@@ -1932,7 +1979,7 @@ private theorem CalculatorApp_lambda_4_core (d subFuel fuel : Nat)
       gApp'.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
       gScr'.path = scrGroupPath ∧
       gScr'.key = (2094116101 : Int32) ∧
-      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidColNew)] ∧
       gScr'.dirty = false ∧
       gScr'.restartClosure? = some (.ext (.closureRef cidScrRestart)) := by
   obtain ⟨d', rfl⟩ := Nat.exists_eq_add_of_le' hd
@@ -2015,7 +2062,7 @@ private theorem CalculatorApp_lambda_4_core (d subFuel fuel : Nat)
 theorem CalculatorApp_lambda_4_equiv (d subFuel fuel : Nat)
     (hd : 5 ≤ d) (hsub : 200 ≤ subFuel) (hf : 20 ≤ fuel)
     (initArg cSt oldSt : CalculatorState) (hne : oldSt ≠ cSt) (chArg unusedFlags : UInt32)
-    (hch : chArg = 0 ∨ chArg = 1) (cidOnKey cidKey : Nat)
+    (hch : chArg = 0 ∨ chArg = 1) (cidOnKey cidKey oldCol : Nat)
     (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (hins : hp.composer.inserting = false)
     (htrace : hp.composer.traceEnabled = false)
@@ -2033,7 +2080,7 @@ theorem CalculatorApp_lambda_4_equiv (d subFuel fuel : Nat)
     (hgAppDefReads : gApp.defaultsReads = [])
     (hgScrPath : gScr.path = scrGroupPath)
     (hgScrKey : gScr.key = (2094116101 : Int32))
-    (hgScrSlots : gScr.slots = [.ext (.calcState oldSt), .ext (.closureRef cidKey)])
+    (hgScrSlots : gScr.slots = [.ext (.calcState oldSt), .ext (.closureRef cidKey), .ext (.closureRef oldCol)])
     (hw : HasCalcWhenMappings jh)
     (hsing : HasSingletonRowLambdas jh hp.closures) :
     let cidCol := hp.closures.size
@@ -2069,19 +2116,19 @@ theorem CalculatorApp_lambda_4_equiv (d subFuel fuel : Nat)
       gApp'.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
       gScr'.path = scrGroupPath ∧
       gScr'.key = (2094116101 : Int32) ∧
-      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)] ∧
       gScr'.dirty = false ∧
       gScr'.restartClosure? = some (.ext (.closureRef cidScrRestart)) := by
   dsimp only
   simpa [Array.size_push] using
-    CalculatorApp_lambda_4_core d subFuel fuel hd hf initArg cSt chArg unusedFlags hch cidOnKey cidKey hp jh hw
+    CalculatorApp_lambda_4_core d subFuel fuel hd hf initArg cSt chArg unusedFlags hch cidOnKey cidKey hp.closures.size hp jh hw
       ((hp.closures.push ("CalculatorScreenKt.CalculatorScreen$lambda$1", [.ext (.calcState cSt)])).push
         ("CalculatorScreenKt.CalculatorScreen$lambda$2",
           [.ext (.calcState cSt), .ext (.closureRef cidOnKey), .ext (.modifier none), .i32 432, .i32 0]))
       (hp.closures.size + 1)
       (by
         have hApp := CalculatorApp_recompose_equiv (d - 1) subFuel subFuel (by omega) (by omega) (by omega)
-          initArg cSt oldSt hne cidOnKey cidKey hp jh hins htrace hns hgs htop hcells hnext gApp gScr hgroups
+          initArg cSt oldSt hne cidOnKey cidKey oldCol hp jh hins htrace hns hgs htop hcells hnext gApp gScr hgroups
           hgAppPath hgAppKey hgAppSlots hgAppDefDirty hgAppDefReads hgScrPath hgScrKey hgScrSlots hw hsing
         simpa [Array.size_push] using hApp)
 
@@ -2089,7 +2136,7 @@ theorem CalculatorApp_lambda_4_equiv (d subFuel fuel : Nat)
 theorem CalculatorApp_lambda_4_skip_equiv (d subFuel fuel : Nat)
     (hd : 5 ≤ d) (hsub : 200 ≤ subFuel) (hf : 20 ≤ fuel)
     (initArg cSt : CalculatorState) (chArg unusedFlags : UInt32)
-    (hch : chArg = 0 ∨ chArg = 1) (cidOnKey cidKey : Nat)
+    (hch : chArg = 0 ∨ chArg = 1) (cidOnKey cidKey cidCol : Nat)
     (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
     (hins : hp.composer.inserting = false)
     (htrace : hp.composer.traceEnabled = false)
@@ -2108,7 +2155,7 @@ theorem CalculatorApp_lambda_4_skip_equiv (d subFuel fuel : Nat)
     (hgAppDefReads : gApp.defaultsReads = [])
     (hgScrPath : gScr.path = scrGroupPath)
     (hgScrKey : gScr.key = (2094116101 : Int32))
-    (hgScrSlots : gScr.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)])
+    (hgScrSlots : gScr.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)])
     (hgScrClean : gScr.dirty = false)
     (hw : HasCalcWhenMappings jh) :
     let cidScrRestart := hp.closures.size
@@ -2142,18 +2189,18 @@ theorem CalculatorApp_lambda_4_skip_equiv (d subFuel fuel : Nat)
       gApp'.restartClosure? = some (.ext (.closureRef cidAppRestart)) ∧
       gScr'.path = scrGroupPath ∧
       gScr'.key = (2094116101 : Int32) ∧
-      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+      gScr'.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)] ∧
       gScr'.dirty = false ∧
       gScr'.restartClosure? = some (.ext (.closureRef cidScrRestart)) := by
   dsimp only
   simpa [Array.size_push] using
-    CalculatorApp_lambda_4_core d subFuel fuel hd hf initArg cSt chArg unusedFlags hch cidOnKey cidKey hp jh hw
+    CalculatorApp_lambda_4_core d subFuel fuel hd hf initArg cSt chArg unusedFlags hch cidOnKey cidKey cidCol hp jh hw
       (hp.closures.push ("CalculatorScreenKt.CalculatorScreen$lambda$2",
         [.ext (.calcState cSt), .ext (.closureRef cidOnKey), .ext (.modifier none), .i32 432, .i32 0]))
       hp.closures.size
       (by
         have hApp := CalculatorApp_recompose_skip_equiv (d - 1) subFuel subFuel (by omega) (by omega) (by omega)
-          initArg cSt cidOnKey cidKey hp jh hins htrace hns hgs htop hcells hnext hroot gApp gScr hgroups
+          initArg cSt cidOnKey cidKey cidCol hp jh hins htrace hns hgs htop hcells hnext hroot gApp gScr hgroups
           hgAppPath hgAppKey hgAppSlots hgAppDefDirty hgAppDefReads hgScrPath hgScrKey hgScrSlots hgScrClean hw
         simpa [Array.size_push] using hApp)
 
@@ -2168,7 +2215,7 @@ structure ValidCalculatorAppHeap (cSt : CalculatorState) (jh : Jvm.JvmHeap CalcE
   emptyGroupStack : hp.composer.groupStack = []
   stateCellsEq : hp.composer.stateCells = [(0, .ext (.calcState cSt))]
   nextStateIdEq : hp.composer.nextStateId = 1
-  groupsShape : ∃ gApp gScr cidOnKey cidKey appRestart scrRestart chFlag,
+  groupsShape : ∃ gApp gScr cidOnKey cidKey cidCol appRestart scrRestart chFlag,
     hp.composer.groups = [gApp, gScr] ∧
     gApp.path = appGroupPath ∧
     gApp.key = (54337357 : Int32) ∧
@@ -2178,7 +2225,7 @@ structure ValidCalculatorAppHeap (cSt : CalculatorState) (jh : Jvm.JvmHeap CalcE
     gApp.restartClosure? = some (.ext (.closureRef appRestart)) ∧
     gScr.path = scrGroupPath ∧
     gScr.key = (2094116101 : Int32) ∧
-    gScr.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+    gScr.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)] ∧
     gScr.dirty = false ∧
     gScr.restartClosure? = some (.ext (.closureRef scrRestart)) ∧
     hp.closures[cidOnKey]? = some ("CalculatorScreenKt.CalculatorApp$lambda$3$0", [.ext (.stateRef 0)]) ∧
@@ -2301,7 +2348,7 @@ theorem ValidCalculatorAppHeap.renders_expected {cSt : CalculatorState} {jh : Jv
     ∃ tree,
       hp.emittedRoot? = some tree ∧
       Mosaic.renderMosaic tree = expectedCalculatorScreen cSt := by
-  rcases hinv.groupsShape with ⟨_, _, _, cidKey, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hroot⟩
+  rcases hinv.groupsShape with ⟨_, _, _, cidKey, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hroot⟩
   exact ⟨calculatorScreenMosaicNode cSt cidKey, hroot, calculatorScreenMosaicNode_render cSt cidKey⟩
 
 /-- Initial `CalculatorApp` bytecode composition establishes `ValidCalculatorAppHeap .initial` and renders
@@ -2339,7 +2386,7 @@ theorem CalculatorApp_initial_renders_expected (d subFuel fuel : Nat)
     stateCellsEq := hcells
     nextStateIdEq := hnext
     groupsShape := by
-      refine ⟨gApp, gScr, cidOnKey, cidKey, cidAppRestart, cidScrRestart, 0,
+      refine ⟨gApp, gScr, cidOnKey, cidKey, cidCol, cidAppRestart, cidScrRestart, 0,
         hgr, hgp, hgk, hgsl, hgdd, hgdr, hgrc, hsp, hsk, hssl, hsd, hsrc, ?_, ?_, Or.inl rfl, ?_, hroot⟩
       · rw [hclos]; rfl
       · rw [hclos]; rfl
@@ -2347,6 +2394,105 @@ theorem CalculatorApp_initial_renders_expected (d subFuel fuel : Nat)
   }
   exact ⟨endSt, calculatorScreenMosaicNode .initial cidKey, hrun, hInv, hroot,
     calculatorScreenMosaicNode_render .initial cidKey⟩
+
+/-- End-to-end bytecode equivalence for `CalculatorScreenKt.CalculatorScreen$lambda$0$0` wired directly to
+`CalculatorApp$lambda$3$0` (no abstract `runJvmRes` hypotheses): maps any terminal key string and, when mapped,
+updates snapshot state cell `0` to `reduceCalculatorStateModel cSt k`. -/
+theorem CalculatorScreen_lambda_0_0_app_equiv (d subFuel fuel : Nat)
+    (hd : 5 ≤ d) (hsub : 80 ≤ subFuel) (hf : 100 ≤ fuel)
+    (cSt : CalculatorState) (keyStr : String) (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
+    (hw : HasCalcWhenMappings jh)
+    (hgs : hp.composer.groupStack = [])
+    (hcells : hp.composer.stateCells = [(0, .ext (.calcState cSt))])
+    (cidOnKey : Nat)
+    (hClosOnKey : hp.closures[cidOnKey]? = some ("CalculatorScreenKt.CalculatorApp$lambda$3$0", [.ext (.stateRef 0)])) :
+    ∃ endSt handled,
+      Jvm.runJvmRes (mkCalcHooks calcProgLookup d subFuel) fuel CalculatorScreenKt_CalculatorScreen_lambda_0_0_prog
+          (initCalcJvmState [(0, .ext (.closureRef cidOnKey)), (1, .ext (.keyEvent keyStr))] hp jh) =
+        some (.i32 (if handled then 1 else 0), endSt) ∧
+      handled = (mapTerminalKeyModel keyStr).isSome ∧
+      endSt.jvmHeap = jh := by
+  have hInvoke : ∀ k : CalculatorKey,
+      ∃ hp' jh' res subEnd,
+        hp.closures[cidOnKey]? = some ("CalculatorScreenKt.CalculatorApp$lambda$3$0", [.ext (.stateRef 0)]) ∧
+        calcProgLookup "CalculatorScreenKt.CalculatorApp$lambda$3$0" = some CalculatorScreenKt_CalculatorApp_lambda_3_0_prog ∧
+        Jvm.runJvmRes (mkCalcHooks calcProgLookup (d - 1) subFuel) subFuel CalculatorScreenKt_CalculatorApp_lambda_3_0_prog
+            (initCalcJvmState [(0, .ext (.stateRef 0)), (1, .ext (.calcKey k))] hp jh) =
+          some (res, subEnd) ∧
+        res.isCat2 = false ∧
+        subEnd.jvmHeap = jh' ∧ subEnd.heap = hp' := by
+    intro k
+    have hread : Compose.readMutableState hp.composer 0 = some (.ext (.calcState cSt), hp.composer) := by
+      dsimp only [Compose.readMutableState]
+      rw [hcells, hgs]
+      unfold_ui_priv
+      dsimp only [List.find?]
+      rw [show (0 == 0) = true from rfl, ← hcells]
+      dsimp only
+      rw [← hgs]
+    let newSt := reduceCalculatorStateModel cSt k
+    let comp2 : Compose.ComposerModel JvmVal :=
+      if (Jvm.JvmVal.beqVal beqCalcExt) (.ext (.calcState cSt)) (.ext (.calcState newSt)) then hp.composer
+      else
+        { hp.composer with
+          stateCells := [(0, .ext (.calcState newSt))]
+          groups := hp.composer.groups.map fun g =>
+            { g with dirty := g.dirty || (0 ∈ g.reads), defaultsDirty := g.defaultsDirty || (0 ∈ g.defaultsReads) } }
+    have hwrite : Compose.writeMutableState (Jvm.JvmVal.beqVal beqCalcExt) hp.composer 0
+        (.ext (.calcState newSt)) = some comp2 := by
+      dsimp only [Compose.writeMutableState]
+      rw [hcells]
+      dsimp only [List.find?]
+      rw [show (0 == 0) = true from rfl]
+      cases hbeq : (Jvm.JvmVal.beqVal beqCalcExt (.ext (.calcState cSt)) (.ext (.calcState newSt))) <;>
+        dsimp only [comp2] <;> simp [hbeq]
+    obtain ⟨subEnd, hrun30, hjh30, hhp30⟩ :=
+      CalculatorApp_lambda_3_0_equiv (d - 1) subFuel subFuel (by omega) (by omega) (by omega)
+        0 k cSt hp jh hw hp.composer comp2 hread hwrite
+    exact ⟨{ hp with composer := comp2 }, jh, .ext .unit, subEnd, hClosOnKey, rfl, hrun30, rfl, hjh30, hhp30⟩
+  obtain ⟨endSt, handled, hrun, hMatch⟩ :=
+    CalculatorScreen_lambda_0_0_equiv d subFuel fuel (by omega) (by omega) (by omega)
+      cidOnKey keyStr hp jh hw.staticsClean
+      "CalculatorScreenKt.CalculatorApp$lambda$3$0" (some (.ext (.stateRef 0)))
+      CalculatorScreenKt_CalculatorApp_lambda_3_0_prog hInvoke
+  cases hmap : mapTerminalKeyModel keyStr with
+  | none =>
+    rw [hmap] at hMatch
+    exact ⟨endSt, handled, hrun, by rw [hMatch.1]; rfl, hMatch.2.1⟩
+  | some k =>
+    rw [hmap] at hMatch
+    rcases hMatch with ⟨rfl, res0, subEnd, _, _, hRun30, hjhSub, _⟩
+    have hread : Compose.readMutableState hp.composer 0 = some (.ext (.calcState cSt), hp.composer) := by
+      dsimp only [Compose.readMutableState]
+      rw [hcells, hgs]
+      unfold_ui_priv
+      dsimp only [List.find?]
+      rw [show (0 == 0) = true from rfl, ← hcells]
+      dsimp only
+      rw [← hgs]
+    let newSt := reduceCalculatorStateModel cSt k
+    let comp2 : Compose.ComposerModel JvmVal :=
+      if (Jvm.JvmVal.beqVal beqCalcExt) (.ext (.calcState cSt)) (.ext (.calcState newSt)) then hp.composer
+      else
+        { hp.composer with
+          stateCells := [(0, .ext (.calcState newSt))]
+          groups := hp.composer.groups.map fun g =>
+            { g with dirty := g.dirty || (0 ∈ g.reads), defaultsDirty := g.defaultsDirty || (0 ∈ g.defaultsReads) } }
+    have hwrite : Compose.writeMutableState (Jvm.JvmVal.beqVal beqCalcExt) hp.composer 0
+        (.ext (.calcState newSt)) = some comp2 := by
+      dsimp only [Compose.writeMutableState]
+      rw [hcells]
+      dsimp only [List.find?]
+      rw [show (0 == 0) = true from rfl]
+      cases hbeq : (Jvm.JvmVal.beqVal beqCalcExt (.ext (.calcState cSt)) (.ext (.calcState newSt))) <;>
+        dsimp only [comp2] <;> simp [hbeq]
+    obtain ⟨detEnd, hdetRun, hjhDet, _⟩ :=
+      CalculatorApp_lambda_3_0_equiv (d - 1) subFuel subFuel (by omega) (by omega) (by omega)
+        0 k cSt hp jh hw hp.composer comp2 hread hwrite
+    rw [hdetRun] at hRun30
+    simp only [Option.some.injEq, Prod.mk.injEq] at hRun30
+    rcases hRun30 with ⟨_, rfl⟩
+    exact ⟨endSt, true, hrun, rfl, by rw [← hjhSub, hjhDet]⟩
 
 /-- One key-dispatch + recomposition cycle on JVM preserves `ValidCalculatorAppHeap` and renders the
 exact updated `expectedCalculatorScreen`. -/
@@ -2372,7 +2518,7 @@ theorem CalculatorApp_dispatchKeyEvent_and_recompose (depth fuel : Nat)
            recompSt.heap.emittedRoot? = some tree ∧
            Mosaic.renderMosaic tree = expectedCalculatorScreen expectedSt) := by
   intro expectedSt
-  rcases hinv.groupsShape with ⟨gApp, gScr, cidOnKey, cidKey, appRestart, scrRestart, chFlag,
+  rcases hinv.groupsShape with ⟨gApp, gScr, cidOnKey, cidKey, cidCol, appRestart, scrRestart, chFlag,
     hgr, hgp, hgk, hgsl, hgdd, hgdr, hgrc, hsp, hsk, hssl, hsd, hsrc, hClosOnKey, hClosKey, hch, hClosApp, hroot⟩
   have hdispHandler : st.heap.emittedRoot?.bind Mosaic.findKeyHandler? = some cidKey := by
     rw [hroot]; rfl
@@ -2500,7 +2646,7 @@ theorem CalculatorApp_dispatchKeyEvent_and_recompose (depth fuel : Nat)
       · exact ⟨hgp, hgk, hgsl, hgdd, hgdr, hgrc⟩
       · exact ⟨hgp, hgk, hgsl, by simp [hgdd, hgdr], hgdr, hgrc⟩
     have hgScr2Eq : gScr2.path = scrGroupPath ∧ gScr2.key = (2094116101 : Int32) ∧
-        gScr2.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey)] ∧
+        gScr2.slots = [.ext (.calcState cSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)] ∧
         gScr2.restartClosure? = some (.ext (.closureRef scrRestart)) := by
       dsimp only [gScr2]
       split <;> exact ⟨hsp, hsk, hssl, hsrc⟩
@@ -2536,7 +2682,7 @@ theorem CalculatorApp_dispatchKeyEvent_and_recompose (depth fuel : Nat)
       rw [hEndHp]; exact hClosApp
     have hexpEq : expectedSt = newSt := by dsimp only [expectedSt]; rw [hmap]
     by_cases hSame : newSt = cSt
-    · have hgScr2Slots' : gScr2.slots = [.ext (.calcState newSt), .ext (.closureRef cidKey)] := by
+    · have hgScr2Slots' : gScr2.slots = [.ext (.calcState newSt), .ext (.closureRef cidKey), .ext (.closureRef cidCol)] := by
         rw [hSame]; exact hgScr2Eq.2.2.1
       have hgScr2Clean : gScr2.dirty = false := by
         dsimp only [gScr2]
@@ -2548,7 +2694,7 @@ theorem CalculatorApp_dispatchKeyEvent_and_recompose (depth fuel : Nat)
         rw [hEndHp, hSame]
         exact hroot
       have hLam4 := CalculatorApp_lambda_4_skip_equiv depth fuel fuel (by omega) (by omega) (by omega)
-        .initial newSt chFlag 0 hch cidOnKey cidKey hpRecomp endSt.jvmHeap
+        .initial newSt chFlag 0 hch cidOnKey cidKey cidCol hpRecomp endSt.jvmHeap
         (by rfl) (by dsimp only [hpRecomp, compRecomp, Compose.beginRecompose]; rw [hEndHp]; exact hcomp2Trace)
         (by rfl) (by rfl) (by rfl)
         (by dsimp only [hpRecomp, compRecomp, Compose.beginRecompose]; rw [hEndHp]; exact hcomp2Cells)
@@ -2621,7 +2767,7 @@ theorem CalculatorApp_dispatchKeyEvent_and_recompose (depth fuel : Nat)
         stateCellsEq := hcellsLam4
         nextStateIdEq := hnextLam4
         groupsShape := by
-          exact ⟨gApp3, gScr3, cidOnKey, cidKey, hpRecomp.closures.size + 1,
+          exact ⟨gApp3, gScr3, cidOnKey, cidKey, cidCol, hpRecomp.closures.size + 1,
             hpRecomp.closures.size, 1,
             hgrLam4, hgpLam4, hgkLam4, hgslLam4, hgddLam4, hgdrLam4, hgrcLam4,
             hspLam4, hskLam4, hsslLam4, hsdLam4, hsrcLam4,
@@ -2632,7 +2778,7 @@ theorem CalculatorApp_dispatchKeyEvent_and_recompose (depth fuel : Nat)
       exact ⟨recompSt, hrecompEq, hInvNew, hrootLam4, calculatorScreenMosaicNode_render newSt cidKey⟩
     · have hNe : cSt ≠ newSt := Ne.symm hSame
       have hLam4 := CalculatorApp_lambda_4_equiv depth fuel fuel (by omega) (by omega) (by omega)
-        .initial newSt cSt hNe chFlag 0 hch cidOnKey cidKey hpRecomp endSt.jvmHeap
+        .initial newSt cSt hNe chFlag 0 hch cidOnKey cidKey cidCol hpRecomp endSt.jvmHeap
         (by rfl) (by dsimp only [hpRecomp, compRecomp, Compose.beginRecompose]; rw [hEndHp]; exact hcomp2Trace)
         (by rfl) (by rfl) (by rfl)
         (by dsimp only [hpRecomp, compRecomp, Compose.beginRecompose]; rw [hEndHp]; exact hcomp2Cells)
@@ -2706,7 +2852,7 @@ theorem CalculatorApp_dispatchKeyEvent_and_recompose (depth fuel : Nat)
         stateCellsEq := hcellsLam4
         nextStateIdEq := hnextLam4
         groupsShape := by
-          exact ⟨gApp3, gScr3, cidOnKey, cidKey, hpRecomp.closures.size + 1 + 1,
+          exact ⟨gApp3, gScr3, cidOnKey, cidKey, hpRecomp.closures.size, hpRecomp.closures.size + 1 + 1,
             hpRecomp.closures.size + 1, 1,
             hgrLam4, hgpLam4, hgkLam4, hgslLam4, hgddLam4, hgdrLam4, hgrcLam4,
             hspLam4, hskLam4, hsslLam4, hsdLam4, hsrcLam4,

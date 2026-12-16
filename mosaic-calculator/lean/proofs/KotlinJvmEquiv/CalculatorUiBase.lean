@@ -238,12 +238,12 @@ private theorem runFast_checkcast_fn3 {d f pc fuel : Nat} {prog rest : List JvmI
   rfl
 
 private theorem runFast_composableLambdaInstance {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {key : UInt32} {tracked : JvmVal} {cid : Nat} {stack : List JvmVal} {locs : Nat → JvmVal}
+    {key tracked : UInt32} {cid : Nat} {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "androidx/compose/runtime/internal/ComposableLambdaKt" "composableLambdaInstance"
           "(IZLjava/lang/Object;)Landroidx/compose/runtime/internal/ComposableLambda;" :: rest)
-        ⟨pc, .ext (.closureRef cid) :: tracked :: .i32 key :: stack, locs, jh, hp⟩ =
+        ⟨pc, .ext (.closureRef cid) :: .i32 tracked :: .i32 key :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
         ⟨pc + 1, .ext (.closureRef cid) :: stack, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
@@ -470,13 +470,9 @@ theorem runFast_shouldExecute {d f pc fuel : Nat} {prog rest : List JvmInstr}
   have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
       (.invokeinterface "androidx/compose/runtime/Composer" "shouldExecute" "(ZI)Z")
       ⟨pc, .i32 flagsVal :: .i32 pVal :: .ext .composer :: stack, locs, jh, hp⟩ =
-      match (match Compose.shouldExecute? hp.composer (pVal != 0) flagsVal.toInt32 with
-        | some r => (.inl (some ⟨pc + 1, .i32 (if r then 1 else 0) :: stack, locs, jh, hp⟩) : Option JvmState ⊕ Option JvmVal)
-        | none => .inr none) with
-      | .inl (some st') => .inl (some st')
-      | .inl none => .inr none
-      | .inr (some res) => .inr (some res)
-      | .inr none => .inr none := rfl
+      match Compose.shouldExecute? hp.composer (pVal != 0) flagsVal.toInt32 with
+      | some r => .inl (some ⟨pc + 1, .i32 (if r then 1 else 0) :: stack, locs, jh, hp⟩)
+      | none => .inr none := rfl
   rw [hs, hse]
 
 theorem runFast_isTraceInProgress {d f pc fuel : Nat} {prog rest : List JvmInstr}
@@ -906,91 +902,136 @@ theorem runFast_getDefaultsInvalid {d f pc fuel : Nat} {prog rest : List JvmInst
   rfl
 
 theorem runFast_endDefaults {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    {comp' : Compose.ComposerModel JvmVal}
+    (h : Compose.endDefaults? hp.composer = some comp') :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "endDefaults" "()V" :: rest)
         ⟨pc, .ext .composer :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, stack, locs, jh, { hp with composer := Compose.endDefaults hp.composer }⟩ := by
+        ⟨pc + 1, stack, locs, jh, { hp with composer := comp' }⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
-  dsimp only [Jvm.stepInstr, Jvm.stepInvokeInterfaceGeneric, mkCalcHooks]
-  rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
+      (.invokeinterface "androidx/compose/runtime/Composer" "endDefaults" "()V")
+      ⟨pc, .ext .composer :: stack, locs, jh, hp⟩ =
+      match Compose.endDefaults? hp.composer with
+      | some c => .inl (some ⟨pc + 1, stack, locs, jh, { hp with composer := c }⟩)
+      | none => .inr none := rfl
+  rw [hs, h]
 
 theorem runFast_skipToGroupEnd {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    {comp' : Compose.ComposerModel JvmVal}
+    (h : Compose.skipToGroupEnd? hp.composer = some comp') :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "skipToGroupEnd" "()V" :: rest)
         ⟨pc, .ext .composer :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, stack, locs, jh, { hp with composer := Compose.skipToGroupEnd hp.composer }⟩ := by
+        ⟨pc + 1, stack, locs, jh, { hp with composer := comp' }⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
-  dsimp only [Jvm.stepInstr, Jvm.stepInvokeInterfaceGeneric, mkCalcHooks]
-  rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
+      (.invokeinterface "androidx/compose/runtime/Composer" "skipToGroupEnd" "()V")
+      ⟨pc, .ext .composer :: stack, locs, jh, hp⟩ =
+      match Compose.skipToGroupEnd? hp.composer with
+      | some c => .inl (some ⟨pc + 1, stack, locs, jh, { hp with composer := c }⟩)
+      | none => .inr none := rfl
+  rw [hs, h]
 
 theorem runFast_endRestartGroup {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    {k : Compose.GroupPath} {comp' : Compose.ComposerModel JvmVal}
+    (h : Compose.endRestartGroup? hp.composer = some (k, comp')) :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "endRestartGroup"
           "()Landroidx/compose/runtime/ScopeUpdateScope;" :: rest)
         ⟨pc, .ext .composer :: stack, locs, jh, hp⟩ =
-      let r := Compose.endRestartGroup hp.composer
-      let scopeVal : JvmVal := match r.1 with | some k => .ext (.scopeUpdateScope k) | none => .null
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, scopeVal :: stack, locs, jh, { hp with composer := r.2 }⟩ := by
+        ⟨pc + 1, .ext (.scopeUpdateScope k) :: stack, locs, jh, { hp with composer := comp' }⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
-  dsimp only [Jvm.stepInstr, Jvm.stepInvokeInterfaceGeneric, mkCalcHooks]
-  rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
+      (.invokeinterface "androidx/compose/runtime/Composer" "endRestartGroup"
+        "()Landroidx/compose/runtime/ScopeUpdateScope;")
+      ⟨pc, .ext .composer :: stack, locs, jh, hp⟩ =
+      match Compose.endRestartGroup? hp.composer with
+      | some (gk, c) => .inl (some ⟨pc + 1, .ext (.scopeUpdateScope gk) :: stack, locs, jh, { hp with composer := c }⟩)
+      | none => .inr none := rfl
+  rw [hs, h]
 
 theorem runFast_composerChanged {d f pc fuel : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    {ch : Bool} {comp' : Compose.ComposerModel JvmVal}
+    (h : Compose.checkChangedSlot? (Jvm.JvmVal.beqVal beqCalcExt) hp.composer v = some (ch, comp')) :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "changed" "(Ljava/lang/Object;)Z" :: rest)
         ⟨pc, v :: .ext .composer :: stack, locs, jh, hp⟩ =
-      let r := Compose.checkChangedSlot (Jvm.JvmVal.beqVal beqCalcExt) hp.composer v
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, .i32 (if r.1 then 1 else 0) :: stack, locs, jh, { hp with composer := r.2 }⟩ := by
+        ⟨pc + 1, .i32 (if ch then 1 else 0) :: stack, locs, jh, { hp with composer := comp' }⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
-  dsimp only [Jvm.stepInstr, Jvm.stepInvokeInterfaceGeneric, mkCalcHooks]
-  rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
+      (.invokeinterface "androidx/compose/runtime/Composer" "changed" "(Ljava/lang/Object;)Z")
+      ⟨pc, v :: .ext .composer :: stack, locs, jh, hp⟩ =
+      match Compose.checkChangedSlot? (Jvm.JvmVal.beqVal beqCalcExt) hp.composer v with
+      | some (b, c) => .inl (some ⟨pc + 1, .i32 (if b then 1 else 0) :: stack, locs, jh, { hp with composer := c }⟩)
+      | none => .inr none := rfl
+  rw [hs, h]
 
 theorem runFast_composerChangedInstance {d f pc fuel : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    {ch : Bool} {comp' : Compose.ComposerModel JvmVal}
+    (h : Compose.checkChangedSlot? (Jvm.JvmVal.beqVal beqCalcExt) hp.composer v = some (ch, comp')) :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "changedInstance" "(Ljava/lang/Object;)Z" :: rest)
         ⟨pc, v :: .ext .composer :: stack, locs, jh, hp⟩ =
-      let r := Compose.checkChangedSlot (Jvm.JvmVal.beqVal beqCalcExt) hp.composer v
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, .i32 (if r.1 then 1 else 0) :: stack, locs, jh, { hp with composer := r.2 }⟩ := by
+        ⟨pc + 1, .i32 (if ch then 1 else 0) :: stack, locs, jh, { hp with composer := comp' }⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
-  dsimp only [Jvm.stepInstr, Jvm.stepInvokeInterfaceGeneric, mkCalcHooks]
-  rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
+      (.invokeinterface "androidx/compose/runtime/Composer" "changedInstance" "(Ljava/lang/Object;)Z")
+      ⟨pc, v :: .ext .composer :: stack, locs, jh, hp⟩ =
+      match Compose.checkChangedSlot? (Jvm.JvmVal.beqVal beqCalcExt) hp.composer v with
+      | some (b, c) => .inl (some ⟨pc + 1, .i32 (if b then 1 else 0) :: stack, locs, jh, { hp with composer := c }⟩)
+      | none => .inr none := rfl
+  rw [hs, h]
 
 theorem runFast_rememberedValue {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    {v? : Option JvmVal} {comp' : Compose.ComposerModel JvmVal}
+    (h : Compose.readRememberSlot? hp.composer = some (v?, comp')) :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "rememberedValue" "()Ljava/lang/Object;" :: rest)
         ⟨pc, .ext .composer :: stack, locs, jh, hp⟩ =
-      let r := Compose.readRememberSlot hp.composer
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, r.1.getD (.ext .composerEmpty) :: stack, locs, jh, { hp with composer := r.2 }⟩ := by
+        ⟨pc + 1, v?.getD (.ext .composerEmpty) :: stack, locs, jh, { hp with composer := comp' }⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
-  dsimp only [Jvm.stepInstr, Jvm.stepInvokeInterfaceGeneric, mkCalcHooks]
-  rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
+      (.invokeinterface "androidx/compose/runtime/Composer" "rememberedValue" "()Ljava/lang/Object;")
+      ⟨pc, .ext .composer :: stack, locs, jh, hp⟩ =
+      match Compose.readRememberSlot? hp.composer with
+      | some (vo, c) => .inl (some ⟨pc + 1, vo.getD (.ext .composerEmpty) :: stack, locs, jh, { hp with composer := c }⟩)
+      | none => .inr none := rfl
+  rw [hs, h]
 
 theorem runFast_updateRememberedValue {d f pc fuel : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    {comp' : Compose.ComposerModel JvmVal}
+    (h : Compose.writeRememberSlot? hp.composer v = some comp') :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "updateRememberedValue"
           "(Ljava/lang/Object;)V" :: rest)
         ⟨pc, v :: .ext .composer :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, stack, locs, jh, { hp with composer := Compose.writeRememberSlot hp.composer v }⟩ := by
+        ⟨pc + 1, stack, locs, jh, { hp with composer := comp' }⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
-  dsimp only [Jvm.stepInstr, Jvm.stepInvokeInterfaceGeneric, mkCalcHooks]
-  rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
+      (.invokeinterface "androidx/compose/runtime/Composer" "updateRememberedValue" "(Ljava/lang/Object;)V")
+      ⟨pc, v :: .ext .composer :: stack, locs, jh, hp⟩ =
+      match Compose.writeRememberSlot? hp.composer v with
+      | some c => .inl (some ⟨pc + 1, stack, locs, jh, { hp with composer := c }⟩)
+      | none => .inr none := rfl
+  rw [hs, h]
 
 theorem runFast_updateScope {d f pc fuel : Nat} {prog rest : List JvmInstr}
     {closureVal : JvmVal} {gk : Compose.GroupPath} {stack : List JvmVal} {locs : Nat → JvmVal}
@@ -1020,16 +1061,41 @@ theorem runFast_mutableStateOfDefault {d f pc fuel : Nat} {prog rest : List JvmI
   rfl
 
 theorem runFast_rememberComposableLambda {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {ch tracked : JvmVal} {cid : Nat} {key : UInt32} {stack : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {ch tracked : UInt32} {cid : Nat} {key : UInt32} {stack : List JvmVal} {locs : Nat → JvmVal}
+    {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
+    {prev? : Option JvmVal} {comp1 comp2 : Compose.ComposerModel JvmVal}
+    (htracked : tracked ≠ 0)
+    (hread : Compose.readRememberSlot? hp.composer = some (prev?, comp1))
+    (hwrite : Compose.writeRememberSlot? comp1 (.ext (.closureRef cid)) = some comp2) :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "androidx/compose/runtime/internal/ComposableLambdaKt" "rememberComposableLambda"
           "(IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;" :: rest)
-        ⟨pc, ch :: .ext .composer :: .ext (.closureRef cid) :: tracked :: .i32 key :: stack, locs, jh, hp⟩ =
+        ⟨pc, .i32 ch :: .ext .composer :: .ext (.closureRef cid) :: .i32 tracked :: .i32 key :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, .ext (.closureRef cid) :: stack, locs, jh, hp⟩ := by
+        ⟨pc + 1, .ext (.closureRef cid) :: stack, locs, jh, { hp with composer := comp2 }⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
-  rfl
+  have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
+      (.invokestatic "androidx/compose/runtime/internal/ComposableLambdaKt" "rememberComposableLambda"
+        "(IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;")
+      ⟨pc, .i32 ch :: .ext .composer :: .ext (.closureRef cid) :: .i32 tracked :: .i32 key :: stack, locs, jh, hp⟩ =
+      match Compose.readRememberSlot? hp.composer with
+      | some (p?, c1) =>
+        let newVal : JvmVal := .ext (.closureRef cid)
+        let res? : Option (JvmVal × Compose.ComposerModel JvmVal) :=
+          match p? with
+          | none => (Compose.writeRememberSlot? c1 newVal).map (newVal, ·)
+          | some oldVal =>
+            if tracked != 0 then (Compose.writeRememberSlot? c1 newVal).map (newVal, ·)
+            else some (oldVal, c1)
+        match res? with
+        | some (outVal, c2) => .inl (some ⟨pc + 1, outVal :: stack, locs, jh, { hp with composer := c2 }⟩)
+        | none => .inr none
+      | none => .inr none := rfl
+  rw [hs, hread]
+  have hne : (tracked != 0) = true := by simp [bne, beq_eq_false_iff_ne.mpr htracked]
+  cases prev?
+  · simp [hwrite]
+  · simp [hne, hwrite]
 
 theorem runFast_onKeyEvent {d f pc fuel : Nat} {prog rest : List JvmInstr}
     {cid : Nat} {prevH? : Option Nat} {stack : List JvmVal} {locs : Nat → JvmVal}
