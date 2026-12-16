@@ -20,21 +20,63 @@ internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
     val plain = LeanFixturesSourceScanner(
         source = source,
         preserveStrings = false,
-        parseBraceHolesInStrings = false,
+        interpolationMode = InterpolationMode.NONE,
     ).strip()
-    val interp = LeanFixturesSourceScanner(
+    val builtinInterp = LeanFixturesSourceScanner(
         source = source,
         preserveStrings = false,
-        parseBraceHolesInStrings = true,
+        interpolationMode = InterpolationMode.BUILTIN_ONLY,
     ).strip()
-    return if (interp == plain) listOf(plain) else listOf(plain, interp)
+    val anyBangInterp = LeanFixturesSourceScanner(
+        source = source,
+        preserveStrings = false,
+        interpolationMode = InterpolationMode.ANY_BANG_PREFIX,
+    ).strip()
+    return listOf(plain, builtinInterp, anyBangInterp).distinct()
 }
 
 internal fun stripLeanCommentsPreservingStrings(source: String): String = LeanFixturesSourceScanner(
     source = source,
     preserveStrings = true,
-    parseBraceHolesInStrings = false,
+    interpolationMode = InterpolationMode.NONE,
 ).strip()
+
+private enum class InterpolationMode {
+    NONE,
+    BUILTIN_ONLY,
+    ANY_BANG_PREFIX,
+}
+
+private val builtinInterpPrefixes = setOf("s!", "f!", "m!", "println!")
+
+private fun isLeanIdentChar(ch: Char): Boolean = ch.isLetterOrDigit() ||
+    ch in "_'!?»" ||
+    ch in '\u1D62'..'\u1D6A' ||
+    ch in '\u2070'..'\u209F' ||
+    ch.category == CharCategory.OTHER_NUMBER ||
+    ch.category == CharCategory.MODIFIER_LETTER ||
+    ch.category == CharCategory.NON_SPACING_MARK
+
+private fun hasInterpolationPrefix(out: StringBuilder, interpolationMode: InterpolationMode): Boolean {
+    var j = out.length - 1
+    while (j >= 0 && out[j].isWhitespace()) j--
+    return if (interpolationMode == InterpolationMode.NONE || j < 0) {
+        false
+    } else if (out[j] == '!') {
+        var k = j - 1
+        while (k >= 0 && isLeanIdentChar(out[k])) k--
+        val ident = out.substring(k + 1, j + 1)
+        when (interpolationMode) {
+            InterpolationMode.NONE -> false
+            InterpolationMode.BUILTIN_ONLY -> ident in builtinInterpPrefixes
+            InterpolationMode.ANY_BANG_PREFIX -> ident.length >= 2
+        }
+    } else {
+        var k = j
+        while (k >= 0 && isLeanIdentChar(out[k])) k--
+        out.substring(k + 1, j + 1) == "dbg_trace"
+    }
+}
 
 internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, String>> {
     val result = mutableListOf<Pair<Int, String>>()
@@ -59,7 +101,7 @@ internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, S
 private class LeanFixturesSourceScanner(
     private val source: String,
     private val preserveStrings: Boolean,
-    private val parseBraceHolesInStrings: Boolean,
+    private val interpolationMode: InterpolationMode,
 ) {
     private val out = StringBuilder(source.length)
 
@@ -80,14 +122,7 @@ private class LeanFixturesSourceScanner(
     private fun isTokenStart(index: Int): Boolean {
         if (index == 0) return true
         val ch = source[index - 1]
-        val isIdRest = ch.isLetterOrDigit() ||
-            ch in "_'!?»" ||
-            ch in '\u1D62'..'\u1D6A' ||
-            ch in '\u2070'..'\u209F' ||
-            ch.category == CharCategory.OTHER_NUMBER ||
-            ch.category == CharCategory.MODIFIER_LETTER ||
-            ch.category == CharCategory.NON_SPACING_MARK
-        return !isIdRest && ch != '.'
+        return !isLeanIdentChar(ch) && ch != '.'
     }
 
     private fun stepToken(i: Int, preserve: Boolean): Int = when {
@@ -180,6 +215,7 @@ private class LeanFixturesSourceScanner(
     }
 
     private fun scanDoubleQuotedString(start: Int, preserve: Boolean): Int {
+        val parseHoles = !preserve && hasInterpolationPrefix(out, interpolationMode)
         out.append(if (preserve) '"' else ' ')
         var i = start + 1
         var closed = false
@@ -188,7 +224,7 @@ private class LeanFixturesSourceScanner(
             if (ch == '\\' && i + 1 < source.length) {
                 appendStringEscape(i, preserve)
                 i += 2
-            } else if (!preserve && parseBraceHolesInStrings && ch == '{') {
+            } else if (parseHoles && ch == '{') {
                 val savedLen = out.length
                 val holeEnd = tryScanInterpolatedExpr(i)
                 if (holeEnd != null) {

@@ -302,8 +302,9 @@ private def stepComposerInterface (st : JvmState) (method desc : String) :
       | none => .inr none
     | _, _ => .inr none
   | "startDefaults", "()V", .ext .composer :: rest =>
-    let comp' := Compose.startDefaults st.heap.composer
-    .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
+    match Compose.startDefaults? st.heap.composer with
+    | some comp' => .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
+    | none => .inr none
   | "getDefaultsInvalid", "()Z", .ext .composer :: rest =>
     let b := Compose.getDefaultsInvalid st.heap.composer
     .inl (some { st with pc := st.pc + 1, stack := .i32 (if b then 1 else 0) :: rest })
@@ -320,9 +321,19 @@ private def stepComposerInterface (st : JvmState) (method desc : String) :
     | some (k, comp') =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.scopeUpdateScope k) :: rest, heap := { st.heap with composer := comp' } })
     | none => .inr none
-  | "changed", "(Ljava/lang/Object;)Z", v :: .ext .composer :: rest
-  | "changedInstance", "(Ljava/lang/Object;)Z", v :: .ext .composer :: rest =>
+  | "changed", "(Ljava/lang/Object;)Z", v :: .ext .composer :: rest =>
     match Compose.checkChangedSlot? (Jvm.JvmVal.beqVal beqCalcExt) st.heap.composer v with
+    | some (changed, comp') =>
+      .inl (some { st with
+        pc := st.pc + 1
+        stack := .i32 (if changed then 1 else 0) :: rest
+        heap := { st.heap with composer := comp' }
+      })
+    | none => .inr none
+  | "changedInstance", "(Ljava/lang/Object;)Z", v :: .ext .composer :: rest =>
+    let refEq := fun a b =>
+      Jvm.JvmVal.refEq? beqRefCalcExt a b (fun | .composerEmpty => true | _ => false)
+    match Compose.checkChangedSlotWith? refEq st.heap.composer v with
     | some (changed, comp') =>
       .inl (some { st with
         pc := st.pc + 1
@@ -536,19 +547,13 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
             "(IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;",
             changedVal :: .ext .composer :: .ext (.closureRef cid) :: trackedVal :: .i32 _ :: rest =>
           match trackedVal.asI32?, changedVal.asI32? with
-          | some tracked, some _ =>
+          | some _, some _ =>
             match Compose.readRememberSlot? st.heap.composer with
-            | some (prev?, comp1) =>
+            | some (_, comp1) =>
               let newVal : JvmVal := .ext (.closureRef cid)
-              let res? : Option (JvmVal × Compose.ComposerModel JvmVal) :=
-                match prev? with
-                | none => (Compose.writeRememberSlot? comp1 newVal).map (newVal, ·)
-                | some oldVal =>
-                  if tracked != 0 then (Compose.writeRememberSlot? comp1 newVal).map (newVal, ·)
-                  else some (oldVal, comp1)
-              match res? with
-              | some (outVal, comp2) =>
-                .inl (some { st with pc := st.pc + 1, stack := outVal :: rest, heap := { st.heap with composer := comp2 } })
+              match Compose.writeRememberSlot? comp1 newVal with
+              | some comp2 =>
+                .inl (some { st with pc := st.pc + 1, stack := newVal :: rest, heap := { st.heap with composer := comp2 } })
               | none => .inr none
             | none => .inr none
           | _, _ => .inr none

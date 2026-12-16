@@ -104,6 +104,7 @@ class JvmSemanticsDifferentialTests {
 
             val libDir = tempDir.resolve("lib")
             Files.createDirectories(libDir)
+            ensureLakeBuilt(jvmLeanDir)
             val baseLeanPath = runCommand(
                 workingDir = jvmLeanDir,
                 command = listOf("lake", "env", "printenv", "LEAN_PATH"),
@@ -125,9 +126,9 @@ class JvmSemanticsDifferentialTests {
                     "lean",
                     "-DwarningAsError=true",
                     "-j",
-                    "2",
+                    "1",
                     "-M",
-                    "4096",
+                    "3072",
                     "--root=$tempDir",
                     "-o",
                     libDir.resolve("DiffBytecode.olean").toString(),
@@ -145,9 +146,9 @@ class JvmSemanticsDifferentialTests {
                     "env",
                     "lean",
                     "-j",
-                    "2",
+                    "1",
                     "-M",
-                    "4096",
+                    "3072",
                     runnerFile.toString(),
                 ),
             )
@@ -166,6 +167,7 @@ class JvmSemanticsDifferentialTests {
         val composeLeanDir = repoRoot.resolve("compose-jvm-lean")
         val tempDir = Files.createTempDirectory("composelife-compose-diff-")
         try {
+            ensureLakeBuilt(composeLeanDir)
             val baseLeanPath = runCommand(
                 workingDir = composeLeanDir,
                 command = listOf("lake", "env", "printenv", "LEAN_PATH"),
@@ -197,9 +199,9 @@ class JvmSemanticsDifferentialTests {
                     "env",
                     "lean",
                     "-j",
-                    "2",
+                    "1",
                     "-M",
-                    "4096",
+                    "3072",
                     runnerFile.toString(),
                 ),
             )
@@ -1135,6 +1137,22 @@ private fun findRepoRootForDiffTest(): Path {
         current = current.parent
     }
     error("Unable to locate repository root containing jvm-lean and script/jvm-bytecode2lean.py")
+}
+
+private val builtLakeDirsLock = Any()
+private val builtLakeDirs = mutableSetOf<Path>()
+
+private fun ensureLakeBuilt(dir: Path) {
+    val normalized = dir.toAbsolutePath().normalize()
+    synchronized(builtLakeDirsLock) {
+        if (builtLakeDirs.add(normalized)) {
+            runCommand(
+                workingDir = normalized,
+                env = mapOf("ELAN_NO_OVERRIDE_NOTICE" to "1"),
+                command = listOf("lake", "build", "--wfail"),
+            )
+        }
+    }
 }
 
 private fun runCommand(workingDir: Path, command: List<String>, env: Map<String, String> = emptyMap()): String {

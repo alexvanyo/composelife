@@ -459,6 +459,24 @@ class JvmClasspathSignatureAuditorTests {
             )
         }
         assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "nested_plain_string_open_brace_in_interp_by_elab",
+                leanBody = """def hijack : String := s!"{ let _ := "{"; by_elab do return Lean.mkStrLit "}" }"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "nested_bang_string_open_brace_in_interp_by_elab",
+                leanBody = """def hijack : String := s!"{ let _ := x!"{"; by_elab do return Lean.mkStrLit "}" }"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "dbg_trace_interp_by_elab",
+                leanBody = """def hijack : Nat := dbg_trace "{by_elab do return Lean.mkStrLit ""}"; 0""",
+            )
+        }
+        assertFailsWith<AssertionError> {
             auditLeanHookSignatures(
                 classLoader = javaClass.classLoader,
                 leanSource = """

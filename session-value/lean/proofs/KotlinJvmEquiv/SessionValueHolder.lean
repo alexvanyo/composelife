@@ -787,7 +787,10 @@ theorem rememberSessionValueHolder_1_cache_hit_equiv
           { hp with
             rememberedHolder := some (.heapRef 0)
             composerChanged := false
-            composerRemembered := [.ext (.lambda "cachedInit" .none)]
+            composerRemembered :=
+              [.ext (.lambda
+                "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder$lambda$0$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
+                (.svAndFn2 upVal oldFnId))]
             composerUpdated := none }
           (mkHolderHeap s oldFnId)) =
         some (.heapRef 0, endSt) ∧

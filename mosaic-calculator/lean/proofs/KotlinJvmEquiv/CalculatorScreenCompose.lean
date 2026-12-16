@@ -1724,7 +1724,7 @@ theorem CalculatorScreen_initial_equiv_ch (d subFuel fuel : Nat)
     dsimp only [cidCol, cidKey]; simp
   rw [hColSz]
   rw [runFast_aload]; peel_loc
-  rw [runFast_iconst, runFast_rememberComposableLambda (by decide) hReadCol? hWriteCol?, runFast_checkCast_ext rfl]
+  rw [runFast_iconst, runFast_rememberComposableLambda hReadCol? hWriteCol?, runFast_checkCast_ext rfl]
   rw [runFast_aload]; peel_loc; rw [runFast_iconst, runFast_iconst]
   rw [runFast_column_lambda1 (d' + 2) subFuel _ _ cidCol
       (by rw [← hColSz]; exact lookup_screen_colBody hp.closures onKey cSt) hLambda1 rfl]
@@ -2149,7 +2149,7 @@ theorem CalculatorScreen_recompose_equiv (d subFuel fuel : Nat)
     rw [runFast_invokedynamic_bsm1 parseTags_bsm1 bsm_CalculatorScreen_lambda_1]
     dsimp only [allocClosure]
     rw [runFast_aload]; peel_loc
-    rw [h3, runFast_iconst, runFast_rememberComposableLambda (by decide) hReadCol? hWriteCol?, runFast_checkCast_ext rfl]
+    rw [h3, runFast_iconst, runFast_rememberComposableLambda hReadCol? hWriteCol?, runFast_checkCast_ext rfl]
     rw [runFast_aload]; peel_loc; rw [h3, runFast_iconst, runFast_iconst]
     rw [runFast_column_lambda1 (d' + 2) subFuel _ _ hp.closures.size
       (by
