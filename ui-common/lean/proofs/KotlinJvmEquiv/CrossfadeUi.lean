@@ -46,16 +46,22 @@ def crossfadeHooks : Jvm.JvmHooks CrossfadeExt CrossfadeHeap :=
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
-          [.ext (.user (.targetState lbl)), modVal, _, _, _, _, animSizeVal, contentKeyVal, _, contentVal, _, _, _] =>
-        match extractMods? modVal, extractBool? animSizeVal, extractStr? contentKeyVal, extractStr? contentVal with
-        | some ms, some animSize, some keyStr, some contentStr =>
-          let props :=
-            [ ("target", lbl),
-              ("animateInternalContentSizeChanges", if animSize then "true" else "false"),
-              ("contentKey", keyStr),
-              ("content", contentStr) ]
-          some (none, st.jvmHeap, emitNode st.heap (.custom "AnimatedContent" props ms []))
-        | _, _, _, _ => none
+          [.ext (.user (.targetState lbl)), modVal, _, _, _, _, animSizeVal, contentKeyVal, _, contentVal,
+            .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 641) != 0 then none
+        else
+          let animSize? : Option Bool :=
+            if (dfltMask &&& 64) != 0 then some true else extractBool? animSizeVal
+          match extractDefaultedMods? dfltMask 2 modVal, animSize?,
+              extractStr? contentKeyVal, extractStr? contentVal with
+          | some ms, some animSize, some keyStr, some contentStr =>
+            let props :=
+              [ ("target", lbl),
+                ("animateInternalContentSizeChanges", if animSize then "true" else "false"),
+                ("contentKey", keyStr),
+                ("content", contentStr) ]
+            some (none, st.jvmHeap, emitNode st.heap (.custom "AnimatedContent" props ms []))
+          | _, _, _, _ => none
       | "com/alexvanyo/composelife/ui/util/CrossfadeKt", "Crossfade", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)

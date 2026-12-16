@@ -328,13 +328,20 @@ private val leanForbiddenNonTcbRules = listOf(
         """(?<![`.\w])(?:elab_rules|macro_rules|syntax|declare_syntax_cat|""" +
             """simproc|dsimproc|simproc_decl|builtin_simproc|builtin_dsimproc)\b|""" +
             """(?<![`.\w])(?:elab|macro)\b(?:(?!=>)[\s\S])*?:\s*""" +
-            """(?!tactic\b|conv\b)\w+(?:\s*<=\s*\w+)?\s*=>""",
+            """(?!tactic\b|conv\b)\S+(?:\s*<=\s*\S+)?\s*=>""",
     ),
     "message interpolation (m!...)" to Regex("""(?<![`.\w])m!(?![`.\w'!])"""),
     "environment/state mutation or dynamic syntax API" to Regex(
         """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
-            """setEnv|modifyEnv|Environment\.add|modifyThe|setThe|Core\.State|Core\.Context|""" +
-            """withOptions|mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|Name\.mkStr)(?![`\w])""",
+            """setEnv|modifyEnv|Environment\.add|Attribute\.add|liftCoreM|modifyThe|""" +
+            """modifyGetThe|setThe|withReader|MonadState|MonadStateOf|MonadEnv|""" +
+            """Core\.State|Core\.Context|withOptions|setBool|toName|mkAtom|mkNode|""" +
+            """Syntax\.node|Syntax\.atom|Elab\.Command|CommandElab|TermElab|""" +
+            """commandElabAttribute|termElabAttribute|tacticElabAttribute|macroAttribute|""" +
+            """implementedByAttr|csimpAttr|initAttr|builtinInitAttr|""" +
+            """PersistentEnvExtension|SimplePersistentEnvExtension|ScopedEnvExtension|""" +
+            """EnvExtension|BVDecide\.Frontend|bvDecide|Name\.mkStr|""" +
+            """command_elab|term_elab|implemented_by|csimp)(?![`\w])""",
     ),
 )
 

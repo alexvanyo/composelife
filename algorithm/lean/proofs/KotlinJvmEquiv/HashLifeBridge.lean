@@ -50,6 +50,22 @@ inductive HLBridgeExt where
   | resultFailure
   deriving DecidableEq, Repr, Inhabited
 
+/-- Fail-closed reference-identity comparison on `HLBridgeExt`: returns `some` only for true JVM singletons. -/
+private def hlBeqRefExt : HLBridgeExt → HLBridgeExt → Option Bool
+  | .suspended, .suspended => some true
+  | .unitObj, .unitObj => some true
+  | .intOffsetList, .intOffsetList => some true
+  | .maskArr, .maskArr => some true
+  | .level4Companion, .level4Companion => some true
+  | .cellNodeCompanion, .cellNodeCompanion => some true
+  | .suspended, _ | _, .suspended => some false
+  | .unitObj, _ | _, .unitObj => some false
+  | .intOffsetList, _ | _, .intOffsetList => some false
+  | .maskArr, _ | _, .maskArr => some false
+  | .level4Companion, _ | _, .level4Companion => some false
+  | .cellNodeCompanion, _ | _, .cellNodeCompanion => some false
+  | _, _ => none
+
 /-- Auxiliary heap state for `MacroCell.jb.kt` and `HashLifeCellState.kt` proofs. -/
 structure HLBridgeHeap where
   iters : List (Nat × List (Jvm.JvmVal HLBridgeExt)) := []
@@ -253,7 +269,7 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
       | .intRect _ _ _ _, "androidx/compose/ui/unit/IntRect" => some (.ext e)
       | .seqScope _, "kotlin/sequences/SequenceScope" => some (.ext e)
       | _, _ => none)
-    (beqRefExt := fun a b => some (a == b))
+    (beqRefExt := hlBeqRefExt)
     (getStatic := fun st cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/model/MacroCell$Level4Node", "Companion" =>

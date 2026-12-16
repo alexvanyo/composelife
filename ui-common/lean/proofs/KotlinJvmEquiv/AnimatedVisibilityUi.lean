@@ -87,18 +87,21 @@ def avOuterHooks
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",
-          [.ext (.user (.targetState vis)), modVal, _, _, _, _, _, _, _, lamVal, _, _, _] =>
-        match extractMods? modVal, lamVal with
-        | some ms, .ext (.composableLambda _ target capId _) =>
-          match getLambda? st.heap capId with
-          | some (_, caps) =>
-            match runInner target caps vis st.jvmHeap st.heap with
-            | some (innerNodes, jh', hp') =>
-              let node := UiNode.animatedVisibility vis ms innerNodes
-              some (none, jh', emitNode hp' node)
+          [.ext (.user (.targetState vis)), modVal, _, _, _, _, _, _, _, lamVal,
+            .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 513) != 0 then none
+        else
+          match extractDefaultedMods? dfltMask 2 modVal, lamVal with
+          | some ms, .ext (.composableLambda _ target capId _) =>
+            match getLambda? st.heap capId with
+            | some (_, caps) =>
+              match runInner target caps vis st.jvmHeap st.heap with
+              | some (innerNodes, jh', hp') =>
+                let node := UiNode.animatedVisibility vis ms innerNodes
+                some (none, jh', emitNode hp' node)
+              | none => none
             | none => none
-          | none => none
-        | _, _ => none
+          | _, _ => none
       | _, _, _ => none)
 
 /-- Actual lifted execution of `AnimatedVisibility`'s inner composable lambda (`lambda$0` or `lambda$2`),
