@@ -93,16 +93,16 @@ def selHandleHooksWith
       | "com/alexvanyo/composelife/ui/cells/SelectionHandleKt", "SelectionHandle_FNF3uiM$lambda$0$1", args =>
         runDpGetter SelectionHandleKt_SelectionHandle_FNF3uiM_lambda_0_1_prog args st.jvmHeap st.heap
       | "androidx/compose/material3/SurfaceKt", "Surface-T9BRK9s",
-          [modVal, shapeVal, .i64 color, _, _, .f32 elev, _, contentVal, .ext .composer, .i32 _, .i32 defaultMask] =>
-        -- Verified parameters: modifier (bit 0), shape (bit 1), color (bit 2), shadowElevation (bit 5) -> mask 39.
-        if (defaultMask &&& 39) != 0 then none
+          [modVal, .ext (.user .circleShape), .i64 color, _, _, .f32 elev, _, contentVal,
+            .ext .composer, .i32 _, .i32 defaultMask] =>
+        -- Verified/required params: modifier (1), shape (2), color (4), shadowElevation (32), content (128) -> 167.
+        if (defaultMask &&& 167) != 0 then none
         else match extractMods? modVal, contentVal with
         | some baseMods, .ext (.composableLambda _ t _ _) | some baseMods, .ext (.lambda t _ _) =>
           match runSurfaceContent t st.jvmHeap st.heap with
           | some (children, jh', hp') =>
-            let shapeNm := match shapeVal with | .ext (.user .circleShape) => "CircleShape" | _ => ""
             let props :=
-              [ ("shape", shapeNm),
+              [ ("shape", "CircleShape"),
                 ("color", toString color),
                 ("isSecondaryColor", if color == 0xFF625B7100000000 then "true" else "false") ]
             let mods := baseMods ++ [.custom "shadowElevation" [toString elev.toBits]]

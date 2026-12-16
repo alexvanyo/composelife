@@ -69,15 +69,22 @@ def dialogHooks : Jvm.JvmHooks DialogExt DialogHeap :=
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/ui/window/Dialog_skikoKt", "Dialog",
-          [onDismissVal, .ext (.user (.dialogProps propsTag)), contentVal, _, _, _] =>
-        match extractStr? onDismissVal, extractStr? contentVal with
-        | some dismissStr, some contentStr =>
-          let props :=
-            [ ("onDismissRequest", dismissStr),
-              ("properties", propsTag),
-              ("content", contentStr) ]
-          some (none, st.jvmHeap, emitNode st.heap (.custom "Dialog" props [] []))
-        | _, _ => none
+          [onDismissVal, propsVal, contentVal, .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 5) != 0 then none
+        else
+          let propsTag? : Option String :=
+            if (dfltMask &&& 2) != 0 then some "default(back=true,outside=true,platformWidth=true)"
+            else match propsVal with
+              | .ext (.user (.dialogProps p)) => some p
+              | _ => none
+          match extractStr? onDismissVal, propsTag?, extractStr? contentVal with
+          | some dismissStr, some propsTag, some contentStr =>
+            let props :=
+              [ ("onDismissRequest", dismissStr),
+                ("properties", propsTag),
+                ("content", contentStr) ]
+            some (none, st.jvmHeap, emitNode st.heap (.custom "Dialog" props [] []))
+          | _, _, _ => none
       | "com/alexvanyo/composelife/ui/util/EdgeToEdgeDialog_nonAndroidKt", "PlatformEdgeToEdgeDialog", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
       | _, _, _ => none)

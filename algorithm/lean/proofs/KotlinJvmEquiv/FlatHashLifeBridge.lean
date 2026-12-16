@@ -450,6 +450,22 @@ private def isArenaVal (jh : Jvm.JvmHeap FlatBridgeExt) (v : FBVal) : Bool :=
 private def isMacroCellVal (v : FBVal) : Bool :=
   (macroCellExtOf? v).isSome
 
+private def fbBeqRefExt : FlatBridgeExt → FlatBridgeExt → Option Bool
+  | .macroCell a, .macroCell b => some (a == b)
+  | .cellNode a _ _ _ _, .cellNode b _ _ _ _ => some (a == b)
+  | .arena a, .arena b => some (a == b)
+  | .iterRef a, .iterRef b => some (a == b)
+  | .cursorStack _ a, .cursorStack _ b => some (a == b)
+  | .macroCell _, .cellNode _ _ _ _ _ | .cellNode _ _ _ _ _, .macroCell _ => some false
+  | .macroCell _, .level4 _ _ _ _ | .level4 _ _ _ _, .macroCell _ => some false
+  | .cellNode _ _ _ _ _, .level4 _ _ _ _ | .level4 _ _ _ _, .cellNode _ _ _ _ _ => some false
+  | _, _ => none
+
+private def fbIdentityMacroCell? : FlatBridgeExt → Option FlatBridgeExt
+  | .macroCell id => some (.macroCell id)
+  | .cellNode id nw ne sw se => some (.cellNode id nw ne sw se)
+  | _ => none
+
 def fbMemoGet (hp : FlatBridgeHeap) (mapAddr : Nat) (k : FlatBridgeExt) : Option UInt32 :=
   match hp.memoMaps.find? (fun p => p.1 == mapAddr) with
   | some (_, entries) => (entries.find? (fun e => e.1 == k)).map Prod.snd
@@ -763,7 +779,7 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
       | .offsetSet _ _, "java/util/Set" => some (.ext e)
       | .cellState _ _, "com/alexvanyo/composelife/model/CellState" => some (.ext e)
       | _, _ => none)
-    (beqRefExt := fun a b => some (a == b))
+    (beqRefExt := fbBeqRefExt)
     (invokeVirtual := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/algorithm/FlatHashLifeArena", "initEmptyNodes", [ar] =>
@@ -1090,7 +1106,7 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
         if isInstanceOfCls st.jvmHeap "java/util/Map" mapAddr && isInstanceOfCls st.jvmHeap idKeyCls keyAddr then
           match fbGetField? st.jvmHeap keyAddr "node" with
           | some mcVal =>
-            match macroCellExtOf? mcVal with
+            match macroCellExtOf? mcVal >>= fbIdentityMacroCell? with
             | some mc =>
               let v : FBVal := match fbMemoGet st.heap mapAddr mc with | some id => .ext (.boxedUInt id) | none => .null
               some (some v, st.jvmHeap, st.heap)
@@ -1101,7 +1117,7 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
         if isInstanceOfCls st.jvmHeap "java/util/Map" mapAddr && isInstanceOfCls st.jvmHeap idKeyCls keyAddr then
           match fbGetField? st.jvmHeap keyAddr "node" with
           | some mcVal =>
-            match macroCellExtOf? mcVal, val with
+            match macroCellExtOf? mcVal >>= fbIdentityMacroCell?, val with
             | some mc, .boxedUInt id | some mc, .ext (.boxedUInt id) =>
               let (prev, hp') := fbMemoPut st.heap mapAddr mc id
               let ret : FBVal := match prev with | some pid => .ext (.boxedUInt pid) | none => .null
@@ -4221,7 +4237,7 @@ theorem flat_identityKey_equals_nonNull_equiv (id1 id2 : Nat) :
         Jvm.runJvmRes fbHooks 16 IdentityKey_equals_prog { stAtCmp with pc := 9, stack := [] } :=
       runJvmRes_if_acmpne_eq fbHooks 16 11 IdentityKey_equals_prog stAtCmp
         (.ext (.macroCell id2)) (.ext (.macroCell id2)) [] rfl rfl
-        (congrArg some (beq_self_eq_true (FlatBridgeExt.macroCell id2)))
+        (congrArg some (beq_self_eq_true id2))
     change ∃ endSt, Jvm.runJvmRes fbHooks 25 IdentityKey_equals_prog st0 = some (.i32 1, endSt)
     rw [hpre, hcmp]
     exact ⟨_, rfl⟩
@@ -4242,17 +4258,11 @@ theorem flat_identityKey_equals_nonNull_equiv (id1 id2 : Nat) :
     }
     have hpre : Jvm.runJvmRes fbHooks 25 IdentityKey_equals_prog st0 =
         Jvm.runJvmRes fbHooks 17 IdentityKey_equals_prog stAtCmp := rfl
-    have hneExt : FlatBridgeExt.macroCell id2 ≠ FlatBridgeExt.macroCell id1 := by
-      intro heq
-      injection heq with h'
-      have ht : (id2 == id1) = true := beq_iff_eq.mpr h'
-      rw [h] at ht
-      contradiction
     have hcmp : Jvm.runJvmRes fbHooks 17 IdentityKey_equals_prog stAtCmp =
         Jvm.runJvmRes fbHooks 16 IdentityKey_equals_prog { stAtCmp with pc := 11, stack := [] } :=
       runJvmRes_if_acmpne_ne fbHooks 16 11 IdentityKey_equals_prog stAtCmp
         (.ext (.macroCell id2)) (.ext (.macroCell id1)) [] rfl rfl
-        (congrArg some (beq_false_of_ne hneExt))
+        (congrArg some h)
     change ∃ endSt, Jvm.runJvmRes fbHooks 25 IdentityKey_equals_prog st0 = some (.i32 0, endSt)
     rw [hpre, hcmp]
     exact ⟨_, rfl⟩

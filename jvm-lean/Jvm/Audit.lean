@@ -206,24 +206,82 @@ private def defnMentionsProgOrExec (env : Environment) (c progName : Name) : Nat
       | _ => false
 
 open Lean in
-private def isDirectProgExpr (e : Expr) (progName : Name) : Bool :=
-  let e := e.consumeMData
-  if e.isConstOf progName then true
-  else if e.isApp then
-    match e.getAppFn.constName? with
-    | some ``List.drop | some ``List.take | some ``List.head? | some ``List.tail | some ``List.tail?
-    | some ``GetElem?.getElem? | some ``GetElem.getElem =>
-      e.getAppArgs.any fun a => a.consumeMData.isConstOf progName
-    | _ => false
-  else false
+private def mentionsProgConst (e : Expr) (progName : Name) : Bool :=
+  (e.find? (·.isConstOf progName)).isSome
 
-open Lean in
-/-- Whether `ty` contains an equality directly constraining `progName` (e.g., `progName = [...]`
-or `progName.drop k = [...]`). -/
-private def constrainsProgEq (ty : Expr) (progName : Name) : Bool :=
-  (ty.find? fun e =>
-    e.isAppOfArity ``Eq 3 &&
-      (isDirectProgExpr (e.getArg! 1) progName || isDirectProgExpr (e.getArg! 2) progName)).isSome
+open Lean Meta in
+private partial def extractGroundStrM (env : Environment) (e : Expr) : MetaM (Option String) := do
+  let e := e.consumeMData
+  match e with
+  | .lit (.strVal s) => return some s
+  | _ =>
+    if e.isAppOfArity ``HAppend.hAppend 6 then
+      match ← extractGroundStrM env (e.getArg! 4), ← extractGroundStrM env (e.getArg! 5) with
+      | some a, some b => return some (a ++ b)
+      | _, _ => return none
+    else if e.isAppOfArity ``String.append 2 then
+      match ← extractGroundStrM env (e.getArg! 0), ← extractGroundStrM env (e.getArg! 1) with
+      | some a, some b => return some (a ++ b)
+      | _, _ => return none
+    else
+      let eW ← whnf e
+      match eW with
+      | .lit (.strVal s) => return some s
+      | _ => return none
+
+open Lean Meta in
+private partial def collectResolverTableM (env : Environment) (e : Expr) :
+    MetaM (Option (FVarId × Array String)) := do
+  let e := e.consumeMData
+  if e.isAppOfArity ``And 2 then
+    match ← collectResolverTableM env (e.getArg! 0), ← collectResolverTableM env (e.getArg! 1) with
+    | some (rp1, ks1), some (rp2, ks2) =>
+      if rp1 == rp2 && ks2.all (fun k => !ks1.contains k) then
+        return some (rp1, ks1 ++ ks2)
+      else return none
+    | _, _ => return none
+  else if e.isAppOfArity ``Eq 3 then
+    let lhs := (e.getArg! 1).consumeMData
+    let rhs := (e.getArg! 2).consumeMData
+    match lhs with
+    | .app (.fvar rpId) keyExpr =>
+      if rhs.isAppOfArity ``Option.some 2 && !rhs.containsFVar rpId then
+        match ← extractGroundStrM env keyExpr with
+        | some k => return some (rpId, #[k])
+        | none => return none
+      else return none
+    | _ => return none
+  else return none
+
+open Lean Meta in
+/-- Recognizes a benign, unconditionally satisfiable callee-resolver binding hypothesis for a free
+variable `rpId`: either `∀ tag p, lookup tag = some p → rp tag = some p` or a conjunction of
+distinct string-key bindings `rp k_i = some prog_i`. -/
+private def resolverBindingFVarM (env : Environment) (e : Expr) : MetaM (Option FVarId) := do
+  let e := e.consumeMData
+  match e with
+  | .forallE _ _ (.forallE _ _ (.forallE _ hyp concl _) _) _ =>
+    let h := hyp.consumeMData
+    let c := concl.consumeMData
+    if h.isAppOfArity ``Eq 3 && c.isAppOfArity ``Eq 3 then
+      let hLhs := (h.getArg! 1).consumeMData
+      let hRhs := (h.getArg! 2).consumeMData
+      let cLhs := (c.getArg! 1).consumeMData
+      let cRhs := (c.getArg! 2).consumeMData
+      let hRhsOk := hRhs.isAppOfArity ``Option.some 2 && (hRhs.getArg! 1).consumeMData == .bvar 0
+      let cRhsOk := cRhs.isAppOfArity ``Option.some 2 && (cRhs.getArg! 1).consumeMData == .bvar 1
+      match cLhs with
+      | .app (.fvar rpId) cArg =>
+        if hRhsOk && cRhsOk && cArg.consumeMData == .bvar 2 &&
+            !hLhs.containsFVar rpId && !hLhs.hasLooseBVar 0 then
+          return some rpId
+        else return none
+      | _ => return none
+    else return none
+  | _ =>
+    match ← collectResolverTableM env e with
+    | some (rpId, _) => return some rpId
+    | none => return none
 
 open Lean Meta in
 private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progName : Name)
@@ -261,13 +319,19 @@ private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progNa
 open Lean Meta in
 /-- Whether hypothesis `dom` assumes any JVM execution/stepper result (preventing equivalent-program
 copying and `stepListAt`/`stepInstr` assumption begging, even behind wrapper defs or beta-redexes)
-or directly constrains `progName` via an equality. -/
+or mentions `progName` outside a benign callee-resolver binding hypothesis. -/
 def assumesProgM (dom : Expr) (progName : Name) : MetaM Bool := do
   let env ← getEnv
-  if mentionsAnyJvmExecOrStepper env dom || constrainsProgEq dom progName then
+  if mentionsAnyJvmExecOrStepper env dom then
     return true
   let expanded ← expandHypForProgCheck env dom progName 6
-  return mentionsAnyJvmExecOrStepper env expanded || constrainsProgEq expanded progName
+  if mentionsAnyJvmExecOrStepper env expanded then
+    return true
+  if mentionsProgConst dom progName || mentionsProgConst expanded progName then
+    if (← resolverBindingFVarM env expanded).isSome then
+      return false
+    return true
+  return false
 
 open Lean in
 def referencesJvmExec (env : Environment) (consts : Array Name) : Bool :=
@@ -317,12 +381,46 @@ private def isZeroNatM (env : Environment) (e : Expr) : MetaM Bool := do
   return (← extractGroundNatM env e) == some 0
 
 open Lean Meta in
+private def isVacuousEqM (env : Environment) (lhs0 rhs0 : Expr) : Nat → MetaM Bool
+  | 0 => return false
+  | depth + 1 => do
+  let lhs ← whnfSafeNoExec env lhs0
+  let rhs ← whnfSafeNoExec env rhs0
+  match extractGroundNat? lhs, extractGroundNat? rhs with
+  | some a, some b => return a != b
+  | _, _ =>
+    match extractGroundBool? lhs, extractGroundBool? rhs with
+    | some a, some b => return a != b
+    | _, _ =>
+      match lhs, rhs with
+      | .lit (.strVal a), .lit (.strVal b) => return a != b
+      | _, _ =>
+        match lhs.getAppFn.constName?, rhs.getAppFn.constName? with
+        | some c1, some c2 =>
+          match env.find? c1, env.find? c2 with
+          | some (.ctorInfo ci1), some (.ctorInfo _) =>
+            if c1 != c2 then return true
+            else
+              let args1 := lhs.getAppArgs
+              let args2 := rhs.getAppArgs
+              if args1.size == args2.size then
+                for i in [ci1.numParams : args1.size] do
+                  if ← isVacuousEqM env args1[i]! args2[i]! depth then
+                    return true
+                return false
+              else return false
+          | _, _ => return false
+        | _, _ => return false
+
+open Lean Meta in
 private def isVacuousPropM (env : Environment) (dom : Expr) : Nat → MetaM Bool
   | 0 => return false
   | depth + 1 => do
   let d0 ← stripTrivialWrappers dom
   let d ← if d0.isConstOf ``False || d0.isConstOf ``Empty || d0.isConstOf ``PEmpty ||
-      d0.isAppOfArity ``Not 1 || d0.isAppOfArity ``Ne 3 || d0.isAppOfArity ``Eq 3 || d0.isAppOfArity ``And 2 ||
+      d0.isAppOfArity ``Not 1 || d0.isAppOfArity ``Ne 3 || d0.isAppOfArity ``Eq 3 ||
+      d0.isAppOfArity ``And 2 || d0.isAppOfArity ``Or 2 ||
+      d0.isAppOfArity ``Exists 2 || d0.isAppOfArity ``Subtype 2 ||
       d0.isAppOfArity ``LT.lt 4 || d0.isAppOfArity ``LE.le 4 ||
       d0.isAppOfArity ``Nat.lt 2 || d0.isAppOfArity ``Nat.le 2 then
     pure d0
@@ -353,25 +451,7 @@ private def isVacuousPropM (env : Environment) (dom : Expr) : Nat → MetaM Bool
       else return false
     else return false
   else if d.isAppOfArity ``Eq 3 then
-    let lhs ← whnfSafeNoExec env (d.getArg! 1)
-    let rhs ← whnfSafeNoExec env (d.getArg! 2)
-    match extractGroundNat? lhs, extractGroundNat? rhs with
-    | some a, some b => return a != b
-    | _, _ =>
-      match extractGroundBool? lhs, extractGroundBool? rhs with
-      | some a, some b => return a != b
-      | _, _ =>
-        match lhs, rhs with
-        | .lit (.strVal a), .lit (.strVal b) => return a != b
-        | _, _ =>
-          match lhs.getAppFn.constName?, rhs.getAppFn.constName? with
-          | some c1, some c2 =>
-            if c1 != c2 then
-              match env.find? c1, env.find? c2 with
-              | some (.ctorInfo _), some (.ctorInfo _) => return true
-              | _, _ => return false
-            else return false
-          | _, _ => return false
+    isVacuousEqM env (d.getArg! 1) (d.getArg! 2) depth
   else if d.isAppOfArity ``LT.lt 4 then
     match ← extractGroundNatM env (d.getArg! 2), ← extractGroundNatM env (d.getArg! 3) with
     | some a, some b => return !(a < b)
@@ -395,8 +475,41 @@ private def isVacuousPropM (env : Environment) (dom : Expr) : Nat → MetaM Bool
     if ← isVacuousPropM env q depth then return true
     return (q.isAppOfArity ``Not 1 && q.getArg! 0 == p) ||
       (p.isAppOfArity ``Not 1 && p.getArg! 0 == q)
+  else if d.isAppOfArity ``Or 2 then
+    return (← isVacuousPropM env (d.getArg! 0) depth) && (← isVacuousPropM env (d.getArg! 1) depth)
+  else if d.isAppOfArity ``Exists 2 || d.isAppOfArity ``Subtype 2 then
+    lambdaBoundedTelescope (d.getArg! 1) 1 fun xs body => do
+      if xs.size == 1 then
+        if ← isVacuousPropM env (← inferType xs[0]!) depth then return true
+        isVacuousPropM env body depth
+      else return false
   else
-    return false
+    match d.getAppFn.constName? with
+    | some indName =>
+      match env.find? indName with
+      | some (.inductInfo info) =>
+        if info.ctors.isEmpty then return true
+        else if info.ctors.length == 1 then
+          match env.find? info.ctors.head! with
+          | some (.ctorInfo ci) =>
+            let fnLevels := d.getAppFn.constLevels!
+            let dArgs := d.getAppArgs
+            if ci.levelParams.length == fnLevels.length && dArgs.size ≥ ci.numParams then
+              let mut ctorTy := ci.type.instantiateLevelParams ci.levelParams fnLevels
+              let mut paramsOk := true
+              for i in List.range ci.numParams do
+                match ctorTy with
+                | .forallE _ _ b _ => ctorTy := b.instantiate1 dArgs[i]!
+                | _ => paramsOk := false
+              if paramsOk then
+                forallTelescope ctorTy fun fvs _ => do
+                  fvs.anyM fun fv => do isVacuousPropM env (← inferType fv) depth
+              else return false
+            else return false
+          | _ => return false
+        else return false
+      | _ => return false
+    | none => return false
 
 open Lean Meta in
 private def isExactProgConstM (arg : Expr) (progName : Name) : MetaM Bool := do
@@ -628,21 +741,26 @@ private def isNonConstOptionMapExecOfM (env : Environment) (e : Expr) (progName 
     return false
 
 open Lean Meta in
-private def withAltBody {α : Type} (alt : Expr) (numParams : Nat) (k : Expr → MetaM α) : MetaM (Option α) := do
+private def withAltBodyAndVars {α : Type} (alt : Expr) (numParams : Nat)
+    (k : Array Expr → Expr → MetaM α) : MetaM (Option α) := do
   if numParams == 0 then
     match alt.consumeMData with
     | .lam n dom body bi =>
       if dom.isConstOf ``Unit || dom.isConstOf ``PUnit then
-        withLocalDecl n bi dom fun fv => return some (← k (body.instantiate1 fv))
+        withLocalDecl n bi dom fun fv => return some (← k #[] (body.instantiate1 fv))
       else
-        return some (← k alt)
-    | _ => return some (← k alt)
+        return some (← k #[] alt)
+    | _ => return some (← k #[] alt)
   else
     lambdaBoundedTelescope alt numParams fun xs body => do
       if xs.size == numParams then
-        return some (← k body)
+        return some (← k xs body)
       else
         return none
+
+open Lean Meta in
+private def withAltBody {α : Type} (alt : Expr) (numParams : Nat) (k : Expr → MetaM α) : MetaM (Option α) :=
+  withAltBodyAndVars alt numParams fun _ body => k body
 
 open Lean Meta in
 /-- Checks whether a conclusion expression proves a direct trapping (`= none`) equation for `progName`,
@@ -789,7 +907,9 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
         let firstDiscr := info.getFirstDiscrPos
         if numAlts == 0 || firstAlt + numAlts > args.size then return false
         else if numAlts == 1 then
-          return (← withAltBody args[firstAlt]! info.altNumParams[0]! fun body =>
+          return (← withAltBodyAndVars args[firstAlt]! info.altNumParams[0]! fun xs body => do
+            if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 8) then
+              return false
             conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars).getD false
         else
           let mut discrsNonGround := true
@@ -816,7 +936,9 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
           let mut usedTrapArm := false
           let trapMinFuel? := minStepsToAnyTrap? env progName
           for i in List.range numAlts do
-            let res? ← withAltBody args[firstAlt + i]! info.altNumParams[i]! fun body => do
+            let res? ← withAltBodyAndVars args[firstAlt + i]! info.altNumParams[i]! fun xs body => do
+              if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 8) then
+                return (false, true, false)
               let provesExec ← conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars
               let provesTrap ← match trapMinFuel? with
                 | some minSteps => conclusionProvesTrapOfM env body progName minSteps
@@ -843,13 +965,24 @@ def provesExecutionOfM (ty : Expr) (progName : Name) : MetaM Bool := do
   let env ← getEnv
   forallTelescope ty fun fvars concl => do
     let mut constrainedFVars : Array FVarId := #[]
+    let mut resolverBindings : Array (FVarId × FVarId) := #[]
     for fv in fvars do
       let dom ← inferType fv
       if ← isVacuousPropM env dom 8 then return false
       if ← assumesProgM dom progName then return false
+      let expanded ← expandHypForProgCheck env dom progName 6
+      if mentionsProgConst dom progName || mentionsProgConst expanded progName then
+        match ← resolverBindingFVarM env expanded with
+        | some rpId => resolverBindings := resolverBindings.push (fv.fvarId!, rpId)
+        | none => return false
       for other in fvars do
         if other.fvarId! != fv.fvarId! && dom.containsFVar other.fvarId! then
           constrainedFVars := constrainedFVars.push other.fvarId!
+    for (hypId, rpId) in resolverBindings do
+      for other in fvars do
+        if other.fvarId! != hypId then
+          let otherDom ← inferType other
+          if otherDom.containsFVar rpId then return false
     let unconstrainedUnivFVars : Array FVarId :=
       fvars.filterMap fun fv =>
         if constrainedFVars.contains fv.fvarId! then none else some fv.fvarId!

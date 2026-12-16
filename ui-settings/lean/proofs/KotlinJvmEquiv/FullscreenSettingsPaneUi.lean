@@ -68,49 +68,56 @@ def fullscreenHooks
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScaffoldKt", "ListDetailPaneScaffold",
-          [showListVal, showDetailVal, listLam, detailLam, onBackVal, modVal, _, _, _] =>
-        match extractBool? showListVal, extractBool? showDetailVal, extractStr? onBackVal, extractMods? modVal with
-        | some sl, some sd, some ob, some ms =>
-          let listRes? : Option (List UiNode × Jvm.JvmHeap FullscreenExt × FullscreenHeap) :=
-            if sl then
-              match listLam with
-              | .ext (.composableLambda _ t capId _) =>
-                match getLambda? st.heap capId with
-                | some (_, caps) => runSlot t caps st.jvmHeap st.heap
-                | none => none
-              | _ => none
-            else some ([], st.jvmHeap, st.heap)
-          match listRes? with
-          | none => none
-          | some (listNodes, jh1, hp1) =>
-            let detailRes? : Option (List UiNode × Jvm.JvmHeap FullscreenExt × FullscreenHeap) :=
-              if sd then
-                match detailLam with
+          [showListVal, showDetailVal, listLam, detailLam, onBackVal, modVal,
+            .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 31) != 0 then none
+        else
+          match extractBool? showListVal, extractBool? showDetailVal,
+              extractStr? onBackVal, extractDefaultedMods? dfltMask 32 modVal with
+          | some sl, some sd, some ob, some ms =>
+            let listRes? : Option (List UiNode × Jvm.JvmHeap FullscreenExt × FullscreenHeap) :=
+              if sl then
+                match listLam with
                 | .ext (.composableLambda _ t capId _) =>
-                  match getLambda? hp1 capId with
-                  | some (_, caps) => runSlot t caps jh1 hp1
+                  match getLambda? st.heap capId with
+                  | some (_, caps) => runSlot t caps st.jvmHeap st.heap
                   | none => none
                 | _ => none
-              else some ([], jh1, hp1)
-            match detailRes? with
+              else some ([], st.jvmHeap, st.heap)
+            match listRes? with
             | none => none
-            | some (detailNodes, jh2, hp2) =>
-              let props :=
-                [ ("showList", if sl then "true" else "false"),
-                  ("showDetail", if sd then "true" else "false"),
-                  ("onBack", ob) ]
-              let node := UiNode.custom "ListDetailPaneScaffold" props ms (listNodes ++ detailNodes)
-              some (none, jh2, emitNode hp2 node)
-        | _, _, _, _ => none
+            | some (listNodes, jh1, hp1) =>
+              let detailRes? : Option (List UiNode × Jvm.JvmHeap FullscreenExt × FullscreenHeap) :=
+                if sd then
+                  match detailLam with
+                  | .ext (.composableLambda _ t capId _) =>
+                    match getLambda? hp1 capId with
+                    | some (_, caps) => runSlot t caps jh1 hp1
+                    | none => none
+                  | _ => none
+                else some ([], jh1, hp1)
+              match detailRes? with
+              | none => none
+              | some (detailNodes, jh2, hp2) =>
+                let props :=
+                  [ ("showList", if sl then "true" else "false"),
+                    ("showDetail", if sd then "true" else "false"),
+                    ("onBack", ob) ]
+                let node := UiNode.custom "ListDetailPaneScaffold" props ms (listNodes ++ detailNodes)
+                some (none, jh2, emitNode hp2 node)
+          | _, _, _, _ => none
       | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneKt", "FullscreenSettingsListPane",
-          [.ext (.user (.listPaneState _ _)), setCatVal, onBackVal, modVal, _, _, _] =>
-        match extractStr? setCatVal, extractStr? onBackVal, extractMods? modVal with
-        | some sc, some ob, some ms =>
-          some (none, st.jvmHeap,
-            emitNode st.heap (.custom "FullscreenSettingsListPane" [("setCat", sc), ("onBack", ob)] ms []))
-        | _, _, _ => none
+          [.ext (.user (.listPaneState _ _)), setCatVal, onBackVal, modVal,
+            .ext .composer, .i32 _, .i32 dfltMask] =>
+        if (dfltMask &&& 7) != 0 then none
+        else
+          match extractStr? setCatVal, extractStr? onBackVal, extractDefaultedMods? dfltMask 8 modVal with
+          | some sc, some ob, some ms =>
+            some (none, st.jvmHeap,
+              emitNode st.heap (.custom "FullscreenSettingsListPane" [("setCat", sc), ("onBack", ob)] ms []))
+          | _, _, _ => none
       | "com/alexvanyo/composelife/ui/settings/__GENERATED__CALLABLES__Kt", "FullscreenSettingsDetailPane",
-          [.ext (.user .detailPaneCtx), .ext (.user .detailPaneState), onBackVal, _, _] =>
+          [.ext (.user .detailPaneCtx), .ext (.user .detailPaneState), onBackVal, .ext .composer, .i32 _] =>
         match extractStr? onBackVal with
         | some ob =>
           some (none, st.jvmHeap,

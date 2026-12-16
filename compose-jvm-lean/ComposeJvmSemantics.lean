@@ -273,11 +273,15 @@ def hasCapturedLambda {UserExt UserHeap : Type} [DecidableEq UserExt]
     (hp : ComposeHeap UserExt UserHeap) (target : String) (caps : List (Jvm.JvmVal (ComposeExt UserExt))) : Bool :=
   hp.lambdas.any fun (_, t, cs) => t == target && beqJvmValList cs caps
 
-/-- Fail-closed modifier extraction: accepts `.ext (.modifier ms)` or `.null` (Compose `$default` sentinel). -/
+/-- Fail-closed modifier extraction: accepts only `.ext (.modifier ms)` (rejecting `.null`). -/
 def extractMods? {UserExt : Type} : Jvm.JvmVal (ComposeExt UserExt) → Option (List ModAttr)
   | .ext (.modifier ms) => some ms
-  | .null => some []
   | _ => none
+
+/-- Modifier extraction for `@Composable` parameters with a `$default` mask bit (`Modifier` default = `[]`). -/
+def extractDefaultedMods? {UserExt : Type} (dfltMask bit : UInt32)
+    (v : Jvm.JvmVal (ComposeExt UserExt)) : Option (List ModAttr) :=
+  if (dfltMask &&& bit) != 0 then some [] else extractMods? v
 
 /-- Extract modifier attributes from a `JvmVal` (for module hooks that already matched a modifier). -/
 def extractMods {UserExt : Type} : Jvm.JvmVal (ComposeExt UserExt) → List ModAttr
@@ -523,7 +527,8 @@ private def beqDoubleCompose (a b : Float) : Bool :=
 def composeExtEqualsModeled {UserExt : Type}
     (userEqualsModeled : UserExt → Bool := fun _ => false) :
     ComposeExt UserExt → Bool
-  | .modifier _ => true
+  | .modifier [] => true
+  | .modifier (_ :: _) => false
   | .alignment _ => true
   | .arrangement _ => true
   | .arrangementSpacedBy _ => true
@@ -532,7 +537,9 @@ def composeExtEqualsModeled {UserExt : Type}
   | .role _ => true
   | .windowInsets _ => true
   | .boxedColor _ => true
-  | .animationSpec _ _ _ => true
+  | .animationSpec d s true =>
+    !(Float32.ofBits d).isNaN && !(Float32.ofBits s).isNaN && d != 0x80000000 && s != 0x80000000
+  | .animationSpec _ _ false => false
   | .composerEmpty => true
   | .rowScope => true
   | .boxScope => true
@@ -1106,15 +1113,16 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               let visNull := (mask &&& 4) != 0 || vis.isNull
               some (some (.ext (.animationSpec dBits sBits visNull)), jh, hp)
           | "androidx/compose/animation/SingleValueAnimationKt", "animateColorAsState-euL9pac",
-              .i64 targetColor :: _ =>
-            some (some (.ext (.stateVal targetColor)), jh, hp)
-          | "androidx/compose/foundation/CanvasKt", "Canvas", [modVal, onDrawVal, _, _] =>
+              [.i64 targetColor, _, _, _, .ext .composer, .i32 _, .i32 dfltMask] =>
+            if (dfltMask &&& 1) != 0 then none
+            else some (some (.ext (.stateVal targetColor)), jh, hp)
+          | "androidx/compose/foundation/CanvasKt", "Canvas", [modVal, onDrawVal, .ext .composer, .i32 _] =>
             match extractMods? modVal, extractStr? onDrawVal with
             | some ms, some drawNm => some (none, jh, emitNode hp (.canvas drawNm ms))
             | _, _ => none
           | "androidx/compose/foundation/ClickableKt", "combinedClickable-hoGz1lA$default",
               [modVal, _, _, roleVal, _, onLongClickVal, _, _, _, onClickVal, .i32 mask, handler] =>
-            if !handler.isNull then none
+            if !handler.isNull || (mask &&& 256) != 0 then none
             else
               let roleOpt? : Option (Option String) :=
                 if (mask &&& 4) != 0 then some none
@@ -1138,8 +1146,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/foundation/layout/RowKt", "rowMeasurePolicy", _ =>
             some (some (.ext (.measurePolicy "Row")), jh, hp)
           | "androidx/compose/foundation/layout/RowScope", "weight$default",
-              [.ext .rowScope, modVal, .f32 w, _, _, handler] =>
-            if !handler.isNull || !(0 < w.toBits && w.toBits < 0x7f800000) then none
+              [.ext .rowScope, modVal, .f32 w, _, .i32 mask, handler] =>
+            if !handler.isNull || (mask &&& 1) != 0 || !(0 < w.toBits && w.toBits < 0x7f800000) then none
             else
               (extractMods? modVal).map fun ms => (some (.ext (.modifier (ms ++ [.weight w.toBits]))), jh, hp)
           | "androidx/compose/foundation/layout/BoxKt", "maybeCachedBoxMeasurePolicy", _ =>
@@ -1175,7 +1183,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
               let nm := if bv then "On" else "Off"
               (some (.ext (.toggleableState nm)), jh, hp)
           | "androidx/compose/ui/semantics/Role", "box-impl", [.i32 code] =>
-            let nm := if code == 1 then "Checkbox" else if code == 2 then "Switch" else "Role"
+            let nm := if code == 1 then "Checkbox" else if code == 2 then "Switch" else "Role#" ++ toString code
             some (some (.ext (.role nm)), jh, hp)
           | "androidx/compose/foundation/selection/ToggleableKt", "toggleable-O2vRcR0",
               [modVal, valBool, _, _, enBool, roleVal, onValChange] =>
@@ -1191,7 +1199,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             | _, _, _, _, _ => none
           | "androidx/compose/foundation/selection/ToggleableKt", "triStateToggleable-oSLSa3U$default",
               [modVal, .ext (.toggleableState stNm), enVal, roleVal, _, onClickVal, .i32 mask, handler] =>
-            if !handler.isNull then none
+            if !handler.isNull || (mask &&& 17) != 0 then none
             else
               let roleOpt? : Option (Option String) :=
                 if (mask &&& 4) != 0 then some none
@@ -1229,72 +1237,84 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/ui/semantics/SemanticsPropertiesKt", "setToggleableState",
               [_, .ext (.toggleableState s)] =>
             some (none, jh, { hp with toggleState := some s })
-          | "androidx/compose/foundation/layout/SpacerKt", "Spacer", [modVal, _, _] =>
+          | "androidx/compose/foundation/layout/SpacerKt", "Spacer", [modVal, .ext .composer, .i32 _] =>
             (extractMods? modVal).map fun ms => (none, jh, emitNode hp (.spacer ms))
-          | "androidx/compose/material3/DividerKt", "HorizontalDivider-9IZ8Weo", modVal :: _ =>
-            (extractMods? modVal).map fun ms => (none, jh, emitNode hp (.divider ms))
-          | "androidx/compose/material3/TextKt", "Text-Nvy7gAk", textVal :: modVal :: _ =>
-            match extractStr? textVal, extractMods? modVal with
-            | some s, some ms => some (none, jh, emitNode hp (.text s ms))
-            | _, _ => none
+          | "androidx/compose/material3/DividerKt", "HorizontalDivider-9IZ8Weo",
+              [modVal, _, _, .ext .composer, .i32 _, .i32 dfltMask] =>
+            (extractDefaultedMods? dfltMask 1 modVal).map fun ms => (none, jh, emitNode hp (.divider ms))
+          | "androidx/compose/material3/TextKt", "Text-Nvy7gAk",
+              [textVal, modVal, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+                .ext .composer, .i32 _, .i32 _, .i32 dfltMask] =>
+            if (dfltMask &&& 1) != 0 then none
+            else
+              match extractStr? textVal, extractDefaultedMods? dfltMask 2 modVal with
+              | some s, some ms => some (none, jh, emitNode hp (.text s ms))
+              | _, _ => none
           | "androidx/compose/material3/IconKt", "Icon-ww6aTOc",
-              .ext (.iconVector vec) :: descVal :: modVal :: _ =>
-            let descOpt? : Option (Option String) :=
-              match descVal with
-              | .null => some none
-              | .str s => some (some s)
-              | _ => none
-            match descOpt?, extractMods? modVal with
-            | some descOpt, some ms => some (none, jh, emitNode hp (.icon vec descOpt ms))
-            | _, _ => none
+              [.ext (.iconVector vec), descVal, modVal, _, .ext .composer, .i32 _, .i32 dfltMask] =>
+            if (dfltMask &&& 3) != 0 then none
+            else
+              let descOpt? : Option (Option String) :=
+                match descVal with
+                | .null => some none
+                | .str s => some (some s)
+                | _ => none
+              match descOpt?, extractDefaultedMods? dfltMask 4 modVal with
+              | some descOpt, some ms => some (none, jh, emitNode hp (.icon vec descOpt ms))
+              | _, _ => none
           | "androidx/compose/material3/IconButtonKt", "IconButton",
-              [onClickVal, modVal, _, _, _, _, contentVal, _, _, _] =>
-            match extractMods? modVal, extractStr? onClickVal with
-            | some ms, some clickNm =>
-              let hp0 := pushFrame hp "IconButton" ms
-              match evalComposeLambda contentVal [.ext .composer, .i32 0] jh hp0 with
-              | some (jh1, hp1) =>
-                match hp1.frameStack with
-                | f :: frest =>
-                  let node := UiNode.iconButton clickNm f.mods f.children
-                  some (none, jh1, emitNode { hp1 with frameStack := frest } node)
-                | [] => none
-              | none => none
-            | _, _ => none
+              [onClickVal, modVal, _, _, _, _, contentVal, .ext .composer, .i32 _, .i32 dfltMask] =>
+            if (dfltMask &&& 65) != 0 then none
+            else
+              match extractDefaultedMods? dfltMask 2 modVal, extractStr? onClickVal with
+              | some ms, some clickNm =>
+                let hp0 := pushFrame hp "IconButton" ms
+                match evalComposeLambda contentVal [.ext .composer, .i32 0] jh hp0 with
+                | some (jh1, hp1) =>
+                  match hp1.frameStack with
+                  | f :: frest =>
+                    let node := UiNode.iconButton clickNm f.mods f.children
+                    some (none, jh1, emitNode { hp1 with frameStack := frest } node)
+                  | [] => none
+                | none => none
+              | _, _ => none
           | "androidx/compose/material3/IconButtonKt", "IconToggleButton",
-              [checkedVal, onChangeVal, modVal, _, _, _, _, contentVal, _, _, _] =>
-            match extractBool? checkedVal, extractMods? modVal, extractStr? onChangeVal with
-            | some cb, some ms, some cbNm =>
-              let hp0 := pushFrame hp "IconToggleButton" ms
-              match evalComposeLambda contentVal [.ext .composer, .i32 0] jh hp0 with
-              | some (jh1, hp1) =>
-                match hp1.frameStack with
-                | f :: frest =>
-                  let node := UiNode.iconToggleButton cb cbNm f.mods f.children
-                  some (none, jh1, emitNode { hp1 with frameStack := frest } node)
-                | [] => none
-              | none => none
-            | _, _, _ => none
+              [checkedVal, onChangeVal, modVal, _, _, _, _, contentVal, .ext .composer, .i32 _, .i32 dfltMask] =>
+            if (dfltMask &&& 131) != 0 then none
+            else
+              match extractBool? checkedVal, extractDefaultedMods? dfltMask 4 modVal, extractStr? onChangeVal with
+              | some cb, some ms, some cbNm =>
+                let hp0 := pushFrame hp "IconToggleButton" ms
+                match evalComposeLambda contentVal [.ext .composer, .i32 0] jh hp0 with
+                | some (jh1, hp1) =>
+                  match hp1.frameStack with
+                  | f :: frest =>
+                    let node := UiNode.iconToggleButton cb cbNm f.mods f.children
+                    some (none, jh1, emitNode { hp1 with frameStack := frest } node)
+                  | [] => none
+                | none => none
+              | _, _, _ => none
           | "androidx/compose/material3/CheckboxKt", "Checkbox",
-              checkedVal :: onChangeVal :: modVal :: _ =>
-            let cbOpt? : Option (Option String) :=
-              match onChangeVal with
-              | .null => some none
-              | v => (extractStr? v).map some
-            match extractBool? checkedVal, extractMods? modVal, cbOpt? with
-            | some cb, some ms, some cbOpt =>
-              some (none, jh, emitNode hp (.checkbox cb cbOpt ms))
-            | _, _, _ => none
-          | "androidx/compose/material3/SwitchKt", "Switch",
-              [checkedVal, onChangeVal, modVal, _, enVal, _, _, .ext .composer, .i32 _, .i32 dfltMask] =>
+              [checkedVal, onChangeVal, modVal, _, _, _, .ext .composer, .i32 _, .i32 dfltMask] =>
             if (dfltMask &&& 3) != 0 then none
             else
               let cbOpt? : Option (Option String) :=
                 match onChangeVal with
                 | .null => some none
                 | v => (extractStr? v).map some
-              let mods? : Option (List ModAttr) :=
-                if (dfltMask &&& 4) != 0 then some [] else extractMods? modVal
+              match extractBool? checkedVal, extractDefaultedMods? dfltMask 4 modVal, cbOpt? with
+              | some cb, some ms, some cbOpt =>
+                some (none, jh, emitNode hp (.checkbox cb cbOpt ms))
+              | _, _, _ => none
+          | "androidx/compose/material3/SwitchKt", "Switch",
+              [checkedVal, onChangeVal, modVal, thumbVal, enVal, _, _, .ext .composer, .i32 _, .i32 dfltMask] =>
+            if (dfltMask &&& 3) != 0 || ((dfltMask &&& 8) == 0 && !thumbVal.isNull) then none
+            else
+              let cbOpt? : Option (Option String) :=
+                match onChangeVal with
+                | .null => some none
+                | v => (extractStr? v).map some
+              let mods? : Option (List ModAttr) := extractDefaultedMods? dfltMask 4 modVal
               let enabled? : Option Bool :=
                 if (dfltMask &&& 16) != 0 then some true else extractBool? enVal
               match extractBool? checkedVal, enabled?, mods?, cbOpt? with
@@ -1304,46 +1324,49 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/material3/TooltipKt", "rememberTooltipState", _ =>
             some (some (.ext .tooltipState), jh, hp)
           | "androidx/compose/material3/TooltipKt", "PlainTooltip-gv3ox5I",
-              [_, modVal, _, _, _, _, _, _, _, contentVal, _, _, _] =>
-            match extractMods? modVal with
-            | some ms =>
-              let hp0 := pushFrame hp "PlainTooltip" ms
-              match evalComposeLambda contentVal [.ext .composer, .i32 0] jh hp0 with
-              | some (jh1, hp1) =>
-                match hp1.frameStack with
-                | f :: frest =>
-                  some (none, jh1, emitNode { hp1 with frameStack := frest } (.plainTooltip f.mods f.children))
-                | [] => none
+              [.ext .tooltipScope, modVal, _, _, _, _, _, _, _, contentVal, .ext .composer, .i32 _, .i32 dfltMask] =>
+            if (dfltMask &&& 256) != 0 then none
+            else
+              match extractDefaultedMods? dfltMask 1 modVal with
+              | some ms =>
+                let hp0 := pushFrame hp "PlainTooltip" ms
+                match evalComposeLambda contentVal [.ext .composer, .i32 0] jh hp0 with
+                | some (jh1, hp1) =>
+                  match hp1.frameStack with
+                  | f :: frest =>
+                    some (none, jh1, emitNode { hp1 with frameStack := frest } (.plainTooltip f.mods f.children))
+                  | [] => none
+                | none => none
               | none => none
-            | none => none
           | "androidx/compose/material3/TooltipKt", "TooltipBox",
-              [_, tipVal, _, modVal, _, _, _, _, contentVal, _, _, _] =>
-            match extractMods? modVal with
-            | some ms =>
-              let hpTip0 := pushFrame hp "Tooltip" []
-              match evalComposeLambda tipVal [.ext .tooltipScope, .ext .composer, .i32 0] jh hpTip0 with
-              | some (jh1, hpTip1) =>
-                match hpTip1.frameStack with
-                | fTip :: frest1 =>
-                  let hpBody0 := pushFrame { hpTip1 with frameStack := frest1 } "TooltipBox" ms
-                  match evalComposeLambda contentVal [.ext .composer, .i32 0] jh1 hpBody0 with
-                  | some (jh2, hpBody1) =>
-                    match hpBody1.frameStack with
-                    | fBody :: frest2 =>
-                      let node := UiNode.tooltipBox fTip.children fBody.mods fBody.children
-                      some (none, jh2, emitNode { hpBody1 with frameStack := frest2 } node)
-                    | [] => none
-                  | none => none
-                | [] => none
+              [.ext .tooltipPosProvider, tipVal, .ext .tooltipState, modVal, _, _, _, _, contentVal,
+                .ext .composer, .i32 _, .i32 dfltMask] =>
+            if (dfltMask &&& 263) != 0 then none
+            else
+              match extractDefaultedMods? dfltMask 8 modVal with
+              | some ms =>
+                let hpTip0 := pushFrame hp "Tooltip" []
+                match evalComposeLambda tipVal [.ext .tooltipScope, .ext .composer, .i32 0] jh hpTip0 with
+                | some (jh1, hpTip1) =>
+                  match hpTip1.frameStack with
+                  | fTip :: frest1 =>
+                    let hpBody0 := pushFrame { hpTip1 with frameStack := frest1 } "TooltipBox" ms
+                    match evalComposeLambda contentVal [.ext .composer, .i32 0] jh1 hpBody0 with
+                    | some (jh2, hpBody1) =>
+                      match hpBody1.frameStack with
+                      | fBody :: frest2 =>
+                        let node := UiNode.tooltipBox fTip.children fBody.mods fBody.children
+                        some (none, jh2, emitNode { hpBody1 with frameStack := frest2 } node)
+                      | [] => none
+                    | none => none
+                  | [] => none
+                | none => none
               | none => none
-            | none => none
           | "androidx/compose/material3/NavigationBarKt", "NavigationBar-HsRjFd4",
               [modVal, .i64 containerColor, _, _, _, contentVal, .ext .composer, .i32 _, .i32 dfltMask] =>
             if (dfltMask &&& 2) != 0 || (dfltMask &&& 32) != 0 then none
             else
-              let mods? : Option (List ModAttr) :=
-                if (dfltMask &&& 1) != 0 then some [] else extractMods? modVal
-              match mods? with
+              match extractDefaultedMods? dfltMask 1 modVal with
               | some ms =>
                 let hp0 := pushFrame hp "NavigationBar" ms
                 match evalComposeLambda contentVal [.ext .rowScope, .ext .composer, .i32 0] jh hp0 with
@@ -1356,26 +1379,34 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
                 | none => none
               | none => none
           | "androidx/compose/material3/NavigationBarKt", "NavigationBarItem",
-              [_, selVal, onClickVal, iconVal, modVal, _, labelVal, _, _, _, _, _, _] =>
-            match extractBool? selVal, extractMods? modVal, extractStrOnHeap? jh onClickVal with
-            | some sb, some ms, some clickNm =>
-              let hpIc0 := pushFrame hp "NavIcon" []
-              match evalComposeLambda iconVal [.ext .composer, .i32 0] jh hpIc0 with
-              | some (jh1, hpIc1) =>
-                match hpIc1.frameStack with
-                | fIc :: frest1 =>
-                  let hpLb0 := pushFrame { hpIc1 with frameStack := frest1 } "NavLabel" ms
-                  match evalComposeLambda labelVal [.ext .composer, .i32 0] jh1 hpLb0 with
-                  | some (jh2, hpLb1) =>
-                    match hpLb1.frameStack with
-                    | fLb :: frest2 =>
-                      let node := UiNode.navigationBarItem sb clickNm fIc.children fLb.children fLb.mods
-                      some (none, jh2, emitNode { hpLb1 with frameStack := frest2 } node)
-                    | [] => none
-                  | none => none
-                | [] => none
-              | none => none
-            | _, _, _ => none
+              [.ext .rowScope, selVal, onClickVal, iconVal, modVal, _, labelVal, _, _, _,
+                .ext .composer, .i32 _, .i32 dfltMask] =>
+            if (dfltMask &&& 7) != 0 then none
+            else
+              match extractBool? selVal, extractDefaultedMods? dfltMask 8 modVal, extractStrOnHeap? jh onClickVal with
+              | some sb, some ms, some clickNm =>
+                let hpIc0 := pushFrame hp "NavIcon" []
+                match evalComposeLambda iconVal [.ext .composer, .i32 0] jh hpIc0 with
+                | some (jh1, hpIc1) =>
+                  match hpIc1.frameStack with
+                  | fIc :: frest1 =>
+                    let hpPostIc := { hpIc1 with frameStack := frest1 }
+                    if (dfltMask &&& 32) != 0 || labelVal.isNull then
+                      let node := UiNode.navigationBarItem sb clickNm fIc.children [] ms
+                      some (none, jh1, emitNode hpPostIc node)
+                    else
+                      let hpLb0 := pushFrame hpPostIc "NavLabel" ms
+                      match evalComposeLambda labelVal [.ext .composer, .i32 0] jh1 hpLb0 with
+                      | some (jh2, hpLb1) =>
+                        match hpLb1.frameStack with
+                        | fLb :: frest2 =>
+                          let node := UiNode.navigationBarItem sb clickNm fIc.children fLb.children fLb.mods
+                          some (none, jh2, emitNode { hpLb1 with frameStack := frest2 } node)
+                        | [] => none
+                      | none => none
+                  | [] => none
+                | none => none
+              | _, _, _ => none
           | _, _, _ =>
             match userInvokeStatic ⟨pc, stk, locs, jh, hp⟩ cls method desc args with
             | some r => some r
