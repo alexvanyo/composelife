@@ -323,23 +323,27 @@ private val leanForbiddenNonTcbRules = listOf(
     "unsafe declaration" to Regex("""(?<![`.\w])unsafe(?![`.\w])"""),
     "initialize/builtin_initialize" to Regex("""(?<![`.\w])(?:builtin_)?initialize(?![`.\w])"""),
     "#eval/#exit command" to Regex("""#(?:eval|exit)\b"""),
-    "command/term elaborator or elab_rules/macro_rules" to Regex(
-        """(?<![`.\w])(?:elab_rules|macro_rules|syntax|declare_syntax_cat)\b|""" +
-            """(?<![`.\w])(?:elab|macro)\b(?:(?!=>)[\s\S])*?:\s*(?!tactic\b|conv\b)\w+\s*=>""",
+    "command/term elaborator, simproc, or elab_rules/macro_rules" to Regex(
+        """(?<![`.\w])(?:elab_rules|macro_rules|syntax|declare_syntax_cat|""" +
+            """simproc|dsimproc|simproc_decl|builtin_simproc|builtin_dsimproc)\b|""" +
+            """(?<![`.\w])(?:elab|macro)\b(?:(?!=>)[\s\S])*?:\s*""" +
+            """(?!tactic\b|conv\b)\w+(?:\s*<=\s*\w+)?\s*=>""",
     ),
-    "message interpolation (m!\"...\")" to Regex("""(?<![`.\w])m!""""),
+    "message interpolation (m!...)" to Regex("""(?<![`.\w])m!(?![`.\w'!])"""),
     "environment/state mutation or dynamic syntax API" to Regex(
         """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
             """setEnv|modifyEnv|Environment\.add|modifyThe|setThe|Core\.State|Core\.Context|""" +
             """withOptions|mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|Name\.mkStr)(?![`\w])""",
     ),
-    "implemented_by/csimp/elab/tactic/init attribute" to Regex(
-        """(?:@\[|\battribute\s*\[)[^\]"]*\b""" +
-            """(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
-            """tactic|macro|init|app_elaborator|builtin_command_elab|builtin_term_elab|""" +
-            """builtin_tactic|builtin_macro|builtin_init)\b""",
+)
+
+private val leanForbiddenAttrRules = listOf(
+    "implemented_by/csimp/elab/simproc/tactic/init attribute" to Regex(
+        """\b(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
+            """tactic|macro|init|app_elaborator|builtin_app_elaborator|simproc|dsimproc|""" +
+            """builtin_command_elab|builtin_term_elab|builtin_tactic|builtin_macro|builtin_init)\b""",
     ),
-    "extern attribute" to Regex("""(?:@\[|\battribute\s*\[)[^\]"]*\bextern\b"""),
+    "extern attribute" to Regex("""\bextern\b"""),
 )
 
 @DisableCachingByDefault(because = "Scanning the sources is cheaper than caching the result")
@@ -361,11 +365,9 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
         val entries = files.map { file ->
             val relPath = file.canonicalFile.relativeTo(repoRoot).invariantSeparatorsPath
             val raw = file.readText()
-            val allowMsgInterp = relPath in leanTcbAllowlist || leanAxiomAuditPathPattern.matches(relPath)
-            val stripped = stripLeanCommentsAndStringsImpl(raw, allowMessageInterpolation = allowMsgInterp)
-                .replace("«", "")
-                .replace("»", "")
-            Triple(file, relPath, raw to stripped)
+            val views = stripLeanCommentsAndStringsViews(raw)
+                .map { it.replace("«", "").replace("»", "") }
+            Triple(file, relPath, raw to views)
         }
         val uses = findMatches(entries, leanBvDecidePattern)
         check(uses.isEmpty()) {
@@ -382,33 +384,64 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
         check(rawBypassHits.isEmpty()) {
             "Lean sources reference forbidden kernel-bypass options:\n" + rawBypassHits.joinToString("\n")
         }
-        for ((label, regex) in leanForbiddenNonTcbRules) {
-            val allowlist = if (label == "extern attribute") {
-                leanTcbAllowlist + leanKotlinCodegenExternAllowlist
-            } else {
-                leanTcbAllowlist
-            }
-            val hits = findMatches(entries, regex) { relPath ->
-                val isAxiomAuditCmd = label == "command/term elaborator or elab_rules/macro_rules" &&
-                    leanAxiomAuditPathPattern.matches(relPath)
-                !isAxiomAuditCmd && relPath !in allowlist
-            }
-            check(hits.isEmpty()) {
-                "Lean sources use forbidden $label outside TCB allowlist:\n" + hits.joinToString("\n")
-            }
-        }
+        checkForbiddenNonTcbRules(entries)
+        checkForbiddenAttrRules(entries)
         val stamp = stampFile.get().asFile
         stamp.parentFile.mkdirs()
         stamp.writeText("scanned ${files.size} file(s)\n")
     }
 
+    private fun checkForbiddenNonTcbRules(entries: List<Triple<File, String, Pair<String, List<String>>>>) {
+        for ((label, regex) in leanForbiddenNonTcbRules) {
+            val hits = findMatches(entries, regex) { relPath ->
+                val isAxiomAuditAllowed = leanAxiomAuditPathPattern.matches(relPath) &&
+                    (
+                        label == "command/term elaborator, simproc, or elab_rules/macro_rules" ||
+                            label == "message interpolation (m!...)"
+                        )
+                !isAxiomAuditAllowed && relPath !in leanTcbAllowlist
+            }
+            check(hits.isEmpty()) {
+                "Lean sources use forbidden $label outside TCB allowlist:\n" + hits.joinToString("\n")
+            }
+        }
+    }
+
+    private fun checkForbiddenAttrRules(entries: List<Triple<File, String, Pair<String, List<String>>>>) {
+        for ((label, attrRegex) in leanForbiddenAttrRules) {
+            val allowlist = if (label == "extern attribute") {
+                leanTcbAllowlist + leanKotlinCodegenExternAllowlist
+            } else {
+                leanTcbAllowlist
+            }
+            val hits = entries
+                .filter { (_, relPath, _) -> relPath !in allowlist }
+                .flatMap { (file, _, texts) ->
+                    texts.second.flatMap { view ->
+                        findBalancedLeanAttributeBlocks(view)
+                            .filter { (_, block) -> attrRegex.containsMatchIn(block) }
+                            .map { (offset, block) ->
+                                val lineNum = view.substring(0, offset).count { it == '\n' } + 1
+                                val snippet = block.replace(Regex("""\s+"""), " ").trim()
+                                "${file.path}:$lineNum: $snippet"
+                            }
+                    }.distinct()
+                }
+            check(hits.isEmpty()) {
+                "Lean sources use forbidden $label outside TCB allowlist:\n" + hits.joinToString("\n")
+            }
+        }
+    }
+
     private fun findMatches(
-        entries: List<Triple<File, String, Pair<String, String>>>,
+        entries: List<Triple<File, String, Pair<String, List<String>>>>,
         regex: Regex,
         predicate: (String) -> Boolean = { true },
     ): List<String> = entries
         .filter { (_, relPath, _) -> predicate(relPath) }
-        .flatMap { (file, _, texts) -> findRegexHits(file, texts.second, regex) }
+        .flatMap { (file, _, texts) ->
+            texts.second.flatMap { view -> findRegexHits(file, view, regex) }.distinct()
+        }
 
     private fun findRegexHits(file: File, text: String, regex: Regex): List<String> = regex.findAll(text).map { match ->
         val lineNum = text.substring(0, match.range.first).count { it == '\n' } + 1
@@ -554,7 +587,7 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
 
     private fun verifyBytecodeTarget(target: BytecodeTargetSpec) {
         val rootFile = File(target.workDir, target.rootProofFile)
-        val strippedRoot = stripLeanCommentsAndStringsImpl(rootFile.readText())
+        val strippedRoot = stripLeanCommentsAndStringsViews(rootFile.readText()).first()
         val auditRegex = Regex("""#audit_jvm_equiv_axioms\s+\S+\s+${Regex.escape(target.leanNamespace)}\b""")
         check(auditRegex.containsMatchIn(strippedRoot)) {
             "${rootFile.path} must invoke `#audit_jvm_equiv_axioms <VerifNs> ${target.leanNamespace}`."
@@ -771,7 +804,11 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
             emptyList()
         } else {
             libLeanDir.walkTopDown()
-                .filter { it.isFile && it.extension == "olean" && !excluded(it.toRelativeString(libLeanDir)) }
+                .filter {
+                    it.isFile &&
+                        it.extension == "olean" &&
+                        !excluded(it.relativeTo(libLeanDir).invariantSeparatorsPath)
+                }
                 .sortedBy { it.path }
                 .toList()
         }

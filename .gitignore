@@ -83,6 +83,10 @@ resources/com/alexvanyo/composelife/robolectric.properties
 # Lean
 .lake/
 
+# Python
+__pycache__/
+*.pyc
+
 # Roborazzi snapshot images (stored as hashes)
 **/src/androidHostTest/snapshots/**/*.png
 !**/src/androidHostTest/snapshots/**/*.png.sha256

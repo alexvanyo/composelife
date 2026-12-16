@@ -38,25 +38,25 @@ private val forbiddenLeanBodyRules = listOf(
     "#exit" to Regex("""(?<![A-Za-z0-9_])#exit\b"""),
     "elab" to Regex("""\belab(?:_rules)?\b"""),
     "macro" to Regex("""\bmacro(?:_rules)?\b"""),
+    "simproc" to Regex("""\b(?:builtin_)?d?simproc(?:_decl)?\b"""),
     "syntax" to Regex("""\b(?:syntax|declare_syntax_cat)\b"""),
     "initialize" to Regex("""\b(?:builtin_)?initialize\b"""),
     "debug/trust option" to Regex("""\bset_option\s+(?:debug|trust)"""),
     "sorry" to Regex("""\bsorry\b"""),
     "admit" to Regex("""\badmit\b"""),
-    "implemented_by/extern/csimp/elab/tactic/init attribute" to
-        Regex(
-            """(?:@\[|\battribute\s*\[)[^\]"]*\b""" +
-                """(?:implemented_by|extern|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
-                """tactic|macro|init|app_elaborator|builtin_command_elab|builtin_term_elab|""" +
-                """builtin_tactic|builtin_macro|builtin_init)\b""",
-        ),
-    "message interpolation (m!\"...\")" to Regex("""(?<![`.\w])m!""""),
+    "message interpolation (m!...)" to Regex("""(?<![`.\w])m!(?![`.\w'!])"""),
     "environment/state mutation or dynamic syntax API" to
         Regex(
             """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
                 """setEnv|modifyEnv|Environment\.add|modifyThe|setThe|Core\.State|Core\.Context|""" +
                 """withOptions|mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|Name\.mkStr)(?![`\w])""",
         ),
+)
+
+private val forbiddenLeanAttrPattern = Regex(
+    """\b(?:implemented_by|extern|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
+        """tactic|macro|init|app_elaborator|builtin_app_elaborator|simproc|dsimproc|""" +
+        """builtin_command_elab|builtin_term_elab|builtin_tactic|builtin_macro|builtin_init)\b""",
 )
 
 private val rawKernelBypassPattern = Regex("""\b(?:debug\.skipKernelTC|debug\.byAsSorry|skipKernelTC|byAsSorry)\b""")
@@ -66,11 +66,20 @@ internal fun validateLeanBody(theoremName: String, leanBody: String) {
         rawKernelBypassPattern.containsMatchIn(leanBody),
         "Theorem $theoremName body references a forbidden kernel-bypass option.",
     )
-    val codeOnly = stripLeanCommentsAndStrings(leanBody)
-        .replace("«", "")
-        .replace("»", "")
-    val matched = forbiddenLeanBodyRules.firstNotNullOfOrNull { (label, regex) ->
-        if (regex.containsMatchIn(codeOnly)) label else null
+    val codeViews = stripLeanCommentsAndStringsViews(leanBody)
+        .map { it.replace("«", "").replace("»", "") }
+    val matched = codeViews.firstNotNullOfOrNull { codeOnly ->
+        forbiddenLeanBodyRules.firstNotNullOfOrNull { (label, regex) ->
+            if (regex.containsMatchIn(codeOnly)) label else null
+        } ?: if (
+            findBalancedLeanAttributeBlocks(codeOnly).any { (_, block) ->
+                forbiddenLeanAttrPattern.containsMatchIn(block)
+            }
+        ) {
+            "implemented_by/extern/csimp/elab/simproc/tactic/init attribute"
+        } else {
+            null
+        }
     }
     assertTrue(
         matched == null,
@@ -96,8 +105,9 @@ internal fun buildKernelAxiomAuditSnippet(spec: JvmBytecodeVerificationSpec, the
     |    _root_.Lean.throwError
     |      m!"Theorem {thmName} must conclude non-trivially about running (`runJvm*`) lifted real bytecode under {ns}."
     |  for h in _root_.Jvm.theoremBinderTypes ci.type do
-    |    if realProgs.any (_root_.Jvm.executesProg env h) then
-    |      _root_.Lean.throwError m!"Theorem {thmName} must not assume running real bytecode in a hypothesis."
+    |    if ← realProgs.anyM (_root_.Jvm.assumesProgM h) then
+    |      _root_.Lean.throwError
+    |        m!"Theorem {thmName} must not assume running or constraining real bytecode in a hypothesis."
     |  let bad ← _root_.Jvm.nonStandardAxioms thmName
     |  unless bad.isEmpty do
     |    _root_.Lean.throwError m!"Theorem depended on non-standard axioms: {bad.toList}"

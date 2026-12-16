@@ -16,13 +16,40 @@
 
 package com.alexvanyo.composelife.buildlogic
 
-internal fun stripLeanCommentsAndStringsImpl(source: String, allowMessageInterpolation: Boolean = false): String =
-    LeanBuildLogicSourceScanner(
-        source = source,
-        allowMessageInterpolation = allowMessageInterpolation,
-    ).strip()
+/**
+ * Returns both security-scanning views of a Lean source file:
+ * 1. Plain-string view (comments and `"..."` strings stripped, immune to `x!"{"` quote-desync).
+ * 2. Interpolation-hole view (balanced `{ ... }` holes inside ANY `"..."` string are preserved as
+ *    code, catching `s! "{...}"`, `f! /- -/ "{...}"`, `println! "{...}"`, and nested strings inside
+ *    interpolation holes).
+ */
+internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
+    val plain = LeanBuildLogicSourceScanner(source, parseBraceHolesInStrings = false).strip()
+    val interp = LeanBuildLogicSourceScanner(source, parseBraceHolesInStrings = true).strip()
+    return if (interp == plain) listOf(plain) else listOf(plain, interp)
+}
 
-private class LeanBuildLogicSourceScanner(private val source: String, private val allowMessageInterpolation: Boolean) {
+internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, String>> {
+    val result = mutableListOf<Pair<Int, String>>()
+    val startPattern = Regex("""@\[|\battribute\s*\[""")
+    for (match in startPattern.findAll(stripped)) {
+        val openBracket = match.range.last
+        var depth = 1
+        var i = openBracket + 1
+        while (i < stripped.length && depth > 0) {
+            when (stripped[i]) {
+                '[' -> depth++
+                ']' -> depth--
+            }
+            i++
+        }
+        val endIdx = if (depth == 0) i else stripped.length
+        result += match.range.first to stripped.substring(match.range.first, endIdx)
+    }
+    return result
+}
+
+private class LeanBuildLogicSourceScanner(private val source: String, private val parseBraceHolesInStrings: Boolean) {
     private val out = StringBuilder(source.length)
 
     fun strip(): String {
@@ -52,17 +79,11 @@ private class LeanBuildLogicSourceScanner(private val source: String, private va
         return !isIdRest && ch != '.'
     }
 
-    private fun isInterpStart(i: Int): Boolean {
-        val ch = source[i]
-        return (ch == 's' || ch == 'f' || ch == 'm') && isTokenStart(i) && source.startsWith("!\"", i + 1)
-    }
-
     private fun stepToken(i: Int): Int = when {
         source.startsWith("--", i) || source.startsWith("/-", i) -> skipComment(i)
         source[i] == '«' -> copyGuillemetIdent(i)
         source[i] == '\'' -> skipCharLiteralOrKeep(i)
         source[i] == 'r' -> skipRawStringOrKeep(i)
-        isInterpStart(i) -> skipInterpolatedString(i)
         source[i] == '"' -> skipDoubleQuotedString(i)
         else -> i
     }
@@ -71,14 +92,11 @@ private class LeanBuildLogicSourceScanner(private val source: String, private va
         out.append(source[start])
         var i = start + 1
         var closed = false
-        while (i < source.length && source[i] != '\n') {
+        while (i < source.length && source[i] != '\n' && !closed) {
             val ch = source[i]
             out.append(ch)
             i++
-            if (ch == '»') {
-                closed = true
-                break
-            }
+            if (ch == '»') closed = true
         }
         check(closed) { "Unterminated Lean guillemet identifier." }
         return i
@@ -104,61 +122,6 @@ private class LeanBuildLogicSourceScanner(private val source: String, private va
             repeat(end - start) { out.append(' ') }
         }
         return end
-    }
-
-    private fun skipInterpolatedString(start: Int): Int {
-        out.append(if (source[start] == 'm' && !allowMessageInterpolation) "m!\"" else "   ")
-        var i = start + 3
-        var closed = false
-        while (i < source.length) {
-            val ch = source[i]
-            if (ch == '\\' && i + 1 < source.length) {
-                out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
-                i += 2
-            } else if (ch == '{') {
-                i = skipInterpolatedHole(i)
-            } else {
-                out.append(if (ch == '\n') '\n' else ' ')
-                i++
-                if (ch == '"') {
-                    closed = true
-                    break
-                }
-            }
-        }
-        check(closed) { "Unterminated Lean interpolated string literal." }
-        return i
-    }
-
-    private fun skipInterpolatedHole(openBraceIdx: Int): Int {
-        out.append(' ')
-        var i = openBraceIdx + 1
-        var depth = 1
-        while (i < source.length && depth > 0) {
-            val next = stepToken(i)
-            i = when {
-                next > i -> next
-
-                source[i] == '{' -> {
-                    depth++
-                    out.append('{')
-                    i + 1
-                }
-
-                source[i] == '}' -> {
-                    depth--
-                    out.append(if (depth == 0) ' ' else '}')
-                    i + 1
-                }
-
-                else -> {
-                    out.append(source[i])
-                    i + 1
-                }
-            }
-        }
-        check(depth == 0) { "Unterminated Lean string interpolation hole." }
-        return i
     }
 
     private fun skipComment(start: Int): Int {
@@ -201,18 +164,80 @@ private class LeanBuildLogicSourceScanner(private val source: String, private va
         out.append(' ')
         var i = start + 1
         var closed = false
-        while (i < source.length) {
+        while (i < source.length && !closed) {
             val ch = source[i]
             if (ch == '\\' && i + 1 < source.length) {
                 out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
                 i += 2
-            } else {
-                out.append(if (ch == '\n' && ch != '"') '\n' else ' ')
-                i++
-                if (ch == '"') {
+            } else if (parseBraceHolesInStrings && ch == '{') {
+                val savedLen = out.length
+                val holeEnd = trySkipInterpolatedHole(i)
+                if (holeEnd != null) {
+                    i = holeEnd
+                } else {
+                    out.setLength(savedLen)
+                    i = copyStringRemainderFailSafe(i)
                     closed = true
-                    break
                 }
+            } else {
+                out.append(if (ch == '\n') '\n' else ' ')
+                i++
+                if (ch == '"') closed = true
+            }
+        }
+        check(closed) { "Unterminated Lean string literal." }
+        return i
+    }
+
+    private fun trySkipInterpolatedHole(openBraceIdx: Int): Int? {
+        out.append(' ')
+        var i = openBraceIdx + 1
+        var depth = 1
+        while (i < source.length && depth > 0) {
+            val next = try {
+                stepToken(i)
+            } catch (_: IllegalStateException) {
+                return null
+            }
+            i = when {
+                next > i -> next
+
+                source[i] == '{' -> {
+                    depth++
+                    out.append('{')
+                    i + 1
+                }
+
+                source[i] == '}' -> {
+                    depth--
+                    out.append(if (depth == 0) ' ' else '}')
+                    i + 1
+                }
+
+                else -> {
+                    out.append(source[i])
+                    i + 1
+                }
+            }
+        }
+        return if (depth == 0) i else null
+    }
+
+    private fun copyStringRemainderFailSafe(start: Int): Int {
+        var i = start
+        var closed = false
+        while (i < source.length && !closed) {
+            val ch = source[i]
+            if (ch == '\\' && i + 1 < source.length) {
+                out.append(ch).append(source[i + 1])
+                i += 2
+            } else if (ch == '"') {
+                out.append(' ')
+                i++
+                closed = true
+            } else {
+                out.append(ch)
+                i++
             }
         }
         check(closed) { "Unterminated Lean string literal." }
@@ -231,15 +256,15 @@ private class LeanBuildLogicSourceScanner(private val source: String, private va
         i++
         val closing = "\"" + "#".repeat(hashes)
         var closed = false
-        while (i < source.length) {
+        while (i < source.length && !closed) {
             if (source.startsWith(closing, i)) {
                 repeat(closing.length) { out.append(' ') }
                 i += closing.length
                 closed = true
-                break
+            } else {
+                out.append(if (source[i] == '\n') '\n' else ' ')
+                i++
             }
-            out.append(if (source[i] == '\n') '\n' else ' ')
-            i++
         }
         check(closed) { "Unterminated Lean raw string literal." }
         return i

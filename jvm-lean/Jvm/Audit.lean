@@ -169,6 +169,81 @@ def executesProg (env : Environment) (ty : Expr) (progName : Name) : Bool :=
     e.getAppArgs.any (fun arg => (arg.find? (·.isConstOf progName)).isSome)).isSome
 
 open Lean in
+private def defnMentionsProgOrExec (env : Environment) (c progName : Name) : Nat → Bool
+  | 0 => false
+  | d + 1 =>
+    if c == progName || (resolveJvmExecKind env c).isSome then true
+    else
+      match env.find? c with
+      | some (.defnInfo info) =>
+        info.value.getUsedConstants.any fun sub =>
+          sub == progName || (resolveJvmExecKind env sub).isSome || defnMentionsProgOrExec env sub progName d
+      | _ => false
+
+open Lean in
+private def isDirectProgExpr (e : Expr) (progName : Name) : Bool :=
+  let e := e.consumeMData
+  if e.isConstOf progName then true
+  else if e.isApp then
+    match e.getAppFn.constName? with
+    | some ``List.drop | some ``List.take | some ``List.head? | some ``List.tail | some ``List.tail?
+    | some ``GetElem?.getElem? | some ``GetElem.getElem =>
+      e.getAppArgs.any fun a => a.consumeMData.isConstOf progName
+    | _ => false
+  else false
+
+open Lean in
+/-- Whether `ty` contains an equality directly constraining `progName` (e.g., `progName = [...]`
+or `progName.drop k = [...]`). -/
+private def constrainsProgEq (ty : Expr) (progName : Name) : Bool :=
+  (ty.find? fun e =>
+    e.isAppOfArity ``Eq 3 &&
+      (isDirectProgExpr (e.getArg! 1) progName || isDirectProgExpr (e.getArg! 2) progName)).isSome
+
+open Lean Meta in
+private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progName : Name)
+    (depth : Nat := 6) : MetaM Expr := do
+  let e ← Core.betaReduce e.consumeMData
+  if depth == 0 then return e
+  Meta.transform e (pre := fun sub => do
+    let sub ← Core.betaReduce sub.consumeMData
+    if sub.isApp then
+      match sub.getAppFn.constName? with
+      | some c =>
+        if c != progName && (resolveJvmExecKind env c).isNone then
+          let argsHaveProg := sub.getAppArgs.any fun a => (a.find? (·.isConstOf progName)).isSome
+          if argsHaveProg || defnMentionsProgOrExec env c progName depth then
+            match env.find? c with
+            | some (.defnInfo info) =>
+              if info.levelParams.length == sub.getAppFn.constLevels!.length then
+                let unfolded := info.value.instantiateLevelParams info.levelParams sub.getAppFn.constLevels!
+                let applied ← Core.betaReduce (mkAppN unfolded sub.getAppArgs)
+                let rec' ← expandHypForProgCheck env applied progName (depth - 1)
+                return .done rec'
+            | _ => pure ()
+      | none => pure ()
+    else if let .const c ls := sub then
+      if c != progName && (resolveJvmExecKind env c).isNone && defnMentionsProgOrExec env c progName depth then
+        match env.find? c with
+        | some (.defnInfo info) =>
+          if info.levelParams.length == ls.length then
+            let unfolded := info.value.instantiateLevelParams info.levelParams ls
+            let rec' ← expandHypForProgCheck env unfolded progName (depth - 1)
+            return .done rec'
+        | _ => pure ()
+    return .continue sub)
+
+open Lean Meta in
+/-- Whether hypothesis `dom` assumes execution of `progName` (even behind wrapper defs, `runComposeUi`,
+or beta-redexes) or directly constrains `progName` via an equality. -/
+def assumesProgM (dom : Expr) (progName : Name) : MetaM Bool := do
+  let env ← getEnv
+  if executesProg env dom progName || constrainsProgEq dom progName then
+    return true
+  let expanded ← expandHypForProgCheck env dom progName 6
+  return executesProg env expanded progName || constrainsProgEq expanded progName
+
+open Lean in
 def referencesJvmExec (env : Environment) (consts : Array Name) : Bool :=
   consts.any fun c => (resolveJvmExecKind env c).isSome
 
@@ -307,7 +382,7 @@ private def stateStartsAtPcZeroM (env : Environment) (stExpr : Expr) : MetaM Boo
 
 open Lean Meta in
 private def isDirectExecOfM (env : Environment) (e : Expr) (progName : Name)
-    (minFuel : Nat := 1) : MetaM Bool := do
+    (minFuel : Nat := 1) (allowFast : Bool := true) : MetaM Bool := do
   let e' ← stripTrivialWrappers e
   if !e'.isApp then return false
   let fuelOk (fuelExpr : Expr) : MetaM Bool := do
@@ -326,6 +401,7 @@ private def isDirectExecOfM (env : Environment) (e : Expr) (progName : Name)
     if !(← fuelOk args[fuelIdx]!) then return false
     stateStartsAtPcZeroM env args[stateIdx]!
   | some (.fast fuelIdx progIdx pcIdx instrsIdx) =>
+    if !allowFast then return false
     let args := e'.getAppArgs
     if !(fuelIdx < args.size && progIdx < args.size && pcIdx < args.size && instrsIdx < args.size) then
       return false
@@ -432,6 +508,59 @@ private def minStepsToAthrow? (env : Environment) (progName : Name) : Option Nat
           bfs [(0, 0)] vis0 (instrs.size + 1)
   | _ => none
 
+open Lean in
+private def isPotentiallyTrappingInstr (instr : Expr) : Bool :=
+  match instr.consumeMData.getAppFn.constName? with
+  | some `Jvm.JvmInstr.athrow
+  | some `Jvm.JvmInstr.idiv | some `Jvm.JvmInstr.ldiv
+  | some `Jvm.JvmInstr.irem | some `Jvm.JvmInstr.lrem
+  | some `Jvm.JvmInstr.aaload | some `Jvm.JvmInstr.iaload | some `Jvm.JvmInstr.laload
+  | some `Jvm.JvmInstr.baload | some `Jvm.JvmInstr.caload | some `Jvm.JvmInstr.saload
+  | some `Jvm.JvmInstr.faload | some `Jvm.JvmInstr.daload
+  | some `Jvm.JvmInstr.aastore | some `Jvm.JvmInstr.iastore | some `Jvm.JvmInstr.lastore
+  | some `Jvm.JvmInstr.bastore | some `Jvm.JvmInstr.castore | some `Jvm.JvmInstr.sastore
+  | some `Jvm.JvmInstr.fastore | some `Jvm.JvmInstr.dastore
+  | some `Jvm.JvmInstr.arraylength
+  | some `Jvm.JvmInstr.getfield | some `Jvm.JvmInstr.putfield
+  | some `Jvm.JvmInstr.getstatic | some `Jvm.JvmInstr.putstatic
+  | some `Jvm.JvmInstr.checkcast | some `Jvm.JvmInstr.instanceof
+  | some `Jvm.JvmInstr.newClass | some `Jvm.JvmInstr.newarray | some `Jvm.JvmInstr.anewarray
+  | some `Jvm.JvmInstr.invokestatic | some `Jvm.JvmInstr.invokevirtual
+  | some `Jvm.JvmInstr.invokeinterface | some `Jvm.JvmInstr.invokespecial
+  | some `Jvm.JvmInstr.invokedynamic => true
+  | _ => false
+
+open Lean in
+/-- Shortest CFG distance (in steps, including the trapping instruction) from PC 0 to any
+potentially trapping instruction in `progName`. Used to reject trivial `fuel = 1` trap arms in
+multi-arm match conclusions. -/
+private def minStepsToAnyTrap? (env : Environment) (progName : Name) : Option Nat :=
+  match env.find? progName with
+  | some (.defnInfo info) =>
+    match extractListElements info.value with
+    | none => none
+    | some instrs =>
+      if instrs.isEmpty then none
+      else
+        let rec bfs (frontier : List (Nat × Nat)) (visited : Array Bool) (fuel : Nat) : Option Nat :=
+          match fuel, frontier with
+          | 0, _ | _, [] => none
+          | f + 1, (pc, dist) :: rest =>
+            if h : pc < instrs.size then
+              if isPotentiallyTrappingInstr instrs[pc] then some (dist + 1)
+              else
+                let (_, succs) := instrSuccs pc instrs[pc]
+                let (nextF, vis') := succs.foldl (init := (rest, visited)) fun (q, v) nxt =>
+                  if hn : nxt < v.size then
+                    if v[nxt] then (q, v)
+                    else (q ++ [(nxt, dist + 1)], v.set nxt true)
+                  else (q, v)
+                bfs nextF vis' f
+            else bfs rest visited f
+        let vis0 := (Array.replicate instrs.size false).set! 0 true
+        bfs [(0, 0)] vis0 (instrs.size + 1)
+  | _ => none
+
 open Lean Meta in
 private def fnUsesItsArgM (env : Environment) (fn : Expr) (depth : Nat := 3) : MetaM Bool := do
   let fn' ← stripTrivialWrappers fn
@@ -501,10 +630,10 @@ private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (prog
     else if e.isAppOfArity ``Eq 3 then
       let lhs ← stripTrivialWrappers (e.getArg! 1)
       let rhs ← stripTrivialWrappers (e.getArg! 2)
-      if ← isDirectExecOfM env lhs progName minFuel then
+      if ← isDirectExecOfM env lhs progName minFuel (allowFast := false) then
         let rhsW ← whnfSafeNoExec env rhs
         return isOptionNoneExpr rhsW
-      else if ← isDirectExecOfM env rhs progName minFuel then
+      else if ← isDirectExecOfM env rhs progName minFuel (allowFast := false) then
         let lhsW ← whnfSafeNoExec env lhs
         return isOptionNoneExpr lhsW
       else
@@ -648,10 +777,13 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
           let mut allValid := true
           let mut anyExec := false
           let mut usedTrapArm := false
+          let trapMinFuel? := minStepsToAnyTrap? env progName
           for i in List.range numAlts do
             let res? ← withAltBody args[firstAlt + i]! info.altNumParams[i]! fun body => do
               let provesExec ← conclusionProvesExecOfM env body progName exFVars constrainedFVars
-              let provesTrap ← conclusionProvesTrapOfM env body progName 1
+              let provesTrap ← match trapMinFuel? with
+                | some minSteps => conclusionProvesTrapOfM env body progName minSteps
+                | none => pure (body.consumeMData.isConstOf ``False)
               let isTrapOnly := !provesExec && provesTrap && !body.consumeMData.isConstOf ``False
               return (provesExec, provesExec || provesTrap, isTrapOnly)
             match res? with
@@ -677,7 +809,7 @@ def provesExecutionOfM (ty : Expr) (progName : Name) : MetaM Bool := do
     for fv in fvars do
       let dom ← inferType fv
       if ← isVacuousPropM env dom 8 then return false
-      if executesProg env dom progName then return false
+      if ← assumesProgM dom progName then return false
       for other in fvars do
         if other.fvarId! != fv.fvarId! && dom.containsFVar other.fvarId! then
           constrainedFVars := constrainedFVars.push other.fvarId!
