@@ -239,7 +239,8 @@ class PeriodUntilVerificationTests {
                 |    (start other : Int64) (units : List DateTimeUnit) (tz : String)
                 |    (hne : units ≠ []) (hlen : units.length < 2 ^ 31)
                 |    (hp : TimeHeap)
-                |    (hNotMin : ∀ u ∈ units, periodNoAbsMin (periodUntilWithUnitModel (hp.untilTz start other u tz) u) u)
+                |    (hNotMin : ∀ u ∈ units,
+                |      periodNoAbsMin (periodUntilWithUnitModel (hp.untilTz start other u tz) u) u)
                 |    (listAddr arrAddr : Nat) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
                 |    (hlist : jh.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]))
                 |    (harr : jh.get? arrAddr = some (.objArray "kotlinx/datetime/DateTimeUnit"

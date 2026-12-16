@@ -341,7 +341,9 @@ structure FlatBridgeHeap where
     fun _ _ _ _ _ _ _ _ => 0
   cellPop : Array UInt64 := #[42]
   cellsToMacroCellFn : Array UInt64 → UInt64 × UInt64 × Nat := fun _ => (flatKeyBias, flatKeyBias, 0)
-  withCellFn : UInt64 → Bool → List UInt64 := fun cell alive => if alive then [cell] else []
+  toHashLifeFn : Nat → UInt32 → UInt64 → FlatBridgeExt := fun _ rid _ => .macroCell rid.toNat
+  withCellFn : UInt64 → FlatBridgeExt → UInt64 → Bool → List UInt64 :=
+    fun _ _ cell alive => if alive then [cell] else []
   cursorSteps : List (UInt64 × UInt64 × UInt64 × Bool) := []
   iters : List (Nat × List (Jvm.JvmVal FlatBridgeExt)) := []
   nextIterId : Nat := 0
@@ -672,11 +674,16 @@ private def fbInvokeStatic (st : FBState) (cls method desc : String) (args : Lis
       [.i64 x0, .i64 y0, .i32 k] =>
     some (some (.i64 (st.heap.leafChunkKeyFn x0 y0 k)), st.jvmHeap, st.heap)
   | "com/alexvanyo/composelife/model/HashLifeCellStateKt", "toHashLifeCellState", _, [.heapRef addr] =>
-    if isInstanceOfCls st.jvmHeap "com/alexvanyo/composelife/model/CellState" addr then
-      let off := match fbGetField? st.jvmHeap addr "offset" with
-        | some (.i64 o) => o
-        | _ => 0
-      some (some (.ext (.hashLifeState off (.macroCell 0))), st.jvmHeap, st.heap)
+    if isInstanceOfCls st.jvmHeap flatStateCls addr then
+      match fbGetField? st.jvmHeap addr "offset",
+            fbGetField? st.jvmHeap addr "rootNodeId",
+            fbGetField? st.jvmHeap addr "arena" with
+      | some (.i64 off), some (.i32 rid), some ar =>
+        match arenaIdOf? st.jvmHeap ar with
+        | some arId =>
+          some (some (.ext (.hashLifeState off (st.heap.toHashLifeFn arId rid off))), st.jvmHeap, st.heap)
+        | none => none
+      | _, _, _ => none
     else none
   | "com/alexvanyo/composelife/model/CellStateKt", "CellState", _, [.heapRef setAddr] =>
     if isInstanceOfCls st.jvmHeap "java/util/HashSet" setAddr then
@@ -700,6 +707,26 @@ private def fbInvokeStatic (st : FBState) (cls method desc : String) (args : Lis
 private theorem fbInvokeStatic_getCellPop (st : FBState) (arr : Array UInt64) (idx : UInt32) :
     fbInvokeStatic st "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" [.ext (.cellPopArr arr), .i32 idx] =
       (fbULongArrayGet arr idx).map (fun v => (some (.i64 v), st.jvmHeap, st.heap)) := rfl
+
+private def fbHasNextCursor (st : FBState) (addr : Nat) :
+    Option (Option FBVal × Jvm.JvmHeap FlatBridgeExt × FlatBridgeHeap) :=
+  if isInstanceOfCls st.jvmHeap cursorCls addr then
+    match fbGetField? st.jvmHeap addr "mask" with
+    | some (.i64 m) =>
+      if m != 0 then
+        some (some (.i32 1), st.jvmHeap, st.heap)
+      else
+        match fbGetField? st.jvmHeap addr "stack", fbGetField? st.jvmHeap addr "expectedCount" with
+        | some (.ext (.cursorStack true _)), some .null =>
+          some (some (.i32 0), st.jvmHeap, st.heap)
+        | some (.ext (.cursorStack true _)), some (.ext (.boxedULong exp)) =>
+          match fbGetField? st.jvmHeap addr "count" with
+          | some (.i64 cnt) =>
+            if cnt == exp then some (some (.i32 0), st.jvmHeap, st.heap) else none
+          | _ => none
+        | _, _ => none
+    | _ => none
+  else none
 
 def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
   mkSimpleHooks
@@ -967,8 +994,8 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
       | "com/alexvanyo/composelife/model/HashLifeCellState", "getOffset-nOcc-ac", [.ext (.hashLifeState off _)] =>
         some (some (.i64 off), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/model/HashLifeCellState", "withCell-ar5cAso",
-          [.ext (.hashLifeState _ _), .i64 cell, .i32 alive] =>
-        some (some (.ext (.cellState (st.heap.withCellFn cell (alive != 0)) none)), st.jvmHeap, st.heap)
+          [.ext (.hashLifeState off mc), .i64 cell, .i32 alive] =>
+        some (some (.ext (.cellState (st.heap.withCellFn off mc cell (alive != 0)) none)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/model/MacroCell$Level4Node", "getNw-s-VKNKU", [.ext (.level4 nw _ _ _)] =>
         some (some (.i64 nw), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/model/MacroCell$Level4Node", "getNe-s-VKNKU", [.ext (.level4 _ ne _ _)] =>
@@ -1006,11 +1033,7 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
           else none
         | _ => none
       | "com/alexvanyo/composelife/model/CellCursorIterator", "hasNext", [.heapRef addr] =>
-        if isInstanceOfCls st.jvmHeap cursorCls addr then
-          match fbGetField? st.jvmHeap addr "mask" with
-          | some (.i64 m) => some (some (.i32 (if m != 0 then 1 else 0)), st.jvmHeap, st.heap)
-          | _ => none
-        else none
+        fbHasNextCursor st addr
       | "com/alexvanyo/composelife/model/CellCursorIterator", "next-nOcc-ac", [.heapRef addr] =>
         if isInstanceOfCls st.jvmHeap cursorCls addr then
           some (some (.i64 st.heap.nextResult), st.jvmHeap, st.heap)
@@ -1196,10 +1219,6 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
         if isInstanceOfCls st.jvmHeap "java/util/NoSuchElementException" addr then
           some (none, st.jvmHeap, st.heap)
         else none
-      | "java/lang/UnsupportedOperationException", "<init>",
-          [.allocRef "java/lang/UnsupportedOperationException",
-           .allocRef "java/lang/UnsupportedOperationException", .str _] =>
-        some (some (.allocRef "java/lang/UnsupportedOperationException"), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/model/IdentityKey", "<init>", [.heapRef addr, node] =>
         if isInstanceOfCls st.jvmHeap idKeyCls addr && isMacroCellVal node then
           let jh' := st.jvmHeap.set addr (.instance idKeyCls [("node", node)])
@@ -1237,6 +1256,49 @@ private theorem fb_runRes_nonbranch {fuel : Nat} {prog : List Jvm.JvmInstr} {st 
     (hstep : Jvm.stepInstr fbHooks instr st = Sum.inl (some st')) :
     Jvm.runJvmRes fbHooks (fuel + 1) prog st = Jvm.runJvmRes fbHooks fuel prog st' := by
   rw [Jvm.runJvmRes_nonbranch fbHooks fuel prog st instr hget hnbr, hstep]
+
+private theorem mkSimpleHooks_stepInvokeVirtual_single {Ext Heap : Type}
+    {isSubtypeOf : String → String → Bool}
+    {instanceOfExt : Ext → String → Bool}
+    {checkCastExt : String → Ext → Option (Jvm.JvmVal Ext)}
+    {beqRefExt : Ext → Ext → Option Bool}
+    {getStatic : Jvm.JvmState Ext Heap → String → String → String → Option (Jvm.JvmVal Ext)}
+    {invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic :
+      Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
+        Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap)}
+    {formatConcatArgExt : Jvm.JvmHeap Ext → Heap → Jvm.JvmVal Ext → Option String}
+    (st : Jvm.JvmState Ext Heap) (cls method desc : String) (v ret : Jvm.JvmVal Ext)
+    (jh' : Jvm.JvmHeap Ext) (hp' : Heap)
+    (hstk : st.stack = [v])
+    (hdesc : countDescArgs desc = 0)
+    (hinv : invokeVirtual st cls method desc [v] = some (some ret, jh', hp')) :
+    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt getStatic
+      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt).stepInvokeVirtual
+      st cls method desc =
+    Sum.inl (some { st with pc := st.pc + 1, stack := [ret], jvmHeap := jh', heap := hp' }) := by
+  dsimp only [mkSimpleHooks]
+  have hpop : popArgs (countDescArgs desc + 1) st.stack = some ([v], []) := by
+    rw [hstk, hdesc]; rfl
+  rw [hpop]
+  dsimp only
+  rw [hinv]
+
+private theorem stepInvokeVirtual_cursorHasNext (st : FBState) (addr : Nat)
+    (ret : FBVal) (jh' : Jvm.JvmHeap FlatBridgeExt) (hp' : FlatBridgeHeap)
+    (hstk : st.stack = [.heapRef addr])
+    (hres : fbHasNextCursor st addr = some (some ret, jh', hp')) :
+    Jvm.stepInvokeVirtualGeneric fbHooks st
+      "com/alexvanyo/composelife/model/CellCursorIterator" "hasNext" "()Z" =
+    Sum.inl (some { st with pc := st.pc + 1, stack := [ret], jvmHeap := jh', heap := hp' }) := by
+  have hgen :
+      Jvm.stepInvokeVirtualGeneric fbHooks st
+        "com/alexvanyo/composelife/model/CellCursorIterator" "hasNext" "()Z" =
+      fbHooks.stepInvokeVirtual st
+        "com/alexvanyo/composelife/model/CellCursorIterator" "hasNext" "()Z" := rfl
+  rw [hgen]
+  exact mkSimpleHooks_stepInvokeVirtual_single st
+    "com/alexvanyo/composelife/model/CellCursorIterator" "hasNext" "()Z"
+    (.heapRef addr) ret jh' hp' hstk rfl hres
 
 private theorem fb_run_nonbranch {fuel : Nat} {prog : List Jvm.JvmInstr} {st st' : FBState}
     {instr : Jvm.JvmInstr} (hget : prog[st.pc]? = some instr) (hnbr : Jvm.isBranchInstr instr = false)
@@ -3897,14 +3959,15 @@ theorem flat_state_withCell_noop_equiv (off elem : UInt64) (rid : UInt32) (b : B
     some (.heapRef addr) := by
   cases b <;> rfl
 
-theorem flat_state_withCell_update_equiv (off elem : UInt64) (rid : UInt32) (b : Bool)
-    (fn : UInt64 → Bool → List UInt64) :
+theorem flat_state_withCell_update_equiv (arId : Nat) (off elem : UInt64) (rid : UInt32) (b : Bool)
+    (toHlFn : Nat → UInt32 → UInt64 → FlatBridgeExt)
+    (fn : UInt64 → FlatBridgeExt → UInt64 → Bool → List UInt64) :
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
-      (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena 0))])
+      (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena arId))])
     Jvm.runJvm fbHooks 30 FlatHashLifeCellState_withCell_prog
       (initFBState [(0, .heapRef addr), (1, .i64 elem), (3, .i32 (if b then 1 else 0))]
-        { containsOffsetFn := fun _ _ => !b, withCellFn := fn } jh) =
-    some (.ext (.cellState (fn elem b) none)) := by
+        { containsOffsetFn := fun _ _ => !b, toHashLifeFn := toHlFn, withCellFn := fn } jh) =
+    some (.ext (.cellState (fn off (toHlFn arId rid off) elem b) none)) := by
   cases b <;> rfl
 
 theorem flat_state_getAliveCellsInWindow_equiv (l t r b : UInt32) :
@@ -4066,10 +4129,13 @@ theorem flat_cursor_next_clearsLowestBit_equiv (mask x0 y0 cnt : UInt64)
       Jvm.runJvmRes fbHooks 58 CellCursorIterator_next_prog stAfterHasNext := by
     apply runJvmRes_invokevirtual _ _ _ _ _
       "com/alexvanyo/composelife/model/CellCursorIterator" "hasNext" "()Z" rfl
-    change Sum.inl (some { stAtHasNext with pc := 2, stack := [Jvm.JvmVal.i32 (if mask != 0 then 1 else 0)] }) =
-      Sum.inl (some stAfterHasNext)
-    rw [hne]
-    rfl
+    have hhn : fbHasNextCursor stAtHasNext 0 = some (some (.i32 1), jh, hp) := by
+      unfold fbHasNextCursor
+      have hmaskField : fbGetField? stAtHasNext.jvmHeap 0 "mask" = some (.i64 mask) := rfl
+      have hisInst : isInstanceOfCls stAtHasNext.jvmHeap cursorCls 0 = true := rfl
+      rw [hisInst, hmaskField]
+      simp [hne, stAtHasNext]
+    exact stepInvokeVirtual_cursorHasNext stAtHasNext 0 (.i32 1) jh hp rfl hhn
   change ∃ endSt, Jvm.runJvmRes fbHooks 60 CellCursorIterator_next_prog st0 =
       some (.i64 (keyCellModel (leafFn x0 y0 (ctz64 mask))), endSt) ∧
     fbGetField? endSt.jvmHeap 0 "mask" = some (.i64 (clearLowestBit64 mask)) ∧
@@ -4179,11 +4245,45 @@ theorem flat_identityKey_equals_nonNull_equiv (id1 id2 : Nat) :
 -- Generalized Cursor, Bottom-Up Quadtree, AllCellsIterator, WindowCellsIterator
 -- ============================================================================
 
-/-- `CellCursorIterator.next()` throws `NoSuchElementException` (`none`) when `hasNext()` is false (`mask = 0`). -/
-theorem flat_cursor_next_empty_throws (x0 y0 cnt : UInt64) :
+/-- `CellCursorIterator.next()` throws `NoSuchElementException` (`none`) when `hasNext()` returns `false`
+(`mask = 0`, cursor `stack` done, and `expectedCount` either `null` or matching `count`). -/
+theorem flat_cursor_next_empty_throws (x0 y0 cnt : UInt64) (sId : Nat) (useExp : Bool) :
+    let expV : FBVal := if useExp then .ext (.boxedULong cnt) else .null
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
-      (.instance cursorCls [("mask", .i64 0), ("x0", .i64 x0), ("y0", .i64 y0), ("count", .i64 cnt)])
-    Jvm.runJvmRes fbHooks 20 CellCursorIterator_next_prog (initFBState [(0, .heapRef addr)] {} jh) = none := rfl
+      (.instance cursorCls [("stack", .ext (.cursorStack true sId)), ("expectedCount", expV),
+        ("mask", .i64 0), ("x0", .i64 x0), ("y0", .i64 y0), ("count", .i64 cnt)])
+    Jvm.runJvmRes fbHooks 20 CellCursorIterator_next_prog (initFBState [(0, .heapRef addr)] {} jh) = none := by
+  cases useExp with
+  | false => rfl
+  | true =>
+    dsimp only
+    let jh : Jvm.JvmHeap FlatBridgeExt := {
+      objects := #[.instance cursorCls [("stack", .ext (.cursorStack true sId)),
+        ("expectedCount", .ext (.boxedULong cnt)), ("mask", .i64 0), ("x0", .i64 x0),
+        ("y0", .i64 y0), ("count", .i64 cnt)]]
+    }
+    let st0 := initFBState [(0, .heapRef 0)] {} jh
+    let stAtHasNext : FBState := { pc := 1, stack := [.heapRef 0], locals := st0.locals, jvmHeap := jh, heap := {} }
+    let stAfterHasNext : FBState := { pc := 2, stack := [.i32 0], locals := st0.locals, jvmHeap := jh, heap := {} }
+    have h0 : Jvm.runJvmRes fbHooks 20 CellCursorIterator_next_prog st0 =
+        Jvm.runJvmRes fbHooks 19 CellCursorIterator_next_prog stAtHasNext := rfl
+    have h1 : Jvm.runJvmRes fbHooks 19 CellCursorIterator_next_prog stAtHasNext =
+        Jvm.runJvmRes fbHooks 18 CellCursorIterator_next_prog stAfterHasNext := by
+      apply runJvmRes_invokevirtual _ _ _ _ _
+        "com/alexvanyo/composelife/model/CellCursorIterator" "hasNext" "()Z" rfl
+      have hhn : fbHasNextCursor stAtHasNext 0 = some (some (.i32 0), jh, {}) := by
+        unfold fbHasNextCursor
+        have hisInst : isInstanceOfCls stAtHasNext.jvmHeap cursorCls 0 = true := rfl
+        have hmaskField : fbGetField? stAtHasNext.jvmHeap 0 "mask" = some (.i64 0) := rfl
+        have hstkField : fbGetField? stAtHasNext.jvmHeap 0 "stack" = some (.ext (.cursorStack true sId)) := rfl
+        have hexpField : fbGetField? stAtHasNext.jvmHeap 0 "expectedCount" = some (.ext (.boxedULong cnt)) := rfl
+        have hcntField : fbGetField? stAtHasNext.jvmHeap 0 "count" = some (.i64 cnt) := rfl
+        rw [hisInst, hmaskField, hstkField, hexpField, hcntField]
+        simp [stAtHasNext]
+      exact stepInvokeVirtual_cursorHasNext stAtHasNext 0 (.i32 0) jh {} rfl hhn
+    change Jvm.runJvmRes fbHooks 20 CellCursorIterator_next_prog st0 = none
+    rw [h0, h1]
+    rfl
 
 /-- Pure specification of `CellCursorIterator.hasNext()` looping over an arbitrary sequence of `step()`
 transitions until either a non-zero `mask` is found or the cursor stack becomes `done`. -/
