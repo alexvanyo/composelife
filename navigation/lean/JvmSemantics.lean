@@ -106,8 +106,12 @@ def normalizeNavClass : String → String
   | "com/alexvanyo/composelife/navigation/BackstackEntry" => "BackstackEntry"
   | cls => cls
 
-def beqNavExt : NavExt → NavExt → Bool :=
-  fun a b => decide (a = b)
+def beqNavExt : NavExt → NavExt → Bool
+  | .uuid a, .uuid b => decide (a = b)
+  | .entry a, .entry b => decide (a = b)
+  | .companion a, .companion b => a == b
+  | .obj a, .obj b => a == b
+  | _, _ => false
 
 /-- Reference equality on `NavExt`: only singleton Kotlin `object` companions have modeled JVM
 reference identity; non-singleton reference types return `none` (fail closed). -/

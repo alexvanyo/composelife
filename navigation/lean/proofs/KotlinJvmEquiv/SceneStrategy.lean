@@ -55,26 +55,35 @@ def sceneHooks2 : Jvm.JvmHooks SceneExt SceneHeap := mkSceneHooks2 sceneResolveP
 private abbrev contentLambdaTag : String :=
   "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/SinglePaneScene.content$lambda$0:(Lcom/alexvanyo/composelife/navigation3/scene/SinglePaneScene;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
+private theorem sceneBeqExt_eq_beq (e1 e2 : SceneExt)
+    (hm1 : sceneBeqExt e1 e1 = true) (hm2 : sceneBeqExt e2 e2 = true) :
+    sceneBeqExt e1 e2 = (e1 == e2) := by
+  cases e1 <;> cases e2 <;> simp [sceneBeqExt] at hm1 hm2 ⊢
+  all_goals (rw [Bool.eq_iff_iff]; simp [beq_iff_eq])
+
 private theorem runJvm_step_areEqual_scene (hooks : Jvm.JvmHooks SceneExt SceneHeap)
     (hbeq : hooks.beqExt = sceneBeqExt)
     (fuel pc nextPc : Nat) (prog : List JvmInstr) (locs : Nat → ScVal) (jh : Jvm.JvmHeap SceneExt) (hp : SceneHeap)
     (e1 e2 : SceneExt) (rest : List ScVal)
     (hnext : pc + 1 = nextPc)
     (hinstr : prog[pc]? =
-      some (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z")) :
+      some (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z"))
+    (hm1 : sceneBeqExt e1 e1 = true := by simp [sceneBeqExt])
+    (hm2 : sceneBeqExt e2 e2 = true := by simp [sceneBeqExt]) :
     Jvm.runJvm hooks (fuel + 1) prog ⟨pc, .ext e2 :: .ext e1 :: rest, locs, jh, hp⟩ =
     Jvm.runJvm hooks fuel prog ⟨nextPc, .bool (e1 == e2) :: rest, locs, jh, hp⟩ := by
   subst hnext
   have h1 : (Jvm.JvmVal.ext e1).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact beq_self_eq_true e1
+    rw [hbeq]; exact hm1
   have h2 : (Jvm.JvmVal.ext e2).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact beq_self_eq_true e2
+    rw [hbeq]; exact hm2
+  have hEq : sceneBeqExt e1 e2 = (e1 == e2) := sceneBeqExt_eq_beq e1 e2 hm1 hm2
   have hStep := Jvm.stepInstr_areEqual hooks (pc := pc) (a := .ext e1) (b := .ext e2)
     (stkRest := rest) (locs := locs) (jh := jh) (hp := hp) h1 h2
   rw [Jvm.runJvm, hinstr]
   dsimp only
   rw [hStep]
-  simp only [Jvm.JvmVal.beqVal, hbeq, sceneBeqExt]
+  simp only [Jvm.JvmVal.beqVal, hbeq, hEq]
 
 private theorem runJvm_step_ifeq_true (hooks : Jvm.JvmHooks SceneExt SceneHeap)
     (hite : hooks.iteZero? = fun v jump fall =>

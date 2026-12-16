@@ -145,7 +145,6 @@ def mkLineSegHooks
     match a, b with
     | .boxedOffset _, .boxedIntOffset _ | .boxedIntOffset _, .boxedOffset _ => some false
     | _, _ => none
-  extDisjointFromHeap _ := true
   isSubtypeOf sub sup :=
     sub == sup ||
     (sub == "java/util/List" && sup == "java/util/Collection") ||

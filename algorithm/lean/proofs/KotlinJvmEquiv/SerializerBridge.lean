@@ -397,9 +397,18 @@ private def copyIntoUInt32Array (src dst : Array UInt32) (dstOff startIdx count 
   let slice := (src.toList.drop startIdx).take count
   (copyIntoUInt32List slice dstOff dst.toList).toArray
 
+private def macroCellValRefEq? (a b : MacroCellVal) : Option Bool :=
+  match a, b with
+  | .level4 id1, .level4 id2 => some (id1 == id2)
+  | .cellNode id1 nw1 ne1 sw1 se1, .cellNode id2 nw2 ne2 sw2 se2 =>
+    if id1 != id2 then some false
+    else if nw1 == nw2 && ne1 == ne2 && sw1 == sw2 && se1 == se2 then some true
+    else none
+  | .level4 _, .cellNode _ _ _ _ _ | .cellNode _ _ _ _ _, .level4 _ => some false
+
 private def sbBeqRefExt (a b : SerBridgeExt) : Option Bool :=
   match a, b with
-  | .macroCell m1, .macroCell m2 => some (m1 == m2)
+  | .macroCell m1, .macroCell m2 => macroCellValRefEq? m1 m2
   | .formatObj f1, .formatObj f2 => some (f1 == f2)
   | .serializerObj s1, .serializerObj s2 => some (s1 == s2)
   | _, _ => none
@@ -459,7 +468,10 @@ private def sbFindNodeInMap? (jh : Jvm.JvmHeap SerBridgeExt) (mc : MacroCellVal)
     | .heapRef ka =>
       match sbGetClsField? jh ka dagIdKeyCls "node" with
       | some (.ext (.macroCell mc')) =>
-        if mc' == mc then some (some v) else sbFindNodeInMap? jh mc rest
+        match macroCellValRefEq? mc' mc with
+        | some true => some (some v)
+        | some false => sbFindNodeInMap? jh mc rest
+        | none => none
       | _ => none
     | _ => none
 
@@ -2904,8 +2916,8 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
           have hkeq : sbMapKeyEq?
               { objects := jh1.objects.push (.instance dagIdKeyCls [("node", .ext (.macroCell (.level4 nId1)))]) }
               (.heapRef 4) (.heapRef 5) = some true := by
-            change some (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId1) = some true
-            rw [heq]
+            change some (nId1 == nId1) = some true
+            simp
           unfold sbMapLookup?
           rw [hkeq]
         have h0 : Jvm.stepInstr (sbHooks env)
@@ -2990,15 +3002,17 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
               locals := locA, jvmHeap := jhB, heap := hpB }) := by
         have hdag : sbDagAdd 3 leafB jhA hpA = some (1, jhB, hpB) := by
           have hfind : sbFindNodeInMap? jhA leafB [(.heapRef 5, .ext (.boxedUInt 0))] = some none := by
-            change (if (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId2) = true then
-                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 0))) else some none) = some none
-            rw [hneq]; rfl
+            change (match some (nId1 == nId2) with
+              | some true => some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 0)))
+              | some false => some none
+              | none => none) = some none
+            rw [beq_false_of_ne hne]
           have hins : sbMapInsert? jhB (.heapRef 6) (.ext (.boxedUInt 1))
               [(.heapRef 5, .ext (.boxedUInt 0))] =
               some (none, [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))]) := by
             have hkeq : sbMapKeyEq? jhB (.heapRef 5) (.heapRef 6) = some false := by
-              change some (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId2) = some false
-              rw [hneq]
+              change some (nId1 == nId2) = some false
+              simp [hne]
             unfold sbMapInsert?
             rw [hkeq]
             rfl
@@ -3056,11 +3070,15 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
           have hfind : sbFindNodeInMap? jhB1 leafA
               [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))] =
               some (some (.ext (.boxedUInt 0))) := by
-            change (if (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId1) = true then
-                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 0)))
-              else if (MacroCellVal.level4 nId2 == MacroCellVal.level4 nId1) = true then
-                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 1))) else some none) = _
-            rw [heq]; rfl
+            change (match some (nId1 == nId1) with
+              | some true => some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 0)))
+              | some false =>
+                match some (nId2 == nId1) with
+                | some true => some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 1)))
+                | some false => some none
+                | none => none
+              | none => none) = _
+            simp
           have h1 : sbDagAdd 3 leafA jhB1 hpB =
               (sbFindNodeInMap? jhB1 leafA
                 [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))]).bind (fun
@@ -3117,11 +3135,15 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
           have hfind : sbFindNodeInMap? jhB1 leafB
               [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))] =
               some (some (.ext (.boxedUInt 1))) := by
-            change (if (MacroCellVal.level4 nId1 == MacroCellVal.level4 nId2) = true then
-                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 0)))
-              else if (MacroCellVal.level4 nId2 == MacroCellVal.level4 nId2) = true then
-                some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 1))) else some none) = _
-            rw [hneq, heq2]; rfl
+            change (match some (nId1 == nId2) with
+              | some true => some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 0)))
+              | some false =>
+                match some (nId2 == nId2) with
+                | some true => some (some (@Jvm.JvmVal.ext SerBridgeExt (.boxedUInt 1)))
+                | some false => some none
+                | none => none
+              | none => none) = _
+            rw [beq_false_of_ne hne, beq_self_eq_true]
           have h1 : sbDagAdd 3 leafB jhB1 hpB =
               (sbFindNodeInMap? jhB1 leafB
                 [(.heapRef 5, .ext (.boxedUInt 0)), (.heapRef 6, .ext (.boxedUInt 1))]).bind (fun
@@ -3176,7 +3198,7 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
         (.ext (.macroCell (.level4 nId1))) (.ext (.macroCell (.level4 nId1)))
         (sbHooks env).extDisjointFromHeap = some true := by
       conv => lhs; whnf
-      rw [heq]
+      simp
     have hcmp : ∀ (fuel : Nat),
         Jvm.runJvmRes (sbHooks env) (fuel + 1) MacrocellDag_IdentityKey_equals_prog
           { initSBState [(0, .heapRef 0), (1, .heapRef 1)] {} jh with
@@ -3215,7 +3237,7 @@ theorem serializer_macrocellDag_equiv (env : SerBridgeEnv) (cached : UInt32) (nI
         (.ext (.macroCell (.level4 nId2))) (.ext (.macroCell (.level4 nId1)))
         (sbHooks env).extDisjointFromHeap = some false := by
       conv => lhs; whnf
-      rw [hneq']
+      simp [Ne.symm hne]
     have hcmp : ∀ (fuel : Nat),
         Jvm.runJvmRes (sbHooks env) (fuel + 1) MacrocellDag_IdentityKey_equals_prog
           { initSBState [(0, .heapRef 0), (1, .heapRef 2)] {} jh with

@@ -25,7 +25,8 @@ open UiCommon.KotlinJvmBytecode
 open UiCommon.AnimatedVisibilityUiModel
 open ComposeJvm
 
-set_option maxRecDepth 8000
+set_option maxRecDepth 16000
+set_option maxHeartbeats 600000
 
 /-- Domain extension for `AnimatedVisibilityKt` Compose UI bytecode verification. -/
 inductive AvUserExt where
@@ -162,6 +163,10 @@ theorem columnAnimatedVisibility_lambda2_ui_equiv (isVisible : Bool) (contentNod
       endSt.heap.rootNodes = columnAnimatedVisibilityInnerUi isVisible contentNodes := by
   cases isVisible <;> exact ⟨_, rfl, rfl⟩
 
+/-- Initial heap for end-to-end `AnimatedVisibility` with `"contentSlot"` registered at `capId = 0`. -/
+def avEndToEndInitHeap : AvHeap :=
+  { lambdas := [(0, ("contentSlot", []))], nextLambdaId := 1, user := default }
+
 /-- UI Theorem 3: End-to-end top-level `AnimatedVisibility` composes its real lifted inner lambda
     (threading JVM and Compose heaps) and emits `contentNodes` iff `vis = true`. -/
 theorem animatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : List UiNode) :
@@ -170,7 +175,8 @@ theorem animatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : List U
         (initComposeState
           [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
            (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-           (4, .ext (.lambda "contentSlot" 0 2)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]) =
+           (4, .ext (.lambda "contentSlot" 0 2)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]
+          avEndToEndInitHeap) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = [.animatedVisibility vis [] (animatedVisibilityInnerUi vis contentNodes)] ∧
       endSt.heap.updateScopeLambda.isSome = true := by
@@ -185,13 +191,14 @@ theorem columnAnimatedVisibility_endToEnd_ui_equiv (vis : Bool) (contentNodes : 
           [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
            (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
            (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0 2)),
-           (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
+           (6, .ext .composer), (7, .i32 0), (8, .i32 0)]
+          avEndToEndInitHeap) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = [.animatedVisibility vis [] (columnAnimatedVisibilityInnerUi vis contentNodes)] ∧
       endSt.heap.updateScopeLambda.isSome = true := by
   cases vis <;> exact runComposeUi_ui_and_updateScope (sk := false) rfl rfl
 
-private def avTopInitState (vis : Bool) (hp : AvHeap := { user := default })
+private def avTopInitState (vis : Bool) (hp : AvHeap := avEndToEndInitHeap)
     (jh : Jvm.JvmHeap AvExt := {}) : Jvm.JvmState AvExt AvHeap :=
   initComposeState
     [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
@@ -199,7 +206,7 @@ private def avTopInitState (vis : Bool) (hp : AvHeap := { user := default })
      (4, .ext (.lambda "contentSlot" 0 2)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]
     hp jh
 
-private def avColInitState (vis : Bool) (hp : AvHeap := { user := default })
+private def avColInitState (vis : Bool) (hp : AvHeap := avEndToEndInitHeap)
     (jh : Jvm.JvmHeap AvExt := {}) : Jvm.JvmState AvExt AvHeap :=
   initComposeState
     [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
@@ -294,17 +301,129 @@ private theorem avColSkip_of_eval (nodes : List UiNode) (vis : Bool)
             Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hc1,
             Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl hc2, hskc2, hnc2⟩
 
+private def avLambda1Sig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.AnimatedVisibility$lambda$1:(Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/Alignment;Landroidx/compose/animation/core/FiniteAnimationSpec;Lkotlin/jvm/functions/Function2;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+private def avLambda3Sig : String :=
+  "REF_invokeStatic com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.AnimatedVisibility$lambda$3:(Landroidx/compose/foundation/layout/ColumnScope;Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/Alignment;Landroidx/compose/animation/core/FiniteAnimationSpec;Lkotlin/jvm/functions/Function2;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+private def avTopPass1Heap (vis : Bool) : AvHeap :=
+  let childKey : Int32 := if vis then 161671268 else 161702981
+  let rootKey : Int32 := 2135203721
+  { composer :=
+      { inserting := false
+        groups :=
+          [ { path := [(0, rootKey)], key := rootKey
+              slots :=
+                [ .ext (.user (.targetState vis)), .ext (.modifier []), .ext (.alignment "TopStart")
+                , .ext .animationSpec, .ext (.lambda "contentSlot" 0 2)
+                , .ext (.composableLambda 3177511357 avLambda0Sig 1 3)
+                , .i32 (if vis then 1 else 0) ]
+              restartClosure? := some (.ext (.lambda avLambda1Sig 2 2)) }
+          , { path := [(0, childKey), (0, rootKey)], key := childKey } ] }
+    lambdas :=
+      [ (2, (avLambda1Sig,
+          [ .ext (.user (.targetState vis)), .ext (.modifier []), .ext (.alignment "TopStart")
+          , .ext .animationSpec, .ext (.lambda "contentSlot" 0 2), .i32 0, .i32 0 ]))
+      , (1, (avLambda0Sig, [.ext (.lambda "contentSlot" 0 2)]))
+      , (0, ("contentSlot", [])) ]
+    nextLambdaId := 3
+    updateScopeLambda := some avLambda1Sig
+    user := default }
+
+private def avColPass1Heap (vis : Bool) : AvHeap :=
+  let childKey : Int32 := if vis then -1571578668 else -1571539298
+  let rootKey : Int32 := -1320194279
+  { composer :=
+      { inserting := false
+        groups :=
+          [ { path := [(0, rootKey)], key := rootKey
+              slots :=
+                [ .ext (.user (.targetState vis)), .ext (.modifier []), .ext (.alignment "TopStart")
+                , .ext .animationSpec, .ext (.lambda "contentSlot" 0 2)
+                , .ext (.composableLambda 1112939341 avLambda2Sig 1 3)
+                , .i32 (if vis then 1 else 0) ]
+              restartClosure? := some (.ext (.lambda avLambda3Sig 2 2)) }
+          , { path := [(0, childKey), (0, rootKey)], key := childKey } ] }
+    lambdas :=
+      [ (2, (avLambda3Sig,
+          [ .ext .columnScope, .ext (.user (.targetState vis)), .ext (.modifier []), .ext (.alignment "TopStart")
+          , .ext .animationSpec, .ext (.lambda "contentSlot" 0 2), .i32 0, .i32 0 ]))
+      , (1, (avLambda2Sig, [.ext (.lambda "contentSlot" 0 2)]))
+      , (0, ("contentSlot", [])) ]
+    nextLambdaId := 3
+    updateScopeLambda := some avLambda3Sig
+    user := default }
+
+private theorem avTopPass1_recompHeap (nodes : List UiNode) (vis : Bool) :
+    (Jvm.runJvmResFast (avOuterHooks (avExecInnerLambda nodes)) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+        AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis)).map
+      (fun (r, s) => (r, beginRecomposeHeap s.heap, s.jvmHeap)) =
+    some (.unit, avTopPass1Heap vis, {}) := by
+  cases vis <;> rfl
+
+private theorem avColPass1_recompHeap (nodes : List UiNode) (vis : Bool) :
+    (Jvm.runJvmResFast (avOuterHooks (avExecInnerLambda nodes)) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+        AnimatedVisibilityKt_AnimatedVisibility_1_prog (avColInitState vis)).map
+      (fun (r, s) => (r, beginRecomposeHeap s.heap, s.jvmHeap)) =
+    some (.unit, avColPass1Heap vis, {}) := by
+  cases vis <;> rfl
+
+private theorem avRunTopSkip_eq (nodes : List UiNode) (vis : Bool) :
+    avRunTopSkip nodes vis =
+      match Jvm.runJvmResFast (avOuterHooks (avExecInnerLambda nodes)) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+          AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis (avTopPass1Heap vis) {}) with
+      | none => none
+      | some (r2, st2) => some (.unit, r2, st2.heap.skipped, st2.heap.rootNodes) := by
+  have h1 := avTopPass1_recompHeap nodes vis
+  unfold avRunTopSkip
+  cases hN : Jvm.runJvmResFast (avOuterHooks (avExecInnerLambda nodes)) 250 AnimatedVisibilityKt_AnimatedVisibility_prog 0
+      AnimatedVisibilityKt_AnimatedVisibility_prog (avTopInitState vis) with
+  | none => simp [hN] at h1
+  | some p1 =>
+    rcases p1 with ⟨r1, st1⟩
+    simp only [hN, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h1
+    rcases h1 with ⟨rfl, hhp, hjh⟩
+    dsimp only
+    rw [hN]
+    dsimp only
+    rw [hhp, hjh]
+
+private theorem avRunColSkip_eq (nodes : List UiNode) (vis : Bool) :
+    avRunColSkip nodes vis =
+      match Jvm.runJvmResFast (avOuterHooks (avExecInnerLambda nodes)) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+          AnimatedVisibilityKt_AnimatedVisibility_1_prog (avColInitState vis (avColPass1Heap vis) {}) with
+      | none => none
+      | some (r2, st2) => some (.unit, r2, st2.heap.skipped, st2.heap.rootNodes) := by
+  have h1 := avColPass1_recompHeap nodes vis
+  unfold avRunColSkip
+  cases hN : Jvm.runJvmResFast (avOuterHooks (avExecInnerLambda nodes)) 260 AnimatedVisibilityKt_AnimatedVisibility_1_prog 0
+      AnimatedVisibilityKt_AnimatedVisibility_1_prog (avColInitState vis) with
+  | none => simp [hN] at h1
+  | some p1 =>
+    rcases p1 with ⟨r1, st1⟩
+    simp only [hN, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h1
+    rcases h1 with ⟨rfl, hhp, hjh⟩
+    dsimp only
+    rw [hN]
+    dsimp only
+    rw [hhp, hjh]
+
 private theorem avTopSkip_false (nodes : List UiNode) :
-    avRunTopSkip nodes false = some (.unit, .unit, true, []) := rfl
+    avRunTopSkip nodes false = some (.unit, .unit, true, []) := by
+  rw [avRunTopSkip_eq]; rfl
 
 private theorem avTopSkip_true (nodes : List UiNode) :
-    avRunTopSkip nodes true = some (.unit, .unit, true, []) := rfl
+    avRunTopSkip nodes true = some (.unit, .unit, true, []) := by
+  rw [avRunTopSkip_eq]; rfl
 
 private theorem avColSkip_false (nodes : List UiNode) :
-    avRunColSkip nodes false = some (.unit, .unit, true, []) := rfl
+    avRunColSkip nodes false = some (.unit, .unit, true, []) := by
+  rw [avRunColSkip_eq]; rfl
 
 private theorem avColSkip_true (nodes : List UiNode) :
-    avRunColSkip nodes true = some (.unit, .unit, true, []) := rfl
+    avRunColSkip nodes true = some (.unit, .unit, true, []) := by
+  rw [avRunColSkip_eq]; rfl
 
 /-- UI Theorem 5: Slot-table recomposition skipping soundness — after an initial composition pass populates the
     restart group's slot table (executing the real lifted inner lambda via `avExecInnerLambda`), recomposing both

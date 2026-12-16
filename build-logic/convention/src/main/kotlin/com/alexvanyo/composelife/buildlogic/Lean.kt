@@ -307,58 +307,75 @@ abstract class CheckLeanBuildScriptHygieneTask : DefaultTask() {
  * them apart. The audit accepts those axioms by their name and statement, which a hand-written `axiom` could copy;
  * rejecting `axiom` declarations leaves the tactic as the only way to add one.
  */
-private val leanBvDecidePattern = Regex("""(?<![`.\w])bv_decide\??(?![`.\w])""")
+private val leanBvDecidePattern = Regex("""(?<![`\w])bv_decide\??(?![`\w])""")
 private val leanAxiomPattern = Regex("""(?<![`.\w])axiom(?![`.\w])""")
+private val leanGuillemetIdentPattern = Regex("""«[^»]*»""")
 private val leanRawKernelBypassPattern = Regex(
-    """\b(?:debug\.skipKernelTC|debug\.byAsSorry|skipKernelTC|byAsSorry)\b""",
+    """\b(?:debug\.skipKernelTC|debug\.byAsSorry|debug\.proofAsSorry|debug\.terminalTacticsAsSorry|""" +
+        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry)\b""",
 )
 private val leanAxiomAuditPathPattern = Regex("""^[^/]+/lean/AxiomAudit\.lean$""")
 private val leanTcbAllowlist = setOf("jvm-lean/Jvm/Audit.lean", "jvm-lean/Jvm/Tactics.lean")
 private val leanKotlinCodegenExternAllowlist = setOf("session-value/lean/SessionValue/Basic.lean")
 
 private val leanForbiddenNonTcbRules = listOf(
-    "set_option debug/trust" to Regex("""\bset_option\s+(?:debug|trust)"""),
-    "native_decide tactic" to Regex("""(?<![`.\w])native_decide(?![`.\w])"""),
+    "set_option debug/trust/warningAsError/warn.sorry" to
+        Regex("""\bset_option\s+(?:debug|trust|warningAsError|warn\.sorry|sorryAsError)"""),
+    "sorry/admit tactic" to Regex("""(?<![`\w])(?:sorry|admit)(?![`\w])"""),
+    "native_decide tactic" to Regex("""(?<![`\w])native_decide(?![`\w])"""),
     "metaprogramming command (run_meta/run_elab/run_cmd/run_tac/by_elab)" to
-        Regex("""(?<![`.\w])(?:run_meta|run_elab|run_cmd|run_tac|by_elab)(?![`.\w])"""),
+        Regex("""(?<![`\w])(?:run_meta|run_elab|run_cmd|run_tac|by_elab)(?![`\w])"""),
     "unsafe declaration" to Regex("""(?<![`.\w])unsafe(?![`.\w])"""),
     "initialize/builtin_initialize" to Regex("""(?<![`.\w])(?:builtin_)?initialize(?![`.\w])"""),
     "#eval/#exit command" to Regex("""#(?:eval|exit)\b"""),
     "command/term elaborator, simproc, or elab_rules/macro_rules" to Regex(
-        """(?<![`.\w])(?:(?:builtin_)?(?:elab_rules|macro_rules|syntax)|declare_syntax_cat|""" +
-            """(?:builtin_)?d?simproc(?:_decl)?|builtin_elab|builtin_macro)\b|""" +
+        """(?<![`.\w])(?:(?:builtin_)?(?:elab_rules|macro_rules|syntax|d?simproc(?:_decl)?|""" +
+            """cbv_simproc(?:_decl)?|sevalproc|grind_propagator)|declare_syntax_cat|""" +
+            """builtin_elab|builtin_macro|register_simp_attr|register_option|register_label_attr|""" +
+            """register_tactic_extension|register_linter_set|register_error_explanation)\b|""" +
             """(?<![`.\w])(?:elab|macro)\b(?:(?!=>|\|)[\s\S])*?:\s*""" +
             """(?!tactic\b|conv\b)\S+(?:\s*<=\s*\S+)?\s*(?:=>|\|)""",
     ),
     "message interpolation (m!...)" to Regex("""(?<![`.\w])m!(?![`.\w'!])"""),
     "environment/state mutation or dynamic syntax API" to Regex(
-        """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
+        """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile\w*|""" +
             """setEnv|modifyEnv|Environment\.add|Attribute\.add|\bAttribute\b|\bEnvironment\b|""" +
-            """liftCoreM|CoreM|monadLift|\bliftM\b|modifyThe|modifyGetThe|setThe|withReader|""" +
-            """MonadState|MonadStateOf|MonadEnv|Core\.State|Core\.Context|KVMap|IO\.Ref|ST\.Ref|""" +
-            """withOptions|setBool|toName|Name\.str|Name\.mkStr|mkAuxTheorem|mkAuxLemma|""" +
-            """mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|CommandElab|TermElab|""" +
+            """liftCoreM|CoreM|monadLift|\bliftM\b|modifyThe|modifyGetThe|setThe|withReader|withTheReader|""" +
+            """MonadState|MonadStateOf|MonadEnv|Core\.State|Core\.Context|Lean\.Core|""" +
+            """Options\.insert|Options\.set|DataValue(?:\.\w+)?|KVMap|IO\.Ref|ST\.Ref|""" +
+            """withOptions|setBool|toName|Name\.str|Name\.mkStr\w*|mkAuxTheorem\w*|mkAuxLemma\w*|""" +
+            """mkAuxDefinition\w*|mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|CommandElab|TermElab|""" +
             """commandElabAttribute|termElabAttribute|tacticElabAttribute|macroAttribute|""" +
             """implementedByAttr|csimpAttr|initAttr|builtinInitAttr|""" +
             """PersistentEnvExtension|SimplePersistentEnvExtension|ScopedEnvExtension|""" +
-            """EnvExtension|BVDecide\.Frontend|BVDecide\.LRAT|evalBvDecide|bvDecide|""" +
-            """command_elab|term_elab|implemented_by|csimp|""" +
-            """command_parser|term_parser|tactic_parser|trailing_parser|leading_parser|""" +
-            """category_parser)(?![`\w])|\.(?:options|env)\b""",
+            """EnvExtension|BVDecide\.(?:Frontend|LRAT|External|eval\w*)|Elab\.Tactic\.BVDecide|""" +
+            """BVTrace(?:\.\w+)?|evalBvDecide|evalBvTrace\w*|bvDecide|""" +
+            """command_elab|term_elab|doElem_elab|inductive_elab|implemented_by|csimp|""" +
+            """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
+            """stx_parser|prec_parser|trailing_parser|leading_parser|category_parser)(?![`\w])|""" +
+            """\.(?:options|env)\b|\bopen\s+Lean\.Core\b""",
     ),
 )
 
 private val leanForbiddenAttrRules = listOf(
     "implemented_by/csimp/elab/parser/simproc/tactic/init attribute" to Regex(
-        """\b(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
-            """tactic|macro|init|app_elaborator|builtin_app_elaborator|simproc|dsimproc|""" +
-            """builtin_simproc|builtin_dsimproc|seval|builtin_seval|""" +
-            """command_parser|term_parser|tactic_parser|parser|trailing_parser|leading_parser|""" +
-            """category_parser|builtin_command_parser|builtin_term_parser|builtin_tactic_parser|""" +
-            """builtin_trailing_parser|builtin_leading_parser|""" +
-            """builtin_command_elab|builtin_term_elab|builtin_tactic|builtin_macro|builtin_init)\b""",
+        """\b(?:builtin_)?(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|doElem_elab|""" +
+            """inductive_elab|elab_as_elim|tactic|grind_tactic|try_tactic|macro|init|app_elaborator|""" +
+            """simproc|dsimproc|cbv_simproc|sym_simproc|sym_dsimproc|sym_discharger|seval|sevalproc|""" +
+            """grind_propagator|doElem_control_info|quot_precheck|doc_role|doc_code_block|""" +
+            """doc_directive|doc_command|delab|app_unexpander|unexpander|""" +
+            """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
+            """stx_parser|prec_parser|parser|trailing_parser|leading_parser|category_parser)\b""",
     ),
     "extern attribute" to Regex("""\bextern\b"""),
+)
+
+private data class LeanAuditEntry(
+    val file: File,
+    val relPath: String,
+    val raw: String,
+    val rawViews: List<String>,
+    val normViews: List<String>,
 )
 
 @DisableCachingByDefault(because = "Scanning the sources is cheaper than caching the result")
@@ -380,9 +397,12 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
         val entries = files.map { file ->
             val relPath = file.canonicalFile.relativeTo(repoRoot).invariantSeparatorsPath
             val raw = file.readText()
-            val views = stripLeanCommentsAndStringsViews(raw)
-                .map { it.replace("«", "").replace("»", "") }
-            Triple(file, relPath, raw to views)
+            val rawViews = stripLeanCommentsAndStringsViews(raw)
+            val normViews = (
+                rawViews.map { it.replace("«", "").replace("»", "") } +
+                    rawViews.map { it.replace(leanGuillemetIdentPattern, " __g__ ") }
+                ).distinct()
+            LeanAuditEntry(file = file, relPath = relPath, raw = raw, rawViews = rawViews, normViews = normViews)
         }
         val uses = findMatches(entries, leanBvDecidePattern)
         check(uses.isEmpty()) {
@@ -394,8 +414,8 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
             "Lean sources declare axioms, which master theorems may not depend on:\n" + axioms.joinToString("\n")
         }
         val rawBypassHits = entries
-            .filter { (_, relPath, _) -> relPath !in leanTcbAllowlist }
-            .flatMap { (file, _, texts) -> findRegexHits(file, texts.first, leanRawKernelBypassPattern) }
+            .filter { it.relPath !in leanTcbAllowlist }
+            .flatMap { findRegexHits(it.file, it.raw, leanRawKernelBypassPattern) }
         check(rawBypassHits.isEmpty()) {
             "Lean sources reference forbidden kernel-bypass options:\n" + rawBypassHits.joinToString("\n")
         }
@@ -406,7 +426,7 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
         stamp.writeText("scanned ${files.size} file(s)\n")
     }
 
-    private fun checkForbiddenNonTcbRules(entries: List<Triple<File, String, Pair<String, List<String>>>>) {
+    private fun checkForbiddenNonTcbRules(entries: List<LeanAuditEntry>) {
         for ((label, regex) in leanForbiddenNonTcbRules) {
             val hits = findMatches(entries, regex) { relPath ->
                 val isAxiomAuditAllowed = leanAxiomAuditPathPattern.matches(relPath) &&
@@ -422,7 +442,7 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
         }
     }
 
-    private fun checkForbiddenAttrRules(entries: List<Triple<File, String, Pair<String, List<String>>>>) {
+    private fun checkForbiddenAttrRules(entries: List<LeanAuditEntry>) {
         for ((label, attrRegex) in leanForbiddenAttrRules) {
             val allowlist = if (label == "extern attribute") {
                 leanTcbAllowlist + leanKotlinCodegenExternAllowlist
@@ -430,15 +450,15 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
                 leanTcbAllowlist
             }
             val hits = entries
-                .filter { (_, relPath, _) -> relPath !in allowlist }
-                .flatMap { (file, _, texts) ->
-                    texts.second.flatMap { view ->
+                .filter { it.relPath !in allowlist }
+                .flatMap { entry ->
+                    entry.rawViews.flatMap { view ->
                         findBalancedLeanAttributeBlocks(view)
                             .filter { (_, block) -> attrRegex.containsMatchIn(block) }
                             .map { (offset, block) ->
                                 val lineNum = view.substring(0, offset).count { it == '\n' } + 1
                                 val snippet = block.replace(Regex("""\s+"""), " ").trim()
-                                "${file.path}:$lineNum: $snippet"
+                                "${entry.file.path}:$lineNum: $snippet"
                             }
                     }.distinct()
                 }
@@ -449,13 +469,13 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
     }
 
     private fun findMatches(
-        entries: List<Triple<File, String, Pair<String, List<String>>>>,
+        entries: List<LeanAuditEntry>,
         regex: Regex,
         predicate: (String) -> Boolean = { true },
     ): List<String> = entries
-        .filter { (_, relPath, _) -> predicate(relPath) }
-        .flatMap { (file, _, texts) ->
-            texts.second.flatMap { view -> findRegexHits(file, view, regex) }.distinct()
+        .filter { predicate(it.relPath) }
+        .flatMap { entry ->
+            entry.normViews.flatMap { view -> findRegexHits(entry.file, view, regex) }.distinct()
         }
 
     private fun findRegexHits(file: File, text: String, regex: Regex): List<String> = regex.findAll(text).map { match ->

@@ -200,6 +200,15 @@ private def isStdLibRoot (n : Name) : Bool :=
   | _ => false
 
 open Lean in
+private def isStdLibConst (env : Environment) (c : Name) : Bool :=
+  match env.getModuleIdxFor? c with
+  | none => false
+  | some modIdx =>
+    match env.header.moduleNames[modIdx.toNat]? with
+    | none => false
+    | some modName => isStdLibRoot modName
+
+open Lean in
 /-- Worklist traversal over user-defined constants (both `.defnInfo` and `.inductInfo` constructors)
 checking whether `pred` is reachable from `roots`. Fails closed (`true`) if `budget` is exhausted. -/
 private def constGraphMentions (env : Environment) (roots : Array Name)
@@ -209,7 +218,7 @@ private def constGraphMentions (env : Environment) (roots : Array Name)
     | [] => false
     | c :: rest =>
       if pred c then true
-      else if visited.contains c || isStdLibRoot c then go fuel rest visited
+      else if visited.contains c || isStdLibConst env c then go fuel rest visited
       else
         match fuel with
         | 0 => true
@@ -418,11 +427,51 @@ private def isZeroNatM (env : Environment) (e : Expr) : MetaM Bool := do
   return (← extractGroundNatM env e) == some 0
 
 open Lean Meta in
+private def isNatSuccShiftOf (env : Environment) (a b : Expr) : Nat → MetaM Bool
+  | 0 => return false
+  | fuel + 1 => do
+  let bW ← whnfSafeNoExec env b
+  if bW.isAppOfArity ``Nat.succ 1 then
+    let inner ← whnfSafeNoExec env (bW.getArg! 0)
+    if inner == a then return true
+    isNatSuccShiftOf env a inner fuel
+  else if bW.isAppOfArity ``Nat.add 2 then
+    let l ← whnfSafeNoExec env (bW.getArg! 0)
+    let r ← whnfSafeNoExec env (bW.getArg! 1)
+    if l == a then
+      match ← extractGroundNatM env r with
+      | some k => return k > 0
+      | none => return false
+    else if r == a then
+      match ← extractGroundNatM env l with
+      | some k => return k > 0
+      | none => return false
+    else return false
+  else if bW.isAppOfArity ``HAdd.hAdd 6 then
+    let ty ← whnfSafeNoExec env (bW.getArg! 0)
+    if ty.isConstOf ``Nat then
+      let l ← whnfSafeNoExec env (bW.getArg! 4)
+      let r ← whnfSafeNoExec env (bW.getArg! 5)
+      if l == a then
+        match ← extractGroundNatM env r with
+        | some k => return k > 0
+        | none => return false
+      else if r == a then
+        match ← extractGroundNatM env l with
+        | some k => return k > 0
+        | none => return false
+      else return false
+    else return false
+  else return false
+
+open Lean Meta in
 private def isVacuousEqM (env : Environment) (lhs0 rhs0 : Expr) : Nat → MetaM Bool
   | 0 => return false
   | depth + 1 => do
   let lhs ← whnfSafeNoExec env lhs0
   let rhs ← whnfSafeNoExec env rhs0
+  if (← isNatSuccShiftOf env lhs rhs 16) || (← isNatSuccShiftOf env rhs lhs 16) then
+    return true
   match extractGroundNat? lhs, extractGroundNat? rhs with
   | some a, some b => return a != b
   | _, _ =>
@@ -450,10 +499,40 @@ private def isVacuousEqM (env : Environment) (lhs0 rhs0 : Expr) : Nat → MetaM 
         | _, _ => return false
 
 open Lean Meta in
-private def isTriviallyTrueOrInhabitedM (env : Environment) (e0 : Expr) (depth : Nat) : MetaM Bool := do
+private def isStrictOrderTy (ty : Expr) : Bool :=
+  ty.isConstOf ``Nat || ty.isConstOf ``Int ||
+  ty.isConstOf ``UInt8 || ty.isConstOf ``UInt16 || ty.isConstOf ``UInt32 || ty.isConstOf ``UInt64 ||
+  ty.isAppOf ``BitVec
+
+open Lean Meta in
+mutual
+private def isTriviallyTrueOrInhabitedM (env : Environment) (e0 : Expr) (depth : Nat)
+    (visitedTypes : Array Expr := #[]) : MetaM Bool :=
+  match depth with
+  | 0 => return false
+  | depth + 1 => do
   let e ← whnfSafeNoExec env e0
   if e.isConstOf ``True || e.isConstOf ``Unit || e.isConstOf ``PUnit then
     return true
+  else if e.isAppOfArity ``And 2 then
+    return (← isTriviallyTrueOrInhabitedM env (e.getArg! 0) depth visitedTypes) &&
+      (← isTriviallyTrueOrInhabitedM env (e.getArg! 1) depth visitedTypes)
+  else if e.isAppOfArity ``Or 2 then
+    if ← isTriviallyTrueOrInhabitedM env (e.getArg! 0) depth visitedTypes then return true
+    isTriviallyTrueOrInhabitedM env (e.getArg! 1) depth visitedTypes
+  else if e.isAppOfArity ``Not 1 then
+    isVacuousPropM env (e.getArg! 0) depth visitedTypes
+  else if let .forallE _ lhs body _ := e then
+    if !body.hasLooseBVar 0 then
+      if ← isVacuousPropM env lhs depth visitedTypes then return true
+      isTriviallyTrueOrInhabitedM env body depth visitedTypes
+    else return false
+  else if e.isAppOfArity ``Exists 2 || e.isAppOfArity ``Subtype 2 then
+    lambdaBoundedTelescope (e.getArg! 1) 1 fun xs body => do
+      if xs.size == 1 && !body.containsFVar xs[0]!.fvarId! then
+        return (← isTriviallyTrueOrInhabitedM env (← inferType xs[0]!) depth visitedTypes) &&
+          (← isTriviallyTrueOrInhabitedM env body depth visitedTypes)
+      else return false
   else if e.isAppOfArity ``Eq 3 then
     let lhs ← whnfSafeNoExec env (e.getArg! 1)
     let rhs ← whnfSafeNoExec env (e.getArg! 2)
@@ -465,7 +544,10 @@ private def isTriviallyTrueOrInhabitedM (env : Environment) (e0 : Expr) (depth :
     | some a, some b => return a < b
     | _, _ => return false
   else if e.isAppOfArity ``LE.le 4 then
-    match ← extractGroundNatM env (e.getArg! 2), ← extractGroundNatM env (e.getArg! 3) with
+    let lhs ← whnfSafeNoExec env (e.getArg! 2)
+    let rhs ← whnfSafeNoExec env (e.getArg! 3)
+    if lhs == rhs then return true
+    match ← extractGroundNatM env lhs, ← extractGroundNatM env rhs with
     | some a, some b => return a ≤ b
     | _, _ => return false
   else if e.isAppOfArity ``Nat.lt 2 then
@@ -473,7 +555,10 @@ private def isTriviallyTrueOrInhabitedM (env : Environment) (e0 : Expr) (depth :
     | some a, some b => return a < b
     | _, _ => return false
   else if e.isAppOfArity ``Nat.le 2 then
-    match ← extractGroundNatM env (e.getArg! 0), ← extractGroundNatM env (e.getArg! 1) with
+    let lhs ← whnfSafeNoExec env (e.getArg! 0)
+    let rhs ← whnfSafeNoExec env (e.getArg! 1)
+    if lhs == rhs then return true
+    match ← extractGroundNatM env lhs, ← extractGroundNatM env rhs with
     | some a, some b => return a ≤ b
     | _, _ => return false
   else
@@ -486,9 +571,8 @@ private def isTriviallyTrueOrInhabitedM (env : Environment) (e0 : Expr) (depth :
     catch _ =>
       return false
 
-open Lean Meta in
 private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
-    (visitedInds : NameSet := {}) : MetaM Bool :=
+    (visitedTypes : Array Expr := #[]) : MetaM Bool :=
   match depth with
   | 0 => return true
   | depth + 1 => do
@@ -509,17 +593,23 @@ private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
     let rhs ← whnfSafeNoExec env (d.getArg! 2)
     return lhs == rhs
   else if d.isAppOfArity ``Not 1 then
-    isTriviallyTrueOrInhabitedM env (d.getArg! 0) depth
+    isTriviallyTrueOrInhabitedM env (d.getArg! 0) depth visitedTypes
   else if let .forallE _ lhs body _ := d then
-    if !body.hasLooseBVar 0 && body.isConstOf ``False then
-      isTriviallyTrueOrInhabitedM env lhs depth
+    if !body.hasLooseBVar 0 then
+      return (← isTriviallyTrueOrInhabitedM env lhs depth visitedTypes) &&
+        (← isVacuousPropM env body depth visitedTypes)
+    else if body == .bvar 0 then
+      return (← whnfSafeNoExec env lhs).isSort
     else return false
   else if d.isAppOfArity ``Eq 3 then
     isVacuousEqM env (d.getArg! 1) (d.getArg! 2) depth
   else if d.isAppOfArity ``LT.lt 4 then
     let ty ← whnfSafeNoExec env (d.getArg! 0)
-    if ty.isConstOf ``Nat && (← isZeroNatM env (d.getArg! 3)) then return true
-    match ← extractGroundNatM env (d.getArg! 2), ← extractGroundNatM env (d.getArg! 3) with
+    let lhs ← whnfSafeNoExec env (d.getArg! 2)
+    let rhs ← whnfSafeNoExec env (d.getArg! 3)
+    if isStrictOrderTy ty && lhs == rhs then return true
+    if ty.isConstOf ``Nat && (← isZeroNatM env rhs) then return true
+    match ← extractGroundNatM env lhs, ← extractGroundNatM env rhs with
     | some a, some b => return !(a < b)
     | _, _ => return false
   else if d.isAppOfArity ``LE.le 4 then
@@ -527,8 +617,11 @@ private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
     | some a, some b => return !(a ≤ b)
     | _, _ => return false
   else if d.isAppOfArity ``Nat.lt 2 then
-    if ← isZeroNatM env (d.getArg! 1) then return true
-    match ← extractGroundNatM env (d.getArg! 0), ← extractGroundNatM env (d.getArg! 1) with
+    let lhs ← whnfSafeNoExec env (d.getArg! 0)
+    let rhs ← whnfSafeNoExec env (d.getArg! 1)
+    if lhs == rhs then return true
+    if ← isZeroNatM env rhs then return true
+    match ← extractGroundNatM env lhs, ← extractGroundNatM env rhs with
     | some a, some b => return !(a < b)
     | _, _ => return false
   else if d.isAppOfArity ``Nat.le 2 then
@@ -538,28 +631,28 @@ private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
   else if d.isAppOfArity ``And 2 then
     let p := d.getArg! 0
     let q := d.getArg! 1
-    if ← isVacuousPropM env p depth visitedInds then return true
-    if ← isVacuousPropM env q depth visitedInds then return true
+    if ← isVacuousPropM env p depth visitedTypes then return true
+    if ← isVacuousPropM env q depth visitedTypes then return true
     return (q.isAppOfArity ``Not 1 && q.getArg! 0 == p) ||
       (p.isAppOfArity ``Not 1 && p.getArg! 0 == q)
   else if d.isAppOfArity ``Or 2 then
-    return (← isVacuousPropM env (d.getArg! 0) depth visitedInds) &&
-      (← isVacuousPropM env (d.getArg! 1) depth visitedInds)
+    return (← isVacuousPropM env (d.getArg! 0) depth visitedTypes) &&
+      (← isVacuousPropM env (d.getArg! 1) depth visitedTypes)
   else if d.isAppOfArity ``Exists 2 || d.isAppOfArity ``Subtype 2 then
     lambdaBoundedTelescope (d.getArg! 1) 1 fun xs body => do
       if xs.size == 1 then
-        if ← isVacuousPropM env (← inferType xs[0]!) depth visitedInds then return true
-        isVacuousPropM env body depth visitedInds
+        if ← isVacuousPropM env (← inferType xs[0]!) depth visitedTypes then return true
+        isVacuousPropM env body depth visitedTypes
       else return false
   else
     match d.getAppFn.constName? with
     | some indName =>
-      if visitedInds.contains indName then return false
+      if visitedTypes.any (· == d) then return true
       match env.find? indName with
       | some (.inductInfo info) =>
         if info.ctors.isEmpty then return true
         else
-          let visited' := visitedInds.insert indName
+          let visited' := visitedTypes.push d
           let fnLevels := d.getAppFn.constLevels!
           let dArgs := d.getAppArgs
           info.ctors.allM fun ctorName => do
@@ -573,13 +666,142 @@ private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
                   | .forallE _ _ b _ => ctorTy := b.instantiate1 dArgs[i]!
                   | _ => paramsOk := false
                 if paramsOk then
-                  forallTelescope ctorTy fun fvs _ => do
-                    fvs.anyM fun fv => do isVacuousPropM env (← inferType fv) depth visited'
+                  forallTelescope ctorTy fun fvs ctorRet => do
+                    if ← fvs.anyM (fun fv => do isVacuousPropM env (← inferType fv) depth visited') then
+                      return true
+                    let ctorRetW ← whnfSafeNoExec env ctorRet
+                    let retArgs := ctorRetW.getAppArgs
+                    let numIdx := min (dArgs.size - ci.numParams) (retArgs.size - ci.numParams)
+                    for j in List.range numIdx do
+                      let idxPos := ci.numParams + j
+                      if ← isVacuousEqM env retArgs[idxPos]! dArgs[idxPos]! depth then
+                        return true
+                    return false
                 else return false
               else return false
             | _ => return false
       | _ => return false
     | none => return false
+end
+
+open Lean Meta in
+private partial def flattenHypConjunctsM (env : Environment) (e : Expr) (acc : Array Expr)
+    (depth : Nat := 16) : MetaM (Array Expr) := do
+  if depth == 0 then return acc.push e
+  let e0 ← stripTrivialWrappers e
+  let e' ← if e0.isAppOfArity ``And 2 then pure e0 else whnfSafeNoExec env e0
+  if e'.isAppOfArity ``And 2 then
+    let acc1 ← flattenHypConjunctsM env (e'.getArg! 0) acc (depth - 1)
+    flattenHypConjunctsM env (e'.getArg! 1) acc1 (depth - 1)
+  else
+    return acc.push e'
+
+open Lean Meta in
+/-- Lightweight multi-hypothesis contradiction check: detects direct `P`/`¬P` clashes,
+transitive `Eq` classes containing provably distinct values (e.g. `n = 0`, `n = 1`),
+`Eq` vs `Ne` clashes, and strict/non-strict order contradictions (`a < b` vs `b ≤ a` / `a = b`). -/
+private def hasContradictoryHypsM (env : Environment) (fvars : Array Expr) : MetaM Bool := do
+  let mut atoms : Array Expr := #[]
+  for fv in fvars do
+    let dom ← inferType fv
+    atoms ← flattenHypConjunctsM env dom atoms
+  let mut eqPairs : Array (Expr × Expr) := #[]
+  let mut nePairs : Array (Expr × Expr) := #[]
+  let mut ltPairs : Array (Expr × Expr) := #[]
+  let mut lePairs : Array (Expr × Expr) := #[]
+  let mut negs : Array Expr := #[]
+  for a in atoms do
+    if a.isAppOfArity ``Eq 3 then
+      let l ← whnfSafeNoExec env (a.getArg! 1)
+      let r ← whnfSafeNoExec env (a.getArg! 2)
+      eqPairs := eqPairs.push (l, r)
+    else if a.isAppOfArity ``Ne 3 then
+      let l ← whnfSafeNoExec env (a.getArg! 1)
+      let r ← whnfSafeNoExec env (a.getArg! 2)
+      nePairs := nePairs.push (l, r)
+    else if a.isAppOfArity ``Not 1 then
+      let inner ← whnfSafeNoExec env (a.getArg! 0)
+      negs := negs.push inner
+      if inner.isAppOfArity ``Eq 3 then
+        let l ← whnfSafeNoExec env (inner.getArg! 1)
+        let r ← whnfSafeNoExec env (inner.getArg! 2)
+        nePairs := nePairs.push (l, r)
+    else if let .forallE _ lhs body _ := a then
+      if !body.hasLooseBVar 0 && body.isConstOf ``False then
+        let inner ← whnfSafeNoExec env lhs
+        negs := negs.push inner
+        if inner.isAppOfArity ``Eq 3 then
+          let l ← whnfSafeNoExec env (inner.getArg! 1)
+          let r ← whnfSafeNoExec env (inner.getArg! 2)
+          nePairs := nePairs.push (l, r)
+    else if a.isAppOfArity ``LT.lt 4 then
+      let ty ← whnfSafeNoExec env (a.getArg! 0)
+      if isStrictOrderTy ty then
+        let l ← whnfSafeNoExec env (a.getArg! 2)
+        let r ← whnfSafeNoExec env (a.getArg! 3)
+        ltPairs := ltPairs.push (l, r)
+    else if a.isAppOfArity ``Nat.lt 2 then
+      let l ← whnfSafeNoExec env (a.getArg! 0)
+      let r ← whnfSafeNoExec env (a.getArg! 1)
+      ltPairs := ltPairs.push (l, r)
+    else if a.isAppOfArity ``LE.le 4 then
+      let ty ← whnfSafeNoExec env (a.getArg! 0)
+      if isStrictOrderTy ty then
+        let l ← whnfSafeNoExec env (a.getArg! 2)
+        let r ← whnfSafeNoExec env (a.getArg! 3)
+        lePairs := lePairs.push (l, r)
+    else if a.isAppOfArity ``Nat.le 2 then
+      let l ← whnfSafeNoExec env (a.getArg! 0)
+      let r ← whnfSafeNoExec env (a.getArg! 1)
+      lePairs := lePairs.push (l, r)
+  for a in atoms do
+    if negs.any (· == a) then return true
+  let mut terms : Array Expr := #[]
+  let addTerm (ts : Array Expr) (e : Expr) : Array Expr × Nat :=
+    match ts.findIdx? (· == e) with
+    | some idx => (ts, idx)
+    | none => (ts.push e, ts.size)
+  let mut eqIdxPairs : Array (Nat × Nat) := #[]
+  for (l, r) in eqPairs do
+    let (t1, li) := addTerm terms l
+    let (t2, ri) := addTerm t1 r
+    terms := t2
+    eqIdxPairs := eqIdxPairs.push (li, ri)
+  let mut parent : Array Nat := Array.range terms.size
+  let findRoot (p : Array Nat) (x0 : Nat) : Nat := Id.run do
+    let mut x := x0
+    for _ in List.range p.size do
+      if h : x < p.size then
+        let px := p[x]
+        if px == x then return x
+        x := px
+      else return x
+    return x
+  for (li, ri) in eqIdxPairs do
+    let rl := findRoot parent li
+    let rr := findRoot parent ri
+    if rl != rr then
+      parent := parent.set! rl rr
+  for i in List.range terms.size do
+    for j in [i + 1 : terms.size] do
+      if findRoot parent i == findRoot parent j then
+        if ← isVacuousEqM env terms[i]! terms[j]! 16 then
+          return true
+  let sameClass (a b : Expr) : Bool :=
+    if a == b then true
+    else
+      match terms.findIdx? (· == a), terms.findIdx? (· == b) with
+      | some ia, some ib => findRoot parent ia == findRoot parent ib
+      | _, _ => false
+  for (l, r) in nePairs do
+    if sameClass l r then return true
+  for (l, r) in ltPairs do
+    if sameClass l r then return true
+    for (l2, r2) in ltPairs do
+      if sameClass l r2 && sameClass r l2 then return true
+    for (l2, r2) in lePairs do
+      if sameClass l r2 && sameClass r l2 then return true
+  return false
 
 open Lean Meta in
 private def isExactProgConstM (arg : Expr) (progName : Name) : MetaM Bool := do
@@ -782,22 +1004,35 @@ private def minStepsToAnyTrap? (env : Environment) (progName : Name) : Option Na
   | _ => none
 
 open Lean Meta in
-private def fnUsesItsArgM (env : Environment) (fn : Expr) (depth : Nat := 3) : MetaM Bool := do
+private def reduceForArgUseM (env : Environment) (e : Expr) : Nat → MetaM Expr
+  | 0 => return e
+  | d + 1 => do
+    let eW ← whnfSafeNoExec env e
+    match eW.getAppFn.constName? with
+    | some fn =>
+      match env.find? fn with
+      | some (.ctorInfo _) =>
+        let args := eW.getAppArgs
+        let args' ← args.mapM (fun a => reduceForArgUseM env a d)
+        return mkAppN eW.getAppFn args'
+      | _ => return eW
+    | none => return eW
+
+open Lean Meta in
+private def fnUsesItsArgM (env : Environment) (fn : Expr) : MetaM Bool := do
   let fn' ← stripTrivialWrappers fn
   if fn'.isAppOf ``Function.const then
     return false
-  match fn' with
-  | .lam _ _ body _ =>
-    let reduced ← Core.betaReduce body
-    return reduced.hasLooseBVar 0
-  | .const fnName _ =>
-    match depth with
-    | 0 => return true
-    | d + 1 =>
-      match env.find? fnName with
-      | some (.defnInfo info) => fnUsesItsArgM env info.value d
-      | _ => return true
-  | _ => return true
+  let fnTy ← whnfSafeNoExec env (← inferType fn')
+  match fnTy with
+  | .forallE n dom _ bi =>
+    withLocalDecl n bi dom fun fv => do
+      let app := mkApp fn' fv
+      if referencesJvmExec env app.getUsedConstants then
+        return false
+      let reduced ← reduceForArgUseM env app 8
+      return reduced.containsFVar fv.fvarId!
+  | _ => return false
 
 open Lean Meta in
 private def isNonConstOptionMapExecOfM (env : Environment) (e : Expr) (progName : Name) : MetaM Bool := do
@@ -832,6 +1067,45 @@ open Lean Meta in
 private def withAltBody {α : Type} (alt : Expr) (numParams : Nat) (k : Expr → MetaM α) : MetaM (Option α) :=
   withAltBodyAndVars alt numParams fun _ body => k body
 
+open Lean in
+private def progReadsLocalAtEntry (env : Environment) (progName : Name) : Bool :=
+  match env.find? progName with
+  | some (.defnInfo info) =>
+    match extractListElements info.value with
+    | some instrs =>
+      if h : 0 < instrs.size then
+        match instrs[0].consumeMData.getAppFn.constName? with
+        | some `Jvm.JvmInstr.aload | some `Jvm.JvmInstr.iload | some `Jvm.JvmInstr.lload
+        | some `Jvm.JvmInstr.fload | some `Jvm.JvmInstr.dload => true
+        | _ => false
+      else false
+    | none => false
+  | _ => false
+
+open Lean Meta in
+private def isEmptyInitJvmStateM (stExpr : Expr) : MetaM Bool := do
+  let st' ← stripTrivialWrappers stExpr
+  if st'.isAppOf `Jvm.initJvmState then
+    let args := st'.getAppArgs
+    if let some last := args[args.size - 1]? then
+      return last.consumeMData.isAppOfArity ``List.nil 1
+  return false
+
+open Lean Meta in
+private def isNonTrivialTrapExecOfM (env : Environment) (e : Expr) (progName : Name)
+    (minFuel : Nat) : MetaM Bool := do
+  if !(← isDirectExecOfM env e progName minFuel (allowFast := false)) then return false
+  let e' ← stripTrivialWrappers e
+  match e'.getAppFn.constName? >>= (resolveJvmExecKind env ·) with
+  | some (.standard _ _ stateIdx) =>
+    let args := e'.getAppArgs
+    if h : stateIdx < args.size then
+      if progReadsLocalAtEntry env progName && (← isEmptyInitJvmStateM args[stateIdx]) then
+        return false
+      return true
+    else return false
+  | _ => return false
+
 open Lean Meta in
 /-- Checks whether a conclusion expression proves a direct trapping (`= none`) equation for `progName`,
 or `False` (for unreachable secondary arms of `match`/`if`). -/
@@ -855,10 +1129,10 @@ private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (prog
     else if e.isAppOfArity ``Eq 3 then
       let lhs ← stripTrivialWrappers (e.getArg! 1)
       let rhs ← stripTrivialWrappers (e.getArg! 2)
-      if ← isDirectExecOfM env lhs progName minFuel (allowFast := false) then
+      if ← isNonTrivialTrapExecOfM env lhs progName minFuel then
         let rhsW ← whnfSafeNoExec env rhs
         return isOptionNoneExpr rhsW
-      else if ← isDirectExecOfM env rhs progName minFuel (allowFast := false) then
+      else if ← isNonTrivialTrapExecOfM env rhs progName minFuel then
         let lhsW ← whnfSafeNoExec env lhs
         return isOptionNoneExpr lhsW
       else
@@ -1054,13 +1328,14 @@ def provesExecutionOfM (ty : Expr) (progName : Name) : MetaM Bool := do
         if other.fvarId! != hypId then
           let otherDom ← inferType other
           if otherDom.containsFVar rpId then return false
+    if ← hasContradictoryHypsM env fvars then return false
     let unconstrainedUnivFVars : Array FVarId :=
       fvars.filterMap fun fv =>
         if constrainedFVars.contains fv.fvarId! then none else some fv.fvarId!
     if ← conclusionProvesExecOfM env concl progName #[] unconstrainedUnivFVars then
       return true
     if let some minSteps := minStepsToAthrow? env progName then
-      conclusionProvesTrapOfM env concl progName minSteps
+      conclusionProvesTrapOfM env concl progName (minSteps + 1)
     else
       return false
 

@@ -99,9 +99,9 @@ class CellsOverlaysAndRendererVerificationTests {
 |      Jvm.runJvmRes cellsOverlayPlatformHooks 450
 |        UiCells.RealJvmBytecode.NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
 |        (initComposeState
-|          [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-|           (2, .ext (.user .gameState)), (3, .f32 dpSize),
-|           (4, .ext (.user .cellWindow)), (5, .i64 pixelOff),
+|          [(0, .ext (.user (.imageLoader 0))), (1, .ext (.user (.prefsHolder 0))),
+|           (2, .ext (.user (.gameState 0))), (3, .f32 dpSize),
+|           (4, .ext (.user (.cellWindow 0 0 0 0))), (5, .i64 pixelOff),
 |           (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
 |           (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
 |          { user := { disableAGSL := disableAGSL } }) =
@@ -125,17 +125,17 @@ class CellsOverlaysAndRendererVerificationTests {
 |      Jvm.runJvmRes cellsOverlayBaseHooks 40
 |        UiCells.RealJvmBytecode.NonInteractableCells_skikoKt_PlatformNonInteractableCells_eFsUips_lambda_0_prog
 |        (initComposeState
-|          [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-|           (2, .ext (.user .gameState)), (3, .f32 dpSize),
-|           (4, .ext (.user .cellWindow)), (5, .i64 pixelOff),
+|          [(0, .ext (.user (.imageLoader 0))), (1, .ext (.user (.prefsHolder 0))),
+|           (2, .ext (.user (.gameState 0))), (3, .f32 dpSize),
+|           (4, .ext (.user (.cellWindow 0 0 0 0))), (5, .i64 pixelOff),
 |           (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
 |           (9, .i32 (if inOverlay then 1 else 0)),
 |           (10, .i32 changed), (11, .i32 defMask), (12, .ext .composer)]) =
 |        some (.ext .unitObj, endSt) ∧
 |      endSt.heap.recomposeCalls = 1 ∧
 |      endSt.heap.recomposeArgs =
-|        [[.ext (.user .imageLoader), .ext (.user .prefsHolder), .ext (.user .gameState),
-|          .f32 dpSize, .ext (.user .cellWindow), .i64 pixelOff,
+|        [[.ext (.user (.imageLoader 0)), .ext (.user (.prefsHolder 0)), .ext (.user (.gameState 0)),
+|          .f32 dpSize, .ext (.user (.cellWindow 0 0 0 0)), .i64 pixelOff,
 |          .i32 (if isThumbnail then 1 else 0), .ext (.modifier []),
 |          .i32 (if inOverlay then 1 else 0), .ext .composer,
 |          .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) := by

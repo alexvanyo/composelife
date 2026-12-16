@@ -47,7 +47,20 @@ internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
         preserveStrings = false,
         interpolationMode = InterpolationMode.ALL_NONBARE_NO_HOLE_COMMENTS,
     ).strip()
-    return listOf(plain, builtinInterp, anyBangInterp, topLevelAllStrings, allStrings, noHoleComments).distinct()
+    val allNoHoleComments = LeanFixturesSourceScanner(
+        source = source,
+        preserveStrings = false,
+        interpolationMode = InterpolationMode.ALL_STRINGS_NO_HOLE_COMMENTS,
+    ).strip()
+    return listOf(
+        plain,
+        builtinInterp,
+        anyBangInterp,
+        topLevelAllStrings,
+        allStrings,
+        noHoleComments,
+        allNoHoleComments,
+    ).distinct()
 }
 
 internal fun stripLeanCommentsPreservingStrings(source: String): String = LeanFixturesSourceScanner(
@@ -63,35 +76,86 @@ private enum class InterpolationMode {
     TOP_LEVEL_ALL_STRINGS,
     ALL_STRINGS,
     ALL_NONBARE_NO_HOLE_COMMENTS,
+    ALL_STRINGS_NO_HOLE_COMMENTS,
 }
 
 private val builtinInterpPrefixes = setOf("s!", "f!", "m!", "println!")
+private val builtinInterpMacroNames = setOf("dbg_trace", "throwError", "logInfo", "logWarning", "logError")
 
 private object LeanIdentChars {
-    fun isStart(cp: Int): Boolean = cp != 0x03BB && cp != 0x03A0 && cp != 0x03A3 && (
+    fun isStart(cp: Int): Boolean = cp in 'a'.code..'z'.code ||
+        cp in 'A'.code..'Z'.code ||
         cp == '_'.code ||
-            Character.isLetter(cp) ||
-            cp in 0x1F00..0x1FFE ||
-            cp in 0x2100..0x214F ||
-            cp in 0x1D49C..0x1D59F
-        )
+        isLetterLike(cp)
 
     fun isContinue(cp: Int): Boolean = isStart(cp) ||
         cp in '0'.code..'9'.code ||
         cp == '\''.code ||
         cp == '!'.code ||
         cp == '?'.code ||
-        isSubSuper(cp) ||
-        Character.getType(cp) == Character.NON_SPACING_MARK.toInt()
+        isSubScriptAlnum(cp)
 
-    private fun isSubSuper(cp: Int): Boolean = cp == 0x2070 ||
-        cp == 0x00B9 ||
-        cp in 0x00B2..0x00B3 ||
-        cp in 0x2074..0x2079 ||
-        cp == 0x207F ||
-        cp in 0x2080..0x2089 ||
+    fun copyNumberLiteral(source: String, start: Int, out: StringBuilder): Int {
+        val prefix = if (source[start] == '0') source.getOrNull(start + 1)?.lowercaseChar() else null
+        val end = if (prefix == 'x' || prefix == 'b' || prefix == 'o') {
+            skipRadixDigits(source, start + 2, prefix)
+        } else {
+            skipDecimalAndExponent(source, start)
+        }
+        out.append(source, start, end)
+        return end
+    }
+
+    private fun skipDecimalAndExponent(source: String, start: Int): Int {
+        var i = skipRadixDigits(source, start, 'd')
+        if (source.getOrNull(i) == '.') {
+            val next = source.getOrNull(i + 1)
+            val isFieldOrRange = next == '.' || next == '«' ||
+                (next != null && isStart(Character.codePointAt(source, i + 1)))
+            if (!isFieldOrRange) {
+                i = skipRadixDigits(source, i + 1, 'd')
+            }
+        }
+        val exp = source.getOrNull(i)
+        if (exp == 'e' || exp == 'E') {
+            val sign = source.getOrNull(i + 1)
+            val expDigits = if (sign == '+' || sign == '-') i + 2 else i + 1
+            if (source.getOrNull(expDigits) in '0'..'9') {
+                i = skipRadixDigits(source, expDigits, 'd')
+            }
+        }
+        return i
+    }
+
+    private fun skipRadixDigits(source: String, start: Int, radix: Char): Int {
+        var i = start
+        while (i < source.length) {
+            val ch = source[i]
+            val ok = ch == '_' || when (radix) {
+                'x' -> ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
+                'b' -> ch == '0' || ch == '1'
+                'o' -> ch in '0'..'7'
+                else -> ch in '0'..'9'
+            }
+            if (!ok) break
+            i++
+        }
+        return i
+    }
+
+    private fun isLetterLike(cp: Int): Boolean = (cp in 0x03B1..0x03C9 && cp != 0x03BB) ||
+        (cp in 0x0391..0x03A9 && cp != 0x03A0 && cp != 0x03A3) ||
+        cp in 0x03CA..0x03FB ||
+        cp in 0x1F00..0x1FFE ||
+        cp in 0x2100..0x214F ||
+        cp in 0x1D49C..0x1D59F ||
+        (cp in 0x00C0..0x00FF && cp != 0x00D7 && cp != 0x00F7) ||
+        cp in 0x0100..0x017F
+
+    private fun isSubScriptAlnum(cp: Int): Boolean = cp in 0x2080..0x2089 ||
         cp in 0x2090..0x209C ||
-        cp in 0x1D62..0x1D6A
+        cp in 0x1D62..0x1D6A ||
+        cp == 0x2C7C
 }
 
 private fun charLiteralCloseIdx(source: String, next: Int, first: Char): Int = if (first == '\\') {
@@ -131,7 +195,7 @@ private fun hasNonBareInterpPrefix(out: StringBuilder, minOutIdx: Int): Boolean 
 
 private fun hasPrefixToken(token: String?, anyBang: Boolean): Boolean = when {
     token == null -> false
-    token == "dbg_trace" -> true
+    token in builtinInterpMacroNames -> true
     !token.endsWith('!') -> false
     anyBang -> token.length >= 2
     else -> token in builtinInterpPrefixes
@@ -141,7 +205,9 @@ private fun hasInterpolationPrefix(out: StringBuilder, interpolationMode: Interp
     when (interpolationMode) {
         InterpolationMode.NONE -> false
 
-        InterpolationMode.ALL_STRINGS -> true
+        InterpolationMode.ALL_STRINGS,
+        InterpolationMode.ALL_STRINGS_NO_HOLE_COMMENTS,
+        -> true
 
         InterpolationMode.ALL_NONBARE_NO_HOLE_COMMENTS ->
             minOutIdx == 0 || hasNonBareInterpPrefix(out, minOutIdx)
@@ -165,13 +231,27 @@ internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, S
         var i = openBracket + 1
         while (i < stripped.length && depth > 0) {
             when (stripped[i]) {
-                '[' -> depth++
-                ']' -> depth--
+                '«' -> {
+                    val closeGuillemet = stripped.indexOf('»', i + 1)
+                    i = if (closeGuillemet >= 0) closeGuillemet + 1 else stripped.length
+                }
+
+                '[' -> {
+                    depth++
+                    i++
+                }
+
+                ']' -> {
+                    depth--
+                    i++
+                }
+
+                else -> i++
             }
-            i++
         }
         val endIdx = if (depth == 0) i else stripped.length
-        result += match.range.first to stripped.substring(match.range.first, endIdx)
+        val block = stripped.substring(match.range.first, endIdx).replace("«", "").replace("»", "")
+        result += match.range.first to block
     }
     return result
 }
@@ -212,6 +292,7 @@ private class LeanFixturesSourceScanner(
     private fun stepToken(i: Int, preserve: Boolean, minOutIdx: Int): Int = when {
         source.startsWith("--", i) || source.startsWith("/-", i) -> skipComment(i)
         source[i] == '«' -> copyGuillemetIdent(i)
+        !inIdent && source[i] in '0'..'9' -> LeanIdentChars.copyNumberLiteral(source, i, out)
         source[i] == '\'' -> scanCharLiteralOrKeep(i, preserve)
         source[i] == 'r' -> scanRawStringOrKeep(i, preserve)
         source[i] == '"' -> scanDoubleQuotedString(i, preserve, minOutIdx)
@@ -328,7 +409,8 @@ private class LeanFixturesSourceScanner(
         var depth = 1
         while (i < source.length && depth > 0) {
             val next = try {
-                val skipComments = interpolationMode != InterpolationMode.ALL_NONBARE_NO_HOLE_COMMENTS
+                val skipComments = interpolationMode != InterpolationMode.ALL_NONBARE_NO_HOLE_COMMENTS &&
+                    interpolationMode != InterpolationMode.ALL_STRINGS_NO_HOLE_COMMENTS
                 if (!skipComments && (source.startsWith("--", i) || source.startsWith("/-", i))) {
                     i
                 } else {

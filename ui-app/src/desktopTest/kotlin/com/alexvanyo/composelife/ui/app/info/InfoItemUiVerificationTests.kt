@@ -36,7 +36,7 @@ class InfoItemUiVerificationTests {
                 |      Jvm.runJvmRes (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
                 |        UiApp.RealJvmBytecode.CellUniverseInfoItemKt_InfoItem_prog
                 |        (initComposeState
-                |          [(0, .ext .columnScope), (1, .ext (.user .contentObj)),
+                |          [(0, .ext .columnScope), (1, .ext (.user (.contentObj 0))),
                 |           (2, .ext (.user (.targetState isEditing))), (3, .ext (.modifier [])),
                 |           (4, .ext .composer), (5, .i32 0), (6, .i32 0)]
                 |          { user := { isChecked := isChecked, labelText := labelText } }) =
@@ -47,7 +47,7 @@ class InfoItemUiVerificationTests {
                 |    (∃ endSt,
                 |      Jvm.runJvmRes infoBaseHooks 20
                 |        UiApp.RealJvmBytecode.CellUniverseInfoItemKt_InfoItem_lambda_0_0_0_prog
-                |        (initComposeState [(0, .ext (.user .contentObj))]
+                |        (initComposeState [(0, .ext (.user (.contentObj 0)))]
                 |          { user := { isChecked := isChecked } }) =
                 |        some (.ext .unitObj, endSt) ∧
                 |      endSt.heap.user.isChecked = !isChecked) := by

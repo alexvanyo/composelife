@@ -249,8 +249,21 @@ def hlBridgeHooks : Jvm.JvmHooks HLBridgeExt HLBridgeHeap :=
     (isSubtypeOf := hlIsSubtype)
     (instanceOfExt := fun e cls =>
       match e, cls with
-      | .level4 _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$Level4Node" => true
-      | .cellNode _ _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$CellNode" => true
+      | .level4 _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$Level4Node"
+      | .level4 _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell"
+      | .cellNode _ _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$CellNode"
+      | .cellNode _ _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell"
+      | .macroCell _ _ _, "com/alexvanyo/composelife/model/MacroCell"
+      | .boxedOffset _, "androidx/compose/ui/unit/IntOffset"
+      | .offsetSet _, "java/util/Set"
+      | .offsetSet _, "java/util/Collection"
+      | .offsetSet _, "java/lang/Iterable"
+      | .offsetList _, "java/util/List"
+      | .offsetList _, "java/util/Collection"
+      | .offsetList _, "java/lang/Iterable"
+      | .cellState _, "com/alexvanyo/composelife/model/CellState"
+      | .intRect _ _ _ _, "androidx/compose/ui/unit/IntRect"
+      | .seqScope _, "kotlin/sequences/SequenceScope" => true
       | _, _ => false)
     (checkCastExt := fun cls e =>
       match e, cls with

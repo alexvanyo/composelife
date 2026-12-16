@@ -79,10 +79,10 @@ private def beqGroupPath : GroupPath → GroupPath → Bool
     Nat.beq o1 o2 && beqInt32 k1 k2 && beqGroupPath r1 r2
   | _, _ => false
 
-private def upsertGroup {Val : Type} (p : GroupPath) (k : Int32) (dataKey? : Option Val := none) :
+private def appendGroup {Val : Type} (entry : GroupEntry Val) :
     List (GroupEntry Val) → List (GroupEntry Val)
-  | [] => [{ path := p, key := k, dataKey? := dataKey? }]
-  | g :: gs => if beqGroupPath g.path p then g :: gs else g :: upsertGroup p k dataKey? gs
+  | [] => [entry]
+  | g :: gs => g :: appendGroup entry gs
 
 private def isGroupPathSuffix (suffix : GroupPath) : GroupPath → Bool
   | [] => beqGroupPath suffix []
@@ -106,56 +106,41 @@ private def findSlotGroup? {Val : Type} (ord : Nat) (parentPath : GroupPath) :
       else findSlotGroup? ord parentPath gs
     | [] => findSlotGroup? ord parentPath gs
 
-private def replaceGroupAtSlot {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
-    (beqVal : Val → Val → Bool) (dataKey? : Option Val) :
+private def isUnderTrailingChild (parentPath : GroupPath) (minOrd : Nat) : GroupPath → Bool
+  | [] => false
+  | (o, k) :: rest =>
+    if beqGroupPath rest parentPath then
+      !(o == 0 && beqInt32 k (-127 : Int32)) && Nat.ble minOrd o
+    else isUnderTrailingChild parentPath minOrd rest
+
+private def pruneTrailingChildren {Val : Type} (parentPath : GroupPath) (minOrd : Nat) :
     List (GroupEntry Val) → List (GroupEntry Val)
-  | [] => [{ path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? }]
+  | [] => []
   | g :: gs =>
-    match g.path with
-    | (o, oldK) :: rest =>
-      if Nat.beq o ord && beqGroupPath rest parentPath then
-        let sameKey := beqInt32 oldK k
-        let sameData :=
-          match g.dataKey?, dataKey? with
-          | none, none => true
-          | some a, some b => beqVal a b
-          | _, _ => false
-        if sameKey && sameData then g :: gs
-        else
-          let oldPath : GroupPath := (ord, oldK) :: parentPath
-          { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } ::
-            filterOutSubtree oldPath gs
-      else g :: replaceGroupAtSlot ord parentPath k beqVal dataKey? gs
-    | [] => g :: replaceGroupAtSlot ord parentPath k beqVal dataKey? gs
+    if isUnderTrailingChild parentPath minOrd g.path then pruneTrailingChildren parentPath minOrd gs
+    else g :: pruneTrailingChildren parentPath minOrd gs
 
-private def replaceGroupAtSlotWith? {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
-    (beqVal? : Val → Val → Option Bool) (dataKey? : Option Val) :
-    List (GroupEntry Val) → Option (List (GroupEntry Val))
-  | [] => some [{ path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? }]
-  | g :: gs =>
-    match g.path with
-    | (gOrd, oldK) :: rest =>
-      if gOrd == ord && beqGroupPath rest parentPath then
-        let sameKey := beqInt32 oldK k
-        let sameData? : Option Bool :=
-          match g.dataKey?, dataKey? with
-          | none, none => some true
-          | some a, some b => beqVal? a b
-          | _, _ => some false
-        sameData?.map fun sameData =>
-          if sameKey && sameData then g :: gs
-          else
-            let oldPath : GroupPath := (ord, oldK) :: parentPath
-            { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } ::
-              filterOutSubtree oldPath gs
-      else
-        (replaceGroupAtSlotWith? ord parentPath k beqVal? dataKey? gs).map (g :: ·)
-    | [] =>
-      (replaceGroupAtSlotWith? ord parentPath k beqVal? dataKey? gs).map (g :: ·)
+private def enterSlotGroup {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
+    (beqVal : Val → Val → Bool) (dataKey? : Option Val) (groups : List (GroupEntry Val)) :
+    Bool × List (GroupEntry Val) :=
+  match findSlotGroup? ord parentPath groups with
+  | some g =>
+    let sameKey := beqInt32 g.key k
+    let sameData :=
+      match g.dataKey?, dataKey? with
+      | none, none => true
+      | some a, some b => beqVal a b
+      | _, _ => false
+    if sameKey && sameData then (true, groups)
+    else
+      (false, appendGroup { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? }
+        (filterOutSubtree g.path groups))
+  | none =>
+    (false, appendGroup { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } groups)
 
-private def pruneDescendantsOfReplacedSlotWith? {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
+private def enterSlotGroupWith? {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
     (beqVal? : Val → Val → Option Bool) (dataKey? : Option Val) (groups : List (GroupEntry Val)) :
-    Option (List (GroupEntry Val)) :=
+    Option (Bool × List (GroupEntry Val)) :=
   match findSlotGroup? ord parentPath groups with
   | some g =>
     let sameKey := beqInt32 g.key k
@@ -165,30 +150,12 @@ private def pruneDescendantsOfReplacedSlotWith? {Val : Type} (ord : Nat) (parent
       | some a, some b => beqVal? a b
       | _, _ => some false
     sameData?.map fun sameData =>
-      if sameKey && sameData then groups
+      if sameKey && sameData then (true, groups)
       else
-        { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } ::
-          filterOutSubtree g.path groups
+        (false, appendGroup { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? }
+          (filterOutSubtree g.path groups))
   | none =>
-    replaceGroupAtSlotWith? ord parentPath k beqVal? dataKey? groups
-
-private def pruneDescendantsOfReplacedSlot {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
-    (beqVal : Val → Val → Bool) (dataKey? : Option Val) (groups : List (GroupEntry Val)) :
-    List (GroupEntry Val) :=
-  match findSlotGroup? ord parentPath groups with
-  | some g =>
-    let sameKey := beqInt32 g.key k
-    let sameData :=
-      match g.dataKey?, dataKey? with
-      | none, none => true
-      | some a, some b => beqVal a b
-      | _, _ => false
-    if sameKey && sameData then groups
-    else
-      { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } ::
-        filterOutSubtree g.path groups
-  | none =>
-    replaceGroupAtSlot ord parentPath k beqVal dataKey? groups
+    some (false, appendGroup { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } groups)
 
 private def updateGroup {Val : Type} (p : GroupPath) (f : GroupEntry Val → GroupEntry Val) :
     List (GroupEntry Val) → List (GroupEntry Val)
@@ -214,14 +181,14 @@ private def allocChildPath {Val : Type} (m : ComposerModel Val) (key : Int32) :
     (ord, [], childPath, { m with topChildOrdinal := ord + 1 })
 
 /-- Enter a restart group (`Composer.startRestartGroup`).
-If no prior group exists at `childPath`, enters inserting mode until the matching `endRestartGroup`. -/
+If no prior matching group exists at `(ord, parentPath)`, prunes any conflicting key at that slot ordinal
+and enters inserting mode until the matching `endRestartGroup`. -/
 def startRestartGroup {Val : Type} (m : ComposerModel Val) (key : Int32) : ComposerModel Val :=
-  let (_, _, childPath, m1) := allocChildPath m key
-  let existed := (findGroup? childPath m1.groups).isSome
-  let groups' := upsertGroup childPath key none m1.groups
+  let (ord, parentPath, childPath, m1) := allocChildPath m key
+  let (reused, groups') := enterSlotGroup ord parentPath key (fun _ _ => false) none m1.groups
   let frame : ActiveGroupFrame :=
     { path := childPath, key := key, kind := .restart, cursor := 0, prevInserting := m1.inserting }
-  { m1 with inserting := m1.inserting || !existed, groups := groups', groupStack := frame :: m1.groupStack }
+  { m1 with inserting := m1.inserting || !reused, groups := groups', groupStack := frame :: m1.groupStack }
 
 /-- Enter a replace group (`Composer.startReplaceGroup`).
 If a different branch key occupied this slot ordinal on a prior pass, it and all its descendant groups are pruned
@@ -229,11 +196,7 @@ and inserting mode is entered for the new branch until the matching `endReplaceG
 def startReplaceGroup {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val) (key : Int32) :
     ComposerModel Val :=
   let (ord, parentPath, childPath, m1) := allocChildPath m key
-  let reused :=
-    match findSlotGroup? ord parentPath m1.groups with
-    | some g => beqInt32 g.key key && g.dataKey?.isNone
-    | none => false
-  let groups' := pruneDescendantsOfReplacedSlot ord parentPath key beqVal none m1.groups
+  let (reused, groups') := enterSlotGroup ord parentPath key beqVal none m1.groups
   let frame : ActiveGroupFrame :=
     { path := childPath, key := key, kind := .replace, cursor := 0, prevInserting := m1.inserting }
   { m1 with inserting := m1.inserting || !reused, groups := groups', groupStack := frame :: m1.groupStack }
@@ -242,7 +205,9 @@ def startReplaceGroup {Val : Type} (beqVal : Val → Val → Bool) (m : Composer
 def endReplaceGroup {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    if f.kind == .replace then some { m with inserting := f.prevInserting, groupStack := rest }
+    if f.kind == .replace then
+      let groups' := if f.skipped then m.groups else pruneTrailingChildren f.path f.nextChildOrdinal m.groups
+      some { m with inserting := f.prevInserting, groups := groups', groupStack := rest }
     else none
   | [] => none
 
@@ -252,20 +217,10 @@ Enters inserting mode whenever creating or replacing a group. -/
 def startMovableGroupWith? {Val : Type} (beqVal? : Val → Val → Option Bool) (m : ComposerModel Val)
     (key : Int32) (dataKey : Val) : Option (ComposerModel Val) :=
   let (ord, parentPath, childPath, m1) := allocChildPath m key
-  let reused? : Option Bool :=
-    match findSlotGroup? ord parentPath m1.groups with
-    | some g =>
-      if beqInt32 g.key key then
-        match g.dataKey? with
-        | some a => beqVal? a dataKey
-        | none => some false
-      else some false
-    | none => some false
-  (pruneDescendantsOfReplacedSlotWith? ord parentPath key beqVal? (some dataKey) m1.groups).bind fun groups' =>
-    reused?.map fun reused =>
-      let frame : ActiveGroupFrame :=
-        { path := childPath, key := key, kind := .movable, cursor := 0, prevInserting := m1.inserting }
-      { m1 with inserting := m1.inserting || !reused, groups := groups', groupStack := frame :: m1.groupStack }
+  (enterSlotGroupWith? ord parentPath key beqVal? (some dataKey) m1.groups).map fun (reused, groups') =>
+    let frame : ActiveGroupFrame :=
+      { path := childPath, key := key, kind := .movable, cursor := 0, prevInserting := m1.inserting }
+    { m1 with inserting := m1.inserting || !reused, groups := groups', groupStack := frame :: m1.groupStack }
 
 /-- Enter a movable group (`Composer.startMovableGroup`).
 If either the key or `dataKey` changed since the prior pass, it and all its descendant groups are pruned
@@ -273,15 +228,7 @@ and inserting mode is entered for the new branch until the matching `endMovableG
 def startMovableGroup {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val)
     (key : Int32) (dataKey : Val) : ComposerModel Val :=
   let (ord, parentPath, childPath, m1) := allocChildPath m key
-  let reused :=
-    match findSlotGroup? ord parentPath m1.groups with
-    | some g =>
-      beqInt32 g.key key &&
-        match g.dataKey? with
-        | some a => beqVal a dataKey
-        | none => false
-    | none => false
-  let groups' := pruneDescendantsOfReplacedSlot ord parentPath key beqVal (some dataKey) m1.groups
+  let (reused, groups') := enterSlotGroup ord parentPath key beqVal (some dataKey) m1.groups
   let frame : ActiveGroupFrame :=
     { path := childPath, key := key, kind := .movable, cursor := 0, prevInserting := m1.inserting }
   { m1 with inserting := m1.inserting || !reused, groups := groups', groupStack := frame :: m1.groupStack }
@@ -290,7 +237,9 @@ def startMovableGroup {Val : Type} (beqVal : Val → Val → Bool) (m : Composer
 def endMovableGroup {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    if f.kind == .movable then some { m with inserting := f.prevInserting, groupStack := rest }
+    if f.kind == .movable then
+      let groups' := if f.skipped then m.groups else pruneTrailingChildren f.path f.nextChildOrdinal m.groups
+      some { m with inserting := f.prevInserting, groups := groups', groupStack := rest }
     else none
   | [] => none
 
@@ -352,7 +301,9 @@ def endDefaults? {Val : Type} (m : ComposerModel Val) : Option (ComposerModel Va
   match m.groupStack with
   | f :: rest =>
     if f.inDefaults then
-      let groups' := updateGroup f.path (fun g => { g with defaultsDirty := false }) m.groups
+      let defaultsParent : GroupPath := (0, (-127 : Int32)) :: f.path
+      let groups0 := if f.skipped then m.groups else pruneTrailingChildren defaultsParent f.nextChildOrdinal m.groups
+      let groups' := updateGroup f.path (fun g => { g with defaultsDirty := false }) groups0
       some {
         m with
         groups := groups'
@@ -390,7 +341,8 @@ def endRestartGroup? {Val : Type} (m : ComposerModel Val) : Option (GroupPath ×
   match m.groupStack with
   | f :: rest =>
     if f.kind == .restart then
-      let groups' := updateGroup f.path (fun g => { g with dirty := false }) m.groups
+      let groups0 := if f.skipped then m.groups else pruneTrailingChildren f.path f.nextChildOrdinal m.groups
+      let groups' := updateGroup f.path (fun g => { g with dirty := false }) groups0
       some (f.path, { m with inserting := f.prevInserting, groups := groups', groupStack := rest })
     else none
   | [] => none
@@ -442,14 +394,25 @@ private def checkChangedSlotInGroups? {Val : Type} (beqVal? : Val → Val → Op
       (checkChangedSlotInGroups? beqVal? p inDefaults cursor newVal gs).map fun (ch, gs') => (ch, g :: gs')
 
 /-- Fail-closed `checkChangedSlotWith?`: returns `none` if no active group frame is open, the group is missing,
-    `slots.length < cursor`, or `beqVal?` cannot soundly decide equality (`none`). -/
+    `slots.length < cursor`, or `beqVal?` cannot soundly decide equality (`none`).
+    When `m.inserting = true`, always writes the new value and reports `changed = true` (matching AndroidX). -/
 def checkChangedSlotWith? {Val : Type} (beqVal? : Val → Val → Option Bool)
     (m : ComposerModel Val) (newVal : Val) : Option (Bool × ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    (checkChangedSlotInGroups? beqVal? f.path f.inDefaults f.cursor newVal m.groups).map fun (changed, groups') =>
-      let f' := { f with cursor := f.cursor + 1, lastReadIdx? := none }
-      (changed, { m with groups := groups', groupStack := f' :: rest })
+    if m.inserting then
+      (updateGroup? f.path
+        (fun g =>
+          let curSlots := if f.inDefaults then g.defaultsSlots else g.slots
+          (setOrAppendSlot? newVal curSlots f.cursor).map fun slots' =>
+            if f.inDefaults then { g with defaultsSlots := slots' } else { g with slots := slots' })
+        m.groups).map fun groups' =>
+          let f' := { f with cursor := f.cursor + 1, lastReadIdx? := none }
+          (true, { m with groups := groups', groupStack := f' :: rest })
+    else
+      (checkChangedSlotInGroups? beqVal? f.path f.inDefaults f.cursor newVal m.groups).map fun (changed, groups') =>
+        let f' := { f with cursor := f.cursor + 1, lastReadIdx? := none }
+        (changed, { m with groups := groups', groupStack := f' :: rest })
   | [] => none
 
 /-- Fail-closed `checkChangedSlot?`: returns `none` if no active group frame is open, the group is missing,
@@ -463,7 +426,8 @@ def checkChangedSlot {Val : Type} [Inhabited Val] (beqVal : Val → Val → Bool
     (m : ComposerModel Val) (newVal : Val) : Bool × ComposerModel Val :=
   (checkChangedSlot? beqVal m newVal).getD (true, m)
 
-/-- Fail-closed `readRememberSlot`: returns `none` if no active group frame or entry exists. -/
+/-- Fail-closed `readRememberSlot`: returns `none` if no active group frame or entry exists.
+    Returns `some none` (`Composer.Empty`) whenever `m.inserting = true`. -/
 def readRememberSlot? {Val : Type} (m : ComposerModel Val) : Option (Option Val × ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
@@ -471,7 +435,7 @@ def readRememberSlot? {Val : Type} (m : ComposerModel Val) : Option (Option Val 
     | some g =>
       let idx := f.cursor
       let curSlots := if f.inDefaults then g.defaultsSlots else g.slots
-      let val? := curSlots[idx]?
+      let val? := if m.inserting then none else curSlots[idx]?
       let f' := { f with cursor := idx + 1, lastReadIdx? := some idx }
       some (val?, { m with groupStack := f' :: rest })
     | none => none

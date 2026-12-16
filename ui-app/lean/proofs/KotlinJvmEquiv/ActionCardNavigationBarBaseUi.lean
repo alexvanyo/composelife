@@ -28,9 +28,11 @@ open ComposeJvm
 set_option maxRecDepth 8000
 set_option maxHeartbeats 400000
 
-/-- Domain extension for `ActionCardNavigationBarKt` Compose UI bytecode verification. -/
+/-- Domain extension for `ActionCardNavigationBarKt` Compose UI bytecode verification.
+    `actionCardState` carries a concrete object identity ID modeling `CellUniverseActionCardState`
+    (anonymous object inheriting `Any.equals`). -/
 inductive NavBarUserExt where
-  | actionCardState (tab : ActionCardTab)
+  | actionCardState (id : Nat) (tab : ActionCardTab)
   | inlineNavState (tab : ActionCardTab)
   | backstackEntry (tab : ActionCardTab)
   | tabDest (tab : ActionCardTab)
@@ -88,19 +90,19 @@ private def navClickLeafHooks : Jvm.JvmHooks NavBarExt NavBarHeap :=
     (descArity := liftedDescArity)
     (userCheckCast := fun cls u =>
       match u, cls with
-      | .actionCardState _, "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" =>
+      | .actionCardState _ _, "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" =>
         some (.ext (.user u))
       | _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onSpeedClicked$default",
-          [.ext (.user (.actionCardState _)), _, _, _] =>
+          [.ext (.user (.actionCardState _ _)), _, _, _] =>
         some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .speed } })
       | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onEditClicked$default",
-          [.ext (.user (.actionCardState _)), _, _, _] =>
+          [.ext (.user (.actionCardState _ _)), _, _, _] =>
         some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .edit } })
       | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onSettingsClicked$default",
-          [.ext (.user (.actionCardState _)), _, _, _] =>
+          [.ext (.user (.actionCardState _ _)), _, _, _] =>
         some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .settings } })
       | _, _, _ => none)
 
@@ -111,8 +113,18 @@ def navBarHooks
       Option (List UiNode × Jvm.JvmHeap NavBarExt × NavBarHeap)) :
     Jvm.JvmHooks NavBarExt NavBarHeap :=
   mkComposeHooks
-    (userEqualsModeled := fun _ => true)
-    (userRefEq? := fun a b => some (a == b))
+    (userEqualsModeled := fun
+      | .stringsSingleton | .singletonsObj | .paramStr _ | .actionCardState _ _ => true
+      | _ => false)
+    (userRefEq? := fun a b =>
+      match a, b with
+      | .stringsSingleton, .stringsSingleton => some true
+      | .singletonsObj, .singletonsObj => some true
+      | .actionCardState i1 t1, .actionCardState i2 t2 => some (i1 == i2 && t1 == t2)
+      | .stringsSingleton, .singletonsObj | .singletonsObj, .stringsSingleton => some false
+      | .stringsSingleton, .actionCardState _ _ | .actionCardState _ _, .stringsSingleton => some false
+      | .singletonsObj, .actionCardState _ _ | .actionCardState _ _, .singletonsObj => some false
+      | _, _ => none)
     (isSubtypeOf := fun a b =>
       a == b || b == "java/lang/Object" ||
       (b == "kotlin/jvm/functions/Function0" &&
@@ -120,7 +132,7 @@ def navBarHooks
     (userCheckCast := fun cls u =>
       match u, cls with
       | .backstackEntry _, "com/alexvanyo/composelife/navigation/BackstackEntry" => some (.ext (.user u))
-      | .actionCardState _, "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" =>
+      | .actionCardState _ _, "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" =>
         some (.ext (.user u))
       | _, _ => none)
     (descArity := liftedDescArity)
@@ -145,7 +157,7 @@ def navBarHooks
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "getInlineNavigationState",
-          [.ext (.user (.actionCardState tab))] =>
+          [.ext (.user (.actionCardState _ tab))] =>
         some (some (.ext (.user (.inlineNavState tab))), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeVirtual := fun st cls method desc args =>
@@ -182,7 +194,7 @@ def navBarHooks
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "<init>", [recv] =>
         if recv.isRef && !recv.isNull then some (none, st.jvmHeap, st.heap) else none
-      | cls, "<init>", [.allocRef allocCls, recv@(.ext (.user (.actionCardState _)))] =>
+      | cls, "<init>", [.allocRef allocCls, recv@(.ext (.user (.actionCardState _ _)))] =>
         if allocCls == cls && (cls == speedClickCls || cls == editClickCls || cls == settingsClickCls) then
           let (addr, jh') := st.jvmHeap.alloc (.instance cls [("receiver", recv)])
           some (some (.heapRef addr), jh', st.heap)
@@ -209,13 +221,13 @@ def navBarHooks
           "parameterizedStringResource", [.ext (.user (.paramStr k)), _, _] =>
         some (some (.str k), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onSpeedClicked$default",
-          [.ext (.user (.actionCardState _)), _, _, _] =>
+          [.ext (.user (.actionCardState _ _)), _, _, _] =>
         some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .speed } })
       | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onEditClicked$default",
-          [.ext (.user (.actionCardState _)), _, _, _] =>
+          [.ext (.user (.actionCardState _ _)), _, _, _] =>
         some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .edit } })
       | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", "onSettingsClicked$default",
-          [.ext (.user (.actionCardState _)), _, _, _] =>
+          [.ext (.user (.actionCardState _ _)), _, _, _] =>
         some (none, st.jvmHeap, { st.heap with user := { clickedTab := some .settings } })
       | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar$lambda$0", args =>
         evalLiftedStatic (mkComposeHooks (descArity := liftedDescArity)) 30
@@ -308,7 +320,7 @@ def navBarExecBody (target : String) (caps : List NavBarVal)
 def navBarInitState (tab : ActionCardTab) (isElevated : Bool)
     (hp : NavBarHeap := default) (jh : Jvm.JvmHeap NavBarExt := {}) : Jvm.JvmState NavBarExt NavBarHeap :=
   initComposeState
-    [(0, .ext (.user (.actionCardState tab))), (1, .i32 (if isElevated then 1 else 0)),
+    [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 (if isElevated then 1 else 0)),
      (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
     hp jh
 
@@ -367,7 +379,7 @@ private theorem navBar_lam1_speed_equiv :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecIcon) 350 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState .speed))), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)]
+          [(0, .ext (.user (.actionCardState 0 .speed))), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)]
           (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes =
@@ -380,7 +392,7 @@ private theorem navBar_lam1_edit_equiv :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecIcon) 350 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState .edit))), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)]
+          [(0, .ext (.user (.actionCardState 0 .edit))), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)]
           (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes =
@@ -393,7 +405,7 @@ private theorem navBar_lam1_settings_equiv :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecIcon) 350 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState .settings))), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)]
+          [(0, .ext (.user (.actionCardState 0 .settings))), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)]
           (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes =
@@ -409,7 +421,7 @@ theorem navBar_lam1_equiv (tab : ActionCardTab) :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecIcon) 350 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_1_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState tab))), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)]
+          [(0, .ext (.user (.actionCardState 0 tab))), (1, .ext .rowScope), (2, .ext .composer), (3, .i32 0)]
           (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes =
@@ -432,11 +444,11 @@ theorem navBar_lam1_equiv (tab : ActionCardTab) :
     and `onSettingsClicked` on `CellUniverseActionCardState`. -/
 theorem actionCardNavBar_clickLambdas_dispatch_equiv (tab : ActionCardTab) :
     let hSpeed := (({} : Jvm.JvmHeap NavBarExt).alloc
-      (.instance speedClickCls [("receiver", .ext (.user (.actionCardState tab)))])).2
+      (.instance speedClickCls [("receiver", .ext (.user (.actionCardState 0 tab)))])).2
     let hEdit := (({} : Jvm.JvmHeap NavBarExt).alloc
-      (.instance editClickCls [("receiver", .ext (.user (.actionCardState tab)))])).2
+      (.instance editClickCls [("receiver", .ext (.user (.actionCardState 0 tab)))])).2
     let hSettings := (({} : Jvm.JvmHeap NavBarExt).alloc
-      (.instance settingsClickCls [("receiver", .ext (.user (.actionCardState tab)))])).2
+      (.instance settingsClickCls [("receiver", .ext (.user (.actionCardState 0 tab)))])).2
     (∃ endSt,
       Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_1_1_invoke_prog
         (initComposeState [(0, .heapRef 0)] default hSpeed) = some (.unit, endSt) ∧
@@ -472,12 +484,12 @@ theorem actionCardNavBar_helpers_equiv (c : UInt64) (tab : ActionCardTab)
     (∃ endSt,
       Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_2_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState tab))), (1, .i32 (if isElevated then 1 else 0)),
+          [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 (if isElevated then 1 else 0)),
            (2, .ext (.modifier [])), (3, .i32 changed), (4, .i32 defMask), (5, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
-        [[.ext (.user (.actionCardState tab)), .i32 (if isElevated then 1 else 0),
+        [[.ext (.user (.actionCardState 0 tab)), .i32 (if isElevated then 1 else 0),
           .ext (.modifier []), .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)),
           .i32 defMask]]) ∧
     Jvm.runJvm navBarBaseHooks 10 ComposableSingletons_ActionCardNavigationBarKt_init_prog

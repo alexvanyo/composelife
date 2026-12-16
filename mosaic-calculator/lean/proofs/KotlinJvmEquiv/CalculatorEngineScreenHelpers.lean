@@ -652,32 +652,36 @@ private theorem runFast_newClass (r : String → Option (List JvmInstr)) (d subF
   exact Jvm.runJvmResFast_step_of_stepInstr (mkCalcHooks r (d + 1) subFuel) rfl (by simp) hs rfl
 
 private theorem runFast_digitInit (r : String → Option (List JvmInstr)) (d subFuel f pc pc0 : Nat)
-    {prog rest : List JvmInstr} {n : UInt32} {c1 c2 : String} {stk : List JvmVal}
+    {prog rest : List JvmInstr} {n : UInt32} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks r (d + 1) subFuel) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Digit" "<init>" "(I)V" :: rest)
-        ⟨pc0, .i32 n :: .allocRef c1 :: .allocRef c2 :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .i32 n :: .allocRef "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Digit" ::
+          .allocRef "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Digit" :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks r (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.calcKey (.digit n)) :: stk, locs, jh, hp⟩ := by
   have hs : Jvm.stepInstr (mkCalcHooks r (d + 1) subFuel)
       (.invokespecial "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Digit" "<init>" "(I)V")
-      ⟨pc, .i32 n :: .allocRef c1 :: .allocRef c2 :: stk, locs, jh, hp⟩ =
+      ⟨pc, .i32 n :: .allocRef "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Digit" ::
+        .allocRef "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Digit" :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, .ext (.calcKey (.digit n)) :: stk, locs, jh, hp⟩) := rfl
   exact Jvm.runJvmResFast_step_of_stepInstr (mkCalcHooks r (d + 1) subFuel) rfl (by simp) hs rfl
 
 private theorem runFast_opInit (r : String → Option (List JvmInstr)) (d subFuel f pc pc0 : Nat)
-    {prog rest : List JvmInstr} {op : CalculatorOp} {c1 c2 : String} {stk : List JvmVal}
+    {prog rest : List JvmInstr} {op : CalculatorOp} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks r (d + 1) subFuel) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Op" "<init>"
           "(Lcom/alexvanyo/composelife/mosaiccalculator/CalculatorOp;)V" :: rest)
-        ⟨pc0, .ext (.calcOp op) :: .allocRef c1 :: .allocRef c2 :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .ext (.calcOp op) :: .allocRef "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Op" ::
+          .allocRef "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Op" :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks r (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.calcKey (.op op)) :: stk, locs, jh, hp⟩ := by
   have hs : Jvm.stepInstr (mkCalcHooks r (d + 1) subFuel)
       (.invokespecial "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Op" "<init>"
         "(Lcom/alexvanyo/composelife/mosaiccalculator/CalculatorOp;)V")
-      ⟨pc, .ext (.calcOp op) :: .allocRef c1 :: .allocRef c2 :: stk, locs, jh, hp⟩ =
+      ⟨pc, .ext (.calcOp op) :: .allocRef "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Op" ::
+        .allocRef "com/alexvanyo/composelife/mosaiccalculator/CalculatorKey$Op" :: stk, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, .ext (.calcKey (.op op)) :: stk, locs, jh, hp⟩) := rfl
   exact Jvm.runJvmResFast_step_of_stepInstr (mkCalcHooks r (d + 1) subFuel) rfl (by simp) hs rfl
 

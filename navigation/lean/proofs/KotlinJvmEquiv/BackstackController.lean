@@ -181,7 +181,7 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
       Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog st0 =
         some (.i32 1, endSt) ∧ endSt.heap.blockInvoked = true ∧
         endSt.heap.blockInvokedArgs = some (.heapRef 3, .heapRef 0)
-    rw [h0to11, runJvmRes_step_areEqual_bs bsHooks rfl 28 _ _ _ _ [] rfl rfl, hEqSelf]
+    rw [h0to11, runJvmRes_step_areEqual_bs bsHooks rfl 28 _ _ _ _ [] rfl rfl rfl rfl, hEqSelf]
     have h12to16 : Jvm.runJvmRes bsHooks 28 MutableBackstackNavigationControllerKt_withExpectedActor_prog
         ⟨12, [.bool true], st0.locals, h2, {}⟩ =
         Jvm.runJvmRes bsHooks 24 MutableBackstackNavigationControllerKt_withExpectedActor_prog
@@ -201,7 +201,7 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
       Jvm.runJvmRes bsHooks 40 MutableBackstackNavigationControllerKt_withExpectedActor_prog st0 =
         some (.i32 0, endSt) ∧ endSt.heap.blockInvoked = false ∧
         endSt.heap.blockInvokedArgs = none
-    rw [h0to11, runJvmRes_step_areEqual_bs bsHooks rfl 28 _ _ _ _ [] rfl rfl, hNeExt]
+    rw [h0to11, runJvmRes_step_areEqual_bs bsHooks rfl 28 _ _ _ _ [] rfl rfl rfl rfl, hNeExt]
     exact ⟨_, rfl, rfl, rfl⟩
 
 private abbrev popUpToIdLamTag : String :=
@@ -342,7 +342,7 @@ theorem controller_lambdas_equiv (id1 id2 : String) (v : BsVal) (predFn : BsVal 
         Jvm.runJvm bsHooks k MutableBackstackNavigationControllerKt_popUpTo_lambda_0_prog
           { st0 with pc := 6, stack := [.ext (.uuid id1), .ext (.uuid id2)] } := fun _ => rfl
     change Jvm.runJvm bsHooks 20 MutableBackstackNavigationControllerKt_popUpTo_lambda_0_prog st0 = _
-    rw [hStep 14, runJvm_step_areEqual_bs bsHooks rfl 13 _ _ _ _ [] rfl rfl]
+    rw [hStep 14, runJvm_step_areEqual_bs bsHooks rfl 13 _ _ _ _ [] rfl rfl rfl rfl]
     change some (Jvm.JvmVal.bool (BsExt.uuid id2 == BsExt.uuid id1)) = _
     rfl
   · let h0 : Jvm.JvmHeap BsExt := { objects := #[.instance entryCls [("value", v)]] }
