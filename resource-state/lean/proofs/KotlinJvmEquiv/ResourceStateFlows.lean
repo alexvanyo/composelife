@@ -2199,6 +2199,32 @@ theorem map_1_2_emit_equiv (resolveProg : (String × String × String) → Optio
     have h1 : jh1.get? a = contAlloc.2.get? a := by simpa [jh1, Jvm.JvmHeap.get?, jvmHeap_get?_eq_toList] using hne1 a hne
     rw [h5, h4, h3, h2, h1, hExtAlloc.2.2 a ha]
 
+theorem map_1_2_emit_cont_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 90 ≤ fuel)
+    (selfAddr contAddr : Nat) (fields contFields : List (String × JvmVal))
+    (v : RsVal)
+    (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) (hclean : HasRsStaticsClean jh)
+    (hget : jh.get? selfAddr = some (.instance map12Cls fields))
+    (hcol : (fields.find? (fun x => x.fst == "$this_unsafeFlow")).map Prod.snd = some (.ext .sinkCollector))
+    (hcont : jh.get? contAddr = some (.instance map11Cls contFields)) :
+    ∃ endSt,
+      Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel
+          ResourceStateKt_asResourceState__inlined_map_1_2_emit_prog
+          (initRsJvmState [(0, .heapRef selfAddr), (1, v.toJvmVal), (2, .heapRef contAddr)] hp jh) =
+        some (.ext .unit, endSt) ∧
+      HeapExtends jh endSt.jvmHeap ∧
+      endSt.heap = { hp with emitted := hp.emitted ++ [.ext (.res (.success v))] } := by
+  have hnotCont : Jvm.evalInstanceOf? (mkRsHooks resolveProg d subFuel) jh map121Cls (.heapRef contAddr) = some false := by
+    obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+    have his : (mkRsHooks resolveProg (d' + 1) subFuel).isSubtypeOf = rsIsSubtypeOf := rfl
+    unfold Jvm.evalInstanceOf?
+    dsimp only
+    rw [hcont]
+    simp only [Option.map, Jvm.HeapObj.matchesType, his]
+    decide
+  exact map_1_2_emit_equiv resolveProg d subFuel fuel hd hf selfAddr fields v (.heapRef contAddr)
+    hp jh hclean hget hcol hnotCont
+
 theorem emitAll_map_1_2_sink (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
     (d subFuel : Nat) (hd : 1 ≤ d) (hsub : 90 ≤ subFuel)

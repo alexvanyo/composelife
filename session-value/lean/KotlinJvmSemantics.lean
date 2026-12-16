@@ -355,22 +355,32 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
       .inl (some { st with pc := st.pc + 1, stack := .null :: rest })
     | "androidx/compose/runtime/SnapshotStateKt", "snapshotFlow",
         "(Lkotlin/jvm/functions/Function0;)Lkotlinx/coroutines/flow/Flow;",
-        .ext (.lambda _ (.listRef lid) 0) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.flow lid) :: rest })
+        .ext (.lambda tag (.listRef lid) 0) :: rest =>
+      if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1.invokeSuspend$lambda$0:(Landroidx/compose/runtime/snapshots/SnapshotStateList;)I" then
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.flow lid) :: rest })
+      else .inr none
     | "kotlinx/coroutines/flow/FlowKt", "first",
         "(Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
         .heapRef _ :: .heapRef predAddr :: .ext (.flow lid) :: rest =>
       match st.jvmHeap.get? predAddr with
       | some (.instance "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt$rememberAsyncSessionValueHolder$1$1$2" _) =>
-        let ret : HVal :=
-          if st.heap.suspendFlowFirst then .ext .coroutineSuspended
-          else .boxedInt (UInt32.ofNat (st.heap.updateQueues lid).length)
-        .inl (some {
-          st with
-          pc := st.pc + 1
-          stack := ret :: rest
-          heap := { st.heap with flowFirstCalled := true }
-        })
+        if st.heap.suspendFlowFirst then
+          .inl (some {
+            st with
+            pc := st.pc + 1
+            stack := .ext .coroutineSuspended :: rest
+            heap := { st.heap with flowFirstCalled := true }
+          })
+        else
+          let len := (st.heap.updateQueues lid).length
+          if 0 < len then
+            .inl (some {
+              st with
+              pc := st.pc + 1
+              stack := .boxedInt (UInt32.ofNat len) :: rest
+              heap := { st.heap with flowFirstCalled := true }
+            })
+          else .inr none
       | _ => .inr none
     | "kotlin/coroutines/jvm/internal/Boxing", "boxBoolean", "(Z)Ljava/lang/Boolean;", v :: rest =>
       match v with
@@ -696,23 +706,22 @@ def mkHolderHooksDepth (resolveProg : String → Option (List JvmInstr)) (depth 
               runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
                 "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberAsyncSessionValueHolder$lambda$0$0:()Landroidx/compose/runtime/snapshots/SnapshotStateList;"
                 [] st rest true
-          else
+          else if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder$lambda$0$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;" then
             match st.heap.rememberedHolder with
             | some res => .inl (some { st with pc := st.pc + 1, stack := res :: rest })
             | none =>
-              if tag == "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder$lambda$0$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;" then
-                let initArgs? : Option (SessionValue Nat × HVal) :=
-                  match cap with
-                  | .svAndFn2 sv fnId => some (sv, .ext (.fn2 fnId))
-                  | .svAndListLambda sv innerTag lid => some (sv, .ext (.lambda innerTag (.listRef lid) 2))
-                  | _ => none
-                match initArgs? with
-                | some (sv, setUpVal) =>
-                  runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
-                    "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder$lambda$0$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
-                    [(0, .ext (.sv sv)), (1, setUpVal)] st rest true
-                | none => .inr none
-              else .inr none
+              let initArgs? : Option (SessionValue Nat × HVal) :=
+                match cap with
+                | .svAndFn2 sv fnId => some (sv, .ext (.fn2 fnId))
+                | .svAndListLambda sv innerTag lid => some (sv, .ext (.lambda innerTag (.listRef lid) 2))
+                | _ => none
+              match initArgs? with
+              | some (sv, setUpVal) =>
+                runResolvedSub (mkHolderHooksDepth resolveProg d subFuel) subFuel resolveProg
+                  "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder$lambda$0$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
+                  [(0, .ext (.sv sv)), (1, setUpVal)] st rest true
+              | none => .inr none
+          else .inr none
         | _, _, _, _ =>
           let call? : Option (String × List (Nat × HVal) × List HVal × Bool) :=
             match cls, method, desc, st.stack with

@@ -914,6 +914,8 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
   have hsid : sid = 0 := by dsimp only [sid, c4, c3, c2, c1, c0]; rw [hcomp]; rfl
   have hc0Sh : Compose.shouldExecute? c0 ((0 : UInt32) != 0) ((0 ||| 2 ||| 48) &&& (1 : UInt32)).toInt32 = some true := by
     dsimp only [c0]; rw [hcomp]; rfl
+  have hc0StartDef? : Compose.startDefaults? c0 = some c1 := by
+    dsimp only [c1, c0]; rw [hcomp]; rfl
   have hc1EndDef? : Compose.endDefaults? c1 = some c2 := by
     dsimp only [c2, c1, c0]; rw [hcomp]; rfl
   have hc2Trace : c2.traceEnabled = false := by dsimp only [c2, c1, c0]; rw [hcomp]; rfl
@@ -1144,7 +1146,7 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
     rw [runFast_shouldExecute' (d' + 3) subFuel _ _ _ hc0Sh]
     simp only [↓reduceIte]
     rw [runFast_ifeq_nonzero (by decide)]
-    rw [runFast_aload]; peel_loc; rw [runFast_startDefaults]
+    rw [runFast_aload]; peel_loc; rw [runFast_startDefaults hc0StartDef?]
     rw [runFast_iload]; peel_loc; rw [hl3, runFast_iconst, runFast_iand, runFast_ifeq_zero]
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
     rw [runFast_iload]; peel_loc; rw [hl4, runFast_iconst, runFast_iand, runFast_ifeq_nonzero (by decide)]
@@ -1156,7 +1158,7 @@ theorem CalculatorApp_initial_equiv (d subFuel fuel : Nat)
       checkCast_modifier, runFast_astore, runFast_goto']
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
     rw [runFast_aload]; peel_loc
-    rw [show Compose.startDefaults c0 = c1 from rfl, runFast_endDefaults hc1EndDef?]
+    rw [runFast_endDefaults hc1EndDef?]
     rw [runFast_isTraceInProgress' (d' + 3) subFuel _ _ _ (hp := { hp with composer := c2 }) hc2Trace,
       runFast_ifeq_zero]
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
@@ -1406,8 +1408,10 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     rw [hins, htrace, hcells, hnext]
   have hc0Sh : Compose.shouldExecute? c0 ((1 : UInt32) != 0) ((1 ||| 2 ||| 48) &&& (1 : UInt32)).toInt32 = some true := by
     rw [hc0Eq]; cases gApp; dsimp only at hgAppPath; subst hgAppPath; rfl
-  have hc0DefInv : Compose.getDefaultsInvalid (Compose.startDefaults c0) = false := by
-    rw [hc0Eq]; cases gApp; dsimp only at hgAppPath hgAppDefDirty; subst hgAppPath; subst hgAppDefDirty; rfl
+  have hc0DefInv : Compose.getDefaultsInvalid c1 = false := by
+    dsimp only [c1]; rw [hc0Eq]; cases gApp; dsimp only at hgAppPath hgAppDefDirty; subst hgAppPath; subst hgAppDefDirty; rfl
+  have hc0StartDef? : Compose.startDefaults? c0 = some c1 := by
+    dsimp only [c1]; rw [hc0Eq]; rfl
   have hc1Skip? : Compose.skipToGroupEnd? c1 = some c1s := by
     dsimp only [c1s, c1]; rw [hc0Eq]; rfl
   have hc1sEndDef? : Compose.endDefaults? c1s = some c2 := by
@@ -1564,7 +1568,7 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     rw [runFast_shouldExecute' (d' + 3) subFuel _ _ _ hc0Sh]
     simp only [↓reduceIte]
     rw [runFast_ifeq_nonzero (by decide)]
-    rw [runFast_aload]; peel_loc; rw [runFast_startDefaults]
+    rw [runFast_aload]; peel_loc; rw [runFast_startDefaults hc0StartDef?]
     rw [runFast_iload]; peel_loc; rw [hl3, runFast_iconst, runFast_iand, runFast_ifeq_nonzero (by decide)]
     rw [runFast_aload]; peel_loc; rw [runFast_getDefaultsInvalid]
     rw [hc0DefInv]
@@ -1572,7 +1576,7 @@ private theorem CalculatorApp_recompose_core (d subFuel fuel : Nat)
     rw [runFast_ifeq_zero]
     dsimp only [CalculatorScreenKt_CalculatorApp_prog, List.drop]
     rw [runFast_aload]; peel_loc
-    rw [show Compose.startDefaults c0 = c1 from rfl, runFast_skipToGroupEnd hc1Skip?]
+    rw [runFast_skipToGroupEnd hc1Skip?]
     rw [runFast_iload]; peel_loc; rw [hl4, runFast_iconst, runFast_iand, runFast_ifeq_nonzero (by decide)]
     rw [runFast_iload]; peel_loc; rw [runFast_iconst, runFast_iand, runFast_istore]
     rw [runFast_aload]; peel_loc; rw [runFast_endDefaults hc1sEndDef?]
@@ -2411,7 +2415,11 @@ theorem CalculatorScreen_lambda_0_0_app_equiv (d subFuel fuel : Nat)
           (initCalcJvmState [(0, .ext (.closureRef cidOnKey)), (1, .ext (.keyEvent keyStr))] hp jh) =
         some (.i32 (if handled then 1 else 0), endSt) ∧
       handled = (mapTerminalKeyModel keyStr).isSome ∧
-      endSt.jvmHeap = jh := by
+      endSt.jvmHeap = jh ∧
+      endSt.heap.composer.stateCells =
+        [(0, .ext (.calcState (match mapTerminalKeyModel keyStr with
+          | some k => reduceCalculatorStateModel cSt k
+          | none => cSt)))] := by
   have hInvoke : ∀ k : CalculatorKey,
       ∃ hp' jh' res subEnd,
         hp.closures[cidOnKey]? = some ("CalculatorScreenKt.CalculatorApp$lambda$3$0", [.ext (.stateRef 0)]) ∧
@@ -2458,10 +2466,10 @@ theorem CalculatorScreen_lambda_0_0_app_equiv (d subFuel fuel : Nat)
   cases hmap : mapTerminalKeyModel keyStr with
   | none =>
     rw [hmap] at hMatch
-    exact ⟨endSt, handled, hrun, by rw [hMatch.1]; rfl, hMatch.2.1⟩
+    exact ⟨endSt, handled, hrun, by rw [hMatch.1]; rfl, hMatch.2.1, by rw [hMatch.2.2, hcells]⟩
   | some k =>
     rw [hmap] at hMatch
-    rcases hMatch with ⟨rfl, res0, subEnd, _, _, hRun30, hjhSub, _⟩
+    rcases hMatch with ⟨rfl, res0, subEnd, _, _, hRun30, hjhSub, hhpSub⟩
     have hread : Compose.readMutableState hp.composer 0 = some (.ext (.calcState cSt), hp.composer) := by
       dsimp only [Compose.readMutableState]
       rw [hcells, hgs]
@@ -2486,13 +2494,24 @@ theorem CalculatorScreen_lambda_0_0_app_equiv (d subFuel fuel : Nat)
       rw [show (0 == 0) = true from rfl]
       cases hbeq : (Jvm.JvmVal.beqVal beqCalcExt (.ext (.calcState cSt)) (.ext (.calcState newSt))) <;>
         dsimp only [comp2] <;> simp [hbeq]
-    obtain ⟨detEnd, hdetRun, hjhDet, _⟩ :=
+    obtain ⟨detEnd, hdetRun, hjhDet, hhpDet⟩ :=
       CalculatorApp_lambda_3_0_equiv (d - 1) subFuel subFuel (by omega) (by omega) (by omega)
         0 k cSt hp jh hw hp.composer comp2 hread hwrite
     rw [hdetRun] at hRun30
     simp only [Option.some.injEq, Prod.mk.injEq] at hRun30
     rcases hRun30 with ⟨_, rfl⟩
-    exact ⟨endSt, true, hrun, rfl, by rw [← hjhSub, hjhDet]⟩
+    have hcomp2Cells : comp2.stateCells = [(0, .ext (.calcState newSt))] := by
+      dsimp only [comp2]
+      cases hbeq : (Jvm.JvmVal.beqVal beqCalcExt (.ext (.calcState cSt)) (.ext (.calcState newSt))) with
+      | false => rfl
+      | true =>
+        simp only [↓reduceIte, hcells]
+        have hstEq : cSt = newSt := by
+          dsimp only [Jvm.JvmVal.beqVal, beqCalcExt] at hbeq
+          exact CalcExt.calcState.inj (of_decide_eq_true hbeq)
+        rw [hstEq]
+    exact ⟨endSt, true, hrun, rfl, by rw [← hjhSub, hjhDet],
+      by rw [← hhpSub, hhpDet]; exact hcomp2Cells⟩
 
 /-- One key-dispatch + recomposition cycle on JVM preserves `ValidCalculatorAppHeap` and renders the
 exact updated `expectedCalculatorScreen`. -/

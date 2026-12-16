@@ -2291,4 +2291,111 @@ theorem popUpToValue_default_ok_equiv (resolveProg : String → Option (List Jvm
   rw [hok] at h
   exact h
 
+theorem popUpTo_lambda_3_host_equiv (resolveProg : String → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 12 ≤ fuel)
+    (predCid : Nat) (pred : NavValue → Bool)
+    (e : BackstackEntry NavValue) (hp : NavHeap) (jh : Jvm.JvmHeap NavExt)
+    (hc : hp.closures[predCid]? = some (mkValuePredClosure pred)) :
+    ∃ endSt,
+      Jvm.runJvmRes (mkNavHooks resolveProg (d + 1) subFuel) fuel BackstackNavigationKt_popUpTo_lambda_3_prog
+        (initNavJvmState [(0, .ext (.closureRef predCid)), (1, .ext (.entry e))] hp jh) =
+        some (.i32 (if pred e.value then 1 else 0), endSt) ∧
+      endSt.jvmHeap = jh ∧ endSt.heap = hp :=
+  popUpTo_lambda_3_equiv resolveProg d subFuel fuel hd hf predCid pred e hp jh
+    (host_valuePredClosure_spec resolveProg d subFuel hc)
+
+theorem navigate_host_ok_equiv (resolveProg : String → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 45 ≤ fuel)
+    (mid : Nat) (m m' : BackstackMap NavValue) (curId : EntryId)
+    (vfCid : Nat) (vf : BackstackEntry NavValue → NavValue) (freshId newId : EntryId)
+    (hp : NavHeap) (jh : Jvm.JvmHeap NavExt)
+    (hm : hp.maps[mid]? = some m)
+    (hvf : hp.closures[vfCid]? = some (mkValueFactoryClosure vf))
+    (hok : navigateModel m curId vf freshId = .ok m' newId) :
+    let st0 := initNavJvmState
+      [(0, .ext (.mapRef mid)), (1, .ext (.uuid curId)),
+       (2, .ext (.closureRef vfCid)), (3, .ext (.uuid freshId))] hp jh
+    ∃ endSt,
+      Jvm.runJvmRes (mkNavHooks resolveProg (d + 1) subFuel) fuel BackstackNavigationKt_navigate_prog st0 =
+        some (.ext (.uuid newId), endSt) ∧
+      endSt.jvmHeap = jh ∧
+      endSt.heap.maps[mid]? = some m' ∧
+      endSt.heap.closures = hp.closures ∧
+      endSt.heap.nextRandomId = hp.nextRandomId :=
+  navigate_ok_equiv resolveProg d subFuel fuel hd hf mid m m' curId vfCid vf freshId newId hp jh hm
+    (host_valueFactoryClosure_spec resolveProg d subFuel hvf) hok
+
+theorem navigate_default_host_ok_equiv (resolveProg : String → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hsf : 45 ≤ subFuel) (hf : 20 ≤ fuel)
+    (hExt : ExtendsNavProgs resolveProg)
+    (mid : Nat) (m m' : BackstackMap NavValue) (curId : EntryId)
+    (vfCid : Nat) (vf : BackstackEntry NavValue → NavValue) (argId newId : EntryId) (mask : UInt32)
+    (hp : NavHeap) (jh : Jvm.JvmHeap NavExt)
+    (hm : hp.maps[mid]? = some m)
+    (hcStatic : jh.getStatic? "kotlin/uuid/Uuid" "Companion" = none)
+    (hvf : hp.closures[vfCid]? = some (mkValueFactoryClosure vf))
+    (hok : navigateModel m curId vf (if ((mask &&& 4) != 0) then hp.nextRandomId else argId) = .ok m' newId) :
+    let useDefault := (mask &&& 4) != 0
+    let expectedNextId := if useDefault then hp.nextRandomId + 1 else hp.nextRandomId
+    let st0 := initNavJvmState
+      [(0, .ext (.mapRef mid)), (1, .ext (.uuid curId)),
+       (2, .ext (.closureRef vfCid)), (3, .ext (.uuid argId)),
+       (4, .i32 mask), (5, .null)] hp jh
+    ∃ endSt,
+      Jvm.runJvmRes (mkNavHooks resolveProg (d + 2) subFuel) fuel BackstackNavigationKt_navigate_default_prog st0 =
+        some (.ext (.uuid newId), endSt) ∧
+      endSt.jvmHeap = jh ∧
+      endSt.heap.maps[mid]? = some m' ∧
+      endSt.heap.closures = hp.closures ∧
+      endSt.heap.nextRandomId = expectedNextId :=
+  navigate_default_ok_equiv resolveProg d subFuel fuel hd hsf hf hExt mid m m' curId vfCid vf argId newId mask
+    hp jh hm hcStatic (host_valueFactoryClosure_spec resolveProg d subFuel hvf) hok
+
+theorem popUpTo_host_ok_equiv (resolveProg : String → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d)
+    (mid : Nat) (m m' : BackstackMap NavValue) (curId resId : EntryId)
+    (predCid : Nat) (pred : BackstackEntry NavValue → Bool) (inclusive : Bool)
+    (hp : NavHeap) (jh : Jvm.JvmHeap NavExt)
+    (hm : hp.maps[mid]? = some m)
+    (hpred : hp.closures[predCid]? = some (mkEntryPredClosure pred))
+    (hf : match mapLookup m curId with | some head => 26 * head.depth + 20 ≤ fuel | none => 20 ≤ fuel)
+    (hok : popUpToModel m curId pred inclusive = .ok m' resId) :
+    let st0 := initNavJvmState
+      [(0, .ext (.mapRef mid)), (1, .ext (.uuid curId)),
+       (2, .ext (.closureRef predCid)), (3, .i32 (if inclusive then 1 else 0))] hp jh
+    ∃ endSt,
+      Jvm.runJvmRes (mkNavHooks resolveProg (d + 1) subFuel) fuel BackstackNavigationKt_popUpTo_prog st0 =
+        some (.ext (.uuid resId), endSt) ∧
+      endSt.jvmHeap = jh ∧
+      endSt.heap.maps[mid]? = some m' ∧
+      endSt.heap.closures = hp.closures ∧
+      endSt.heap.nextRandomId = hp.nextRandomId :=
+  popUpTo_ok_equiv resolveProg d subFuel fuel hd mid m m' curId resId predCid pred inclusive hp jh hm
+    (host_entryPredClosure_spec resolveProg d subFuel hpred) hf hok
+
+theorem popUpTo_default_host_ok_equiv (resolveProg : String → Option (List JvmInstr))
+    (d subFuel fuel : Nat) (hd : 1 ≤ d) (hf : 20 ≤ fuel)
+    (hExt : ExtendsNavProgs resolveProg)
+    (mid : Nat) (m m' : BackstackMap NavValue) (curId resId : EntryId)
+    (predCid : Nat) (pred : BackstackEntry NavValue → Bool)
+    (inclusiveArg : Bool) (mask : UInt32)
+    (hp : NavHeap) (jh : Jvm.JvmHeap NavExt)
+    (hm : hp.maps[mid]? = some m)
+    (hpred : hp.closures[predCid]? = some (mkEntryPredClosure pred))
+    (hsf : match mapLookup m curId with | some head => 26 * head.depth + 20 ≤ subFuel | none => 20 ≤ subFuel)
+    (hok : popUpToModel m curId pred (if ((mask &&& 4) != 0) then false else inclusiveArg) = .ok m' resId) :
+    let st0 := initNavJvmState
+      [(0, .ext (.mapRef mid)), (1, .ext (.uuid curId)),
+       (2, .ext (.closureRef predCid)), (3, .i32 (if inclusiveArg then 1 else 0)),
+       (4, .i32 mask), (5, .null)] hp jh
+    ∃ endSt,
+      Jvm.runJvmRes (mkNavHooks resolveProg (d + 2) subFuel) fuel BackstackNavigationKt_popUpTo_default_prog st0 =
+        some (.ext (.uuid resId), endSt) ∧
+      endSt.jvmHeap = jh ∧
+      endSt.heap.maps[mid]? = some m' ∧
+      endSt.heap.closures = hp.closures ∧
+      endSt.heap.nextRandomId = hp.nextRandomId :=
+  popUpTo_default_ok_equiv resolveProg d subFuel fuel hd hf hExt mid m m' curId resId predCid pred inclusiveArg mask
+    hp jh hm (host_entryPredClosure_spec resolveProg d subFuel hpred) hsf hok
+
 end Navigation.KotlinJvmVerification

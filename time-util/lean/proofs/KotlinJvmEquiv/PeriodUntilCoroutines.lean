@@ -79,9 +79,12 @@ def coroTimePeriodNoAbsMin (p : DateTimePeriodModel) (tu : TimeBasedUnit) : Bool
   | some q => q != (-9223372036854775808 : Int64)
   | none => false
 
-/-- Non-overflow guard for signed 64-bit nanosecond `kotlin.time.Instant.minus`. -/
+/-- Exact nanosecond-range non-overflow guard for `kotlin.time.Instant.minus`.
+Ensures `|a - b| ≤ 4_611_686_017_000_000_000` so `|epochSeconds_a - epochSeconds_b| ≤ 4_611_686_018`
+even across second boundaries, keeping both operands of `Instant.minus` in exact nanosecond encoding
+without entering `Duration.addValuesMixedRanges`. -/
 def instantMinusNoOverflow (a b : Int64) : Bool :=
-  decide (Int64.minValue.toInt ≤ a.toInt - b.toInt ∧ a.toInt - b.toInt ≤ Int64.maxValue.toInt)
+  decide ((-4611686017000000000 : Int) ≤ a.toInt - b.toInt ∧ a.toInt - b.toInt ≤ 4611686017000000000)
 
 /-- Finite exact-nanosecond non-overflow guard for `kotlin.time.Instant.plus(Duration)`.
 Ensures `d` is finite, converts to nanoseconds without saturation, and `base + ns` fits in `Int64`. -/

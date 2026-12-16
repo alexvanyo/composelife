@@ -37,3 +37,11 @@ kotlin {
         }
     }
 }
+
+tasks.named<Test>("jvmTest") {
+    inputs.files(
+        rootProject.fileTree("jvm-lean") { exclude(".lake/**") },
+        rootProject.fileTree("compose-jvm-lean") { exclude(".lake/**") },
+        rootProject.file("script/jvm-bytecode2lean.py"),
+    )
+}

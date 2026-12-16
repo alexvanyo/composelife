@@ -341,7 +341,8 @@ structure FlatBridgeHeap where
     fun _ _ _ _ _ _ _ _ => 0
   cellPop : Array UInt64 := #[42]
   cellsToMacroCellFn : Array UInt64 → UInt64 × UInt64 × Nat := fun _ => (flatKeyBias, flatKeyBias, 0)
-  toHashLifeFn : Nat → UInt32 → UInt64 → FlatBridgeExt := fun _ rid _ => .macroCell rid.toNat
+  toHashLifeFn : Nat → UInt32 → UInt64 → UInt64 × FlatBridgeExt :=
+    fun _ rid off => (off, .macroCell rid.toNat)
   withCellFn : UInt64 → FlatBridgeExt → UInt64 → Bool → List UInt64 :=
     fun _ _ cell alive => if alive then [cell] else []
   cursorSteps : List (UInt64 × UInt64 × UInt64 × Bool) := []
@@ -681,7 +682,8 @@ private def fbInvokeStatic (st : FBState) (cls method desc : String) (args : Lis
       | some (.i64 off), some (.i32 rid), some ar =>
         match arenaIdOf? st.jvmHeap ar with
         | some arId =>
-          some (some (.ext (.hashLifeState off (st.heap.toHashLifeFn arId rid off))), st.jvmHeap, st.heap)
+          let (hlOff, hlMc) := st.heap.toHashLifeFn arId rid off
+          some (some (.ext (.hashLifeState hlOff hlMc)), st.jvmHeap, st.heap)
         | none => none
       | _, _, _ => none
     else none
@@ -719,6 +721,7 @@ private def fbHasNextCursor (st : FBState) (addr : Nat) :
         match fbGetField? st.jvmHeap addr "stack", fbGetField? st.jvmHeap addr "expectedCount" with
         | some (.ext (.cursorStack true _)), some .null =>
           some (some (.i32 0), st.jvmHeap, st.heap)
+        | some (.ext (.cursorStack true _)), some (.boxedULong exp)
         | some (.ext (.cursorStack true _)), some (.ext (.boxedULong exp)) =>
           match fbGetField? st.jvmHeap addr "count" with
           | some (.i64 cnt) =>
@@ -3960,14 +3963,14 @@ theorem flat_state_withCell_noop_equiv (off elem : UInt64) (rid : UInt32) (b : B
   cases b <;> rfl
 
 theorem flat_state_withCell_update_equiv (arId : Nat) (off elem : UInt64) (rid : UInt32) (b : Bool)
-    (toHlFn : Nat → UInt32 → UInt64 → FlatBridgeExt)
+    (toHlFn : Nat → UInt32 → UInt64 → UInt64 × FlatBridgeExt)
     (fn : UInt64 → FlatBridgeExt → UInt64 → Bool → List UInt64) :
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
       (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena arId))])
     Jvm.runJvm fbHooks 30 FlatHashLifeCellState_withCell_prog
       (initFBState [(0, .heapRef addr), (1, .i64 elem), (3, .i32 (if b then 1 else 0))]
         { containsOffsetFn := fun _ _ => !b, toHashLifeFn := toHlFn, withCellFn := fn } jh) =
-    some (.ext (.cellState (fn off (toHlFn arId rid off) elem b) none)) := by
+    some (.ext (.cellState (fn (toHlFn arId rid off).1 (toHlFn arId rid off).2 elem b) none)) := by
   cases b <;> rfl
 
 theorem flat_state_getAliveCellsInWindow_equiv (l t r b : UInt32) :

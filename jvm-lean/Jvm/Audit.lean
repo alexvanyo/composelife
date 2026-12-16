@@ -169,15 +169,40 @@ def executesProg (env : Environment) (ty : Expr) (progName : Name) : Bool :=
     e.getAppArgs.any (fun arg => (arg.find? (·.isConstOf progName)).isSome)).isSome
 
 open Lean in
+private def isJvmStepperConst (c : Name) : Bool :=
+  c == `Jvm.stepInstr ||
+  c == `Jvm.stepListAt ||
+  c == `Jvm.stepListAtClean ||
+  c == `Jvm.stepBlock ||
+  c == `Jvm.afterBlock ||
+  c == `Jvm.stepBlockChunk ||
+  c == `Jvm.stepBlockChunkWith ||
+  c == `Jvm.afterBlockChunk ||
+  c == `Jvm.stepResBlockChunk ||
+  c == `Jvm.stepResBlockChunkWith ||
+  c == `Jvm.afterResBlockChunk
+
+open Lean in
+private def isJvmExecOrStepper (env : Environment) (c : Name) : Bool :=
+  (resolveJvmExecKind env c).isSome || isJvmStepperConst c
+
+open Lean in
+private def mentionsAnyJvmExecOrStepper (env : Environment) (ty : Expr) : Bool :=
+  (ty.find? fun e =>
+    match e.constName? with
+    | some c => isJvmExecOrStepper env c
+    | none => false).isSome
+
+open Lean in
 private def defnMentionsProgOrExec (env : Environment) (c progName : Name) : Nat → Bool
   | 0 => false
   | d + 1 =>
-    if c == progName || (resolveJvmExecKind env c).isSome then true
+    if c == progName || isJvmExecOrStepper env c then true
     else
       match env.find? c with
       | some (.defnInfo info) =>
         info.value.getUsedConstants.any fun sub =>
-          sub == progName || (resolveJvmExecKind env sub).isSome || defnMentionsProgOrExec env sub progName d
+          sub == progName || isJvmExecOrStepper env sub || defnMentionsProgOrExec env sub progName d
       | _ => false
 
 open Lean in
@@ -210,7 +235,7 @@ private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progNa
     if sub.isApp then
       match sub.getAppFn.constName? with
       | some c =>
-        if c != progName && (resolveJvmExecKind env c).isNone then
+        if c != progName && !isJvmExecOrStepper env c then
           let argsHaveProg := sub.getAppArgs.any fun a => (a.find? (·.isConstOf progName)).isSome
           if argsHaveProg || defnMentionsProgOrExec env c progName depth then
             match env.find? c with
@@ -223,7 +248,7 @@ private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progNa
             | _ => pure ()
       | none => pure ()
     else if let .const c ls := sub then
-      if c != progName && (resolveJvmExecKind env c).isNone && defnMentionsProgOrExec env c progName depth then
+      if c != progName && !isJvmExecOrStepper env c && defnMentionsProgOrExec env c progName depth then
         match env.find? c with
         | some (.defnInfo info) =>
           if info.levelParams.length == ls.length then
@@ -234,14 +259,15 @@ private partial def expandHypForProgCheck (env : Environment) (e : Expr) (progNa
     return .continue sub)
 
 open Lean Meta in
-/-- Whether hypothesis `dom` assumes execution of `progName` (even behind wrapper defs, `runComposeUi`,
-or beta-redexes) or directly constrains `progName` via an equality. -/
+/-- Whether hypothesis `dom` assumes any JVM execution/stepper result (preventing equivalent-program
+copying and `stepListAt`/`stepInstr` assumption begging, even behind wrapper defs or beta-redexes)
+or directly constrains `progName` via an equality. -/
 def assumesProgM (dom : Expr) (progName : Name) : MetaM Bool := do
   let env ← getEnv
-  if executesProg env dom progName || constrainsProgEq dom progName then
+  if mentionsAnyJvmExecOrStepper env dom || constrainsProgEq dom progName then
     return true
   let expanded ← expandHypForProgCheck env dom progName 6
-  return executesProg env expanded progName || constrainsProgEq expanded progName
+  return mentionsAnyJvmExecOrStepper env expanded || constrainsProgEq expanded progName
 
 open Lean in
 def referencesJvmExec (env : Environment) (consts : Array Name) : Bool :=
@@ -441,6 +467,9 @@ private def instrSuccs (pc : Nat) (instr : Expr) : Bool × Array Nat :=
   let args := instr.getAppArgs
   match fn with
   | some `Jvm.JvmInstr.athrow => (true, #[])
+  | some `Jvm.JvmInstr.ireturn | some `Jvm.JvmInstr.lreturn | some `Jvm.JvmInstr.freturn
+  | some `Jvm.JvmInstr.dreturn | some `Jvm.JvmInstr.areturn | some `Jvm.JvmInstr.vreturn =>
+    (false, #[])
   | some `Jvm.JvmInstr.goto =>
     match args[0]? >>= extractGroundNat? with
     | some t => (false, #[t])

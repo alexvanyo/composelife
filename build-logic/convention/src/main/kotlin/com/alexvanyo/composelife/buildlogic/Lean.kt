@@ -318,6 +318,7 @@ private val leanKotlinCodegenExternAllowlist = setOf("session-value/lean/Session
 
 private val leanForbiddenNonTcbRules = listOf(
     "set_option debug/trust" to Regex("""\bset_option\s+(?:debug|trust)"""),
+    "native_decide tactic" to Regex("""(?<![`.\w])native_decide(?![`.\w])"""),
     "metaprogramming command (run_meta/run_elab/run_cmd/run_tac/by_elab)" to
         Regex("""(?<![`.\w])(?:run_meta|run_elab|run_cmd|run_tac|by_elab)(?![`.\w])"""),
     "unsafe declaration" to Regex("""(?<![`.\w])unsafe(?![`.\w])"""),
