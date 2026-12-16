@@ -18,6 +18,7 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.BackstackNavigation
 import proofs.KotlinJvmEquiv.BackstackState
+import proofs.KotlinJvmEquiv.BackstackInnerClasses
 import proofs.KotlinJvmEquiv.BackstackSerializer
 import proofs.KotlinJvmEquiv.SceneStrategy
 

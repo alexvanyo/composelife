@@ -48,11 +48,18 @@ inductive BsExt where
   | fn2 (tag : String) (caps : List BsCap := [])
   | kfn (tag : String) (caps : List BsCap := [])
   | kser (tag : String)
+  | serialDesc (name : String) (inner : String)
   | saver (tag : String)
   | surrogate (val : String)
   | composer (id : Nat)
   | composerEmpty
   | companion (cls : String)
+  | seqScope
+  | coroutineSuspended
+  | unitVal
+  | continuation
+  | encoder (tag : String)
+  | decoder (tag : String)
   deriving DecidableEq, Repr, Inhabited
 
 def bsExtBeq : BsExt → BsExt → Bool
@@ -62,11 +69,18 @@ def bsExtBeq : BsExt → BsExt → Bool
   | .fn2 a ca, .fn2 b cb => a == b && ca == cb
   | .kfn a ca, .kfn b cb => a == b && ca == cb
   | .kser a, .kser b => a == b
+  | .serialDesc n1 i1, .serialDesc n2 i2 => n1 == n2 && i1 == i2
   | .saver a, .saver b => a == b
   | .surrogate a, .surrogate b => a == b
   | .composer a, .composer b => a == b
   | .composerEmpty, .composerEmpty => true
   | .companion a, .companion b => a == b
+  | .seqScope, .seqScope => true
+  | .coroutineSuspended, .coroutineSuspended => true
+  | .unitVal, .unitVal => true
+  | .continuation, .continuation => true
+  | .encoder a, .encoder b => a == b
+  | .decoder a, .decoder b => a == b
   | _, _ => false
 
 instance : BEq BsExt := ⟨bsExtBeq⟩
@@ -95,6 +109,8 @@ structure BsHeap where
   writtenRemembered : List (Jvm.JvmVal BsExt) := []
   lastNavCall : Option NavCallRecord := none
   restoredPrevs : List (String × Jvm.JvmVal BsExt) := []
+  yieldedEntries : List (Jvm.JvmVal BsExt) := []
+  serializedPayloads : List (String × String × Jvm.JvmVal BsExt) := []
   deriving Inhabited
 
 abbrev BsVal := Jvm.JvmVal BsExt
@@ -112,6 +128,9 @@ def bsBeqRefExt : BsExt → BsExt → Option Bool
   | .composerEmpty, .composerEmpty => some true
   | .composerEmpty, _ => some false
   | _, .composerEmpty => some false
+  | .coroutineSuspended, .coroutineSuspended => some true
+  | .unitVal, .unitVal => some true
+  | .coroutineSuspended, .unitVal | .unitVal, .coroutineSuspended => some false
   | .companion a, .companion b => some (a == b)
   | _, _ => none
 
@@ -132,10 +151,18 @@ def bsIsSubtype (sub sup : String) : Bool :=
   | "androidx/compose/runtime/MutableState", "androidx/compose/runtime/State" => true
   | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1",
       "kotlin/jvm/functions/Function2" => true
+  | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1",
+      "kotlin/coroutines/Continuation" => true
+  | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1",
+      "kotlin/coroutines/jvm/internal/RestrictedSuspendLambda" => true
   | "com/alexvanyo/composelife/navigation/BackstackStateKt$BackstackMapSerializer$$inlined$SurrogatingSerializer$1",
       "kotlinx/serialization/KSerializer" => true
   | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
       "com/alexvanyo/composelife/navigation/MutableBackstackNavigationController" => true
+  | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
+      "com/alexvanyo/composelife/navigation/BackstackState" => true
+  | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
+      "com/alexvanyo/composelife/navigation/NavigationState" => true
   | _, _ =>
     if sub == sup || sup == "java/lang/Object" then true
     else Jvm.defaultIsSubtypeOf sub sup
@@ -258,6 +285,14 @@ def bsResolveProg (cls method desc : String) : Option (List Jvm.JvmInstr × Nat 
       "(Landroidx/compose/runtime/MutableState;Lkotlin/uuid/Uuid;)V" =>
     some (MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_lambda_3_prog, 2, true)
   | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt",
+      "access$rememberMutableBackstackNavigationController$lambda$2",
+      "(Landroidx/compose/runtime/MutableState;)Lkotlin/uuid/Uuid;" =>
+    some (MutableBackstackNavigationControllerKt_access_rememberMutableBackstackNavigationController_lambda_2_prog, 1, false)
+  | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt",
+      "access$rememberMutableBackstackNavigationController$lambda$3",
+      "(Landroidx/compose/runtime/MutableState;Lkotlin/uuid/Uuid;)V" =>
+    some (MutableBackstackNavigationControllerKt_access_rememberMutableBackstackNavigationController_lambda_3_prog, 2, true)
+  | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt",
       "popUpTo",
       "(Lcom/alexvanyo/composelife/navigation/MutableBackstackNavigationController;Lkotlin/jvm/functions/Function1;Z)V" =>
     some (MutableBackstackNavigationControllerKt_popUpTo_prog, 3, true)
@@ -283,11 +318,69 @@ private def bsLinearLocals (idx : Nat) : List BsVal → List (Nat × BsVal)
   | [] => []
   | v :: vs => (idx, v) :: bsLinearLocals (idx + 1) vs
 
+abbrev iterCls : String :=
+  "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1"
+
 abbrev surrSerCls : String :=
   "com/alexvanyo/composelife/navigation/BackstackStateKt$BackstackMapSerializer$$inlined$SurrogatingSerializer$1"
 
 abbrev ctrlImplCls : String :=
   "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1"
+
+/-- Resolves inner-class constructors (`invokespecial <init>`) to real lifted bytecode. -/
+def bsResolveSpecialProg (cls method desc : String) : Option (List Jvm.JvmInstr × Nat) :=
+  match cls, method, desc with
+  | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1", "<init>",
+      "(Lcom/alexvanyo/composelife/navigation/BackstackEntry;Lkotlin/coroutines/Continuation;)V" =>
+    some (BackstackEntry_iterator_1_init_prog, 2)
+  | "com/alexvanyo/composelife/navigation/BackstackStateKt$BackstackMapSerializer$$inlined$SurrogatingSerializer$1",
+      "<init>",
+      "(Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V" =>
+    some (BackstackStateKt_BackstackMapSerializer__inlined_SurrogatingSerializer_1_init_prog, 4)
+  | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
+      "<init>", "(Ljava/util/Map;Landroidx/compose/runtime/MutableState;)V" =>
+    some (MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_2_1_init_prog, 2)
+  | _, _, _ => none
+
+/-- Resolves inner-class virtual methods (`invokevirtual`) to real lifted bytecode. -/
+def bsResolveVirtualProg (cls method desc : String) : Option (List Jvm.JvmInstr × Nat × Bool) :=
+  match cls, method, desc with
+  | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1", "create",
+      "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;" =>
+    some (BackstackEntry_iterator_1_create_prog, 2, false)
+  | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1", "invokeSuspend",
+      "(Ljava/lang/Object;)Ljava/lang/Object;" =>
+    some (BackstackEntry_iterator_1_invokeSuspend_prog, 1, false)
+  | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1", "invoke",
+      "(Lkotlin/sequences/SequenceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;" =>
+    some (BackstackEntry_iterator_1_invoke_prog, 2, false)
+  | _, _, _ => none
+
+/-- Resolves inner-class interface overrides (`invokeinterface` by dynamic class) to real lifted bytecode. -/
+def bsResolveInterfaceProg (objCls method desc : String) : Option (List Jvm.JvmInstr × Nat × Bool) :=
+  match objCls, method, desc with
+  | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1", "invoke",
+      "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" =>
+    some (BackstackEntry_iterator_1_invoke_1_prog, 2, false)
+  | "com/alexvanyo/composelife/navigation/BackstackStateKt$BackstackMapSerializer$$inlined$SurrogatingSerializer$1",
+      "getDescriptor", "()Lkotlinx/serialization/descriptors/SerialDescriptor;" =>
+    some (BackstackStateKt_BackstackMapSerializer__inlined_SurrogatingSerializer_1_getDescriptor_prog, 0, false)
+  | "com/alexvanyo/composelife/navigation/BackstackStateKt$BackstackMapSerializer$$inlined$SurrogatingSerializer$1",
+      "serialize", "(Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V" =>
+    some (BackstackStateKt_BackstackMapSerializer__inlined_SurrogatingSerializer_1_serialize_prog, 2, true)
+  | "com/alexvanyo/composelife/navigation/BackstackStateKt$BackstackMapSerializer$$inlined$SurrogatingSerializer$1",
+      "deserialize", "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;" =>
+    some (BackstackStateKt_BackstackMapSerializer__inlined_SurrogatingSerializer_1_deserialize_prog, 1, false)
+  | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
+      "getEntryMap", "()Ljava/util/Map;" =>
+    some (MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_2_1_getEntryMap_prog, 0, false)
+  | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
+      "getCurrentEntryId", "()Lkotlin/uuid/Uuid;" =>
+    some (MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_2_1_getCurrentEntryId_prog, 0, false)
+  | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
+      "setCurrentEntryId", "(Lkotlin/uuid/Uuid;)V" =>
+    some (MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_2_1_setCurrentEntryId_prog, 1, true)
+  | _, _, _ => none
 
 private def valToBsCap : BsVal → BsCap
   | .str s => .str s
@@ -311,7 +404,8 @@ def mkBsBaseHooks
     (surrRestore : BsVal → BsVal → BsVal := fun s _ => match s with | .ext (.surrogate v) => .str v | _ => s)
     (blockResult : BsVal := .unit)
     (predFn : BsVal → Bool := fun _ => predResult)
-    (changedInstanceResult : Bool := false) :
+    (changedInstanceResult : Bool := false)
+    (deserVal : BsVal := .ext (.surrogate "decoded")) :
     Jvm.JvmHooks BsExt BsHeap := {
     beqExt := bsBeqExt
     beqRefExt := bsBeqRefExt
@@ -331,6 +425,11 @@ def mkBsBaseHooks
       | "kotlin/jvm/functions/Function2", .ext (.fn2 _ _) => some v
       | "kotlin/reflect/KFunction", .ext (.kfn _ _) => some v
       | "kotlinx/serialization/KSerializer", .ext (.kser _) => some v
+      | "kotlinx/serialization/descriptors/SerialDescriptor", .ext (.serialDesc _ _) => some v
+      | "kotlinx/serialization/encoding/Encoder", .ext (.encoder _) => some v
+      | "kotlinx/serialization/encoding/Decoder", .ext (.decoder _) => some v
+      | "kotlin/sequences/SequenceScope", .ext .seqScope => some v
+      | "kotlin/coroutines/Continuation", .ext .continuation => some v
       | "com/alexvanyo/composelife/navigation/BackstackValueSurrogate", .ext (.surrogate _) => some v
       | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
     resolveStatic := fun _st cls field _desc =>
@@ -351,6 +450,9 @@ def mkBsBaseHooks
       match cls with
       | "java/util/LinkedHashMap" =>
         let (addr, h') := allocMap st.jvmHeap "java/util/LinkedHashMap" #[]
+        .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
+      | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1" =>
+        let (addr, h') := st.jvmHeap.alloc (.instance cls [("label", .i32 0)])
         .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
       | _ =>
         let (addr, h') := st.jvmHeap.alloc (.instance cls [])
@@ -395,10 +497,14 @@ def mkBsBaseHooks
             | none => .inr none
           | none => .inr none
         | none => .inr none
-      | "com/alexvanyo/composelife/navigation/BackstackEntry$iterator$1", "<init>",
-          "(Lcom/alexvanyo/composelife/navigation/BackstackEntry;Lkotlin/coroutines/Continuation;)V",
-          _ :: _ :: .heapRef _ :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | "kotlin/coroutines/jvm/internal/RestrictedSuspendLambda", "<init>",
+          "(ILkotlin/coroutines/Continuation;)V", _ :: .i32 _ :: .heapRef addr :: rest =>
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) =>
+          if bsIsSubtype objCls "kotlin/coroutines/jvm/internal/RestrictedSuspendLambda" then
+            .inl (some { st with pc := st.pc + 1, stack := rest })
+          else .inr none
+        | _ => .inr none
       | "com/alexvanyo/composelife/navigation/BackstackEntrySurrogate", "<init>",
           "(Lkotlin/uuid/Uuid;Lkotlin/uuid/Uuid;Ljava/lang/Object;)V",
           surr :: prevId :: id :: .heapRef addr :: rest =>
@@ -409,30 +515,6 @@ def mkBsBaseHooks
             match bsHeapSetField? h2 addr surrCls "surrogate" surr with
             | some h3 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h3 })
             | none => .inr none
-          | none => .inr none
-        | none => .inr none
-      | "com/alexvanyo/composelife/navigation/BackstackStateKt$BackstackMapSerializer$$inlined$SurrogatingSerializer$1",
-          "<init>", "(Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
-          toSurr :: fromSurr :: surrSer :: serialName :: .heapRef addr :: rest =>
-        match bsHeapSetField? st.jvmHeap addr surrSerCls "serialName" serialName with
-        | some h1 =>
-          match bsHeapSetField? h1 addr surrSerCls "$surrogateSerializer" surrSer with
-          | some h2 =>
-            match bsHeapSetField? h2 addr surrSerCls "$convertFromSurrogate" fromSurr with
-            | some h3 =>
-              match bsHeapSetField? h3 addr surrSerCls "$convertToSurrogate" toSurr with
-              | some h4 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h4 })
-              | none => .inr none
-            | none => .inr none
-          | none => .inr none
-        | none => .inr none
-      | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
-          "<init>", "(Ljava/util/Map;Landroidx/compose/runtime/MutableState;)V",
-          curIdState :: entryMap :: .heapRef addr :: rest =>
-        match bsHeapSetField? st.jvmHeap addr ctrlImplCls "entryMap" entryMap with
-        | some h1 =>
-          match bsHeapSetField? h1 addr ctrlImplCls "$currentEntryId$delegate" curIdState with
-          | some h2 => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h2 })
           | none => .inr none
         | none => .inr none
       | _, _, _, _ => .inr none
@@ -492,6 +574,13 @@ def mkBsBaseHooks
         match bsHeapGetField? st.jvmHeap addr surrCls "surrogate" with
         | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
         | none => .inr none
+      | "kotlin/sequences/SequenceScope", "yield",
+          "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+          _ :: elem :: .ext .seqScope :: rest =>
+        .inl (some { st with
+          pc := st.pc + 1
+          stack := .ext .unitVal :: rest
+          heap := { st.heap with yieldedEntries := st.heap.yieldedEntries ++ [elem] } })
       | _, _, _, _ => .inr none
     stepInvokeInterface := fun st cls method desc =>
       match cls, method, desc, st.stack with
@@ -623,8 +712,24 @@ def mkBsBaseHooks
           arg :: .ext (.fn1 tag _) :: rest =>
         if tag == "pred" then
           .inl (some { st with pc := st.pc + 1, stack := .boxedBool (predFn arg) :: rest })
+        else if tag == "fromSurr" then
+          .inl (some { st with pc := st.pc + 1, stack := surrRestore arg .null :: rest })
         else
           .inl (some { st with pc := st.pc + 1, stack := surrConvert arg :: rest })
+      | "kotlinx/serialization/KSerializer", "getDescriptor",
+          "()Lkotlinx/serialization/descriptors/SerialDescriptor;", .ext (.kser tag) :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.serialDesc tag tag) :: rest })
+      | "kotlinx/serialization/KSerializer", "serialize",
+          "(Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V",
+          val :: .ext (.encoder encTag) :: .ext (.kser tag) :: rest =>
+        .inl (some { st with
+          pc := st.pc + 1
+          stack := rest
+          heap := { st.heap with serializedPayloads := st.heap.serializedPayloads ++ [(tag, encTag, val)] } })
+      | "kotlinx/serialization/KSerializer", "deserialize",
+          "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",
+          .ext (.decoder _) :: .ext (.kser _) :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := deserVal :: rest })
       | "kotlin/jvm/functions/Function2", "invoke", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
           arg2 :: arg1 :: .ext (.fn2 _ _) :: rest =>
         .inl (some { st with
@@ -770,6 +875,16 @@ def mkBsBaseHooks
           | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
           | none => .inr none
         | none => .inr none
+      | "kotlin/coroutines/intrinsics/IntrinsicsKt", "getCOROUTINE_SUSPENDED", "()Ljava/lang/Object;", rest =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext .coroutineSuspended :: rest })
+      | "kotlin/ResultKt", "throwOnFailure", "(Ljava/lang/Object;)V", .unit :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | "kotlin/ResultKt", "throwOnFailure", "(Ljava/lang/Object;)V", .ext .unitVal :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | "kotlinx/serialization/descriptors/SerialDescriptorsKt", "SerialDescriptor",
+          "(Ljava/lang/String;Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/descriptors/SerialDescriptor;",
+          .ext (.serialDesc _ inner) :: .str name :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.serialDesc name inner) :: rest })
       | _, _, _, _ => .inr none
   }
 
@@ -822,8 +937,65 @@ private def stepRememberFallback (baseHooks : Jvm.JvmHooks BsExt BsHeap) (subFue
     else .inr none
   | _, _, _, _ => baseHooks.stepInvokeStatic st cls method desc
 
+private def bsRunResolved (innerHooks : Jvm.JvmHooks BsExt BsHeap) (subFuel : Nat)
+    (st : BsState) (prog : List Jvm.JvmInstr) (total : Nat) (isVoid : Bool) :
+    Sum (Option BsState) (Option BsVal) :=
+  if st.stack.length < total then .inr none
+  else
+    let args := (st.stack.take total).reverse
+    let rest := st.stack.drop total
+    let subSt := initBsSt (bsLinearLocals 0 args) st.jvmHeap st.heap
+    match Jvm.runJvmRes innerHooks subFuel prog subSt with
+    | some (retVal, endSt) =>
+      let stk' := if isVoid then rest else retVal :: rest
+      .inl (some { st with pc := st.pc + 1, stack := stk', jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+    | none => .inr none
+
+private def bsLookupInterfaceDispatch (st : BsState) (cls method desc : String) :
+    Option (List Jvm.JvmInstr × Nat × Bool) :=
+  let recvAddr? : Option Nat :=
+    match cls, method, desc, st.stack with
+    | "kotlin/jvm/functions/Function2", "invoke", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+        _ :: _ :: .heapRef addr :: _ => some addr
+    | "kotlinx/serialization/KSerializer", "getDescriptor",
+        "()Lkotlinx/serialization/descriptors/SerialDescriptor;", .heapRef addr :: _ => some addr
+    | "kotlinx/serialization/KSerializer", "serialize",
+        "(Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V", _ :: _ :: .heapRef addr :: _ => some addr
+    | "kotlinx/serialization/KSerializer", "deserialize",
+        "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;", _ :: .heapRef addr :: _ => some addr
+    | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationController", "getEntryMap",
+        "()Ljava/util/Map;", .heapRef addr :: _
+    | "com/alexvanyo/composelife/navigation/BackstackState", "getEntryMap",
+        "()Ljava/util/Map;", .heapRef addr :: _ => some addr
+    | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationController", "getCurrentEntryId",
+        "()Lkotlin/uuid/Uuid;", .heapRef addr :: _
+    | "com/alexvanyo/composelife/navigation/NavigationState", "getCurrentEntryId",
+        "()Lkotlin/uuid/Uuid;", .heapRef addr :: _ => some addr
+    | "com/alexvanyo/composelife/navigation/MutableBackstackNavigationController", "setCurrentEntryId",
+        "(Lkotlin/uuid/Uuid;)V", _ :: .heapRef addr :: _ => some addr
+    | _, _, _, _ => none
+  match recvAddr? with
+  | some addr =>
+    match st.jvmHeap.get? addr with
+    | some (.instance objCls _) => bsResolveInterfaceProg objCls method desc
+    | _ => none
+  | none => none
+
+private def mkBsStepHooks (baseHooks innerHooks : Jvm.JvmHooks BsExt BsHeap) (subFuel : Nat)
+    (restoredMap? restoredState? : Option BsVal) : Jvm.JvmHooks BsExt BsHeap :=
+  { baseHooks with
+    stepInvokeSpecial := fun st cls method desc =>
+      match bsResolveSpecialProg cls method desc with
+      | some (prog, nArgs) => bsRunResolved baseHooks subFuel st prog (nArgs + 1) true
+      | none => baseHooks.stepInvokeSpecial st cls method desc
+    stepInvokeStatic := fun st cls method desc =>
+      match bsResolveProg cls method desc with
+      | some (prog, nArgs, isVoid) => bsRunResolved innerHooks subFuel st prog nArgs isVoid
+      | none => stepRememberFallback baseHooks subFuel restoredMap? restoredState? st cls method desc }
+
 /-- Fuel-bounded recursive hooks for `BackstackEntry`, `MutableBackstackNavigationControllerKt`,
-and `BackstackStateKt`, dispatching intra-module static calls to lifted bytecode. -/
+and `BackstackStateKt`, dispatching intra-module static calls and inner-class constructors to real
+lifted bytecode (linear `O(depth)` term size in the kernel). -/
 def mkBackstackStateHooks
     (depth : Nat := 4)
     (subFuel : Nat := 120)
@@ -836,38 +1008,44 @@ def mkBackstackStateHooks
     (predFn : BsVal → Bool := fun _ => predResult)
     (changedInstanceResult : Bool := false)
     (restoredMap? : Option BsVal := none)
-    (restoredState? : Option BsVal := none) :
+    (restoredState? : Option BsVal := none)
+    (deserVal : BsVal := .ext (.surrogate "decoded")) :
     Jvm.JvmHooks BsExt BsHeap :=
   let baseHooks := mkBsBaseHooks randomUuid backstackNavResult predResult surrConvert surrRestore blockResult
-    predFn changedInstanceResult
+    predFn changedInstanceResult deserVal
   match depth with
   | 0 => baseHooks
   | d + 1 =>
-    { baseHooks with
-      stepInvokeStatic := fun st cls method desc =>
-        let innerHooks := mkBackstackStateHooks d subFuel randomUuid backstackNavResult predResult
-          surrConvert surrRestore blockResult predFn changedInstanceResult restoredMap? restoredState?
-        match bsResolveProg cls method desc with
-        | some (prog, nArgs, isVoid) =>
-          if st.stack.length < nArgs then .inr none
-          else
-            let args := (st.stack.take nArgs).reverse
-            let rest := st.stack.drop nArgs
-            let subSt := initBsSt (bsLinearLocals 0 args) st.jvmHeap st.heap
-            let subRes := Jvm.runJvmRes innerHooks subFuel prog subSt
-            match subRes with
-            | some (retVal, endSt) =>
-              let stk' := if isVoid then rest else retVal :: rest
-              .inl (some { st with pc := st.pc + 1, stack := stk', jvmHeap := endSt.jvmHeap, heap := endSt.heap })
-            | none => .inr none
-        | none => stepRememberFallback baseHooks subFuel restoredMap? restoredState? st cls method desc }
+    mkBsStepHooks baseHooks
+      (mkBackstackStateHooks d subFuel randomUuid backstackNavResult predResult
+        surrConvert surrRestore blockResult predFn changedInstanceResult restoredMap? restoredState? deserVal)
+      subFuel restoredMap? restoredState?
+
+/-- Extended hooks adding virtual/interface dispatch into lifted inner-class methods
+(`BackstackEntry$iterator$1`, `SurrogatingSerializer$1`, and controller `$2$1`). -/
+def mkBackstackInnerHooks (depth : Nat := 4) (subFuel : Nat := 120)
+    (deserVal : BsVal := .ext (.surrogate "decoded")) : Jvm.JvmHooks BsExt BsHeap :=
+  let base := mkBackstackStateHooks 3 subFuel (deserVal := deserVal)
+  match depth with
+  | 0 => base
+  | d + 1 =>
+    let inner := mkBackstackInnerHooks d subFuel deserVal
+    { base with
+      stepInvokeVirtual := fun st cls method desc =>
+        match bsResolveVirtualProg cls method desc with
+        | some (prog, nArgs, isVoid) => bsRunResolved inner subFuel st prog (nArgs + 1) isVoid
+        | none => base.stepInvokeVirtual st cls method desc
+      stepInvokeInterface := fun st cls method desc =>
+        match bsLookupInterfaceDispatch st cls method desc with
+        | some (prog, nArgs, isVoid) => bsRunResolved inner subFuel st prog (nArgs + 1) isVoid
+        | none => base.stepInvokeInterface st cls method desc }
 
 abbrev bsHooks : Jvm.JvmHooks BsExt BsHeap := mkBackstackStateHooks
 
 theorem bs_hiteZ (v : BsVal) (t e : Option BsVal) :
     bsHooks.iteZero? v t e =
       match bsHooks.isZero? v with | some true => t | some false => e | none => none := by
-  dsimp only [bsHooks, mkBackstackStateHooks, mkBsBaseHooks]
+  dsimp only [bsHooks, mkBackstackStateHooks, mkBsStepHooks, mkBsBaseHooks]
   cases v.asI32? with
   | none => rfl
   | some x => cases h : (x == 0) <;> simp [h, Jvm.defaultIteVal] <;> split <;> rfl
@@ -875,7 +1053,7 @@ theorem bs_hiteZ (v : BsVal) (t e : Option BsVal) :
 theorem bs_hiteNZ (v : BsVal) (t e : Option BsVal) :
     bsHooks.iteNonZero? v t e =
       match bsHooks.isZero? v with | some true => e | some false => t | none => none := by
-  dsimp only [bsHooks, mkBackstackStateHooks, mkBsBaseHooks]
+  dsimp only [bsHooks, mkBackstackStateHooks, mkBsStepHooks, mkBsBaseHooks]
   cases v.asI32? with
   | none => rfl
   | some x => cases h : (x == 0) <;> simp [h, Jvm.defaultIteVal] <;> split <;> rfl
