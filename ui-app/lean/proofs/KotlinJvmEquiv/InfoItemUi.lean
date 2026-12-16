@@ -28,9 +28,11 @@ open ComposeJvm
 set_option maxRecDepth 8000
 set_option maxHeartbeats 2000000
 
-/-- Domain extension for `CellUniverseInfoItemKt` Compose UI bytecode verification. -/
+/-- Domain extension for `CellUniverseInfoItemKt` Compose UI bytecode verification.
+    `contentObj` carries a concrete object identity ID modeling `CellUniverseInfoItemContent`
+    (which inherits `Any.equals`); `targetState` models `data class TargetState.Single<Boolean>`. -/
 inductive InfoUserExt where
-  | contentObj
+  | contentObj (id : Nat)
   | targetState (current : Bool)
   | singletonsObj
   | textFn
@@ -78,8 +80,15 @@ def infoHooks
       Option (List UiNode × Jvm.JvmHeap InfoExt × InfoHeap)) :
     Jvm.JvmHooks InfoExt InfoHeap :=
   mkComposeHooks
-    (userEqualsModeled := fun _ => true)
-    (userRefEq? := fun a b => some (a == b))
+    (userEqualsModeled := fun
+      | .singletonsObj | .targetState _ | .contentObj _ => true
+      | .textFn | .semanticsReceiver => false)
+    (userRefEq? := fun a b =>
+      match a, b with
+      | .singletonsObj, .singletonsObj => some true
+      | .contentObj i1, .contentObj i2 => some (i1 == i2)
+      | .singletonsObj, .contentObj _ | .contentObj _, .singletonsObj => some false
+      | _, _ => none)
     (descArity := liftedDescArity)
     (userGetStatic := fun st cls field _ =>
       match cls, field with
@@ -94,14 +103,14 @@ def infoHooks
     (userInvokeVirtual := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent", "isChecked",
-          [.ext (.user .contentObj)] =>
+          [.ext (.user (.contentObj _))] =>
         some (some (.i32 (if st.heap.user.isChecked then 1 else 0)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent", "setChecked",
-          [.ext (.user .contentObj), b] =>
+          [.ext (.user (.contentObj _)), b] =>
         (extractBool? b).map fun bv =>
           (none, st.jvmHeap, { st.heap with user := { st.heap.user with isChecked := bv } })
       | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent", "getText",
-          [.ext (.user .contentObj)] =>
+          [.ext (.user (.contentObj _))] =>
         some (some (.ext (.user .textFn)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt",
           "getLambda$1574566822$ComposeLife_ui_app", [.ext (.user .singletonsObj)] =>
@@ -249,7 +258,7 @@ theorem info_lam021_equiv (isEditing isChecked : Bool) :
     ∃ endSt,
       Jvm.runJvmRes infoBaseHooks 120 CellUniverseInfoItemKt_InfoItem_lambda_0_2_1_prog
         (initComposeState
-          [(0, .ext (.user .contentObj)), (1, .i32 (if isEditing then 1 else 0)),
+          [(0, .ext (.user (.contentObj 0))), (1, .i32 (if isEditing then 1 else 0)),
            (2, .ext .composer), (3, .i32 0)]
           (infoLambdaInitHeap { isChecked := isChecked })) =
         some (.ext .unitObj, endSt) ∧
@@ -260,7 +269,7 @@ def infoInitState (isEditing isChecked : Bool) (labelText : String)
     (hp : InfoHeap := { user := { isChecked := isChecked, labelText := labelText } })
     (jh : Jvm.JvmHeap InfoExt := {}) : Jvm.JvmState InfoExt InfoHeap :=
   initComposeState
-    [(0, .ext .columnScope), (1, .ext (.user .contentObj)),
+    [(0, .ext .columnScope), (1, .ext (.user (.contentObj 0))),
      (2, .ext (.user (.targetState isEditing))), (3, .ext (.modifier [])),
      (4, .ext .composer), (5, .i32 0), (6, .i32 0)]
     hp jh
@@ -270,7 +279,7 @@ private theorem info_lam0_ff (labelText : String) :
       Jvm.runJvmRes (infoHooks infoExecLeaf (fun _ _ _ _ => none)) 700
         CellUniverseInfoItemKt_InfoItem_lambda_0_prog
         (initComposeState
-          [(0, .ext (.user (.targetState false))), (1, .ext (.user .contentObj)),
+          [(0, .ext (.user (.targetState false))), (1, .ext (.user (.contentObj 0))),
            (2, .ext .composer), (3, .i32 0)]
           (infoLambdaInitHeap { isChecked := false, labelText := labelText })) =
         some (.ext .unitObj, endSt) ∧
@@ -282,7 +291,7 @@ private theorem info_lam0_ft (labelText : String) :
       Jvm.runJvmRes (infoHooks infoExecLeaf (fun _ _ _ _ => none)) 700
         CellUniverseInfoItemKt_InfoItem_lambda_0_prog
         (initComposeState
-          [(0, .ext (.user (.targetState false))), (1, .ext (.user .contentObj)),
+          [(0, .ext (.user (.targetState false))), (1, .ext (.user (.contentObj 0))),
            (2, .ext .composer), (3, .i32 0)]
           (infoLambdaInitHeap { isChecked := true, labelText := labelText })) =
         some (.ext .unitObj, endSt) ∧
@@ -294,7 +303,7 @@ private theorem info_lam0_tf (labelText : String) :
       Jvm.runJvmRes (infoHooks infoExecLeaf (fun _ _ _ _ => none)) 700
         CellUniverseInfoItemKt_InfoItem_lambda_0_prog
         (initComposeState
-          [(0, .ext (.user (.targetState true))), (1, .ext (.user .contentObj)),
+          [(0, .ext (.user (.targetState true))), (1, .ext (.user (.contentObj 0))),
            (2, .ext .composer), (3, .i32 0)]
           (infoLambdaInitHeap { isChecked := false, labelText := labelText })) =
         some (.ext .unitObj, endSt) ∧
@@ -306,7 +315,7 @@ private theorem info_lam0_tt (labelText : String) :
       Jvm.runJvmRes (infoHooks infoExecLeaf (fun _ _ _ _ => none)) 700
         CellUniverseInfoItemKt_InfoItem_lambda_0_prog
         (initComposeState
-          [(0, .ext (.user (.targetState true))), (1, .ext (.user .contentObj)),
+          [(0, .ext (.user (.targetState true))), (1, .ext (.user (.contentObj 0))),
            (2, .ext .composer), (3, .i32 0)]
           (infoLambdaInitHeap { isChecked := true, labelText := labelText })) =
         some (.ext .unitObj, endSt) ∧
@@ -318,7 +327,7 @@ theorem info_lam0_equiv (isEditing isChecked : Bool) (labelText : String) :
       Jvm.runJvmRes (infoHooks infoExecLeaf (fun _ _ _ _ => none)) 700
         CellUniverseInfoItemKt_InfoItem_lambda_0_prog
         (initComposeState
-          [(0, .ext (.user (.targetState isEditing))), (1, .ext (.user .contentObj)),
+          [(0, .ext (.user (.targetState isEditing))), (1, .ext (.user (.contentObj 0))),
            (2, .ext .composer), (3, .i32 0)]
           (infoLambdaInitHeap { isChecked := isChecked, labelText := labelText })) =
         some (.ext .unitObj, endSt) ∧
@@ -382,7 +391,7 @@ theorem infoItem_ui_tree_equiv (isEditing isChecked : Bool) (labelText : String)
       Jvm.runJvmRes (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
         CellUniverseInfoItemKt_InfoItem_prog
         (initComposeState
-          [(0, .ext .columnScope), (1, .ext (.user .contentObj)),
+          [(0, .ext .columnScope), (1, .ext (.user (.contentObj 0))),
            (2, .ext (.user (.targetState isEditing))), (3, .ext (.modifier [])),
            (4, .ext .composer), (5, .i32 0), (6, .i32 0)]
           { user := { isChecked := isChecked, labelText := labelText } }) =
@@ -405,7 +414,7 @@ theorem infoItem_ui_properties (isEditing isChecked : Bool) (labelText : String)
       Jvm.runJvmRes (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
         CellUniverseInfoItemKt_InfoItem_prog
         (initComposeState
-          [(0, .ext .columnScope), (1, .ext (.user .contentObj)),
+          [(0, .ext .columnScope), (1, .ext (.user (.contentObj 0))),
            (2, .ext (.user (.targetState isEditing))), (3, .ext (.modifier [])),
            (4, .ext .composer), (5, .i32 0), (6, .i32 0)]
           { user := { isChecked := isChecked, labelText := labelText } }) =
@@ -462,7 +471,7 @@ theorem infoItem_traceEnabled_ui_equiv (isEditing isChecked : Bool) (labelText :
       Jvm.runJvmRes (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
         CellUniverseInfoItemKt_InfoItem_prog
         (initComposeState
-          [(0, .ext .columnScope), (1, .ext (.user .contentObj)),
+          [(0, .ext .columnScope), (1, .ext (.user (.contentObj 0))),
            (2, .ext (.user (.targetState isEditing))), (3, .ext (.modifier [])),
            (4, .ext .composer), (5, .i32 0), (6, .i32 0)]
           { composer := { traceEnabled := true }
@@ -499,7 +508,7 @@ def infoRunThreePass (isEditing isChecked : Bool) (labelText : String) :
 theorem infoItem_onClick_toggles_isChecked (isChecked : Bool) :
     ∃ endSt,
       Jvm.runJvmRes infoBaseHooks 20 CellUniverseInfoItemKt_InfoItem_lambda_0_0_0_prog
-        (initComposeState [(0, .ext (.user .contentObj))]
+        (initComposeState [(0, .ext (.user (.contentObj 0)))]
           { user := { isChecked := isChecked } }) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.user.isChecked = !isChecked := by
@@ -515,13 +524,13 @@ theorem infoItem_semantics_and_updateScope_lambdas_equiv
     (∃ endSt,
       Jvm.runJvmRes infoBaseHooks 30 CellUniverseInfoItemKt_InfoItem_lambda_1_prog
         (initComposeState
-          [(0, .ext .columnScope), (1, .ext (.user .contentObj)),
+          [(0, .ext .columnScope), (1, .ext (.user (.contentObj 0))),
            (2, .ext (.user (.targetState isEditing))), (3, .ext (.modifier [])),
            (4, .i32 changed), (5, .i32 defMask), (6, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
-        [[.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState isEditing)),
+        [[.ext .columnScope, .ext (.user (.contentObj 0)), .ext (.user (.targetState isEditing)),
           .ext (.modifier []), .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)),
           .i32 defMask]]) ∧
     Jvm.runJvm infoBaseHooks 10 ComposableSingletons_CellUniverseInfoItemKt_init_prog

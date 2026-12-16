@@ -188,18 +188,18 @@ private def selHandleInitState (isActive : Bool) (customColor : UInt64) (defMask
     hp jh
 
 private def selHandleCheckPass1 (isActive : Bool) (customColor : UInt64) :
-    Option (Compose.GroupPath × Bool × Bool × List (Jvm.JvmVal SelHandleExt)) :=
+    Option (Compose.GroupPath × Int32 × Option (Jvm.JvmVal SelHandleExt) × Bool × Bool × List (Jvm.JvmVal SelHandleExt)) :=
   match Jvm.runJvmResFast selHandleHooks 460 SelectionHandleKt_SelectionHandle_prog 0
       SelectionHandleKt_SelectionHandle_prog (selHandleInitState isActive customColor 0) with
   | some (.unit, st1) =>
     match st1.heap.composer.groups with
-    | g :: _ => some (g.path, g.dirty, st1.heap.composer.traceEnabled, g.slots.take 3)
+    | g :: _ => some (g.path, g.key, g.dataKey?, g.dirty, st1.heap.composer.traceEnabled, g.slots.take 3)
     | [] => none
   | _ => none
 
 private def selHandleExpectedPass1 (isActive : Bool) (customColor : UInt64) :
-    Compose.GroupPath × Bool × Bool × List (Jvm.JvmVal SelHandleExt) :=
-  ([(0, 1614444979)], false, false,
+    Compose.GroupPath × Int32 × Option (Jvm.JvmVal SelHandleExt) × Bool × Bool × List (Jvm.JvmVal SelHandleExt) :=
+  ([(0, 1614444979)], 1614444979, none, false, false,
     [.i32 (if isActive then 1 else 0), .ext (.modifier []), .i64 customColor])
 
 private theorem selHandle_pass2_skip_case (isActive : Bool) (customColor : UInt64)
@@ -209,6 +209,8 @@ private theorem selHandle_pass2_skip_case (isActive : Bool) (customColor : UInt6
     (restSlots : List (Jvm.JvmVal SelHandleExt))
     (hgrps : hp1.composer.groups = g :: restGroups)
     (hpath : g.path = [(0, 1614444979)])
+    (hkey : g.key = 1614444979)
+    (hdata : g.dataKey? = none)
     (hdirty : g.dirty = false)
     (htrace : hp1.composer.traceEnabled = false)
     (hslots : g.slots = .i32 (if isActive then 1 else 0) :: .ext (.modifier []) :: .i64 customColor :: restSlots) :
@@ -220,12 +222,12 @@ private theorem selHandle_pass2_skip_case (isActive : Bool) (customColor : UInt6
   cases hp1 with | mk comp fs rn lam nlam nis sk upd rc ra cd ts usr =>
   cases comp with | mk ins grps gs tco sc nsc tr =>
   cases g with | mk gp gk gdk gsl gdsl gdi gdd grd gdr grc =>
-  dsimp only at hgrps hpath hdirty htrace hslots
-  subst hgrps; subst hpath; subst hdirty; subst htrace; subst hslots
+  dsimp only at hgrps hpath hkey hdata hdirty htrace hslots
+  subst hgrps; subst hpath; subst hkey; subst hdata; subst hdirty; subst htrace; subst hslots
   have hcc : (customColor == customColor) = true := beq_self_eq_true customColor
   let actI32 : UInt32 := if isActive then 1 else 0
   let g0 : Compose.GroupEntry (Jvm.JvmVal SelHandleExt) :=
-    ⟨[(0, 1614444979)], gk, gdk,
+    ⟨[(0, 1614444979)], 1614444979, none,
       .i32 actI32 :: .ext (.modifier []) :: .i64 customColor :: restSlots,
       gdsl, false, gdd, grd, gdr, grc⟩
   let hp0 : SelHandleHeap :=
@@ -280,6 +282,8 @@ private theorem selHandle_pass2_skip (isActive : Bool) (customColor : UInt64)
     (restSlots : List (Jvm.JvmVal SelHandleExt))
     (hgrps : hp1.composer.groups = g :: restGroups)
     (hpath : g.path = [(0, 1614444979)])
+    (hkey : g.key = 1614444979)
+    (hdata : g.dataKey? = none)
     (hdirty : g.dirty = false)
     (htrace : hp1.composer.traceEnabled = false)
     (hslots : g.slots = .i32 (if isActive then 1 else 0) :: .ext (.modifier []) :: .i64 customColor :: restSlots) :
@@ -288,7 +292,7 @@ private theorem selHandle_pass2_skip (isActive : Bool) (customColor : UInt64)
         (selHandleInitState isActive customColor 0 (beginRecomposeHeap hp1) jh1) = some (.unit, st2) ∧
       st2.heap.skipped = true ∧
       st2.heap.rootNodes = [] :=
-  selHandle_pass2_skip_case isActive customColor hp1 jh1 g restGroups restSlots hgrps hpath hdirty htrace hslots
+  selHandle_pass2_skip_case isActive customColor hp1 jh1 g restGroups restSlots hgrps hpath hkey hdata hdirty htrace hslots
 
 /-- UI Theorem 2: Recomposition skipping soundness for `SelectionHandle`. -/
 theorem selectionHandle_skipping_soundness (isActive : Bool) (customColor : UInt64) :
@@ -313,7 +317,7 @@ theorem selectionHandle_skipping_soundness (isActive : Bool) (customColor : UInt
     | nil => rw [hgrps] at heval; cases heval
     | cons g restGroups =>
       simp only [hgrps, Option.some.injEq, Prod.mk.injEq] at heval
-      rcases heval with ⟨hpath, hdirty, htrace, htake⟩
+      rcases heval with ⟨hpath, hkey, hdata, hdirty, htrace, htake⟩
       cases hs0 : g.slots with
       | nil => simp [hs0] at htake
       | cons s0 l1 =>
@@ -329,7 +333,7 @@ theorem selectionHandle_skipping_soundness (isActive : Bool) (customColor : UInt
                 .i64 customColor :: restSlots := by
               rw [hs0, hs1, hs2]
             obtain ⟨st2, h2, hsk, hrn⟩ := selHandle_pass2_skip isActive customColor st1.heap st1.jvmHeap
-              g restGroups restSlots hgrps hpath hdirty htrace hslots
+              g restGroups restSlots hgrps hpath hkey hdata hdirty htrace hslots
             exact ⟨st1, st2, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl h1, h2, hsk, hrn⟩
 
 /-- UI Theorem 3: Both `Dp` `State` delegate lambdas (`lambda$0$0`, `lambda$0$1`) unbox the animated `Dp`,

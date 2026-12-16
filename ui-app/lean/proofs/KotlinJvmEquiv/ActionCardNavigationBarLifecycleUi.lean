@@ -30,9 +30,11 @@ private theorem navBar_pass2_skip (tab : ActionCardTab) (isElevated : Bool)
     (restSlots : List NavBarVal)
     (hgrps : hp1.composer.groups = g :: restGroups)
     (hpath : g.path = [(0, 1817923386)])
+    (hkey : g.key = 1817923386)
+    (hdata : g.dataKey? = none)
     (hdirty : g.dirty = false)
     (htrace : hp1.composer.traceEnabled = false)
-    (hslots : g.slots = .ext (.user (.actionCardState tab)) :: .i32 (if isElevated then 1 else 0) :: .ext (.modifier []) :: restSlots) :
+    (hslots : g.slots = .ext (.user (.actionCardState 0 tab)) :: .i32 (if isElevated then 1 else 0) :: .ext (.modifier []) :: restSlots) :
     ∃ st2,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (navBarInitState tab isElevated (beginRecomposeHeap hp1) jh1) = some (.unit, st2) ∧
@@ -41,8 +43,8 @@ private theorem navBar_pass2_skip (tab : ActionCardTab) (isElevated : Bool)
   cases hp1 with | mk comp fs rn lam nlam nis sk upd rc ra cd ts usr =>
   cases comp with | mk ins grps gs tco sc nsc tr =>
   cases g with | mk gp gk gdk gsl gdsl gdi gdd grd gdr grc =>
-  dsimp only at hgrps hpath hdirty htrace hslots
-  subst hgrps; subst hpath; subst hdirty; subst htrace; subst hslots
+  dsimp only at hgrps hpath hkey hdata hdirty htrace hslots
+  subst hgrps; subst hpath; subst hkey; subst hdata; subst hdirty; subst htrace; subst hslots
   cases tab <;> cases isElevated <;>
     exact ⟨_, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl rfl, rfl, rfl⟩
 
@@ -78,7 +80,7 @@ theorem actionCardNavBar_skipping_soundness (tab : ActionCardTab) (isElevated : 
     | nil => rw [hgrps] at heval; cases heval
     | cons g restGroups =>
       simp only [hgrps, Option.some.injEq, Prod.mk.injEq] at heval
-      rcases heval with ⟨hpath, hdirty, htrace, htake⟩
+      rcases heval with ⟨hpath, hkey, hdata, hdirty, htrace, htake⟩
       cases hs0 : g.slots with
       | nil => simp [hs0] at htake
       | cons s0 l1 =>
@@ -90,12 +92,12 @@ theorem actionCardNavBar_skipping_soundness (tab : ActionCardTab) (isElevated : 
           | cons s2 restSlots =>
             simp only [hs0, hs1, hs2, List.take_succ_cons, List.take_zero, List.cons.injEq, and_true] at htake
             rcases htake with ⟨rfl, rfl, rfl⟩
-            have hslots : g.slots = .ext (.user (.actionCardState tab)) ::
+            have hslots : g.slots = .ext (.user (.actionCardState 0 tab)) ::
                 .i32 (if isElevated then 1 else 0) :: .ext (.modifier []) :: restSlots := by
               rw [hs0, hs1, hs2]
             have ⟨st2, hrun2, hsk2, hrn2⟩ :=
               navBar_pass2_skip tab isElevated st1.heap st1.jvmHeap g restGroups restSlots
-                hgrps hpath hdirty htrace hslots
+                hgrps hpath hkey hdata hdirty htrace hslots
             exact ⟨st1, st2, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl h1, hrun2, hsk2, hrn2⟩
 
 end UiApp.KotlinJvmVerification

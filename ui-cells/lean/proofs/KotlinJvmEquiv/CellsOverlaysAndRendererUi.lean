@@ -39,13 +39,17 @@ def expectedCellsRenderer (disableAGSL isThumbnail : Bool) : CellsRendererKind :
   else if !disableAGSL then .sksl
   else .canvas
 
-/-- Domain extension for `SelectingBoxKt` and `NonInteractableCells_skikoKt`. -/
+/-- Domain extension for `SelectingBoxKt` and `NonInteractableCells_skikoKt`.
+    `imageLoader`, `prefsHolder`, and `gameState` carry concrete object identity IDs modeling
+    reference-identity implementations (`RealImageLoader`, `LoadedComposeLifePreferencesHolder`,
+    `MutableGameOfLifeStateImpl` / `ImmutableGameOfLifeState`, none of which override `Any.equals`);
+    `cellWindow` models `value class CellWindow(val intRect: IntRect)` with its 4 `Int32` bounds. -/
 inductive CellsOverlayUserExt where
-  | imageLoader
-  | prefsHolder
+  | imageLoader (id : Nat)
+  | prefsHolder (id : Nat)
   | prefsObj
-  | gameState
-  | cellWindow
+  | gameState (id : Nat)
+  | cellWindow (left top right bottom : Int32)
   | shapeObj
   | implType (k : CellsRendererKind)
   deriving DecidableEq, Repr, Inhabited
@@ -79,8 +83,17 @@ def cellsOverlayHooks
       Option (Option CellsOverlayVal × Jvm.JvmHeap CellsOverlayExt × CellsOverlayHeap) := fun _ _ _ => none) :
     Jvm.JvmHooks CellsOverlayExt CellsOverlayHeap :=
   mkComposeHooks
-    (userEqualsModeled := fun _ => true)
-    (userRefEq? := fun a b => some (a == b))
+    (userEqualsModeled := fun
+      | .implType _ | .cellWindow _ _ _ _
+      | .imageLoader _ | .prefsHolder _ | .gameState _ => true
+      | .prefsObj | .shapeObj => false)
+    (userRefEq? := fun a b =>
+      match a, b with
+      | .implType k1, .implType k2 => some (k1 == k2)
+      | .imageLoader i1, .imageLoader i2 => some (i1 == i2)
+      | .prefsHolder i1, .prefsHolder i2 => some (i1 == i2)
+      | .gameState i1, .gameState i2 => some (i1 == i2)
+      | _, _ => none)
     (userCheckCast := fun cls u =>
       match u, cls with
       | .implType _, "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType" => some (.ext (.user u))
@@ -98,7 +111,7 @@ def cellsOverlayHooks
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder", "getPreferences",
-          [.ext (.user .prefsHolder)] =>
+          [.ext (.user (.prefsHolder _))] =>
         some (some (.ext (.user .prefsObj)), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeVirtual := fun st cls method _ args =>
@@ -144,8 +157,8 @@ def cellsOverlayHooks
       | "com/alexvanyo/composelife/ui/cells/NonInteractableCells_skikoKt", "computeImplementationType", args =>
         runComputeImpl args st.jvmHeap st.heap
       | "com/alexvanyo/composelife/ui/cells/CoilNonInteractableCellsKt", "CoilNonInteractableCells-UfhJqbk",
-          [.ext (.user .imageLoader), .ext (.user .gameState), .f32 dpSize,
-           .ext (.user .cellWindow), .ext (.user .shapeObj), .i64 pixelOff, modVal,
+          [.ext (.user (.imageLoader _)), .ext (.user (.gameState _)), .f32 dpSize,
+           .ext (.user (.cellWindow _ _ _ _)), .ext (.user .shapeObj), .i64 pixelOff, modVal,
            .ext .composer, .i32 _, .i32 dfltMask] =>
         if (dfltMask &&& 31) != 0 then none
         else match extractDefaultedMods? dfltMask 32 modVal with
@@ -156,7 +169,7 @@ def cellsOverlayHooks
               (.custom "CoilNonInteractableCells" props ms []))
         | none => none
       | "com/alexvanyo/composelife/ui/cells/SKSLNonInteractableCellsKt", "SKSLNonInteractableCells-LZQHP4Q",
-          [.ext (.user .gameState), .f32 dpSize, .ext (.user .cellWindow),
+          [.ext (.user (.gameState _)), .f32 dpSize, .ext (.user (.cellWindow _ _ _ _)),
            .ext (.user .shapeObj), .i64 pixelOff, modVal, .ext .composer, .i32 _, .i32 dfltMask] =>
         if (dfltMask &&& 31) != 0 then none
         else match extractDefaultedMods? dfltMask 32 modVal with
@@ -167,7 +180,7 @@ def cellsOverlayHooks
               (.custom "SKSLNonInteractableCells" props ms []))
         | none => none
       | "com/alexvanyo/composelife/ui/cells/CanvasNonInteractableCellsKt", "CanvasNonInteractableCells-LZQHP4Q",
-          [.ext (.user .gameState), .f32 dpSize, .ext (.user .cellWindow),
+          [.ext (.user (.gameState _)), .f32 dpSize, .ext (.user (.cellWindow _ _ _ _)),
            .ext (.user .shapeObj), .i64 pixelOff, modVal, .ext .composer, .i32 _, .i32 dfltMask] =>
         if (dfltMask &&& 31) != 0 then none
         else match extractDefaultedMods? dfltMask 32 modVal with
@@ -296,9 +309,9 @@ theorem nonInteractable_platform_dispatch_equiv (disableAGSL isThumbnail : Bool)
     ∃ endSt,
       Jvm.runJvmRes cellsOverlayPlatformHooks 450 NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
         (initComposeState
-          [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-           (2, .ext (.user .gameState)), (3, .f32 dpSize),
-           (4, .ext (.user .cellWindow)), (5, .i64 pixelOff),
+          [(0, .ext (.user (.imageLoader 0))), (1, .ext (.user (.prefsHolder 0))),
+           (2, .ext (.user (.gameState 0))), (3, .f32 dpSize),
+           (4, .ext (.user (.cellWindow 0 0 0 0))), (5, .i64 pixelOff),
            (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
            (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
           { user := { disableAGSL := disableAGSL } }) =
@@ -318,17 +331,17 @@ theorem nonInteractable_sharedElement_and_recompose_equiv (isThumbnail : Bool)
     (∃ endSt,
       Jvm.runJvmRes cellsOverlayBaseHooks 40 NonInteractableCells_skikoKt_PlatformNonInteractableCells_eFsUips_lambda_0_prog
         (initComposeState
-          [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-           (2, .ext (.user .gameState)), (3, .f32 dpSize),
-           (4, .ext (.user .cellWindow)), (5, .i64 pixelOff),
+          [(0, .ext (.user (.imageLoader 0))), (1, .ext (.user (.prefsHolder 0))),
+           (2, .ext (.user (.gameState 0))), (3, .f32 dpSize),
+           (4, .ext (.user (.cellWindow 0 0 0 0))), (5, .i64 pixelOff),
            (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
            (9, .i32 (if inOverlay then 1 else 0)),
            (10, .i32 changed), (11, .i32 defMask), (12, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
-        [[.ext (.user .imageLoader), .ext (.user .prefsHolder), .ext (.user .gameState),
-          .f32 dpSize, .ext (.user .cellWindow), .i64 pixelOff,
+        [[.ext (.user (.imageLoader 0)), .ext (.user (.prefsHolder 0)), .ext (.user (.gameState 0)),
+          .f32 dpSize, .ext (.user (.cellWindow 0 0 0 0)), .i64 pixelOff,
           .i32 (if isThumbnail then 1 else 0), .ext (.modifier []),
           .i32 (if inOverlay then 1 else 0), .ext .composer,
           .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]]) := by
@@ -402,9 +415,9 @@ private def platformNonInteractableRunTwoPass (disableAGSL isThumbnail : Bool) :
     Option (CellsOverlayVal × CellsOverlayVal × Bool × List UiNode) :=
   let mkSt (hp : CellsOverlayHeap) (jh : Jvm.JvmHeap CellsOverlayExt) :=
     initComposeState
-      [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-       (2, .ext (.user .gameState)), (3, .f32 16.0),
-       (4, .ext (.user .cellWindow)), (5, .i64 0),
+      [(0, .ext (.user (.imageLoader 0))), (1, .ext (.user (.prefsHolder 0))),
+       (2, .ext (.user (.gameState 0))), (3, .f32 16.0),
+       (4, .ext (.user (.cellWindow 0 0 0 0))), (5, .i64 0),
        (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
        (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
       hp jh
@@ -426,9 +439,9 @@ private def platformNonInteractableRunTwoPass (disableAGSL isThumbnail : Bool) :
 theorem platformNonInteractableCells_skipping_soundness (disableAGSL isThumbnail : Bool) :
     let mkSt (hp : CellsOverlayHeap) (jh : Jvm.JvmHeap CellsOverlayExt) :=
       initComposeState
-        [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-         (2, .ext (.user .gameState)), (3, .f32 16.0),
-         (4, .ext (.user .cellWindow)), (5, .i64 0),
+        [(0, .ext (.user (.imageLoader 0))), (1, .ext (.user (.prefsHolder 0))),
+         (2, .ext (.user (.gameState 0))), (3, .f32 16.0),
+         (4, .ext (.user (.cellWindow 0 0 0 0))), (5, .i64 0),
          (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
          (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
         hp jh
@@ -449,9 +462,9 @@ theorem platformNonInteractableCells_skipping_soundness (disableAGSL isThumbnail
       NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog 0
       NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
       (initComposeState
-        [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-         (2, .ext (.user .gameState)), (3, .f32 16.0),
-         (4, .ext (.user .cellWindow)), (5, .i64 0),
+        [(0, .ext (.user (.imageLoader 0))), (1, .ext (.user (.prefsHolder 0))),
+         (2, .ext (.user (.gameState 0))), (3, .f32 16.0),
+         (4, .ext (.user (.cellWindow 0 0 0 0))), (5, .i64 0),
          (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
          (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
         { user := { disableAGSL := disableAGSL } } {}) with
@@ -463,9 +476,9 @@ theorem platformNonInteractableCells_skipping_soundness (disableAGSL isThumbnail
         NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog 0
         NonInteractableCells_skikoKt_PlatformNonInteractableCells_prog
         (initComposeState
-          [(0, .ext (.user .imageLoader)), (1, .ext (.user .prefsHolder)),
-           (2, .ext (.user .gameState)), (3, .f32 16.0),
-           (4, .ext (.user .cellWindow)), (5, .i64 0),
+          [(0, .ext (.user (.imageLoader 0))), (1, .ext (.user (.prefsHolder 0))),
+           (2, .ext (.user (.gameState 0))), (3, .f32 16.0),
+           (4, .ext (.user (.cellWindow 0 0 0 0))), (5, .i64 0),
            (7, .i32 (if isThumbnail then 1 else 0)), (8, .ext (.modifier [])),
            (9, .i32 0), (10, .ext .composer), (11, .i32 0), (12, .i32 0)]
           (beginRecomposeHeap st1.heap) st1.jvmHeap) with

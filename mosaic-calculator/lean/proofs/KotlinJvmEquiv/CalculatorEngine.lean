@@ -451,19 +451,23 @@ private theorem runJvmResFast_areturn_calc {resolveProg : String → Option (Lis
   rw [hs]
 
 private theorem stepSpecial_evalError {resolveProg : String → Option (List JvmInstr)}
-    {d subFuel pc : Nat} {e : CalculatorError} {cls : String} {stkRest : List JvmVal}
+    {d subFuel pc : Nat} {e : CalculatorError} {stkRest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.stepInvokeSpecialGeneric (mkCalcHooks resolveProg (d + 1) subFuel)
-        ⟨pc, .ext (.calcErr e) :: .allocRef cls :: .allocRef cls :: stkRest, locs, jh, hp⟩
+        ⟨pc, .ext (.calcErr e) ::
+          .allocRef "com/alexvanyo/composelife/mosaiccalculator/CheckedEvalResult$Error" ::
+          .allocRef "com/alexvanyo/composelife/mosaiccalculator/CheckedEvalResult$Error" :: stkRest, locs, jh, hp⟩
         "com/alexvanyo/composelife/mosaiccalculator/CheckedEvalResult$Error" "<init>"
         "(Lcom/alexvanyo/composelife/mosaiccalculator/CalculatorError;)V" =
       .inl (some ⟨pc + 1, .ext (.evalRes (.error e)) :: stkRest, locs, jh, hp⟩) := rfl
 
 private theorem stepSpecial_evalValue {resolveProg : String → Option (List JvmInstr)}
-    {d subFuel pc : Nat} {v : UInt64} {cls : String} {stkRest : List JvmVal}
+    {d subFuel pc : Nat} {v : UInt64} {stkRest : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.stepInvokeSpecialGeneric (mkCalcHooks resolveProg (d + 1) subFuel)
-        ⟨pc, .i64 v :: .allocRef cls :: .allocRef cls :: stkRest, locs, jh, hp⟩
+        ⟨pc, .i64 v ::
+          .allocRef "com/alexvanyo/composelife/mosaiccalculator/CheckedEvalResult$Value" ::
+          .allocRef "com/alexvanyo/composelife/mosaiccalculator/CheckedEvalResult$Value" :: stkRest, locs, jh, hp⟩
         "com/alexvanyo/composelife/mosaiccalculator/CheckedEvalResult$Value" "<init>" "(J)V" =
       .inl (some ⟨pc + 1, .ext (.evalRes (.value v.toInt64)) :: stkRest, locs, jh, hp⟩) := rfl
 
@@ -1254,8 +1258,10 @@ private theorem runJvmResFast_areEqual_step {resolveProg : String → Option (Li
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr} {a b : JvmVal} {res : Bool}
     {stkRest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
     (hbeq : Jvm.JvmVal.beqVal beqCalcExt a b = res)
-    (ha : a.equalsModeled jh (fun e => beqCalcExt e e) = true := by simp [Jvm.JvmVal.equalsModeled, beqCalcExt])
-    (hb : b.equalsModeled jh (fun e => beqCalcExt e e) = true := by simp [Jvm.JvmVal.equalsModeled, beqCalcExt]) :
+    (ha : a.equalsModeled jh (fun e => beqCalcExt e e) = true := by
+      simp [Jvm.JvmVal.equalsModeled, beqCalcExt, calcExtEqualsModeled])
+    (hb : b.equalsModeled jh (fun e => beqCalcExt e e) = true := by
+      simp [Jvm.JvmVal.equalsModeled, beqCalcExt, calcExtEqualsModeled]) :
     Jvm.runJvmResFast (mkCalcHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
           "(Ljava/lang/Object;Ljava/lang/Object;)Z" :: rest)

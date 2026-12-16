@@ -39,7 +39,8 @@ class AnimatedVisibilityUiVerificationTests {
                 |        (initComposeState
                 |          [(0, .ext (.user (.targetState vis))), (1, .ext (.modifier [])),
                 |           (2, .ext (.alignment "TopStart")), (3, .ext .animationSpec),
-                |           (4, .ext (.lambda "contentSlot" 0 2)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]) =
+                |           (4, .ext (.lambda "contentSlot" 0 2)), (5, .ext .composer), (6, .i32 0), (7, .i32 0)]
+                |          avEndToEndInitHeap) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        [.animatedVisibility vis [] (animatedVisibilityInnerUi vis contentNodes)] ∧
@@ -51,7 +52,8 @@ class AnimatedVisibilityUiVerificationTests {
                 |          [(0, .ext .columnScope), (1, .ext (.user (.targetState vis))),
                 |           (2, .ext (.modifier [])), (3, .ext (.alignment "TopStart")),
                 |           (4, .ext .animationSpec), (5, .ext (.lambda "contentSlot" 0 2)),
-                |           (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
+                |           (6, .ext .composer), (7, .i32 0), (8, .i32 0)]
+                |          avEndToEndInitHeap) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        [.animatedVisibility vis [] (columnAnimatedVisibilityInnerUi vis contentNodes)] ∧

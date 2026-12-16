@@ -75,7 +75,7 @@ def settingsCtrlHooksWith
       fun _ args jh hp => some (none, jh, recordRecompose hp args))
     (suspendResult : Bool := false) :
     Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
-  mkComposeHooks
+  let h0 : Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap := mkComposeHooks
     (isSubtypeOf := fun a b =>
       a == b || b == "java/lang/Object" ||
       ((b == "kotlin/reflect/KFunction" || b == "kotlin/jvm/functions/Function2") &&
@@ -359,6 +359,11 @@ def settingsCtrlHooksWith
       | .continuation, .continuation
       | .kfunc2 _, .kfunc2 _ => none
       | _, _ => some false)
+  { h0 with
+    beqRefExt := fun a b =>
+      match a, b with
+      | .user .coroutineSuspended, .unitObj | .unitObj, .user .coroutineSuspended => some false
+      | _, _ => h0.beqRefExt a b }
 
 /-- Base hooks for stateless settings control UIs and recomposition lambdas. -/
 def settingsCtrlHooks : Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=

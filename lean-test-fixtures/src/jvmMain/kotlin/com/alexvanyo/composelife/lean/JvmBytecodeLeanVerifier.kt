@@ -112,11 +112,12 @@ object JvmBytecodeLeanVerifier {
         val liftedProjectClasses = allResourcePaths
             .map { it.removeSuffix(".class") }
             .toSet()
-        auditModuleHookSignatures(
-            classLoader = classLoader,
-            repoRoot = repoRoot,
-            moduleDirName = spec.moduleDirName,
-            liftedProjectClasses = liftedProjectClasses,
+        auditModuleHookSignatures(classLoader, repoRoot, spec.moduleDirName, liftedProjectClasses)
+        auditLeanHookSignatures(
+            classLoader,
+            leanBody,
+            "${spec.moduleDirName}:inline:$theoremName",
+            requireProjectClassesOnClasspath = true,
         )
         val leanDir = repoRoot.resolve("${spec.moduleDirName}/lean").toAbsolutePath().normalize()
         val classEntries = allResourcePaths.map { path ->

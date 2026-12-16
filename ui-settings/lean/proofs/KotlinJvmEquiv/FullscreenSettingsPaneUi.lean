@@ -25,11 +25,14 @@ open ComposeJvm
 set_option maxRecDepth 8000
 set_option maxHeartbeats 400000
 
-/-- Domain extension for `FullscreenSettingsPaneKt`. -/
+/-- Domain extension for `FullscreenSettingsPaneKt`.
+    Each constructor carries an explicit object identity ID modeling reference-identity classes
+    (`FullscreenSettingsDetailPane`, `FullscreenSettingsListPaneState`, `FullscreenSettingsDetailPaneState`)
+    that inherit `Any.equals`. -/
 inductive FullscreenUserExt where
-  | detailPaneCtx
-  | listPaneState (showList showDetail : Bool)
-  | detailPaneState
+  | detailPaneCtx (id : Nat)
+  | listPaneState (id : Nat) (showList showDetail : Bool)
+  | detailPaneState (id : Nat)
   deriving DecidableEq, Repr, Inhabited
 
 abbrev FullscreenExt := ComposeExt FullscreenUserExt
@@ -54,15 +57,20 @@ def fullscreenHooks
     Jvm.JvmHooks FullscreenExt FullscreenHeap :=
   mkComposeHooks
     (userEqualsModeled := fun _ => true)
-    (userRefEq? := fun a b => some (a == b))
+    (userRefEq? := fun a b =>
+      match a, b with
+      | .detailPaneCtx i1, .detailPaneCtx i2 => some (i1 == i2)
+      | .listPaneState i1 sl1 sd1, .listPaneState i2 sl2 sd2 => some (i1 == i2 && sl1 == sl2 && sd1 == sd2)
+      | .detailPaneState i1, .detailPaneState i2 => some (i1 == i2)
+      | _, _ => some false)
     (descArity := liftedDescArity)
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState", "isListVisible",
-          [.ext (.user (.listPaneState sl _))] =>
+          [.ext (.user (.listPaneState _ sl _))] =>
         some (some (.i32 (if sl then 1 else 0)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState", "isDetailVisible",
-          [.ext (.user (.listPaneState _ sd))] =>
+          [.ext (.user (.listPaneState _ _ sd))] =>
         some (some (.i32 (if sd then 1 else 0)), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
@@ -107,7 +115,7 @@ def fullscreenHooks
                 some (none, jh2, emitNode hp2 node)
           | _, _, _, _ => none
       | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneKt", "FullscreenSettingsListPane",
-          [.ext (.user (.listPaneState _ _)), setCatVal, onBackVal, modVal,
+          [.ext (.user (.listPaneState _ _ _)), setCatVal, onBackVal, modVal,
             .ext .composer, .i32 _, .i32 dfltMask] =>
         if (dfltMask &&& 7) != 0 then none
         else
@@ -117,7 +125,7 @@ def fullscreenHooks
               emitNode st.heap (.custom "FullscreenSettingsListPane" [("setCat", sc), ("onBack", ob)] ms []))
           | _, _, _ => none
       | "com/alexvanyo/composelife/ui/settings/__GENERATED__CALLABLES__Kt", "FullscreenSettingsDetailPane",
-          [.ext (.user .detailPaneCtx), .ext (.user .detailPaneState), onBackVal, .ext .composer, .i32 _] =>
+          [.ext (.user (.detailPaneCtx _)), .ext (.user (.detailPaneState _)), onBackVal, .ext .composer, .i32 _] =>
         match extractStr? onBackVal with
         | some ob =>
           some (none, st.jvmHeap,
@@ -167,7 +175,7 @@ theorem fullscreen_lam0_equiv (showList showDetail : Bool) :
     ∃ endSt,
       Jvm.runJvmRes fullscreenBaseHooks 80 FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_0_prog
         (initComposeState
-          [(0, .ext (.user (.listPaneState showList showDetail))),
+          [(0, .ext (.user (.listPaneState 0 showList showDetail))),
            (1, .ext (.lambda "setCat" 0)), (2, .ext (.lambda "onBack" 0)),
            (3, .ext .composer), (4, .i32 0)] fsLambdaInitHeap) =
         some (.ext .unitObj, endSt) ∧
@@ -179,7 +187,7 @@ theorem fullscreen_lam1_equiv :
     ∃ endSt,
       Jvm.runJvmRes fullscreenBaseHooks 80 FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_1_prog
         (initComposeState
-          [(0, .ext (.user .detailPaneCtx)), (1, .ext (.user .detailPaneState)),
+          [(0, .ext (.user (.detailPaneCtx 0))), (1, .ext (.user (.detailPaneState 0))),
            (2, .ext (.lambda "onBack" 0)), (3, .ext .composer), (4, .i32 0)] fsLambdaInitHeap) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.custom "FullscreenSettingsDetailPane" [("onBack", "onBack")] [] []] :=
@@ -188,8 +196,8 @@ theorem fullscreen_lam1_equiv :
 private def fsInitState (showList showDetail : Bool) (hp : FullscreenHeap := { user := () })
     (jh : Jvm.JvmHeap FullscreenExt := {}) : Jvm.JvmState FullscreenExt FullscreenHeap :=
   initComposeState
-    [(0, .ext (.user .detailPaneCtx)), (1, .ext (.user (.listPaneState showList showDetail))),
-     (2, .ext (.user .detailPaneState)), (3, .ext (.lambda "onBack" 0)),
+    [(0, .ext (.user (.detailPaneCtx 0))), (1, .ext (.user (.listPaneState 0 showList showDetail))),
+     (2, .ext (.user (.detailPaneState 0))), (3, .ext (.lambda "onBack" 0)),
      (4, .ext (.lambda "setCat" 0)), (5, .ext (.modifier [])),
      (6, .ext .composer), (7, .i32 0), (8, .i32 0)]
     hp jh
@@ -263,15 +271,15 @@ theorem fullscreenSettingsPane_recompose_equiv (showList showDetail : Bool) (cha
     ∃ endSt,
       Jvm.runJvmRes fullscreenBaseHooks 30 FullscreenSettingsPaneKt_FullscreenSettingsPane_lambda_2_prog
         (initComposeState
-          [(0, .ext (.user .detailPaneCtx)), (1, .ext (.user (.listPaneState showList showDetail))),
-           (2, .ext (.user .detailPaneState)), (3, .ext (.lambda "onBack" 0)),
+          [(0, .ext (.user (.detailPaneCtx 0))), (1, .ext (.user (.listPaneState 0 showList showDetail))),
+           (2, .ext (.user (.detailPaneState 0))), (3, .ext (.lambda "onBack" 0)),
            (4, .ext (.lambda "setCat" 0)), (5, .ext (.modifier [])),
            (6, .i32 changed), (7, .i32 defMask), (8, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
-        [[.ext (.user .detailPaneCtx), .ext (.user (.listPaneState showList showDetail)),
-          .ext (.user .detailPaneState), .ext (.lambda "onBack" 0), .ext (.lambda "setCat" 0),
+        [[.ext (.user (.detailPaneCtx 0)), .ext (.user (.listPaneState 0 showList showDetail)),
+          .ext (.user (.detailPaneState 0)), .ext (.lambda "onBack" 0), .ext (.lambda "setCat" 0),
           .ext (.modifier []), .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)),
           .i32 defMask]] :=
   ⟨_, rfl, rfl, rfl⟩

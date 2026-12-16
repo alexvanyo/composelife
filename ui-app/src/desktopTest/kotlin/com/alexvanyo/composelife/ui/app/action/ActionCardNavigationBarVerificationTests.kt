@@ -44,7 +44,7 @@ class ActionCardNavigationBarVerificationTests {
                 |      Jvm.runJvmRes (navBarHooks navBarExecBody) 250
                 |        UiApp.RealJvmBytecode.ActionCardNavigationBarKt_ActionCardNavigationBar_prog
                 |        (initComposeState
-                |          [(0, .ext (.user (.actionCardState tab))), (1, .i32 (if isElevated then 1 else 0)),
+                |          [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 (if isElevated then 1 else 0)),
                 |           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
                 |        some (.unit, endSt) ∧
                 |      UiNode.countNodes (fun | .navigationBarItem true _ _ _ _ => true | _ => false)

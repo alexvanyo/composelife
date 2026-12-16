@@ -162,8 +162,14 @@ private def checkCoroCast (cls : String) (v : CoroVal) : Option CoroVal :=
   | .ext _ => if checkCoroInstanceOf cls v then some v else none
   | _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
 
-private def beqCoroExt : TimeCoroExt → TimeCoroExt → Bool :=
-  fun a b => decide (a = b)
+private def beqCoroExt : TimeCoroExt → TimeCoroExt → Bool
+  | .period a, .period b => decide (a = b)
+  | .timeUnit a, .timeUnit b => decide (a = b)
+  | .instant a, .instant b => a == b
+  | .timeZone a, .timeZone b => a == b
+  | .coroutineSuspended, .coroutineSuspended => true
+  | .unit, .unit => true
+  | _, _ => false
 
 private def beqRefCoroExt : TimeCoroExt → TimeCoroExt → Option Bool
   | .coroutineSuspended, .coroutineSuspended => some true
@@ -198,11 +204,13 @@ private def extractCoroTimeUnits? (jh : Jvm.JvmHeap TimeCoroExt) (listAddr : Nat
       | _ => none
   | none => none
 
-private def findListIndex (target : CoroVal) : List CoroVal → Nat → Int32
-  | [], _ => -1
+private def findListIndex? (jh : Jvm.JvmHeap TimeCoroExt) (target : CoroVal) : List CoroVal → Nat → Option Int32
+  | [], _ => some (-1)
   | x :: xs, idx =>
-    if Jvm.JvmVal.beqVal beqCoroExt x target then Int32.ofNat idx
-    else findListIndex target xs (idx + 1)
+    if x.equalsModeled jh (fun e => beqCoroExt e e) && target.equalsModeled jh (fun e => beqCoroExt e e) then
+      if Jvm.JvmVal.beqVal beqCoroExt x target then some (Int32.ofNat idx)
+      else findListIndex? jh target xs (idx + 1)
+    else none
 
 def coroGetField? (jh : Jvm.JvmHeap TimeCoroExt) (addr : Nat) (field : String) : Option CoroVal :=
   match jh.get? addr with
@@ -354,8 +362,9 @@ private def coroStepInvokeInterface (st : CoroState) (cls method desc : String) 
     | some elems =>
       if !(elems.size < 2 ^ 31) then .inr none
       else
-        let idx := findListIndex target elems.toList 0
-        .inl (some { st with pc := st.pc + 1, stack := .i32 idx.toUInt32 :: rest })
+        match findListIndex? st.jvmHeap target elems.toList 0 with
+        | some idx => .inl (some { st with pc := st.pc + 1, stack := .i32 idx.toUInt32 :: rest })
+        | none => .inr none
     | none => .inr none
   | "java/util/List", "subList", "(II)Ljava/util/List;", .i32 toV :: .i32 fromV :: .heapRef listAddr :: rest =>
     match Jvm.extractListArray? st.jvmHeap listAddr with
@@ -1056,14 +1065,17 @@ theorem step_coro_indexOf2_hit {d subFuel pc listAddr : Nat}
          | some elems =>
            if !(elems.size < 2 ^ 31) then .inr none
            else
-             let idx := findListIndex (.ext (.timeUnit u2)) elems.toList 0
-             .inl (some { pc := pc + 1, stack := .i32 idx.toUInt32 :: rest,
-                          locals := locs, jvmHeap := jh, heap := hp })
+             match findListIndex? jh (.ext (.timeUnit u2)) elems.toList 0 with
+             | some idx =>
+               .inl (some { pc := pc + 1, stack := .i32 idx.toUInt32 :: rest,
+                            locals := locs, jvmHeap := jh, heap := hp })
+             | none => .inr none
          | none => .inr none) := rfl
   rw [hdef, hList]
   have h1 := beqCoroExt_timeUnit_false hNe
   have h2 := beqCoroExt_timeUnit_true u2
-  simp [findListIndex, Jvm.JvmVal.beqVal, h1, h2]; rfl
+  have hm1 := beqCoroExt_timeUnit_true u1
+  simp [findListIndex?, Jvm.JvmVal.equalsModeled, Jvm.JvmVal.beqVal, h1, h2, hm1]; rfl
 
 theorem step_coro_indexOf2_miss {d subFuel pc listAddr : Nat}
     {u1 u2 uMiss : DateTimeUnit}
@@ -1085,14 +1097,19 @@ theorem step_coro_indexOf2_miss {d subFuel pc listAddr : Nat}
          | some elems =>
            if !(elems.size < 2 ^ 31) then .inr none
            else
-             let idx := findListIndex (.ext (.timeUnit uMiss)) elems.toList 0
-             .inl (some { pc := pc + 1, stack := .i32 idx.toUInt32 :: rest,
-                          locals := locs, jvmHeap := jh, heap := hp })
+             match findListIndex? jh (.ext (.timeUnit uMiss)) elems.toList 0 with
+             | some idx =>
+               .inl (some { pc := pc + 1, stack := .i32 idx.toUInt32 :: rest,
+                            locals := locs, jvmHeap := jh, heap := hp })
+             | none => .inr none
          | none => .inr none) := rfl
   rw [hdef, hList]
   have h1 := beqCoroExt_timeUnit_false hMiss1
   have h2 := beqCoroExt_timeUnit_false hMiss2
-  simp [findListIndex, Jvm.JvmVal.beqVal, h1, h2]
+  have hm1 := beqCoroExt_timeUnit_true u1
+  have hm2 := beqCoroExt_timeUnit_true u2
+  have hmm := beqCoroExt_timeUnit_true uMiss
+  simp [findListIndex?, Jvm.JvmVal.equalsModeled, Jvm.JvmVal.beqVal, h1, h2, hm1, hm2, hmm]
 
 theorem step_coro_progressive_tz2 {d subFuel pc listAddr : Nat}
     {start other : Int64} {tz : String} {u1 u2 uRes : DateTimeUnit} {pRes : DateTimePeriodModel}
