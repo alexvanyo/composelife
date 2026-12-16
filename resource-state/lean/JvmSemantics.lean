@@ -126,19 +126,22 @@ def normalizeRsClass : String → String
     "ResourceStateKt$asResourceState$2"
   | cls => cls
 
-def beqRsExt : RsExt → RsExt → Bool :=
-  fun a b => decide (a = b)
+def beqRsExt : RsExt → RsExt → Bool
+  | .res a, .res b => decide (a = b)
+  | .throwable a, .throwable b => decide (a = b)
+  | .valList a, .valList b => decide (a = b)
+  | .unit, .unit => true
+  | .coroutineSuspended, .coroutineSuspended => true
+  | _, _ => false
 
 def beqRefRsExt : RsExt → RsExt → Option Bool
   | .res .loading, .res .loading => some true
   | .res .loading, .res (.success _) | .res (.success _), .res .loading => some false
   | .res .loading, .res (.failure _) | .res (.failure _), .res .loading => some false
   | .closureRef a1 id1, .closureRef a2 id2 => some (a1 == a2 && id1 == id2)
-  | .composer, .composer => some true
   | .unit, .unit => some true
   | .coroutineSuspended, .coroutineSuspended => some true
   | .coroutineSuspended, .unit | .unit, .coroutineSuspended => some false
-  | .sinkCollector, .sinkCollector => some true
   | _, _ => none
 
 def initRsJvmState (slots : List (Nat × JvmVal))

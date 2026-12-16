@@ -38,7 +38,7 @@ inductive CalcExt where
   | scopeUpdateScope (groupPath : Compose.GroupPath)
   | stateRef (stateId : Nat)
   | modifier (onKeyHandlerId? : Option Nat)
-  | closureRef (closureId : Nat)
+  | closureRef (closureId : Nat) (arity : Nat)
   | companion (cls : String)
   | unit
   deriving DecidableEq, Repr, Inhabited
@@ -90,21 +90,42 @@ def normalizeCalcClass : String → String
   | "com/alexvanyo/composelife/mosaiccalculator/CheckedEvalResult$Error" => "CheckedEvalResult$Error"
   | cls => cls
 
-/-- Equality on `CalcExt` values used by `Intrinsics.areEqual` and Compose `changed` slots. -/
-def beqCalcExt : CalcExt → CalcExt → Bool :=
-  fun a b => decide (a = b)
+/-- Whether `Object.equals` on a `CalcExt` value is faithfully modeled by derived `DecidableEq`. -/
+def calcExtEqualsModeled : CalcExt → Bool
+  | .calcOp _ | .calcErr _ | .calcKey _ | .calcState _ | .evalRes _ | .keyEvent _
+  | .composerEmpty | .stateRef _ | .modifier none | .companion _ | .unit => true
+  | .composer | .scopeUpdateScope _ | .modifier (some _) | .closureRef _ _ => false
+
+/-- Equality on `CalcExt` values used by `Intrinsics.areEqual`. -/
+def beqCalcExt (a b : CalcExt) : Bool :=
+  calcExtEqualsModeled a && calcExtEqualsModeled b && decide (a = b)
+
+/-- Fail-closed structural equality for `Composer.changed` and `MutableState.setValue`. -/
+def beqCalcStruct? (jh : Jvm.JvmHeap CalcExt) (a b : JvmVal) : Option Bool :=
+  match a, b with
+  | .ext (.closureRef id1 ar1), .ext (.closureRef id2 ar2) =>
+    if id1 == id2 && ar1 == ar2 then some true
+    else if ar1 != ar2 then some false
+    else none
+  | _, _ =>
+    if a.equalsModeled jh calcExtEqualsModeled && b.equalsModeled jh calcExtEqualsModeled then
+      some (Jvm.JvmVal.beqVal beqCalcExt a b)
+    else none
 
 /-- Reference identity on `CalcExt` used by `if_acmpeq` / `if_acmpne`. -/
 def beqRefCalcExt : CalcExt → CalcExt → Option Bool
   | .composerEmpty, .composerEmpty => some true
   | .composerEmpty, .stateRef _ => some false
   | .stateRef _, .composerEmpty => some false
-  | .composerEmpty, .closureRef _ => some false
-  | .closureRef _, .composerEmpty => some false
+  | .composerEmpty, .closureRef _ _ => some false
+  | .closureRef _ _, .composerEmpty => some false
   | .composerEmpty, .composer => some false
   | .composer, .composerEmpty => some false
   | .stateRef a, .stateRef b => some (a == b)
-  | .closureRef a, .closureRef b => some (a == b)
+  | .closureRef a ar1, .closureRef b ar2 =>
+    if a == b && ar1 == ar2 then some true
+    else if ar1 != ar2 then some false
+    else none
   | .composer, .composer => some true
   | .calcKey a, .calcKey b =>
     match a, b with
@@ -151,9 +172,27 @@ private def assignParamLocalsAux (idx : Nat) : List Char → List JvmVal → Lis
   | _ :: tags, v :: vs => (idx, v) :: assignParamLocalsAux (idx + 1) tags vs
   | _, _ => []
 
-private def assignLinearLocals (idx : Nat) : List JvmVal → List (Nat × JvmVal)
+private def assignWideLocals (idx : Nat) : List JvmVal → List (Nat × JvmVal)
   | [] => []
-  | v :: vs => (idx, v) :: assignLinearLocals (idx + 1) vs
+  | v :: vs =>
+    let step := match v with | .i64 _ | .f64 _ => 2 | _ => 1
+    (idx, v) :: assignWideLocals (idx + step) vs
+
+private def calcSamArityChars? : List Char → Option Nat
+  | ')' :: 'L' :: 'k' :: 'o' :: 't' :: 'l' :: 'i' :: 'n' :: '/' ::
+    'j' :: 'v' :: 'm' :: '/' :: 'f' :: 'u' :: 'n' :: 'c' :: 't' :: 'i' :: 'o' :: 'n' :: 's' :: '/' ::
+    'F' :: 'u' :: 'n' :: 'c' :: 't' :: 'i' :: 'o' :: 'n' :: d :: ';' :: [] =>
+    match d with
+    | '0' => some 0
+    | '1' => some 1
+    | '2' => some 2
+    | '3' => some 3
+    | _ => none
+  | _ :: rest => calcSamArityChars? rest
+  | [] => none
+
+def calcSamArity? (desc : String) : Option Nat :=
+  calcSamArityChars? desc.toList
 
 /-- Extract the target method identifier from a `LambdaMetafactory` bootstrap handle string. -/
 def extractBsmTarget : String → Option String
@@ -274,9 +313,9 @@ private def checkCalcCast (cls : String) (v : JvmVal) : Option JvmVal :=
   | "com/jakewharton/mosaic/modifier/Modifier", .ext (.modifier _) => some v
   | "androidx/compose/runtime/MutableState", .ext (.stateRef _) => some v
   | "androidx/compose/runtime/State", .ext (.stateRef _) => some v
-  | "kotlin/jvm/functions/Function1", .ext (.closureRef _) => some v
-  | "kotlin/jvm/functions/Function2", .ext (.closureRef _) => some v
-  | "kotlin/jvm/functions/Function3", .ext (.closureRef _) => some v
+  | "kotlin/jvm/functions/Function1", .ext (.closureRef _ 1) => some v
+  | "kotlin/jvm/functions/Function2", .ext (.closureRef _ 2) => some v
+  | "kotlin/jvm/functions/Function3", .ext (.closureRef _ 3) => some v
   | "java/lang/Object", .ext _ => some v
   | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
 
@@ -322,7 +361,7 @@ private def stepComposerInterface (st : JvmState) (method desc : String) :
       .inl (some { st with pc := st.pc + 1, stack := .ext (.scopeUpdateScope k) :: rest, heap := { st.heap with composer := comp' } })
     | none => .inr none
   | "changed", "(Ljava/lang/Object;)Z", v :: .ext .composer :: rest =>
-    match Compose.checkChangedSlot? (Jvm.JvmVal.beqVal beqCalcExt) st.heap.composer v with
+    match Compose.checkChangedSlotWith? (beqCalcStruct? st.jvmHeap) st.heap.composer v with
     | some (changed, comp') =>
       .inl (some { st with
         pc := st.pc + 1
@@ -376,7 +415,7 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
             let subSt : JvmState := {
               pc := 0
               stack := []
-              locals := (assignLinearLocals 0 (captures ++ args)).foldl
+              locals := (assignWideLocals 0 (captures ++ args)).foldl
                 (fun loc (i, v) => setLocal loc i v) (fun _ => .i32 0)
               jvmHeap := st.jvmHeap
               heap := st.heap
@@ -412,22 +451,31 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
       resolveStatic := resolveCalcStatic
       stepInvokeSpecial := fun st cls method desc =>
         match normalizeCalcClass cls, method, desc, st.stack with
-        | "CheckedEvalResult$Error", "<init>", _, .ext (.calcErr e) :: .allocRef _ :: .allocRef _ :: rest =>
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.evalRes (.error e)) :: rest })
-        | "CheckedEvalResult$Value", "<init>", "(J)V", v :: .allocRef _ :: .allocRef _ :: rest =>
-          match v.asI64? with
-          | some n => .inl (some { st with pc := st.pc + 1, stack := .ext (.evalRes (.value n.toInt64)) :: rest })
-          | none => .inr none
-        | "CalculatorKey$Digit", "<init>", "(I)V", v :: .allocRef _ :: .allocRef _ :: rest =>
-          match v.asI32? with
-          | some n => .inl (some { st with pc := st.pc + 1, stack := .ext (.calcKey (.digit n)) :: rest })
-          | none => .inr none
-        | "CalculatorKey$Op", "<init>", _, .ext (.calcOp op) :: .allocRef _ :: .allocRef _ :: rest =>
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.calcKey (.op op)) :: rest })
+        | "CheckedEvalResult$Error", "<init>", _, .ext (.calcErr e) :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeCalcClass a1 == "CheckedEvalResult$Error" && normalizeCalcClass a2 == "CheckedEvalResult$Error" then
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.evalRes (.error e)) :: rest })
+          else .inr none
+        | "CheckedEvalResult$Value", "<init>", "(J)V", v :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeCalcClass a1 == "CheckedEvalResult$Value" && normalizeCalcClass a2 == "CheckedEvalResult$Value" then
+            match v.asI64? with
+            | some n => .inl (some { st with pc := st.pc + 1, stack := .ext (.evalRes (.value n.toInt64)) :: rest })
+            | none => .inr none
+          else .inr none
+        | "CalculatorKey$Digit", "<init>", "(I)V", v :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeCalcClass a1 == "CalculatorKey$Digit" && normalizeCalcClass a2 == "CalculatorKey$Digit" then
+            match v.asI32? with
+            | some n => .inl (some { st with pc := st.pc + 1, stack := .ext (.calcKey (.digit n)) :: rest })
+            | none => .inr none
+          else .inr none
+        | "CalculatorKey$Op", "<init>", _, .ext (.calcOp op) :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeCalcClass a1 == "CalculatorKey$Op" && normalizeCalcClass a2 == "CalculatorKey$Op" then
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.calcKey (.op op)) :: rest })
+          else .inr none
         | "CalculatorState", "<init>",
             "(JLjava/lang/Long;Lcom/alexvanyo/composelife/mosaiccalculator/CalculatorOp;ZLcom/alexvanyo/composelife/mosaiccalculator/CalculatorError;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
-            marker :: maskVal :: errV :: entV :: pOpV :: pOpndV :: dVal :: .allocRef _ :: .allocRef _ :: rest =>
-          if !marker.isNull then .inr none
+            marker :: maskVal :: errV :: entV :: pOpV :: pOpndV :: dVal :: .allocRef a1 :: .allocRef a2 :: rest =>
+          if !marker.isNull || normalizeCalcClass a1 != "CalculatorState" || normalizeCalcClass a2 != "CalculatorState" then
+            .inr none
           else
             match dVal.asI64?, maskVal.asI32? with
             | some dv, some mask =>
@@ -435,8 +483,11 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
               | some cSt => .inl (some { st with pc := st.pc + 1, stack := .ext (.calcState cSt) :: rest })
               | none => .inr none
             | _, _ => .inr none
-        | "ComposableSingletons$CalculatorScreenKt", "<init>", "()V", .allocRef _ :: .allocRef _ :: rest =>
-          .inl (some { st with pc := st.pc + 1, stack := .ext (.companion "ComposableSingletons$CalculatorScreenKt") :: rest })
+        | "ComposableSingletons$CalculatorScreenKt", "<init>", "()V", .allocRef a1 :: .allocRef a2 :: rest =>
+          if normalizeCalcClass a1 == "ComposableSingletons$CalculatorScreenKt" &&
+             normalizeCalcClass a2 == "ComposableSingletons$CalculatorScreenKt" then
+            .inl (some { st with pc := st.pc + 1, stack := .ext (.companion "ComposableSingletons$CalculatorScreenKt") :: rest })
+          else .inr none
         | "java/lang/Object", "<init>", "()V", .allocRef _ :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := rest })
         | _, _, _, _ => .inr none
@@ -539,18 +590,18 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
           else .inr none
         | "androidx/compose/runtime/internal/ComposableLambdaKt", "composableLambdaInstance",
             "(IZLjava/lang/Object;)Landroidx/compose/runtime/internal/ComposableLambda;",
-            .ext (.closureRef cid) :: trackedVal :: .i32 _ :: rest =>
+            .ext (.closureRef cid ar) :: trackedVal :: .i32 _ :: rest =>
           match trackedVal.asI32? with
-          | some _ => .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest })
+          | some _ => .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid ar) :: rest })
           | none => .inr none
         | "androidx/compose/runtime/internal/ComposableLambdaKt", "rememberComposableLambda",
             "(IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;",
-            changedVal :: .ext .composer :: .ext (.closureRef cid) :: trackedVal :: .i32 _ :: rest =>
+            changedVal :: .ext .composer :: .ext (.closureRef cid ar) :: trackedVal :: .i32 _ :: rest =>
           match trackedVal.asI32?, changedVal.asI32? with
           | some _, some _ =>
             match Compose.readRememberSlot? st.heap.composer with
             | some (_, comp1) =>
-              let newVal : JvmVal := .ext (.closureRef cid)
+              let newVal : JvmVal := .ext (.closureRef cid ar)
               match Compose.writeRememberSlot? comp1 newVal with
               | some comp2 =>
                 .inl (some { st with pc := st.pc + 1, stack := newVal :: rest, heap := { st.heap with composer := comp2 } })
@@ -558,20 +609,20 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
             | none => .inr none
           | _, _ => .inr none
         | "com/jakewharton/mosaic/layout/KeyModifierKt", "onKeyEvent", _,
-            .ext (.closureRef cid) :: .ext (.modifier _) :: rest =>
+            .ext (.closureRef cid 1) :: .ext (.modifier _) :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .ext (.modifier (some cid)) :: rest })
         | "com/jakewharton/mosaic/ui/Text", "Text-cbmis8g", _,
             .i32 dfltMask :: _ch :: .ext .composer :: _a6 :: _a5 :: _a4 :: _a3 :: _a2 :: modV :: .str text :: rest =>
           let modOk := if (dfltMask &&& 2) != 0 then (extractCalcModHandler? modV).isSome
             else match modV with | .ext (.modifier _) => true | _ => false
-          if (dfltMask &&& 124) == 124 && modOk then
+          if (dfltMask &&& 1) == 0 && (dfltMask &&& 124) == 124 && modOk then
             let heap' := emitMosaicNode st.heap (.text text)
             .inl (some { st with pc := st.pc + 1, stack := rest, heap := heap' })
           else .inr none
         | "com/jakewharton/mosaic/ui/Row", "Row", _,
-            .i32 dfltMask :: _ch :: .ext .composer :: .ext (.closureRef cid) :: _align :: _arr :: modV :: rest =>
+            .i32 dfltMask :: _ch :: .ext .composer :: .ext (.closureRef cid 3) :: _align :: _arr :: modV :: rest =>
           let handlerOpt? : Option (Option Nat) :=
-            if (dfltMask &&& 6) != 6 then none
+            if (dfltMask &&& 8) != 0 || (dfltMask &&& 6) != 6 then none
             else if (dfltMask &&& 1) != 0 then
               match modV with | .null => some none | .ext (.modifier _) => some none | _ => none
             else match modV with | .ext (.modifier h?) => some h? | _ => none
@@ -589,9 +640,9 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
             | none => .inr none
           | none => .inr none
         | "com/jakewharton/mosaic/ui/Column", "Column", _,
-            .i32 dfltMask :: _ch :: .ext .composer :: .ext (.closureRef cid) :: _align :: _arr :: modV :: rest =>
+            .i32 dfltMask :: _ch :: .ext .composer :: .ext (.closureRef cid 3) :: _align :: _arr :: modV :: rest =>
           let handlerOpt? : Option (Option Nat) :=
-            if (dfltMask &&& 6) != 6 then none
+            if (dfltMask &&& 8) != 0 || (dfltMask &&& 6) != 6 then none
             else if (dfltMask &&& 1) != 0 then
               match modV with | .null => some none | .ext (.modifier _) => some none | _ => none
             else match modV with | .ext (.modifier h?) => some h? | _ => none
@@ -632,23 +683,29 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
               .inl (some { st with pc := st.pc + 1, stack := v :: rest, heap := { st.heap with composer := comp' } })
             | none => .inr none
           | "androidx/compose/runtime/MutableState", "setValue", newVal :: .ext (.stateRef sid) :: rest =>
-            match Compose.writeMutableState (Jvm.JvmVal.beqVal beqCalcExt) st.heap.composer sid newVal with
-            | some comp' =>
-              .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
+            match Compose.readMutableState st.heap.composer sid with
+            | some (oldVal, _) =>
+              match beqCalcStruct? st.jvmHeap oldVal newVal with
+              | some eq =>
+                match Compose.writeMutableState (fun _ _ => eq) st.heap.composer sid newVal with
+                | some comp' =>
+                  .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
+                | none => .inr none
+              | none => .inr none
             | none => .inr none
           | "androidx/compose/runtime/ScopeUpdateScope", "updateScope",
               closureVal :: .ext (.scopeUpdateScope gk) :: rest =>
             let comp' := Compose.setGroupRestartClosure st.heap.composer gk closureVal
             .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
-          | "kotlin/jvm/functions/Function1", "invoke", a0 :: .ext (.closureRef cid) :: rest =>
+          | "kotlin/jvm/functions/Function1", "invoke", a0 :: .ext (.closureRef cid 1) :: rest =>
             match invokeClosure st cid [a0] with
             | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
             | none => .inr none
-          | "kotlin/jvm/functions/Function2", "invoke", a1 :: a0 :: .ext (.closureRef cid) :: rest =>
+          | "kotlin/jvm/functions/Function2", "invoke", a1 :: a0 :: .ext (.closureRef cid 2) :: rest =>
             match invokeClosure st cid [a0, a1] with
             | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
             | none => .inr none
-          | "kotlin/jvm/functions/Function3", "invoke", a2 :: a1 :: a0 :: .ext (.closureRef cid) :: rest =>
+          | "kotlin/jvm/functions/Function3", "invoke", a2 :: a1 :: a0 :: .ext (.closureRef cid 3) :: rest =>
             match invokeClosure st cid [a0, a1, a2] with
             | some (res, st') => .inl (some { st' with pc := st.pc + 1, stack := res :: rest })
             | none => .inr none
@@ -658,13 +715,13 @@ def mkCalcHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
           let nCaps := (Jvm.parseMethodParamTags desc).length
           if st.stack.length < nCaps then .inr none
           else
-            match extractBsmTarget bsmArg with
-            | some fnTag =>
+            match extractBsmTarget bsmArg, calcSamArity? desc with
+            | some fnTag, some arity =>
               let caps := (st.stack.take nCaps).reverse
               let rest := st.stack.drop nCaps
               let (cid, heap') := allocClosure st.heap fnTag caps
-              .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid) :: rest, heap := heap' })
-            | none => .inr none
+              .inl (some { st with pc := st.pc + 1, stack := .ext (.closureRef cid arity) :: rest, heap := heap' })
+            | _, _ => .inr none
         else .inr none
     }
 
@@ -691,7 +748,7 @@ def dispatchKeyEventJvm (resolveProg : String → Option (List JvmInstr)) (depth
         let subSt : JvmState := {
           pc := 0
           stack := []
-          locals := (assignLinearLocals 0 (captures ++ [.ext (.keyEvent keyStr)])).foldl
+          locals := (assignWideLocals 0 (captures ++ [.ext (.keyEvent keyStr)])).foldl
             (fun loc (i, v) => setLocal loc i v) (fun _ => .i32 0)
           jvmHeap := st.jvmHeap
           heap := st.heap
@@ -711,7 +768,7 @@ def recomposeAppJvm (resolveProg : String → Option (List JvmInstr)) (depth fue
     (st : JvmState) : Option JvmState :=
   let compRecomp := Compose.beginRecompose st.heap.composer
   match Compose.rootRestartClosure? compRecomp with
-  | some (.ext (.closureRef cid)) =>
+  | some (.ext (.closureRef cid 2)) =>
     match st.heap.closures[cid]? with
     | some (fnTag, captures) =>
       match resolveProg fnTag with
@@ -720,7 +777,7 @@ def recomposeAppJvm (resolveProg : String → Option (List JvmInstr)) (depth fue
         let subSt : JvmState := {
           pc := 0
           stack := []
-          locals := (assignLinearLocals 0 (captures ++ [.ext .composer, .i32 0])).foldl
+          locals := (assignWideLocals 0 (captures ++ [.ext .composer, .i32 0])).foldl
             (fun loc (i, v) => setLocal loc i v) (fun _ => .i32 0)
           jvmHeap := st.jvmHeap
           heap := { st.heap with composer := compRecomp, nodeStack := [] }

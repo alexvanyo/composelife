@@ -82,13 +82,13 @@ private instance mkCalcHooks_hasDefaultIsZero (r : String → Option (List JvmIn
 def HasSingletonRowLambdas (jh : Jvm.JvmHeap CalcExt) (closures : Array (String × List JvmVal)) : Prop :=
   ∃ id0 id1 id2 id3,
     jh.getStatic? "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$125313259" =
-      some (.ext (.closureRef id0)) ∧
+      some (.ext (.closureRef id0 3)) ∧
     jh.getStatic? "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$9509460" =
-      some (.ext (.closureRef id1)) ∧
+      some (.ext (.closureRef id1 3)) ∧
     jh.getStatic? "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$2033009011" =
-      some (.ext (.closureRef id2)) ∧
+      some (.ext (.closureRef id2 3)) ∧
     jh.getStatic? "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$-238458734" =
-      some (.ext (.closureRef id3)) ∧
+      some (.ext (.closureRef id3 3)) ∧
     jh.getStatic? "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "INSTANCE" =
       some (.ext (.companion "ComposableSingletons$CalculatorScreenKt")) ∧
     closures[id0]? = some ("ComposableSingletons$CalculatorScreenKt.lambda_125313259$lambda$0", []) ∧
@@ -202,10 +202,12 @@ private theorem runFast_newClass {d f pc fuel : Nat} {prog rest : List JvmInstr}
   simp [hnsb]
 
 private theorem runFast_invokespecial_singletonInit {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {c1 c2 : String} {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
+    {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "<init>" "()V" :: rest)
-        ⟨pc, .allocRef c1 :: .allocRef c2 :: stack, locs, jh, hp⟩ =
+        ⟨pc, .allocRef "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" ::
+          .allocRef "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" :: stack,
+          locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
         ⟨pc + 1, .ext (.companion "ComposableSingletons$CalculatorScreenKt") :: stack, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
@@ -230,22 +232,22 @@ private theorem runFast_checkcast_fn3 {d f pc fuel : Nat} {prog rest : List JvmI
     {cid : Nat} {stack : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.checkcast "kotlin/jvm/functions/Function3" :: rest)
-        ⟨pc, .ext (.closureRef cid) :: stack, locs, jh, hp⟩ =
+        ⟨pc, .ext (.closureRef cid 3) :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, .ext (.closureRef cid) :: stack, locs, jh, hp⟩ := by
+        ⟨pc + 1, .ext (.closureRef cid 3) :: stack, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
   dsimp [Jvm.stepInstr, Jvm.evalCheckCast, mkCalcHooks]
   rfl
 
 private theorem runFast_composableLambdaInstance {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {key tracked : UInt32} {cid : Nat} {stack : List JvmVal} {locs : Nat → JvmVal}
+    {key tracked : UInt32} {cid arity : Nat} {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap} :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "androidx/compose/runtime/internal/ComposableLambdaKt" "composableLambdaInstance"
           "(IZLjava/lang/Object;)Landroidx/compose/runtime/internal/ComposableLambda;" :: rest)
-        ⟨pc, .ext (.closureRef cid) :: .i32 tracked :: .i32 key :: stack, locs, jh, hp⟩ =
+        ⟨pc, .ext (.closureRef cid arity) :: .i32 tracked :: .i32 key :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, .ext (.closureRef cid) :: stack, locs, jh, hp⟩ := by
+        ⟨pc + 1, .ext (.closureRef cid arity) :: stack, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
   rfl
 
@@ -257,16 +259,17 @@ private theorem runFast_lambda0 {d f pc fuel : Nat} {prog rest : List JvmInstr}
         (.invokedynamic "LambdaMetafactory" bsmArg "()Lkotlin/jvm/functions/Function3;" :: rest)
         ⟨pc, stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, .ext (.closureRef hp.closures.size) :: stack, locs, jh, (allocClosure hp fnTag []).2⟩ := by
+        ⟨pc + 1, .ext (.closureRef hp.closures.size 3) :: stack, locs, jh, (allocClosure hp fnTag []).2⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
   have htags : (Jvm.parseMethodParamTags "()Lkotlin/jvm/functions/Function3;").length = 0 := rfl
   have hbsm : ("LambdaMetafactory" == "makeConcatWithConstants") = false := rfl
   have hlbm : ("LambdaMetafactory" == "LambdaMetafactory") = true := rfl
+  have harity : calcSamArity? "()Lkotlin/jvm/functions/Function3;" = some 3 := rfl
   dsimp only [Jvm.stepInstr, mkCalcHooks]
   rw [hbsm]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [hlbm]
-  simp only [↓reduceIte, htags, hex, Nat.not_lt_zero, List.take_zero, List.drop_zero, List.reverse_nil]
+  simp only [↓reduceIte, htags, hex, harity, Nat.not_lt_zero, List.take_zero, List.drop_zero, List.reverse_nil]
   rfl
 
 private theorem bsm_lambda_125313259 :
@@ -313,10 +316,10 @@ theorem clinit_ComposableSingletons_equiv (d f : Nat) :
         locals := fun _ => .i32 0
         jvmHeap := ((((calcInitJvmHeap.setStatic "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "INSTANCE"
             (.ext (.companion "ComposableSingletons$CalculatorScreenKt")))
-          |>.setStatic "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$125313259" (.ext (.closureRef 0)))
-          |>.setStatic "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$9509460" (.ext (.closureRef 1)))
-          |>.setStatic "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$2033009011" (.ext (.closureRef 2)))
-          |>.setStatic "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$-238458734" (.ext (.closureRef 3))
+          |>.setStatic "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$125313259" (.ext (.closureRef 0 3)))
+          |>.setStatic "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$9509460" (.ext (.closureRef 1 3)))
+          |>.setStatic "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$2033009011" (.ext (.closureRef 2 3)))
+          |>.setStatic "com/alexvanyo/composelife/mosaiccalculator/ComposableSingletons$CalculatorScreenKt" "lambda$-238458734" (.ext (.closureRef 3 3))
         heap := {
           closures := #[
             ("ComposableSingletons$CalculatorScreenKt.lambda_125313259$lambda$0", []),
@@ -723,7 +726,8 @@ theorem CalculatorApp_lambda_1_equiv (d f : Nat) (sid : Nat) (hp : CalcHeap) (jh
   exact ⟨_, hrun, rfl, rfl⟩
 
 theorem CalculatorApp_lambda_2_equiv (d f : Nat) (sid : Nat) (hp : CalcHeap) (jh : Jvm.JvmHeap CalcExt)
-    (cSt : CalculatorState) (comp' : Compose.ComposerModel JvmVal)
+    (oldSt cSt : CalculatorState) (comp' : Compose.ComposerModel JvmVal)
+    (hcell : ∃ id', hp.composer.stateCells.find? (fun (id, _) => id == sid) = some (id', .ext (.calcState oldSt)))
     (hwrite : Compose.writeMutableState (Jvm.JvmVal.beqVal beqCalcExt)
       hp.composer sid (.ext (.calcState cSt)) = some comp') :
     ∃ st',
@@ -765,6 +769,7 @@ theorem CalculatorApp_lambda_2_equiv (d f : Nat) (sid : Nat) (hp : CalcHeap) (jh
          .nop, .vreturn]
         ⟨12, [locs2 5, locs2 2], locs2, jh, hp⟩ = _
     rw [h5, h2]
+    rcases hcell with ⟨id', hcell⟩
     have hset : Jvm.stepInstr hooks
         (.invokeinterface "androidx/compose/runtime/MutableState" "setValue" "(Ljava/lang/Object;)V")
         ⟨12, [.ext (.calcState cSt), .ext (.stateRef sid)], locs2, jh, hp⟩ =
@@ -772,11 +777,25 @@ theorem CalculatorApp_lambda_2_equiv (d f : Nat) (sid : Nat) (hp : CalcHeap) (jh
       have hgen : Jvm.stepInstr hooks
           (.invokeinterface "androidx/compose/runtime/MutableState" "setValue" "(Ljava/lang/Object;)V")
           ⟨12, [.ext (.calcState cSt), .ext (.stateRef sid)], locs2, jh, hp⟩ =
-          match Compose.writeMutableState (Jvm.JvmVal.beqVal beqCalcExt)
-              hp.composer sid (.ext (.calcState cSt)) with
-          | some comp'' => .inl (some ⟨13, [], locs2, jh, { hp with composer := comp'' }⟩)
+          match Compose.readMutableState hp.composer sid with
+          | some (oldVal, _) =>
+            match beqCalcStruct? jh oldVal (.ext (.calcState cSt)) with
+            | some eq =>
+              match Compose.writeMutableState (fun _ _ => eq) hp.composer sid (.ext (.calcState cSt)) with
+              | some comp'' => .inl (some ⟨13, [], locs2, jh, { hp with composer := comp'' }⟩)
+              | none => .inr none
+            | none => .inr none
           | none => .inr none := rfl
-      rw [hgen, hwrite]
+      rw [hgen]
+      simp only [Compose.readMutableState, hcell]
+      have hbeq : beqCalcStruct? jh (.ext (.calcState oldSt)) (.ext (.calcState cSt)) =
+          some (beqCalcExt (.calcState oldSt) (.calcState cSt)) := rfl
+      rw [hbeq]
+      dsimp only
+      have hwrite' : Compose.writeMutableState (fun _ _ => beqCalcExt (.calcState oldSt) (.calcState cSt))
+          hp.composer sid (.ext (.calcState cSt)) = some comp' := by
+        simpa [Compose.writeMutableState, hcell, Jvm.JvmVal.beqVal] using hwrite
+      rw [hwrite']
     rw [Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp) hset rfl]
     rw [runFast_nop]
     rfl
@@ -968,7 +987,7 @@ theorem runFast_composerChanged {d f pc fuel : Nat} {prog rest : List JvmInstr}
     {v : JvmVal} {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
     {ch : Bool} {comp' : Compose.ComposerModel JvmVal}
-    (h : Compose.checkChangedSlot? (Jvm.JvmVal.beqVal beqCalcExt) hp.composer v = some (ch, comp')) :
+    (h : Compose.checkChangedSlotWith? (beqCalcStruct? jh) hp.composer v = some (ch, comp')) :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "changed" "(Ljava/lang/Object;)Z" :: rest)
         ⟨pc, v :: .ext .composer :: stack, locs, jh, hp⟩ =
@@ -978,7 +997,7 @@ theorem runFast_composerChanged {d f pc fuel : Nat} {prog rest : List JvmInstr}
   have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
       (.invokeinterface "androidx/compose/runtime/Composer" "changed" "(Ljava/lang/Object;)Z")
       ⟨pc, v :: .ext .composer :: stack, locs, jh, hp⟩ =
-      match Compose.checkChangedSlot? (Jvm.JvmVal.beqVal beqCalcExt) hp.composer v with
+      match Compose.checkChangedSlotWith? (beqCalcStruct? jh) hp.composer v with
       | some (b, c) => .inl (some ⟨pc + 1, .i32 (if b then 1 else 0) :: stack, locs, jh, { hp with composer := c }⟩)
       | none => .inr none := rfl
   rw [hs, h]
@@ -1072,26 +1091,26 @@ theorem runFast_mutableStateOfDefault {d f pc fuel : Nat} {prog rest : List JvmI
   rfl
 
 theorem runFast_rememberComposableLambda {d f pc fuel : Nat} {prog rest : List JvmInstr}
-    {ch tracked : UInt32} {cid : Nat} {key : UInt32} {stack : List JvmVal} {locs : Nat → JvmVal}
+    {ch tracked : UInt32} {cid arity : Nat} {key : UInt32} {stack : List JvmVal} {locs : Nat → JvmVal}
     {jh : Jvm.JvmHeap CalcExt} {hp : CalcHeap}
     {prev? : Option JvmVal} {comp1 comp2 : Compose.ComposerModel JvmVal}
     (hread : Compose.readRememberSlot? hp.composer = some (prev?, comp1))
-    (hwrite : Compose.writeRememberSlot? comp1 (.ext (.closureRef cid)) = some comp2) :
+    (hwrite : Compose.writeRememberSlot? comp1 (.ext (.closureRef cid arity)) = some comp2) :
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "androidx/compose/runtime/internal/ComposableLambdaKt" "rememberComposableLambda"
           "(IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;" :: rest)
-        ⟨pc, .i32 ch :: .ext .composer :: .ext (.closureRef cid) :: .i32 tracked :: .i32 key :: stack, locs, jh, hp⟩ =
+        ⟨pc, .i32 ch :: .ext .composer :: .ext (.closureRef cid arity) :: .i32 tracked :: .i32 key :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
-        ⟨pc + 1, .ext (.closureRef cid) :: stack, locs, jh, { hp with composer := comp2 }⟩ := by
+        ⟨pc + 1, .ext (.closureRef cid arity) :: stack, locs, jh, { hp with composer := comp2 }⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl
   have hs : Jvm.stepInstr (mkCalcHooks calcProgLookup (d + 1) f)
       (.invokestatic "androidx/compose/runtime/internal/ComposableLambdaKt" "rememberComposableLambda"
         "(IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;")
-      ⟨pc, .i32 ch :: .ext .composer :: .ext (.closureRef cid) :: .i32 tracked :: .i32 key :: stack, locs, jh, hp⟩ =
+      ⟨pc, .i32 ch :: .ext .composer :: .ext (.closureRef cid arity) :: .i32 tracked :: .i32 key :: stack, locs, jh, hp⟩ =
       match Compose.readRememberSlot? hp.composer with
       | some (_, c1) =>
-        match Compose.writeRememberSlot? c1 (.ext (.closureRef cid)) with
-        | some c2 => .inl (some ⟨pc + 1, .ext (.closureRef cid) :: stack, locs, jh, { hp with composer := c2 }⟩)
+        match Compose.writeRememberSlot? c1 (.ext (.closureRef cid arity)) with
+        | some c2 => .inl (some ⟨pc + 1, .ext (.closureRef cid arity) :: stack, locs, jh, { hp with composer := c2 }⟩)
         | none => .inr none
       | none => .inr none := rfl
   rw [hs, hread]
@@ -1104,7 +1123,7 @@ theorem runFast_onKeyEvent {d f pc fuel : Nat} {prog rest : List JvmInstr}
     Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) (fuel + 1) prog pc
         (.invokestatic "com/jakewharton/mosaic/layout/KeyModifierKt" "onKeyEvent"
           "(Lcom/jakewharton/mosaic/modifier/Modifier;Lkotlin/jvm/functions/Function1;)Lcom/jakewharton/mosaic/modifier/Modifier;" :: rest)
-        ⟨pc, .ext (.closureRef cid) :: .ext (.modifier prevH?) :: stack, locs, jh, hp⟩ =
+        ⟨pc, .ext (.closureRef cid 1) :: .ext (.modifier prevH?) :: stack, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkCalcHooks calcProgLookup (d + 1) f) fuel prog (pc + 1) rest
         ⟨pc + 1, .ext (.modifier (some cid)) :: stack, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) ?_ rfl

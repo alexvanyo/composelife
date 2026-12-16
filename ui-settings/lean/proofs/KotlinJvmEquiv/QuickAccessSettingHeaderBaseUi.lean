@@ -78,8 +78,14 @@ def qahHooks
       Option (List UiNode × Jvm.JvmHeap QahExt × QahHeap)) :
     Jvm.JvmHooks QahExt QahHeap :=
   mkComposeHooks
-    (userEqualsModeled := fun _ => true)
-    (userRefEq? := fun a b => some (a == b))
+    (userEqualsModeled := fun
+      | .stringsSingleton | .singletonsObj | .paramStr _ => true)
+    (userRefEq? := fun a b =>
+      match a, b with
+      | .stringsSingleton, .stringsSingleton => some true
+      | .singletonsObj, .singletonsObj => some true
+      | .stringsSingleton, .singletonsObj | .singletonsObj, .stringsSingleton => some false
+      | _, _ => none)
     (descArity := liftedDescArity)
     (userGetStatic := fun st cls field _ =>
       match st.jvmHeap.getStatic? cls field with

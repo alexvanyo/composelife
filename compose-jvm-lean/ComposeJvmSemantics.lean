@@ -493,7 +493,9 @@ def checkCastComposeExt {UserExt : Type}
     | .boxScope, "androidx/compose/foundation/layout/BoxScope" => some (.ext e)
     | .rowScope, "androidx/compose/foundation/layout/RowScope" => some (.ext e)
     | .columnScope, "androidx/compose/foundation/layout/ColumnScope" => some (.ext e)
-    | .windowInsets _, "androidx/compose/foundation/layout/WindowInsets" => some (.ext e)
+    | .windowInsets "Companion", "androidx/compose/foundation/layout/WindowInsets$Companion" => some (.ext e)
+    | .windowInsets tag, "androidx/compose/foundation/layout/WindowInsets" =>
+      if tag != "Companion" then some (.ext e) else none
     | .animationSpec _ _ _, "androidx/compose/animation/core/AnimationSpec"
     | .animationSpec _ _ _, "androidx/compose/animation/core/FiniteAnimationSpec" => some (.ext e)
     | .interactionSource _, "androidx/compose/foundation/interaction/MutableInteractionSource" => some (.ext e)
@@ -520,6 +522,15 @@ private def beqFloatCompose (a b : Float32) : Bool :=
 private def beqDoubleCompose (a b : Float) : Bool :=
   a == b
 
+private def isNotNaNBits32 (bits : UInt32) : Bool :=
+  (bits &&& 0x7FFFFFFF) ≤ 0x7F800000
+
+private def beqFloatBoxedCompose (a b : Float32) : Bool :=
+  decide (a = b)
+
+private def beqDoubleBoxedCompose (a b : Float) : Bool :=
+  decide (a = b)
+
 /-- Whether `Object.equals` on a `ComposeExt` value is faithfully modeled by derived `DecidableEq`.
     Returns `false` for payloadless/opaque reference-equality Compose runtime objects
     (`.tooltipState`, `.colorScheme`, `.coroutineScope`, `.drawScope`,
@@ -531,14 +542,14 @@ def composeExtEqualsModeled {UserExt : Type}
   | .modifier (_ :: _) => false
   | .alignment _ => true
   | .arrangement _ => true
-  | .arrangementSpacedBy dpBits => !(Float32.ofBits dpBits).isNaN
+  | .arrangementSpacedBy dpBits => isNotNaNBits32 dpBits
   | .iconVector _ => true
   | .toggleableState _ => true
   | .role _ => true
-  | .windowInsets _ => true
+  | .windowInsets tag => tag == "Companion"
   | .boxedColor _ => true
   | .animationSpec d s true =>
-    !(Float32.ofBits d).isNaN && !(Float32.ofBits s).isNaN && d != 0x80000000 && s != 0x80000000
+    isNotNaNBits32 d && isNotNaNBits32 s && d != 0x80000000 && s != 0x80000000
   | .animationSpec _ _ false => false
   | .composerEmpty => true
   | .rowScope => true
@@ -555,8 +566,8 @@ def composeExtEqualsModeled {UserExt : Type}
 
 def beqComposeStructVal {UserExt : Type} [DecidableEq UserExt] :
     Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Bool
-  | .f32 a, .f32 b => beqFloatCompose a b
-  | .f64 a, .f64 b => beqDoubleCompose a b
+  | .f32 a, .f32 b => beqFloatBoxedCompose a b
+  | .f64 a, .f64 b => beqDoubleBoxedCompose a b
   | .pair a1 a2, .pair b1 b2 => beqComposeStructVal a1 b1 && beqComposeStructVal a2 b2
   | a, b => Jvm.JvmVal.beqVal (fun x y => x == y) a b
 
@@ -649,6 +660,8 @@ def composeExtRefEq? {UserExt : Type} [DecidableEq UserExt]
   | .interactionSource a, .interactionSource b => some (a == b)
   | .animationSpec _ _ _, .animationSpec _ _ _ => none
   | .user u1, .user u2 => userRefEq? u1 u2
+  | .user _, .composerEmpty | .composerEmpty, .user _ => some false
+  | .user _, _ | _, .user _ => none
   | _, _ => some false
 
 /-- Fail-closed reference-identity comparison for `Composer.changedInstance` (`!==` on JVM references):
@@ -658,16 +671,7 @@ def beqComposeRef? {UserExt : Type} [DecidableEq UserExt]
     (userRefEq? : UserExt → UserExt → Option Bool := fun _ _ => none) :
     Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Option Bool
   | a, b =>
-    match Jvm.JvmVal.refEq? (composeExtRefEq? userRefEq?) a b (fun | .composerEmpty => true | _ => false) with
-    | some eq => some eq
-    | none =>
-      match a, b with
-      | .i32 x, .i32 y => some (x == y)
-      | .i64 x, .i64 y => some (x == y)
-      | .f32 x, .f32 y => some (beqFloatCompose x y)
-      | .f64 x, .f64 y => some (beqDoubleCompose x y)
-      | .bool x, .bool y => some (x == y)
-      | _, _ => none
+    Jvm.JvmVal.refEq? (composeExtRefEq? userRefEq?) a b (fun | .composerEmpty => true | _ => false)
 
 /-- Reference-identity comparison helper returning `Bool`. -/
 def beqComposeRef {UserExt : Type} [DecidableEq UserExt]
@@ -717,7 +721,8 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
       if arity != extraArgs.length then none
       else
         match getLambda? hp capId with
-        | some (_, cs) => invokeComposableLambda target cs extraArgs jh hp
+        | some (storedTarget, cs) =>
+          if storedTarget == target then invokeComposableLambda target cs extraArgs jh hp else none
         | none => none
     | _ => none
   { isSubtypeOf := isSubtypeOf
@@ -828,7 +833,17 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
           | "androidx/compose/runtime/Composer", "startReusableNode", [.ext .composer] =>
             some (none, jh, hp)
           | "androidx/compose/runtime/Composer", "changed", [.ext .composer, v] =>
-            (Compose.checkChangedSlotWith? (beqComposeStruct? userEqualsModeled jh) hp.composer v).map
+            let cmp : Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Option Bool :=
+              if desc == "(F)Z" then fun a b =>
+                match a, b with
+                | .f32 x, .f32 y => some (beqFloatCompose x y)
+                | _, _ => some false
+              else if desc == "(D)Z" then fun a b =>
+                match a, b with
+                | .f64 x, .f64 y => some (beqDoubleCompose x y)
+                | _, _ => some false
+              else beqComposeStruct? userEqualsModeled jh
+            (Compose.checkChangedSlotWith? cmp hp.composer v).map
               fun (changed, comp') =>
                 (some (.i32 (if changed then 1 else 0)), jh, { hp with composer := comp' })
           | "androidx/compose/runtime/Composer", "changedInstance", [.ext .composer, v] =>
@@ -1511,9 +1526,11 @@ def recomposeComposeUi {UserExt UserHeap : Type} [Inhabited UserHeap]
   match Compose.rootRestartClosure? hpRecomp.composer with
   | some (.ext (.lambda target capId 2)) =>
     match getLambda? hpRecomp capId, resolveRestartProg target with
-    | some (_, caps), some prog =>
-      let st0 := initComposeState (argsToLocalSlots (caps ++ [.ext .composer, .i32 0])) hpRecomp st.jvmHeap
-      Jvm.runJvmResFast hooks fuel prog 0 prog st0
+    | some (storedTarget, caps), some prog =>
+      if storedTarget == target then
+        let st0 := initComposeState (argsToLocalSlots (caps ++ [.ext .composer, .i32 0])) hpRecomp st.jvmHeap
+        Jvm.runJvmResFast hooks fuel prog 0 prog st0
+      else none
     | _, _ => none
   | _ => none
 
@@ -1526,9 +1543,9 @@ theorem recomposeComposeUi_sound {UserExt UserHeap : Type} [Inhabited UserHeap]
     {st endSt : Jvm.JvmState (ComposeExt UserExt) (ComposeHeap UserExt UserHeap)}
     {ret : Jvm.JvmVal (ComposeExt UserExt)}
     (h : recomposeComposeUi hooks resolveRestartProg fuel st = some (ret, endSt)) :
-    ∃ target capId t' caps prog,
+    ∃ target capId caps prog,
       Compose.rootRestartClosure? (beginRecomposeHeap st.heap).composer = some (.ext (.lambda target capId 2)) ∧
-      getLambda? (beginRecomposeHeap st.heap) capId = some (t', caps) ∧
+      getLambda? (beginRecomposeHeap st.heap) capId = some (target, caps) ∧
       resolveRestartProg target = some prog ∧
       Jvm.runJvmRes hooks fuel prog
         (initComposeState (argsToLocalSlots (caps ++ [.ext .composer, .i32 0]))
@@ -1538,9 +1555,14 @@ theorem recomposeComposeUi_sound {UserExt UserHeap : Type} [Inhabited UserHeap]
   split at h
   · rename_i target capId hroot
     split at h
-    · rename_i t' caps prog hlam hprog
-      refine ⟨target, capId, t', caps, prog, hroot, hlam, hprog, ?_⟩
-      exact Jvm.runJvmRes_of_runJvmResFast hooks fuel prog 0 prog _ (ret, endSt) rfl rfl h
+    · rename_i storedTarget caps prog hlam hprog
+      split at h
+      · rename_i ht
+        have htEq : storedTarget = target := eq_of_beq ht
+        rw [htEq] at hlam
+        refine ⟨target, capId, caps, prog, hroot, hlam, hprog, ?_⟩
+        exact Jvm.runJvmRes_of_runJvmResFast hooks fuel prog 0 prog _ (ret, endSt) rfl rfl h
+      · cases h
     · cases h
   · cases h
 

@@ -25,23 +25,23 @@ set_option maxRecDepth 8000
 set_option maxHeartbeats 600000
 
 def qahProjPass1 (r : Option (QahVal × Jvm.JvmState QahExt QahHeap)) :
-    Option (Compose.GroupPath × Bool × Bool × List QahVal) :=
+    Option (Compose.GroupPath × Int32 × Option QahVal × Bool × Bool × List QahVal) :=
   match r with
   | some (.unit, st1) =>
     match st1.heap.composer.groups with
-    | g :: _ => some (g.path, g.dirty, st1.heap.composer.traceEnabled, g.slots.take 4)
+    | g :: _ => some (g.path, g.key, g.dataKey?, g.dirty, st1.heap.composer.traceEnabled, g.slots.take 4)
     | [] => none
   | _ => none
 
 def qahCheckPass1 (isFavorite hasOpen : Bool) :
-    Option (Compose.GroupPath × Bool × Bool × List QahVal) :=
+    Option (Compose.GroupPath × Int32 × Option QahVal × Bool × Bool × List QahVal) :=
   qahProjPass1
     (Jvm.runJvmResFast (qahHooks qahExecMid) 550 QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog 0
       QuickAccessSettingHeaderKt_QuickAccessSettingHeader_prog (qahInitState isFavorite hasOpen))
 
 def qahExpectedPass1 (isFavorite hasOpen : Bool) :
-    Compose.GroupPath × Bool × Bool × List QahVal :=
-  ([(0, -563313641)], false, false,
+    Compose.GroupPath × Int32 × Option QahVal × Bool × Bool × List QahVal :=
+  ([(0, -563313641)], -563313641, none, false, false,
    [.i32 (if isFavorite then 1 else 0),
     .ext (.lambda "setIsFavorite" 0),
     .ext (.modifier []),

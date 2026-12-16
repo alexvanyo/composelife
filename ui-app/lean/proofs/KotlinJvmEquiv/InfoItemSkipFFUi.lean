@@ -24,9 +24,6 @@ open ComposeJvm
 set_option maxRecDepth 8000
 set_option maxHeartbeats 1600000
 
-theorem infoRunThreePass_ff (s : String) :
-    infoRunThreePass false false s = some (.unit, .unit, .unit, true, [], false, infoItemUi true false s) := rfl
-
 theorem infoRunThreePass_of_parts (isEditing isChecked : Bool) (s : String)
     (hp1 hp2 : InfoHeap) (jh1 jh2 : Jvm.JvmHeap InfoExt)
     (h1 : (Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
@@ -98,8 +95,40 @@ private def skipLam1Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.InfoItem$lambda$1:(Landroidx/compose/foundation/layout/ColumnScope;Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 private def skipLam1Caps (isEditing : Bool) : List InfoVal :=
-  [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState isEditing)),
+  [.ext .columnScope, .ext (.user (.contentObj 0)), .ext (.user (.targetState isEditing)),
    .ext (.modifier []), .i32 0, .i32 0]
+
+def infoPass1HeapFF (s : String) : InfoHeap :=
+  { composer :=
+      { inserting := false
+        groups :=
+          [ { path := [(0, 1523818210)]
+              key := 1523818210
+              slots :=
+                [.ext .columnScope, .ext (.user (.contentObj 0)), .ext (.user (.targetState false)),
+                 .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2)]
+              restartClosure? := some (.ext (.lambda skipLam1Sig 1 2)) } ] }
+    lambdas :=
+      [ (1, skipLam1Sig, skipLam1Caps false)
+      , (0, skipLam0Sig, [.ext (.user (.targetState false)), .ext (.user (.contentObj 0))]) ]
+    nextLambdaId := 2
+    updateScopeLambda := some skipLam1Sig
+    user := { isChecked := false, labelText := s, lastTextEditingArg := none } }
+
+def infoPass2HeapFF (s : String) : InfoHeap :=
+  let hp1 := infoPass1HeapFF s
+  { hp1 with
+    composer :=
+      { hp1.composer with
+        groups :=
+          [ { path := [(0, 1523818210)]
+              key := 1523818210
+              slots :=
+                [.ext .columnScope, .ext (.user (.contentObj 0)), .ext (.user (.targetState false)),
+                 .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2)]
+              restartClosure? := some (.ext (.lambda skipLam1Sig 2 2)) } ] }
+    lambdas := (2, skipLam1Sig, skipLam1Caps false) :: hp1.lambdas
+    nextLambdaId := 3 }
 
 def infoPass1HeapFT (s : String) : InfoHeap :=
   { composer :=
@@ -108,7 +137,7 @@ def infoPass1HeapFT (s : String) : InfoHeap :=
           [ { path := [(0, 1523818210)]
               key := 1523818210
               slots :=
-                [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState false)),
+                [.ext .columnScope, .ext (.user (.contentObj 0)), .ext (.user (.targetState false)),
                  .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2),
                  .ext (.lambda skipLam010Sig 1 1), .i32 0,
                  .ext (.composableLambda 1787049282 skipLam021Sig 3 3), .i32 0]
@@ -118,10 +147,10 @@ def infoPass1HeapFT (s : String) : InfoHeap :=
           , { path := [(2, 1865839120), (0, 1523818210)], key := 1865839120 } ] }
     lambdas :=
       [ (4, skipLam1Sig, skipLam1Caps false)
-      , (3, skipLam021Sig, [.ext (.user .contentObj)])
+      , (3, skipLam021Sig, [.ext (.user (.contentObj 0))])
       , (2, skipSingletonLamSig, [])
       , (1, skipLam010Sig, [])
-      , (0, skipLam0Sig, [.ext (.user (.targetState false)), .ext (.user .contentObj)]) ]
+      , (0, skipLam0Sig, [.ext (.user (.targetState false)), .ext (.user (.contentObj 0))]) ]
     nextLambdaId := 5
     updateScopeLambda := some skipLam1Sig
     user := { isChecked := true, labelText := s, lastTextEditingArg := some false } }
@@ -135,7 +164,7 @@ def infoPass2HeapFT (s : String) : InfoHeap :=
           [ { path := [(0, 1523818210)]
               key := 1523818210
               slots :=
-                [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState false)),
+                [.ext .columnScope, .ext (.user (.contentObj 0)), .ext (.user (.targetState false)),
                  .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2),
                  .ext (.lambda skipLam010Sig 1 1), .i32 0,
                  .ext (.composableLambda 1787049282 skipLam021Sig 3 3), .i32 0]
@@ -146,6 +175,10 @@ def infoPass2HeapFT (s : String) : InfoHeap :=
     lambdas := (5, skipLam1Sig, skipLam1Caps false) :: hp1.lambdas
     nextLambdaId := 6 }
 
+theorem infoRunThreePass_ff (s : String) :
+    infoRunThreePass false false s = some (.unit, .unit, .unit, true, [], false, infoItemUi true false s) :=
+  infoRunThreePass_of_parts false false s (infoPass1HeapFF s) (infoPass2HeapFF s) {} {} rfl rfl rfl
+
 def infoPass1HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
   { composer :=
       { inserting := false
@@ -153,23 +186,23 @@ def infoPass1HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
           [ { path := [(0, 1523818210)]
               key := 1523818210
               slots :=
-                [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState true)),
+                [.ext .columnScope, .ext (.user (.contentObj 0)), .ext (.user (.targetState true)),
                  .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2),
                  .ext (.lambda skipLam010Sig 2 1), .i32 1,
                  .ext (.composableLambda 1787049282 skipLam021Sig 4 3), .i32 1]
               restartClosure? := some (.ext (.lambda skipLam1Sig 5 2)) }
           , { path := [(0, 1889079829), (0, 1523818210)]
               key := 1889079829
-              slots := [.ext (.user .contentObj), .ext (.lambda skipLam000Sig 1 0)] }
+              slots := [.ext (.user (.contentObj 0)), .ext (.lambda skipLam000Sig 1 0)] }
           , { path := [(1, -1712548507), (0, 1523818210)], key := -1712548507 }
           , { path := [(2, 1865591399), (0, 1523818210)], key := 1865591399 } ] }
     lambdas :=
       [ (5, skipLam1Sig, skipLam1Caps true)
-      , (4, skipLam021Sig, [.ext (.user .contentObj)])
+      , (4, skipLam021Sig, [.ext (.user (.contentObj 0))])
       , (3, skipSingletonLamSig, [])
       , (2, skipLam010Sig, [])
-      , (1, skipLam000Sig, [.ext (.user .contentObj)])
-      , (0, skipLam0Sig, [.ext (.user (.targetState true)), .ext (.user .contentObj)]) ]
+      , (1, skipLam000Sig, [.ext (.user (.contentObj 0))])
+      , (0, skipLam0Sig, [.ext (.user (.targetState true)), .ext (.user (.contentObj 0))]) ]
     nextLambdaId := 6
     updateScopeLambda := some skipLam1Sig
     user := { isChecked := isChecked, labelText := s, lastTextEditingArg := some true } }
@@ -183,14 +216,14 @@ def infoPass2HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
           [ { path := [(0, 1523818210)]
               key := 1523818210
               slots :=
-                [.ext .columnScope, .ext (.user .contentObj), .ext (.user (.targetState true)),
+                [.ext .columnScope, .ext (.user (.contentObj 0)), .ext (.user (.targetState true)),
                  .ext (.modifier []), .ext (.composableLambda 1088402440 skipLam0Sig 0 2),
                  .ext (.lambda skipLam010Sig 2 1), .i32 1,
                  .ext (.composableLambda 1787049282 skipLam021Sig 4 3), .i32 1]
               restartClosure? := some (.ext (.lambda skipLam1Sig 6 2)) }
           , { path := [(0, 1889079829), (0, 1523818210)]
               key := 1889079829
-              slots := [.ext (.user .contentObj), .ext (.lambda skipLam000Sig 1 0)] }
+              slots := [.ext (.user (.contentObj 0)), .ext (.lambda skipLam000Sig 1 0)] }
           , { path := [(1, -1712548507), (0, 1523818210)], key := -1712548507 }
           , { path := [(2, 1865591399), (0, 1523818210)], key := 1865591399 } ] }
     lambdas := (6, skipLam1Sig, skipLam1Caps true) :: hp1.lambdas

@@ -556,6 +556,20 @@ private def fbGetHashSet (hp : FlatBridgeHeap) (id : Nat) : List UInt64 :=
 private def fbSetHashSet (hp : FlatBridgeHeap) (id : Nat) (xs : List UInt64) : FlatBridgeHeap :=
   { hp with hashSets := (id, xs) :: hp.hashSets.filter (fun p => p.1 != id) }
 
+private def fbArenaCellPop? (jh : Jvm.JvmHeap FlatBridgeExt) (hp : FlatBridgeHeap) : FBVal → Option (Array UInt64)
+  | .ext (.arena _) => some hp.cellPop
+  | .heapRef addr =>
+    if isInstanceOfCls jh arenaCls addr then
+      match fbGetField? jh addr "cellPop" with
+      | some (.heapRef popAddr) =>
+        match jh.get? popAddr with
+        | some (.longArray arr) => some arr
+        | _ => none
+      | some (.ext (.cellPopArr arr)) => some arr
+      | _ => none
+    else none
+  | _ => none
+
 private def fbULongArrayGet (arr : Array UInt64) (idx : UInt32) : Option UInt64 :=
   if h : !idx.toBitVec.slt 0#32 ∧ idx.toNat < arr.size then
     some (arr[idx.toNat]'(h.2))
@@ -780,9 +794,23 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
     (isSubtypeOf := fbIsSubtype)
     (instanceOfExt := fun e cls =>
       match e, cls with
-      | .level4 _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$Level4Node" => true
-      | .leafFrame _ _ _, "com/alexvanyo/composelife/algorithm/CellFrame$Leaf" => true
-      | .leafFrame _ _ _, "com/alexvanyo/composelife/algorithm/CellFrame" => true
+      | .level4 _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$Level4Node"
+      | .level4 _ _ _ _, "com/alexvanyo/composelife/model/MacroCell"
+      | .cellNode _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell$CellNode"
+      | .cellNode _ _ _ _ _, "com/alexvanyo/composelife/model/MacroCell"
+      | .macroCell _, "com/alexvanyo/composelife/model/MacroCell"
+      | .leafFrame _ _ _, "com/alexvanyo/composelife/algorithm/CellFrame$Leaf"
+      | .leafFrame _ _ _, "com/alexvanyo/composelife/algorithm/CellFrame"
+      | .boxedOffset _, "androidx/compose/ui/unit/IntOffset"
+      | .boxedInt _, "java/lang/Integer"
+      | .boxedInt _, "java/lang/Number"
+      | .boxedUInt _, "kotlin/UInt"
+      | .boxedULong _, "kotlin/ULong"
+      | .pairVal _ _, "kotlin/Pair"
+      | .offsetSet _ _, "java/lang/Iterable"
+      | .offsetSet _ _, "java/util/Collection"
+      | .offsetSet _ _, "java/util/Set"
+      | .cellState _ _, "com/alexvanyo/composelife/model/CellState" => true
       | _, _ => false)
     (checkCastExt := fun cls e =>
       match e, cls with
@@ -1191,18 +1219,17 @@ def fbHooks : Jvm.JvmHooks FlatBridgeExt FlatBridgeHeap :=
           some (none, jh', st.heap)
         else none
       | "com/alexvanyo/composelife/model/FlatHashLifeCellState", "<init>",
-          [.heapRef addr, .i64 off, .i32 rid, ar, .null] =>
-        if isInstanceOfCls st.jvmHeap flatStateCls addr && isArenaVal st.jvmHeap ar then
-          let jh' := st.jvmHeap.set addr
-            (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", ar)])
-          some (none, jh', st.heap)
-        else none
+          [.heapRef addr, .i64 off, .i32 rid, ar, .null]
       | "com/alexvanyo/composelife/model/FlatHashLifeCellState", "<init>",
           [.heapRef addr, .i64 off, .i32 rid, ar] =>
         if isInstanceOfCls st.jvmHeap flatStateCls addr && isArenaVal st.jvmHeap ar then
-          let jh' := st.jvmHeap.set addr
-            (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", ar)])
-          some (none, jh', st.heap)
+          match fbArenaCellPop? st.jvmHeap st.heap ar >>= fun popArr => fbULongArrayGet popArr rid with
+          | some pop =>
+            let jh' := st.jvmHeap.set addr
+              (.instance flatStateCls
+                [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", ar), ("population", .i64 pop)])
+            some (none, jh', st.heap)
+          | none => none
         else none
       | "com/alexvanyo/composelife/model/FlatHashLifeCellState", "containsOffset--gyyYBs",
           [.heapRef addr, .i64 elem] =>
@@ -1357,6 +1384,29 @@ private theorem mkSimpleHooks_stepInvokeInterface_two {Ext Heap : Type}
   dsimp only [mkSimpleHooks]
   have hpop : popArgs (countDescArgs desc + 1) st.stack = some ([v0, v1], []) := by
     rw [hstk, hdesc]; rfl
+  rw [hpop]
+  dsimp only
+  rw [hinv]
+
+private theorem mkSimpleHooks_stepInvokeSpecial_void {Ext Heap : Type}
+    {isSubtypeOf : String → String → Bool}
+    {instanceOfExt : Ext → String → Bool}
+    {checkCastExt : String → Ext → Option (Jvm.JvmVal Ext)}
+    {beqRefExt : Ext → Ext → Option Bool}
+    {getStatic : Jvm.JvmState Ext Heap → String → String → String → Option (Jvm.JvmVal Ext)}
+    {invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic :
+      Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
+        Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap)}
+    {formatConcatArgExt : Jvm.JvmHeap Ext → Heap → Jvm.JvmVal Ext → Option String}
+    (st : Jvm.JvmState Ext Heap) (cls method desc : String) (args rest : List (Jvm.JvmVal Ext))
+    (jh' : Jvm.JvmHeap Ext) (hp' : Heap)
+    (hpop : popArgs (countDescArgs desc + 1) st.stack = some (args, rest))
+    (hinv : invokeSpecial st cls method desc args = some (none, jh', hp')) :
+    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt getStatic
+      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt).stepInvokeSpecial
+      st cls method desc =
+    Sum.inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh', heap := hp' }) := by
+  dsimp only [mkSimpleHooks]
   rw [hpop]
   dsimp only
   rw [hinv]
@@ -1814,36 +1864,6 @@ private theorem fb_step_setRemapCell {pc addr arId : Nat} {arr : Array UInt32} {
         some (none, jh, { hp with remapCellSizeOf := fbUpdateArenaU32 hp.remapCellSizeOf id (UInt32.ofNat a.size) })
       | _, _ => none) = _
     rw [hget]
-
-private theorem mkSimpleHooks_stepInvokeSpecial_void {Ext Heap : Type}
-    {isSubtypeOf : String → String → Bool}
-    {instanceOfExt : Ext → String → Bool}
-    {checkCastExt : String → Ext → Option (Jvm.JvmVal Ext)}
-    {beqRefExt : Ext → Ext → Option Bool}
-    {resolveStatic : Jvm.JvmState Ext Heap → String → String → String → Option (Jvm.JvmVal Ext)}
-    {invokeVirtual : Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
-      Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap)}
-    {invokeInterface : Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
-      Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap)}
-    {invokeSpecial : Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
-      Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap)}
-    {invokeStatic : Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
-      Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap)}
-    {invokeDynamic : Jvm.JvmState Ext Heap → String → String → String → List (Jvm.JvmVal Ext) →
-      Option (Option (Jvm.JvmVal Ext) × Jvm.JvmHeap Ext × Heap)}
-    {formatConcatArgExt : Jvm.JvmHeap Ext → Heap → Jvm.JvmVal Ext → Option String}
-    {st : Jvm.JvmState Ext Heap} {cls method desc : String}
-    {args rest : List (Jvm.JvmVal Ext)} {jh' : Jvm.JvmHeap Ext} {hp' : Heap}
-    (hpop : popArgs (countDescArgs desc + 1) st.stack = some (args, rest))
-    (hcall : invokeSpecial st cls method desc args = some (none, jh', hp')) :
-    (mkSimpleHooks isSubtypeOf instanceOfExt checkCastExt beqRefExt resolveStatic
-      invokeVirtual invokeInterface invokeSpecial invokeStatic invokeDynamic formatConcatArgExt).stepInvokeSpecial
-        st cls method desc =
-      Sum.inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh', heap := hp' }) := by
-  dsimp only [mkSimpleHooks]
-  rw [hpop]
-  dsimp only
-  rw [hcall]
 
 private theorem fb_step_box_uintArray {pc addr : Nat} {arr : Array UInt32} {stk : List FBVal}
     {ls : Nat → FBVal} {jh : Jvm.JvmHeap FlatBridgeExt} {hp : FlatBridgeHeap}
@@ -3559,30 +3579,33 @@ theorem flat_internMacroCellDag_level4_overflow_and_throws_equiv (arId : Nat) (o
   · rw [fb_runJvm_eq_runJvmRes]
     rfl
 
-theorem flat_internMacroCellDag_nonLevel4_ok_overflow_throws_equiv (arId mcId : Nat) (off : UInt64)
+theorem flat_internMacroCellDag_nonLevel4_ok_overflow_throws_equiv (arId mcId nw ne sw se : Nat) (off : UInt64)
     (internFn : Nat → Nat → FlatBridgeExt → UInt32)
-    (hvalid : internFn 0 arId (.macroCell mcId) ≠ 4294967295) :
+    (hvalid : internFn 0 arId (.cellNode mcId nw ne sw se) ≠ 4294967295) :
+    let node := FlatBridgeExt.cellNode mcId nw ne sw se
     Jvm.runJvm fbHooks 60 FlatHashLifeCellStateKt_internMacroCellDag_prog
-      (initFBState [(0, .ext (.hashLifeState off (.macroCell mcId))), (1, .ext (.arena arId))]
+      (initFBState [(0, .ext (.hashLifeState off node)), (1, .ext (.arena arId))]
         { internFn := internFn }) =
-      some (.ext (.pairVal (.boxedOffset off) (.boxedUInt (internFn 0 arId (.macroCell mcId))))) ∧
+      some (.ext (.pairVal (.boxedOffset off) (.boxedUInt (internFn 0 arId node)))) ∧
     Jvm.runJvm fbHooks 60 FlatHashLifeCellStateKt_internMacroCellDag_prog
-      (initFBState [(0, .ext (.hashLifeState off (.macroCell mcId))), (1, .ext (.arena arId))]
+      (initFBState [(0, .ext (.hashLifeState off node)), (1, .ext (.arena arId))]
         { internFn := fun _ _ _ => 4294967295, overflowOf := fun id => if id == arId then 1 else 0 }) =
       some .null ∧
     Jvm.runJvm fbHooks 60 FlatHashLifeCellStateKt_internMacroCellDag_prog
-      (initFBState [(0, .ext (.hashLifeState off (.macroCell mcId))), (1, .ext (.arena arId))]
+      (initFBState [(0, .ext (.hashLifeState off node)), (1, .ext (.arena arId))]
         { internFn := fun _ _ _ => 4294967295, overflowOf := fun _ => 0 }) =
       none := by
+  dsimp only
+  let node := FlatBridgeExt.cellNode mcId nw ne sw se
   refine ⟨?_, ?_, ?_⟩
-  · have hne : (internFn 0 arId (.macroCell mcId) == 4294967295) = false := beq_false_of_ne hvalid
+  · have hne : (internFn 0 arId node == 4294967295) = false := beq_false_of_ne hvalid
     let hp : FlatBridgeHeap := { internFn := internFn }
-    let st0 := initFBState [(0, .ext (.hashLifeState off (.macroCell mcId))), (1, .ext (.arena arId))] hp
+    let st0 := initFBState [(0, .ext (.hashLifeState off node)), (1, .ext (.arena arId))] hp
     let jh1 : Jvm.JvmHeap FlatBridgeExt := { objects := #[.instance "java/util/LinkedHashMap" []] }
     let locs107 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals
-      2 (.ext (.macroCell mcId))) 3 (.heapRef 0)) 4 (.i32 (internFn 0 arId (.macroCell mcId)))
+      2 (.ext node)) 3 (.heapRef 0)) 4 (.i32 (internFn 0 arId node))
     let st107 : FBState := {
-      pc := 107, stack := [.i32 4294967295, .i32 (internFn 0 arId (.macroCell mcId))],
+      pc := 107, stack := [.i32 4294967295, .i32 (internFn 0 arId node)],
       locals := locs107, jvmHeap := jh1, heap := hp
     }
     have hpre (k : Nat) :
@@ -3593,17 +3616,17 @@ theorem flat_internMacroCellDag_nonLevel4_ok_overflow_throws_equiv (arId mcId : 
         Jvm.runJvmRes fbHooks 34 FlatHashLifeCellStateKt_internMacroCellDag_prog
           { st107 with pc := 108, stack := [] } :=
       runJvmRes_if_icmpeq_ne fbHooks 34 115 FlatHashLifeCellStateKt_internMacroCellDag_prog st107
-        (internFn 0 arId (.macroCell mcId)) 4294967295 [] rfl rfl hne
+        (internFn 0 arId node) 4294967295 [] rfl rfl hne
     rw [fb_runJvm_eq_runJvmRes]
     change (Jvm.runJvmRes fbHooks (35 + 25) FlatHashLifeCellStateKt_internMacroCellDag_prog st0).map Prod.fst = _
     rw [hpre 35, hbr]
     rfl
   · let hp : FlatBridgeHeap :=
       { internFn := fun _ _ _ => 4294967295, overflowOf := fun id => if id == arId then 1 else 0 }
-    let st0 := initFBState [(0, .ext (.hashLifeState off (.macroCell mcId))), (1, .ext (.arena arId))] hp
+    let st0 := initFBState [(0, .ext (.hashLifeState off node)), (1, .ext (.arena arId))] hp
     let jh1 : Jvm.JvmHeap FlatBridgeExt := { objects := #[.instance "java/util/LinkedHashMap" []] }
     let locs117 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals
-      2 (.ext (.macroCell mcId))) 3 (.heapRef 0)) 4 (.i32 4294967295)
+      2 (.ext node)) 3 (.heapRef 0)) 4 (.i32 4294967295)
     have hpre (k : Nat) :
         Jvm.runJvmRes fbHooks (k + 28) FlatHashLifeCellStateKt_internMacroCellDag_prog st0 =
         Jvm.runJvmRes fbHooks k FlatHashLifeCellStateKt_internMacroCellDag_prog
@@ -3762,14 +3785,55 @@ theorem flat_state_init_neg_throws (off : UInt64) (arId : Nat) :
       (initFBState [(0, .heapRef addr), (1, .i64 off), (3, .i32 4294967295), (4, .ext (.arena arId))]
         { cellPop := #[10, 20] } jh) = none := rfl
 
-theorem flat_state_init1_and_clinit_equiv (off : UInt64) (rid : UInt32) (arId : Nat) :
+theorem flat_state_init1_and_clinit_equiv (off : UInt64) (rid : UInt32) (arId : Nat)
+    (cellPop : Array UInt64) (hrid_nonneg : !rid.toBitVec.slt 0#32) (hrid_lt : rid.toNat < cellPop.size) :
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc (.instance flatStateCls [])
     (∃ endSt,
       Jvm.runJvmRes fbHooks 20 FlatHashLifeCellState_init_1_prog
-        (initFBState [(0, .heapRef addr), (1, .i64 off), (3, .i32 rid), (4, .ext (.arena arId))] {} jh) =
+        (initFBState [(0, .heapRef addr), (1, .i64 off), (3, .i32 rid), (4, .ext (.arena arId))]
+          { cellPop := cellPop } jh) =
         some (.unit, endSt)) ∧
-    Jvm.runJvm fbHooks 5 FlatHashLifeCellState_clinit_prog (initFBState []) = some .unit :=
-  ⟨⟨_, rfl⟩, rfl⟩
+    Jvm.runJvm fbHooks 5 FlatHashLifeCellState_clinit_prog (initFBState []) = some .unit := by
+  refine ⟨?_, rfl⟩
+  dsimp only
+  let hp : FlatBridgeHeap := { cellPop := cellPop }
+  let jh0 : Jvm.JvmHeap FlatBridgeExt := { objects := #[.instance flatStateCls []] }
+  let st0 := initFBState [(0, .heapRef 0), (1, .i64 off), (3, .i32 rid), (4, .ext (.arena arId))] hp jh0
+  let jh1 : Jvm.JvmHeap FlatBridgeExt :=
+    { objects := #[.instance flatStateCls
+        [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena arId)),
+         ("population", .i64 cellPop[rid.toNat])]] }
+  let st4 : FBState :=
+    { pc := 4, stack := [.ext (.arena arId), .i32 rid, .i64 off, .heapRef 0],
+      locals := st0.locals, jvmHeap := jh0, heap := hp }
+  have hpre : Jvm.runJvmRes fbHooks 20 FlatHashLifeCellState_init_1_prog st0 =
+      Jvm.runJvmRes fbHooks 16 FlatHashLifeCellState_init_1_prog st4 := rfl
+  have hstep4 :
+      Jvm.stepInstr fbHooks
+        (.invokespecial flatStateCls "<init>" "(JILcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;)V") st4 =
+      Sum.inl (some { st4 with pc := 5, stack := [], jvmHeap := jh1 }) := by
+    have hgen :
+        Jvm.stepInstr fbHooks
+          (.invokespecial flatStateCls "<init>" "(JILcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;)V") st4 =
+        fbHooks.stepInvokeSpecial st4 flatStateCls "<init>"
+          "(JILcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;)V" := rfl
+    rw [hgen]
+    exact mkSimpleHooks_stepInvokeSpecial_void st4 flatStateCls "<init>"
+      "(JILcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;)V"
+      [.heapRef 0, .i64 off, .i32 rid, .ext (.arena arId)] [] jh1 hp rfl (by
+        dsimp only
+        change (match fbULongArrayGet cellPop rid with
+          | some pop =>
+            let jh' := jh0.set 0 (.instance flatStateCls
+              [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena arId)), ("population", .i64 pop)])
+            some (none, jh', hp)
+          | none => none) = _
+        rw [fbULongArrayGet_of_lt cellPop rid hrid_nonneg hrid_lt]
+        rfl)
+  change ∃ endSt, Jvm.runJvmRes fbHooks 20 FlatHashLifeCellState_init_1_prog st0 = some (.unit, endSt)
+  rw [hpre, fb_runRes_nonbranch (instr := .invokespecial flatStateCls "<init>"
+      "(JILcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;)V") rfl rfl hstep4]
+  exact ⟨_, rfl⟩
 
 theorem flat_state_getters_equiv (off : UInt64) (rid : UInt32) (arId : Nat) :
     let (a2, jh2) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
@@ -3865,15 +3929,62 @@ theorem flat_state_containsOffset_and_access_equiv (arId : Nat) (off elem : UInt
       some (.i32 (if coFn addr elem then 1 else 0)) :=
   ⟨rfl, rfl⟩
 
-theorem flat_state_offsetBy_fits_equiv (off delta : UInt64) (rid : UInt32) :
+theorem flat_state_offsetBy_fits_equiv (off delta : UInt64) (rid : UInt32)
+    (cellPop : Array UInt64) (hrid_nonneg : !rid.toBitVec.slt 0#32) (hrid_lt : rid.toNat < cellPop.size) :
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
       (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena 0))])
     ∃ newAddr endSt,
       Jvm.runJvmRes fbHooks 40 FlatHashLifeCellState_offsetBy_prog
-        (initFBState [(0, .heapRef addr), (1, .i64 delta)] { rootFitsFn := fun _ _ _ _ => true } jh) =
+        (initFBState [(0, .heapRef addr), (1, .i64 delta)]
+          { cellPop := cellPop, rootFitsFn := fun _ _ _ _ => true } jh) =
         some (.heapRef newAddr, endSt) ∧
-      fbGetField? endSt.jvmHeap newAddr "offset" = some (.i64 (addIntOffset off delta)) :=
-  ⟨1, _, rfl, rfl⟩
+      fbGetField? endSt.jvmHeap newAddr "offset" = some (.i64 (addIntOffset off delta)) := by
+  dsimp only
+  let hp : FlatBridgeHeap := { cellPop := cellPop, rootFitsFn := fun _ _ _ _ => true }
+  let jh0 : Jvm.JvmHeap FlatBridgeExt :=
+    { objects := #[.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena 0))]] }
+  let st0 := initFBState [(0, .heapRef 0), (1, .i64 delta)] hp jh0
+  let jhPre : Jvm.JvmHeap FlatBridgeExt :=
+    { objects := #[
+        .instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena 0))],
+        .instance flatStateCls []
+      ] }
+  let jhPost : Jvm.JvmHeap FlatBridgeExt :=
+    { objects := #[
+        .instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid), ("arena", .ext (.arena 0))],
+        .instance flatStateCls [("offset", .i64 (addIntOffset off delta)), ("rootNodeId", .i32 rid),
+          ("arena", .ext (.arena 0)), ("population", .i64 cellPop[rid.toNat])]
+      ] }
+  let st11 : FBState :=
+    { pc := 11,
+      stack := [.null, .ext (.arena 0), .i32 rid, .i64 (addIntOffset off delta), .heapRef 1, .heapRef 1],
+      locals := st0.locals, jvmHeap := jhPre, heap := hp }
+  have hpre : Jvm.runJvmRes fbHooks 40 FlatHashLifeCellState_offsetBy_prog st0 =
+      Jvm.runJvmRes fbHooks 29 FlatHashLifeCellState_offsetBy_prog st11 := rfl
+  let ctorDesc := "(JILcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;Lkotlin/jvm/internal/DefaultConstructorMarker;)V"
+  have hstep11 :
+      Jvm.stepInstr fbHooks (.invokespecial flatStateCls "<init>" ctorDesc) st11 =
+      Sum.inl (some { st11 with pc := 12, stack := [.heapRef 1], jvmHeap := jhPost }) := by
+    have hgen :
+        Jvm.stepInstr fbHooks (.invokespecial flatStateCls "<init>" ctorDesc) st11 =
+        fbHooks.stepInvokeSpecial st11 flatStateCls "<init>" ctorDesc := rfl
+    rw [hgen]
+    exact mkSimpleHooks_stepInvokeSpecial_void st11 flatStateCls "<init>" ctorDesc
+      [.heapRef 1, .i64 (addIntOffset off delta), .i32 rid, .ext (.arena 0), .null] [.heapRef 1] jhPost hp rfl (by
+        dsimp only
+        change (match fbULongArrayGet cellPop rid with
+          | some pop =>
+            let jh' := jhPre.set 1 (.instance flatStateCls
+              [("offset", .i64 (addIntOffset off delta)), ("rootNodeId", .i32 rid),
+               ("arena", .ext (.arena 0)), ("population", .i64 pop)])
+            some (none, jh', hp)
+          | none => none) = _
+        rw [fbULongArrayGet_of_lt cellPop rid hrid_nonneg hrid_lt]
+        rfl)
+  change ∃ newAddr endSt, Jvm.runJvmRes fbHooks 40 FlatHashLifeCellState_offsetBy_prog st0 =
+      some (.heapRef newAddr, endSt) ∧ fbGetField? endSt.jvmHeap newAddr "offset" = some (.i64 (addIntOffset off delta))
+  rw [hpre, fb_runRes_nonbranch (instr := .invokespecial flatStateCls "<init>" ctorDesc) rfl rfl hstep11]
+  exact ⟨1, _, rfl, rfl⟩
 
 def fbOffsetFallbackAcc (delta : UInt64) (acc : List UInt64) : List UInt64 → List UInt64
   | [] => acc
@@ -3884,31 +3995,72 @@ def fbOffsetFallbackAcc (delta : UInt64) (acc : List UInt64) : List UInt64 → L
 
 theorem flat_state_offsetBy_fallback_list_equiv_extra
     (off delta : UInt64) (rid : UInt32) (cells : List UInt64)
-    (rf px py : Bool) (hfail : fitsInIntRangeModel rf px py = false) (extra : Nat) :
+    (rf px py : Bool) (hfail : fitsInIntRangeModel rf px py = false)
+    (cellPop : Array UInt64) (hrid_nonneg : !rid.toBitVec.slt 0#32) (hrid_lt : rid.toNat < cellPop.size)
+    (extra : Nat) :
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
       (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid),
         ("arena", .ext (.arena 0)), ("aliveCells", .ext (.offsetSet cells none))])
     Jvm.runJvm fbHooks (23 * cells.length + 40 + extra) FlatHashLifeCellState_offsetBy_prog
       (initFBState [(0, .heapRef addr), (1, .i64 delta)]
-        { rootFitsFn := fun _ _ _ _ => rf, emitsPastXFn := fun _ _ _ => px, emitsPastYFn := fun _ _ _ => py } jh) =
+        { cellPop := cellPop, rootFitsFn := fun _ _ _ _ => rf,
+          emitsPastXFn := fun _ _ _ => px, emitsPastYFn := fun _ _ _ => py } jh) =
     some (.ext (.cellState (fbOffsetFallbackAcc delta [] cells) none)) := by
   dsimp only
   let hp0 : FlatBridgeHeap :=
-    { rootFitsFn := fun _ _ _ _ => rf, emitsPastXFn := fun _ _ _ => px, emitsPastYFn := fun _ _ _ => py }
+    { cellPop := cellPop, rootFitsFn := fun _ _ _ _ => rf,
+      emitsPastXFn := fun _ _ _ => px, emitsPastYFn := fun _ _ _ => py }
   let jh0 : Jvm.JvmHeap FlatBridgeExt :=
     { objects := #[.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid),
         ("arena", .ext (.arena 0)), ("aliveCells", .ext (.offsetSet cells none))]] }
   let st0 := initFBState [(0, .heapRef 0), (1, .i64 delta)] hp0 jh0
+  let jhPre : Jvm.JvmHeap FlatBridgeExt :=
+    { objects := #[
+        .instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid),
+          ("arena", .ext (.arena 0)), ("aliveCells", .ext (.offsetSet cells none))],
+        .instance flatStateCls []
+      ] }
+  let jhPost : Jvm.JvmHeap FlatBridgeExt :=
+    { objects := #[
+        .instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid),
+          ("arena", .ext (.arena 0)), ("aliveCells", .ext (.offsetSet cells none))],
+        .instance flatStateCls [("offset", .i64 (addIntOffset off delta)), ("rootNodeId", .i32 rid),
+          ("arena", .ext (.arena 0)), ("population", .i64 cellPop[rid.toNat])]
+      ] }
   let jhLoop : Jvm.JvmHeap FlatBridgeExt :=
     { objects := #[
         .instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid),
           ("arena", .ext (.arena 0)), ("aliveCells", .ext (.offsetSet cells none))],
         .instance flatStateCls [("offset", .i64 (addIntOffset off delta)), ("rootNodeId", .i32 rid),
-          ("arena", .ext (.arena 0))],
+          ("arena", .ext (.arena 0)), ("population", .i64 cellPop[rid.toNat])],
         .instance "java/util/HashSet" [("setId", .i32 0)]
       ] }
   let locsLoop := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals
     3 (.heapRef 1)) 4 (.ext (.offsetSet cells none))) 5 (.heapRef 2)) 6 (.i32 0)) 7 (.ext (.iterRef 0))
+  let ctorDesc := "(JILcom/alexvanyo/composelife/algorithm/FlatHashLifeArena;Lkotlin/jvm/internal/DefaultConstructorMarker;)V"
+  let st11 : FBState :=
+    { pc := 11,
+      stack := [.null, .ext (.arena 0), .i32 rid, .i64 (addIntOffset off delta), .heapRef 1, .heapRef 1],
+      locals := st0.locals, jvmHeap := jhPre, heap := hp0 }
+  have hstep11 :
+      Jvm.stepInstr fbHooks (.invokespecial flatStateCls "<init>" ctorDesc) st11 =
+      Sum.inl (some { st11 with pc := 12, stack := [.heapRef 1], jvmHeap := jhPost }) := by
+    have hgen :
+        Jvm.stepInstr fbHooks (.invokespecial flatStateCls "<init>" ctorDesc) st11 =
+        fbHooks.stepInvokeSpecial st11 flatStateCls "<init>" ctorDesc := rfl
+    rw [hgen]
+    exact mkSimpleHooks_stepInvokeSpecial_void st11 flatStateCls "<init>" ctorDesc
+      [.heapRef 1, .i64 (addIntOffset off delta), .i32 rid, .ext (.arena 0), .null] [.heapRef 1] jhPost hp0 rfl (by
+        dsimp only
+        change (match fbULongArrayGet cellPop rid with
+          | some pop =>
+            let jh' := jhPre.set 1 (.instance flatStateCls
+              [("offset", .i64 (addIntOffset off delta)), ("rootNodeId", .i32 rid),
+               ("arena", .ext (.arena 0)), ("population", .i64 pop)])
+            some (none, jh', hp0)
+          | none => none) = _
+        rw [fbULongArrayGet_of_lt cellPop rid hrid_nonneg hrid_lt]
+        rfl)
   have hpre : ∀ f,
       Jvm.runJvmRes fbHooks (f + 30) FlatHashLifeCellState_offsetBy_prog st0 =
       Jvm.runJvmRes fbHooks f FlatHashLifeCellState_offsetBy_prog
@@ -3917,18 +4069,17 @@ theorem flat_state_offsetBy_fallback_list_equiv_extra
             hashSets := [(0, [])], nextHashSetId := 1,
             iters := [(0, cells.map (fun p => .ext (.boxedOffset p)))], nextIterId := 1 }⟩ := by
     intro f
-    have h0_15 :
+    have h0_11 :
         Jvm.runJvmRes fbHooks (f + 30) FlatHashLifeCellState_offsetBy_prog st0 =
+        Jvm.runJvmRes fbHooks (f + 19) FlatHashLifeCellState_offsetBy_prog st11 := rfl
+    have h12_15 :
+        Jvm.runJvmRes fbHooks (f + 18) FlatHashLifeCellState_offsetBy_prog
+          { st11 with pc := 12, stack := [.heapRef 1], jvmHeap := jhPost } =
         Jvm.runJvmRes fbHooks (f + 15) FlatHashLifeCellState_offsetBy_prog
           ⟨15, [.i32 (if fitsInIntRangeModel rf px py then 1 else 0)],
-            Jvm.setLocal st0.locals 3 (.heapRef 1),
-            { objects := #[
-                .instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid),
-                  ("arena", .ext (.arena 0)), ("aliveCells", .ext (.offsetSet cells none))],
-                .instance flatStateCls [("offset", .i64 (addIntOffset off delta)), ("rootNodeId", .i32 rid),
-                  ("arena", .ext (.arena 0))]
-              ] }, hp0⟩ := rfl
-    rw [h0_15, hfail]
+            Jvm.setLocal st0.locals 3 (.heapRef 1), jhPost, hp0⟩ := rfl
+    rw [h0_11, fb_runRes_nonbranch (instr := .invokespecial flatStateCls "<init>" ctorDesc) rfl rfl hstep11,
+        h12_15, hfail]
     rfl
   have hloop : ∀ (rem acc : List UInt64) (ls : Nat → FBVal) (f : Nat),
       ls 1 = .i64 delta → ls 5 = .heapRef 2 → ls 7 = .ext (.iterRef 0) →
@@ -4028,38 +4179,45 @@ theorem flat_state_offsetBy_fallback_list_equiv_extra
 
 theorem flat_state_offsetBy_fallback_list_equiv
     (off delta : UInt64) (rid : UInt32) (cells : List UInt64)
-    (rf px py : Bool) (hfail : fitsInIntRangeModel rf px py = false) :
+    (rf px py : Bool) (hfail : fitsInIntRangeModel rf px py = false)
+    (cellPop : Array UInt64) (hrid_nonneg : !rid.toBitVec.slt 0#32) (hrid_lt : rid.toNat < cellPop.size) :
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
       (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid),
         ("arena", .ext (.arena 0)), ("aliveCells", .ext (.offsetSet cells none))])
     Jvm.runJvm fbHooks (23 * cells.length + 40) FlatHashLifeCellState_offsetBy_prog
       (initFBState [(0, .heapRef addr), (1, .i64 delta)]
-        { rootFitsFn := fun _ _ _ _ => rf, emitsPastXFn := fun _ _ _ => px, emitsPastYFn := fun _ _ _ => py } jh) =
+        { cellPop := cellPop, rootFitsFn := fun _ _ _ _ => rf,
+          emitsPastXFn := fun _ _ _ => px, emitsPastYFn := fun _ _ _ => py } jh) =
     some (.ext (.cellState (fbOffsetFallbackAcc delta [] cells) none)) := by
-  simpa using flat_state_offsetBy_fallback_list_equiv_extra off delta rid cells rf px py hfail 0
+  simpa using flat_state_offsetBy_fallback_list_equiv_extra off delta rid cells rf px py hfail
+    cellPop hrid_nonneg hrid_lt 0
 
-theorem flat_state_offsetBy_fallback_equiv (off delta c : UInt64) (rid : UInt32) :
+theorem flat_state_offsetBy_fallback_equiv (off delta c : UInt64) (rid : UInt32)
+    (cellPop : Array UInt64) (hrid_nonneg : !rid.toBitVec.slt 0#32) (hrid_lt : rid.toNat < cellPop.size) :
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
       (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid),
         ("arena", .ext (.arena 0)), ("aliveCells", .ext (.offsetSet [c] none))])
     Jvm.runJvm fbHooks 120 FlatHashLifeCellState_offsetBy_prog
       (initFBState [(0, .heapRef addr), (1, .i64 delta)]
-        { rootFitsFn := fun _ _ _ _ => false, emitsPastXFn := fun _ _ _ => true } jh) =
+        { cellPop := cellPop, rootFitsFn := fun _ _ _ _ => false, emitsPastXFn := fun _ _ _ => true } jh) =
     some (.ext (.cellState [addIntOffset c delta] none)) := by
   simpa [fbOffsetFallbackAcc] using
-    flat_state_offsetBy_fallback_list_equiv_extra off delta rid [c] false true false rfl 57
+    flat_state_offsetBy_fallback_list_equiv_extra off delta rid [c] false true false rfl
+      cellPop hrid_nonneg hrid_lt 57
 
 theorem flat_state_offsetBy_fallback_twoCells_equiv (off delta c1 c2 : UInt64) (rid : UInt32)
-    (hne : addIntOffset c1 delta ≠ addIntOffset c2 delta) :
+    (hne : addIntOffset c1 delta ≠ addIntOffset c2 delta)
+    (cellPop : Array UInt64) (hrid_nonneg : !rid.toBitVec.slt 0#32) (hrid_lt : rid.toNat < cellPop.size) :
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc
       (.instance flatStateCls [("offset", .i64 off), ("rootNodeId", .i32 rid),
         ("arena", .ext (.arena 0)), ("aliveCells", .ext (.offsetSet [c1, c2] none))])
     Jvm.runJvm fbHooks 160 FlatHashLifeCellState_offsetBy_prog
       (initFBState [(0, .heapRef addr), (1, .i64 delta)]
-        { rootFitsFn := fun _ _ _ _ => false, emitsPastXFn := fun _ _ _ => true } jh) =
+        { cellPop := cellPop, rootFitsFn := fun _ _ _ _ => false, emitsPastXFn := fun _ _ _ => true } jh) =
     some (.ext (.cellState [addIntOffset c1 delta, addIntOffset c2 delta] none)) := by
   simpa [fbOffsetFallbackAcc, Ne.symm hne] using
-    flat_state_offsetBy_fallback_list_equiv_extra off delta rid [c1, c2] false true false rfl 74
+    flat_state_offsetBy_fallback_list_equiv_extra off delta rid [c1, c2] false true false rfl
+      cellPop hrid_nonneg hrid_lt 74
 
 theorem flat_state_withCell_noop_equiv (off elem : UInt64) (rid : UInt32) (b : Bool) :
     let (addr, jh) := ({} : Jvm.JvmHeap FlatBridgeExt).alloc

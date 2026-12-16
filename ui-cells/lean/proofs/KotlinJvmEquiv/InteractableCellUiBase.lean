@@ -216,8 +216,8 @@ def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
     (userEqualsModeled := fun
       | .themeObj
       | .drawState _
-      | .roundRectShape _ _
       | .onValueChangeFn => true
+      | .roundRectShape sf cf => !sf.isNaN && !cf.isNaN
       | _ => false)
     (userRefEq? := fun a b =>
       match a, b with

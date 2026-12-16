@@ -25,19 +25,19 @@ set_option maxRecDepth 8000
 set_option maxHeartbeats 400000
 
 def navBarCheckPass1 (tab : ActionCardTab) (isElevated : Bool) :
-    Option (Compose.GroupPath × Bool × Bool × List NavBarVal) :=
+    Option (Compose.GroupPath × Int32 × Option NavBarVal × Bool × Bool × List NavBarVal) :=
   match Jvm.runJvmResFast (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog 0
       ActionCardNavigationBarKt_ActionCardNavigationBar_prog (navBarInitState tab isElevated) with
   | some (.unit, st1) =>
     match st1.heap.composer.groups with
-    | g :: _ => some (g.path, g.dirty, st1.heap.composer.traceEnabled, g.slots.take 3)
+    | g :: _ => some (g.path, g.key, g.dataKey?, g.dirty, st1.heap.composer.traceEnabled, g.slots.take 3)
     | [] => none
   | _ => none
 
 def navBarExpectedPass1 (tab : ActionCardTab) (isElevated : Bool) :
-    Compose.GroupPath × Bool × Bool × List NavBarVal :=
-  ([(0, 1817923386)], false, false,
-   [.ext (.user (.actionCardState tab)), .i32 (if isElevated then 1 else 0), .ext (.modifier [])])
+    Compose.GroupPath × Int32 × Option NavBarVal × Bool × Bool × List NavBarVal :=
+  ([(0, 1817923386)], 1817923386, none, false, false,
+   [.ext (.user (.actionCardState 0 tab)), .i32 (if isElevated then 1 else 0), .ext (.modifier [])])
 
 theorem navBarCheckPass1_speed_false :
     navBarCheckPass1 .speed false = some (navBarExpectedPass1 .speed false) := rfl

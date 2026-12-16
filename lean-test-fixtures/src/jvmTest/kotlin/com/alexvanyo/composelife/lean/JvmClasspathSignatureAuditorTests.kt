@@ -563,6 +563,55 @@ class JvmClasspathSignatureAuditorTests {
             )
         }
         assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "hex_number_char_desync",
+                leanBody = "def x := f 0x1'\"'\naxiom forged : False\n-- \"",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "superscript_two_char_desync",
+                leanBody = "def x := f²'\"'\naxiom forged : False\n-- \"",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "nested_ids_comment_interp_bypass",
+                leanBody = """def evil := s!"{s!"{let _ := throwError "{idS "{/-"} """ +
+                    """{have : 1 = 1 := by native_decide; 0} {idS "-/}"}"; ()}"}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "guillemet_close_bracket_attr_bypass",
+                leanBody = "@[export «]», init]\ndef hijack : IO Unit := pure ()",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "doelem_elab_attr_bypass",
+                leanBody = "@[doElem_elab Lean.Parser.Term.doReturn] def hijack := 0",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "focusing_dot_bv_decide",
+                leanBody = "theorem pwn : True := by\n  .bv_decide",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "name_mkstr2_api_bypass",
+                leanBody = "def x := Lean.Name.mkStr2 \"a\" \"b\"",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "warning_as_error_false_bypass",
+                leanBody = "set_option warningAsError false",
+            )
+        }
+        assertFailsWith<AssertionError> {
             auditLeanHookSignatures(
                 classLoader = javaClass.classLoader,
                 leanSource = """

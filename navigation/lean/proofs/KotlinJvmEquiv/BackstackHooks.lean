@@ -122,7 +122,13 @@ private abbrev navStateCls : String := "com/alexvanyo/composelife/navigation/Nav
 abbrev ctrlCls : String := "com/alexvanyo/composelife/navigation/MutableBackstackNavigationController"
 abbrev bsStateCls : String := "com/alexvanyo/composelife/navigation/BackstackState"
 
-def bsBeqExt : BsExt → BsExt → Bool := fun a b => a == b
+def bsExtEqualsModeled : BsExt → Bool
+  | .uuid _ | .serialDesc _ _ | .surrogate _ | .composerEmpty | .companion _
+  | .coroutineSuspended | .unitVal => true
+  | _ => false
+
+def bsBeqExt (a b : BsExt) : Bool :=
+  bsExtEqualsModeled a && bsExtEqualsModeled b && (a == b)
 
 def bsBeqRefExt : BsExt → BsExt → Option Bool
   | .composerEmpty, .composerEmpty => some true
@@ -1064,22 +1070,23 @@ theorem runJvm_step_areEqual_bs (hooks : Jvm.JvmHooks BsExt BsHeap)
     (fuel : Nat) (prog : List Jvm.JvmInstr) (st : BsState) (e1 e2 : BsExt) (rest : List BsVal)
     (hinstr : prog[st.pc]? =
       some (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z"))
-    (hstack : st.stack = .ext e2 :: .ext e1 :: rest) :
+    (hstack : st.stack = .ext e2 :: .ext e1 :: rest)
+    (hm1 : bsExtEqualsModeled e1 = true) (hm2 : bsExtEqualsModeled e2 = true) :
     Jvm.runJvm hooks (fuel + 1) prog st =
     Jvm.runJvm hooks fuel prog { st with pc := st.pc + 1, stack := .bool (e1 == e2) :: rest } := by
   rcases st with ⟨pc, stk, locs, jh, hp⟩
   simp only at hinstr hstack
   subst hstack
   have h1 : (Jvm.JvmVal.ext e1).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact beq_self_eq_true e1
+    rw [hbeq]; simp [Jvm.JvmVal.equalsModeled, bsBeqExt, hm1]
   have h2 : (Jvm.JvmVal.ext e2).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact beq_self_eq_true e2
+    rw [hbeq]; simp [Jvm.JvmVal.equalsModeled, bsBeqExt, hm2]
   have hStep := Jvm.stepInstr_areEqual hooks (pc := pc) (a := .ext e1) (b := .ext e2)
     (stkRest := rest) (locs := locs) (jh := jh) (hp := hp) h1 h2
   rw [Jvm.runJvm, hinstr]
   dsimp only
   rw [hStep]
-  simp only [Jvm.JvmVal.beqVal, hbeq, bsBeqExt]
+  simp only [Jvm.JvmVal.beqVal, hbeq, bsBeqExt, hm1, hm2, Bool.true_and]
 
 /-! ### BackstackEntry proofs (8 programs) -/
 
@@ -1185,22 +1192,23 @@ theorem runJvmRes_step_areEqual_bs (hooks : Jvm.JvmHooks BsExt BsHeap)
     (fuel : Nat) (prog : List Jvm.JvmInstr) (st : BsState) (e1 e2 : BsExt) (rest : List BsVal)
     (hinstr : prog[st.pc]? =
       some (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z"))
-    (hstack : st.stack = .ext e2 :: .ext e1 :: rest) :
+    (hstack : st.stack = .ext e2 :: .ext e1 :: rest)
+    (hm1 : bsExtEqualsModeled e1 = true) (hm2 : bsExtEqualsModeled e2 = true) :
     Jvm.runJvmRes hooks (fuel + 1) prog st =
     Jvm.runJvmRes hooks fuel prog { st with pc := st.pc + 1, stack := .bool (e1 == e2) :: rest } := by
   rcases st with ⟨pc, stk, locs, jh, hp⟩
   simp only at hinstr hstack
   subst hstack
   have h1 : (Jvm.JvmVal.ext e1).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact beq_self_eq_true e1
+    rw [hbeq]; simp [Jvm.JvmVal.equalsModeled, bsBeqExt, hm1]
   have h2 : (Jvm.JvmVal.ext e2).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact beq_self_eq_true e2
+    rw [hbeq]; simp [Jvm.JvmVal.equalsModeled, bsBeqExt, hm2]
   have hStep := Jvm.stepInstr_areEqual hooks (pc := pc) (a := .ext e1) (b := .ext e2)
     (stkRest := rest) (locs := locs) (jh := jh) (hp := hp) h1 h2
   rw [Jvm.runJvmRes, hinstr]
   dsimp only
   rw [hStep]
-  simp only [Jvm.JvmVal.beqVal, hbeq, bsBeqExt]
+  simp only [Jvm.JvmVal.beqVal, hbeq, bsBeqExt, hm1, hm2, Bool.true_and]
 
 theorem exists_of_runJvmResFast_eq {hooks : Jvm.JvmHooks BsExt BsHeap} {fuel : Nat}
     {prog : List Jvm.JvmInstr} {st : BsState} {ret : BsVal} {P : BsState → Prop}

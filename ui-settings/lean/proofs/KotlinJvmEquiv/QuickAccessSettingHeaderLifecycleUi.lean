@@ -30,6 +30,8 @@ private theorem qah_pass2_skip (isFavorite hasOpen : Bool)
     (restSlots : List QahVal)
     (hgrps : hp1.composer.groups = g :: restGroups)
     (hpath : g.path = [(0, -563313641)])
+    (hkey : g.key = -563313641)
+    (hdata : g.dataKey? = none)
     (hdirty : g.dirty = false)
     (htrace : hp1.composer.traceEnabled = false)
     (hslots : g.slots = .i32 (if isFavorite then 1 else 0) :: .ext (.lambda "setIsFavorite" 0) ::
@@ -41,8 +43,8 @@ private theorem qah_pass2_skip (isFavorite hasOpen : Bool)
   cases hp1 with | mk comp fs rn lam nlam nis sk upd rc ra cd ts usr =>
   cases comp with | mk ins grps gs tco sc nsc tr =>
   cases g with | mk gp gk gdk gsl gdsl gdi gdd grd gdr grc =>
-  dsimp only at hgrps hpath hdirty htrace hslots
-  subst hgrps; subst hpath; subst hdirty; subst htrace; subst hslots
+  dsimp only at hgrps hpath hkey hdata hdirty htrace hslots
+  subst hgrps; subst hpath; subst hkey; subst hdata; subst hdirty; subst htrace; subst hslots
   cases isFavorite <;> cases hasOpen <;>
     exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
 
@@ -72,7 +74,7 @@ theorem quickAccessSettingHeader_skipping_soundness (isFavorite hasOpen : Bool) 
     | nil => rw [hgrps] at heval; cases heval
     | cons g restGroups =>
       simp only [hgrps, Option.some.injEq, Prod.mk.injEq] at heval
-      rcases heval with ⟨hpath, hdirty, htrace, htake⟩
+      rcases heval with ⟨hpath, hkey, hdata, hdirty, htrace, htake⟩
       cases hs0 : g.slots with
       | nil => simp [hs0] at htake
       | cons s0 l1 =>
@@ -93,7 +95,7 @@ theorem quickAccessSettingHeader_skipping_soundness (isFavorite hasOpen : Bool) 
                 rw [hs0, hs1, hs2, hs3]
               have ⟨st2, hrun2, hsk2, hn2⟩ :=
                 qah_pass2_skip isFavorite hasOpen st1.heap st1.jvmHeap g restGroups restSlots
-                  hgrps hpath hdirty htrace hslots
+                  hgrps hpath hkey hdata hdirty htrace hslots
               exact ⟨st1, st2, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h1, hrun2, hsk2, hn2⟩
 
 end UiSettings.KotlinJvmVerification

@@ -36,63 +36,76 @@ private val forbiddenLeanBodyRules = listOf(
     "by_elab" to Regex("""\bby_elab\b"""),
     "#eval" to Regex("""(?<![A-Za-z0-9_])#eval\b"""),
     "#exit" to Regex("""(?<![A-Za-z0-9_])#exit\b"""),
-    "elab" to Regex("""\belab(?:_rules)?\b"""),
-    "macro" to Regex("""\bmacro(?:_rules)?\b"""),
-    "simproc" to Regex("""\b(?:builtin_)?d?simproc(?:_decl)?\b"""),
-    "syntax" to Regex("""\b(?:syntax|declare_syntax_cat)\b"""),
+    "elab" to Regex("""\b(?:builtin_)?elab(?:_rules)?\b"""),
+    "macro" to Regex("""\b(?:builtin_)?macro(?:_rules)?\b"""),
+    "simproc" to Regex(
+        """\b(?:builtin_)?(?:d?simproc(?:_decl)?|cbv_simproc(?:_decl)?|sevalproc|grind_propagator)\b""",
+    ),
+    "syntax" to Regex(
+        """\b(?:(?:builtin_)?syntax|declare_syntax_cat|register_simp_attr|register_option|""" +
+            """register_label_attr|register_tactic_extension|register_linter_set|register_error_explanation)\b""",
+    ),
     "initialize" to Regex("""\b(?:builtin_)?initialize\b"""),
-    "debug/trust option" to Regex("""\bset_option\s+(?:debug|trust)"""),
+    "debug/trust/warningAsError/warn.sorry option" to
+        Regex("""\bset_option\s+(?:debug|trust|warningAsError|warn\.sorry|sorryAsError)"""),
     "sorry" to Regex("""\bsorry\b"""),
     "admit" to Regex("""\badmit\b"""),
     "message interpolation (m!...)" to Regex("""(?<![`.\w])m!(?![`.\w'!])"""),
     "environment/state mutation or dynamic syntax API" to
         Regex(
-            """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile|""" +
+            """(?<![`\w])(?:addDecl|addDeclCore|addDeclWithoutChecking|addAndCompile\w*|""" +
                 """setEnv|modifyEnv|Environment\.add|Attribute\.add|\bAttribute\b|\bEnvironment\b|""" +
-                """liftCoreM|CoreM|monadLift|\bliftM\b|modifyThe|modifyGetThe|setThe|withReader|""" +
-                """MonadState|MonadStateOf|MonadEnv|Core\.State|Core\.Context|KVMap|IO\.Ref|ST\.Ref|""" +
-                """withOptions|setBool|toName|Name\.str|Name\.mkStr|mkAuxTheorem|mkAuxLemma|""" +
-                """mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|CommandElab|TermElab|""" +
+                """liftCoreM|CoreM|monadLift|\bliftM\b|modifyThe|modifyGetThe|setThe|withReader|withTheReader|""" +
+                """MonadState|MonadStateOf|MonadEnv|Core\.State|Core\.Context|Lean\.Core|""" +
+                """Options\.insert|Options\.set|DataValue(?:\.\w+)?|KVMap|IO\.Ref|ST\.Ref|""" +
+                """withOptions|setBool|toName|Name\.str|Name\.mkStr\w*|mkAuxTheorem\w*|mkAuxLemma\w*|""" +
+                """mkAuxDefinition\w*|mkAtom|mkNode|Syntax\.node|Syntax\.atom|Elab\.Command|CommandElab|TermElab|""" +
                 """commandElabAttribute|termElabAttribute|tacticElabAttribute|macroAttribute|""" +
                 """implementedByAttr|csimpAttr|initAttr|builtinInitAttr|""" +
                 """PersistentEnvExtension|SimplePersistentEnvExtension|ScopedEnvExtension|""" +
-                """EnvExtension|BVDecide\.Frontend|BVDecide\.LRAT|evalBvDecide|bvDecide|""" +
-                """command_elab|term_elab|implemented_by|csimp|""" +
-                """command_parser|term_parser|tactic_parser|trailing_parser|leading_parser|""" +
-                """category_parser)(?![`\w])|\.(?:options|env)\b""",
+                """EnvExtension|BVDecide\.(?:Frontend|LRAT|External|eval\w*)|Elab\.Tactic\.BVDecide|""" +
+                """BVTrace(?:\.\w+)?|evalBvDecide|evalBvTrace\w*|bvDecide|""" +
+                """command_elab|term_elab|doElem_elab|inductive_elab|implemented_by|csimp|""" +
+                """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
+                """stx_parser|prec_parser|trailing_parser|leading_parser|category_parser)(?![`\w])|""" +
+                """\.(?:options|env)\b|\bopen\s+Lean\.Core\b""",
         ),
 )
 
 private val forbiddenLeanAttrPattern = Regex(
-    """\b(?:implemented_by|extern|csimp|command_elab|term_elab|tactic_elab|elab_as_elim|""" +
-        """tactic|macro|init|app_elaborator|builtin_app_elaborator|simproc|dsimproc|""" +
-        """builtin_simproc|builtin_dsimproc|seval|builtin_seval|""" +
-        """command_parser|term_parser|tactic_parser|parser|trailing_parser|leading_parser|""" +
-        """category_parser|builtin_command_parser|builtin_term_parser|builtin_tactic_parser|""" +
-        """builtin_trailing_parser|builtin_leading_parser|""" +
-        """builtin_command_elab|builtin_term_elab|builtin_tactic|builtin_macro|builtin_init)\b""",
+    """\b(?:builtin_)?(?:implemented_by|extern|csimp|command_elab|term_elab|tactic_elab|doElem_elab|""" +
+        """inductive_elab|elab_as_elim|tactic|grind_tactic|try_tactic|macro|init|app_elaborator|""" +
+        """simproc|dsimproc|cbv_simproc|sym_simproc|sym_dsimproc|sym_discharger|seval|sevalproc|""" +
+        """grind_propagator|doElem_control_info|quot_precheck|doc_role|doc_code_block|""" +
+        """doc_directive|doc_command|delab|app_unexpander|unexpander|""" +
+        """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
+        """stx_parser|prec_parser|parser|trailing_parser|leading_parser|category_parser)\b""",
 )
 
-private val rawKernelBypassPattern = Regex("""\b(?:debug\.skipKernelTC|debug\.byAsSorry|skipKernelTC|byAsSorry)\b""")
+private val rawKernelBypassPattern = Regex(
+    """\b(?:debug\.skipKernelTC|debug\.byAsSorry|debug\.proofAsSorry|debug\.terminalTacticsAsSorry|""" +
+        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry)\b""",
+)
 
 internal fun validateLeanBody(theoremName: String, leanBody: String) {
     assertFalse(
         rawKernelBypassPattern.containsMatchIn(leanBody),
         "Theorem $theoremName body references a forbidden kernel-bypass option.",
     )
-    val codeViews = stripLeanCommentsAndStringsViews(leanBody)
-        .map { it.replace("«", "").replace("»", "") }
-    val matched = codeViews.firstNotNullOfOrNull { codeOnly ->
-        forbiddenLeanBodyRules.firstNotNullOfOrNull { (label, regex) ->
-            if (regex.containsMatchIn(codeOnly)) label else null
-        } ?: if (
-            findBalancedLeanAttributeBlocks(codeOnly).any { (_, block) ->
-                forbiddenLeanAttrPattern.containsMatchIn(block)
+    val rawViews = stripLeanCommentsAndStringsViews(leanBody)
+    val matchedAttr = rawViews.any { rawView ->
+        findBalancedLeanAttributeBlocks(rawView).any { (_, block) ->
+            forbiddenLeanAttrPattern.containsMatchIn(block)
+        }
+    }
+    val matched = if (matchedAttr) {
+        "implemented_by/extern/csimp/elab/simproc/tactic/init attribute"
+    } else {
+        val codeViews = rawViews.map { it.replace("«", "").replace("»", "") }.distinct()
+        codeViews.firstNotNullOfOrNull { codeOnly ->
+            forbiddenLeanBodyRules.firstNotNullOfOrNull { (label, regex) ->
+                if (regex.containsMatchIn(codeOnly)) label else null
             }
-        ) {
-            "implemented_by/extern/csimp/elab/simproc/tactic/init attribute"
-        } else {
-            null
         }
     }
     assertTrue(

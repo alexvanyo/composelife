@@ -192,7 +192,7 @@ class CalculatorVerificationTests {
                 |    (let gScr : Compose.GroupEntry (Jvm.JvmVal CalcExt) := {
                 |      path := [(0, (2094116101 : Int32))]
                 |      key := (2094116101 : Int32)
-                |      slots := [.ext (.calcState cSt), .ext (.closureRef 4), .ext (.closureRef 5)]
+                |      slots := [.ext (.calcState cSt), .ext (.closureRef 4 1), .ext (.closureRef 5 3)]
                 |      dirty := false
                 |    }
                 |    let hp : CalcHeap := {
@@ -204,7 +204,7 @@ class CalculatorVerificationTests {
                 |      Jvm.runJvmRes (mkCalcHooks calcProgLookup 1 110) 80
                 |          RealJvmBytecode.CalculatorScreenKt_CalculatorScreen_prog
                 |          (initCalcJvmState
-                |            [(0, .ext (.calcState cSt)), (1, .ext (.closureRef 0)),
+                |            [(0, .ext (.calcState cSt)), (1, .ext (.closureRef 0 1)),
                 |             (2, .ext (.modifier none)), (3, .ext .composer),
                 |             (4, .i32 176), (5, .i32 0)]
                 |            hp calcUiInitJvmHeap) =
@@ -219,7 +219,7 @@ class CalculatorVerificationTests {
                 |  let gScr : Compose.GroupEntry (Jvm.JvmVal CalcExt) := {
                 |    path := [(0, (2094116101 : Int32))]
                 |    key := (2094116101 : Int32)
-                |    slots := [.ext (.calcState cSt), .ext (.closureRef 4), .ext (.closureRef 5)]
+                |    slots := [.ext (.calcState cSt), .ext (.closureRef 4 1), .ext (.closureRef 5 3)]
                 |    dirty := false
                 |  }
                 |  let hp : CalcHeap := {
@@ -228,8 +228,8 @@ class CalculatorVerificationTests {
                 |    emittedRoot? := some (calculatorScreenMosaicNode cSt 4)
                 |  }
                 |  obtain ⟨endSt, hrun, _, hhp⟩ := CalculatorScreen_skip_equiv 1 110 80
-                |    (by omega) (by omega) cSt (.ext (.closureRef 0)) rfl 4 5
-                |    hp calcUiInitJvmHeap rfl gScr rfl rfl rfl (Or.inl ⟨rfl, rfl, rfl⟩)
+                |    (by omega) (by omega) cSt (.ext (.closureRef 0 1)) rfl 4 5
+                |    hp calcUiInitJvmHeap rfl gScr rfl rfl rfl rfl rfl (Or.inl ⟨rfl, rfl, rfl⟩)
                 |  refine ⟨endSt, hrun, ?_, ?_⟩ <;> rw [hhp] <;> rfl
             """.trimMargin(),
         )

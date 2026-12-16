@@ -343,7 +343,6 @@ def beqRefTimeExt : TimeExt → TimeExt → Option Bool
   | .clock a, .clock b => some (a == b)
   | .stateRef a, .stateRef b => some (a == b)
   | .closureRef a, .closureRef b => some (a == b)
-  | .composer, .composer => some true
   | .unit, .unit => some true
   | _, _ => none
 

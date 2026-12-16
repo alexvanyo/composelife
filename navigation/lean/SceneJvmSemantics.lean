@@ -76,7 +76,15 @@ def sceneIsSubtypeOf (a b : String) : Bool :=
       "com/alexvanyo/composelife/navigation3/scene/SceneStrategy" => true
   | _, _ => Jvm.defaultIsSubtypeOf a b
 
-def sceneBeqExt : SceneExt → SceneExt → Bool := fun a b => a == b
+def sceneBeqExt : SceneExt → SceneExt → Bool
+  | .keyVal a, .keyVal b => a == b
+  | .unitObj, .unitObj => true
+  | .clsTag a, .clsTag b => a == b
+  | .entryList a, .entryList b => a == b
+  | .scene a, .scene b => a == b
+  | .sceneList a, .sceneList b => a == b
+  | .navEntry a1 k1, .navEntry a2 k2 => a1 == a2 && k1 == k2
+  | _, _ => false
 
 def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
   beqExt := sceneBeqExt
