@@ -292,6 +292,15 @@ def extractStr? {UserExt : Type} : Jvm.JvmVal (ComposeExt UserExt) → Option St
   | .ext (.composableLambda _ t _ _) => some t
   | _ => none
 
+/-- Extract a string label from a `JvmVal`, resolving `.heapRef` instances to their class name. -/
+def extractStrOnHeap? {UserExt : Type} (jh : Jvm.JvmHeap (ComposeExt UserExt)) :
+    Jvm.JvmVal (ComposeExt UserExt) → Option String
+  | .heapRef addr =>
+    match jh.get? addr with
+    | some (.instance cls _) => some cls
+    | _ => none
+  | v => extractStr? v
+
 /-- Fail-closed boolean extraction from `.i32` or `.bool`. -/
 def extractBool? {UserExt : Type} : Jvm.JvmVal (ComposeExt UserExt) → Option Bool
   | .i32 v => some (v != 0)
@@ -1318,7 +1327,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             | none => none
           | "androidx/compose/material3/NavigationBarKt", "NavigationBarItem",
               [_, selVal, onClickVal, iconVal, modVal, _, labelVal, _, _, _, _, _, _] =>
-            match extractBool? selVal, extractMods? modVal, extractStr? onClickVal with
+            match extractBool? selVal, extractMods? modVal, extractStrOnHeap? jh onClickVal with
             | some sb, some ms, some clickNm =>
               let hpIc0 := pushFrame hp "NavIcon" []
               match evalComposeLambda iconVal [.ext .composer, .i32 0] jh hpIc0 with
