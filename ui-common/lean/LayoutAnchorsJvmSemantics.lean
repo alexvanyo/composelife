@@ -70,8 +70,69 @@ def linkedHashMapPut : List (Nat × UInt64) → Nat → UInt64 → List (Nat × 
   | (k', o') :: rest, k, o =>
     if k' == k then (k, o) :: rest else (k', o') :: linkedHashMapPut rest k o
 
+/-- Order-independent finite-map equality matching `java.util.Map.equals`: two association lists
+represent equal maps iff they agree on `lookup` for every key present in either list. -/
+def anchorMapEq (xs ys : List (Nat × UInt64)) : Bool :=
+  xs.all (fun p => ys.lookup p.1 == xs.lookup p.1) &&
+  ys.all (fun p => xs.lookup p.1 == ys.lookup p.1)
+
+theorem anchorMapEq_refl (xs : List (Nat × UInt64)) : anchorMapEq xs xs = true := by
+  simp [anchorMapEq]
+
+private theorem mem_of_lookup_eq_some {k : Nat} {v : UInt64} :
+    ∀ {xs : List (Nat × UInt64)}, xs.lookup k = some v → (k, v) ∈ xs
+  | [], h => by cases h
+  | (k', v') :: rest, h => by
+    simp only [List.lookup] at h
+    cases hk : (k == k') with
+    | true =>
+      rw [hk] at h
+      have hke : k = k' := eq_of_beq hk
+      have hve : v' = v := Option.some.inj h
+      subst hke; subst hve; exact List.Mem.head _
+    | false =>
+      rw [hk] at h
+      exact List.Mem.tail _ (mem_of_lookup_eq_some h)
+
+theorem anchorMapEq_iff_lookup (xs ys : List (Nat × UInt64)) :
+    anchorMapEq xs ys = true ↔ ∀ k : Nat, xs.lookup k = ys.lookup k := by
+  unfold anchorMapEq
+  rw [Bool.and_eq_true, List.all_eq_true, List.all_eq_true]
+  constructor
+  · rintro ⟨hxy, hyx⟩ k
+    cases hx : xs.lookup k with
+    | some v =>
+      have hmem : (k, v) ∈ xs := mem_of_lookup_eq_some hx
+      have heq := eq_of_beq (hxy (k, v) hmem)
+      rw [hx] at heq
+      exact heq.symm
+    | none =>
+      cases hy : ys.lookup k with
+      | none => rfl
+      | some v =>
+        have hmem : (k, v) ∈ ys := mem_of_lookup_eq_some hy
+        have heq := eq_of_beq (hyx (k, v) hmem)
+        rw [hx, hy] at heq
+        cases heq
+  · intro h
+    constructor
+    · intro p _
+      simp [h p.1]
+    · intro p _
+      simp [h p.1]
+
+/-- Extensional equality on `LayExt`, using order-independent map equality for `.anchorMap`. -/
+def layBeqExt : LayExt → LayExt → Bool
+  | .anchorMap xs, .anchorMap ys => anchorMapEq xs ys
+  | a, b => a == b
+
+theorem layBeqExt_refl (e : LayExt) : layBeqExt e e = true := by
+  cases e with
+  | anchorMap xs => exact anchorMapEq_refl xs
+  | _ => simp [layBeqExt]
+
 def layBaseHooks : Jvm.JvmHooks LayExt LayHeap where
-  beqExt a b := a == b
+  beqExt := layBeqExt
   isSubtypeOf sub sup :=
     sub == sup ||
     (sub == "java/util/LinkedHashMap" && sup == "java/util/Map") ||

@@ -268,28 +268,32 @@ theorem selectionState_factories_equiv (svId compId : Nat) :
   ⟨rfl, rfl, rfl, ⟨_, rfl, rfl⟩⟩
 
 /-- Two-pass Composer slot-table caching for `rememberMutableSelectionStateHolder`:
-    recomposition with the same `SessionValue` hits the `remember` cache, while changing it updates the lambda. -/
+    recomposition with the same `SessionValue` hits the `remember` cache (`rememberWriteCount` stays 1),
+    while changing it misses the cache and updates the remembered lambda (`rememberWriteCount` increments to 2). -/
 theorem selectionState_remember_caching_equiv :
     let hp0 : SdHeap := { rememberedHolder := 7 }
     ∃ st1 st2 st3,
       Jvm.runJvmRes sdBaseHooks 130 SelectionStateKt_rememberMutableSelectionStateHolder_prog
         (initSdJvmState [(0, .ext (.selectionSessionVal 7)), (1, .ext (.composer 0)), (2, .i32 0)] hp0 {}) =
         some (.ext (.mutableSelectionHolder 7), st1) ∧
+      st1.heap.rememberWriteCount = 1 ∧
       st1.heap.lastRememberSerializable =
         some (.heapRef 0, .ext .kSerializer, .null, .ext (.lambda rememberSelInitLamSig (some 7))) ∧
       Jvm.runJvmRes sdBaseHooks 130 SelectionStateKt_rememberMutableSelectionStateHolder_prog
         (initSdJvmState [(0, .ext (.selectionSessionVal 7)), (1, .ext (.composer 0)), (2, .i32 0)]
           { st1.heap with composer := Compose.startRestartGroup (Compose.beginRecompose st1.heap.composer) 0 } {}) =
         some (.ext (.mutableSelectionHolder 7), st2) ∧
+      st2.heap.rememberWriteCount = 1 ∧
       st2.heap.lastRememberSerializable =
         some (.heapRef 0, .ext .kSerializer, .null, .ext (.lambda rememberSelInitLamSig (some 7))) ∧
       Jvm.runJvmRes sdBaseHooks 130 SelectionStateKt_rememberMutableSelectionStateHolder_prog
         (initSdJvmState [(0, .ext (.selectionSessionVal 8)), (1, .ext (.composer 0)), (2, .i32 0)]
           { st2.heap with composer := Compose.startRestartGroup (Compose.beginRecompose st2.heap.composer) 0 } {}) =
         some (.ext (.mutableSelectionHolder 7), st3) ∧
+      st3.heap.rememberWriteCount = 2 ∧
       st3.heap.lastRememberSerializable =
         some (.heapRef 0, .ext .kSerializer, .null, .ext (.lambda rememberSelInitLamSig (some 8))) :=
-  ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### `CellStateDropState$DropPreview` -/
 

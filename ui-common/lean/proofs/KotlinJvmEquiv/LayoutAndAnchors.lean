@@ -542,7 +542,7 @@ theorem mapAnchors_equals_equiv (xs ys : List (Nat × UInt64)) (hp : LayHeap) :
       (initLayJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jhWrong) = some (.i32 0) ∧
     Jvm.runJvm layBaseHooks 20 MapDraggableAnchors2D_equals_prog
       (initLayJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jhTwo) =
-      some (.bool (xs == ys)) := by
+      some (.bool (anchorMapEq xs ys)) := by
   refine ⟨rfl, rfl, rfl, ?_⟩
   let jhTwo : Jvm.JvmHeap LayExt :=
     { objects := #[
@@ -587,19 +587,14 @@ theorem mapAnchors_equals_equiv (xs ys : List (Nat × UInt64)) (hp : LayHeap) :
       Jvm.stepInstr layBaseHooks
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z")
         ⟨15, [.ext (.anchorMap ys), .ext (.anchorMap xs)], locs, jhTwo, hp⟩ =
-      .inl (some ⟨16, [.bool (xs == ys)], locs, jhTwo, hp⟩) := by
+      .inl (some ⟨16, [.bool (anchorMapEq xs ys)], locs, jhTwo, hp⟩) := by
     have hxs : (Jvm.JvmVal.ext (LayExt.anchorMap xs)).equalsModeled jhTwo (fun e => layBaseHooks.beqExt e e) = true := by
-      simp [Jvm.JvmVal.equalsModeled, layBaseHooks]
+      simp [Jvm.JvmVal.equalsModeled, layBaseHooks, layBeqExt_refl]
     have hys : (Jvm.JvmVal.ext (LayExt.anchorMap ys)).equalsModeled jhTwo (fun e => layBaseHooks.beqExt e e) = true := by
-      simp [Jvm.JvmVal.equalsModeled, layBaseHooks]
+      simp [Jvm.JvmVal.equalsModeled, layBaseHooks, layBeqExt_refl]
     have hs := Jvm.stepInstr_areEqual layBaseHooks (pc := 15) (stkRest := []) (locs := locs) (hp := hp) hxs hys
-    have hbeq : Jvm.JvmVal.beqVal layBaseHooks.beqExt (.ext (.anchorMap xs)) (.ext (.anchorMap ys)) = (xs == ys) := by
-      simp only [Jvm.JvmVal.beqVal, layBaseHooks]
-      by_cases h : xs = ys
-      · subst h; simp
-      · have hne : LayExt.anchorMap xs ≠ LayExt.anchorMap ys := by
-          intro he; cases he; exact h rfl
-        simp [beq_eq_false_iff_ne.mpr hne, beq_eq_false_iff_ne.mpr h]
+    have hbeq : Jvm.JvmVal.beqVal layBaseHooks.beqExt (.ext (.anchorMap xs)) (.ext (.anchorMap ys)) =
+        anchorMapEq xs ys := rfl
     rw [hbeq] at hs
     exact hs
   have h15 : MapDraggableAnchors2D_equals_prog[15]? =
@@ -609,6 +604,35 @@ theorem mapAnchors_equals_equiv (xs ys : List (Nat × UInt64)) (hp : LayHeap) :
   dsimp only
   rw [hstep]
   rfl
+
+/-- Verifies that `MapDraggableAnchors2D.equals` is order-independent on the underlying anchor map. -/
+theorem mapAnchors_equals_order_independent (k1 k2 : Nat) (o1 o2 : UInt64) (hne : k1 ≠ k2) (hp : LayHeap) :
+    let jhPerm : Jvm.JvmHeap LayExt :=
+      { objects := #[
+          .instance "com/alexvanyo/composelife/ui/util/MapDraggableAnchors2D"
+            [("anchors", .ext (.anchorMap [(k1, o1), (k2, o2)]))],
+          .instance "com/alexvanyo/composelife/ui/util/MapDraggableAnchors2D"
+            [("anchors", .ext (.anchorMap [(k2, o2), (k1, o1)]))]
+        ] }
+    Jvm.runJvm layBaseHooks 20 MapDraggableAnchors2D_equals_prog
+      (initLayJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jhPerm) =
+      some (.bool true) := by
+  dsimp only
+  have h := (mapAnchors_equals_equiv [(k1, o1), (k2, o2)] [(k2, o2), (k1, o1)] hp).2.2.2
+  rw [h]
+  congr 1
+  congr 1
+  rw [anchorMapEq_iff_lookup]
+  intro k
+  by_cases h1 : k = k1
+  · subst h1
+    have hne' : (k == k2) = false := beq_eq_false_iff_ne.mpr hne
+    simp [List.lookup, hne']
+  · have h1' : (k == k1) = false := beq_eq_false_iff_ne.mpr h1
+    by_cases h2 : k = k2
+    · subst h2; simp [List.lookup, h1']
+    · have h2' : (k == k2) = false := beq_eq_false_iff_ne.mpr h2
+      simp [List.lookup, h1', h2']
 
 theorem mapAnchors_hashCode_equiv (xs : List (Nat × UInt64)) (hp : LayHeap) :
     Jvm.runJvm layBaseHooks 15 MapDraggableAnchors2D_hashCode_prog

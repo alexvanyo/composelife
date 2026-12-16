@@ -75,6 +75,7 @@ structure SdHeap where
   cellStateHash : Nat → UInt32 := fun _ => 0
   cellStateToString : Nat → String := fun cid => "CellState#" ++ toString cid
   composer : Compose.ComposerModel SdVal := Compose.startRestartGroup {} 0
+  rememberWriteCount : Nat := 0
   rememberedHolder : Nat := 0
   lastRememberSerializable : Option (SdVal × SdVal × SdVal × SdVal) := none
 
@@ -204,17 +205,25 @@ def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
     match cls, method, desc, st.stack with
     | "androidx/compose/runtime/Composer", "changedInstance", "(Ljava/lang/Object;)Z",
         v :: .ext (.composer _) :: rest =>
-      let (changed, c') := Compose.checkChangedSlot (Jvm.JvmVal.beqVal (· == ·)) st.heap.composer v
-      .inl (some { st with pc := st.pc + 1, stack := .bool changed :: rest, heap := { st.heap with composer := c' } })
+      match Compose.checkChangedSlot? (Jvm.JvmVal.beqVal (· == ·)) st.heap.composer v with
+      | some (changed, c') =>
+        .inl (some { st with pc := st.pc + 1, stack := .bool changed :: rest, heap := { st.heap with composer := c' } })
+      | none => .inr none
     | "androidx/compose/runtime/Composer", "rememberedValue", "()Ljava/lang/Object;",
         .ext (.composer _) :: rest =>
-      let (val?, c') := Compose.readRememberSlot st.heap.composer
-      let ret := match val? with | some v => v | none => .ext .composerEmpty
-      .inl (some { st with pc := st.pc + 1, stack := ret :: rest, heap := { st.heap with composer := c' } })
+      match Compose.readRememberSlot? st.heap.composer with
+      | some (val?, c') =>
+        let ret := match val? with | some v => v | none => .ext .composerEmpty
+        .inl (some { st with pc := st.pc + 1, stack := ret :: rest, heap := { st.heap with composer := c' } })
+      | none => .inr none
     | "androidx/compose/runtime/Composer", "updateRememberedValue", "(Ljava/lang/Object;)V",
         v :: .ext (.composer _) :: rest =>
-      let c' := Compose.writeRememberSlot st.heap.composer v
-      .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := c' } })
+      match Compose.writeRememberSlot? st.heap.composer v with
+      | some c' =>
+        .inl (some { st with
+          pc := st.pc + 1, stack := rest,
+          heap := { st.heap with composer := c', rememberWriteCount := st.heap.rememberWriteCount + 1 } })
+      | none => .inr none
     | _, _, _, _ => .inr none
   stepInvokeDynamic st bsm name desc :=
     match bsm, desc, st.stack with
