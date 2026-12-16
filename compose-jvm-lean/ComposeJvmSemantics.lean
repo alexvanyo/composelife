@@ -532,8 +532,8 @@ def composeExtEqualsModeled {UserExt : Type}
   | .unitObj => true
   | .stateRef _ => true
   | .interactionSource _ => true
-  | .lambda _ _ _ => true
-  | .composableLambda _ _ _ _ => true
+  | .lambda _ _ _ => false
+  | .composableLambda _ _ _ _ => false
   | .user u => userEqualsModeled u
   | _ => false
 
@@ -549,9 +549,13 @@ def beqComposeStructVal {UserExt : Type} [DecidableEq UserExt] :
     allocations of the same lambda target/arity (where JVM `LambdaMetafactory` caching could affect identity). -/
 def beqComposeStruct? {UserExt : Type} [DecidableEq UserExt]
     (userEqualsModeled : UserExt → Bool := fun _ => false)
-    (jh : Jvm.JvmHeap (ComposeExt UserExt))
-    (a b : Jvm.JvmVal (ComposeExt UserExt)) : Option Bool :=
-  match a, b with
+    (jh : Jvm.JvmHeap (ComposeExt UserExt)) :
+    Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Option Bool
+  | .pair a1 a2, .pair b1 b2 =>
+    match beqComposeStruct? userEqualsModeled jh a1 b1,
+          beqComposeStruct? userEqualsModeled jh a2 b2 with
+    | some r1, some r2 => some (r1 && r2)
+    | _, _ => none
   | .ext (.lambda t1 id1 a1), .ext (.lambda t2 id2 a2) =>
     if id1 == id2 && t1 == t2 && a1 == a2 then some true
     else if t1 != t2 || a1 != a2 then some false
@@ -560,7 +564,7 @@ def beqComposeStruct? {UserExt : Type} [DecidableEq UserExt]
     if id1 == id2 && k1 == k2 && t1 == t2 && a1 == a2 then some true
     else if k1 != k2 || t1 != t2 || a1 != a2 then some false
     else none
-  | _, _ =>
+  | a, b =>
     if a.equalsModeled jh (composeExtEqualsModeled userEqualsModeled) &&
         b.equalsModeled jh (composeExtEqualsModeled userEqualsModeled) then
       some (beqComposeStructVal a b)
@@ -784,10 +788,10 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             (Compose.endReplaceGroup hp.composer).map fun comp' =>
               (none, jh, { hp with composer := comp' })
           | "androidx/compose/runtime/Composer", "startMovableGroup", [.ext .composer, .i32 key, dataKey] =>
-            if dataKey.equalsModeled jh (composeExtEqualsModeled userEqualsModeled) then
-              let comp' := Compose.startMovableGroup
-                (fun a b => beqComposeStruct jh a b userEqualsModeled) hp.composer key.toInt32 dataKey
-              some (none, jh, { hp with composer := comp' })
+            if (beqComposeStruct? userEqualsModeled jh dataKey dataKey).isSome then
+              (Compose.startMovableGroupWith?
+                (beqComposeStruct? userEqualsModeled jh) hp.composer key.toInt32 dataKey).map fun comp' =>
+                (none, jh, { hp with composer := comp' })
             else none
           | "androidx/compose/runtime/Composer", "endMovableGroup", [.ext .composer] =>
             (Compose.endMovableGroup hp.composer).map fun comp' =>

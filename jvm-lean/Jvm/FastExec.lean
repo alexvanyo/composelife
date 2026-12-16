@@ -396,8 +396,11 @@ def stepListAtClean {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
   match instrs with
   | .i2l :: .lconst 4294967295 :: .land :: rest =>
     match st.stack with
-    | .i32 x :: s => stepListAtClean hooks (pc + 3) rest { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
-    | _ => none
+    | v :: s =>
+      match v.asI32? with
+      | some x => stepListAtClean hooks (pc + 3) rest { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
+      | none => none
+    | [] => none
   | [] => none
   | instr :: rest =>
     if isBranchInstr instr then none
@@ -411,29 +414,31 @@ theorem stepListAt_of_clean {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     (h : stepListAtClean hooks pc instrs st = some v) :
     stepListAt hooks pc instrs st = some v := by
   induction pc, instrs, st using stepListAtClean.induct (hooks := hooks) with
-  | case1 pc st rest x s hstk ih =>
-    simp [stepListAtClean, hstk] at h
+  | case1 pc st rest hd s hstk x has ih =>
+    simp [stepListAtClean, hstk, has] at h
     rw [stepListAt]; simp only [isBranchInstr, Bool.false_eq_true, ↓reduceIte]
-    unfold stepInstr; simp only [hstk, JvmVal.asI32?_i32]
+    unfold stepInstr; simp only [hstk, has]
     rw [stepListAt]; simp only [isBranchInstr, Bool.false_eq_true, ↓reduceIte]
     unfold stepInstr; simp only []
     rw [stepListAt]; simp only [isBranchInstr, Bool.false_eq_true, ↓reduceIte]
     unfold stepInstr; simp only [JvmVal.asI64?_i64, signExtend_and_mask]
     exact ih h
-  | case2 pc st rest hno =>
-    simp [stepListAtClean] at h
-  | case3 pc st => simp [stepListAtClean] at h
-  | case4 pc st instr rest hno hbr =>
+  | case2 pc st rest hd s hstk has =>
+    simp [stepListAtClean, hstk, has] at h
+  | case3 pc st rest hstk =>
+    simp [stepListAtClean, hstk] at h
+  | case4 pc st => simp [stepListAtClean] at h
+  | case5 pc st instr rest hno hbr =>
     simp [stepListAtClean, hbr] at h
-  | case5 pc st instr rest hno hbr st' hstep hpc ih =>
+  | case6 pc st instr rest hno hbr st' hstep hpc ih =>
     simp [stepListAtClean, hbr, hstep, hpc] at h
     simp [stepListAt, hbr, hstep, hpc]
     exact ih h
-  | case6 pc st instr rest hno hbr st' hstep hpc =>
+  | case7 pc st instr rest hno hbr st' hstep hpc =>
     simp [stepListAtClean, hbr, hstep, hpc] at h
-  | case7 pc st instr rest hno hbr hstep =>
+  | case8 pc st instr rest hno hbr hstep =>
     simp [stepListAtClean, hbr, hstep] at h
-  | case8 pc st instr rest hno hbr res hstep =>
+  | case9 pc st instr rest hno hbr res hstep =>
     simp [stepListAtClean, hbr, hstep] at h
     simp [stepListAt, hbr, hstep, h]
 
@@ -475,9 +480,12 @@ def runJvmResFast {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
             | 0 => none
             | f3 + 1 =>
               match st.stack with
-              | .i32 x :: s =>
-                runJvmResFast hooks f3 prog (pc + 3) rest' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
-              | _ => none
+              | v :: s =>
+                match v.asI32? with
+                | some x =>
+                  runJvmResFast hooks f3 prog (pc + 3) rest' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
+                | none => none
+              | [] => none
         | _ =>
           match stepInstr hooks instr { st with pc := pc } with
           | .inl (some st') =>
@@ -653,14 +661,14 @@ theorem runJvmRes_of_runJvmResFast {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
                       | succ f3 =>
                         rcases hstk : st.stack with _ | ⟨hd, s⟩
                         · simp [runJvmResFast, hstk] at hfast
-                        · cases hd with
-                          | i32 x =>
+                        · cases has : hd.asI32? with
+                          | some x =>
                             have h0 := hg0 .i2l _ rfl
                             have h1 := hg1 .i2l (.lconst 4294967295) _ rfl
                             have h2 := hg2 .i2l (.lconst 4294967295) .land _ rfl
                             rw [runJvmRes_nonbranch hooks _ prog st .i2l h0 rfl]
                             unfold stepInstr
-                            simp only [hstk, JvmVal.asI32?_i32]
+                            simp only [hstk, has]
                             rw [runJvmRes_nonbranch hooks _ prog _ (.lconst 4294967295) (by simpa [Nat.add_assoc] using h1) rfl]
                             unfold stepInstr
                             simp only []
@@ -668,10 +676,10 @@ theorem runJvmRes_of_runJvmResFast {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
                             unfold stepInstr
                             simp only [JvmVal.asI64?_i64, signExtend_and_mask, hpc]
                             rw [runJvmResFast] at hfast
-                            simp only [hstk] at hfast
+                            simp only [hstk, has] at hfast
                             exact ih f3 (by omega) (pc + 3) rest2 { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s } rfl
                               (by rw [← List.drop_drop, hdrop]; rfl) hfast
-                          | _ => simp [runJvmResFast, hstk] at hfast
+                          | none => simp [runJvmResFast, hstk, has] at hfast
                   | _ => exact step_catchall rfl (by simpa [runJvmResFast] using hfast)
               · exact step_catchall rfl (by
                   cases rest1 <;> simp [runJvmResFast, hv] at hfast ⊢ <;> exact hfast)
@@ -744,9 +752,12 @@ def runJvmValFast {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
             | 0 => none
             | f3 + 1 =>
               match st.stack with
-              | .i32 x :: s =>
-                runJvmValFast hooks f3 prog (pc + 3) rest' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
-              | _ => none
+              | v :: s =>
+                match v.asI32? with
+                | some x =>
+                  runJvmValFast hooks f3 prog (pc + 3) rest' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
+                | none => none
+              | [] => none
         | _ =>
           match stepInstr hooks instr { st with pc := pc } with
           | .inl (some st') =>
@@ -829,11 +840,14 @@ def stepBlock {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
     Nat → List JvmInstr → JvmState Ext Heap → Sum (Nat × JvmState Ext Heap) (Option (JvmVal Ext))
   | pc, .i2l :: .lconst 4294967295 :: .land :: rest, st =>
     match st.stack with
-    | .i32 x :: s =>
-      match stepBlock hooks (pc + 3) rest { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s } with
-      | .inl (c, st') => .inl (c + 3, st')
-      | .inr res => .inr res
-    | _ => .inr none
+    | v :: s =>
+      match v.asI32? with
+      | some x =>
+        match stepBlock hooks (pc + 3) rest { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s } with
+        | .inl (c, st') => .inl (c + 3, st')
+        | .inr res => .inr res
+      | none => .inr none
+    | [] => .inr none
   | _, [], _ => .inr none
   | pc, instr :: rest, st =>
     if isBranchInstr instr then .inl (0, { st with pc := pc })
@@ -942,21 +956,21 @@ private theorem runJvmValFast_stepBlock_aux {Ext Heap : Type} (hooks : JvmHooks 
         cases hstk : st.stack with
         | nil => simp [runJvmValFast, hstk]
         | cons v s =>
-          cases v with
-          | i32 x =>
+          cases has : v.asI32? with
+          | some x =>
             have hstep : runJvmValFast hooks (f3 + 3) prog pc
                 (.i2l :: .lconst 4294967295 :: .land :: r') st =
                 runJvmValFast hooks f3 prog (pc + 3) r'
                   { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s } := by
-              simp [runJvmValFast, hstk]
+              simp [runJvmValFast, hstk, has]
             rw [hstep]
             have hih := ih f3 (pc + 3) r' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
               (by simp at hlen; omega) (by rw [← List.drop_drop, hdrop]; rfl) (by simp at hfuel; omega)
             rw [hih]
             cases hsb : stepBlock hooks (pc + 3) r' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s } with
-            | inl p => rcases p with ⟨c, st'⟩; simp [hsb, Nat.add_sub_add_right]
-            | inr res => simp [hsb]
-          | _ => simp [runJvmValFast, hstk]
+            | inl p => rcases p with ⟨c, st'⟩; simp [has, hsb, Nat.add_sub_add_right]
+            | inr res => simp [has, hsb]
+          | none => simp [runJvmValFast, hstk, has]
       · have hno : ¬(instr = .i2l ∧ ∃ r', rest = .lconst 4294967295 :: .land :: r') := by
           rintro ⟨rfl, r', rfl⟩; exact hpat ⟨r', rfl, rfl⟩
         rw [stepBlock_cons_ne hooks pc instr rest st hno]
@@ -1077,9 +1091,12 @@ def stepBlockChunk {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
             | 0 => .done none
             | f3 + 1 =>
               match st.stack with
-              | .i32 x :: s =>
-                stepBlockChunk hooks m f3 (pc + 3) rest' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
-              | _ => .done none
+              | v :: s =>
+                match v.asI32? with
+                | some x =>
+                  stepBlockChunk hooks m f3 (pc + 3) rest' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
+                | none => .done none
+              | [] => .done none
         | _ =>
           match stepInstr hooks instr { st with pc := pc } with
           | .inl (some st') =>
@@ -1155,7 +1172,10 @@ private theorem runJvmValFast_stepBlockChunk_aux {Ext Heap : Type} (hooks : JvmH
               simp only [runJvmValFast, stepBlockChunk, isBranchInstr, Bool.false_eq_true, ↓reduceIte]
               cases st.stack with
               | nil => rfl
-              | cons hd tl => cases hd with | i32 x => exact ih f3 (pc + 3) r' _ | _ => rfl
+              | cons hd tl =>
+                cases has : hd.asI32? with
+                | some x => simp only [has]; exact ih f3 (pc + 3) r' _
+                | none => simp only [has]; rfl
         · by_cases hbr : isBranchInstr instr = true
           · rw [stepBlockChunk_cons_ne hooks m f1 pc instr rest st hpat]
             simp only [hbr, ↓reduceIte, afterBlockChunk]
@@ -1202,10 +1222,13 @@ def stepBlockChunkWith {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (stop : Jvm
             | 0 => .done none
             | f3 + 1 =>
               match st.stack with
-              | .i32 x :: s =>
-                stepBlockChunkWith hooks stop m f3 (pc + 3) rest'
-                  { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
-              | _ => .done none
+              | v :: s =>
+                match v.asI32? with
+                | some x =>
+                  stepBlockChunkWith hooks stop m f3 (pc + 3) rest'
+                    { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
+                | none => .done none
+              | [] => .done none
         | _ =>
           match stepInstr hooks instr { st with pc := pc } with
           | .inl (some st') =>
@@ -1282,7 +1305,10 @@ private theorem runJvmValFast_stepBlockChunkWith_aux {Ext Heap : Type} (hooks : 
                 simp only [runJvmValFast, stepBlockChunkWith, hsf, Bool.false_eq_true, ↓reduceIte]
                 cases st.stack with
                 | nil => rfl
-                | cons hd tl => cases hd with | i32 x => exact ih f3 (pc + 3) r' _ | _ => rfl
+                | cons hd tl =>
+                  cases has : hd.asI32? with
+                  | some x => simp only [has]; exact ih f3 (pc + 3) r' _
+                  | none => simp only [has]; rfl
         · by_cases hs : (isBranchInstr instr || stop instr) = true
           · rw [stepBlockChunkWith_cons_ne hooks stop m f1 pc instr rest st hpat]
             simp only [hs, ↓reduceIte, afterBlockChunk]
@@ -1354,9 +1380,12 @@ def stepResBlockChunk {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
             | 0 => .done none
             | f3 + 1 =>
               match st.stack with
-              | .i32 x :: s =>
-                stepResBlockChunk hooks m f3 (pc + 3) rest' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
-              | _ => .done none
+              | v :: s =>
+                match v.asI32? with
+                | some x =>
+                  stepResBlockChunk hooks m f3 (pc + 3) rest' { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
+                | none => .done none
+              | [] => .done none
         | _ =>
           match stepInstr hooks instr { st with pc := pc } with
           | .inl (some st') =>
@@ -1464,7 +1493,10 @@ private theorem runJvmResFast_stepBlockChunk_aux {Ext Heap : Type} (hooks : JvmH
               simp only [runJvmResFast, stepResBlockChunk, isBranchInstr, Bool.false_eq_true, ↓reduceIte]
               cases st.stack with
               | nil => rfl
-              | cons hd tl => cases hd with | i32 x => exact ih f3 (pc + 3) r' _ | _ => rfl
+              | cons hd tl =>
+                cases has : hd.asI32? with
+                | some x => simp only [has]; exact ih f3 (pc + 3) r' _
+                | none => simp only [has]; rfl
         · by_cases hbr : isBranchInstr instr = true
           · rw [stepResBlockChunk_cons_ne hooks m f1 pc instr rest st hpat]
             simp only [hbr, ↓reduceIte, afterResBlockChunk]
@@ -1511,10 +1543,13 @@ def stepResBlockChunkWith {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (stop : 
             | 0 => .done none
             | f3 + 1 =>
               match st.stack with
-              | .i32 x :: s =>
-                stepResBlockChunkWith hooks stop m f3 (pc + 3) rest'
-                  { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
-              | _ => .done none
+              | v :: s =>
+                match v.asI32? with
+                | some x =>
+                  stepResBlockChunkWith hooks stop m f3 (pc + 3) rest'
+                    { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
+                | none => .done none
+              | [] => .done none
         | _ =>
           match stepInstr hooks instr { st with pc := pc } with
           | .inl (some st') =>
@@ -1594,7 +1629,10 @@ private theorem runJvmResFast_stepBlockChunkWith_aux {Ext Heap : Type} (hooks : 
                 simp only [runJvmResFast, stepResBlockChunkWith, hsf, Bool.false_eq_true, ↓reduceIte]
                 cases st.stack with
                 | nil => rfl
-                | cons hd tl => cases hd with | i32 x => exact ih f3 (pc + 3) r' _ | _ => rfl
+                | cons hd tl =>
+                  cases has : hd.asI32? with
+                  | some x => simp only [has]; exact ih f3 (pc + 3) r' _
+                  | none => simp only [has]; rfl
         · by_cases hs : (isBranchInstr instr || stop instr) = true
           · rw [stepResBlockChunkWith_cons_ne hooks stop m f1 pc instr rest st hpat]
             simp only [hs, ↓reduceIte, afterResBlockChunk]

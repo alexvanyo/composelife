@@ -168,7 +168,8 @@ class JvmClasspathSignatureAuditorTests {
             |  | "java/util/LinkedHashSet" => ["java/util/HashSet", "java/util/Set"]
             |  stepGetField := fun st cls field desc =>
             |    match cls, field with
-            |    | "com/alexvanyo/composelife/lean/JvmClasspathSignatureAuditorTests${'$'}FieldHolder", "count" => .inr none
+            |    | "com/alexvanyo/composelife/lean/JvmClasspathSignatureAuditorTests${'$'}FieldHolder",
+            |      "count" => .inr none
         """.trimMargin()
 
         auditLeanHookSignatures(
@@ -195,7 +196,8 @@ class JvmClasspathSignatureAuditorTests {
         val invalidInstanceFieldSource = """
             |  stepGetField := fun st cls field desc =>
             |    match cls, field with
-            |    | "com/alexvanyo/composelife/lean/JvmClasspathSignatureAuditorTests${'$'}FieldHolder", "missing" => .inr none
+            |    | "com/alexvanyo/composelife/lean/JvmClasspathSignatureAuditorTests${'$'}FieldHolder",
+            |      "missing" => .inr none
         """.trimMargin()
 
         assertFailsWith<AssertionError> {
@@ -213,7 +215,8 @@ class JvmClasspathSignatureAuditorTests {
         val shadowedSource = """
             |  stepGetField := fun st cls field desc =>
             |    match cls, field with
-            |    | "com/alexvanyo/composelife/lean/JvmClasspathSignatureAuditorTests${'$'}ShadowingSub", "x" => .inr none
+            |    | "com/alexvanyo/composelife/lean/JvmClasspathSignatureAuditorTests${'$'}ShadowingSub",
+            |      "x" => .inr none
         """.trimMargin()
 
         assertFailsWith<AssertionError> {
@@ -405,6 +408,48 @@ class JvmClasspathSignatureAuditorTests {
             validateLeanBody(
                 theoremName = "message_interp_forbidden",
                 leanBody = """def hijack := m!"{by_elab do return Lean.mkStrLit ""}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "spaced_string_interp_by_elab",
+                leanBody = """def hijack : String := s! "{by_elab do return Lean.mkStrLit ""}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "comment_split_format_interp_sorry",
+                leanBody = """def hijack : Std.Format := f! /- c -/ "{by sorry}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "spaced_message_interp_forbidden",
+                leanBody = """def hijack := m! "hello"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "println_interp_by_elab",
+                leanBody = """def hijack : IO Unit := println! "{by_elab do return Lean.mkStrLit ""}"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "simproc_forbidden",
+                leanBody = "simproc hijack (_) := fun _ => pure .continue",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "spaced_string_interp_nested_string_by_elab",
+                leanBody = """def hijack : String := s! "{ let _ := ""; by_elab do return Lean.mkStrLit "" }"""",
+            )
+        }
+        assertFailsWith<AssertionError> {
+            validateLeanBody(
+                theoremName = "bracketed_attr_implemented_by",
+                leanBody = "@[grind [foo], implemented_by bar] def hijack : Nat := 0",
             )
         }
         assertFailsWith<AssertionError> {

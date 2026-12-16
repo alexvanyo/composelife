@@ -16,23 +16,50 @@
 
 package com.alexvanyo.composelife.lean
 
-internal fun stripLeanCommentsAndStrings(source: String, allowMessageInterpolation: Boolean = false): String =
-    LeanFixturesSourceScanner(
+internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
+    val plain = LeanFixturesSourceScanner(
         source = source,
         preserveStrings = false,
-        allowMessageInterpolation = allowMessageInterpolation,
+        parseBraceHolesInStrings = false,
     ).strip()
+    val interp = LeanFixturesSourceScanner(
+        source = source,
+        preserveStrings = false,
+        parseBraceHolesInStrings = true,
+    ).strip()
+    return if (interp == plain) listOf(plain) else listOf(plain, interp)
+}
 
 internal fun stripLeanCommentsPreservingStrings(source: String): String = LeanFixturesSourceScanner(
     source = source,
     preserveStrings = true,
-    allowMessageInterpolation = false,
+    parseBraceHolesInStrings = false,
 ).strip()
+
+internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, String>> {
+    val result = mutableListOf<Pair<Int, String>>()
+    val startPattern = Regex("""@\[|\battribute\s*\[""")
+    for (match in startPattern.findAll(stripped)) {
+        val openBracket = match.range.last
+        var depth = 1
+        var i = openBracket + 1
+        while (i < stripped.length && depth > 0) {
+            when (stripped[i]) {
+                '[' -> depth++
+                ']' -> depth--
+            }
+            i++
+        }
+        val endIdx = if (depth == 0) i else stripped.length
+        result += match.range.first to stripped.substring(match.range.first, endIdx)
+    }
+    return result
+}
 
 private class LeanFixturesSourceScanner(
     private val source: String,
     private val preserveStrings: Boolean,
-    private val allowMessageInterpolation: Boolean,
+    private val parseBraceHolesInStrings: Boolean,
 ) {
     private val out = StringBuilder(source.length)
 
@@ -63,17 +90,11 @@ private class LeanFixturesSourceScanner(
         return !isIdRest && ch != '.'
     }
 
-    private fun isInterpStart(i: Int): Boolean {
-        val ch = source[i]
-        return (ch == 's' || ch == 'f' || ch == 'm') && isTokenStart(i) && source.startsWith("!\"", i + 1)
-    }
-
     private fun stepToken(i: Int, preserve: Boolean): Int = when {
         source.startsWith("--", i) || source.startsWith("/-", i) -> skipComment(i)
         source[i] == '«' -> copyGuillemetIdent(i)
         source[i] == '\'' -> scanCharLiteralOrKeep(i, preserve)
         source[i] == 'r' -> scanRawStringOrKeep(i, preserve)
-        isInterpStart(i) -> scanInterpolatedString(i, preserve)
         source[i] == '"' -> scanDoubleQuotedString(i, preserve)
         else -> i
     }
@@ -82,14 +103,11 @@ private class LeanFixturesSourceScanner(
         out.append(source[start])
         var i = start + 1
         var closed = false
-        while (i < source.length && source[i] != '\n') {
+        while (i < source.length && source[i] != '\n' && !closed) {
             val ch = source[i]
             out.append(ch)
             i++
-            if (ch == '»') {
-                closed = true
-                break
-            }
+            if (ch == '»') closed = true
         }
         check(closed) { "Unterminated Lean guillemet identifier." }
         return i
@@ -115,69 +133,6 @@ private class LeanFixturesSourceScanner(
             if (preserve) out.append(source, start, end) else repeat(end - start) { out.append(' ') }
         }
         return end
-    }
-
-    private fun scanInterpolatedString(start: Int, preserve: Boolean): Int {
-        if (preserve || (source[start] == 'm' && !allowMessageInterpolation)) {
-            out.append(source, start, start + 3)
-        } else {
-            out.append("   ")
-        }
-        var i = start + 3
-        var closed = false
-        while (i < source.length) {
-            val ch = source[i]
-            if (ch == '\\' && i + 1 < source.length) {
-                if (preserve) {
-                    out.append(source, i, i + 2)
-                } else {
-                    out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
-                }
-                i += 2
-            } else if (ch == '{') {
-                i = scanInterpolatedExpr(i, preserve)
-            } else {
-                out.append(if (preserve || ch == '\n') ch else ' ')
-                i++
-                if (ch == '"') {
-                    closed = true
-                    break
-                }
-            }
-        }
-        check(closed) { "Unterminated Lean interpolated string literal." }
-        return i
-    }
-
-    private fun scanInterpolatedExpr(openBrace: Int, preserve: Boolean): Int {
-        out.append(if (preserve) '{' else ' ')
-        var i = openBrace + 1
-        var depth = 1
-        while (i < source.length && depth > 0) {
-            val next = stepToken(i, preserve = preserve)
-            i = when {
-                next > i -> next
-
-                source[i] == '{' -> {
-                    depth++
-                    out.append('{')
-                    i + 1
-                }
-
-                source[i] == '}' -> {
-                    depth--
-                    out.append(if (depth == 0 && !preserve) ' ' else '}')
-                    i + 1
-                }
-
-                else -> {
-                    out.append(source[i])
-                    i + 1
-                }
-            }
-        }
-        check(depth == 0) { "Unterminated Lean string interpolation hole." }
-        return i
     }
 
     private fun skipComment(start: Int): Int {
@@ -216,34 +171,92 @@ private class LeanFixturesSourceScanner(
         return i
     }
 
+    private fun appendStringEscape(i: Int, preserve: Boolean) {
+        if (preserve) {
+            out.append(source[i]).append(source[i + 1])
+        } else {
+            out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
+        }
+    }
+
     private fun scanDoubleQuotedString(start: Int, preserve: Boolean): Int {
         out.append(if (preserve) '"' else ' ')
         var i = start + 1
         var closed = false
-        while (i < source.length) {
+        while (i < source.length && !closed) {
             val ch = source[i]
             if (ch == '\\' && i + 1 < source.length) {
-                if (preserve) {
-                    out.append(ch).append(source[i + 1])
-                } else {
-                    out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
-                }
+                appendStringEscape(i, preserve)
                 i += 2
-            } else {
-                out.append(
-                    if (preserve) {
-                        ch
-                    } else if (ch == '\n') {
-                        '\n'
-                    } else {
-                        ' '
-                    },
-                )
-                i++
-                if (ch == '"') {
+            } else if (!preserve && parseBraceHolesInStrings && ch == '{') {
+                val savedLen = out.length
+                val holeEnd = tryScanInterpolatedExpr(i)
+                if (holeEnd != null) {
+                    i = holeEnd
+                } else {
+                    out.setLength(savedLen)
+                    i = copyStringRemainderFailSafe(i)
                     closed = true
-                    break
                 }
+            } else {
+                out.append(if (preserve || ch == '\n') ch else ' ')
+                i++
+                if (ch == '"') closed = true
+            }
+        }
+        check(closed) { "Unterminated Lean string literal." }
+        return i
+    }
+
+    private fun tryScanInterpolatedExpr(openBrace: Int): Int? {
+        out.append(' ')
+        var i = openBrace + 1
+        var depth = 1
+        while (i < source.length && depth > 0) {
+            val next = try {
+                stepToken(i, preserve = false)
+            } catch (_: IllegalStateException) {
+                return null
+            }
+            i = when {
+                next > i -> next
+
+                source[i] == '{' -> {
+                    depth++
+                    out.append('{')
+                    i + 1
+                }
+
+                source[i] == '}' -> {
+                    depth--
+                    out.append(if (depth == 0) ' ' else '}')
+                    i + 1
+                }
+
+                else -> {
+                    out.append(source[i])
+                    i + 1
+                }
+            }
+        }
+        return if (depth == 0) i else null
+    }
+
+    private fun copyStringRemainderFailSafe(start: Int): Int {
+        var i = start
+        var closed = false
+        while (i < source.length && !closed) {
+            val ch = source[i]
+            if (ch == '\\' && i + 1 < source.length) {
+                out.append(ch).append(source[i + 1])
+                i += 2
+            } else if (ch == '"') {
+                out.append(' ')
+                i++
+                closed = true
+            } else {
+                out.append(ch)
+                i++
             }
         }
         check(closed) { "Unterminated Lean string literal." }
@@ -263,15 +276,15 @@ private class LeanFixturesSourceScanner(
         i++
         val closing = "\"" + "#".repeat(hashes)
         var closed = false
-        while (i < source.length) {
+        while (i < source.length && !closed) {
             if (source.startsWith(closing, i)) {
                 if (preserve) out.append(closing) else repeat(closing.length) { out.append(' ') }
                 i += closing.length
                 closed = true
-                break
+            } else {
+                out.append(if (preserve || source[i] == '\n') source[i] else ' ')
+                i++
             }
-            out.append(if (preserve || source[i] == '\n') source[i] else ' ')
-            i++
         }
         check(closed) { "Unterminated Lean raw string literal." }
         return i

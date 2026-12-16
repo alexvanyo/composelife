@@ -127,6 +127,50 @@ private def replaceGroupAtSlot {Val : Type} (ord : Nat) (parentPath : GroupPath)
       else g :: replaceGroupAtSlot ord parentPath k beqVal dataKey? gs
     | [] => g :: replaceGroupAtSlot ord parentPath k beqVal dataKey? gs
 
+private def replaceGroupAtSlotWith? {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
+    (beqVal? : Val → Val → Option Bool) (dataKey? : Option Val) :
+    List (GroupEntry Val) → Option (List (GroupEntry Val))
+  | [] => some [{ path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? }]
+  | g :: gs =>
+    match g.path with
+    | (gOrd, oldK) :: rest =>
+      if gOrd == ord && beqGroupPath rest parentPath then
+        let sameKey := beqInt32 oldK k
+        let sameData? : Option Bool :=
+          match g.dataKey?, dataKey? with
+          | none, none => some true
+          | some a, some b => beqVal? a b
+          | _, _ => some false
+        sameData?.map fun sameData =>
+          if sameKey && sameData then g :: gs
+          else
+            let oldPath : GroupPath := (ord, oldK) :: parentPath
+            { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } ::
+              filterOutSubtree oldPath gs
+      else
+        (replaceGroupAtSlotWith? ord parentPath k beqVal? dataKey? gs).map (g :: ·)
+    | [] =>
+      (replaceGroupAtSlotWith? ord parentPath k beqVal? dataKey? gs).map (g :: ·)
+
+private def pruneDescendantsOfReplacedSlotWith? {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
+    (beqVal? : Val → Val → Option Bool) (dataKey? : Option Val) (groups : List (GroupEntry Val)) :
+    Option (List (GroupEntry Val)) :=
+  match findSlotGroup? ord parentPath groups with
+  | some g =>
+    let sameKey := beqInt32 g.key k
+    let sameData? : Option Bool :=
+      match g.dataKey?, dataKey? with
+      | none, none => some true
+      | some a, some b => beqVal? a b
+      | _, _ => some false
+    sameData?.map fun sameData =>
+      if sameKey && sameData then groups
+      else
+        { path := (ord, k) :: parentPath, key := k, dataKey? := dataKey? } ::
+          filterOutSubtree g.path groups
+  | none =>
+    replaceGroupAtSlotWith? ord parentPath k beqVal? dataKey? groups
+
 private def pruneDescendantsOfReplacedSlot {Val : Type} (ord : Nat) (parentPath : GroupPath) (k : Int32)
     (beqVal : Val → Val → Bool) (dataKey? : Option Val) (groups : List (GroupEntry Val)) :
     List (GroupEntry Val) :=
@@ -191,6 +235,15 @@ def endReplaceGroup {Val : Type} (m : ComposerModel Val) : Option (ComposerModel
     if f.kind == .replace then some { m with groupStack := rest }
     else none
   | [] => none
+
+/-- Fail-closed `Composer.startMovableGroup`: returns `none` if comparing `dataKey` against the
+prior slot entry's `dataKey` yields `none` (unmodeled equality or ambiguous lambda identity). -/
+def startMovableGroupWith? {Val : Type} (beqVal? : Val → Val → Option Bool) (m : ComposerModel Val)
+    (key : Int32) (dataKey : Val) : Option (ComposerModel Val) :=
+  let (ord, parentPath, childPath, m1) := allocChildPath m key
+  (pruneDescendantsOfReplacedSlotWith? ord parentPath key beqVal? (some dataKey) m1.groups).map fun groups' =>
+    let frame : ActiveGroupFrame := { path := childPath, key := key, kind := .movable, cursor := 0 }
+    { m1 with groups := groups', groupStack := frame :: m1.groupStack }
 
 /-- Enter a movable group (`Composer.startMovableGroup`).
 If either the key or `dataKey` changed since the prior pass, it and all its descendant groups are pruned. -/
