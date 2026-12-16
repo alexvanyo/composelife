@@ -26,6 +26,8 @@ import proofs.KotlinJvmEquiv.CellState
 import proofs.KotlinJvmEquiv.HashLifeCache
 import proofs.KotlinJvmEquiv.SerializerBridge
 import proofs.KotlinJvmEquiv.FlatHashLifeBridge
+import proofs.KotlinJvmEquiv.FlatHashLifeIterators
+import proofs.KotlinJvmEquiv.FlatHashLifePastBounds
 import proofs.KotlinJvmEquiv.HashLifeBridge
 import proofs.KotlinJvmEquiv.HashLifeBridgeInductive
 import proofs.KotlinJvmEquiv.NaiveAlgorithm
