@@ -342,8 +342,8 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
     """Disassembles one `.class` file with `javap -v -p`."""
     output = subprocess.check_output(["javap", "-v", "-p", str(class_file)], text=True)
     cp_re = re.compile(r"^\s+#(\d+)\s+=\s+(\S+)(.*)$")
-    sig_re = re.compile(r"^\s{2}(?:.*\s)?([A-Za-z0-9_.$-]+)\(([^)]*)\)(?:\s+throws\s+[^;]+)?;")
-    clinit_re = re.compile(r"^\s{2}static\s*\{\};$")
+    sig_re = re.compile(r"^  (?!\s)(?:.*\s)?([A-Za-z0-9_.$-]+)\(([^)]*)\)(?:\s+throws\s+[^;]+)?;$")
+    clinit_re = re.compile(r"^  static\s*\{\};$")
     instr_re = re.compile(r"^\s+(\d+):\s+([a-z][a-z0-9_]*)(?:\s+(.*))?$")
     bsm_entry_re = re.compile(r"^\s{2}(\d+):\s+#\d+\s+(.*)$")
     bsm_arg_re = re.compile(r"^\s+#(\d+)\s*(.*)$")
@@ -405,7 +405,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                 desc_part = bm.group(2)
                 in_bsm_args = False
                 bsm_arg_pos = 0
-                if "makeConcatWithConstants" in desc_part:
+                if "java/lang/invoke/StringConcatFactory.makeConcatWithConstants" in desc_part:
                     kind = "makeConcatWithConstants"
                 elif "java/lang/invoke/LambdaMetafactory.altMetafactory" in desc_part:
                     kind = "LambdaAltMetafactory"
@@ -471,6 +471,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
     cur_descriptor = ""
     cur_instrs: list[tuple[int, str, str]] = []
     cur_has_exc_table = False
+    in_class_body = False
     in_code = False
     in_exc_table = False
     in_switch: tuple[int, str, list[str]] | None = None
@@ -491,29 +492,33 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
             )
 
     for line in lines:
-        sig_match = sig_re.match(line)
-        if sig_match:
-            flush_current()
-            cur_name = sig_match.group(1)
-            cur_params = sig_match.group(2)
-            cur_descriptor = ""
-            cur_instrs = []
-            cur_has_exc_table = False
-            in_code = False
-            in_exc_table = False
-            in_switch = None
+        if not in_class_body:
+            if line == "{":
+                in_class_body = True
             continue
-        if clinit_re.match(line):
+        if line == "}" and not in_code and not in_exc_table and in_switch is None:
             flush_current()
-            cur_name = "<clinit>"
-            cur_params = ""
-            cur_descriptor = "()V"
-            cur_instrs = []
-            cur_has_exc_table = False
-            in_code = False
-            in_exc_table = False
-            in_switch = None
+            cur_name = None
+            in_class_body = False
             continue
+        if not in_code and not in_exc_table and in_switch is None:
+            sig_match = sig_re.match(line)
+            if sig_match:
+                flush_current()
+                cur_name = sig_match.group(1)
+                cur_params = sig_match.group(2)
+                cur_descriptor = ""
+                cur_instrs = []
+                cur_has_exc_table = False
+                continue
+            if clinit_re.match(line):
+                flush_current()
+                cur_name = "<clinit>"
+                cur_params = ""
+                cur_descriptor = "()V"
+                cur_instrs = []
+                cur_has_exc_table = False
+                continue
         if cur_name is None:
             continue
         stripped = line.strip()

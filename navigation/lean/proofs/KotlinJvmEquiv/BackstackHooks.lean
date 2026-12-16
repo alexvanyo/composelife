@@ -714,8 +714,9 @@ def mkBsBaseHooks
           .inl (some { st with pc := st.pc + 1, stack := .boxedBool (predFn arg) :: rest })
         else if tag == "fromSurr" then
           .inl (some { st with pc := st.pc + 1, stack := surrRestore arg .null :: rest })
-        else
+        else if tag == "conv" || tag == "toSurr" then
           .inl (some { st with pc := st.pc + 1, stack := surrConvert arg :: rest })
+        else .inr none
       | "kotlinx/serialization/KSerializer", "getDescriptor",
           "()Lkotlinx/serialization/descriptors/SerialDescriptor;", .ext (.kser tag) :: rest =>
         .inl (some { st with pc := st.pc + 1, stack := .ext (.serialDesc tag tag) :: rest })

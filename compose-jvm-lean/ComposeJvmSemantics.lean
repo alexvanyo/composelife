@@ -1169,12 +1169,16 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             some (some (.ext (.role nm)), jh, hp)
           | "androidx/compose/foundation/selection/ToggleableKt", "toggleable-O2vRcR0",
               [modVal, valBool, _, _, enBool, roleVal, onValChange] =>
-            match extractMods? modVal, extractBool? valBool, extractBool? enBool, extractStr? onValChange with
-            | some ms, some vb, some eb, some cbNm =>
-              let roleNm := match roleVal with | .ext (.role r) => some r | _ => none
+            let roleOpt? : Option (Option String) :=
+              match roleVal with
+              | .null => some none
+              | .ext (.role r) => some (some r)
+              | _ => none
+            match extractMods? modVal, extractBool? valBool, extractBool? enBool, extractStr? onValChange, roleOpt? with
+            | some ms, some vb, some eb, some cbNm, some roleNm =>
               let attr := ModAttr.toggleable vb eb roleNm cbNm
               some (some (.ext (.modifier (ms ++ [attr]))), jh, hp)
-            | _, _, _, _ => none
+            | _, _, _, _, _ => none
           | "androidx/compose/foundation/selection/ToggleableKt", "triStateToggleable-oSLSa3U$default",
               [modVal, .ext (.toggleableState stNm), enVal, roleVal, _, onClickVal, .i32 mask, handler] =>
             if !handler.isNull then none
@@ -1263,18 +1267,24 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
             | _, _, _ => none
           | "androidx/compose/material3/CheckboxKt", "Checkbox",
               checkedVal :: onChangeVal :: modVal :: _ =>
-            match extractBool? checkedVal, extractMods? modVal with
-            | some cb, some ms =>
-              let cbOpt := match onChangeVal with | .null => none | v => extractStr? v
+            let cbOpt? : Option (Option String) :=
+              match onChangeVal with
+              | .null => some none
+              | v => (extractStr? v).map some
+            match extractBool? checkedVal, extractMods? modVal, cbOpt? with
+            | some cb, some ms, some cbOpt =>
               some (none, jh, emitNode hp (.checkbox cb cbOpt ms))
-            | _, _ => none
+            | _, _, _ => none
           | "androidx/compose/material3/SwitchKt", "Switch",
               [checkedVal, onChangeVal, modVal, _, enVal, _, _, _, _, _] =>
-            match extractBool? checkedVal, extractBool? enVal, extractMods? modVal with
-            | some cb, some eb, some ms =>
-              let cbOpt := match onChangeVal with | .null => none | v => extractStr? v
+            let cbOpt? : Option (Option String) :=
+              match onChangeVal with
+              | .null => some none
+              | v => (extractStr? v).map some
+            match extractBool? checkedVal, extractBool? enVal, extractMods? modVal, cbOpt? with
+            | some cb, some eb, some ms, some cbOpt =>
               some (none, jh, emitNode hp (.switch cb eb cbOpt ms))
-            | _, _, _ => none
+            | _, _, _, _ => none
           | "androidx/compose/material3/TooltipKt", "rememberTooltipState", _ =>
             some (some (.ext .tooltipState), jh, hp)
           | "androidx/compose/material3/TooltipKt", "PlainTooltip-gv3ox5I",

@@ -416,7 +416,7 @@ def checkChangedSlotWith? {Val : Type} (beqVal? : Val → Val → Option Bool)
   match m.groupStack with
   | f :: rest =>
     (checkChangedSlotInGroups? beqVal? f.path f.inDefaults f.cursor newVal m.groups).map fun (changed, groups') =>
-      let f' := { f with cursor := f.cursor + 1 }
+      let f' := { f with cursor := f.cursor + 1, lastReadIdx? := none }
       (changed, { m with groups := groups', groupStack := f' :: rest })
   | [] => none
 

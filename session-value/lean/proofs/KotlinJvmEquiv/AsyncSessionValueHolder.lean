@@ -684,7 +684,9 @@ theorem rememberAsyncSessionValueHolder_1_cache_hit_equiv
         composerRemembered := [
           .ext (.lambda initListLambdaTag .none 0),
           .ext (.lambda enqueueLambdaTag (.listRef lid) 2),
-          .ext (.lambda "cachedHolderInit" .none 0),
+          .ext (.lambda
+            "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder$lambda$0$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
+            (.svAndListLambda upVal enqueueLambdaTag lid) 0),
           .heapRef 3
         ] }
     ∃ endSt,
@@ -718,7 +720,13 @@ theorem rememberAsyncSessionValueHolder_1_cache_hit_equiv
       statics := [("com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl", "Companion",
         .ext (.companion "SessionValueHolderImpl$Companion"))] }
   let hp138 : HolderHeap :=
-    { hp0 with composerRemembered := [.ext (.lambda "cachedHolderInit" .none 0), .heapRef 3] }
+    { hp0 with
+      composerRemembered := [
+        .ext (.lambda
+          "REF_invokeStatic com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.rememberSessionValueHolder$lambda$0$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/jvm/functions/Function2;)Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl;"
+          (.svAndListLambda upVal enqueueLambdaTag lid) 0),
+        .heapRef 3
+      ] }
   let stk138 : List HVal :=
     [.i32 0, .ext (.composer compId), .ext (.kSerializer serId),
      .ext (.lambda enqueueLambdaTag (.listRef lid) 2), .ext (.sv upVal)]
