@@ -78,14 +78,13 @@ def isUiCommonSubtypeOf (subCls supCls : String) : Bool :=
     (nSub == "EasingPiecewiseKt$Easing$$inlined$sortedBy$1" && nSup == "java/util/Comparator") ||
     Jvm.defaultIsSubtypeOf subCls supCls
 
-/-- Structural equality on `UiExt` matching JVM `Object.equals` for boxed floats and pair lists. -/
+/-- Structural equality on `UiExt` matching JVM `Object.equals` for boxed floats and pair lists;
+    fails closed (`false`) on `.mapRef` (since `java.util.Map.equals` is structural over entries, not ref IDs)
+    and opaque function/easing interfaces. -/
 def beqUiExt : UiExt → UiExt → Bool
   | .boxedFloat a, .boxedFloat b => Model.floatKeyEq a b
   | .notLambda, .notLambda => true
-  | .fn1Ref a, .fn1Ref b => a == b
-  | .easing a, .easing b => a == b
   | .sortedByComparator, .sortedByComparator => true
-  | .mapRef a, .mapRef b => a == b
   | .floatList xs, .floatList ys =>
     xs.length == ys.length && (xs.zip ys).all (fun (a, b) => Model.floatKeyEq a b)
   | .easingList xs, .easingList ys => xs == ys

@@ -190,9 +190,9 @@ elab "geom_step_chunk" : tactic => do
 end StepTactics
 
 private theorem step_checkNotNullParameter
-    (hooks : Jvm.JvmHooks Empty Unit)
+    (hooks : Jvm.JvmHooks GeomExt Unit)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {tag : String} {v : JvmVal} (hn : Jvm.JvmVal.isNull v = false)
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast hooks (f + 1) prog pc
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNullParameter"
           "(Ljava/lang/Object;Ljava/lang/String;)V" :: rest)
@@ -204,7 +204,7 @@ private theorem step_checkNotNullParameter
 private theorem step_intOffsetCtor
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {p : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "androidx/compose/ui/unit/IntOffset" "constructor-impl" "(J)J" :: rest)
         ⟨pc0, .i64 p :: stk, locs, jh, ()⟩ =
@@ -216,7 +216,7 @@ private theorem step_intOffsetCtor
 private theorem step_intOffsetGetX
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {p : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "androidx/compose/ui/unit/IntOffset" "getX-impl" "(J)I" :: rest)
         ⟨pc0, .i64 p :: stk, locs, jh, ()⟩ =
@@ -229,7 +229,7 @@ private theorem step_intOffsetGetX
 private theorem step_intOffsetGetY
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {p : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "androidx/compose/ui/unit/IntOffset" "getY-impl" "(J)I" :: rest)
         ⟨pc0, .i64 p :: stk, locs, jh, ()⟩ =
@@ -240,9 +240,9 @@ private theorem step_intOffsetGetY
   rfl
 
 private theorem step_pairGetFirst
-    (hooks : Jvm.JvmHooks Empty Unit)
+    (hooks : Jvm.JvmHooks GeomExt Unit)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {a b : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast hooks (f + 1) prog pc
         (.invokevirtual "kotlin/Pair" "getFirst" "()Ljava/lang/Object;" :: rest)
         ⟨pc0, .pair a b :: stk, locs, jh, ()⟩ =
@@ -251,9 +251,9 @@ private theorem step_pairGetFirst
   simp [Jvm.stepInvokeVirtualGeneric]
 
 private theorem step_pairGetSecond
-    (hooks : Jvm.JvmHooks Empty Unit)
+    (hooks : Jvm.JvmHooks GeomExt Unit)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {a b : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast hooks (f + 1) prog pc
         (.invokevirtual "kotlin/Pair" "getSecond" "()Ljava/lang/Object;" :: rest)
         ⟨pc0, .pair a b :: stk, locs, jh, ()⟩ =
@@ -264,7 +264,7 @@ private theorem step_pairGetSecond
 private theorem step_checkcastNumberBoxedInt
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {x : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.checkcast "java/lang/Number" :: rest)
         ⟨pc0, .boxedInt x :: stk, locs, jh, ()⟩ =
@@ -276,9 +276,9 @@ private theorem step_checkcastNumberBoxedInt
   simp [hsub]
 
 private theorem step_numberIntValueBoxedInt
-    (hooks : Jvm.JvmHooks Empty Unit)
+    (hooks : Jvm.JvmHooks GeomExt Unit)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {x : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast hooks (f + 1) prog pc
         (.invokevirtual "java/lang/Number" "intValue" "()I" :: rest)
         ⟨pc0, .boxedInt x :: stk, locs, jh, ()⟩ =
@@ -289,7 +289,7 @@ private theorem step_numberIntValueBoxedInt
 private theorem step_integerValueOf
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {x : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "java/lang/Integer" "valueOf" "(I)Ljava/lang/Integer;" :: rest)
         ⟨pc0, .i32 x :: stk, locs, jh, ()⟩ =
@@ -300,7 +300,7 @@ private theorem step_integerValueOf
 private theorem step_tuplesTo
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {a b : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "kotlin/TuplesKt" "to" "(Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;" :: rest)
         ⟨pc0, b :: a :: stk, locs, jh, ()⟩ =
@@ -370,9 +370,9 @@ private theorem packOffset_signExt (x y : Int32) :
   rfl
 
 private theorem step_getCompanionZero
-    (hooks : Jvm.JvmHooks Empty Unit)
+    (hooks : Jvm.JvmHooks GeomExt Unit)
     {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hc : hooks = geomHooks)
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none) :
     Jvm.runJvmResFast hooks (f + 1) prog pc
@@ -391,7 +391,7 @@ private theorem step_getCompanionZero
 
 private theorem step_getZeroVal
     {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc
         (.invokevirtual "androidx/compose/ui/unit/IntOffset$Companion" "getZero-nOcc-ac" "()J" :: rest)
         ⟨pc0, .allocRef "androidx/compose/ui/unit/IntOffset$Companion" :: stk, locs, jh, ()⟩ =
@@ -403,7 +403,7 @@ private theorem step_getZeroVal
 
 private theorem step_intOffsetEq0
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {a b : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc
         (.invokestatic "androidx/compose/ui/unit/IntOffset" "equals-impl0" "(JJ)Z" :: rest)
         ⟨pc0, .i64 b :: .i64 a :: stk, locs, jh, ()⟩ =
@@ -416,7 +416,7 @@ private theorem step_intOffsetEq0
 
 private theorem step_mathAbs
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {x : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc
         (.invokestatic "java/lang/Math" "abs" "(I)I" :: rest)
         ⟨pc0, .i32 x :: stk, locs, jh, ()⟩ =
@@ -427,7 +427,7 @@ private theorem step_mathAbs
 
 private theorem step_mathMax
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {a b : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc
         (.invokestatic "java/lang/Math" "max" "(II)I" :: rest)
         ⟨pc0, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
@@ -438,7 +438,7 @@ private theorem step_mathMax
 
 private theorem step_idiv4
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {a : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.idiv :: rest)
         ⟨pc0, .i32 4 :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -452,7 +452,7 @@ private theorem step_idiv4
 private theorem step_floatToRawIntBits
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {x : Float32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "java/lang/Float" "floatToRawIntBits" "(F)I" :: rest)
         ⟨pc0, .f32 x :: stk, locs, jh, ()⟩ =
@@ -466,7 +466,7 @@ private theorem step_floatToRawIntBits
 private theorem step_offsetCtor
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {p : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "androidx/compose/ui/geometry/Offset" "constructor-impl" "(J)J" :: rest)
         ⟨pc0, .i64 p :: stk, locs, jh, ()⟩ =
@@ -478,7 +478,7 @@ private theorem step_offsetCtor
 private theorem step_offsetGetDistance
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {p : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "androidx/compose/ui/geometry/Offset" "getDistance-impl" "(J)F" :: rest)
         ⟨pc0, .i64 p :: stk, locs, jh, ()⟩ =
@@ -492,7 +492,7 @@ private theorem step_offsetGetDistance
 private theorem step_dpOffsetGetX
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {p : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "androidx/compose/ui/unit/DpOffset" "getX-D9Ej5fM" "(J)F" :: rest)
         ⟨pc0, .i64 p :: stk, locs, jh, ()⟩ =
@@ -506,7 +506,7 @@ private theorem step_dpOffsetGetX
 private theorem step_dpOffsetGetY
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {p : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokestatic "androidx/compose/ui/unit/DpOffset" "getY-D9Ej5fM" "(J)F" :: rest)
         ⟨pc0, .i64 p :: stk, locs, jh, ()⟩ =
@@ -520,7 +520,7 @@ private theorem step_dpOffsetGetY
 private theorem step_densityToPx
     (c : UInt64 → Float32) (d : Float32 → Float32)
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {x : Float32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast (mkGeomHooks c d) (f + 1) prog pc
         (.invokeinterface "androidx/compose/ui/unit/Density" "toPx-0680j_4" "(F)F" :: rest)
         ⟨pc0, .f32 x :: .allocRef "androidx/compose/ui/unit/Density" :: stk, locs, jh, ()⟩ =
@@ -531,7 +531,7 @@ private theorem step_densityToPx
   rfl
 
 /-- Bridge theorem: `OffsetExtensionsKt.toIntOffset(Pair<Int, Int>)` packs `(first, second)` via `packOffset`. -/
-theorem toIntOffset_equiv (x y : Int32) (jh : Jvm.JvmHeap Empty := {}) :
+theorem toIntOffset_equiv (x y : Int32) (jh : Jvm.JvmHeap GeomExt := {}) :
     runJvm 35 OffsetExtensionsKt_toIntOffset_prog
       (initJvmState [(0, .pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32))] jh) =
       some (.i64 (packOffset x y)) := by
@@ -557,7 +557,7 @@ theorem toIntOffset_equiv (x y : Int32) (jh : Jvm.JvmHeap Empty := {}) :
   rfl
 
 /-- Bridge theorem: `OffsetExtensionsKt.toPair(IntOffset)` unpacks into `Pair(x, y)`. -/
-theorem toPair_equiv (o : UInt64) (jh : Jvm.JvmHeap Empty := {}) :
+theorem toPair_equiv (o : UInt64) (jh : Jvm.JvmHeap GeomExt := {}) :
     runJvm 20 OffsetExtensionsKt_toPair_prog (initJvmState [(0, .i64 o)] jh) =
       some (.pair (.boxedInt (offsetX o).toUInt32) (.boxedInt (offsetY o).toUInt32)) := by
   have hfast :
@@ -580,7 +580,7 @@ theorem toPair_equiv (o : UInt64) (jh : Jvm.JvmHeap Empty := {}) :
 /-- Bridge theorem: `OffsetExtensionsKt.euclideanDistance(IntOffset)` invokes `Offset.getDistance-impl`. -/
 theorem euclideanDistance_equiv
     (calcDistance : UInt64 → Float32) (densityToPx : Float32 → Float32)
-    (o : UInt64) (jh : Jvm.JvmHeap Empty := {}) :
+    (o : UInt64) (jh : Jvm.JvmHeap GeomExt := {}) :
     Jvm.runJvm (mkGeomHooks calcDistance densityToPx) 45 OffsetExtensionsKt_euclideanDistance_prog
       (initJvmState [(0, .i64 o)] jh) =
       some (.f32 (calcDistance (
@@ -616,7 +616,7 @@ theorem euclideanDistance_equiv
 /-- Bridge theorem: `OffsetExtensionsKt.toPx(DpOffset)` converts `x` and `y` via `Density.toPx`. -/
 theorem toPx_equiv
     (calcDistance : UInt64 → Float32) (densityToPx : Float32 → Float32)
-    (dp : UInt64) (jh : Jvm.JvmHeap Empty := {}) :
+    (dp : UInt64) (jh : Jvm.JvmHeap GeomExt := {}) :
     Jvm.runJvm (mkGeomHooks calcDistance densityToPx) 45 OffsetExtensionsKt_toPx_prog
       (initJvmState [(0, .allocRef "androidx/compose/ui/unit/Density"), (1, .i64 dp)] jh) =
       some (.i64 (
@@ -649,7 +649,7 @@ theorem toPx_equiv
     Jvm.runJvmRes_of_runJvmResFast0 (mkGeomHooks calcDistance densityToPx) 45 OffsetExtensionsKt_toPx_prog _ _ rfl hfast]
   rfl
 
-private theorem toRingIndex_zero_equiv_of_fuel (k : Nat) (jh : Jvm.JvmHeap Empty := {})
+private theorem toRingIndex_zero_equiv_of_fuel (k : Nat) (jh : Jvm.JvmHeap GeomExt := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     runJvm (k + 7) OffsetExtensionsKt_toRingIndex_prog (initJvmState [(0, .i64 0)] jh) = some (.i32 0) := by
   have hfast :
@@ -671,7 +671,7 @@ private theorem toRingIndex_zero_equiv_of_fuel (k : Nat) (jh : Jvm.JvmHeap Empty
   rfl
 
 /-- Zero origin short-circuit of `OffsetExtensionsKt.toRingIndex`. -/
-theorem toRingIndex_zero_equiv (jh : Jvm.JvmHeap Empty := {})
+theorem toRingIndex_zero_equiv (jh : Jvm.JvmHeap GeomExt := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     runJvm 15 OffsetExtensionsKt_toRingIndex_prog (initJvmState [(0, .i64 0)] jh) = some (.i32 0) :=
   toRingIndex_zero_equiv_of_fuel 8 jh hs
@@ -694,7 +694,7 @@ private theorem beq_int32_toUInt32 (a b : Int32) : (a.toUInt32 == b.toUInt32) = 
 
 private theorem step_ireturn
     {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} :
+    {v : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.ireturn :: rest) ⟨pc0, .i32 v :: stk, locs, jh, ()⟩ =
       some (.i32 v, ⟨pc, .i32 v :: stk, locs, jh, ()⟩) := by
   have hstep : Jvm.stepInstr geomHooks Jvm.JvmInstr.ireturn ⟨pc, .i32 v :: stk, locs, jh, ()⟩ =
@@ -719,7 +719,7 @@ with proved Chebyshev shell bounds.
 -/
 theorem toRingIndex_equiv_of_bounded (x y : Int32)
     (hx : x.toInt.natAbs ≤ 23169) (hy : y.toInt.natAbs ≤ 23169)
-    (jh : Jvm.JvmHeap Empty := {})
+    (jh : Jvm.JvmHeap GeomExt := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     ∃ idx : Int32,
       runJvm 120 OffsetExtensionsKt_toRingIndex_prog (initJvmState [(0, .i64 (packOffset x y))] jh) =
@@ -926,7 +926,7 @@ theorem toRingIndex_equiv_of_bounded (x y : Int32)
           geom_step_chunk
           rw [step_ireturn]; simp only [u32_add, u32_sub]; rfl
 
-private theorem toRingOffset_zero_equiv_of_fuel (k : Nat) (jh : Jvm.JvmHeap Empty := {})
+private theorem toRingOffset_zero_equiv_of_fuel (k : Nat) (jh : Jvm.JvmHeap GeomExt := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     runJvm (k + 6) OffsetExtensionsKt_toRingOffset_prog (initJvmState [(0, .i32 0)] jh) = some (.i64 0) := by
   have hfast :
@@ -946,7 +946,7 @@ private theorem toRingOffset_zero_equiv_of_fuel (k : Nat) (jh : Jvm.JvmHeap Empt
   rfl
 
 /-- Zero origin short-circuit of `OffsetExtensionsKt.toRingOffset`. -/
-theorem toRingOffset_zero_equiv (jh : Jvm.JvmHeap Empty := {})
+theorem toRingOffset_zero_equiv (jh : Jvm.JvmHeap GeomExt := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     runJvm 15 OffsetExtensionsKt_toRingOffset_prog (initJvmState [(0, .i32 0)] jh) = some (.i64 0) :=
   toRingOffset_zero_equiv_of_fuel 9 jh hs
@@ -955,8 +955,8 @@ private def ringStopNoI2l : JvmInstr → Bool
   | .i2l => true
   | i => ringStop i
 
-private def afterJvmResChunk (hooks : Jvm.JvmHooks Empty Unit)
-    (res : Jvm.BlockResChunkRes Empty Unit) (prog : List JvmInstr) :
+private def afterJvmResChunk (hooks : Jvm.JvmHooks GeomExt Unit)
+    (res : Jvm.BlockResChunkRes GeomExt Unit) (prog : List JvmInstr) :
     Option (JvmVal × JvmState) :=
   match res with
   | .cont f _ _ st => Jvm.runJvmRes hooks f prog st
@@ -1031,7 +1031,7 @@ private theorem runJvmRes_stepBlockChunkWith_noI2l
             cases r <;> rfl
 
 private theorem res_mathSqrt {f pc : Nat} {prog : List JvmInstr} {x : Float}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.invokestatic "java/lang/Math" "sqrt" "(D)D")) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .f64 x :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .f64 (Float.sqrt x) :: stk, locs, jh, ()⟩ := by
@@ -1039,7 +1039,7 @@ private theorem res_mathSqrt {f pc : Nat} {prog : List JvmInstr} {x : Float}
   rfl
 
 private theorem res_mathFloor {f pc : Nat} {prog : List JvmInstr} {x : Float}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.invokestatic "java/lang/Math" "floor" "(D)D")) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .f64 x :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .f64 (Float.floor x) :: stk, locs, jh, ()⟩ := by
@@ -1047,7 +1047,7 @@ private theorem res_mathFloor {f pc : Nat} {prog : List JvmInstr} {x : Float}
   rfl
 
 private theorem res_idiv4 {f pc : Nat} {prog : List JvmInstr} {a : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some .idiv) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 4 :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog
@@ -1056,7 +1056,7 @@ private theorem res_idiv4 {f pc : Nat} {prog : List JvmInstr} {a : UInt32}
   rfl
 
 private theorem res_ifne {f pc target : Nat} {prog : List JvmInstr} {x : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.ifne target)) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 x :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨if !(x == 0) then target else pc + 1, stk, locs, jh, ()⟩ := by
@@ -1066,7 +1066,7 @@ private theorem res_ifne {f pc target : Nat} {prog : List JvmInstr} {x : UInt32}
   cases (x == 0) <;> rfl
 
 private theorem res_if_icmpne {f pc target : Nat} {prog : List JvmInstr} {a b : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.if_icmpne target)) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨if !(a == b) then target else pc + 1, stk, locs, jh, ()⟩ := by
@@ -1076,7 +1076,7 @@ private theorem res_if_icmpne {f pc target : Nat} {prog : List JvmInstr} {a b : 
   cases (a == b) <;> rfl
 
 private theorem res_if_icmpge {f pc target : Nat} {prog : List JvmInstr} {a b : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.if_icmpge target)) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨if !(a.toBitVec.slt b.toBitVec) then target else pc + 1, stk, locs, jh, ()⟩ := by
@@ -1094,7 +1094,7 @@ private theorem res_if_icmpge {f pc target : Nat} {prog : List JvmInstr} {a b : 
   cases a.toBitVec.slt b.toBitVec <;> rfl
 
 private theorem res_goto {f pc target : Nat} {prog : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.goto target)) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨target, stk, locs, jh, ()⟩ := by
@@ -1103,7 +1103,7 @@ private theorem res_goto {f pc target : Nat} {prog : List JvmInstr}
   rfl
 
 private theorem res_lreturn {f pc : Nat} {prog : List JvmInstr} {v : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some .lreturn) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i64 v :: stk, locs, jh, ()⟩ =
       some (.i64 v, ⟨pc, .i64 v :: stk, locs, jh, ()⟩) := by
@@ -1111,7 +1111,7 @@ private theorem res_lreturn {f pc : Nat} {prog : List JvmInstr} {v : UInt64}
   rfl
 
 private theorem res_i2l {f pc : Nat} {prog : List JvmInstr} {x : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some .i2l) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 x :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i64 (UInt64.ofBitVec (x.toBitVec.signExtend 64)) :: stk, locs, jh, ()⟩ := by
@@ -1119,7 +1119,7 @@ private theorem res_i2l {f pc : Nat} {prog : List JvmInstr} {x : UInt32}
   rfl
 
 private theorem res_intOffsetCtor {f pc : Nat} {prog : List JvmInstr} {p : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.invokestatic "androidx/compose/ui/unit/IntOffset" "constructor-impl" "(J)J")) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i64 p :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i64 p :: stk, locs, jh, ()⟩ := by
@@ -1127,7 +1127,7 @@ private theorem res_intOffsetCtor {f pc : Nat} {prog : List JvmInstr} {p : UInt6
   rfl
 
 private theorem res_newClass_ise_traps {f pc : Nat} {prog : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (h0 : prog[pc]? = some (.newClass "java/lang/IllegalStateException"))
     (h1 : prog[pc + 1]? = some .dup)
     (h2 : prog[pc + 2]? = some (.ldcStr "Check failed."))
@@ -1166,70 +1166,70 @@ private theorem res_newClass_ise_traps {f pc : Nat} {prog : List JvmInstr}
   rfl
 
 private theorem res_iconst {f pc : Nat} {prog : List JvmInstr} {c : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.iconst c)) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i32 c :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch geomHooks f prog _ _ hget rfl]; rfl
 
 private theorem res_iload {f pc idx : Nat} {prog : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.iload idx)) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, locs idx :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch geomHooks f prog _ _ hget rfl]; rfl
 
 private theorem res_istore {f pc idx : Nat} {prog : List JvmInstr} {v : JvmVal}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.istore idx)) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, stk, Jvm.setLocal locs idx v, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch geomHooks f prog _ _ hget rfl]; rfl
 
 private theorem res_ineg {f pc : Nat} {prog : List JvmInstr} {x : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some .ineg) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 x :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i32 (-x) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch geomHooks f prog _ _ hget rfl]; rfl
 
 private theorem res_iadd {f pc : Nat} {prog : List JvmInstr} {a b : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some .iadd) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i32 (a + b) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch geomHooks f prog _ _ hget rfl]; rfl
 
 private theorem res_isub {f pc : Nat} {prog : List JvmInstr} {a b : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some .isub) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i32 (a - b) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch geomHooks f prog _ _ hget rfl]; rfl
 
 private theorem res_lconst {f pc : Nat} {prog : List JvmInstr} {c : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some (.lconst c)) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i64 c :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch geomHooks f prog _ _ hget rfl]; rfl
 
 private theorem res_lshl {f pc : Nat} {prog : List JvmInstr} {va : UInt64} {vb : UInt32}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some .lshl) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 vb :: .i64 va :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i64 (va <<< (vb &&& 63).toUInt64) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch geomHooks f prog _ _ hget rfl]; rfl
 
 private theorem res_land {f pc : Nat} {prog : List JvmInstr} {va vb : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some .land) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i64 vb :: .i64 va :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i64 (va &&& vb) :: stk, locs, jh, ()⟩ := by
   rw [Jvm.runJvmRes_nonbranch geomHooks f prog _ _ hget rfl]; rfl
 
 private theorem res_lor {f pc : Nat} {prog : List JvmInstr} {va vb : UInt64}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hget : prog[pc]? = some .lor) :
     Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i64 vb :: .i64 va :: stk, locs, jh, ()⟩ =
       Jvm.runJvmRes geomHooks f prog ⟨pc + 1, .i64 (va ||| vb) :: stk, locs, jh, ()⟩ := by
@@ -1245,7 +1245,7 @@ private def packIntOffsetLocs (locs : Nat → JvmVal) (x y : Int32) : Nat → Jv
     13 (.i32 0)
 
 private theorem res_packIntOffset_block {f pc : Nat} {prog tail : List JvmInstr}
-    {x y : Int32} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {x y : Int32} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     (hx : locs 8 = .i32 x.toUInt32) (hy : locs 9 = .i32 y.toUInt32)
     (hdrop : prog.drop pc =
       .iconst 0 :: .istore 10 :: .iload 8 :: .istore 11 :: .iload 9 :: .istore 12 ::
@@ -1320,7 +1320,7 @@ Full symbolic JVM bytecode equivalence for `OffsetExtensionsKt.toRingOffset` ove
 returns `some (.i64 packed)` matching `toRingOffsetModel` when both `check` assertions hold, and traps
 (`none`) whenever either `check` assertion fails.
 -/
-theorem toRingOffset_equiv (idx : Int32) (jh : Jvm.JvmHeap Empty := {})
+theorem toRingOffset_equiv (idx : Int32) (jh : Jvm.JvmHeap GeomExt := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     runJvm 150 OffsetExtensionsKt_toRingOffset_prog (initJvmState [(0, .i32 idx.toUInt32)] jh) =
       (toRingOffsetModel (fun d => (Jvm.floatToI32 d).toInt32) idx).map (JvmVal.i64 : UInt64 → JvmVal) := by
@@ -1603,7 +1603,7 @@ theorem toRingOffset_equiv_of_nonneg (idx : Int32) (hnn : 0 ≤ idx.toInt)
     (hshell : idx ≠ 0 →
       let rNat := (Nat.sqrt idx.toInt.toNat + 1) / 2
       rNat ≤ 5792 ∧ ((Jvm.floatToI32 (toRingOffsetRingD idx)).toInt32 + 1).toInt = (rNat : Int))
-    (jh : Jvm.JvmHeap Empty := {})
+    (jh : Jvm.JvmHeap GeomExt := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     ∃ packed : UInt64,
       runJvm 150 OffsetExtensionsKt_toRingOffset_prog (initJvmState [(0, .i32 idx.toUInt32)] jh) =
@@ -1641,7 +1641,7 @@ theorem toRingOffset_toRingIndex_bytecode_roundtrip (x y : Int32)
     (hshell : ∀ idx : Int32, toRingIndexModel x y = some idx → ¬ (x = 0 ∧ y = 0) →
       (Jvm.floatToI32 (toRingOffsetRingD idx)).toInt32 + 1 =
         (maxI32UInt (absI32UInt x.toUInt32) (absI32UInt y.toUInt32)).toInt32)
-    (jh : Jvm.JvmHeap Empty := {})
+    (jh : Jvm.JvmHeap GeomExt := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     ∃ idx : Int32,
       runJvm 120 OffsetExtensionsKt_toRingIndex_prog (initJvmState [(0, .i64 (packOffset x y))] jh) =
@@ -1661,7 +1661,7 @@ theorem toRingOffset_toRingIndex_bytecode_roundtrip (x y : Int32)
 returns `none` (either `check` assertion fails), the compiled JVM bytecode traps (`= none`). -/
 theorem toRingOffset_traps_of_model_none (idx : Int32)
     (hnone : toRingOffsetModel (fun d => (Jvm.floatToI32 d).toInt32) idx = none)
-    (jh : Jvm.JvmHeap Empty := {})
+    (jh : Jvm.JvmHeap GeomExt := {})
     (hs : jh.getStatic? "androidx/compose/ui/unit/IntOffset" "Companion" = none := by rfl) :
     runJvm 150 OffsetExtensionsKt_toRingOffset_prog (initJvmState [(0, .i32 idx.toUInt32)] jh) = none := by
   rw [toRingOffset_equiv idx jh hs, hnone]

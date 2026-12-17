@@ -21,15 +21,27 @@ namespace Geometry.JvmVerification
 
 export Jvm (JvmInstr setLocal dedupJvmVals extractListArray?)
 
-abbrev JvmVal := Jvm.JvmVal Empty
-abbrev JvmState := Jvm.JvmState Empty Unit
+/-- Typed extension distinguishing boxed Compose `IntOffset` from `java.lang.Long` (`.boxedLong`). -/
+inductive GeomExt where
+  | boxedIntOffset (v : UInt64)
+  deriving DecidableEq, Repr, Inhabited
+
+def beqGeomExt : GeomExt → GeomExt → Bool
+  | .boxedIntOffset a, .boxedIntOffset b => a == b
+
+abbrev JvmVal := Jvm.JvmVal GeomExt
+abbrev JvmState := Jvm.JvmState GeomExt Unit
+
+/-- Construct a boxed `androidx/compose/ui/unit/IntOffset` JVM value. -/
+abbrev boxIntOffset (p : UInt64) : JvmVal :=
+  .ext (.boxedIntOffset p)
 
 namespace JvmVal
 export Jvm.JvmVal (i32 i64 f32 f64 null heapRef pair boxedInt isNull asI32? asI64? asF32? asF64?)
 end JvmVal
 
 def initJvmState (slots : List (Nat × JvmVal))
-    (jvmHeap : Jvm.JvmHeap Empty := {}) : JvmState :=
+    (jvmHeap : Jvm.JvmHeap GeomExt := {}) : JvmState :=
   Jvm.initJvmState slots (.i32 0) () jvmHeap
 
 def packIntOffset (x y : Int32) : UInt64 :=
@@ -66,7 +78,7 @@ def stepIntOffsetStatic (st : JvmState) (cls method desc : String) :
     | none => .inr none
   | "androidx/compose/ui/unit/IntOffset", "box-impl", "(J)Landroidx/compose/ui/unit/IntOffset;", v :: rest =>
     match v.asI64? with
-    | some p => .inl (some { st with pc := st.pc + 1, stack := .boxedLong p :: rest })
+    | some p => .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedIntOffset p) :: rest })
     | none => .inr none
   | "androidx/compose/ui/unit/IntOffset", "plus-qkQi6aY", "(JJ)J", b :: a :: rest =>
     match a.asI64?, b.asI64? with
@@ -96,17 +108,18 @@ def stepIntOffsetStatic (st : JvmState) (cls method desc : String) :
 
 @[reducible] def mkGeomHooks
     (calcDistance : UInt64 → Float32 := fun _ => (0.0 : Float32))
-    (densityToPx : Float32 → Float32 := fun v => v) : Jvm.JvmHooks Empty Unit where
+    (densityToPx : Float32 → Float32 := fun v => v) : Jvm.JvmHooks GeomExt Unit where
+  beqExt := beqGeomExt
   checkInstanceOf cls v :=
     match cls, v with
-    | "androidx/compose/ui/unit/IntOffset", .boxedLong _ => true
-    | "java/lang/Object", .boxedLong _ => true
+    | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => true
+    | "java/lang/Object", .ext (.boxedIntOffset _) => true
     | _, _ => false
   checkCast cls v :=
     match cls, v with
-    | "androidx/compose/ui/unit/IntOffset", .boxedLong _ => some v
-    | "java/lang/Object", .boxedLong _ => some v
-    | _, _ => Jvm.defaultCheckCast (fun _ a => nomatch a) cls v
+    | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => some v
+    | "java/lang/Object", .ext (.boxedIntOffset _) => some v
+    | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
   resolveStatic _st cls field _desc :=
     match cls, field with
     | "androidx/compose/ui/unit/IntOffset", "Companion" =>
@@ -114,7 +127,7 @@ def stepIntOffsetStatic (st : JvmState) (cls method desc : String) :
     | _, _ => none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
-    | "androidx/compose/ui/unit/IntOffset", "unbox-impl", "()J", .boxedLong v :: rest =>
+    | "androidx/compose/ui/unit/IntOffset", "unbox-impl", "()J", .ext (.boxedIntOffset v) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 v :: rest })
     | "androidx/compose/ui/unit/IntOffset$Companion", "getZero-nOcc-ac", "()J",
         .allocRef "androidx/compose/ui/unit/IntOffset$Companion" :: rest =>
@@ -173,7 +186,7 @@ def stepIntOffsetStatic (st : JvmState) (cls method desc : String) :
         | _, _, _, _, _, _, _, _, _, _, _, _ => .inr none
       | _, _, _, _ => .inr none
 
-abbrev geomHooks : Jvm.JvmHooks Empty Unit := mkGeomHooks
+abbrev geomHooks : Jvm.JvmHooks GeomExt Unit := mkGeomHooks
 
 def stepInstr := Jvm.stepInstr geomHooks
 def runJvm := Jvm.runJvm geomHooks

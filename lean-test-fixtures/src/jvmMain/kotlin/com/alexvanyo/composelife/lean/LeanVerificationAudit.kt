@@ -46,8 +46,8 @@ private val forbiddenLeanBodyRules = listOf(
             """register_label_attr|register_tactic_extension|register_linter_set|register_error_explanation)\b""",
     ),
     "initialize" to Regex("""\b(?:builtin_)?initialize\b"""),
-    "debug/trust/warningAsError/warn.sorry option" to
-        Regex("""\bset_option\s+(?:debug|trust|warningAsError|warn\.sorry|sorryAsError)"""),
+    "debug/trust/warningAsError/warn.sorry/doc.verso option" to
+        Regex("""\bset_option\s+(?:debug|trust|warningAsError|warn\.sorry|sorryAsError|doc\.verso)"""),
     "sorry" to Regex("""\bsorry\b"""),
     "admit" to Regex("""\badmit\b"""),
     "message interpolation (m!...)" to Regex("""(?<![`.\w])m!(?![`.\w'!])"""),
@@ -65,6 +65,7 @@ private val forbiddenLeanBodyRules = listOf(
                 """PersistentEnvExtension|SimplePersistentEnvExtension|ScopedEnvExtension|""" +
                 """EnvExtension|BVDecide\.(?:Frontend|LRAT|External|eval\w*)|Elab\.Tactic\.BVDecide|""" +
                 """BVTrace(?:\.\w+)?|evalBvDecide|evalBvTrace\w*|bvDecide|""" +
+                """IO\.Process|Process\.exit|IO\.FS|runParserCategory\w*|Parser\.parse\w*|mkInputContext|""" +
                 """command_elab|term_elab|doElem_elab|inductive_elab|implemented_by|csimp|""" +
                 """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
                 """stx_parser|prec_parser|trailing_parser|leading_parser|category_parser)(?![`\w])|""" +
@@ -84,8 +85,10 @@ private val forbiddenLeanAttrPattern = Regex(
 
 private val rawKernelBypassPattern = Regex(
     """\b(?:debug\.skipKernelTC|debug\.byAsSorry|debug\.proofAsSorry|debug\.terminalTacticsAsSorry|""" +
-        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry)\b""",
+        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry|doc\.verso)\b""",
 )
+
+private val leanGuillemetIdentPattern = Regex("""«[^»]*»""")
 
 internal fun validateLeanBody(theoremName: String, leanBody: String) {
     assertFalse(
@@ -101,7 +104,10 @@ internal fun validateLeanBody(theoremName: String, leanBody: String) {
     val matched = if (matchedAttr) {
         "implemented_by/extern/csimp/elab/simproc/tactic/init attribute"
     } else {
-        val codeViews = rawViews.map { it.replace("«", "").replace("»", "") }.distinct()
+        val codeViews = (
+            rawViews.map(::normalizeLeanGuillemets) +
+                rawViews.map { it.replace(leanGuillemetIdentPattern, " __g__ ") }
+            ).distinct()
         codeViews.firstNotNullOfOrNull { codeOnly ->
             forbiddenLeanBodyRules.firstNotNullOfOrNull { (label, regex) ->
                 if (regex.containsMatchIn(codeOnly)) label else null
@@ -126,6 +132,9 @@ internal fun buildKernelAxiomAuditSnippet(spec: JvmBytecodeVerificationSpec, the
     |  _root_.Jvm.auditLiftedDescArityM ns
     |  let some realModIdx := env.getModuleIdx? `RealJvmBytecode |
     |    _root_.Lean.throwError m!"Expected RealJvmBytecode module in environment."
+    |  let arityName := _root_.Lean.Name.str ns "liftedDescArity"
+    |  unless env.getModuleIdxFor? arityName == some realModIdx do
+    |    _root_.Lean.throwError m!"Expected {arityName} to originate from RealJvmBytecode."
     |  let realProgs := ci.type.getUsedConstants.filter (fun c =>
     |    ns.isPrefixOf c && env.getModuleIdxFor? c == some realModIdx && c.toString.endsWith "_prog")
     |  unless ← realProgs.anyM (_root_.Jvm.provesExecutionOfM ci.type) do

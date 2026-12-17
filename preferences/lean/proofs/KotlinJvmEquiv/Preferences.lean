@@ -142,22 +142,24 @@ private theorem runJvmRes_step_areEqual_ext (hooks : Jvm.JvmHooks PrefExt Unit)
     (fuel : Nat) (prog : List JvmInstr) (st : PState) (e1 e2 : PrefExt) (rest : List PVal)
     (hinstr : prog[st.pc]? =
       some (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z"))
-    (hstack : st.stack = .ext e2 :: .ext e1 :: rest) :
+    (hstack : st.stack = .ext e2 :: .ext e1 :: rest)
+    (hm1 : prefBeqExt e1 e1 = true := by simp [prefBeqExt])
+    (hm2 : prefBeqExt e2 e2 = true := by simp [prefBeqExt]) :
     Jvm.runJvmRes hooks (fuel + 1) prog st =
-    Jvm.runJvmRes hooks fuel prog { st with pc := st.pc + 1, stack := .bool (e1 == e2) :: rest } := by
+    Jvm.runJvmRes hooks fuel prog { st with pc := st.pc + 1, stack := .bool (prefBeqExt e1 e2) :: rest } := by
   rcases st with ⟨pc, stk, locs, jh, hp⟩
   simp only at hinstr hstack
   subst hstack
   have h1 : (Jvm.JvmVal.ext e1).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact prefBeqExt_self e1
+    rw [hbeq]; exact hm1
   have h2 : (Jvm.JvmVal.ext e2).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact prefBeqExt_self e2
+    rw [hbeq]; exact hm2
   have hStep := Jvm.stepInstr_areEqual hooks (pc := pc) (a := .ext e1) (b := .ext e2)
     (stkRest := rest) (locs := locs) (jh := jh) (hp := hp) h1 h2
   rw [Jvm.runJvmRes, hinstr]
   dsimp only
   rw [hStep]
-  simp only [Jvm.JvmVal.beqVal, hbeq, prefBeqExt_eq_beq]
+  simp only [Jvm.JvmVal.beqVal, hbeq]
 
 private theorem runJvmRes_dateTimePeriod_toResolved_some (fuel : Nat) (hf : 25 ≤ fuel)
     (s : String) (hValid : isCanonicalIsoPeriod s = true) (jh : Jvm.JvmHeap PrefExt)
@@ -497,6 +499,9 @@ private theorem runJvmRes_currentShape_toResolved_gen (or : Option RoundRectangl
       some (.ext (.rr (resolveRoundRectangle or)), endSt) ∧
       endSt.jvmHeap = pushRoundRectObj jh := by
   have hsz : (jh.objects.size == jh.objects.size) = true := beq_self_eq_true _
+  have hget : (pushRoundRectObj jh).get? jh.objects.size =
+      some (.instance "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" []) := by
+    simp [pushRoundRectObj, Jvm.JvmHeap.get?]
   cases or with
   | none =>
     let st0 := initPrefJvmState [(0, .null)] jh
@@ -530,23 +535,19 @@ private theorem runJvmRes_currentShape_toResolved_gen (or : Option RoundRectangl
             pc := 7
             stack := [if (jh.objects.size == jh.objects.size) = true
               then .ext (.rr defaultRoundRectangle) else .heapRef jh.objects.size]
-            jvmHeap := pushRoundRectObj jh }) := rfl
-      have hrun1 : Jvm.runJvmRes prefBaseHooks (k + 1) CurrentShapeKt_toResolved_prog
-          { st0 with
-            pc := 6
-            stack := [.f32 (Float32.ofBits 0), .f32 (Float32.ofBits 1065353216),
-              .heapRef jh.objects.size, .heapRef jh.objects.size]
-            jvmHeap := pushRoundRectObj jh } =
-          match Jvm.stepInstr prefBaseHooks
-            (.invokespecial "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" "<init>" "(FF)V")
-            { st0 with
-              pc := 6
-              stack := [.f32 (Float32.ofBits 0), .f32 (Float32.ofBits 1065353216),
-                .heapRef jh.objects.size, .heapRef jh.objects.size]
-              jvmHeap := pushRoundRectObj jh } with
-          | .inl (some st') => Jvm.runJvmRes prefBaseHooks k CurrentShapeKt_toResolved_prog st'
-          | _ => none := rfl
-      rw [hrun1, hstep, hsz]; rfl
+            jvmHeap := pushRoundRectObj jh }) := by
+        change (if (match (pushRoundRectObj jh).get? jh.objects.size with
+            | some (.instance c _) => c == "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle"
+            | _ => false) = true then _ else _) = _
+        rw [hget]; rfl
+      have hinstr : CurrentShapeKt_toResolved_prog[6]? =
+          some (.invokespecial "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" "<init>" "(FF)V") :=
+        rfl
+      rw [Jvm.runJvmRes]
+      dsimp only
+      rw [hinstr]
+      dsimp only
+      rw [hstep, hsz]; rfl
     refine ⟨{ st0 with pc := 15, stack := [.ext (.rr defaultRoundRectangle)], jvmHeap := pushRoundRectObj jh }, ?_, rfl⟩
     dsimp only [optRRToVal]
     rw [h0 114, h6 113]; rfl
@@ -582,23 +583,19 @@ private theorem runJvmRes_currentShape_toResolved_gen (or : Option RoundRectangl
             pc := 15
             stack := [if (jh.objects.size == jh.objects.size) = true
               then .ext (.rr r) else .heapRef jh.objects.size]
-            jvmHeap := pushRoundRectObj jh }) := rfl
-      have hrun1 : Jvm.runJvmRes prefBaseHooks (k + 1) CurrentShapeKt_toResolved_prog
-          { st0 with
-            pc := 14
-            stack := [.f32 r.cornerFraction, .f32 r.sizeFraction,
-              .heapRef jh.objects.size, .heapRef jh.objects.size]
-            jvmHeap := pushRoundRectObj jh } =
-          match Jvm.stepInstr prefBaseHooks
-            (.invokespecial "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" "<init>" "(FF)V")
-            { st0 with
-              pc := 14
-              stack := [.f32 r.cornerFraction, .f32 r.sizeFraction,
-                .heapRef jh.objects.size, .heapRef jh.objects.size]
-              jvmHeap := pushRoundRectObj jh } with
-          | .inl (some st') => Jvm.runJvmRes prefBaseHooks k CurrentShapeKt_toResolved_prog st'
-          | _ => none := rfl
-      rw [hrun1, hstep, hsz]; rfl
+            jvmHeap := pushRoundRectObj jh }) := by
+        change (if (match (pushRoundRectObj jh).get? jh.objects.size with
+            | some (.instance c _) => c == "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle"
+            | _ => false) = true then _ else _) = _
+        rw [hget]; rfl
+      have hinstr : CurrentShapeKt_toResolved_prog[14]? =
+          some (.invokespecial "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" "<init>" "(FF)V") :=
+        rfl
+      rw [Jvm.runJvmRes]
+      dsimp only
+      rw [hinstr]
+      dsimp only
+      rw [hstep, hsz]; rfl
     refine ⟨{ st0 with pc := 15, stack := [.ext (.rr r)], jvmHeap := pushRoundRectObj jh }, ?_, rfl⟩
     dsimp only [optRRToVal]
     rw [h0 112, h14 111]; rfl
@@ -636,11 +633,13 @@ private theorem step_sessionValue_init_rr (hooks : Jvm.JvmHooks PrefExt Unit)
       some (.invokespecial "com/alexvanyo/composelife/sessionvalue/SessionValue" "<init>"
         "(Lkotlin/uuid/Uuid;Lkotlin/uuid/Uuid;Ljava/lang/Object;)V"))
     (addr : Nat)
-    (hstack : st.stack = [.ext (.rr r), .ext (.uuid vid), .ext (.uuid sid), .heapRef addr, .heapRef addr]) :
+    (hstack : st.stack = [.ext (.rr r), .ext (.uuid vid), .ext (.uuid sid), .heapRef addr, .heapRef addr])
+    (hinst : st.jvmHeap.get? addr = some (.instance "com/alexvanyo/composelife/sessionvalue/SessionValue" []) :=
+      by simp [pushSessionValueObj, Jvm.JvmHeap.get?]) :
     Jvm.runJvmRes hooks (fuel + 1) prog st =
     Jvm.runJvmRes hooks fuel prog { st with pc := st.pc + 1, stack := [.ext (.svRR ⟨sid, vid, r⟩)] } := by
   rcases st with ⟨pc, stk, locs, jh, hp⟩
-  simp only at hinstr hstack
+  simp only at hinstr hstack hinst
   subst hstack
   have hsz : (addr == addr) = true := beq_self_eq_true _
   have hstep : Jvm.stepInstr hooks
@@ -650,9 +649,13 @@ private theorem step_sessionValue_init_rr (hooks : Jvm.JvmHooks PrefExt Unit)
       Sum.inl (some ⟨pc + 1, [.ext (.svRR ⟨sid, vid, r⟩)], locs, jh, hp⟩) := by
     change hooks.stepInvokeSpecial _ _ _ _ = _
     rw [hspec]
-    change Sum.inl (some (⟨pc + 1,
-      [if (addr == addr) = true then .ext (.svRR ⟨sid, vid, r⟩) else .heapRef addr], locs, jh, hp⟩ : PState)) = _
-    rw [hsz]; rfl
+    change (if (match jh.get? addr with
+        | some (.instance c _) => c == "com/alexvanyo/composelife/sessionvalue/SessionValue"
+        | _ => false) = true then
+      Sum.inl (some (⟨pc + 1,
+        [if (addr == addr) = true then .ext (.svRR ⟨sid, vid, r⟩) else .heapRef addr], locs, jh, hp⟩ : PState))
+      else Sum.inr none) = _
+    rw [hinst, hsz]; rfl
   rw [Jvm.runJvmRes_nonbranch hooks fuel prog _ _ hinstr rfl, hstep]
 
 private theorem step_sessionValue_init_period (hooks : Jvm.JvmHooks PrefExt Unit)
@@ -662,11 +665,13 @@ private theorem step_sessionValue_init_period (hooks : Jvm.JvmHooks PrefExt Unit
       some (.invokespecial "com/alexvanyo/composelife/sessionvalue/SessionValue" "<init>"
         "(Lkotlin/uuid/Uuid;Lkotlin/uuid/Uuid;Ljava/lang/Object;)V"))
     (addr : Nat)
-    (hstack : st.stack = [.ext (.period s), .ext (.uuid vid), .ext (.uuid sid), .heapRef addr, .heapRef addr]) :
+    (hstack : st.stack = [.ext (.period s), .ext (.uuid vid), .ext (.uuid sid), .heapRef addr, .heapRef addr])
+    (hinst : st.jvmHeap.get? addr = some (.instance "com/alexvanyo/composelife/sessionvalue/SessionValue" []) :=
+      by simp [pushSessionValueObj, Jvm.JvmHeap.get?]) :
     Jvm.runJvmRes hooks (fuel + 1) prog st =
     Jvm.runJvmRes hooks fuel prog { st with pc := st.pc + 1, stack := [.ext (.svPeriod ⟨sid, vid, s⟩)] } := by
   rcases st with ⟨pc, stk, locs, jh, hp⟩
-  simp only at hinstr hstack
+  simp only at hinstr hstack hinst
   subst hstack
   have hsz : (addr == addr) = true := beq_self_eq_true _
   have hstep : Jvm.stepInstr hooks
@@ -676,9 +681,13 @@ private theorem step_sessionValue_init_period (hooks : Jvm.JvmHooks PrefExt Unit
       Sum.inl (some ⟨pc + 1, [.ext (.svPeriod ⟨sid, vid, s⟩)], locs, jh, hp⟩) := by
     change hooks.stepInvokeSpecial _ _ _ _ = _
     rw [hspec]
-    change Sum.inl (some (⟨pc + 1,
-      [if (addr == addr) = true then .ext (.svPeriod ⟨sid, vid, s⟩) else .heapRef addr], locs, jh, hp⟩ : PState)) = _
-    rw [hsz]; rfl
+    change (if (match jh.get? addr with
+        | some (.instance c _) => c == "com/alexvanyo/composelife/sessionvalue/SessionValue"
+        | _ => false) = true then
+      Sum.inl (some (⟨pc + 1,
+        [if (addr == addr) = true then .ext (.svPeriod ⟨sid, vid, s⟩) else .heapRef addr], locs, jh, hp⟩ : PState))
+      else Sum.inr none) = _
+    rw [hinst, hsz]; rfl
   rw [Jvm.runJvmRes_nonbranch hooks fuel prog _ _ hinstr rfl, hstep]
 
 private theorem runJvmRes_getRoundRectangleSessionValue (p : PreferencesProtoModel) (sid vid : String)
@@ -1470,7 +1479,7 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
       { pc := 287, stack := .ext (.svPeriod syncSv) :: stkSync, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } =
       Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
         { pc := 289, stack := .ext (.prefsProto p) :: stkPrune, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } := fun _ => rfl
-  obtain ⟨endPrune, hPrune, _⟩ :=
+  obtain ⟨endPrune, hPrune, hPruneHeap⟩ :=
     runJvmRes_getPruningPeriodSessionValue p pruneSid pruneVid hpruneSid hpruneVid hppValid hpruneSidV hpruneVidV
       endSync.jvmHeap 120 (by omega) (.inr (by rw [hSyncHeap, hRRHeap]; rfl))
   let pruneSv : PrefSessionValue String := ⟨pruneSid, pruneVid, p.pruningPeriod.getD "PT24H"⟩
@@ -1519,11 +1528,16 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
         { pc := 290, stack := .ext (.svPeriod pruneSv) :: stkPrune, locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () } =
       Sum.inl (some { pc := 291, stack := [.ext (.loadedPrefs expectedLp)], locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () }) := by
     intro desc hDesc
+    have hInst7 : endPrune.jvmHeap.get? 7 =
+        some (.instance "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences" []) := by
+      rw [hPruneHeap, hSyncHeap, hRRHeap]; rfl
     have hraw :
         Jvm.stepInstr prefHooks2
           (.invokespecial "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences" "<init>" desc)
           { pc := 290, stack := .ext (.svPeriod pruneSv) :: stkPrune, locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () } =
-        if (desc == loadedPrefsInitDesc) = true then
+        if ((desc == loadedPrefsInitDesc) && (match endPrune.jvmHeap.get? 7 with
+            | some (.instance c _) => c == "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences"
+            | _ => false)) = true then
           let lp : LoadedPrefsModel := {
             quickAccessSettings := qas.eraseDups
             algorithmChoice := resolveAlgorithm p.algorithm
@@ -1545,8 +1559,8 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
           }
           Sum.inl (some { pc := 291, stack := [.ext (.loadedPrefs lp)], locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () })
         else Sum.inr none := rfl
-    rw [hraw, hDesc, beq_self_eq_true]
-    simp only [hBool, ↓reduceIte, expectedLp]
+    rw [hraw, hDesc, hInst7]
+    simp only [beq_self_eq_true, Bool.and_self, hBool, ↓reduceIte, expectedLp]
   have hDescEq :
       "(Ljava/util/Set;Lcom/alexvanyo/composelife/preferences/AlgorithmType;Lcom/alexvanyo/composelife/preferences/CurrentShapeType;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/preferences/DarkThemeConfig;ZZZLcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ToolConfig;ZZZLcom/alexvanyo/composelife/sessionvalue/SessionValue;ZLcom/alexvanyo/composelife/sessionvalue/SessionValue;)V" =
       loadedPrefsInitDesc := rfl
@@ -2283,7 +2297,7 @@ theorem transform_setRoundRectangleConfig_cas_match_equiv
           locals := setLocal st0.locals 3 (.ext (.svRR oldSv))
           stack := [.ext (.svRR oldSv), .ext (.svRR oldSv)]
           jvmHeap := mkTransformHeapWithRRAlloc p } := fun _ => rfl
-  have hSelf : (PrefExt.svRR oldSv == PrefExt.svRR oldSv) = true := beq_self_eq_true _
+  have hSelf : prefBeqExt (.svRR oldSv) (.svRR oldSv) = true := svRRJavaEq_refl oldSv
   rw [h2 69, runJvmRes_step_areEqual_ext prefHooks3 rfl 68 _ _ _ _ [] rfl rfl, hSelf]
   have hPre : ∀ n,
       Jvm.runJvmRes prefHooks3 (n + 37) PreferencesProtoTransform_setRoundRectangleConfig_prog
@@ -2308,7 +2322,7 @@ theorem transform_setRoundRectangleConfig_cas_mismatch_equiv
     (expSv newSv : PrefSessionValue RoundRectangleModel)
     (hsid : p.roundRectangleSessionId = some sid) (hvid : p.roundRectangleValueId = some vid)
     (hsidValid : isCanonicalUuid sid = true) (hvidValid : isCanonicalUuid vid = true)
-    (hne : (expSv == ⟨sid, vid, resolveRoundRectangle p.roundRectangle⟩) = false) :
+    (hne : svRRJavaEq expSv ⟨sid, vid, resolveRoundRectangle p.roundRectangle⟩ = false) :
     ∃ endSt,
       Jvm.runJvmRes prefHooks3 40 PreferencesProtoTransform_setRoundRectangleConfig_prog
         (initPrefJvmState [(0, .heapRef 0), (1, .ext (.svRR expSv)), (2, .ext (.svRR newSv))] (mkTransformHeap p)) =
@@ -2342,8 +2356,7 @@ theorem transform_setRoundRectangleConfig_cas_mismatch_equiv
           locals := setLocal st0.locals 3 (.ext (.svRR oldSv))
           stack := [.ext (.svRR oldSv), .ext (.svRR expSv)]
           jvmHeap := mkTransformHeapWithRRAlloc p } := fun _ => rfl
-  have hNeExt : (PrefExt.svRR expSv == PrefExt.svRR oldSv) = false := by
-    simpa [oldSv] using hne
+  have hNeExt : prefBeqExt (.svRR expSv) (.svRR oldSv) = false := hne
   rw [h2 29, runJvmRes_step_areEqual_ext prefHooks3 rfl 28 _ _ _ _ [] rfl rfl, hNeExt]
   exact ⟨_, rfl, rfl⟩
 
@@ -2447,7 +2460,7 @@ theorem transform_setSyncPeriod_cas_match_equiv
           locals := setLocal st0.locals 3 (.ext (.svPeriod oldSv))
           stack := [.ext (.svPeriod oldSv), .ext (.svPeriod oldSv)]
           jvmHeap := mkTransformHeapWithAlloc p } := fun _ => rfl
-  have hSelf : (PrefExt.svPeriod oldSv == PrefExt.svPeriod oldSv) = true := beq_self_eq_true _
+  have hSelf : prefBeqExt (.svPeriod oldSv) (.svPeriod oldSv) = true := by simp [prefBeqExt]
   rw [h2 69, runJvmRes_step_areEqual_ext prefHooks3 rfl 68 _ _ _ _ [] rfl rfl, hSelf]
   have hPre : ∀ n,
       Jvm.runJvmRes prefHooks3 (n + 37) PreferencesProtoTransform_setPatternCollectionsSynchronizationPeriod_prog
@@ -2510,8 +2523,7 @@ theorem transform_setSyncPeriod_cas_mismatch_equiv
           locals := setLocal st0.locals 3 (.ext (.svPeriod oldSv))
           stack := [.ext (.svPeriod oldSv), .ext (.svPeriod expSv)]
           jvmHeap := mkTransformHeapWithAlloc p } := fun _ => rfl
-  have hNeExt : (PrefExt.svPeriod expSv == PrefExt.svPeriod oldSv) = false := by
-    simpa [oldSv] using hne
+  have hNeExt : prefBeqExt (.svPeriod expSv) (.svPeriod oldSv) = false := hne
   rw [h2 29, runJvmRes_step_areEqual_ext prefHooks3 rfl 28 _ _ _ _ [] rfl rfl, hNeExt]
   exact ⟨_, rfl, rfl⟩
 
@@ -2615,7 +2627,7 @@ theorem transform_setPruningPeriod_cas_match_equiv
           locals := setLocal st0.locals 3 (.ext (.svPeriod oldSv))
           stack := [.ext (.svPeriod oldSv), .ext (.svPeriod oldSv)]
           jvmHeap := mkTransformHeapWithAlloc p } := fun _ => rfl
-  have hSelf : (PrefExt.svPeriod oldSv == PrefExt.svPeriod oldSv) = true := beq_self_eq_true _
+  have hSelf : prefBeqExt (.svPeriod oldSv) (.svPeriod oldSv) = true := by simp [prefBeqExt]
   rw [h2 69, runJvmRes_step_areEqual_ext prefHooks3 rfl 68 _ _ _ _ [] rfl rfl, hSelf]
   have hPre : ∀ n,
       Jvm.runJvmRes prefHooks3 (n + 37) PreferencesProtoTransform_setCellStatePruningPeriod_prog
@@ -2678,8 +2690,7 @@ theorem transform_setPruningPeriod_cas_mismatch_equiv
           locals := setLocal st0.locals 3 (.ext (.svPeriod oldSv))
           stack := [.ext (.svPeriod oldSv), .ext (.svPeriod expSv)]
           jvmHeap := mkTransformHeapWithAlloc p } := fun _ => rfl
-  have hNeExt : (PrefExt.svPeriod expSv == PrefExt.svPeriod oldSv) = false := by
-    simpa [oldSv] using hne
+  have hNeExt : prefBeqExt (.svPeriod expSv) (.svPeriod oldSv) = false := hne
   rw [h2 29, runJvmRes_step_areEqual_ext prefHooks3 rfl 28 _ _ _ _ [] rfl rfl, hNeExt]
   exact ⟨_, rfl, rfl⟩
 

@@ -123,7 +123,7 @@ abbrev ctrlCls : String := "com/alexvanyo/composelife/navigation/MutableBackstac
 abbrev bsStateCls : String := "com/alexvanyo/composelife/navigation/BackstackState"
 
 def bsExtEqualsModeled : BsExt → Bool
-  | .uuid _ | .serialDesc _ _ | .surrogate _ | .composerEmpty | .companion _
+  | .uuid _ | .composerEmpty | .companion _
   | .coroutineSuspended | .unitVal => true
   | _ => false
 
@@ -196,13 +196,48 @@ def bsHeapSetField? (h : Jvm.JvmHeap BsExt) (addr : Nat) (cls field : String) (v
     | none => none
   | none => none
 
-def bsValEq : BsVal → BsVal → Bool
-  | .str a, .str b => a == b
-  | .heapRef a, .heapRef b => a == b
-  | .i32 a, .i32 b => a == b
-  | .null, .null => true
-  | .ext a, .ext b => a == b
-  | _, _ => false
+/-- Fail-closed structural equality for `Map`/`Set` hooks in `BackstackHooks`: guarded by
+`JvmVal.equalsModeled` so unmodeled heap refs, closures, and interfaces fail closed (`none`). -/
+def bsValEq? (jh : Jvm.JvmHeap BsExt) (a b : BsVal) : Option Bool :=
+  if a.equalsModeled jh bsExtEqualsModeled && b.equalsModeled jh bsExtEqualsModeled then
+    some (Jvm.JvmVal.beqVal bsBeqExt a b)
+  else
+    none
+
+def bsListAnyEqAux? (jh : Jvm.JvmHeap BsExt) : List BsVal → BsVal → Option Bool
+  | [], _ => some false
+  | x :: xs, elem =>
+    match bsValEq? jh x elem with
+    | some true => some true
+    | some false => bsListAnyEqAux? jh xs elem
+    | none => none
+
+def bsListAnyEq? (jh : Jvm.JvmHeap BsExt) (xs : List BsVal) (elem : BsVal) : Option Bool :=
+  if !elem.equalsModeled jh bsExtEqualsModeled then none
+  else bsListAnyEqAux? jh xs elem
+
+def bsListFilterNeqAux? (jh : Jvm.JvmHeap BsExt) : List BsVal → BsVal → Option (List BsVal)
+  | [], _ => some []
+  | x :: xs, elem =>
+    match bsValEq? jh x elem, bsListFilterNeqAux? jh xs elem with
+    | some true, some rest => some rest
+    | some false, some rest => some (x :: rest)
+    | _, _ => none
+
+def bsListFilterNeq? (jh : Jvm.JvmHeap BsExt) (xs : List BsVal) (elem : BsVal) : Option (List BsVal) :=
+  if !elem.equalsModeled jh bsExtEqualsModeled then none
+  else bsListFilterNeqAux? jh xs elem
+
+def bsListDedupAux? (jh : Jvm.JvmHeap BsExt) (acc : List BsVal) : List BsVal → Option (List BsVal)
+  | [] => some acc
+  | x :: xs =>
+    match bsListAnyEq? jh acc x with
+    | some true => bsListDedupAux? jh acc xs
+    | some false => bsListDedupAux? jh (acc ++ [x]) xs
+    | none => none
+
+def bsListDedup? (jh : Jvm.JvmHeap BsExt) (xs : List BsVal) : Option (List BsVal) :=
+  bsListDedupAux? jh [] xs
 
 /-- Allocate a `List` / `Set` wrapper pointing to a backing `.objArray`. -/
 def allocColl (h : Jvm.JvmHeap BsExt) (cls : String) (elems : Array BsVal) : Nat × Jvm.JvmHeap BsExt :=
@@ -238,21 +273,52 @@ def getMapEntries? (h : Jvm.JvmHeap BsExt) (addr : Nat) : Option (Array (BsVal �
     | _ => none
   | _ => none
 
-def mapLookup? (entries : Array (BsVal × BsVal)) (key : BsVal) : Option BsVal :=
-  match entries.toList.find? fun (k, _) => bsValEq k key with
-  | some (_, v) => some v
-  | none => none
+def mapLookupList? (jh : Jvm.JvmHeap BsExt) : List (BsVal × BsVal) → BsVal → Option (Option BsVal)
+  | [], _ => some none
+  | (k, v) :: rest, key =>
+    match bsValEq? jh k key with
+    | some true => some (some v)
+    | some false => mapLookupList? jh rest key
+    | none => none
 
-def mapPut (h : Jvm.JvmHeap BsExt) (addr : Nat) (key val : BsVal) : Jvm.JvmHeap BsExt :=
-  match bsHeapGetField? h addr "java/util/Map" "entries" with
-  | some (.heapRef arrAddr) =>
-    match h.get? arrAddr with
-    | some (.objArray cls elems) =>
-      let filtered := elems.toList.filter fun v =>
-        match v with | .pair k _ => !bsValEq k key | _ => true
-      bsSetHeapAt h arrAddr (.objArray cls (Array.mk (filtered ++ [.pair key val])))
-    | _ => h
-  | _ => h
+def mapLookup? (jh : Jvm.JvmHeap BsExt) (entries : Array (BsVal × BsVal)) (key : BsVal) :
+    Option (Option BsVal) :=
+  if !key.equalsModeled jh bsExtEqualsModeled then none
+  else mapLookupList? jh entries.toList key
+
+def mapFilterEntries? (jh : Jvm.JvmHeap BsExt) (key : BsVal) : List BsVal → Option (List BsVal)
+  | [] => some []
+  | v :: rest =>
+    match v with
+    | .pair k _ =>
+      match bsValEq? jh k key, mapFilterEntries? jh key rest with
+      | some true, some xs => some xs
+      | some false, some xs => some (v :: xs)
+      | _, _ => none
+    | _ =>
+      match mapFilterEntries? jh key rest with
+      | some xs => some (v :: xs)
+      | none => none
+
+def mapPut? (h : Jvm.JvmHeap BsExt) (addr : Nat) (key val : BsVal) : Option (Jvm.JvmHeap BsExt) :=
+  if !key.equalsModeled h bsExtEqualsModeled then none
+  else
+    match bsHeapGetField? h addr "java/util/Map" "entries" with
+    | some (.heapRef arrAddr) =>
+      match h.get? arrAddr with
+      | some (.objArray cls elems) =>
+        match mapFilterEntries? h key elems.toList with
+        | some filtered => some (bsSetHeapAt h arrAddr (.objArray cls (Array.mk (filtered ++ [.pair key val]))))
+        | none => none
+      | _ => none
+    | _ => none
+
+def mapPutAll? (h : Jvm.JvmHeap BsExt) (addr : Nat) : List (BsVal × BsVal) → Option (Jvm.JvmHeap BsExt)
+  | [] => some h
+  | (k, v) :: rest =>
+    match mapPut? h addr k v with
+    | some h' => mapPutAll? h' addr rest
+    | none => none
 
 def initBsSt (locals : List (Nat × BsVal))
     (h : Jvm.JvmHeap BsExt := {}) (hp : BsHeap := {}) : BsState :=
@@ -547,8 +613,9 @@ def mkBsBaseHooks
         match getMapEntries? st.jvmHeap srcMap,
               bsHeapGetField? st.jvmHeap dstMap "androidx/compose/runtime/snapshots/SnapshotStateMap" "entries" with
         | some entries, some (.heapRef _) =>
-          let h' := entries.toList.foldl (fun acc (k, v) => mapPut acc dstMap k v) st.jvmHeap
-          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          match mapPutAll? st.jvmHeap dstMap entries.toList with
+          | some h' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          | none => .inr none
         | _, _ => .inr none
       | "com/alexvanyo/composelife/navigation/BackstackEntry", "getId", "()Lkotlin/uuid/Uuid;",
           .heapRef addr :: rest =>
@@ -644,16 +711,18 @@ def mkBsBaseHooks
       | "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", key :: .heapRef mapAddr :: rest =>
         match getMapEntries? st.jvmHeap mapAddr with
         | some entries =>
-          let res := (mapLookup? entries key).getD .null
-          .inl (some { st with pc := st.pc + 1, stack := res :: rest })
+          match mapLookup? st.jvmHeap entries key with
+          | some optV => .inl (some { st with pc := st.pc + 1, stack := optV.getD .null :: rest })
+          | none => .inr none
         | none => .inr none
       | "java/util/Map", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
           val :: key :: .heapRef mapAddr :: rest =>
         match getMapEntries? st.jvmHeap mapAddr with
         | some entries =>
-          let prevVal := (mapLookup? entries key).getD .null
-          let h' := mapPut st.jvmHeap mapAddr key val
-          .inl (some { st with pc := st.pc + 1, stack := prevVal :: rest, jvmHeap := h' })
+          match mapLookup? st.jvmHeap entries key, mapPut? st.jvmHeap mapAddr key val with
+          | some prevOpt, some h' =>
+            .inl (some { st with pc := st.pc + 1, stack := prevOpt.getD .null :: rest, jvmHeap := h' })
+          | _, _ => .inr none
         | none => .inr none
       | "java/util/Map", "keySet", "()Ljava/util/Set;", .heapRef mapAddr :: rest =>
         match getMapEntries? st.jvmHeap mapAddr with
@@ -669,16 +738,18 @@ def mkBsBaseHooks
       | "java/util/Set", "contains", "(Ljava/lang/Object;)Z", elem :: .heapRef addr :: rest =>
         match getColl? st.jvmHeap addr "java/util/Set" with
         | some elems =>
-          let found := elems.toList.any fun x => bsValEq x elem
-          .inl (some { st with pc := st.pc + 1, stack := .i32 (if found then 1 else 0) :: rest })
+          match bsListAnyEq? st.jvmHeap elems.toList elem with
+          | some found => .inl (some { st with pc := st.pc + 1, stack := .i32 (if found then 1 else 0) :: rest })
+          | none => .inr none
         | none => .inr none
       | "java/util/Set", "remove", "(Ljava/lang/Object;)Z", elem :: .heapRef addr :: rest =>
         match getColl? st.jvmHeap addr "java/util/Set" with
         | some elems =>
-          let present := elems.toList.any fun x => bsValEq x elem
-          let filtered := Array.mk (elems.toList.filter fun x => !bsValEq x elem)
-          let h' := setColl st.jvmHeap addr "java/util/Set" filtered
-          .inl (some { st with pc := st.pc + 1, stack := .i32 (if present then 1 else 0) :: rest, jvmHeap := h' })
+          match bsListAnyEq? st.jvmHeap elems.toList elem, bsListFilterNeq? st.jvmHeap elems.toList elem with
+          | some present, some filtered =>
+            let h' := setColl st.jvmHeap addr "java/util/Set" (Array.mk filtered)
+            .inl (some { st with pc := st.pc + 1, stack := .i32 (if present then 1 else 0) :: rest, jvmHeap := h' })
+          | _, _ => .inr none
         | none => .inr none
       | "java/util/List", "add", "(Ljava/lang/Object;)Z", elem :: .heapRef addr :: rest =>
         match getColl? st.jvmHeap addr "java/util/List" with
@@ -797,7 +868,10 @@ def mkBsBaseHooks
           match bsHeapGetField? st.jvmHeap addr c "entryMap", bsHeapGetField? st.jvmHeap addr c "currentEntryId" with
           | some (.heapRef mapAddr), some curId =>
             match getMapEntries? st.jvmHeap mapAddr with
-            | some entries => mapLookup? entries curId
+            | some entries =>
+              match mapLookup? st.jvmHeap entries curId with
+              | some (some e) => some e
+              | _ => none
             | none => none
           | _, _ => none
         match getEntry ctrlCls with
@@ -844,9 +918,11 @@ def mkBsBaseHooks
       | "kotlin/collections/CollectionsKt", "toMutableSet", "(Ljava/lang/Iterable;)Ljava/util/Set;", .heapRef s :: rest =>
         match getColl? st.jvmHeap s "java/lang/Iterable" with
         | some elems =>
-          let dedup := elems.toList.foldl (fun acc x => if acc.any (bsValEq · x) then acc else acc ++ [x]) []
-          let (setAddr, h') := allocColl st.jvmHeap "java/util/Set" (Array.mk dedup)
-          .inl (some { st with pc := st.pc + 1, stack := .heapRef setAddr :: rest, jvmHeap := h' })
+          match bsListDedup? st.jvmHeap elems.toList with
+          | some dedup =>
+            let (setAddr, h') := allocColl st.jvmHeap "java/util/Set" (Array.mk dedup)
+            .inl (some { st with pc := st.pc + 1, stack := .heapRef setAddr :: rest, jvmHeap := h' })
+          | none => .inr none
         | none => .inr none
       | "kotlin/collections/CollectionsKt", "first", "(Ljava/lang/Iterable;)Ljava/lang/Object;",
           .heapRef addr :: rest =>
@@ -878,9 +954,9 @@ def mkBsBaseHooks
           key :: .heapRef mapAddr :: rest =>
         match getMapEntries? st.jvmHeap mapAddr with
         | some entries =>
-          match mapLookup? entries key with
-          | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
-          | none => .inr none
+          match mapLookup? st.jvmHeap entries key with
+          | some (some v) => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
+          | _ => .inr none
         | none => .inr none
       | "kotlin/coroutines/intrinsics/IntrinsicsKt", "getCOROUTINE_SUSPENDED", "()Ljava/lang/Object;", rest =>
         .inl (some { st with pc := st.pc + 1, stack := .ext .coroutineSuspended :: rest })
@@ -1338,17 +1414,21 @@ theorem stepInstr_mkBackstackStateHooks_rememberSerializable_map (d subFuel : Na
   dsimp only
   simp only [hser, Bool.not_true, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, hrun]
 
-theorem mapLookup_single_uuid (id : String) (v : BsVal) :
-    mapLookup? #[(.ext (.uuid id), v)] (.ext (.uuid id)) = some v := by
-  simp [mapLookup?, bsValEq, BEq.beq, bsExtBeq]
+@[simp] theorem bsValEq?_uuid (jh : Jvm.JvmHeap BsExt) (a b : String) :
+    bsValEq? jh (.ext (.uuid a)) (.ext (.uuid b)) = some (a == b) := by
+  simp [bsValEq?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, Jvm.JvmVal.beqVal, bsBeqExt, BEq.beq, bsExtBeq]
 
-theorem mapLookup_pair_fst_uuid (idA idB : String) (vA vB : BsVal) :
-    mapLookup? #[(.ext (.uuid idA), vA), (.ext (.uuid idB), vB)] (.ext (.uuid idA)) = some vA := by
-  simp [mapLookup?, bsValEq, BEq.beq, bsExtBeq]
+theorem mapLookup_single_uuid (jh : Jvm.JvmHeap BsExt) (id : String) (v : BsVal) :
+    mapLookup? jh #[(.ext (.uuid id), v)] (.ext (.uuid id)) = some (some v) := by
+  simp [mapLookup?, mapLookupList?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled]
 
-theorem mapLookup_pair_snd_uuid (idA idB : String) (vA vB : BsVal) (hne : (idA == idB) = false) :
-    mapLookup? #[(.ext (.uuid idA), vA), (.ext (.uuid idB), vB)] (.ext (.uuid idB)) = some vB := by
-  have hne' : idA ≠ idB := fun h => by subst h; simp at hne
-  simp [mapLookup?, bsValEq, BEq.beq, bsExtBeq, hne']
+theorem mapLookup_pair_fst_uuid (jh : Jvm.JvmHeap BsExt) (idA idB : String) (vA vB : BsVal) :
+    mapLookup? jh #[(.ext (.uuid idA), vA), (.ext (.uuid idB), vB)] (.ext (.uuid idA)) = some (some vA) := by
+  simp [mapLookup?, mapLookupList?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled]
+
+theorem mapLookup_pair_snd_uuid (jh : Jvm.JvmHeap BsExt) (idA idB : String) (vA vB : BsVal)
+    (hne : (idA == idB) = false) :
+    mapLookup? jh #[(.ext (.uuid idA), vA), (.ext (.uuid idB), vB)] (.ext (.uuid idB)) = some (some vB) := by
+  simp [mapLookup?, mapLookupList?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne]
 
 end Navigation.KotlinJvmVerification

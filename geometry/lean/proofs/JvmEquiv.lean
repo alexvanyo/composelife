@@ -277,7 +277,7 @@ private theorem runJvmResFast_stepGeoChunk (m f1 pc : Nat) (prog instrs : List J
 
 private theorem runJvmResFast_stepGeo_step {f pc pc' : Nat} {prog : List JvmInstr}
     {instr : JvmInstr} {rest : List JvmInstr} {stk stk' : List JvmVal}
-    {locs locs' : Nat → JvmVal} {jh jh' : Jvm.JvmHeap Empty} {hp hp' : Unit}
+    {locs locs' : Nat → JvmVal} {jh jh' : Jvm.JvmHeap GeomExt} {hp hp' : Unit}
     (hstep : Jvm.stepInstr geomHooks instr
         { pc := pc, stack := stk, locals := locs, jvmHeap := jh, heap := hp } =
       .inl (some { pc := pc', stack := stk', locals := locs', jvmHeap := jh', heap := hp' }))
@@ -291,20 +291,20 @@ private theorem runJvmResFast_stepGeo_step {f pc pc' : Nat} {prog : List JvmInst
   Jvm.runJvmResFast_step_of_stepInstr geomHooks hnbr hnoi2l hstep hpc
 
 private theorem step_absFloat_closed0 {pc : Nat} {stk : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks (.invokestatic "com/alexvanyo/composelife/geometry/LineSegmentLeanKt" "f_Geometry_absFloat___closed__0" "()D")
         { pc := pc, stack := stk, locals := locs, jvmHeap := jh, heap := hp } =
       .inl (some { pc := pc + 1, stack := .f64 0.0 :: stk, locals := locs, jvmHeap := jh, heap := hp }) := rfl
 
 private theorem step_absFloat {pc : Nat} {x : Float} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks (.invokestatic "com/alexvanyo/composelife/geometry/LineSegmentLeanKt" "f_Geometry_absFloat" "(D)D")
         { pc := pc, stack := .f64 x :: rest, locals := locs, jvmHeap := jh, heap := hp } =
       .inl (some { pc := pc + 1, stack := .f64 (Geometry.absFloat x) :: rest,
                    locals := locs, jvmHeap := jh, heap := hp }) := rfl
 
 private theorem step_absInt {pc : Nat} {x : UInt32} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks (.invokestatic "com/alexvanyo/composelife/geometry/LineSegmentLeanKt" "f_Geometry_absInt" "(I)I")
         { pc := pc, stack := .i32 x :: rest, locals := locs, jvmHeap := jh, heap := hp } =
       .inl (some { pc := pc + 1, stack := .i32 (Geometry.absInt x.toInt32) :: rest,
@@ -313,7 +313,7 @@ private theorem step_absInt {pc : Nat} {x : UInt32} {rest : List JvmVal}
 private theorem step_rayMarchLoop_call {pc accAddr : Nat}
     {curY curX endY endX stepY stepX : UInt32}
     {absDy absDx startY startX : Float} {fuel : UInt32} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     {cls : String} {elems : Array JvmVal} {acc : Array (Int32 × Int32)}
     (hheap : jh.get? accAddr = some (.objArray cls elems))
     (hbound : elems.size + fuel.toNat < 2 ^ 31)
@@ -341,7 +341,7 @@ private def geoDcmpg (a b : Float) : UInt32 :=
   if a < b then 4294967295 else if a == b then 0 else 1
 
 private theorem step_dcmpg {pc : Nat} {a b : Float} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks .dcmpg
         { pc := pc, stack := .f64 b :: .f64 a :: rest, locals := locs, jvmHeap := jh, heap := hp } =
       .inl (some { pc := pc + 1, stack := .i32 (geoDcmpg a b) :: rest,
@@ -349,14 +349,14 @@ private theorem step_dcmpg {pc : Nat} {a b : Float} {rest : List JvmVal}
   Jvm.stepInstr_dcmpg geomHooks
 
 private theorem step_newClass_pair {pc : Nat} {stk : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks (.newClass "kotlin/Pair")
         { pc := pc, stack := stk, locals := locs, jvmHeap := jh, heap := hp } =
       .inl (some { pc := pc + 1, stack := .allocRef "kotlin/Pair" :: stk,
                    locals := locs, jvmHeap := jh, heap := hp }) := rfl
 
 private theorem step_pair_init {pc : Nat} {a b : JvmVal} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks
         (.invokespecial "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V")
         { pc := pc, stack := b :: a :: .allocRef "kotlin/Pair" :: .allocRef "kotlin/Pair" :: rest,
@@ -365,7 +365,7 @@ private theorem step_pair_init {pc : Nat} {a b : JvmVal} {rest : List JvmVal}
                    locals := locs, jvmHeap := jh, heap := hp }) := rfl
 
 private theorem step_integer_valueOf {pc : Nat} {v : UInt32} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks (.invokestatic "java/lang/Integer" "valueOf" "(I)Ljava/lang/Integer;")
         { pc := pc, stack := .i32 v :: rest, locals := locs, jvmHeap := jh, heap := hp } =
       .inl (some { pc := pc + 1, stack := .boxedInt v :: rest,
@@ -373,14 +373,14 @@ private theorem step_integer_valueOf {pc : Nat} {v : UInt32} {rest : List JvmVal
   Jvm.stepInvokeStatic_integer_valueOf geomHooks
 
 private theorem step_uint_ctor {pc : Nat} {v : UInt32} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks (.invokestatic "kotlin/UInt" "constructor-impl" "(I)I")
         { pc := pc, stack := .i32 v :: rest, locals := locs, jvmHeap := jh, heap := hp } =
       .inl (some { pc := pc + 1, stack := .i32 v :: rest, locals := locs, jvmHeap := jh, heap := hp }) :=
   Jvm.stepInvokeStatic_uint_ctor geomHooks
 
 private theorem step_intrinsics_checkNotNull {pc addr : Nat} {msg : JvmVal} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks (.invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNull"
         "(Ljava/lang/Object;Ljava/lang/String;)V")
         { pc := pc, stack := msg :: .heapRef addr :: rest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -388,7 +388,7 @@ private theorem step_intrinsics_checkNotNull {pc addr : Nat} {msg : JvmVal} {res
   Jvm.stepInvokeStatic_intrinsics_checkNotNull geomHooks (obj := .heapRef addr) rfl
 
 private theorem step_intrinsics_checkNotNullExpr {pc addr : Nat} {msg : JvmVal} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.stepInstr geomHooks (.invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNullExpressionValue"
         "(Ljava/lang/Object;Ljava/lang/String;)V")
         { pc := pc, stack := msg :: .heapRef addr :: rest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -396,7 +396,7 @@ private theorem step_intrinsics_checkNotNullExpr {pc addr : Nat} {msg : JvmVal} 
   Jvm.stepInvokeStatic_intrinsics_checkNotNullExpr geomHooks (obj := .heapRef addr) rfl
 
 private theorem step_arrays_copyOf {pc addr : Nat} {newLen : UInt32} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     {elemCls : String} {elems : Array JvmVal}
     (hnonneg : newLen.toBitVec.slt 0#32 = false)
     (hheap : jh.get? addr = some (.objArray elemCls elems)) :
@@ -410,7 +410,7 @@ private theorem step_arrays_copyOf {pc addr : Nat} {newLen : UInt32} {rest : Lis
   Jvm.stepInvokeStatic_arrays_copyOf_obj geomHooks hnonneg hheap
 
 private theorem step_anewarray {pc : Nat} {cls : String} {len : UInt32} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (hnonneg : len.toBitVec.slt 0#32 = false) :
     Jvm.stepInstr geomHooks (.anewarray cls)
         { pc := pc, stack := .i32 len :: rest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -419,7 +419,7 @@ private theorem step_anewarray {pc : Nat} {cls : String} {len : UInt32} {rest : 
   simpa [Jvm.JvmHeap.alloc] using Jvm.stepInstr_anewarray geomHooks cls hnonneg
 
 private theorem step_arraylength {pc addr : Nat} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     {cls : String} {elems : Array JvmVal}
     (hheap : jh.get? addr = some (.objArray cls elems)) :
     Jvm.stepInstr geomHooks .arraylength
@@ -429,7 +429,7 @@ private theorem step_arraylength {pc addr : Nat} {rest : List JvmVal}
   Jvm.stepInstr_arraylength_obj geomHooks hheap
 
 private theorem step_checkcast_objArray {pc addr : Nat} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     {elemCls : String} {elems : Array JvmVal}
     (hheap : jh.get? addr = some (.objArray elemCls elems))
     (hmatch : Jvm.isArraySubtypeOf Jvm.defaultIsSubtypeOf
@@ -441,7 +441,7 @@ private theorem step_checkcast_objArray {pc addr : Nat} {rest : List JvmVal}
   Jvm.stepInstr_checkcast_objArray geomHooks hheap (by simpa [Jvm.HeapObj.matchesType] using hmatch)
 
 private theorem step_aastore {pc addr : Nat} {val : JvmVal} {idx : UInt32} {rest : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     {cls : String} {elems : Array JvmVal}
     (hnonneg : idx.toBitVec.slt 0#32 = false)
     (hheap : jh.get? addr = some (.objArray cls elems))
@@ -675,7 +675,7 @@ private theorem runJvmResFast_eq {f pc : Nat} {prog : List JvmInstr} {i1 i2 : Li
 private instance : Jvm.HasDefaultIsZero geomHooks := ⟨rfl⟩
 
 private theorem branch_goto {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.goto target :: rest)
         { pc := pc, stack := srest, locals := locs, jvmHeap := jh, heap := hp } =
       Jvm.runJvmResFast geomHooks f1 prog target (prog.drop target)
@@ -683,7 +683,7 @@ private theorem branch_goto {f1 pc target : Nat} {prog : List JvmInstr} {rest : 
   Jvm.runJvmResFast_goto geomHooks
 
 private theorem branch_goto_eq {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {srest : List JvmVal} {locs1 locs2 : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {srest : List JvmVal} {locs1 locs2 : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (hlocs : locs1 = locs2) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.goto target :: rest)
         { pc := pc, stack := srest, locals := locs1, jvmHeap := jh, heap := hp } =
@@ -698,7 +698,7 @@ macro "geo_branch_step" hbr:term : tactic =>
     geo_norm_lhs))
 
 private theorem branch_iflt_true {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : x.toBitVec.slt 0#32 = true) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.iflt target :: rest)
         { pc := pc, stack := .i32 x :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -707,7 +707,7 @@ private theorem branch_iflt_true {f1 pc target : Nat} {prog : List JvmInstr} {re
   Jvm.runJvmResFast_iflt_branch geomHooks h
 
 private theorem branch_iflt_false {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : x.toBitVec.slt 0#32 = false) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.iflt target :: rest)
         { pc := pc, stack := .i32 x :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -716,7 +716,7 @@ private theorem branch_iflt_false {f1 pc target : Nat} {prog : List JvmInstr} {r
   Jvm.runJvmResFast_iflt_fallthrough geomHooks h
 
 private theorem branch_ifle_true {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : x.toBitVec.sle 0#32 = true) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.ifle target :: rest)
         { pc := pc, stack := .i32 x :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -725,7 +725,7 @@ private theorem branch_ifle_true {f1 pc target : Nat} {prog : List JvmInstr} {re
   Jvm.runJvmResFast_ifle_branch geomHooks h
 
 private theorem branch_ifle_false {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : x.toBitVec.sle 0#32 = false) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.ifle target :: rest)
         { pc := pc, stack := .i32 x :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -734,7 +734,7 @@ private theorem branch_ifle_false {f1 pc target : Nat} {prog : List JvmInstr} {r
   Jvm.runJvmResFast_ifle_fallthrough geomHooks h
 
 private theorem branch_ifeq_true {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : x = 0) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.ifeq target :: rest)
         { pc := pc, stack := .i32 x :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -743,7 +743,7 @@ private theorem branch_ifeq_true {f1 pc target : Nat} {prog : List JvmInstr} {re
   Jvm.runJvmResFast_ifeq_branch geomHooks h
 
 private theorem branch_ifeq_false {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {x : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : x ≠ 0) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.ifeq target :: rest)
         { pc := pc, stack := .i32 x :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -752,7 +752,7 @@ private theorem branch_ifeq_false {f1 pc target : Nat} {prog : List JvmInstr} {r
   Jvm.runJvmResFast_ifeq_fallthrough geomHooks (beq_false_of_ne h)
 
 private theorem branch_if_icmpne_true {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {a b : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {a b : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : a ≠ b) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.if_icmpne target :: rest)
         { pc := pc, stack := .i32 b :: .i32 a :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -761,7 +761,7 @@ private theorem branch_if_icmpne_true {f1 pc target : Nat} {prog : List JvmInstr
   Jvm.runJvmResFast_if_icmpne_branch geomHooks h
 
 private theorem branch_if_icmpne_false {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {a b : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {a b : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : a = b) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.if_icmpne target :: rest)
         { pc := pc, stack := .i32 b :: .i32 a :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -770,7 +770,7 @@ private theorem branch_if_icmpne_false {f1 pc target : Nat} {prog : List JvmInst
   Jvm.runJvmResFast_if_icmpne_fallthrough geomHooks h
 
 private theorem branch_if_icmplt_true {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {a b : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {a b : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : a.toBitVec.slt b.toBitVec = true) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.if_icmplt target :: rest)
         { pc := pc, stack := .i32 b :: .i32 a :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -779,7 +779,7 @@ private theorem branch_if_icmplt_true {f1 pc target : Nat} {prog : List JvmInstr
   Jvm.runJvmResFast_if_icmplt_branch geomHooks h
 
 private theorem branch_if_icmplt_false {f1 pc target : Nat} {prog : List JvmInstr} {rest : List JvmInstr}
-    {a b : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {a b : UInt32} {srest : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (h : a.toBitVec.slt b.toBitVec = false) :
     Jvm.runJvmResFast geomHooks (f1 + 1) prog pc (.if_icmplt target :: rest)
         { pc := pc, stack := .i32 b :: .i32 a :: srest, locals := locs, jvmHeap := jh, heap := hp } =
@@ -830,7 +830,7 @@ private theorem seg_from132 (k : Nat) (startX startY endX endY : Float)
   have hnn2 : (UInt32.ofNat 2).toBitVec.slt 0#32 = false := ui32_slt_zero_of_lt 2 hlt2
   let pair0 : JvmVal := .pair (.boxedInt startCellX.toUInt32) (.boxedInt startCellY.toUInt32)
   let pair1 : JvmVal := .pair (.boxedInt endCellX.toUInt32) (.boxedInt endCellY.toUInt32)
-  let h_empty : Jvm.JvmHeap Empty := {}
+  let h_empty : Jvm.JvmHeap GeomExt := {}
   let a0 := h_empty.alloc (.objArray "java/lang/Object" (Array.replicate (UInt32.ofNat 0).toNat .null))
   have ha0 : a0.2.get? a0.1 = some (.objArray "java/lang/Object" #[]) := by
     simpa [a0] using get?_alloc_self h_empty (.objArray "java/lang/Object" #[])
@@ -1246,7 +1246,7 @@ theorem rayMarchSegmentCoords_equiv (startX startY endX endY : Float)
       have hnn0' : (UInt32.ofNat 0).toBitVec.slt 0#32 = false := ui32_slt_zero_of_lt 0 hlt0
       have hnn1 : (UInt32.ofNat 1).toBitVec.slt 0#32 = false := ui32_slt_zero_of_lt 1 hlt1
       let pair0 : JvmVal := .pair (.boxedInt startCellX.toUInt32) (.boxedInt startCellY.toUInt32)
-      let h_empty : Jvm.JvmHeap Empty := {}
+      let h_empty : Jvm.JvmHeap GeomExt := {}
       let a0 := h_empty.alloc (.objArray "java/lang/Object" (Array.replicate (UInt32.ofNat 0).toNat .null))
       have ha0 : a0.2.get? a0.1 = some (.objArray "java/lang/Object" #[]) := by
         simpa [a0] using get?_alloc_self h_empty (.objArray "java/lang/Object" #[])
@@ -1440,14 +1440,14 @@ private theorem array_copy_set_eq_push (src : Array JvmVal) (x : JvmVal)
 private theorem loop_from369
     {k accAddr : Nat} {fuel : UInt32} {startX startY absDx absDy : Float}
     {stepX stepY endX endY curX curY nextX nextY : Int32}
-    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     {acc : Array (Int32 × Int32)}
     (hl : LoopLocals locals fuel startX startY absDx absDy stepX stepY endX endY curX curY accAddr)
     (h16 : locals 16 = .i32 nextX.toUInt32)
     (h17 : locals 17 = .i32 nextY.toUInt32)
     (hheap : jh.get? accAddr = some (Jvm.HeapObj.objArray "java/lang/Object" (encodeCoordPairs acc)))
     (hsz : acc.size + 1 < 2 ^ 31) :
-    ∃ (locals' : Nat → JvmVal) (jh' : Jvm.JvmHeap Empty) (addr' : Nat),
+    ∃ (locals' : Nat → JvmVal) (jh' : Jvm.JvmHeap GeomExt) (addr' : Nat),
       (Jvm.runJvmResFast geomHooks (k + 79) f_Geometry_rayMarchLoop___redArg_prog 369
         (f_Geometry_rayMarchLoop___redArg_prog.drop 369)
         { pc := 369, stack := [], locals := locals, jvmHeap := jh, heap := () } =
@@ -1566,7 +1566,7 @@ private def LoopResultOk (res : Option (JvmVal × JvmState)) (expected : Array (
 
 private abbrev LoopRecHyp (fuel : UInt32) (startX startY dx dy absDx absDy : Float)
     (stepX stepY endX endY : Int32) (acc : Array (Int32 × Int32)) : Prop :=
-  ∀ (k0 : Nat) (nextX nextY : Int32) (locals' : Nat → JvmVal) (jh' : Jvm.JvmHeap Empty)
+  ∀ (k0 : Nat) (nextX nextY : Int32) (locals' : Nat → JvmVal) (jh' : Jvm.JvmHeap GeomExt)
     (addr' : Nat),
     LoopLocals locals' (fuel - 1) startX startY absDx absDy stepX stepY endX endY nextX nextY addr' →
     jh'.get? addr' = some (Jvm.HeapObj.objArray "java/lang/Object" (encodeCoordPairs (acc.push (nextX, nextY)))) →
@@ -1580,7 +1580,7 @@ private abbrev LoopRecHyp (fuel : UInt32) (startX startY dx dy absDx absDy : Flo
 private theorem loop_from352
     {k accAddr : Nat} {fuel : UInt32} {startX startY dx dy absDx absDy crossX crossY : Float}
     {stepX stepY endX endY curX curY nextX : Int32}
-    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     {acc : Array (Int32 × Int32)}
     (hl : LoopLocals locals fuel startX startY absDx absDy stepX stepY endX endY curX curY accAddr)
     (h18 : locals 18 = .f64 crossY)
@@ -1685,7 +1685,7 @@ private theorem loop_from352
 private theorem loop_from324
     {k accAddr : Nat} {fuel : UInt32} {startX startY dx dy absDx absDy limitCross crossY crossX minCross : Float}
     {stepX stepY endX endY curX curY : Int32}
-    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     {acc : Array (Int32 × Int32)}
     (hl : LoopLocals locals fuel startX startY absDx absDy stepX stepY endX endY curX curY accAddr)
     (h23 : locals 23 = .f64 limitCross)
@@ -1822,7 +1822,7 @@ private theorem loop_from324
 private theorem loop_from132
     {k accAddr : Nat} {fuel : UInt32} {startX startY dx dy absDx absDy xb : Float}
     {stepX stepY endX endY curX curY : Int32}
-    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     {acc : Array (Int32 × Int32)}
     (hl : LoopLocals locals fuel startX startY absDx absDy stepX stepY endX endY curX curY accAddr)
     (h31 : locals 31 = .f64 xb)
@@ -1979,7 +1979,7 @@ private theorem loop_from132
 private theorem loop_from228
     {k accAddr : Nat} {fuel : UInt32} {startX startY dx dy absDx absDy yb : Float}
     {stepX stepY endX endY curX curY : Int32}
-    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     {acc : Array (Int32 × Int32)}
     (hl : LoopLocals locals fuel startX startY absDx absDy stepX stepY endX endY curX curY accAddr)
     (h34 : locals 34 = .f64 yb)
@@ -2147,7 +2147,7 @@ private theorem ui32_pred_toNat {x : UInt32} (hx : x ≠ 0) : (x - 1).toNat = x.
 private theorem loop_from84
     {k accAddr : Nat} {fuel : UInt32} {startX startY dx dy absDx absDy xb yb : Float}
     {stepX stepY endX endY curX curY : Int32}
-    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     {acc : Array (Int32 × Int32)}
     (hl : LoopLocals locals fuel startX startY absDx absDy stepX stepY endX endY curX curY accAddr)
     (h31 : locals 31 = .f64 xb)
@@ -2383,7 +2383,7 @@ private theorem loop_from84
 private theorem loop_from60
     {k accAddr : Nat} {fuel : UInt32} {startX startY dx dy absDx absDy xb : Float}
     {stepX stepY endX endY curX curY : Int32}
-    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     {acc : Array (Int32 × Int32)}
     (hl : LoopLocals locals fuel startX startY absDx absDy stepX stepY endX endY curX curY accAddr)
     (h36 : locals 36 = .i32 0)
@@ -2500,7 +2500,7 @@ private theorem loop_from60
 private theorem loop_from40
     {k accAddr : Nat} {fuel : UInt32} {startX startY dx dy absDx absDy : Float}
     {stepX stepY endX endY curX curY : Int32}
-    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap Empty}
+    {locals : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
     {acc : Array (Int32 × Int32)}
     (hl : LoopLocals locals fuel startX startY absDx absDy stepX stepY endX endY curX curY accAddr)
     (hheap : jh.get? accAddr = some (Jvm.HeapObj.objArray "java/lang/Object" (encodeCoordPairs acc)))
@@ -2622,7 +2622,7 @@ private def rayMarchZeroLocals (locals : Nat → JvmVal) : Nat → JvmVal :=
 private theorem rayMarchLoop_fuel_zero
     (k accAddr : Nat) (startX startY absDx absDy : Float)
     (stepX stepY endX endY curX curY : Int32)
-    (locals : Nat → JvmVal) (jh : Jvm.JvmHeap Empty)
+    (locals : Nat → JvmVal) (jh : Jvm.JvmHeap GeomExt)
     (acc : Array (Int32 × Int32))
     (hl : LoopLocals locals 0 startX startY absDx absDy stepX stepY endX endY curX curY accAddr)
     (hheap : jh.get? accAddr = some (Jvm.HeapObj.objArray "java/lang/Object" (encodeCoordPairs acc))) :
@@ -2651,7 +2651,7 @@ private theorem rayMarchLoop_fuel_zero
 private theorem rayMarchLoop_from0 :
     ∀ (n k accAddr : Nat) (fuel : UInt32) (startX startY dx dy absDx absDy : Float)
       (stepX stepY endX endY curX curY : Int32)
-      (locals : Nat → JvmVal) (jh : Jvm.JvmHeap Empty)
+      (locals : Nat → JvmVal) (jh : Jvm.JvmHeap GeomExt)
       (acc : Array (Int32 × Int32)),
       fuel.toNat ≤ n →
       LoopLocals locals fuel startX startY absDx absDy stepX stepY endX endY curX curY accAddr →
@@ -2792,7 +2792,7 @@ private theorem rayMarchLoop_from0 :
 theorem rayMarchLoop_equiv (fuel : UInt32) (startX startY dx dy absDx absDy : Float)
     (stepX stepY endX endY curX curY : Int32) (acc : Array (Int32 × Int32))
     (hbound : acc.size + fuel.toNat < 2 ^ 31) :
-    let a0 := ({} : Jvm.JvmHeap Empty).alloc
+    let a0 := ({} : Jvm.JvmHeap GeomExt).alloc
       (.objArray "java/lang/Object" (encodeCoordPairs acc))
     let st0 := initJvmState
       [ (0, .i32 fuel), (1, .f64 startX), (3, .f64 startY), (5, .f64 absDx),
@@ -2807,7 +2807,7 @@ theorem rayMarchLoop_equiv (fuel : UInt32) (startX startY dx dy absDx absDy : Fl
         (Geometry.rayMarchLoop fuel startX startY dx dy absDx absDy stepX stepY endX endY curX curY acc))) := by
   intro a0 st0
   have ha0 : a0.2.get? a0.1 = some (.objArray "java/lang/Object" (encodeCoordPairs acc)) := by
-    simpa [a0] using get?_alloc_self ({} : Jvm.JvmHeap Empty) (.objArray "java/lang/Object" (encodeCoordPairs acc))
+    simpa [a0] using get?_alloc_self ({} : Jvm.JvmHeap GeomExt) (.objArray "java/lang/Object" (encodeCoordPairs acc))
   have hl0 : LoopLocals st0.locals fuel startX startY absDx absDy stepX stepY endX endY curX curY a0.1 := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
       simp [st0, initJvmState, Jvm.initJvmState, List.foldl, Jvm.setLocal]

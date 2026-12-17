@@ -41,13 +41,37 @@ def expectedShouldUseDarkTheme (st : DarkThemeStateCase) (systemDark : Bool) : B
   | .successDark => true
   | .successLight => false
 
+/-- Exact structural model of Material3 `SliderColors` (10 `Color` `ULong` fields compared by `SliderColors.equals`). -/
+structure SliderColorsModel where
+  thumbColor : UInt64 := 0
+  activeTrackColor : UInt64 := 0
+  activeTickColor : UInt64 := 0
+  inactiveTrackColor : UInt64 := 0
+  inactiveTickColor : UInt64 := 0
+  disabledThumbColor : UInt64 := 0
+  disabledActiveTrackColor : UInt64 := 0
+  disabledActiveTickColor : UInt64 := 0
+  disabledInactiveTrackColor : UInt64 := 0
+  disabledInactiveTickColor : UInt64 := 0
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Render a canonical string summary of `SliderColorsModel` for emitted `Slider` UI-node properties. -/
+def SliderColorsModel.toPropString (c : SliderColorsModel) : String :=
+  s!"{c.thumbColor},{c.activeTrackColor},{c.activeTickColor},{c.inactiveTrackColor}," ++
+  s!"{c.inactiveTickColor},{c.disabledThumbColor},{c.disabledActiveTrackColor}," ++
+  s!"{c.disabledActiveTickColor},{c.disabledInactiveTrackColor},{c.disabledInactiveTickColor}"
+
+/-- Render a canonical string summary of `ClosedFloatRange(start, endInclusive)` for emitted `Slider` properties. -/
+def formatFloatRange (start endInclusive : Float32) : String :=
+  s!"{start.toBits.toNat}..{endInclusive.toBits.toNat}"
+
 /-- Domain extension for `PlatformSlider_nonAndroidKt` and `ThemeKt`. -/
 inductive SliderThemeUserExt where
-  | valueRangeObj (tag : String)
-  | sliderColorsObj (tag : String)
-  | sliderStateObj (initValBits : UInt32) (steps : UInt32) (rangeTag : String)
-  | prefsProvider
-  | composeLifePrefs
+  | valueRangeObj (start endInclusive : Float32)
+  | sliderColorsObj (colors : SliderColorsModel)
+  | sliderStateObj (initValBits : UInt32) (steps : UInt32) (rangeStart rangeEnd : Float32)
+  | prefsProvider (id : Nat)
+  | composeLifePrefs (id : Nat)
   | resLoading
   | resFailure
   | resSuccess (cfg : String)
@@ -94,13 +118,14 @@ def sliderThemeHooks
   mkComposeHooks
     (descArity := liftedDescArity)
     (userEqualsModeled := fun
-      | .valueRangeObj _ | .sliderColorsObj _ | .darkCfg _ | .colorSchemeTag _
-      | .typographyObj _ | .provided _ | .resLoading | .resFailure | .resSuccess _ => true
+      | .valueRangeObj s e =>
+        !s.isNaN && !e.isNaN && s.toBits != 0x80000000 && e.toBits != 0x80000000 && s ≤ e
+      | .sliderColorsObj _ | .darkCfg _ | .resLoading | .resSuccess _ => true
       | _ => false)
     (userRefEq? := fun a b =>
       match a, b with
-      | .prefsProvider, .prefsProvider
-      | .composeLifePrefs, .composeLifePrefs
+      | .prefsProvider i1, .prefsProvider i2 => some (i1 == i2)
+      | .composeLifePrefs i1, .composeLifePrefs i2 => some (i1 == i2)
       | .themeSingleton, .themeSingleton
       | .localAppliedKey, .localAppliedKey => some true
       | _, _ => none)
@@ -112,8 +137,8 @@ def sliderThemeHooks
     (userCheckCast := fun cls u =>
       match u, cls with
       | .localAppliedKey, "androidx/compose/runtime/CompositionLocal" => some (.ext (.user u))
-      | .sliderStateObj _ _ _, "androidx/compose/material3/SliderState" => some (.ext (.user u))
-      | .valueRangeObj _, "kotlin/ranges/ClosedRange" => some (.ext (.user u))
+      | .sliderStateObj _ _ _ _, "androidx/compose/material3/SliderState" => some (.ext (.user u))
+      | .valueRangeObj _ _, "kotlin/ranges/ClosedRange" => some (.ext (.user u))
       | .resLoading, "com/alexvanyo/composelife/resourcestate/ResourceState"
       | .resFailure, "com/alexvanyo/composelife/resourcestate/ResourceState"
       | .resSuccess _, "com/alexvanyo/composelife/resourcestate/ResourceState"
@@ -141,12 +166,12 @@ def sliderThemeHooks
       | "androidx/compose/runtime/Composer", "consume", [.ext .composer, .ext (.user .localAppliedKey)] =>
         some (some (.boxedBool st.heap.user.themeAlreadyApplied), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider", "getComposeLifePreferences",
-          [.ext (.user .prefsProvider)] =>
-        some (some (.ext (.user .composeLifePrefs)), st.jvmHeap, st.heap)
+          [.ext (.user (.prefsProvider pid))] =>
+        some (some (.ext (.user (.composeLifePrefs pid))), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeVirtual := fun st cls method _ args =>
       match cls, method, args with
-      | "androidx/compose/material3/SliderState", "setValue", [.ext (.user (.sliderStateObj _ _ _)), .f32 v] =>
+      | "androidx/compose/material3/SliderState", "setValue", [.ext (.user (.sliderStateObj _ _ _ _)), .f32 v] =>
         some (none, st.jvmHeap, { st.heap with user := { st.heap.user with sliderValueSet := some v.toBits } })
       | "androidx/compose/runtime/ProvidableCompositionLocal", "provides",
           [.ext (.user .localAppliedKey), .boxedBool b] =>
@@ -162,17 +187,23 @@ def sliderThemeHooks
       match cls, method, args with
       | "androidx/compose/material3/SliderState", "<init>",
           [.allocRef "androidx/compose/material3/SliderState", .f32 initVal, .i32 steps,
-           .ext (.user (.valueRangeObj rangeTag))] =>
-        some (some (.ext (.user (.sliderStateObj initVal.toBits steps rangeTag))), st.jvmHeap, st.heap)
+           .ext (.user (.valueRangeObj rStart rEnd))] =>
+        some (some (.ext (.user (.sliderStateObj initVal.toBits steps rStart rEnd))), st.jvmHeap, st.heap)
       | "androidx/compose/material3/Typography", "<init>",
           .allocRef "androidx/compose/material3/Typography" :: _ =>
         some (some (.ext (.user (.typographyObj "default"))), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
+      | "kotlin/jvm/internal/Intrinsics", "areEqual",
+          [.ext (.user .resFailure), .ext (.user .resLoading)]
+      | "kotlin/jvm/internal/Intrinsics", "areEqual",
+          [.ext (.user .resLoading), .ext (.user .resFailure)] =>
+        -- `ResourceState.Failure.equals(Loading)` returns `false` by `instanceof` without inspecting `throwable`.
+        some (some (.bool false), st.jvmHeap, st.heap)
       | "androidx/compose/material3/SliderKt", "Slider",
-          [.ext (.user (.sliderStateObj initValBits steps rangeTag)), onValChange, modVal, enVal, onFinished,
-           .ext (.user (.sliderColorsObj colorsTag)), .ext (.interactionSource _), _, _, .ext .composer, .i32 _,
+          [.ext (.user (.sliderStateObj initValBits steps rStart rEnd)), onValChange, modVal, enVal, onFinished,
+           .ext (.user (.sliderColorsObj colors)), .ext (.interactionSource _), _, _, .ext .composer, .i32 _,
            .i32 defaultMask] =>
         -- Bits 0..6 correspond to verified params (state, onValueChange, modifier, enabled, onFinished, colors, interactionSource).
         if (defaultMask &&& 127) != 0 then none
@@ -182,8 +213,8 @@ def sliderThemeHooks
           let props :=
             [ ("sliderInitValBits", Nat.repr initValBits.toNat),
               ("steps", Nat.repr steps.toNat),
-              ("valueRange", rangeTag),
-              ("colors", colorsTag),
+              ("valueRange", formatFloatRange rStart rEnd),
+              ("colors", colors.toPropString),
               ("interactionSource", "provided"),
               ("onValueChange", cbStr),
               ("enabled", if en then "true" else "false"),
@@ -218,7 +249,7 @@ def sliderThemeHooks
       | "androidx/compose/foundation/DarkThemeKt", "isSystemInDarkTheme", [.ext .composer, _] =>
         some (some (.i32 (if st.heap.user.systemDark then 1 else 0)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt", "getDarkThemeConfigState",
-          [.ext (.user .composeLifePrefs)] =>
+          [.ext (.user (.composeLifePrefs _))] =>
         let v : SliderThemeVal :=
           match st.heap.user.darkState with
           | .loading => .ext (.user .resLoading)
@@ -274,61 +305,62 @@ def sliderThemeWrapperHooks : Jvm.JvmHooks SliderThemeExt SliderThemeHeap :=
 
 /-! ### `PlatformSlider_nonAndroidKt` Theorems -/
 
-private def platformSliderInitState (value : Float32) (steps : UInt32) (rangeTag colorsTag : String)
-    (enabled hasOnFinished : Bool) (hp : SliderThemeHeap := { user := default })
+private def platformSliderInitState (value rangeStart rangeEnd : Float32) (steps : UInt32)
+    (colors : SliderColorsModel) (enabled hasOnFinished : Bool)
+    (hp : SliderThemeHeap := { user := default })
     (jh : Jvm.JvmHeap SliderThemeExt := {}) :
     Jvm.JvmState SliderThemeExt SliderThemeHeap :=
   let finArg : SliderThemeVal := if hasOnFinished then .ext (.lambda "onFinished" 0) else .null
   initComposeState
     [(0, .f32 value), (1, .ext (.lambda "onValueChange" 0)),
-     (2, .ext (.user (.valueRangeObj rangeTag))), (3, .i32 steps), (4, finArg),
-     (5, .ext .interactionSource), (6, .ext (.user (.sliderColorsObj colorsTag))),
+     (2, .ext (.user (.valueRangeObj rangeStart rangeEnd))), (3, .i32 steps), (4, finArg),
+     (5, .ext .interactionSource), (6, .ext (.user (.sliderColorsObj colors))),
      (7, .ext (.modifier [])), (8, .i32 (if enabled then 1 else 0)),
      (9, .ext .composer), (10, .i32 0), (11, .i32 0)]
     hp jh
 
-private def expectedSliderNode (value : Float32) (steps : UInt32) (rangeTag colorsTag : String)
-    (enabled hasOnFinished : Bool) : List UiNode :=
+private def expectedSliderNode (value rangeStart rangeEnd : Float32) (steps : UInt32)
+    (colors : SliderColorsModel) (enabled hasOnFinished : Bool) : List UiNode :=
   [.custom "Slider"
     [("sliderInitValBits", Nat.repr value.toBits.toNat),
      ("steps", Nat.repr steps.toNat),
-     ("valueRange", rangeTag),
-     ("colors", colorsTag),
+     ("valueRange", formatFloatRange rangeStart rangeEnd),
+     ("colors", colors.toPropString),
      ("interactionSource", "provided"),
      ("onValueChange", "onValueChange"),
      ("enabled", if enabled then "true" else "false"),
      ("hasOnFinished", if hasOnFinished then "true" else "false")] [] []]
 
-private def runPlatformSliderCheck (value : Float32) (steps : UInt32) (rangeTag colorsTag : String)
-    (enabled hasOnFinished : Bool) :
+private def runPlatformSliderCheck (value rangeStart rangeEnd : Float32) (steps : UInt32)
+    (colors : SliderColorsModel) (enabled hasOnFinished : Bool) :
     Option (Jvm.JvmVal SliderThemeExt × List UiNode × Bool × Option UInt32) :=
   match Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
       PlatformSlider_nonAndroidKt_PlatformSlider_prog
-      (platformSliderInitState value steps rangeTag colorsTag enabled hasOnFinished) with
+      (platformSliderInitState value rangeStart rangeEnd steps colors enabled hasOnFinished) with
   | some (ret, endSt) =>
     some (ret, endSt.heap.rootNodes, endSt.heap.updateScopeLambda.isSome, endSt.heap.user.sliderValueSet)
   | none => none
 
 /-- `PlatformSlider` constructs `SliderState(value, steps, valueRange)`, updates `sliderState.value = value`,
     and emits `Slider` preserving `steps`, `valueRange`, `colors`, `interactionSource`, `enabled`, and callbacks,
-    universally over symbolic `value : Float32`, `steps : UInt32`, `rangeTag`, `colorsTag`, `enabled`, `hasOnFinished`. -/
-theorem platformSlider_ui_equiv (value : Float32) (steps : UInt32) (rangeTag colorsTag : String)
-    (enabled hasOnFinished : Bool) :
+    universally over symbolic `value`, `rangeStart`, `rangeEnd`, `steps`, `colors`, `enabled`, `hasOnFinished`. -/
+theorem platformSlider_ui_equiv (value rangeStart rangeEnd : Float32) (steps : UInt32)
+    (colors : SliderColorsModel) (enabled hasOnFinished : Bool) :
     ∃ endSt,
       Jvm.runJvmRes sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog
-        (platformSliderInitState value steps rangeTag colorsTag enabled hasOnFinished) =
+        (platformSliderInitState value rangeStart rangeEnd steps colors enabled hasOnFinished) =
         some (.unit, endSt) ∧
-      endSt.heap.rootNodes = expectedSliderNode value steps rangeTag colorsTag enabled hasOnFinished ∧
+      endSt.heap.rootNodes = expectedSliderNode value rangeStart rangeEnd steps colors enabled hasOnFinished ∧
       endSt.heap.updateScopeLambda.isSome = true ∧
       endSt.heap.user.sliderValueSet = some value.toBits := by
-  have hcheck : runPlatformSliderCheck value steps rangeTag colorsTag enabled hasOnFinished =
-      some (.unit, expectedSliderNode value steps rangeTag colorsTag enabled hasOnFinished,
+  have hcheck : runPlatformSliderCheck value rangeStart rangeEnd steps colors enabled hasOnFinished =
+      some (.unit, expectedSliderNode value rangeStart rangeEnd steps colors enabled hasOnFinished,
         true, some value.toBits) := by
     cases enabled <;> cases hasOnFinished <;> rfl
   unfold runPlatformSliderCheck at hcheck
   cases hr : Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
       PlatformSlider_nonAndroidKt_PlatformSlider_prog
-      (platformSliderInitState value steps rangeTag colorsTag enabled hasOnFinished) with
+      (platformSliderInitState value rangeStart rangeEnd steps colors enabled hasOnFinished) with
   | none => simp [hr] at hcheck
   | some p =>
     cases p with
@@ -342,20 +374,23 @@ private def runPlatformSliderSkipAndRecompose (enabled hasOnFinished : Bool) :
       SliderThemeVal × Bool × List UiNode × Option UInt32) :=
   let v1 := Float32.ofBits 0x3f000000
   let v2 := Float32.ofBits 0x3f400000
+  let rStart := Float32.ofBits 0x00000000
+  let rEnd := Float32.ofBits 0x3f800000
+  let colors : SliderColorsModel := default
   match Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
       PlatformSlider_nonAndroidKt_PlatformSlider_prog
-      (platformSliderInitState v1 4 "0..1" "defaultColors" enabled hasOnFinished) with
+      (platformSliderInitState v1 rStart rEnd 4 colors enabled hasOnFinished) with
   | none => none
   | some (r1, st1) =>
     match Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
         PlatformSlider_nonAndroidKt_PlatformSlider_prog
-        (platformSliderInitState v1 4 "0..1" "defaultColors" enabled hasOnFinished
+        (platformSliderInitState v1 rStart rEnd 4 colors enabled hasOnFinished
           (beginRecomposeHeap st1.heap) st1.jvmHeap) with
     | none => none
     | some (r2, st2) =>
       match Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
           PlatformSlider_nonAndroidKt_PlatformSlider_prog
-          (platformSliderInitState v2 4 "0..1" "defaultColors" enabled hasOnFinished
+          (platformSliderInitState v2 rStart rEnd 4 colors enabled hasOnFinished
             (beginRecomposeHeap st2.heap) st2.jvmHeap) with
       | none => none
       | some (r3, st3) =>
@@ -369,29 +404,34 @@ private def runPlatformSliderSkipAndRecompose (enabled hasOnFinished : Bool) :
 theorem platformSlider_skipping_soundness (enabled hasOnFinished : Bool) :
     let v1 := Float32.ofBits 0x3f000000
     let v2 := Float32.ofBits 0x3f400000
+    let rStart := Float32.ofBits 0x00000000
+    let rEnd := Float32.ofBits 0x3f800000
+    let colors : SliderColorsModel := default
     ∃ st1 st2 st3,
       Jvm.runJvmRes sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog
-        (platformSliderInitState v1 4 "0..1" "defaultColors" enabled hasOnFinished) = some (.unit, st1) ∧
+        (platformSliderInitState v1 rStart rEnd 4 colors enabled hasOnFinished) = some (.unit, st1) ∧
       Jvm.runJvmRes sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog
-        (platformSliderInitState v1 4 "0..1" "defaultColors" enabled hasOnFinished
+        (platformSliderInitState v1 rStart rEnd 4 colors enabled hasOnFinished
           (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
       st2.heap.skipped = true ∧ st2.heap.rootNodes = [] ∧
       Jvm.runJvmRes sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog
-        (platformSliderInitState v2 4 "0..1" "defaultColors" enabled hasOnFinished
+        (platformSliderInitState v2 rStart rEnd 4 colors enabled hasOnFinished
           (beginRecomposeHeap st2.heap) st2.jvmHeap) = some (.unit, st3) ∧
       st3.heap.skipped = false ∧
-      st3.heap.rootNodes = expectedSliderNode v1 4 "0..1" "defaultColors" enabled hasOnFinished ∧
+      st3.heap.rootNodes = expectedSliderNode v1 rStart rEnd 4 colors enabled hasOnFinished ∧
       st3.heap.user.sliderValueSet = some v2.toBits := by
   have heval : runPlatformSliderSkipAndRecompose enabled hasOnFinished =
       some (.unit, .unit, true, [], .unit, false,
-        expectedSliderNode (Float32.ofBits 0x3f000000) 4 "0..1" "defaultColors" enabled hasOnFinished,
+        expectedSliderNode (Float32.ofBits 0x3f000000) (Float32.ofBits 0x00000000)
+          (Float32.ofBits 0x3f800000) 4 default enabled hasOnFinished,
         some (Float32.ofBits 0x3f400000).toBits) := by
     cases enabled <;> cases hasOnFinished <;> rfl
   unfold runPlatformSliderSkipAndRecompose at heval
   dsimp only at heval ⊢
   cases h1 : Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
       PlatformSlider_nonAndroidKt_PlatformSlider_prog
-      (platformSliderInitState (Float32.ofBits 0x3f000000) 4 "0..1" "defaultColors" enabled hasOnFinished) with
+      (platformSliderInitState (Float32.ofBits 0x3f000000) (Float32.ofBits 0x00000000)
+        (Float32.ofBits 0x3f800000) 4 default enabled hasOnFinished) with
   | none => simp [h1] at heval
   | some p1 =>
     cases p1 with
@@ -399,7 +439,8 @@ theorem platformSlider_skipping_soundness (enabled hasOnFinished : Bool) :
       simp only [h1] at heval
       cases h2 : Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
           PlatformSlider_nonAndroidKt_PlatformSlider_prog
-          (platformSliderInitState (Float32.ofBits 0x3f000000) 4 "0..1" "defaultColors" enabled hasOnFinished
+          (platformSliderInitState (Float32.ofBits 0x3f000000) (Float32.ofBits 0x00000000)
+            (Float32.ofBits 0x3f800000) 4 default enabled hasOnFinished
             (beginRecomposeHeap st1.heap) st1.jvmHeap) with
       | none => simp [h2] at heval
       | some p2 =>
@@ -408,7 +449,8 @@ theorem platformSlider_skipping_soundness (enabled hasOnFinished : Bool) :
           simp only [h2] at heval
           cases h3 : Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
               PlatformSlider_nonAndroidKt_PlatformSlider_prog
-              (platformSliderInitState (Float32.ofBits 0x3f400000) 4 "0..1" "defaultColors" enabled hasOnFinished
+              (platformSliderInitState (Float32.ofBits 0x3f400000) (Float32.ofBits 0x00000000)
+                (Float32.ofBits 0x3f800000) 4 default enabled hasOnFinished
                 (beginRecomposeHeap st2.heap) st2.jvmHeap) with
           | none => simp [h3] at heval
           | some p3 =>
@@ -421,21 +463,21 @@ theorem platformSlider_skipping_soundness (enabled hasOnFinished : Bool) :
                 Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h2, hsk2, hn2,
                 Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h3, hsk3, hn3, hv3⟩
 
-theorem platformSlider_recompose_equiv (value : Float32) (steps : UInt32) (rangeTag colorsTag : String)
-    (enabled : Bool) (changed defMask : UInt32) :
+theorem platformSlider_recompose_equiv (value rangeStart rangeEnd : Float32) (steps : UInt32)
+    (colors : SliderColorsModel) (enabled : Bool) (changed defMask : UInt32) :
     ∃ endSt,
       Jvm.runJvmRes sliderThemeBaseHooks 30 PlatformSlider_nonAndroidKt_PlatformSlider_lambda_1_prog
         (initComposeState
           [(0, .f32 value), (1, .ext (.lambda "onValueChange" 0)),
-           (2, .ext (.user (.valueRangeObj rangeTag))), (3, .i32 steps), (4, .null),
-           (5, .ext .interactionSource), (6, .ext (.user (.sliderColorsObj colorsTag))),
+           (2, .ext (.user (.valueRangeObj rangeStart rangeEnd))), (3, .i32 steps), (4, .null),
+           (5, .ext .interactionSource), (6, .ext (.user (.sliderColorsObj colors))),
            (7, .ext (.modifier [])), (8, .i32 (if enabled then 1 else 0)),
            (9, .i32 changed), (10, .i32 defMask), (11, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
-        [[.f32 value, .ext (.lambda "onValueChange" 0), .ext (.user (.valueRangeObj rangeTag)),
-          .i32 steps, .null, .ext .interactionSource, .ext (.user (.sliderColorsObj colorsTag)),
+        [[.f32 value, .ext (.lambda "onValueChange" 0), .ext (.user (.valueRangeObj rangeStart rangeEnd)),
+          .i32 steps, .null, .ext .interactionSource, .ext (.user (.sliderColorsObj colors)),
           .ext (.modifier []), .i32 (if enabled then 1 else 0), .ext .composer,
           .i32 (Compose.updateChangedFlags (changed ||| 1)), .i32 defMask]] :=
   ⟨_, rfl, rfl, rfl⟩
@@ -443,9 +485,9 @@ theorem platformSlider_recompose_equiv (value : Float32) (steps : UInt32) (range
 /-! ### `ThemeKt` Theorems -/
 
 /-- Exhaustive `shouldUseDarkTheme` theorem across all 5 `ResourceState × DarkThemeConfig` cases and `systemDark`. -/
-theorem theme_shouldUseDarkTheme_equiv (st : DarkThemeStateCase) (systemDark : Bool) :
+theorem theme_shouldUseDarkTheme_equiv (provId : Nat) (st : DarkThemeStateCase) (systemDark : Bool) :
     Jvm.runJvm sliderThemeBaseHooks 150 ThemeKt_shouldUseDarkTheme_prog
-      (initComposeState [(0, .ext (.user .prefsProvider)), (1, .ext .composer), (2, .i32 0)]
+      (initComposeState [(0, .ext (.user (.prefsProvider provId))), (1, .ext .composer), (2, .i32 0)]
         { user := { darkState := st, systemDark := systemDark } }) =
       some (.i32 (if expectedShouldUseDarkTheme st systemDark then 1 else 0)) := by
   cases st <;> cases systemDark <;> rfl
@@ -553,14 +595,16 @@ theorem theme_skipping_soundness (alreadyApplied darkTheme : Bool) :
             Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h1,
             Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h2, hsk, hn⟩
 
+set_option maxHeartbeats 1200000 in
 /-- Context-receiver `ComposeLifeTheme` overload executes lifted `shouldUseDarkTheme`, `ComposeLifeTheme_1`,
     and `MaterialTheme` end-to-end, plus `<clinit>`, default `LocalAppliedComposeLifeTheme = false`,
     annotation holder, and both `updateScope` recomposition lambdas with exact argument forwarding. -/
-theorem theme_wrapper_and_helpers_equiv (st : DarkThemeStateCase) (systemDark darkTheme : Bool) (changed : UInt32) :
+theorem theme_wrapper_and_helpers_equiv (provId : Nat) (st : DarkThemeStateCase)
+    (systemDark darkTheme : Bool) (changed : UInt32) :
     (∃ endSt,
       Jvm.runJvmRes sliderThemeWrapperHooks 150 ThemeKt_ComposeLifeTheme_prog
         (initComposeState
-          [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0 2)),
+          [(0, .ext (.user (.prefsProvider provId))), (1, .ext (.lambda "userContent" 0 2)),
            (2, .ext .composer), (3, .i32 0)]
           { user := { darkState := st, systemDark := systemDark } }) =
         some (.unit, endSt) ∧
@@ -575,11 +619,11 @@ theorem theme_wrapper_and_helpers_equiv (st : DarkThemeStateCase) (systemDark da
     Jvm.runJvm sliderThemeBaseHooks 20 ThemeKt_clinit_prog (initComposeState []) = some .unit ∧
     (∃ endSt,
       Jvm.runJvmRes sliderThemeBaseHooks 30 ThemeKt_ComposeLifeTheme_lambda_0_prog
-        (initComposeState [(0, .ext (.user .prefsProvider)), (1, .ext (.lambda "userContent" 0 2)), (2, .i32 changed), (3, .ext .composer)]) =
+        (initComposeState [(0, .ext (.user (.prefsProvider provId))), (1, .ext (.lambda "userContent" 0 2)), (2, .i32 changed), (3, .ext .composer)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
-        [[.ext (.user .prefsProvider), .ext (.lambda "userContent" 0 2), .ext .composer,
+        [[.ext (.user (.prefsProvider provId)), .ext (.lambda "userContent" 0 2), .ext .composer,
           .i32 (Compose.updateChangedFlags (changed ||| 1))]]) ∧
     (∃ endSt,
       Jvm.runJvmRes sliderThemeBaseHooks 30 ThemeKt_ComposeLifeTheme_lambda_2_prog

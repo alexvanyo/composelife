@@ -65,10 +65,11 @@ theorem backstackState_previous_equiv (idA idB : String) (hne : (idA == idB) = f
         (.invokestatic "com/alexvanyo/composelife/navigation/NavigationStateKt" "getCurrentEntry"
           "(Lcom/alexvanyo/composelife/navigation/NavigationState;)Lcom/alexvanyo/composelife/navigation/NavigationEntry;")
         ⟨5, [.heapRef 4], locs, h3, {}⟩ =
-        match mapLookup? #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idB)) with
+        match (match mapLookup? h3 #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idB)) with
+          | some (some e) => some e | _ => none) with
         | some e => .inl (some ⟨6, [e], locs, h3, {}⟩)
         | none => .inr none := rfl
-    rw [hraw, mapLookup_pair_snd_uuid idA idB _ _ hne]
+    rw [hraw, mapLookup_pair_snd_uuid h3 idA idB _ _ hne]
   have hGetPrevId2 :
       Jvm.runJvmRes bsHooks 30 BackstackStateKt_getPreviousEntryId_prog (initBsSt [(0, .heapRef 4)] h3) =
         some (.ext (.uuid idA), { initBsSt [(0, .heapRef 4)] h3 with pc := 14, stack := [.ext (.uuid idA)] }) := by
@@ -100,7 +101,8 @@ theorem backstackState_previous_equiv (idA idB : String) (hne : (idA == idB) = f
             (.invokestatic "com/alexvanyo/composelife/navigation/NavigationStateKt" "getCurrentEntry"
               "(Lcom/alexvanyo/composelife/navigation/NavigationState;)Lcom/alexvanyo/composelife/navigation/NavigationEntry;")
             { st0 with pc := 5, stack := [.heapRef 3] } =
-            match mapLookup? #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+            match (match mapLookup? h2 #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+              | some (some e) => some e | _ => none) with
             | some e => .inl (some { st0 with pc := 6, stack := [e] })
             | none => .inr none := rfl
         rw [h5', mapLookup_single_uuid]
@@ -136,10 +138,11 @@ theorem backstackState_previous_equiv (idA idB : String) (hne : (idA == idB) = f
               (.invokestatic "com/alexvanyo/composelife/navigation/NavigationStateKt" "getCurrentEntry"
                 "(Lcom/alexvanyo/composelife/navigation/NavigationState;)Lcom/alexvanyo/composelife/navigation/NavigationEntry;")
               ⟨5, [.heapRef 4], st0.locals, h3, {}⟩ =
-              match mapLookup? #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idB)) with
+              match (match mapLookup? h3 #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idB)) with
+                | some (some e) => some e | _ => none) with
               | some e => .inl (some ⟨6, [e], st0.locals, h3, {}⟩)
               | none => .inr none := rfl
-          rw [hraw, mapLookup_pair_snd_uuid idA idB _ _ hne]
+          rw [hraw, mapLookup_pair_snd_uuid h3 idA idB _ _ hne]
         rw [show (120 : Nat) = 115 + 5 from rfl, h0to5' 115,
             show (115 : Nat) = 114 + 1 from rfl,
             Jvm.runJvmRes_nonbranch (mkBackstackStateHooks 3 120) 114 BackstackStateKt_getPreviousEntryId_prog _ _ rfl rfl,
@@ -164,9 +167,9 @@ theorem backstackState_previous_equiv (idA idB : String) (hne : (idA == idB) = f
         have h7' : Jvm.stepInstr bsHooks
             (.invokeinterface "java/util/Map" "get" "(Ljava/lang/Object;)Ljava/lang/Object;")
             { st0 with pc := 7, stack := [.ext (.uuid idA), .heapRef 3] } =
-            .inl (some { st0 with
-              pc := 8
-              stack := [(mapLookup? #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idA))).getD .null] }) := rfl
+            match mapLookup? h3 #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idA)) with
+            | some optV => .inl (some { st0 with pc := 8, stack := [optV.getD .null] })
+            | none => .inr none := rfl
         rw [h7', mapLookup_pair_fst_uuid]; rfl
       rw [show (30 : Nat) = 24 + 6 from rfl, h0to6 24,
           show (24 : Nat) = 23 + 1 from rfl,
@@ -747,6 +750,7 @@ private theorem lam10_two_33_51 (idA idB valA valB : String) (m : Nat) :
       Jvm.runJvmRes bsHooks m p
         { st0 with pc := 51, locals := locs51_2, stack := [.heapRef 1, .ext (.uuid idB), .heapRef 7], jvmHeap := h51_2 } := rfl
 
+set_option maxHeartbeats 400000 in
 /-- Verifies `rememberBackstackMap$lambda$1$0` on a 2-element `initialBackstackEntries` list `[e0, e1]`
 with distinct UUIDs `idA ≠ idB`, proving both entries are inserted in order into the returned `SnapshotStateMap`. -/
 theorem backstackState_rememberBackstackMap_lambda_1_0_two_entries_equiv
@@ -799,7 +803,6 @@ theorem backstackState_rememberBackstackMap_lambda_1_0_two_entries_equiv
         .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)],
         .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 2)]
       ] }
-  have hne' : idA ≠ idB := fun h => by subst h; simp at hne
   have hStep51 : Jvm.stepInstr bsHooks
       (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
       { st0 with pc := 51, locals := locs51_2, stack := [.heapRef 1, .ext (.uuid idB), .heapRef 7], jvmHeap := h51_2 } =
@@ -807,18 +810,20 @@ theorem backstackState_rememberBackstackMap_lambda_1_0_two_entries_equiv
     have hraw : Jvm.stepInstr bsHooks
         (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
         { st0 with pc := 51, locals := locs51_2, stack := [.heapRef 1, .ext (.uuid idB), .heapRef 7], jvmHeap := h51_2 } =
-        let prevVal := (mapLookup? #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB))).getD .null
-        let h' := mapPut h51_2 7 (.ext (.uuid idB)) (.heapRef 1)
-        .inl (some { st0 with pc := 52, locals := locs51_2, stack := [prevVal], jvmHeap := h' }) := rfl
-    have hlookup : mapLookup? #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB)) = none := by
-      simp [mapLookup?, bsValEq, BEq.beq, bsExtBeq, hne']
-    have hput : mapPut h51_2 7 (.ext (.uuid idB)) (.heapRef 1) = h52_2 := by
-      have hputRaw : mapPut h51_2 7 (.ext (.uuid idB)) (.heapRef 1) =
-          bsSetHeapAt h51_2 6 (.objArray "java/lang/Object"
-            (Array.mk (([.pair (.ext (.uuid idA)) (.heapRef 0)] : List BsVal).filter
-              (fun | .pair k' _ => !bsValEq k' (.ext (.uuid idB)) | _ => true) ++
-              [.pair (.ext (.uuid idB)) (.heapRef 1)]))) := rfl
-      rw [hputRaw]; simp [bsValEq, BEq.beq, bsExtBeq, hne']; rfl
+        match mapLookup? h51_2 #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB)),
+              mapPut? h51_2 7 (.ext (.uuid idB)) (.heapRef 1) with
+        | some prevOpt, some h' =>
+          .inl (some { st0 with pc := 52, locals := locs51_2, stack := [prevOpt.getD .null], jvmHeap := h' })
+        | _, _ => .inr none := rfl
+    have hlookup : mapLookup? h51_2 #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB)) = some none := by
+      simp [mapLookup?, mapLookupList?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne]
+    have hput : mapPut? h51_2 7 (.ext (.uuid idB)) (.heapRef 1) = some h52_2 := by
+      have hputRaw : mapPut? h51_2 7 (.ext (.uuid idB)) (.heapRef 1) =
+          match mapFilterEntries? h51_2 (.ext (.uuid idB)) [.pair (.ext (.uuid idA)) (.heapRef 0)] with
+          | some filtered => some (bsSetHeapAt h51_2 6 (.objArray "java/lang/Object"
+              (Array.mk (filtered ++ [.pair (.ext (.uuid idB)) (.heapRef 1)]))))
+          | none => none := rfl
+      rw [hputRaw]; simp [mapFilterEntries?, hne]; rfl
     rw [hraw, hlookup, hput]; rfl
   have h52to58 : ∀ m, Jvm.runJvmRes bsHooks (m + 9) p
       { st0 with pc := 52, locals := locs51_2, stack := [.null], jvmHeap := h52_2 } =
@@ -831,9 +836,10 @@ theorem backstackState_rememberBackstackMap_lambda_1_0_two_entries_equiv
     have hraw : Jvm.stepInstr bsHooks
         (.invokevirtual "androidx/compose/runtime/snapshots/SnapshotStateMap" "putAll" "(Ljava/util/Map;)V")
         { st0 with pc := 58, locals := locs51_2, stack := [.heapRef 7, .heapRef 5], jvmHeap := h52_2 } =
-        let h' := mapPut (mapPut h52_2 5 (.ext (.uuid idA)) (.heapRef 0)) 5 (.ext (.uuid idB)) (.heapRef 1)
-        .inl (some { st0 with pc := 59, locals := locs51_2, stack := [], jvmHeap := h' }) := rfl
-    have hput : mapPut (mapPut h52_2 5 (.ext (.uuid idA)) (.heapRef 0)) 5 (.ext (.uuid idB)) (.heapRef 1) = hEnd := by
+        match mapPutAll? h52_2 5 [(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] with
+        | some h' => .inl (some { st0 with pc := 59, locals := locs51_2, stack := [], jvmHeap := h' })
+        | none => .inr none := rfl
+    have hput : mapPutAll? h52_2 5 [(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] = some hEnd := by
       let hMid : Jvm.JvmHeap BsExt :=
         { objects := h2.objects ++ #[
             .objArray "java/lang/Object" #[.pair (.ext (.uuid idA)) (.heapRef 0)],
@@ -842,15 +848,16 @@ theorem backstackState_rememberBackstackMap_lambda_1_0_two_entries_equiv
             .instance "java/util/LinkedHashMap" [("entries", .heapRef 6)],
             .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 2)]
           ] }
-      have hMidEq : mapPut h52_2 5 (.ext (.uuid idA)) (.heapRef 0) = hMid := rfl
-      rw [hMidEq]
-      have hputRaw : mapPut hMid 5 (.ext (.uuid idB)) (.heapRef 1) =
-          bsSetHeapAt hMid 4
-            (.objArray "java/lang/Object"
-              (Array.mk (([.pair (.ext (.uuid idA)) (.heapRef 0)] : List BsVal).filter
-                (fun | .pair k' _ => !bsValEq k' (.ext (.uuid idB)) | _ => true) ++
-                [.pair (.ext (.uuid idB)) (.heapRef 1)]))) := rfl
-      rw [hputRaw]; simp [bsValEq, BEq.beq, bsExtBeq, hne']; rfl
+      have hMidEq : mapPut? h52_2 5 (.ext (.uuid idA)) (.heapRef 0) = some hMid := rfl
+      have hputRaw : mapPut? hMid 5 (.ext (.uuid idB)) (.heapRef 1) =
+          match mapFilterEntries? hMid (.ext (.uuid idB)) [.pair (.ext (.uuid idA)) (.heapRef 0)] with
+          | some filtered => some (bsSetHeapAt hMid 4
+              (.objArray "java/lang/Object"
+                (Array.mk (filtered ++ [.pair (.ext (.uuid idB)) (.heapRef 1)]))))
+          | none => none := rfl
+      have hEndEq : mapPut? hMid 5 (.ext (.uuid idB)) (.heapRef 1) = some hEnd := by
+        rw [hputRaw]; simp [mapFilterEntries?, hne]; rfl
+      simp [mapPutAll?, hMidEq, hEndEq]
     rw [hraw, hput]
   let endSt : BsState := { st0 with pc := 62, locals := locs51_2, stack := [.heapRef 5], jvmHeap := hEnd }
   have hRun : Jvm.runJvmRes bsHooks 180 p st0 = some (.heapRef 5, endSt) := by

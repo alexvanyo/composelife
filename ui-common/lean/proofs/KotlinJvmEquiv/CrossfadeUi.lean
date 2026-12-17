@@ -24,7 +24,9 @@ open ComposeJvm
 
 set_option maxRecDepth 8000
 
-/-- Domain extension for `CrossfadeKt` Compose UI bytecode verification. -/
+/-- Domain extension for `CrossfadeKt` Compose UI bytecode verification.
+    `.targetState label` models `TargetState.Single<String>(current = label)` (a `data class` over `String`);
+    `.payload id` models an arbitrary opaque `java/lang/Object` whose `Object.equals` is unmodeled. -/
 inductive CrossfadeUserExt where
   | targetState (label : String)
   | payload (id : Nat)
@@ -42,7 +44,9 @@ private def crossfadeLam00Sig : String :=
 def crossfadeHooks : Jvm.JvmHooks CrossfadeExt CrossfadeHeap :=
   mkComposeHooks
     (descArity := liftedDescArity)
-    (userEqualsModeled := fun _ => true)
+    (userEqualsModeled := fun
+      | .targetState _ => true
+      | .payload _ => false)
     (userInvokeStatic := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt", "AnimatedContent",

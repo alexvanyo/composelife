@@ -312,15 +312,15 @@ private val leanAxiomPattern = Regex("""(?<![`.\w])axiom(?![`.\w])""")
 private val leanGuillemetIdentPattern = Regex("""«[^»]*»""")
 private val leanRawKernelBypassPattern = Regex(
     """\b(?:debug\.skipKernelTC|debug\.byAsSorry|debug\.proofAsSorry|debug\.terminalTacticsAsSorry|""" +
-        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry)\b""",
+        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry|doc\.verso)\b""",
 )
 private val leanAxiomAuditPathPattern = Regex("""^[^/]+/lean/AxiomAudit\.lean$""")
 private val leanTcbAllowlist = setOf("jvm-lean/Jvm/Audit.lean", "jvm-lean/Jvm/Tactics.lean")
 private val leanKotlinCodegenExternAllowlist = setOf("session-value/lean/SessionValue/Basic.lean")
 
 private val leanForbiddenNonTcbRules = listOf(
-    "set_option debug/trust/warningAsError/warn.sorry" to
-        Regex("""\bset_option\s+(?:debug|trust|warningAsError|warn\.sorry|sorryAsError)"""),
+    "set_option debug/trust/warningAsError/warn.sorry/doc.verso" to
+        Regex("""\bset_option\s+(?:debug|trust|warningAsError|warn\.sorry|sorryAsError|doc\.verso)"""),
     "sorry/admit tactic" to Regex("""(?<![`\w])(?:sorry|admit)(?![`\w])"""),
     "native_decide tactic" to Regex("""(?<![`\w])native_decide(?![`\w])"""),
     "metaprogramming command (run_meta/run_elab/run_cmd/run_tac/by_elab)" to
@@ -350,6 +350,7 @@ private val leanForbiddenNonTcbRules = listOf(
             """PersistentEnvExtension|SimplePersistentEnvExtension|ScopedEnvExtension|""" +
             """EnvExtension|BVDecide\.(?:Frontend|LRAT|External|eval\w*)|Elab\.Tactic\.BVDecide|""" +
             """BVTrace(?:\.\w+)?|evalBvDecide|evalBvTrace\w*|bvDecide|""" +
+            """IO\.Process|Process\.exit|IO\.FS|runParserCategory\w*|Parser\.parse\w*|mkInputContext|""" +
             """command_elab|term_elab|doElem_elab|inductive_elab|implemented_by|csimp|""" +
             """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
             """stx_parser|prec_parser|trailing_parser|leading_parser|category_parser)(?![`\w])|""" +
@@ -399,7 +400,7 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
             val raw = file.readText()
             val rawViews = stripLeanCommentsAndStringsViews(raw)
             val normViews = (
-                rawViews.map { it.replace("«", "").replace("»", "") } +
+                rawViews.map(::normalizeLeanGuillemets) +
                     rawViews.map { it.replace(leanGuillemetIdentPattern, " __g__ ") }
                 ).distinct()
             LeanAuditEntry(file = file, relPath = relPath, raw = raw, rawViews = rawViews, normViews = normViews)

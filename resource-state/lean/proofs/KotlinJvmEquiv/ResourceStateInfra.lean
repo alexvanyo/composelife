@@ -597,6 +597,25 @@ theorem runJvmResFast_checkNotNull {resolveProg : (String × String × String) �
   rw [h1, hnn]
   rfl
 
+/-- `Intrinsics.areEqual` against `ResourceState.Loading.INSTANCE` for non-loading states:
+`Success.equals(Loading)` and `Failure.equals(Loading)` return `false` by `instanceof` without inspecting payloads. -/
+theorem runJvmResFast_areEqual_loading {resolveProg : (String × String × String) → Option (List JvmInstr)}
+    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
+    {r : Model.ResourceState RsVal} {stk : List JvmVal}
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
+    (hne : (match r with | .loading => true | _ => false) = false := by rfl) :
+    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
+        (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
+          "(Ljava/lang/Object;Ljava/lang/Object;)Z" :: rest)
+        ⟨pc0, .ext (.res .loading) :: .ext (.res r) :: stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
+        ⟨pc + 1, .bool false :: stk, locs, jh, hp⟩ := by
+  apply runJvmResFast_of_step _ rfl (by simp) _ rfl
+  cases r with
+  | loading => cases hne
+  | success _ => rfl
+  | failure _ => rfl
+
 theorem runJvmResFast_areEqual {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
     {a b : JvmVal} {stk : List JvmVal}
@@ -867,8 +886,7 @@ theorem isLoading_equiv (resolveProg : (String × String × String) → Option (
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.success v))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res true rfl]
@@ -883,8 +901,7 @@ theorem isLoading_equiv (resolveProg : (String × String × String) → Option (
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.failure t))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res false rfl]
@@ -926,8 +943,7 @@ theorem isSuccess_equiv (resolveProg : (String × String × String) → Option (
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.success v))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res true rfl]
@@ -942,8 +958,7 @@ theorem isSuccess_equiv (resolveProg : (String × String × String) → Option (
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.failure t))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res false rfl]
@@ -985,8 +1000,7 @@ theorem isFailure_equiv (resolveProg : (String × String × String) → Option (
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.success v))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res true rfl]
@@ -1001,8 +1015,7 @@ theorem isFailure_equiv (resolveProg : (String × String × String) → Option (
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.failure t))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res false rfl]
@@ -1055,8 +1068,7 @@ theorem map_equiv (resolveProg : (String × String × String) → Option (List J
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.success v))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res true rfl]
@@ -1081,8 +1093,7 @@ theorem map_equiv (resolveProg : (String × String × String) → Option (List J
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.failure t))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res false rfl]
@@ -1140,8 +1151,7 @@ theorem flatMap_equiv (resolveProg : (String × String × String) → Option (Li
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.success v))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res true rfl]
@@ -1163,8 +1173,7 @@ theorem flatMap_equiv (resolveProg : (String × String × String) → Option (Li
     rw [runJvmResFast_checkNotNullParam (by rfl)]
     rs_step_blk
     rw [runJvmResFast_getstatic_loading hclean]
-    rw [runJvmResFast_areEqual]
-    rw [show Jvm.JvmVal.beqVal beqRsExt (.ext (.res (.failure t))) (.ext (.res .loading)) = false by rfl]
+    rw [runJvmResFast_areEqual_loading]
     rs_branch
     rs_step_blk
     rw [runJvmResFast_instanceof_res false rfl]
