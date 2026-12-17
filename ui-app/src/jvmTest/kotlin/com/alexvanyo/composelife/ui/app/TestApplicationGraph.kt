@@ -29,8 +29,6 @@ import com.alexvanyo.composelife.ui.app.action.InlineEditPaneStateTestsUiCtx
 import com.alexvanyo.composelife.ui.app.action.InlineEditPaneTestsCtx
 import com.alexvanyo.composelife.ui.app.component.GameOfLifeProgressIndicatorTestsCtx
 import dev.zacsweers.metro.AppScope
-import dev.zacsweers.metro.BindingContainer
-import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.GraphExtension
 import dev.zacsweers.metro.Provides
@@ -69,7 +67,3 @@ internal fun createTestApplicationGraph(applicationGraphArguments: ApplicationGr
         tracer = testTraceDriver.tracer,
         applicationGraphArguments = applicationGraphArguments,
     )
-
-@ContributesTo(UiWithLoadedPreferencesScope::class, replaces = [UiWithLoadedPreferencesScopeBindings::class])
-@BindingContainer
-interface TestLoadedComposeLifePreferencesHolderBindings
