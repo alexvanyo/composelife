@@ -194,82 +194,106 @@ def listSetAt {α : Type} : List α → Nat → α → List α
 /-- Upsert or reset a movable group keyed by `(intKey, dataKey)`:
 if a group with the same `intKey` exists and `beqVal g.dataKey dk`, preserve its remembered slots;
 if its `dataKey` changed, reset its slots to empty under the new `dataKey`. -/
-def upsertGroup {Val : Type} (beqVal : Val → Val → Bool) (k : Int32) (dk : Val) :
-    List (GroupEntry Val) → List (GroupEntry Val)
-  | [] => [{ key := k, dataKey := dk }]
+def upsertGroup? {Val : Type} (beqVal? : Val → Val → Option Bool) (k : Int32) (dk : Val) :
+    List (GroupEntry Val) → Option (List (GroupEntry Val))
+  | [] => some [{ key := k, dataKey := dk }]
   | g :: gs =>
     if g.key == k then
-      if beqVal g.dataKey dk then g :: gs
-      else { key := k, dataKey := dk, slots := [] } :: gs
-    else g :: upsertGroup beqVal k dk gs
+      match beqVal? g.dataKey dk with
+      | some true => some (g :: gs)
+      | some false => some ({ key := k, dataKey := dk, slots := [] } :: gs)
+      | none => none
+    else (upsertGroup? beqVal? k dk gs).map (g :: ·)
 
-def updateGroup {Val : Type} (beqVal : Val → Val → Bool) (k : Int32) (dk : Val)
-    (f : GroupEntry Val → GroupEntry Val) : List (GroupEntry Val) → List (GroupEntry Val)
-  | [] => []
+def updateGroup? {Val : Type} (beqVal? : Val → Val → Option Bool) (k : Int32) (dk : Val)
+    (f : GroupEntry Val → GroupEntry Val) : List (GroupEntry Val) → Option (List (GroupEntry Val))
+  | [] => some []
   | g :: gs =>
-    if g.key == k && beqVal g.dataKey dk then f g :: gs
-    else g :: updateGroup beqVal k dk f gs
+    if g.key == k then
+      match beqVal? g.dataKey dk with
+      | some true => some (f g :: gs)
+      | some false => (updateGroup? beqVal? k dk f gs).map (g :: ·)
+      | none => none
+    else (updateGroup? beqVal? k dk f gs).map (g :: ·)
 
-def findGroup? {Val : Type} (beqVal : Val → Val → Bool) (k : Int32) (dk : Val) :
-    List (GroupEntry Val) → Option (GroupEntry Val)
-  | [] => none
-  | g :: gs => if g.key == k && beqVal g.dataKey dk then some g else findGroup? beqVal k dk gs
+def findGroup? {Val : Type} (beqVal? : Val → Val → Option Bool) (k : Int32) (dk : Val) :
+    List (GroupEntry Val) → Option (Option (GroupEntry Val))
+  | [] => some none
+  | g :: gs =>
+    if g.key == k then
+      match beqVal? g.dataKey dk with
+      | some true => some (some g)
+      | some false => findGroup? beqVal? k dk gs
+      | none => none
+    else findGroup? beqVal? k dk gs
 
-def startMovableGroup {Val : Type} (beqVal : Val → Val → Bool)
-    (m : ComposerModel Val) (key : Int32) (dataKey : Val) : ComposerModel Val :=
-  let groups' := upsertGroup beqVal key dataKey m.groups
-  let frame : ActiveGroupFrame Val := { key := key, dataKey := dataKey, cursor := 0 }
-  { m with groups := groups', groupStack := frame :: m.groupStack }
+def startMovableGroup? {Val : Type} (beqVal? : Val → Val → Option Bool)
+    (m : ComposerModel Val) (key : Int32) (dataKey : Val) : Option (ComposerModel Val) :=
+  match upsertGroup? beqVal? key dataKey m.groups with
+  | some groups' =>
+    let frame : ActiveGroupFrame Val := { key := key, dataKey := dataKey, cursor := 0 }
+    some { m with groups := groups', groupStack := frame :: m.groupStack }
+  | none => none
 
 def endMovableGroup {Val : Type} (m : ComposerModel Val) : ComposerModel Val :=
   match m.groupStack with
   | _ :: rest => { m with groupStack := rest }
   | [] => m
 
-def checkChangedSlot {Val : Type} [Inhabited Val] (beqGroup beqSlot : Val → Val → Bool)
-    (m : ComposerModel Val) (newVal : Val) : Bool × ComposerModel Val :=
+def checkChangedSlot? {Val : Type} [Inhabited Val] (beqGroup? : Val → Val → Option Bool)
+    (beqSlot : Val → Val → Bool) (m : ComposerModel Val) (newVal : Val) :
+    Option (Bool × ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    match findGroup? beqGroup f.key f.dataKey m.groups with
-    | some g =>
+    match findGroup? beqGroup? f.key f.dataKey m.groups with
+    | some (some g) =>
       match g.slots[f.cursor]? with
       | some oldVal =>
         let changed := !(beqSlot oldVal newVal)
         let slots' := listSetAt g.slots f.cursor newVal
-        let groups' := updateGroup beqGroup f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
-        (changed, { m with groups := groups', groupStack := { f with cursor := f.cursor + 1 } :: rest })
+        match updateGroup? beqGroup? f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups with
+        | some groups' =>
+          some (changed, { m with groups := groups', groupStack := { f with cursor := f.cursor + 1 } :: rest })
+        | none => none
       | none =>
         let slots' := g.slots ++ [newVal]
-        let groups' := updateGroup beqGroup f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
-        (true, { m with groups := groups', groupStack := { f with cursor := f.cursor + 1 } :: rest })
-    | none => (true, m)
-  | [] => (true, m)
+        match updateGroup? beqGroup? f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups with
+        | some groups' =>
+          some (true, { m with groups := groups', groupStack := { f with cursor := f.cursor + 1 } :: rest })
+        | none => none
+    | some none => some (true, m)
+    | none => none
+  | [] => some (true, m)
 
-def readRememberSlot {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val) :
-    Option Val × ComposerModel Val :=
+def readRememberSlot? {Val : Type} (beqVal? : Val → Val → Option Bool) (m : ComposerModel Val) :
+    Option (Option Val × ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    match findGroup? beqVal f.key f.dataKey m.groups with
-    | some g =>
+    match findGroup? beqVal? f.key f.dataKey m.groups with
+    | some (some g) =>
       let idx := f.cursor
       let val? := g.slots[idx]?
-      (val?, { m with groupStack := { f with cursor := idx + 1, lastReadIdx? := some idx } :: rest })
-    | none => (none, m)
-  | [] => (none, m)
+      some (val?, { m with groupStack := { f with cursor := idx + 1, lastReadIdx? := some idx } :: rest })
+    | some none => some (none, m)
+    | none => none
+  | [] => some (none, m)
 
-def writeRememberSlot {Val : Type} (beqVal : Val → Val → Bool) (m : ComposerModel Val) (val : Val) :
-    ComposerModel Val :=
+def writeRememberSlot? {Val : Type} (beqVal? : Val → Val → Option Bool) (m : ComposerModel Val) (val : Val) :
+    Option (ComposerModel Val) :=
   match m.groupStack with
   | f :: rest =>
-    match f.lastReadIdx?, findGroup? beqVal f.key f.dataKey m.groups with
-    | some idx, some g =>
+    match f.lastReadIdx?, findGroup? beqVal? f.key f.dataKey m.groups with
+    | some idx, some (some g) =>
       let slots' :=
         if idx < g.slots.length then listSetAt g.slots idx val
         else g.slots ++ [val]
-      let groups' := updateGroup beqVal f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups
-      { m with groups := groups', groupStack := { f with lastReadIdx? := none } :: rest }
-    | _, _ => m
-  | [] => m
+      match updateGroup? beqVal? f.key f.dataKey (fun g0 => { g0 with slots := slots' }) m.groups with
+      | some groups' =>
+        some { m with groups := groups', groupStack := { f with lastReadIdx? := none } :: rest }
+      | none => none
+    | some _, none => none
+    | _, _ => some m
+  | [] => some m
 
 def allocState {Val : Type} (m : ComposerModel Val) (initial : Val) : Nat × ComposerModel Val :=
   let sid := m.nextStateId
@@ -306,6 +330,9 @@ structure TimeHeap where
   `DateTimeUnit`, `TimeZone`) when the same JVM object reference is reused across recomposition;
   defaults to `false` (conservative: `changedInstance` treats value objects as changed). -/
   sameInstance : TimeExt → Bool := fun _ => false
+  /-- Abstract JVM `Object.equals` oracle for `kotlin.time.Clock` handles (an open Kotlin interface
+  whose implementations may override `equals` arbitrarily); combined reflexively via `clockEqWith`. -/
+  clockEq : Nat → Nat → Bool := fun a b => a == b
   deriving Inhabited
 
 abbrev JvmState := Jvm.JvmState TimeExt TimeHeap
@@ -397,8 +424,16 @@ def checkTimeInstanceOf (cls : String) (v : JvmVal) : Bool :=
   | "kotlinx/datetime/DateTimeUnit$MonthBased", .ext (.timeUnit (.dateBased (.monthBased _))) => true
   | "kotlinx/datetime/DateTimeUnit", .ext (.timeUnit _) => true
   | "kotlinx/datetime/DateTimePeriod", .ext (.period _) => true
+  | "kotlin/time/Instant", .ext (.instant _) => true
+  | "kotlinx/datetime/TimeZone", .ext (.timeZone _) => true
+  | "kotlin/time/Clock", .ext (.clock _) => true
+  | "kotlin/time/DurationUnit", .ext (.durationUnit _) => true
+  | "androidx/compose/runtime/State", .ext (.stateRef _) => true
+  | "androidx/compose/runtime/Composer", .ext .composer => true
+  | "kotlin/jvm/functions/Function2", .ext (.closureRef _) => true
+  | "kotlin/Unit", .ext .unit => true
   | "java/lang/Object", .ext _ => true
-  | _, _ => false
+  | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
 
 def checkTimeCast (cls : String) (v : JvmVal) : Option JvmVal :=
   match normalizeTimeClass cls, v with
@@ -457,9 +492,130 @@ def applyDateTimePeriodDefault (mask : UInt32) (yr mon day hr min sec : UInt32)
     else
       none
 
+/-- Reflexive JVM `Clock.equals` wrapper: identical handles always compare equal (`c === c`),
+while distinct handles delegate to the abstract `clockEq` oracle. -/
+def clockEqWith (clockEq : Nat → Nat → Bool) (a b : Nat) : Bool :=
+  a == b || clockEq a b
+
+/-- Predicate characterizing `TimeExt` keys whose `Object.equals` is modeled by `composerBeqTimeExt?`. -/
+def isModeledKeyExt : TimeExt → Bool
+  | .composer | .stateRef _ | .closureRef _ => false
+  | .joinedKey l r => isModeledKeyExt l && isModeledKeyExt r
+  | .keyList xs => isModeledKeyExtList xs
+  | .keyPair a b => isModeledKeyExt a && isModeledKeyExt b
+  | _ => true
+where
+  isModeledKeyExtList : List TimeExt → Bool
+    | [] => true
+    | x :: xs => isModeledKeyExt x && isModeledKeyExtList xs
+
+/-- Fail-closed `Object.equals` on `TimeExt` for Compose movable-group keys (`JoinedKey.equals`):
+models value classes structurally, delegates `Clock` equality to `clockEqWith`, and fails closed
+(`none`) on opaque handles (`.composer`, `.stateRef`, `.closureRef`) and cross-type `Clock` comparisons. -/
+def composerBeqTimeExt? (clockEq : Nat → Nat → Bool) : TimeExt → TimeExt → Option Bool
+  | .period p1, .period p2 => some (decide (p1 = p2))
+  | .timeUnit u1, .timeUnit u2 => some (decide (u1 = u2))
+  | .instant e1, .instant e2 => some (decide (e1 = e2))
+  | .timeZone tz1, .timeZone tz2 => some (decide (tz1 = tz2))
+  | .clock c1, .clock c2 => some (clockEqWith clockEq c1 c2)
+  | .durationUnit u1, .durationUnit u2 => some (decide (u1 = u2))
+  | .composerEmpty, .composerEmpty => some true
+  | .joinedKey l1 r1, .joinedKey l2 r2 =>
+    match composerBeqTimeExt? clockEq l1 l2, composerBeqTimeExt? clockEq r1 r2 with
+    | some b1, some b2 => some (b1 && b2)
+    | _, _ => none
+  | .keyList xs, .keyList ys => composerBeqTimeExtList? clockEq xs ys
+  | .keyI32 v1, .keyI32 v2 => some (decide (v1 = v2))
+  | .keyI64 v1, .keyI64 v2 => some (decide (v1 = v2))
+  | .keyBool b1, .keyBool b2 => some (decide (b1 = b2))
+  | .keyStr s1, .keyStr s2 => some (decide (s1 = s2))
+  | .keyNull, .keyNull => some true
+  | .keyPair a1 b1, .keyPair a2 b2 =>
+    match composerBeqTimeExt? clockEq a1 a2, composerBeqTimeExt? clockEq b1 b2 with
+    | some b1, some b2 => some (b1 && b2)
+    | _, _ => none
+  | .companion c1, .companion c2 => some (decide (c1 = c2))
+  | .unit, .unit => some true
+  | .composer, _ | _, .composer
+  | .stateRef _, _ | _, .stateRef _
+  | .closureRef _, _ | _, .closureRef _
+  | .clock _, _ | _, .clock _ => none
+  | _, _ => some false
+where
+  composerBeqTimeExtList? (clockEq : Nat → Nat → Bool) : List TimeExt → List TimeExt → Option Bool
+    | [], [] => some true
+    | x :: xs, y :: ys =>
+      match composerBeqTimeExt? clockEq x y, composerBeqTimeExtList? clockEq xs ys with
+      | some b1, some b2 => some (b1 && b2)
+      | _, _ => none
+    | _, _ => some false
+
+theorem composerBeqTimeExt?_refl (clockEq : Nat → Nat → Bool) :
+    ∀ x : TimeExt, isModeledKeyExt x = true → composerBeqTimeExt? clockEq x x = some true
+  | .period _, _ | .timeUnit _, _ | .instant _, _ | .timeZone _, _
+  | .durationUnit _, _ | .composerEmpty, _ | .keyI32 _, _ | .keyI64 _, _
+  | .keyBool _, _ | .keyStr _, _ | .keyNull, _ | .companion _, _ | .unit, _ => by
+    simp [composerBeqTimeExt?]
+  | .clock _, _ => by
+    simp [composerBeqTimeExt?, clockEqWith]
+  | .composer, h | .stateRef _, h | .closureRef _, h => by
+    simp [isModeledKeyExt] at h
+  | .joinedKey l r, h => by
+    simp only [isModeledKeyExt, Bool.and_eq_true] at h
+    simp [composerBeqTimeExt?, composerBeqTimeExt?_refl clockEq l h.1, composerBeqTimeExt?_refl clockEq r h.2]
+  | .keyPair a b, h => by
+    simp only [isModeledKeyExt, Bool.and_eq_true] at h
+    simp [composerBeqTimeExt?, composerBeqTimeExt?_refl clockEq a h.1, composerBeqTimeExt?_refl clockEq b h.2]
+  | .keyList xs, h => by
+    simp only [isModeledKeyExt] at h
+    simp only [composerBeqTimeExt?]
+    exact composerBeqTimeExtList?_refl clockEq xs h
+where
+  composerBeqTimeExtList?_refl (clockEq : Nat → Nat → Bool) :
+      ∀ xs : List TimeExt, isModeledKeyExt.isModeledKeyExtList xs = true →
+        composerBeqTimeExt?.composerBeqTimeExtList? clockEq xs xs = some true
+    | [], _ => rfl
+    | x :: xs, h => by
+      simp only [isModeledKeyExt.isModeledKeyExtList, Bool.and_eq_true] at h
+      simp [composerBeqTimeExt?.composerBeqTimeExtList?, composerBeqTimeExt?_refl clockEq x h.1,
+        composerBeqTimeExtList?_refl clockEq xs h.2]
+
+/-- Fail-closed `Object.equals` on `JvmVal` for Compose movable-group keys: fails closed (`none`)
+on unmodeled `.heapRef`/`.allocRef`/`.unit` values and opaque `TimeExt` handles. -/
+def composerBeqVal? (clockEq : Nat → Nat → Bool) : JvmVal → JvmVal → Option Bool
+  | .ext a, .ext b => composerBeqTimeExt? clockEq a b
+  | .null, .null => some true
+  | .i32 a, .i32 b => some (a == b)
+  | .i64 a, .i64 b => some (a == b)
+  | .f32 a, .f32 b => some (a.toBits == b.toBits)
+  | .f64 a, .f64 b => some (a.toBits == b.toBits)
+  | .bool a, .bool b => some (a == b)
+  | .str a, .str b => some (a == b)
+  | .boxedInt a, .boxedInt b => some (a == b)
+  | .boxedLong a, .boxedLong b => some (a == b)
+  | .boxedBool a, .boxedBool b => some (a == b)
+  | .boxedByte a, .boxedByte b => some (a == b)
+  | .boxedUInt a, .boxedUInt b => some (a == b)
+  | .boxedULong a, .boxedULong b => some (a == b)
+  | .boxedUByte a, .boxedUByte b => some (a == b)
+  | .pair a1 b1, .pair a2 b2 =>
+    match composerBeqVal? clockEq a1 a2, composerBeqVal? clockEq b1 b2 with
+    | some r1, some r2 => some (r1 && r2)
+    | _, _ => none
+  | .heapRef _, _ | _, .heapRef _
+  | .allocRef _, _ | _, .allocRef _
+  | .strArr _, _ | _, .strArr _
+  | .uninit, _ | _, .uninit
+  | .unit, _ | _, .unit
+  | .ext .composer, _ | _, .ext .composer
+  | .ext (.stateRef _), _ | _, .ext (.stateRef _)
+  | .ext (.closureRef _), _ | _, .ext (.closureRef _)
+  | .ext (.clock _), _ | _, .ext (.clock _) => none
+  | _, _ => some false
+
 def stepComposerInterface (st : JvmState) (method _desc : String) :
     Option JvmState ⊕ Option JvmVal :=
-  let beqV := Jvm.JvmVal.beqVal beqTimeExt
+  let beqV? := composerBeqVal? st.heap.clockEq
   let beqRef := beqTimeRef (refEqWith st.heap.sameInstance)
   match method, st.stack with
   | "joinKey", right :: left :: .ext .composer :: rest =>
@@ -470,26 +626,34 @@ def stepComposerInterface (st : JvmState) (method _desc : String) :
   | "startMovableGroup", dataKey :: keyVal :: .ext .composer :: rest =>
     match keyVal.asI32? with
     | some k =>
-      let comp' := Compose.startMovableGroup beqV st.heap.composer k.toInt32 dataKey
-      .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
+      match Compose.startMovableGroup? beqV? st.heap.composer k.toInt32 dataKey with
+      | some comp' =>
+        .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
+      | none => .inr none
     | none => .inr none
   | "endMovableGroup", .ext .composer :: rest =>
     let comp' := Compose.endMovableGroup st.heap.composer
     .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
   | "changedInstance", v :: .ext .composer :: rest =>
-    let (changed, comp') := Compose.checkChangedSlot beqV beqRef st.heap.composer v
-    .inl (some { st with
-      pc := st.pc + 1
-      stack := .i32 (if changed then 1 else 0) :: rest
-      heap := { st.heap with composer := comp' }
-    })
+    match Compose.checkChangedSlot? beqV? beqRef st.heap.composer v with
+    | some (changed, comp') =>
+      .inl (some { st with
+        pc := st.pc + 1
+        stack := .i32 (if changed then 1 else 0) :: rest
+        heap := { st.heap with composer := comp' }
+      })
+    | none => .inr none
   | "rememberedValue", .ext .composer :: rest =>
-    let (v?, comp') := Compose.readRememberSlot beqV st.heap.composer
-    let outVal := v?.getD (.ext .composerEmpty)
-    .inl (some { st with pc := st.pc + 1, stack := outVal :: rest, heap := { st.heap with composer := comp' } })
+    match Compose.readRememberSlot? beqV? st.heap.composer with
+    | some (v?, comp') =>
+      let outVal := v?.getD (.ext .composerEmpty)
+      .inl (some { st with pc := st.pc + 1, stack := outVal :: rest, heap := { st.heap with composer := comp' } })
+    | none => .inr none
   | "updateRememberedValue", v :: .ext .composer :: rest =>
-    let comp' := Compose.writeRememberSlot beqV st.heap.composer v
-    .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
+    match Compose.writeRememberSlot? beqV? st.heap.composer v with
+    | some comp' =>
+      .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
+    | none => .inr none
   | _, _ => .inr none
 
 /-- Structural `Object.equals` hook on `TimeExt` for `Intrinsics.areEqual`: fails closed (`false`) on
@@ -713,23 +877,25 @@ def mkTimeHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
           .inl (some { st with pc := st.pc + 1, stack := rest })
         | "androidx/compose/runtime/SnapshotStateKt", "produceState", _,
             _changed :: .ext .composer :: .ext (.closureRef _) :: initialVal :: rest =>
-          let beqV := Jvm.JvmVal.beqVal beqTimeExt
-          let (v?, comp1) := Compose.readRememberSlot beqV st.heap.composer
-          match v? with
-          | some (.ext (.stateRef sid)) =>
+          let beqV? := composerBeqVal? st.heap.clockEq
+          match Compose.readRememberSlot? beqV? st.heap.composer with
+          | some (some (.ext (.stateRef sid)), comp1) =>
             .inl (some { st with
               pc := st.pc + 1
               stack := .ext (.stateRef sid) :: rest
               heap := { st.heap with composer := comp1 }
             })
-          | _ =>
+          | some (_, comp1) =>
             let (sid, comp2) := Compose.allocState comp1 initialVal
-            let comp3 := Compose.writeRememberSlot beqV comp2 (.ext (.stateRef sid))
-            .inl (some { st with
-              pc := st.pc + 1
-              stack := .ext (.stateRef sid) :: rest
-              heap := { st.heap with composer := comp3 }
-            })
+            match Compose.writeRememberSlot? beqV? comp2 (.ext (.stateRef sid)) with
+            | some comp3 =>
+              .inl (some { st with
+                pc := st.pc + 1
+                stack := .ext (.stateRef sid) :: rest
+                heap := { st.heap with composer := comp3 }
+              })
+            | none => .inr none
+          | none => .inr none
         | nCls, method, desc, stackNow =>
           let nArgs := (Jvm.parseMethodParamTags desc).length
           if stackNow.length < nArgs then .inr none

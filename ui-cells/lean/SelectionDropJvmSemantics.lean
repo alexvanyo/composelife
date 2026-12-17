@@ -151,15 +151,21 @@ def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
     | "com/alexvanyo/composelife/ui/cells/SelectionStateKt$SelectionStateHolder$1", "<init>",
         "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
         .ext (.selectionSessionVal svId) :: .heapRef addr :: rest =>
-      let v : SdVal := .ext (.selectionHolder svId)
-      let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-      .inl (some { st with pc := st.pc + 1, stack := stack' })
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/alexvanyo/composelife/ui/cells/SelectionStateKt$SelectionStateHolder$1" _) =>
+        let v : SdVal := .ext (.selectionHolder svId)
+        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+        .inl (some { st with pc := st.pc + 1, stack := stack' })
+      | _ => .inr none
     | "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl", "<init>",
         "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
         .ext (.selectionSessionVal svId) :: .heapRef addr :: rest =>
-      let v : SdVal := .ext (.mutableSelectionHolder svId)
-      let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-      .inl (some { st with pc := st.pc + 1, stack := stack' })
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl" _) =>
+        let v : SdVal := .ext (.mutableSelectionHolder svId)
+        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+        .inl (some { st with pc := st.pc + 1, stack := stack' })
+      | _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with

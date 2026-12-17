@@ -474,7 +474,7 @@ def mkBsBaseHooks
     (predResult : Bool := true)
     (surrConvert : BsVal → BsVal := fun v => match v with | .str s => .ext (.surrogate s) | _ => .ext (.surrogate "s"))
     (surrRestore : BsVal → BsVal → BsVal := fun s _ => match s with | .ext (.surrogate v) => .str v | _ => s)
-    (blockResult : BsVal := .unit)
+    (blockResult : BsVal := .ext .unitVal)
     (predFn : BsVal → Bool := fun _ => predResult)
     (changedInstanceResult : Bool := false)
     (deserVal : BsVal := .ext (.surrogate "decoded")) :
@@ -487,6 +487,27 @@ def mkBsBaseHooks
       match v with
       | .ext (.uuid id) => some id
       | _ => none
+    checkInstanceOf := fun cls v =>
+      match cls, v with
+      | "kotlin/uuid/Uuid", .ext (.uuid _) => true
+      | "java/lang/Boolean", .boxedBool _ => true
+      | "kotlin/jvm/functions/Function0", .ext (.fn0 _ _) => true
+      | "kotlin/jvm/functions/Function1", .ext (.fn1 _ _) => true
+      | "kotlin/jvm/functions/Function1", .ext (.kfn _ _) => true
+      | "kotlin/jvm/functions/Function2", .ext (.fn2 _ _) => true
+      | "kotlin/reflect/KFunction", .ext (.kfn _ _) => true
+      | "kotlinx/serialization/KSerializer", .ext (.kser _) => true
+      | "kotlinx/serialization/descriptors/SerialDescriptor", .ext (.serialDesc _ _) => true
+      | "kotlinx/serialization/encoding/Encoder", .ext (.encoder _) => true
+      | "kotlinx/serialization/encoding/Decoder", .ext (.decoder _) => true
+      | "kotlin/sequences/SequenceScope", .ext .seqScope => true
+      | "kotlin/coroutines/Continuation", .ext .continuation => true
+      | "com/alexvanyo/composelife/navigation/BackstackValueSurrogate", .ext (.surrogate _) => true
+      | "androidx/compose/runtime/Composer", .ext (.composer _) => true
+      | "androidx/compose/runtime/saveable/Saver", .ext (.saver _) => true
+      | "kotlin/Unit", .ext .unitVal => true
+      | "java/lang/Object", .ext _ => true
+      | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
     checkCast := fun cls v =>
       match cls, v with
       | "kotlin/uuid/Uuid", .ext (.uuid _) => some v
@@ -503,11 +524,12 @@ def mkBsBaseHooks
       | "kotlin/sequences/SequenceScope", .ext .seqScope => some v
       | "kotlin/coroutines/Continuation", .ext .continuation => some v
       | "com/alexvanyo/composelife/navigation/BackstackValueSurrogate", .ext (.surrogate _) => some v
+      | "kotlin/Unit", .ext .unitVal => some v
       | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
     resolveStatic := fun _st cls field _desc =>
       match cls, field with
       | "kotlin/uuid/Uuid", "Companion" => some (.ext (.companion "kotlin/uuid/Uuid$Companion"))
-      | "kotlin/Unit", "INSTANCE" => some .unit
+      | "kotlin/Unit", "INSTANCE" => some (.ext .unitVal)
       | "androidx/compose/runtime/Composer", "Companion" => some (.ext (.companion "androidx/compose/runtime/Composer$Companion"))
       | "com/alexvanyo/composelife/navigation/ValueAsSurrogate", "Companion" =>
         some (.ext (.companion "com/alexvanyo/composelife/navigation/ValueAsSurrogate$Companion"))
@@ -546,10 +568,16 @@ def mkBsBaseHooks
       | _, _, _ => .inr none
     stepInvokeSpecial := fun st cls method desc =>
       match cls, method, desc, st.stack with
-      | "java/lang/Object", "<init>", "()V", .heapRef _ :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := rest })
-      | "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V", _ :: .heapRef _ :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | "java/lang/Object", "<init>", "()V", .heapRef addr :: rest =>
+        match st.jvmHeap.get? addr with
+        | some (.instance _ _) => .inl (some { st with pc := st.pc + 1, stack := rest })
+        | _ => .inr none
+      | "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V", msg :: .heapRef addr :: rest =>
+        match msg, st.jvmHeap.get? addr with
+        | .str _, some (.instance "java/lang/IllegalArgumentException" _)
+        | .null, some (.instance "java/lang/IllegalArgumentException" _) =>
+          .inl (some { st with pc := st.pc + 1, stack := rest })
+        | _, _ => .inr none
       | "java/util/LinkedHashMap", "<init>", "(I)V", cap :: .heapRef addr :: rest =>
         match cap.asI32?, st.jvmHeap.get? addr with
         | some c, some (.instance "java/util/LinkedHashMap" _) =>
@@ -960,8 +988,6 @@ def mkBsBaseHooks
         | none => .inr none
       | "kotlin/coroutines/intrinsics/IntrinsicsKt", "getCOROUTINE_SUSPENDED", "()Ljava/lang/Object;", rest =>
         .inl (some { st with pc := st.pc + 1, stack := .ext .coroutineSuspended :: rest })
-      | "kotlin/ResultKt", "throwOnFailure", "(Ljava/lang/Object;)V", .unit :: rest =>
-        .inl (some { st with pc := st.pc + 1, stack := rest })
       | "kotlin/ResultKt", "throwOnFailure", "(Ljava/lang/Object;)V", .ext .unitVal :: rest =>
         .inl (some { st with pc := st.pc + 1, stack := rest })
       | "kotlinx/serialization/descriptors/SerialDescriptorsKt", "SerialDescriptor",
@@ -1087,7 +1113,7 @@ def mkBackstackStateHooks
     (predResult : Bool := true)
     (surrConvert : BsVal → BsVal := fun v => match v with | .str s => .ext (.surrogate s) | _ => .ext (.surrogate "s"))
     (surrRestore : BsVal → BsVal → BsVal := fun s _ => match s with | .ext (.surrogate v) => .str v | _ => s)
-    (blockResult : BsVal := .unit)
+    (blockResult : BsVal := .ext .unitVal)
     (predFn : BsVal → Bool := fun _ => predResult)
     (changedInstanceResult : Bool := false)
     (restoredMap? : Option BsVal := none)

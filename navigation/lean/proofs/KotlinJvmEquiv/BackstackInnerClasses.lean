@@ -195,7 +195,7 @@ private theorem iter1_loop_step (hooks : Jvm.JvmHooks BsExt BsHeap)
       hooks.stepInvokeVirtual st entryCls "getPrevious"
         "()Lcom/alexvanyo/composelife/navigation/BackstackEntry;" =
       .inl (some { st with pc := st.pc + 1, stack := prev :: rest }))
-    (hunitStatic : ∀ st, hooks.resolveStatic st "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" = some .unit)
+    (hunitStatic : ∀ st, hooks.resolveStatic st "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" = some (.ext .unitVal))
     (selfAddr : Nat) :
     ∀ (chain : List BsVal) (cur : BsVal) (h : Jvm.JvmHeap BsExt) (fields : List (String × BsVal))
       (locs : Nat → BsVal) (hp : BsHeap) (fuel : Nat),
@@ -209,7 +209,7 @@ private theorem iter1_loop_step (hooks : Jvm.JvmHooks BsExt BsHeap)
       IsEntryChain h cur chain →
       ∃ endSt,
         Jvm.runJvmRes hooks fuel BackstackEntry_iterator_1_invokeSuspend_prog
-          ⟨14, [], locs, h, hp⟩ = some (.unit, endSt) ∧
+          ⟨14, [], locs, h, hp⟩ = some (.ext .unitVal, endSt) ∧
         endSt.heap = { hp with yieldedEntries := hp.yieldedEntries ++ chain } ∧
         (∀ a, a ≠ selfAddr → endSt.jvmHeap.get? a = h.get? a) ∧
         endSt.jvmHeap.statics = h.statics := by
@@ -227,12 +227,12 @@ private theorem iter1_loop_step (hooks : Jvm.JvmHooks BsExt BsHeap)
       have s15 := runJvmRes_ifnull_null hooks (k + 2) BackstackEntry_iterator_1_invokeSuspend_prog
         15 47 [] locs h hp rfl
       have s47 := runJvmRes_step_at hooks (k + 1) BackstackEntry_iterator_1_invokeSuspend_prog
-        ⟨47, [], locs, h, hp⟩ ⟨48, [.unit], locs, h, hp⟩
+        ⟨47, [], locs, h, hp⟩ ⟨48, [.ext .unitVal], locs, h, hp⟩
         (.getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;") rfl rfl
         (by dsimp only [Jvm.stepInstr]; rw [hstat, hunitStatic])
       have s48 := runJvmRes_ret_at hooks k BackstackEntry_iterator_1_invokeSuspend_prog
-        ⟨48, [.unit], locs, h, hp⟩ .areturn .unit rfl rfl rfl
-      exact ⟨⟨48, [.unit], locs, h, hp⟩, s14.trans (s15.trans (s47.trans s48)), by simp, fun _ _ => rfl, rfl⟩
+        ⟨48, [.ext .unitVal], locs, h, hp⟩ .areturn (.ext .unitVal) rfl rfl rfl
+      exact ⟨⟨48, [.ext .unitVal], locs, h, hp⟩, s14.trans (s15.trans (s47.trans s48)), by simp, fun _ _ => rfl, rfl⟩
   | cons x rest ih =>
     intro cur h fields locs hp fuel hf hl0 hl2 hl3 hl4 hself hstat hc
     cases hc with
@@ -360,14 +360,14 @@ private theorem iter1_invokeSuspend_general (hooks : Jvm.JvmHooks BsExt BsHeap)
       hooks.stepInvokeVirtual st entryCls "getPrevious"
         "()Lcom/alexvanyo/composelife/navigation/BackstackEntry;" =
       .inl (some { st with pc := st.pc + 1, stack := prev :: rest }))
-    (hunitStatic : ∀ st, hooks.resolveStatic st "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" = some .unit)
+    (hunitStatic : ∀ st, hooks.resolveStatic st "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" = some (.ext .unitVal))
     (hgetSusp : ∀ st stk,
       st.stack = stk →
       hooks.stepInvokeStatic st "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED"
         "()Ljava/lang/Object;" =
       .inl (some { st with pc := st.pc + 1, stack := .ext .coroutineSuspended :: stk }))
     (hthrowUnit : ∀ st stk,
-      st.stack = .unit :: stk →
+      st.stack = .ext .unitVal :: stk →
       hooks.stepInvokeStatic st "kotlin/ResultKt" "throwOnFailure" "(Ljava/lang/Object;)V" =
       .inl (some { st with pc := st.pc + 1, stack := stk }))
     (hccScope : hooks.checkCast "kotlin/sequences/SequenceScope" (.ext .seqScope) = some (.ext .seqScope))
@@ -380,21 +380,21 @@ private theorem iter1_invokeSuspend_general (hooks : Jvm.JvmHooks BsExt BsHeap)
     (hc : IsEntryChain h head chain) :
     ∃ endSt,
       Jvm.runJvmRes hooks fuel BackstackEntry_iterator_1_invokeSuspend_prog
-        (initBsSt [(0, .heapRef selfAddr), (1, .unit)] h hp) =
-        some (.unit, endSt) ∧
+        (initBsSt [(0, .heapRef selfAddr), (1, .ext .unitVal)] h hp) =
+        some (.ext .unitVal, endSt) ∧
       endSt.heap = { hp with yieldedEntries := hp.yieldedEntries ++ chain } ∧
       (∀ a, a ≠ selfAddr → endSt.jvmHeap.get? a = h.get? a) ∧
       endSt.jvmHeap.statics = h.statics := by
   obtain ⟨k, hk⟩ : ∃ k, fuel = k + 14 := ⟨fuel - 14, by omega⟩
   subst hk
-  let st0 := initBsSt [(0, .heapRef selfAddr), (1, .unit)] h hp
+  let st0 := initBsSt [(0, .heapRef selfAddr), (1, .ext .unitVal)] h hp
   have hsubSelf : (iterCls == iterCls || bsIsSubtype iterCls iterCls) = true := by decide
   let locs2 := setLocal st0.locals 2 (.ext .seqScope)
   let locs4 := setLocal locs2 4 (.ext .coroutineSuspended)
   let locs14 := setLocal locs4 3 head
   have hl0_st0 : st0.locals 0 = .heapRef selfAddr := rfl
   have hl0_l4 : locs4 0 = .heapRef selfAddr := rfl
-  have hl1_l4 : locs4 1 = .unit := rfl
+  have hl1_l4 : locs4 1 = .ext .unitVal := rfl
   have hPrefix :
       Jvm.runJvmRes hooks (k + 14) BackstackEntry_iterator_1_invokeSuspend_prog st0 =
       Jvm.runJvmRes hooks k BackstackEntry_iterator_1_invokeSuspend_prog ⟨14, [], locs14, h, hp⟩ := by
@@ -417,7 +417,7 @@ private theorem iter1_invokeSuspend_general (hooks : Jvm.JvmHooks BsExt BsHeap)
       (.getfield iterCls "label" "I") rfl rfl
       (by dsimp only [Jvm.stepInstr]; rw [hself, hsub]; dsimp only [Jvm.HeapObj.getField?]; rw [hsubSelf]; rfl)]
     rw [runJvmRes_tableswitch_zero_at hooks (k + 5) _ 8 9 49 [35] [] locs4 h hp rfl]
-    rw [runJvmRes_step_at hooks (k + 4) _ _ ⟨10, [.unit], locs4, h, hp⟩ (.aload 1) rfl rfl
+    rw [runJvmRes_step_at hooks (k + 4) _ _ ⟨10, [.ext .unitVal], locs4, h, hp⟩ (.aload 1) rfl rfl
       (by dsimp only [Jvm.stepInstr]; rw [hl1_l4])]
     rw [runJvmRes_step_at hooks (k + 3) _ _ ⟨11, [], locs4, h, hp⟩
       (.invokestatic "kotlin/ResultKt" "throwOnFailure" "(Ljava/lang/Object;)V") rfl rfl
@@ -452,8 +452,8 @@ theorem backstackEntry_iterator_1_invokeSuspend_equiv
     (hc : IsEntryChain h head chain) :
     ∃ endSt,
       Jvm.runJvmRes (mkBackstackStateHooks d subFuel) fuel BackstackEntry_iterator_1_invokeSuspend_prog
-        (initBsSt [(0, .heapRef selfAddr), (1, .unit)] h hp) =
-        some (.unit, endSt) ∧
+        (initBsSt [(0, .heapRef selfAddr), (1, .ext .unitVal)] h hp) =
+        some (.ext .unitVal, endSt) ∧
       endSt.heap = { hp with yieldedEntries := hp.yieldedEntries ++ chain } ∧
       (∀ a, a ≠ selfAddr → endSt.jvmHeap.get? a = h.get? a) ∧
       endSt.jvmHeap.statics = h.statics := by
@@ -494,7 +494,7 @@ theorem backstackEntry_iterator_chain2_equiv (idA idB valA valB : String) :
       Jvm.runJvmRes (mkBackstackInnerHooks (depth := 3) (subFuel := 120)) 30
         BackstackEntry_iterator_1_invoke_1_prog
         (initBsSt [(0, .heapRef fnAddr), (1, .ext .seqScope), (2, .ext .continuation)] midSt.jvmHeap midSt.heap) =
-        some (.unit, endSt) ∧
+        some (.ext .unitVal, endSt) ∧
       endSt.heap.yieldedEntries = [.heapRef childAddr, .heapRef rootAddr] :=
   ⟨3, 2, _, _, rfl, rfl, rfl, rfl⟩
 
@@ -506,7 +506,7 @@ theorem backstackEntry_iterator_1_invoke_equiv (idA valA : String) :
       Jvm.runJvmRes (mkBackstackInnerHooks (depth := 2) (subFuel := 120)) 20
         BackstackEntry_iterator_1_invoke_prog
         (initBsSt [(0, .heapRef fnAddr), (1, .ext .seqScope), (2, .ext .continuation)] h1) =
-        some (.unit, endSt) ∧
+        some (.ext .unitVal, endSt) ∧
       endSt.heap.yieldedEntries = [.heapRef rootAddr] :=
   ⟨_, rfl, rfl⟩
 

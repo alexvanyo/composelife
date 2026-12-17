@@ -65,19 +65,29 @@ variable {resolveProg : String → Option (List JvmInstr)} {d subFuel f pc pc0 :
   {prog rest : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap TimeExt}
   {ins tr : Bool} {cells : List (Nat × JvmVal)} {nid : Nat} {cl : Array (String × List JvmVal)} {r : Nat}
   {now : Nat → Int64} {ut : Int64 → Int64 → Model.DateTimeUnit → String → Int64}
-  {utm : Int64 → Int64 → Model.TimeBasedUnit → Int64} {si : TimeExt → Bool}
+  {utm : Int64 → Int64 → Model.TimeBasedUnit → Int64} {si : TimeExt → Bool} {ceq : Nat → Nat → Bool}
   {gs : List (Compose.GroupEntry JvmVal)}
   {gst : List (Compose.ActiveGroupFrame JvmVal)}
 
 /-! #### Key construction, structural equality, and list-slot helpers -/
 
-theorem beqVal_refl_ext (e : TimeExt) :
-    Jvm.JvmVal.beqVal beqTimeExt (.ext e) (.ext e) = true :=
-  beqTimeExt_refl e
+theorem isModeledKeyExtList_map_timeUnit (us : List DateTimeUnit) :
+    isModeledKeyExt.isModeledKeyExtList (us.map TimeExt.timeUnit) = true := by
+  induction us with
+  | nil => rfl
+  | cons u us ih => simp [isModeledKeyExt.isModeledKeyExtList, isModeledKeyExt, ih]
 
-theorem beqVal_refl_heapRef (a : Nat) :
-    Jvm.JvmVal.beqVal beqTimeExt (.heapRef a) (.heapRef a) = true := by
-  simp [Jvm.JvmVal.beqVal]
+theorem isModeledKeyExtList_map_timeBasedUnit (us : List TimeBasedUnit) :
+    isModeledKeyExt.isModeledKeyExtList (us.map fun u => TimeExt.timeUnit (.timeBased u)) = true := by
+  induction us with
+  | nil => rfl
+  | cons u us ih => simp [isModeledKeyExt.isModeledKeyExtList, isModeledKeyExt, ih]
+
+theorem composerBeqVal?_refl_ext (ceq : Nat → Nat → Bool) (e : TimeExt)
+    (h : isModeledKeyExt e = true := by
+      simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit]) :
+    composerBeqVal? ceq (.ext e) (.ext e) = some true :=
+  composerBeqTimeExt?_refl ceq e h
 
 theorem beqTimeRef_clock (sameInst : TimeExt → Bool) (c : Nat) :
     beqTimeRef (refEqWith sameInst) (.ext (.clock c)) (.ext (.clock c)) = true := by
@@ -177,93 +187,85 @@ abbrev progressivePeriodUntil1DataKey (start : Int64) (clockId : Nat) (units : L
   .ext (.joinedKey (.joinedKey (.instant start) (.clock clockId))
     (.keyList (units.map fun u => TimeExt.timeUnit (.timeBased u))))
 
-theorem joinedKey4_beq_false {s1 s2 : Int64} {c1 c2 : Nat} {u1 u2 : DateTimeUnit} {tz1 tz2 : String}
-    (hne : s1 ≠ s2 ∨ c1 ≠ c2 ∨ u1 ≠ u2 ∨ tz1 ≠ tz2) :
-    Jvm.JvmVal.beqVal beqTimeExt (periodUntilDataKey s1 c1 u1 tz1) (periodUntilDataKey s2 c2 u2 tz2) = false := by
-  dsimp only [periodUntilDataKey, Jvm.JvmVal.beqVal]
-  rw [Bool.eq_false_iff]
-  intro h
-  have heq := eq_of_beqTimeExt h
-  injection heq with h1 htz
-  injection h1 with h2 hu
-  injection h2 with hs hc
-  injection hs with hs'
-  injection hc with hc'
-  injection hu with hu'
-  injection htz with htz'
-  rcases hne with h | h | h | h <;> contradiction
+theorem joinedKey4_beq_false (ceq : Nat → Nat → Bool)
+    {s1 s2 : Int64} {c1 c2 : Nat} {u1 u2 : DateTimeUnit} {tz1 tz2 : String}
+    (hne : s1 ≠ s2 ∨ clockEqWith ceq c1 c2 = false ∨ u1 ≠ u2 ∨ tz1 ≠ tz2) :
+    composerBeqVal? ceq (periodUntilDataKey s1 c1 u1 tz1) (periodUntilDataKey s2 c2 u2 tz2) = some false := by
+  dsimp only [periodUntilDataKey, composerBeqVal?, composerBeqTimeExt?]
+  rcases hne with h | h | h | h
+  · simp [h]
+  · simp [h]
+  · simp [h]
+  · simp [h]
 
-theorem joinedKey3_beq_false {s1 s2 : Int64} {c1 c2 : Nat} {tu1 tu2 : TimeBasedUnit}
-    (hne : s1 ≠ s2 ∨ c1 ≠ c2 ∨ tu1 ≠ tu2) :
-    Jvm.JvmVal.beqVal beqTimeExt (periodUntil1DataKey s1 c1 tu1) (periodUntil1DataKey s2 c2 tu2) = false := by
-  dsimp only [periodUntil1DataKey, Jvm.JvmVal.beqVal]
-  rw [Bool.eq_false_iff]
-  intro h
-  have heq := eq_of_beqTimeExt h
-  injection heq with h1 hu
-  injection h1 with hs hc
-  injection hs with hs'
-  injection hc with hc'
-  injection hu with hu'
-  injection hu' with htu'
-  rcases hne with h | h | h <;> contradiction
+theorem joinedKey3_beq_false (ceq : Nat → Nat → Bool)
+    {s1 s2 : Int64} {c1 c2 : Nat} {tu1 tu2 : TimeBasedUnit}
+    (hne : s1 ≠ s2 ∨ clockEqWith ceq c1 c2 = false ∨ tu1 ≠ tu2) :
+    composerBeqVal? ceq (periodUntil1DataKey s1 c1 tu1) (periodUntil1DataKey s2 c2 tu2) = some false := by
+  dsimp only [periodUntil1DataKey, composerBeqVal?, composerBeqTimeExt?]
+  rcases hne with h | h | h
+  · simp [h]
+  · simp [h]
+  · simp [h]
 
-theorem map_timeUnit_injective {u1 u2 : List DateTimeUnit}
-    (h : u1.map TimeExt.timeUnit = u2.map TimeExt.timeUnit) : u1 = u2 := by
+theorem composerBeqTimeExtList?_map_timeUnit (ceq : Nat → Nat → Bool)
+    (u1 u2 : List DateTimeUnit) :
+    composerBeqTimeExt?.composerBeqTimeExtList? ceq (u1.map TimeExt.timeUnit) (u2.map TimeExt.timeUnit) =
+      some (decide (u1 = u2)) := by
   induction u1 generalizing u2 with
-  | nil => cases u2 <;> simp_all
+  | nil =>
+    cases u2 with
+    | nil => rfl
+    | cons _ _ => rfl
   | cons a as ih =>
     cases u2 with
-    | nil => simp at h
+    | nil => rfl
     | cons b bs =>
-      simp only [List.map_cons, List.cons.injEq, TimeExt.timeUnit.injEq] at h
-      rw [h.1, ih h.2]
+      simp only [List.map_cons, composerBeqTimeExt?.composerBeqTimeExtList?, composerBeqTimeExt?, ih bs]
+      by_cases hab : a = b <;> by_cases htl : as = bs <;> simp [hab, htl]
 
-theorem map_timeBasedUnit_injective {u1 u2 : List TimeBasedUnit}
-    (h : u1.map (fun u => TimeExt.timeUnit (.timeBased u)) =
-      u2.map (fun u => TimeExt.timeUnit (.timeBased u))) : u1 = u2 := by
+theorem composerBeqTimeExtList?_map_timeBasedUnit (ceq : Nat → Nat → Bool)
+    (u1 u2 : List TimeBasedUnit) :
+    composerBeqTimeExt?.composerBeqTimeExtList? ceq
+      (u1.map fun u => TimeExt.timeUnit (.timeBased u))
+      (u2.map fun u => TimeExt.timeUnit (.timeBased u)) =
+      some (decide (u1 = u2)) := by
   induction u1 generalizing u2 with
-  | nil => cases u2 <;> simp_all
+  | nil =>
+    cases u2 with
+    | nil => rfl
+    | cons _ _ => rfl
   | cons a as ih =>
     cases u2 with
-    | nil => simp at h
+    | nil => rfl
     | cons b bs =>
-      simp only [List.map_cons, List.cons.injEq, TimeExt.timeUnit.injEq, DateTimeUnit.timeBased.injEq] at h
-      rw [h.1, ih h.2]
+      simp only [List.map_cons, composerBeqTimeExt?.composerBeqTimeExtList?, composerBeqTimeExt?, ih bs]
+      by_cases hab : a = b <;> by_cases htl : as = bs <;> simp [hab, htl]
 
-theorem joinedKey4_list_beq_false {s1 s2 : Int64} {c1 c2 : Nat} {u1 u2 : List DateTimeUnit} {tz1 tz2 : String}
-    (hne : s1 ≠ s2 ∨ c1 ≠ c2 ∨ u1 ≠ u2 ∨ tz1 ≠ tz2) :
-    Jvm.JvmVal.beqVal beqTimeExt
-      (progressivePeriodUntilDataKey s1 c1 u1 tz1) (progressivePeriodUntilDataKey s2 c2 u2 tz2) = false := by
-  dsimp only [progressivePeriodUntilDataKey, Jvm.JvmVal.beqVal]
-  rw [Bool.eq_false_iff]
-  intro h
-  have heq := eq_of_beqTimeExt h
-  injection heq with h1 htz
-  injection h1 with h2 hl
-  injection h2 with hs hc
-  injection hs with hs'
-  injection hc with hc'
-  injection hl with hl'
-  injection htz with htz'
-  have hu : u1 = u2 := map_timeUnit_injective hl'
-  rcases hne with h | h | h | h <;> contradiction
+theorem joinedKey4_list_beq_false (ceq : Nat → Nat → Bool)
+    {s1 s2 : Int64} {c1 c2 : Nat} {u1 u2 : List DateTimeUnit} {tz1 tz2 : String}
+    (hne : s1 ≠ s2 ∨ clockEqWith ceq c1 c2 = false ∨ u1 ≠ u2 ∨ tz1 ≠ tz2) :
+    composerBeqVal? ceq
+      (progressivePeriodUntilDataKey s1 c1 u1 tz1) (progressivePeriodUntilDataKey s2 c2 u2 tz2) = some false := by
+  dsimp only [progressivePeriodUntilDataKey, composerBeqVal?, composerBeqTimeExt?]
+  rw [composerBeqTimeExtList?_map_timeUnit]
+  rcases hne with h | h | h | h
+  · simp [h]
+  · simp [h]
+  · simp [h]
+  · simp [h]
 
-theorem joinedKey3_list_beq_false {s1 s2 : Int64} {c1 c2 : Nat} {u1 u2 : List TimeBasedUnit}
-    (hne : s1 ≠ s2 ∨ c1 ≠ c2 ∨ u1 ≠ u2) :
-    Jvm.JvmVal.beqVal beqTimeExt
-      (progressivePeriodUntil1DataKey s1 c1 u1) (progressivePeriodUntil1DataKey s2 c2 u2) = false := by
-  dsimp only [progressivePeriodUntil1DataKey, Jvm.JvmVal.beqVal]
-  rw [Bool.eq_false_iff]
-  intro h
-  have heq := eq_of_beqTimeExt h
-  injection heq with h1 hl
-  injection h1 with hs hc
-  injection hs with hs'
-  injection hc with hc'
-  injection hl with hl'
-  have hu : u1 = u2 := map_timeBasedUnit_injective hl'
-  rcases hne with h | h | h <;> contradiction
+theorem joinedKey3_list_beq_false (ceq : Nat → Nat → Bool)
+    {s1 s2 : Int64} {c1 c2 : Nat} {u1 u2 : List TimeBasedUnit}
+    (hne : s1 ≠ s2 ∨ clockEqWith ceq c1 c2 = false ∨ u1 ≠ u2) :
+    composerBeqVal? ceq
+      (progressivePeriodUntil1DataKey s1 c1 u1) (progressivePeriodUntil1DataKey s2 c2 u2) = some false := by
+  dsimp only [progressivePeriodUntil1DataKey, composerBeqVal?, composerBeqTimeExt?]
+  rw [composerBeqTimeExtList?_map_timeBasedUnit]
+  rcases hne with h | h | h
+  · simp [h]
+  · simp [h]
+  · simp [h]
 
 /-! #### Compose runtime operations on the slot-table model -/
 
@@ -271,220 +273,238 @@ theorem runFast_startMovableGroup_fresh {dk : JvmVal} {key : UInt32} :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "startMovableGroup" "(ILjava/lang/Object;)V" :: rest)
         ⟨pc0, dk :: .i32 key :: .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, [], [], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [], [], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, stk, locs, jh,
           ⟨⟨ins, [⟨key.toInt32, dk, []⟩], [⟨key.toInt32, dk, ([] : List JvmVal).length, none⟩], cells, nid, tr⟩,
-            cl, r, now, ut, utm, si⟩⟩ := by
+            cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rfl
 
 theorem runFast_startMovableGroup_hit {dk : JvmVal} {key : UInt32} {sl : List JvmVal}
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "startMovableGroup" "(ILjava/lang/Object;)V" :: rest)
         ⟨pc0, dk :: .i32 key :: .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, [⟨key.toInt32, dk, sl⟩], [], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨key.toInt32, dk, sl⟩], [], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, stk, locs, jh,
           ⟨⟨ins, [⟨key.toInt32, dk, sl⟩], [⟨key.toInt32, dk, 0, none⟩], cells, nid, tr⟩,
-            cl, r, now, ut, utm, si⟩⟩ := by
+            cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rw [iface_composer_eq]
   dsimp only [mkTimeHooks]
   simp only [stepComposerInterface, Jvm.JvmVal.asI32?]
-  have h : Compose.startMovableGroup (Jvm.JvmVal.beqVal beqTimeExt)
+  have h : Compose.startMovableGroup? (composerBeqVal? ceq)
       (⟨ins, [⟨key.toInt32, dk, sl⟩], [], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) key.toInt32 dk =
-      ⟨ins, [⟨key.toInt32, dk, sl⟩], [⟨key.toInt32, dk, 0, none⟩], cells, nid, tr⟩ := by
-    simp [Compose.startMovableGroup, Compose.upsertGroup, hdk]
+      some ⟨ins, [⟨key.toInt32, dk, sl⟩], [⟨key.toInt32, dk, 0, none⟩], cells, nid, tr⟩ := by
+    simp [Compose.startMovableGroup?, Compose.upsertGroup?, hdk]
   rw [h]
 
 theorem runFast_startMovableGroup_miss {dk0 dk : JvmVal} {key : UInt32} {sl0 : List JvmVal}
-    (hne : Jvm.JvmVal.beqVal beqTimeExt dk0 dk = false) :
+    (hne : composerBeqVal? ceq dk0 dk = some false) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "startMovableGroup" "(ILjava/lang/Object;)V" :: rest)
         ⟨pc0, dk :: .i32 key :: .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, [⟨key.toInt32, dk0, sl0⟩], [], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨key.toInt32, dk0, sl0⟩], [], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, stk, locs, jh,
           ⟨⟨ins, [⟨key.toInt32, dk, []⟩], [⟨key.toInt32, dk, ([] : List JvmVal).length, none⟩], cells, nid, tr⟩,
-            cl, r, now, ut, utm, si⟩⟩ := by
+            cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rw [iface_composer_eq]
   dsimp only [mkTimeHooks]
   simp only [stepComposerInterface, Jvm.JvmVal.asI32?]
-  have h : Compose.startMovableGroup (Jvm.JvmVal.beqVal beqTimeExt)
+  have h : Compose.startMovableGroup? (composerBeqVal? ceq)
       (⟨ins, [⟨key.toInt32, dk0, sl0⟩], [], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) key.toInt32 dk =
-      ⟨ins, [⟨key.toInt32, dk, []⟩], [⟨key.toInt32, dk, ([] : List JvmVal).length, none⟩], cells, nid, tr⟩ := by
-    simp [Compose.startMovableGroup, Compose.upsertGroup, hne]
+      some ⟨ins, [⟨key.toInt32, dk, []⟩], [⟨key.toInt32, dk, ([] : List JvmVal).length, none⟩], cells, nid, tr⟩ := by
+    simp [Compose.startMovableGroup?, Compose.upsertGroup?, hne]
   rw [h]
 
 theorem runFast_startMovableGroup_freshOrReset {dk : JvmVal} {key : UInt32}
     (hgroups : gs = [] ∨ ∃ dk0 sl0, gs = [⟨key.toInt32, dk0, sl0⟩] ∧
-      Jvm.JvmVal.beqVal beqTimeExt dk0 dk = false) :
+      composerBeqVal? ceq dk0 dk = some false) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "startMovableGroup" "(ILjava/lang/Object;)V" :: rest)
         ⟨pc0, dk :: .i32 key :: .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, gs, [], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, gs, [], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, stk, locs, jh,
           ⟨⟨ins, [⟨key.toInt32, dk, []⟩], [⟨key.toInt32, dk, ([] : List JvmVal).length, none⟩], cells, nid, tr⟩,
-            cl, r, now, ut, utm, si⟩⟩ := by
+            cl, r, now, ut, utm, si, ceq⟩⟩ := by
   rcases hgroups with rfl | ⟨dk0, sl0, rfl, hne⟩
   · exact runFast_startMovableGroup_fresh
   · exact runFast_startMovableGroup_miss hne
 
 theorem runFast_rememberedValue {K : Int32} {dk : JvmVal} {sl : List JvmVal} {li : Option Nat}
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "rememberedValue" "()Ljava/lang/Object;" :: rest)
         ⟨pc0, .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext .composerEmpty :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], cells, nid, tr⟩,
+            cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rw [iface_composer_eq]
   dsimp only [mkTimeHooks]
   simp only [stepComposerInterface]
-  have h : Compose.readRememberSlot (Jvm.JvmVal.beqVal beqTimeExt)
+  have h : Compose.readRememberSlot? (composerBeqVal? ceq)
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) =
-      (none, ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], cells, nid, tr⟩) := by
-    simp [Compose.readRememberSlot, Compose.findGroup?, hdk]
+      some (none, ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], cells, nid, tr⟩) := by
+    simp [Compose.readRememberSlot?, Compose.findGroup?, hdk]
   rw [h]
   rfl
 
 theorem runFast_rememberedValue_hit {K : Int32} {dk v : JvmVal} {sl : List JvmVal} {idx : Nat} {li : Option Nat}
     (hslot : sl[idx]? = some v)
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "rememberedValue" "()Ljava/lang/Object;" :: rest)
         ⟨pc0, .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, v :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, some idx⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, some idx⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rw [iface_composer_eq]
   dsimp only [mkTimeHooks]
   simp only [stepComposerInterface]
-  have h : Compose.readRememberSlot (Jvm.JvmVal.beqVal beqTimeExt)
+  have h : Compose.readRememberSlot? (composerBeqVal? ceq)
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) =
-      (some v, ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, some idx⟩], cells, nid, tr⟩) := by
-    simp [Compose.readRememberSlot, Compose.findGroup?, hdk, hslot]
+      some (some v, ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, some idx⟩], cells, nid, tr⟩) := by
+    simp [Compose.readRememberSlot?, Compose.findGroup?, hdk, hslot]
   rw [h]
   rfl
 
 theorem runFast_updateRememberedValue {K : Int32} {dk v : JvmVal} {sl : List JvmVal}
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "updateRememberedValue" "(Ljava/lang/Object;)V" ::
           rest)
         ⟨pc0, v :: .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], cells, nid, tr⟩,
+            cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl ++ [v]⟩], [⟨K, dk, (sl ++ [v]).length, none⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+          ⟨⟨ins, [⟨K, dk, sl ++ [v]⟩], [⟨K, dk, (sl ++ [v]).length, none⟩], cells, nid, tr⟩,
+            cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rw [iface_composer_eq]
   dsimp only [mkTimeHooks]
   simp only [stepComposerInterface]
-  have h : Compose.writeRememberSlot (Jvm.JvmVal.beqVal beqTimeExt)
+  have h : Compose.writeRememberSlot? (composerBeqVal? ceq)
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) v =
-      ⟨ins, [⟨K, dk, sl ++ [v]⟩], [⟨K, dk, (sl ++ [v]).length, none⟩], cells, nid, tr⟩ := by
-    simp [Compose.writeRememberSlot, Compose.findGroup?, Compose.updateGroup, hdk]
+      some ⟨ins, [⟨K, dk, sl ++ [v]⟩], [⟨K, dk, (sl ++ [v]).length, none⟩], cells, nid, tr⟩ := by
+    simp [Compose.writeRememberSlot?, Compose.findGroup?, Compose.updateGroup?, hdk]
   rw [h]
 
 theorem runFast_changedInstance {K : Int32} {dk v : JvmVal} {sl : List JvmVal} {li : Option Nat}
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "changedInstance" "(Ljava/lang/Object;)Z" :: rest)
         ⟨pc0, v :: .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .i32 1 :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl ++ [v]⟩], [⟨K, dk, (sl ++ [v]).length, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+          ⟨⟨ins, [⟨K, dk, sl ++ [v]⟩], [⟨K, dk, (sl ++ [v]).length, li⟩], cells, nid, tr⟩,
+            cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rw [iface_composer_eq]
   dsimp only [mkTimeHooks]
   simp only [stepComposerInterface]
-  have h : Compose.checkChangedSlot (Jvm.JvmVal.beqVal beqTimeExt) (beqTimeRef (refEqWith si))
+  have h : Compose.checkChangedSlot? (composerBeqVal? ceq) (beqTimeRef (refEqWith si))
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) v =
-      (true, ⟨ins, [⟨K, dk, sl ++ [v]⟩], [⟨K, dk, (sl ++ [v]).length, li⟩], cells, nid, tr⟩) := by
-    simp [Compose.checkChangedSlot, Compose.findGroup?, Compose.updateGroup, hdk]
+      some (true, ⟨ins, [⟨K, dk, sl ++ [v]⟩], [⟨K, dk, (sl ++ [v]).length, li⟩], cells, nid, tr⟩) := by
+    simp [Compose.checkChangedSlot?, Compose.findGroup?, Compose.updateGroup?, hdk]
   rw [h]
   rfl
 
 theorem runFast_changedInstance_hit {K : Int32} {dk v : JvmVal} {sl : List JvmVal} {idx : Nat} {li : Option Nat}
     (hslot : sl[idx]? = some v)
     (hv : beqTimeRef (refEqWith si) v v = true)
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "changedInstance" "(Ljava/lang/Object;)Z" :: rest)
         ⟨pc0, v :: .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .i32 0 :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rw [iface_composer_eq]
   dsimp only [mkTimeHooks]
   simp only [stepComposerInterface]
   have hset : Compose.listSetAt sl idx v = sl := listSetAt_eq_self sl idx v hslot
-  have h : Compose.checkChangedSlot (Jvm.JvmVal.beqVal beqTimeExt) (beqTimeRef (refEqWith si))
+  have h : Compose.checkChangedSlot? (composerBeqVal? ceq) (beqTimeRef (refEqWith si))
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) v =
-      (false, ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, li⟩], cells, nid, tr⟩) := by
-    simp [Compose.checkChangedSlot, Compose.findGroup?, Compose.updateGroup, hdk, hslot, hv, hset]
+      some (false, ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, li⟩], cells, nid, tr⟩) := by
+    simp [Compose.checkChangedSlot?, Compose.findGroup?, Compose.updateGroup?, hdk, hslot, hv, hset]
   rw [h]
   rfl
 
 theorem runFast_clockNow {C : Compose.ComposerModel JvmVal} {cid : Nat} :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "kotlin/time/Clock" "now" "()Lkotlin/time/Instant;" :: rest)
-        ⟨pc0, .ext (.clock cid) :: stk, locs, jh, ⟨C, cl, r, now, ut, utm, si⟩⟩ =
+        ⟨pc0, .ext (.clock cid) :: stk, locs, jh, ⟨C, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.instant (now r)) :: stk, locs, jh, ⟨C, cl, r + 1, now, ut, utm, si⟩⟩ := by
+        ⟨pc + 1, .ext (.instant (now r)) :: stk, locs, jh, ⟨C, cl, r + 1, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rfl
 
 theorem runFast_produceState {K : Int32} {dk ch init : JvmVal} {sl : List JvmVal} {li : Option Nat} {cid : Nat}
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "produceState"
           "(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;" ::
           rest)
         ⟨pc0, ch :: .ext .composer :: .ext (.closureRef cid) :: init :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.stateRef nid) :: stk, locs, jh,
           ⟨⟨ins, [⟨K, dk, sl ++ [.ext (.stateRef nid)]⟩],
             [⟨K, dk, (sl ++ [Jvm.JvmVal.ext (TimeExt.stateRef nid)]).length, none⟩],
-            (nid, init) :: cells, nid + 1, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+            (nid, init) :: cells, nid + 1, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokestatic_step
-  have hread : Compose.readRememberSlot (Jvm.JvmVal.beqVal beqTimeExt)
+  have hread : Compose.readRememberSlot? (composerBeqVal? ceq)
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) =
-      (none, ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], cells, nid, tr⟩) := by
-    simp [Compose.readRememberSlot, Compose.findGroup?, hdk]
-  have hwrite : Compose.writeRememberSlot (Jvm.JvmVal.beqVal beqTimeExt)
+      some (none, ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], cells, nid, tr⟩) := by
+    simp [Compose.readRememberSlot?, Compose.findGroup?, hdk]
+  have hwrite : Compose.writeRememberSlot? (composerBeqVal? ceq)
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length + 1, some sl.length⟩], (nid, init) :: cells, nid + 1, tr⟩ :
         Compose.ComposerModel JvmVal) (.ext (.stateRef nid)) =
-      ⟨ins, [⟨K, dk, sl ++ [.ext (.stateRef nid)]⟩],
+      some ⟨ins, [⟨K, dk, sl ++ [.ext (.stateRef nid)]⟩],
         [⟨K, dk, (sl ++ [Jvm.JvmVal.ext (TimeExt.stateRef nid)]).length, none⟩], (nid, init) :: cells, nid + 1, tr⟩ := by
-    simp [Compose.writeRememberSlot, Compose.findGroup?, Compose.updateGroup, hdk]
-  change (match Compose.readRememberSlot (Jvm.JvmVal.beqVal beqTimeExt)
+    simp [Compose.writeRememberSlot?, Compose.findGroup?, Compose.updateGroup?, hdk]
+  change (match Compose.readRememberSlot? (composerBeqVal? ceq)
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) with
-    | (v?, comp1) =>
-      match v? with
-      | some (Jvm.JvmVal.ext (TimeExt.stateRef sid)) =>
-        Sum.inl (some (Jvm.JvmState.mk (pc + 1) (Jvm.JvmVal.ext (TimeExt.stateRef sid) :: stk) locs jh
-          (TimeHeap.mk comp1 cl r now ut utm si)))
-      | _ =>
-        match Compose.allocState comp1 init with
-        | (sid, comp2) =>
-          let comp3 := Compose.writeRememberSlot (Jvm.JvmVal.beqVal beqTimeExt) comp2
-            (Jvm.JvmVal.ext (TimeExt.stateRef sid))
+    | some (some (Jvm.JvmVal.ext (TimeExt.stateRef sid)), comp1) =>
+      Sum.inl (some (Jvm.JvmState.mk (pc + 1) (Jvm.JvmVal.ext (TimeExt.stateRef sid) :: stk) locs jh
+        (TimeHeap.mk comp1 cl r now ut utm si ceq)))
+    | some (_, comp1) =>
+      match Compose.allocState comp1 init with
+      | (sid, comp2) =>
+        match Compose.writeRememberSlot? (composerBeqVal? ceq) comp2 (Jvm.JvmVal.ext (TimeExt.stateRef sid)) with
+        | some comp3 =>
           Sum.inl (some (Jvm.JvmState.mk (pc + 1) (Jvm.JvmVal.ext (TimeExt.stateRef sid) :: stk) locs jh
-            (TimeHeap.mk comp3 cl r now ut utm si)))) = _
+            (TimeHeap.mk comp3 cl r now ut utm si ceq)))
+        | none => Sum.inr none
+    | none => Sum.inr none) = _
   rw [hread]
   dsimp only [Compose.allocState]
   rw [hwrite]
@@ -492,44 +512,46 @@ theorem runFast_produceState {K : Int32} {dk ch init : JvmVal} {sl : List JvmVal
 theorem runFast_produceState_hit {K : Int32} {dk ch init : JvmVal} {sl : List JvmVal} {idx sid cid : Nat}
     {li : Option Nat}
     (hslot : sl[idx]? = some (.ext (.stateRef sid)))
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokestatic "androidx/compose/runtime/SnapshotStateKt" "produceState"
           "(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;" ::
           rest)
         ⟨pc0, ch :: .ext .composer :: .ext (.closureRef cid) :: init :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.stateRef sid) :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, some idx⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, some idx⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokestatic_step
-  have hread : Compose.readRememberSlot (Jvm.JvmVal.beqVal beqTimeExt)
+  have hread : Compose.readRememberSlot? (composerBeqVal? ceq)
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) =
-      (some (.ext (.stateRef sid)), ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, some idx⟩], cells, nid, tr⟩) := by
-    simp [Compose.readRememberSlot, Compose.findGroup?, hdk, hslot]
-  change (match Compose.readRememberSlot (Jvm.JvmVal.beqVal beqTimeExt)
+      some (some (.ext (.stateRef sid)), ⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx + 1, some idx⟩], cells, nid, tr⟩) := by
+    simp [Compose.readRememberSlot?, Compose.findGroup?, hdk, hslot]
+  change (match Compose.readRememberSlot? (composerBeqVal? ceq)
       (⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩ : Compose.ComposerModel JvmVal) with
-    | (v?, comp1) =>
-      match v? with
-      | some (Jvm.JvmVal.ext (TimeExt.stateRef sid0)) =>
-        Sum.inl (some (Jvm.JvmState.mk (pc + 1) (Jvm.JvmVal.ext (TimeExt.stateRef sid0) :: stk) locs jh
-          (TimeHeap.mk comp1 cl r now ut utm si)))
-      | _ =>
-        match Compose.allocState comp1 init with
-        | (sid0, comp2) =>
-          let comp3 := Compose.writeRememberSlot (Jvm.JvmVal.beqVal beqTimeExt) comp2
-            (Jvm.JvmVal.ext (TimeExt.stateRef sid0))
+    | some (some (Jvm.JvmVal.ext (TimeExt.stateRef sid0)), comp1) =>
+      Sum.inl (some (Jvm.JvmState.mk (pc + 1) (Jvm.JvmVal.ext (TimeExt.stateRef sid0) :: stk) locs jh
+        (TimeHeap.mk comp1 cl r now ut utm si ceq)))
+    | some (_, comp1) =>
+      match Compose.allocState comp1 init with
+      | (sid0, comp2) =>
+        match Compose.writeRememberSlot? (composerBeqVal? ceq) comp2 (Jvm.JvmVal.ext (TimeExt.stateRef sid0)) with
+        | some comp3 =>
           Sum.inl (some (Jvm.JvmState.mk (pc + 1) (Jvm.JvmVal.ext (TimeExt.stateRef sid0) :: stk) locs jh
-            (TimeHeap.mk comp3 cl r now ut utm si)))) = _
+            (TimeHeap.mk comp3 cl r now ut utm si ceq)))
+        | none => Sum.inr none
+    | none => Sum.inr none) = _
   rw [hread]
 
 theorem runFast_stateGetValue {sid nid' : Nat} {v : JvmVal} :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/State" "getValue" "()Ljava/lang/Object;" :: rest)
         ⟨pc0, .ext (.stateRef sid) :: stk, locs, jh,
-          ⟨⟨ins, gs, gst, (sid, v) :: cells, nid', tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, gs, gst, (sid, v) :: cells, nid', tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, v :: stk, locs, jh, ⟨⟨ins, gs, gst, (sid, v) :: cells, nid', tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+        ⟨pc + 1, v :: stk, locs, jh, ⟨⟨ins, gs, gst, (sid, v) :: cells, nid', tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rw [iface_state_eq]
   dsimp only [mkTimeHooks]
@@ -543,9 +565,9 @@ theorem runFast_endMovableGroup {fr : Compose.ActiveGroupFrame JvmVal} :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
         (.invokeinterface "androidx/compose/runtime/Composer" "endMovableGroup" "()V" :: rest)
         ⟨pc0, .ext .composer :: stk, locs, jh,
-          ⟨⟨ins, gs, fr :: gst, cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, gs, fr :: gst, cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
-        ⟨pc + 1, stk, locs, jh, ⟨⟨ins, gs, gst, cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+        ⟨pc + 1, stk, locs, jh, ⟨⟨ins, gs, gst, cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokeinterface_step
   rfl
 
@@ -703,10 +725,10 @@ theorem runFast_traceStart {F t n : Nat} {K X : UInt32} {s : String}
         (.invokestatic "androidx/compose/runtime/ComposerKt" "isTraceInProgress" "()Z" :: .ifeq t ::
           .iconst K :: .iload n :: .iconst X :: .ldcStr s ::
           .invokestatic "androidx/compose/runtime/ComposerKt" "traceEventStart" "(IIILjava/lang/String;)V" :: rest)
-        ⟨pc0, stk, locs, jh, ⟨⟨ins, gs, gst, cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+        ⟨pc0, stk, locs, jh, ⟨⟨ins, gs, gst, cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel)
         ((if tr then 0 else 5) + f) prog t (prog.drop t)
-        ⟨t, stk, locs, jh, ⟨⟨ins, gs, gst, cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+        ⟨t, stk, locs, jh, ⟨⟨ins, gs, gst, cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ := by
   subst hF
   rw [runFast_isTrace, runFast_ifeq_lit]
   cases tr
@@ -749,21 +771,23 @@ theorem runFast_changedSeg {F q p0 n c a : Nat} {changed m1 x1 c1 m2 c2 : UInt32
     (hd2 : prog.drop (q + 10) = .iconst 1 :: .goto (q + 13) :: .iconst 0 :: rest)
     (hd3 : prog.drop (q + 12) = .iconst 0 :: rest)
     (hd4 : prog.drop (q + 13) = rest) (hF : F = f + 8)
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) F prog q
         (.if_icmple (q + 5) :: .aload c :: .aload a ::
           .invokeinterface "androidx/compose/runtime/Composer" "changedInstance" "(Ljava/lang/Object;)Z" ::
           .ifne (q + 10) :: .iload n :: .iconst m2 :: .iand :: .iconst c2 :: .if_icmpne (q + 12) ::
           .iconst 1 :: .goto (q + 13) :: .iconst 0 :: rest)
         ⟨p0, .i32 c1 :: .i32 ((changed &&& m1) ^^^ x1) :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, sl.length, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel)
         ((if !changedSlotChecked changed m1 x1 c1 && (changed &&& m2) == c2 then 0 else 1) + f) prog (q + 13)
         rest
         ⟨q + 13, .i32 (changedBit changed m1 x1 c1 m2 c2) :: stk, locs, jh,
           ⟨⟨ins, [⟨K, dk, slotsAfterChanged changed m1 x1 c1 sl va⟩],
             [⟨K, dk, (slotsAfterChanged changed m1 x1 c1 sl va).length, li⟩], cells, nid, tr⟩,
-            cl, r, now, ut, utm, si⟩⟩ := by
+            cl, r, now, ut, utm, si, ceq⟩⟩ := by
   subst hF
   rw [runFast_if_icmple']
   cases hA : changedSlotChecked changed m1 x1 c1
@@ -800,20 +824,22 @@ theorem runFast_changedSeg_hit {F q p0 n c a idx : Nat} {changed m1 x1 c1 m2 c2 
     (hd3 : prog.drop (q + 12) = .iconst 0 :: rest)
     (hF : F = f + 12)
     (hva : beqTimeRef (refEqWith si) va va = true)
-    (hdk : Jvm.JvmVal.beqVal beqTimeExt dk dk = true := by apply beqVal_refl_ext) :
+    (hdk : composerBeqVal? ceq dk dk = some true := by
+      exact composerBeqVal?_refl_ext _ _ (by
+        simp [isModeledKeyExt, isModeledKeyExtList_map_timeUnit, isModeledKeyExtList_map_timeBasedUnit])) :
     Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) F prog q
         (.if_icmple (q + 5) :: .aload c :: .aload a ::
           .invokeinterface "androidx/compose/runtime/Composer" "changedInstance" "(Ljava/lang/Object;)Z" ::
           .ifne (q + 10) :: .iload n :: .iconst m2 :: .iand :: .iconst c2 :: .if_icmpne (q + 12) ::
           .iconst 1 :: .goto (q + 13) :: .iconst 0 :: rest)
         ⟨p0, .i32 c1 :: .i32 ((changed &&& m1) ^^^ x1) :: stk, locs, jh,
-          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨⟨ins, [⟨K, dk, sl⟩], [⟨K, dk, idx, li⟩], cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel)
         ((if changedSlotChecked changed m1 x1 c1 then 1 else 5) + f) prog (q + 13) rest
         ⟨q + 13, .i32 0 :: stk, locs, jh,
           ⟨⟨ins, [⟨K, dk, sl⟩],
             [⟨K, dk, idx + (if changedSlotChecked changed m1 x1 c1 then 1 else 0), li⟩],
-            cells, nid, tr⟩, cl, r, now, ut, utm, si⟩⟩ := by
+            cells, nid, tr⟩, cl, r, now, ut, utm, si, ceq⟩⟩ := by
   subst hF
   rw [runFast_if_icmple']
   cases hA : changedSlotChecked changed m1 x1 c1
@@ -847,10 +873,10 @@ theorem runFast_initClosure_periodUntil {cont clockV tzV thisV unitV : JvmVal}
         ⟨pc0, cont :: clockV :: tzV :: thisV :: unitV ::
           .allocRef "com/alexvanyo/composelife/timeutil/PeriodUntilKt$periodUntil$2$1" ::
           .allocRef "com/alexvanyo/composelife/timeutil/PeriodUntilKt$periodUntil$2$1" :: stk, locs, jh,
-          ⟨C, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨C, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.closureRef cl.size) :: stk, locs, jh,
-          ⟨C, cl.push ("PeriodUntilKt$periodUntil$2$1", [unitV, thisV, tzV, clockV]), r, now, ut, utm, si⟩⟩ := by
+          ⟨C, cl.push ("PeriodUntilKt$periodUntil$2$1", [unitV, thisV, tzV, clockV]), r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokespecial_step
   rfl
 
@@ -863,10 +889,10 @@ theorem runFast_initClosure_periodUntil_1 {cont clockV unitV thisV : JvmVal}
         ⟨pc0, cont :: clockV :: unitV :: thisV ::
           .allocRef "com/alexvanyo/composelife/timeutil/PeriodUntilKt$periodUntil$4$1" ::
           .allocRef "com/alexvanyo/composelife/timeutil/PeriodUntilKt$periodUntil$4$1" :: stk, locs, jh,
-          ⟨C, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨C, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.closureRef cl.size) :: stk, locs, jh,
-          ⟨C, cl.push ("PeriodUntilKt$periodUntil$4$1", [thisV, unitV, clockV]), r, now, ut, utm, si⟩⟩ := by
+          ⟨C, cl.push ("PeriodUntilKt$periodUntil$4$1", [thisV, unitV, clockV]), r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokespecial_step
   rfl
 
@@ -879,11 +905,11 @@ theorem runFast_initClosure_progressivePeriodUntil {cont tzV thisV clockV listV 
         ⟨pc0, cont :: tzV :: thisV :: clockV :: listV ::
           .allocRef "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$2$1" ::
           .allocRef "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$2$1" :: stk, locs, jh,
-          ⟨C, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨C, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.closureRef cl.size) :: stk, locs, jh,
           ⟨C, cl.push ("PeriodUntilKt$progressivePeriodUntil$2$1", [listV, clockV, thisV, tzV]),
-            r, now, ut, utm, si⟩⟩ := by
+            r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokespecial_step
   rfl
 
@@ -896,10 +922,11 @@ theorem runFast_initClosure_progressivePeriodUntil_1 {cont thisV clockV listV : 
         ⟨pc0, cont :: thisV :: clockV :: listV ::
           .allocRef "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$4$1" ::
           .allocRef "com/alexvanyo/composelife/timeutil/PeriodUntilKt$progressivePeriodUntil$4$1" :: stk, locs, jh,
-          ⟨C, cl, r, now, ut, utm, si⟩⟩ =
+          ⟨C, cl, r, now, ut, utm, si, ceq⟩⟩ =
       Jvm.runJvmResFast (mkTimeHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, .ext (.closureRef cl.size) :: stk, locs, jh,
-          ⟨C, cl.push ("PeriodUntilKt$progressivePeriodUntil$4$1", [listV, clockV, thisV]), r, now, ut, utm, si⟩⟩ := by
+          ⟨C, cl.push ("PeriodUntilKt$progressivePeriodUntil$4$1", [listV, clockV, thisV]),
+            r, now, ut, utm, si, ceq⟩⟩ := by
   apply Jvm.runJvmResFast_invokespecial_step
   rfl
 
@@ -1102,7 +1129,7 @@ theorem periodUntil_freshOrReset_equiv (resolveProg : String → Option (List Jv
     (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
     (hgroups : hp.composer.groups = [] ∨
       ∃ dk0 sl0, hp.composer.groups = [⟨(2218068038 : UInt32).toInt32, dk0, sl0⟩] ∧
-        Jvm.JvmVal.beqVal beqTimeExt dk0 (periodUntilDataKey start clockId u tz) = false)
+        composerBeqVal? hp.clockEq dk0 (periodUntilDataKey start clockId u tz) = some false)
     (hstack : hp.composer.groupStack = []) :
     let p0 := periodUntilWithUnitModel (hp.untilTz start (hp.clockNow hp.clockReads) u tz) u
     ∃ endSt,
@@ -1116,6 +1143,7 @@ theorem periodUntil_freshOrReset_equiv (resolveProg : String → Option (List Jv
       endSt.heap.untilTz = hp.untilTz ∧
       endSt.heap.untilTime = hp.untilTime ∧
       endSt.heap.sameInstance = hp.sameInstance ∧
+      endSt.heap.clockEq = hp.clockEq ∧
       endSt.heap.closures = hp.closures.push ("PeriodUntilKt$periodUntil$2$1",
         [.ext (.timeUnit u), .ext (.instant start), .ext (.timeZone tz), .ext (.clock clockId)]) ∧
       endSt.heap.composer.groups =
@@ -1127,7 +1155,7 @@ theorem periodUntil_freshOrReset_equiv (resolveProg : String → Option (List Jv
       endSt.heap.composer.groupStack = [] := by
   obtain ⟨d1, rfl⟩ : ∃ d1, d = d1 + 1 := ⟨d - 1, by omega⟩
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
-  obtain ⟨⟨ins, groups, gstack, cells, nid, trace⟩, closures, reads, now, untilTz, untilTime, sameInst⟩ := hp
+  obtain ⟨⟨ins, groups, gstack, cells, nid, trace⟩, closures, reads, now, untilTz, untilTime, sameInst, clockEq⟩ := hp
   dsimp only at hgroups hstack ⊢
   subst hstack
   apply Exists.intro
@@ -1181,7 +1209,7 @@ theorem periodUntil_freshOrReset_equiv (resolveProg : String → Option (List Jv
   trw [runFast_traceEnd rfl]
   all_goals first
     | (with_unfolding_all rfl)
-    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Instant.periodUntil(clock, unit, timeZone)` on its first composition returns the period of whole `unit`s from
 `this` to one clock reading, remembers it as the produced state's initial value, and allocates the producer. -/
@@ -1204,7 +1232,7 @@ theorem periodUntil_initialComposition_equiv (resolveProg : String → Option (L
       endSt.heap.composer.stateCells = (hp.composer.nextStateId, .ext (.period (periodUntilWithUnitModel
           (hp.untilTz start (hp.clockNow hp.clockReads) u tz) u))) :: hp.composer.stateCells ∧
       endSt.heap.composer.groupStack = [] := by
-  obtain ⟨endSt, hrun, hjh, hreads, _, _, _, _, hcl, _, hcells, _, hgst⟩ :=
+  obtain ⟨endSt, hrun, hjh, hreads, _, _, _, _, _, hcl, _, hcells, _, hgst⟩ :=
     periodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hsf hf start clockId u tz changed
       hp jh hc (Or.inl hgroups) hstack
   exact ⟨endSt, hrun, hjh, hreads, hcl, hcells, hgst⟩
@@ -1216,7 +1244,7 @@ theorem periodUntil_1_freshOrReset_equiv (resolveProg : String → Option (List 
     (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
     (hgroups : hp.composer.groups = [] ∨
       ∃ dk0 sl0, hp.composer.groups = [⟨(2244346796 : UInt32).toInt32, dk0, sl0⟩] ∧
-        Jvm.JvmVal.beqVal beqTimeExt dk0 (periodUntil1DataKey start clockId tu) = false)
+        composerBeqVal? hp.clockEq dk0 (periodUntil1DataKey start clockId tu) = some false)
     (hstack : hp.composer.groupStack = []) :
     let p0 := periodUntilWithUnitTimeModel (hp.untilTime start (hp.clockNow hp.clockReads) tu) tu
     ∃ endSt,
@@ -1230,6 +1258,7 @@ theorem periodUntil_1_freshOrReset_equiv (resolveProg : String → Option (List 
       endSt.heap.untilTz = hp.untilTz ∧
       endSt.heap.untilTime = hp.untilTime ∧
       endSt.heap.sameInstance = hp.sameInstance ∧
+      endSt.heap.clockEq = hp.clockEq ∧
       endSt.heap.closures = hp.closures.push ("PeriodUntilKt$periodUntil$4$1",
         [.ext (.instant start), .ext (.timeUnit (.timeBased tu)), .ext (.clock clockId)]) ∧
       endSt.heap.composer.groups =
@@ -1241,7 +1270,7 @@ theorem periodUntil_1_freshOrReset_equiv (resolveProg : String → Option (List 
       endSt.heap.composer.groupStack = [] := by
   obtain ⟨d1, rfl⟩ : ∃ d1, d = d1 + 1 := ⟨d - 1, by omega⟩
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
-  obtain ⟨⟨ins, groups, gstack, cells, nid, trace⟩, closures, reads, now, untilTz, untilTime, sameInst⟩ := hp
+  obtain ⟨⟨ins, groups, gstack, cells, nid, trace⟩, closures, reads, now, untilTz, untilTime, sameInst, clockEq⟩ := hp
   dsimp only at hgroups hstack ⊢
   subst hstack
   apply Exists.intro
@@ -1291,7 +1320,7 @@ theorem periodUntil_1_freshOrReset_equiv (resolveProg : String → Option (List 
   trw [runFast_traceEnd rfl]
   all_goals first
     | (with_unfolding_all rfl)
-    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Instant.periodUntil(clock, unit: TimeBased)` on its first composition. -/
 theorem periodUntil_1_initialComposition_equiv (resolveProg : String → Option (List JvmInstr))
@@ -1313,7 +1342,7 @@ theorem periodUntil_1_initialComposition_equiv (resolveProg : String → Option 
       endSt.heap.composer.stateCells = (hp.composer.nextStateId, .ext (.period (periodUntilWithUnitTimeModel
           (hp.untilTime start (hp.clockNow hp.clockReads) tu) tu))) :: hp.composer.stateCells ∧
       endSt.heap.composer.groupStack = [] := by
-  obtain ⟨endSt, hrun, hjh, hreads, _, _, _, _, hcl, _, hcells, _, hgst⟩ :=
+  obtain ⟨endSt, hrun, hjh, hreads, _, _, _, _, _, hcl, _, hcells, _, hgst⟩ :=
     periodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hsf hf start clockId tu changed
       hp jh hc (Or.inl hgroups) hstack
   exact ⟨endSt, hrun, hjh, hreads, hcl, hcells, hgst⟩
@@ -1332,7 +1361,7 @@ theorem progressivePeriodUntil_freshOrReset_equiv (resolveProg : String → Opti
       some (.objArray "kotlinx/datetime/DateTimeUnit" (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray))
     (hgroups : hp.composer.groups = [] ∨
       ∃ dk0 sl0, hp.composer.groups = [⟨(787717454 : UInt32).toInt32, dk0, sl0⟩] ∧
-        Jvm.JvmVal.beqVal beqTimeExt dk0 (progressivePeriodUntilDataKey start clockId units tz) = false)
+        composerBeqVal? hp.clockEq dk0 (progressivePeriodUntilDataKey start clockId units tz) = some false)
     (hstack : hp.composer.groupStack = []) :
     let pairs := units.map fun u =>
       (u, periodUntilWithUnitModel (hp.untilTz start (hp.clockNow hp.clockReads) u tz) u)
@@ -1349,6 +1378,7 @@ theorem progressivePeriodUntil_freshOrReset_equiv (resolveProg : String → Opti
       endSt.heap.untilTz = hp.untilTz ∧
       endSt.heap.untilTime = hp.untilTime ∧
       endSt.heap.sameInstance = hp.sameInstance ∧
+      endSt.heap.clockEq = hp.clockEq ∧
       endSt.heap.closures = hp.closures.push ("PeriodUntilKt$progressivePeriodUntil$2$1",
         [.heapRef listAddr, .ext (.clock clockId), .ext (.instant start), .ext (.timeZone tz)]) ∧
       endSt.heap.composer.groups =
@@ -1359,7 +1389,7 @@ theorem progressivePeriodUntil_freshOrReset_equiv (resolveProg : String → Opti
       endSt.heap.composer.groupStack = [] := by
   obtain ⟨d1, rfl⟩ : ∃ d1, d = d1 + 1 := ⟨d - 1, by omega⟩
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
-  obtain ⟨⟨ins, groups, gstack, cells, nid, trace⟩, closures, reads, now, untilTz, untilTime, sameInst⟩ := hp
+  obtain ⟨⟨ins, groups, gstack, cells, nid, trace⟩, closures, reads, now, untilTz, untilTime, sameInst, clockEq⟩ := hp
   dsimp only at hgroups hstack hNotMin ⊢
   subst hstack
   let dk := progressivePeriodUntilDataKey start clockId units tz
@@ -1368,7 +1398,7 @@ theorem progressivePeriodUntil_freshOrReset_equiv (resolveProg : String → Opti
       (other := now reads)
       (hp := ⟨⟨ins, [⟨(787717454 : UInt32).toInt32, dk, []⟩],
         [⟨(787717454 : UInt32).toInt32, dk, ([] : List JvmVal).length + 1, some ([] : List JvmVal).length⟩],
-        cells, nid, trace⟩, closures, reads + 1, now, untilTz, untilTime, sameInst⟩) hNotMin hc hlist harr
+        cells, nid, trace⟩, closures, reads + 1, now, untilTz, untilTime, sameInst, clockEq⟩) hNotMin hc hlist harr
   refine ⟨resPair, ?_⟩
   apply Exists.intro
   apply Exists.intro
@@ -1422,7 +1452,7 @@ theorem progressivePeriodUntil_freshOrReset_equiv (resolveProg : String → Opti
   trw [runFast_traceEnd rfl]
   all_goals first
     | (with_unfolding_all rfl)
-    | exact ⟨hc', hpres', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | exact ⟨hc', hpres', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Instant.progressivePeriodUntil(clock, unitProgression, timeZone)` on its first composition returns the
 progressive model's `(unit, period)` pair for one clock reading. The domain conditions are those of
@@ -1455,7 +1485,7 @@ theorem progressivePeriodUntil_initialComposition_equiv (resolveProg : String �
       endSt.heap.composer.stateCells =
         (hp.composer.nextStateId, unitPairVal resPair.1 resPair.2) :: hp.composer.stateCells ∧
       endSt.heap.composer.groupStack = [] := by
-  obtain ⟨resPair, endSt, _, hmod, hrun, hc', _, hreads, _, _, _, _, hcl, _, hcells, _, hgst⟩ :=
+  obtain ⟨resPair, endSt, _, hmod, hrun, hc', _, hreads, _, _, _, _, _, hcl, _, hcells, _, hgst⟩ :=
     progressivePeriodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start clockId units tz changed
       hneUnits hlen31 hfuel hp hNotMin listAddr arrAddr jh hc hlist harr (Or.inl hgroups) hstack
   exact ⟨resPair, endSt, hmod, hrun, hc', hreads, hcl, hcells, hgst⟩
@@ -1475,7 +1505,7 @@ theorem progressivePeriodUntil_1_freshOrReset_equiv (resolveProg : String → Op
         (units.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray))
     (hgroups : hp.composer.groups = [] ∨
       ∃ dk0 sl0, hp.composer.groups = [⟨(251854803 : UInt32).toInt32, dk0, sl0⟩] ∧
-        Jvm.JvmVal.beqVal beqTimeExt dk0 (progressivePeriodUntil1DataKey start clockId units) = false)
+        composerBeqVal? hp.clockEq dk0 (progressivePeriodUntil1DataKey start clockId units) = some false)
     (hstack : hp.composer.groupStack = []) :
     let pairs := units.map fun u =>
       (u, periodUntilWithUnitTimeModel (hp.untilTime start (hp.clockNow hp.clockReads) u) u)
@@ -1492,6 +1522,7 @@ theorem progressivePeriodUntil_1_freshOrReset_equiv (resolveProg : String → Op
       endSt.heap.untilTz = hp.untilTz ∧
       endSt.heap.untilTime = hp.untilTime ∧
       endSt.heap.sameInstance = hp.sameInstance ∧
+      endSt.heap.clockEq = hp.clockEq ∧
       endSt.heap.closures = hp.closures.push ("PeriodUntilKt$progressivePeriodUntil$4$1",
         [.heapRef listAddr, .ext (.clock clockId), .ext (.instant start)]) ∧
       endSt.heap.composer.groups =
@@ -1502,7 +1533,7 @@ theorem progressivePeriodUntil_1_freshOrReset_equiv (resolveProg : String → Op
       endSt.heap.composer.groupStack = [] := by
   obtain ⟨d1, rfl⟩ : ∃ d1, d = d1 + 1 := ⟨d - 1, by omega⟩
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
-  obtain ⟨⟨ins, groups, gstack, cells, nid, trace⟩, closures, reads, now, untilTz, untilTime, sameInst⟩ := hp
+  obtain ⟨⟨ins, groups, gstack, cells, nid, trace⟩, closures, reads, now, untilTz, untilTime, sameInst, clockEq⟩ := hp
   dsimp only at hgroups hstack hNotMin ⊢
   subst hstack
   let dk := progressivePeriodUntil1DataKey start clockId units
@@ -1511,7 +1542,7 @@ theorem progressivePeriodUntil_1_freshOrReset_equiv (resolveProg : String → Op
       (other := now reads)
       (hp := ⟨⟨ins, [⟨(251854803 : UInt32).toInt32, dk, []⟩],
         [⟨(251854803 : UInt32).toInt32, dk, ([] : List JvmVal).length + 1, some ([] : List JvmVal).length⟩],
-        cells, nid, trace⟩, closures, reads + 1, now, untilTz, untilTime, sameInst⟩) hNotMin hc hlist harr
+        cells, nid, trace⟩, closures, reads + 1, now, untilTz, untilTime, sameInst, clockEq⟩) hNotMin hc hlist harr
   refine ⟨resPair, ?_⟩
   apply Exists.intro
   apply Exists.intro
@@ -1561,7 +1592,7 @@ theorem progressivePeriodUntil_1_freshOrReset_equiv (resolveProg : String → Op
   trw [runFast_traceEnd rfl]
   all_goals first
     | (with_unfolding_all rfl)
-    | exact ⟨hc', hpres', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | exact ⟨hc', hpres', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Instant.progressivePeriodUntil(clock, unitProgression: List<TimeBased>)` on its first composition. The domain
 conditions are those of `periodUntilWithProgressiveUnits_1_equiv`. -/
@@ -1594,7 +1625,7 @@ theorem progressivePeriodUntil_1_initialComposition_equiv (resolveProg : String 
       endSt.heap.composer.stateCells =
         (hp.composer.nextStateId, unitTimePairVal resPair.1 resPair.2) :: hp.composer.stateCells ∧
       endSt.heap.composer.groupStack = [] := by
-  obtain ⟨resPair, endSt, _, hmod, hrun, hc', _, hreads, _, _, _, _, hcl, _, hcells, _, hgst⟩ :=
+  obtain ⟨resPair, endSt, _, hmod, hrun, hc', _, hreads, _, _, _, _, _, hcl, _, hcells, _, hgst⟩ :=
     progressivePeriodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start clockId units changed
       hneUnits hlen31 hfuel hp hNotMin listAddr arrAddr jh hc hlist harr (Or.inl hgroups) hstack
   exact ⟨resPair, endSt, hmod, hrun, hc', hreads, hcl, hcells, hgst⟩
@@ -1720,7 +1751,7 @@ theorem periodUntil_sameKey_recompose_equiv (resolveProg : String → Option (Li
       endSt2.heap.composer.nextStateId = endSt1.heap.composer.nextStateId ∧
       endSt2.heap.composer.groups = endSt1.heap.composer.groups ∧
       endSt2.heap.composer.groupStack = [] := by
-  obtain ⟨endSt1, hrun1, hjh1, hreads1, hnow1, hutz1, hutm1, hsi1, hcl1, hgrp1, hcells1, hnid1, hgst1⟩ :=
+  obtain ⟨endSt1, hrun1, hjh1, hreads1, hnow1, hutz1, hutm1, hsi1, hceq1, hcl1, hgrp1, hcells1, hnid1, hgst1⟩ :=
     periodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hsf hf start clockId u tz changed
       hp jh hc (Or.inl hgroups) hstack
   dsimp only at hrun1 hgrp1 hcells1 ⊢
@@ -1738,13 +1769,13 @@ theorem periodUntil_sameKey_recompose_equiv (resolveProg : String → Option (Li
           (hp.untilTz start (hp.clockNow hp.clockReads) u tz) u))) :: hp.composer.stateCells,
         hp.composer.nextStateId + 1,
         endSt1.heap.composer.traceEnabled⟩,
-       endSt1.heap.closures, hp.clockReads + 1, hp.clockNow, hp.untilTz, hp.untilTime, hp.sameInstance⟩ := by
+       endSt1.heap.closures, hp.clockReads + 1, hp.clockNow, hp.untilTz, hp.untilTime, hp.sameInstance, hp.clockEq⟩ := by
     cases hst1 : endSt1.heap with
-    | mk comp cl r now ut utm si0 =>
+    | mk comp cl r now ut utm si0 ceq0 =>
       cases comp with
       | mk ins gs gst cells nid tr =>
-        simp only [hst1] at hreads1 hnow1 hutz1 hutm1 hsi1 hgrp1 hcells1 hnid1 hgst1 ⊢
-        simp only [hreads1, hnow1, hutz1, hutm1, hsi1, hgrp1, hcells1, hnid1, hgst1]
+        simp only [hst1] at hreads1 hnow1 hutz1 hutm1 hsi1 hceq1 hgrp1 hcells1 hnid1 hgst1 ⊢
+        simp only [hreads1, hnow1, hutz1, hutm1, hsi1, hceq1, hgrp1, hcells1, hnid1, hgst1]
   apply Exists.intro
   refine ⟨hrun1, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, ?_⟩
   · rw [hjh1, hhp1]
@@ -1827,7 +1858,7 @@ theorem periodUntil_1_sameKey_recompose_equiv (resolveProg : String → Option (
       endSt2.heap.composer.nextStateId = endSt1.heap.composer.nextStateId ∧
       endSt2.heap.composer.groups = endSt1.heap.composer.groups ∧
       endSt2.heap.composer.groupStack = [] := by
-  obtain ⟨endSt1, hrun1, hjh1, hreads1, hnow1, hutz1, hutm1, hsi1, hcl1, hgrp1, hcells1, hnid1, hgst1⟩ :=
+  obtain ⟨endSt1, hrun1, hjh1, hreads1, hnow1, hutz1, hutm1, hsi1, hceq1, hcl1, hgrp1, hcells1, hnid1, hgst1⟩ :=
     periodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hsf hf start clockId tu changed
       hp jh hc (Or.inl hgroups) hstack
   dsimp only at hrun1 hgrp1 hcells1 ⊢
@@ -1845,13 +1876,13 @@ theorem periodUntil_1_sameKey_recompose_equiv (resolveProg : String → Option (
           (hp.untilTime start (hp.clockNow hp.clockReads) tu) tu))) :: hp.composer.stateCells,
         hp.composer.nextStateId + 1,
         endSt1.heap.composer.traceEnabled⟩,
-       endSt1.heap.closures, hp.clockReads + 1, hp.clockNow, hp.untilTz, hp.untilTime, hp.sameInstance⟩ := by
+       endSt1.heap.closures, hp.clockReads + 1, hp.clockNow, hp.untilTz, hp.untilTime, hp.sameInstance, hp.clockEq⟩ := by
     cases hst1 : endSt1.heap with
-    | mk comp cl r now ut utm si0 =>
+    | mk comp cl r now ut utm si0 ceq0 =>
       cases comp with
       | mk ins gs gst cells nid tr =>
-        simp only [hst1] at hreads1 hnow1 hutz1 hutm1 hsi1 hgrp1 hcells1 hnid1 hgst1 ⊢
-        simp only [hreads1, hnow1, hutz1, hutm1, hsi1, hgrp1, hcells1, hnid1, hgst1]
+        simp only [hst1] at hreads1 hnow1 hutz1 hutm1 hsi1 hceq1 hgrp1 hcells1 hnid1 hgst1 ⊢
+        simp only [hreads1, hnow1, hutz1, hutm1, hsi1, hceq1, hgrp1, hcells1, hnid1, hgst1]
   apply Exists.intro
   refine ⟨hrun1, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, ?_⟩
   · rw [hjh1, hhp1]
@@ -1907,9 +1938,9 @@ theorem periodUntil_changedKey_recompose_equiv (resolveProg : String → Option 
     (hext : ExtendsTimeProgs resolveProg)
     (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsf : 50 ≤ subFuel) (hf : 200 ≤ fuel)
     (start1 start2 : Int64) (clockId1 clockId2 : Nat) (u1 u2 : DateTimeUnit) (tz1 tz2 : String)
-    (changed1 changed2 : UInt32)
-    (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ u1 ≠ u2 ∨ tz1 ≠ tz2)
-    (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
+    (changed1 changed2 : UInt32) (hp : TimeHeap)
+    (hKeyChanged : start1 ≠ start2 ∨ clockEqWith hp.clockEq clockId1 clockId2 = false ∨ u1 ≠ u2 ∨ tz1 ≠ tz2)
+    (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
     (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = []) :
     let p1 := periodUntilWithUnitModel (hp.untilTz start1 (hp.clockNow hp.clockReads) u1 tz1) u1
     let p2 := periodUntilWithUnitModel (hp.untilTz start2 (hp.clockNow (hp.clockReads + 1)) u2 tz2) u2
@@ -1931,15 +1962,16 @@ theorem periodUntil_changedKey_recompose_equiv (resolveProg : String → Option 
         (hp.composer.nextStateId + 1, .ext (.period p2)) :: endSt1.heap.composer.stateCells ∧
       endSt2.heap.composer.nextStateId = hp.composer.nextStateId + 2 ∧
       endSt2.heap.composer.groupStack = [] := by
-  obtain ⟨endSt1, hrun1, hjh1, hreads1, hnow1, hutz1, _, _, _, hgrp1, _, hnid1, hgst1⟩ :=
+  obtain ⟨endSt1, hrun1, hjh1, hreads1, hnow1, hutz1, _, _, hceq1, _, hgrp1, _, hnid1, hgst1⟩ :=
     periodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hsf hf start1 clockId1 u1 tz1 changed1
       hp jh hc (Or.inl hgroups) hstack
   have hgrp1' : endSt1.heap.composer.groups = [] ∨
       ∃ dk0 sl0, endSt1.heap.composer.groups = [⟨(2218068038 : UInt32).toInt32, dk0, sl0⟩] ∧
-        Jvm.JvmVal.beqVal beqTimeExt dk0 (periodUntilDataKey start2 clockId2 u2 tz2) = false :=
-    Or.inr ⟨periodUntilDataKey start1 clockId1 u1 tz1, _, hgrp1, joinedKey4_beq_false hKeyChanged⟩
+        composerBeqVal? endSt1.heap.clockEq dk0 (periodUntilDataKey start2 clockId2 u2 tz2) = some false :=
+    Or.inr ⟨periodUntilDataKey start1 clockId1 u1 tz1, _, hgrp1, by
+      rw [hceq1]; exact joinedKey4_beq_false hp.clockEq hKeyChanged⟩
   have hc1 : HasTimeStaticsClean endSt1.jvmHeap := by rw [hjh1]; exact hc
-  obtain ⟨endSt2, hrun2, hjh2, hreads2, _, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
+  obtain ⟨endSt2, hrun2, hjh2, hreads2, _, _, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
     periodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hsf hf start2 clockId2 u2 tz2 changed2
       endSt1.heap endSt1.jvmHeap hc1 hgrp1' hgst1
   simp only [hreads1, hnow1, hutz1, hnid1, Nat.add_assoc] at hrun2 hreads2 hcells2 hnid2
@@ -1952,9 +1984,9 @@ theorem periodUntil_1_changedKey_recompose_equiv (resolveProg : String → Optio
     (hext : ExtendsTimeProgs resolveProg)
     (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsf : 40 ≤ subFuel) (hf : 200 ≤ fuel)
     (start1 start2 : Int64) (clockId1 clockId2 : Nat) (tu1 tu2 : TimeBasedUnit)
-    (changed1 changed2 : UInt32)
-    (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ tu1 ≠ tu2)
-    (hp : TimeHeap) (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
+    (changed1 changed2 : UInt32) (hp : TimeHeap)
+    (hKeyChanged : start1 ≠ start2 ∨ clockEqWith hp.clockEq clockId1 clockId2 = false ∨ tu1 ≠ tu2)
+    (jh : Jvm.JvmHeap TimeExt) (hc : HasTimeStaticsClean jh)
     (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = []) :
     let p1 := periodUntilWithUnitTimeModel (hp.untilTime start1 (hp.clockNow hp.clockReads) tu1) tu1
     let p2 := periodUntilWithUnitTimeModel (hp.untilTime start2 (hp.clockNow (hp.clockReads + 1)) tu2) tu2
@@ -1976,15 +2008,16 @@ theorem periodUntil_1_changedKey_recompose_equiv (resolveProg : String → Optio
         (hp.composer.nextStateId + 1, .ext (.period p2)) :: endSt1.heap.composer.stateCells ∧
       endSt2.heap.composer.nextStateId = hp.composer.nextStateId + 2 ∧
       endSt2.heap.composer.groupStack = [] := by
-  obtain ⟨endSt1, hrun1, hjh1, hreads1, hnow1, _, hutm1, _, _, hgrp1, _, hnid1, hgst1⟩ :=
+  obtain ⟨endSt1, hrun1, hjh1, hreads1, hnow1, _, hutm1, _, hceq1, _, hgrp1, _, hnid1, hgst1⟩ :=
     periodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hsf hf start1 clockId1 tu1 changed1
       hp jh hc (Or.inl hgroups) hstack
   have hgrp1' : endSt1.heap.composer.groups = [] ∨
       ∃ dk0 sl0, endSt1.heap.composer.groups = [⟨(2244346796 : UInt32).toInt32, dk0, sl0⟩] ∧
-        Jvm.JvmVal.beqVal beqTimeExt dk0 (periodUntil1DataKey start2 clockId2 tu2) = false :=
-    Or.inr ⟨periodUntil1DataKey start1 clockId1 tu1, _, hgrp1, joinedKey3_beq_false hKeyChanged⟩
+        composerBeqVal? endSt1.heap.clockEq dk0 (periodUntil1DataKey start2 clockId2 tu2) = some false :=
+    Or.inr ⟨periodUntil1DataKey start1 clockId1 tu1, _, hgrp1, by
+      rw [hceq1]; exact joinedKey3_beq_false hp.clockEq hKeyChanged⟩
   have hc1 : HasTimeStaticsClean endSt1.jvmHeap := by rw [hjh1]; exact hc
-  obtain ⟨endSt2, hrun2, hjh2, hreads2, _, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
+  obtain ⟨endSt2, hrun2, hjh2, hreads2, _, _, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
     periodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hsf hf start2 clockId2 tu2 changed2
       endSt1.heap endSt1.jvmHeap hc1 hgrp1' hgst1
   simp only [hreads1, hnow1, hutm1, hnid1, Nat.add_assoc] at hrun2 hreads2 hcells2 hnid2
@@ -2010,7 +2043,7 @@ theorem progressivePeriodUntil_changedKey_recompose_equiv (resolveProg : String 
     (harr1 : jh.get? arrAddr1 =
       some (.objArray "kotlinx/datetime/DateTimeUnit"
         (units1.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray))
-    (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ units1 ≠ units2 ∨ tz1 ≠ tz2)
+    (hKeyChanged : start1 ≠ start2 ∨ clockEqWith hp.clockEq clockId1 clockId2 = false ∨ units1 ≠ units2 ∨ tz1 ≠ tz2)
     (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = [])
     (hlist2 : jh.get? listAddr2 = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]))
     (harr2 : jh.get? arrAddr2 =
@@ -2040,14 +2073,14 @@ theorem progressivePeriodUntil_changedKey_recompose_equiv (resolveProg : String 
         (hp.composer.nextStateId + 1, unitPairVal resPair2.1 resPair2.2) :: endSt1.heap.composer.stateCells ∧
       endSt2.heap.composer.nextStateId = hp.composer.nextStateId + 2 ∧
       endSt2.heap.composer.groupStack = [] := by
-  obtain ⟨resPair1, endSt1, _, hmod1, hrun1, hc1, hpres1, hreads1, hnow1, hutz1, _, _, _, hgrp1, _, hnid1, hgst1⟩ :=
+  obtain ⟨resPair1, endSt1, _, hmod1, hrun1, hc1, hpres1, hreads1, hnow1, hutz1, _, _, hceq1, _, hgrp1, _, hnid1, hgst1⟩ :=
     progressivePeriodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start1 clockId1 units1 tz1
       changed1 hne1 hlen1 hfuel1 hp hNotMin1 listAddr1 arrAddr1 jh hc hlist1 harr1 (Or.inl hgroups) hstack
   have hgrp1' : endSt1.heap.composer.groups = [] ∨
       ∃ dk0 sl0, endSt1.heap.composer.groups = [⟨(787717454 : UInt32).toInt32, dk0, sl0⟩] ∧
-        Jvm.JvmVal.beqVal beqTimeExt dk0 (progressivePeriodUntilDataKey start2 clockId2 units2 tz2) = false :=
-    Or.inr ⟨progressivePeriodUntilDataKey start1 clockId1 units1 tz1, _, hgrp1,
-      joinedKey4_list_beq_false hKeyChanged⟩
+        composerBeqVal? endSt1.heap.clockEq dk0 (progressivePeriodUntilDataKey start2 clockId2 units2 tz2) = some false :=
+    Or.inr ⟨progressivePeriodUntilDataKey start1 clockId1 units1 tz1, _, hgrp1, by
+      rw [hceq1]; exact joinedKey4_list_beq_false hp.clockEq hKeyChanged⟩
   have hNotMin2' : ∀ u ∈ units2,
       periodNoAbsMin
         (periodUntilWithUnitModel (endSt1.heap.untilTz start2 (endSt1.heap.clockNow endSt1.heap.clockReads) u tz2) u)
@@ -2063,7 +2096,7 @@ theorem progressivePeriodUntil_changedKey_recompose_equiv (resolveProg : String 
         (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit u)).toArray) := by
     rw [hpres1 arrAddr2 (Array.getElem?_eq_some_iff.mp harr2).1]
     exact harr2
-  obtain ⟨resPair2, endSt2, _, hmod2, hrun2, hc2, _, hreads2, _, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
+  obtain ⟨resPair2, endSt2, _, hmod2, hrun2, hc2, _, hreads2, _, _, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
     progressivePeriodUntil_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start2 clockId2 units2 tz2
       changed2 hne2 hlen2 hfuel2 endSt1.heap hNotMin2' listAddr2 arrAddr2 endSt1.jvmHeap hc1 hlist2' harr2'
       hgrp1' hgst1
@@ -2091,7 +2124,7 @@ theorem progressivePeriodUntil_1_changedKey_recompose_equiv (resolveProg : Strin
     (harr1 : jh.get? arrAddr1 =
       some (.objArray "kotlinx/datetime/DateTimeUnit$TimeBased"
         (units1.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray))
-    (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ units1 ≠ units2)
+    (hKeyChanged : start1 ≠ start2 ∨ clockEqWith hp.clockEq clockId1 clockId2 = false ∨ units1 ≠ units2)
     (hgroups : hp.composer.groups = []) (hstack : hp.composer.groupStack = [])
     (hlist2 : jh.get? listAddr2 = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr2)]))
     (harr2 : jh.get? arrAddr2 =
@@ -2121,14 +2154,14 @@ theorem progressivePeriodUntil_1_changedKey_recompose_equiv (resolveProg : Strin
         (hp.composer.nextStateId + 1, unitTimePairVal resPair2.1 resPair2.2) :: endSt1.heap.composer.stateCells ∧
       endSt2.heap.composer.nextStateId = hp.composer.nextStateId + 2 ∧
       endSt2.heap.composer.groupStack = [] := by
-  obtain ⟨resPair1, endSt1, _, hmod1, hrun1, hc1, hpres1, hreads1, hnow1, _, hutm1, _, _, hgrp1, _, hnid1, hgst1⟩ :=
+  obtain ⟨resPair1, endSt1, _, hmod1, hrun1, hc1, hpres1, hreads1, hnow1, _, hutm1, _, hceq1, _, hgrp1, _, hnid1, hgst1⟩ :=
     progressivePeriodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start1 clockId1 units1
       changed1 hne1 hlen1 hfuel1 hp hNotMin1 listAddr1 arrAddr1 jh hc hlist1 harr1 (Or.inl hgroups) hstack
   have hgrp1' : endSt1.heap.composer.groups = [] ∨
       ∃ dk0 sl0, endSt1.heap.composer.groups = [⟨(251854803 : UInt32).toInt32, dk0, sl0⟩] ∧
-        Jvm.JvmVal.beqVal beqTimeExt dk0 (progressivePeriodUntil1DataKey start2 clockId2 units2) = false :=
-    Or.inr ⟨progressivePeriodUntil1DataKey start1 clockId1 units1, _, hgrp1,
-      joinedKey3_list_beq_false hKeyChanged⟩
+        composerBeqVal? endSt1.heap.clockEq dk0 (progressivePeriodUntil1DataKey start2 clockId2 units2) = some false :=
+    Or.inr ⟨progressivePeriodUntil1DataKey start1 clockId1 units1, _, hgrp1, by
+      rw [hceq1]; exact joinedKey3_list_beq_false hp.clockEq hKeyChanged⟩
   have hNotMin2' : ∀ u ∈ units2,
       timePeriodNoAbsMin
         (periodUntilWithUnitTimeModel
@@ -2144,7 +2177,7 @@ theorem progressivePeriodUntil_1_changedKey_recompose_equiv (resolveProg : Strin
         (units2.map fun u => Jvm.JvmVal.ext (TimeExt.timeUnit (.timeBased u))).toArray) := by
     rw [hpres1 arrAddr2 (Array.getElem?_eq_some_iff.mp harr2).1]
     exact harr2
-  obtain ⟨resPair2, endSt2, _, hmod2, hrun2, hc2, _, hreads2, _, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
+  obtain ⟨resPair2, endSt2, _, hmod2, hrun2, hc2, _, hreads2, _, _, _, _, _, hcl2, _, hcells2, hnid2, hgst2⟩ :=
     progressivePeriodUntil_1_freshOrReset_equiv resolveProg hext d subFuel fuel hd hf start2 clockId2 units2
       changed2 hne2 hlen2 hfuel2 endSt1.heap hNotMin2' listAddr2 arrAddr2 endSt1.jvmHeap hc1 hlist2' harr2'
       hgrp1' hgst1

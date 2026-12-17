@@ -409,8 +409,8 @@ class PeriodUntilVerificationTests {
                 |    (start1 start2 : Int64) (clockId1 clockId2 : Nat)
                 |    (u1 u2 : DateTimeUnit) (tz1 tz2 : String) (changed1 changed2 : UInt32)
                 |    (hnotForce : ((changed1 &&& 48) == 32) = false)
-                |    (hKeyChanged : start1 ≠ start2 ∨ clockId1 ≠ clockId2 ∨ u1 ≠ u2 ∨ tz1 ≠ tz2)
                 |    (hp : TimeHeap)
+                |    (hKeyChanged : start1 ≠ start2 ∨ clockEqWith hp.clockEq clockId1 clockId2 = false ∨ u1 ≠ u2 ∨ tz1 ≠ tz2)
                 |    (hSameInst : hp.sameInstance (.instant start1) = true)
                 |    (hSameUnit : hp.sameInstance (.timeUnit u1) = true)
                 |    (hSameTz : hp.sameInstance (.timeZone tz1) = true)
@@ -455,8 +455,8 @@ class PeriodUntilVerificationTests {
                 |      start1 clockId1 u1 tz1 changed1 hnotForce hp hSameInst hSameUnit hSameTz jh hc hgroups hstack
                 |  obtain ⟨f1, f2, gr1, gr2, -, greads, -, -, gnid, ggst⟩ :=
                 |    periodUntil_changedKey_recompose_equiv resolveProg hext d subFuel 200 hd hsf (Nat.le_refl _)
-                |      start1 start2 clockId1 clockId2 u1 u2 tz1 tz2 changed1 changed2 hKeyChanged
-                |      hp jh hc hgroups hstack
+                |      start1 start2 clockId1 clockId2 u1 u2 tz1 tz2 changed1 changed2 hp hKeyChanged
+                |      jh hc hgroups hstack
                 |  exact ⟨⟨e1, e2, hr1, hr2, hreads, hcl, hcells, hgst⟩,
                 |    ⟨f1, f2, gr1, gr2, greads, gnid, ggst⟩⟩
             """.trimMargin(),

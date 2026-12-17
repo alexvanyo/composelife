@@ -253,51 +253,42 @@ theorem runFast_arraysToList {addr : Nat} {cls : String} {elems : Array JvmVal}
   dsimp only
   rw [hdec]
 
-theorem beqUiExt_pairList_refl {jh : Jvm.JvmHeap UiExt} (ps : List (Float32 × UiEasing)) :
-    (Jvm.JvmVal.ext (.pairList ps)).equalsModeled jh (fun e => beqUiExt e e) = true := by
-  simp only [Jvm.JvmVal.equalsModeled, beqUiExt, beq_self_eq_true, Bool.true_and, List.all_eq_true]
-  intro p hp
-  induction ps with
-  | nil => simp at hp
-  | cons hd tl ih =>
-    simp only [List.zip_cons_cons, List.mem_cons] at hp
-    rcases hp with rfl | hp'
-    · simp [Model.floatKeyEq]
-    · exact ih hp'
-
-theorem runFast_areEqual {a b : JvmVal}
-    (ha : a.equalsModeled jh (fun e => beqUiExt e e) = true)
-    (hb : b.equalsModeled jh (fun e => beqUiExt e e) = true) :
+theorem runFast_areEqual_pairList {xs ys : List (Float32 × UiEasing)} {eq : Bool}
+    (heq : pairListAreEqual? xs ys = some eq) :
     Jvm.runJvmResFast (mkUiCommonHooks r d sf) (f + 1) prog pc
         (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z" :: rest)
-        ⟨pc0, b :: a :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .ext (.pairList ys) :: .ext (.pairList xs) :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast (mkUiCommonHooks r d sf) f prog (pc + 1) rest
-        ⟨pc + 1, .bool (Jvm.JvmVal.beqVal beqUiExt a b) :: stk, locs, jh, hp⟩ := by
-  have hbeq : (mkUiCommonHooks r d sf).beqExt = beqUiExt := mkUiCommonHooks_beqExt r d sf
-  have ha' : a.equalsModeled jh (fun e => (mkUiCommonHooks r d sf).beqExt e e) = true := by
-    rw [hbeq]; exact ha
-  have hb' : b.equalsModeled jh (fun e => (mkUiCommonHooks r d sf).beqExt e e) = true := by
-    rw [hbeq]; exact hb
-  have hs := Jvm.stepInstr_areEqual (mkUiCommonHooks r d sf) (pc := pc) (stkRest := stk) (locs := locs)
-    (hp := hp) ha' hb'
-  rw [hbeq] at hs
-  exact Jvm.runJvmResFast_step_of_stepInstr _ rfl (by simp) hs rfl
+        ⟨pc + 1, .bool eq :: stk, locs, jh, hp⟩ := by
+  refine Jvm.runJvmResFast_invokestatic_step _ ?_
+  have key : Jvm.stepInvokeStaticGeneric (mkUiCommonHooks r d sf)
+      ⟨pc, .ext (.pairList ys) :: .ext (.pairList xs) :: stk, locs, jh, hp⟩
+      "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z" =
+      match pairListAreEqual? xs ys with
+      | some b => .inl (some ⟨pc + 1, .bool b :: stk, locs, jh, hp⟩)
+      | none => .inr none := by
+    cases d <;> rfl
+  rw [key, heq]
 
-theorem runFast_mapPut {fs : Array (JvmVal → Option JvmVal)} {es : Array (Float32 → Float32)}
+theorem runFast_mapPut_empty {fs : Array (JvmVal → Option JvmVal)} {es : Array (Float32 → Float32)}
     {ms : Array (List (Float32 × UiEasing))} {cs : Array (String × List JvmVal)}
-    {mid : Nat} {m : List (Float32 × UiEasing)} {k : Float32} {e : UiEasing}
-    (hm : ms[mid]? = some m) :
+    {mid : Nat} {k : Float32} {e : UiEasing}
+    (hm : ms[mid]? = some []) :
     Jvm.runJvmResFast (mkUiCommonHooks r d sf) (f + 1) prog pc
         (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" :: rest)
         ⟨pc0, .ext (.easing e) :: .ext (.boxedFloat k) :: .ext (.mapRef mid) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩ =
       Jvm.runJvmResFast (mkUiCommonHooks r d sf) f prog (pc + 1) rest
-        ⟨pc + 1, .null :: stk, locs, jh, ⟨fs, es, ms.set! mid (putKeyMap m k e), cs⟩⟩ := by
+        ⟨pc + 1, .null :: stk, locs, jh, ⟨fs, es, ms.set! mid (putKeyMap [] k e), cs⟩⟩ := by
   refine Jvm.runJvmResFast_invokeinterface_step _ ?_
   have key : Jvm.stepInvokeInterfaceGeneric (mkUiCommonHooks r d sf)
       ⟨pc, .ext (.easing e) :: .ext (.boxedFloat k) :: .ext (.mapRef mid) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩
       "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" =
       if hMid : mid < ms.size then
-        .inl (some ⟨pc + 1, .null :: stk, locs, jh, ⟨fs, es, ms.set mid (putKeyMap ms[mid] k e) hMid, cs⟩⟩)
+        let prev : JvmVal :=
+          match ms[mid].find? (fun (k0, _) => Model.floatKeyEq k0 k) with
+          | some (_, e0) => .ext (.easing e0)
+          | none => .null
+        .inl (some ⟨pc + 1, prev :: stk, locs, jh, ⟨fs, es, ms.set mid (putKeyMap ms[mid] k e) hMid, cs⟩⟩)
       else .inr none := by
     cases d <;> rfl
   rw [key]
@@ -365,12 +356,12 @@ theorem runFast_keySet {fs : Array (JvmVal → Option JvmVal)} {es : Array (Floa
         (.invokeinterface "java/util/Map" "keySet" "()Ljava/util/Set;" :: rest)
         ⟨pc0, .ext (.mapRef mid) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩ =
       Jvm.runJvmResFast (mkUiCommonHooks r d sf) f prog (pc + 1) rest
-        ⟨pc + 1, .ext (.floatList (m.map Prod.fst)) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩ := by
+        ⟨pc + 1, .ext (.floatSet (m.map Prod.fst)) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩ := by
   refine Jvm.runJvmResFast_invokeinterface_step _ ?_
   have key : Jvm.stepInvokeInterfaceGeneric (mkUiCommonHooks r d sf)
       ⟨pc, .ext (.mapRef mid) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩ "java/util/Map" "keySet" "()Ljava/util/Set;" =
       match ms[mid]? with
-      | some m => .inl (some ⟨pc + 1, .ext (.floatList (m.map Prod.fst)) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩)
+      | some m => .inl (some ⟨pc + 1, .ext (.floatSet (m.map Prod.fst)) :: stk, locs, jh, ⟨fs, es, ms, cs⟩⟩)
       | none => .inr none := by
     cases d <;> rfl
   rw [key, hm]
@@ -547,7 +538,7 @@ macro "easing_prefix " hext:ident hsf:ident hcmpSelf:ident hcmpIface:ident hget'
   rw [runFast_checkcast_comparator $hcmpIface]
   rw [runFast_sortedWith $hext $hsf $hcmpSelf $hget' $hdec]
   ui_step_blk
-  rw [runFast_arraysToList $hget' $hdec, runFast_areEqual (beqUiExt_pairList_refl _) (beqUiExt_pairList_refl _)]))
+  rw [runFast_arraysToList $hget' $hdec, runFast_areEqual_pairList (pairListAreEqual?_sortPairs_eq_isSorted _)]))
 
 /-- Steps the sorted branch of `Easing` from `createMapBuilder` up to the `if_icmpne` size check. -/
 macro "easing_build " d:ident hget:ident hdec:ident hm1:ident hm2:ident hm3:ident : tactic => `(tactic| (
@@ -555,7 +546,7 @@ macro "easing_build " d:ident hget:ident hdec:ident hm1:ident hm2:ident hm3:iden
   ui_drfl_step $d
   ui_drfl_step $d
   dsimp only
-  rw [runFast_mapPut $hm1, array_push_set]
+  rw [runFast_mapPut_empty $hm1, array_push_set]
   ui_step_blk
   rw [runFast_putAll $hget $hdec $hm2, array_push_set, bytecode_keyframeMap_eq]
   ui_step_blk
@@ -600,8 +591,6 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
   intro cmpObj
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
   have hdec := decodePairArray_encode ps
-  have hbeq : Jvm.JvmVal.beqVal beqUiExt (.ext (.pairList (sortPairsByKeyframe ps))) (.ext (.pairList ps)) =
-      isSortedByKeyframe ps := beqUiExt_sortPairs_eq_isSorted ps
   let jh' := (jh.alloc cmpObj).2
   have hgetCmp : jh'.get? jh.objects.size = some cmpObj := Jvm.jvmHeap_get?_alloc_self jh cmpObj
   have hcmpSelf : jh'.checkInstanceOf
@@ -620,7 +609,7 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
   · have hm : validateEasingKeyframes e0 ps = none := by simp [validateEasingKeyframes, hs]
     rw [hm, Option.map_none, Option.map_eq_none_iff]
     easing_prefix hext hsf hcmpSelf hcmpIface hget' hdec
-    rw [hbeq, runFast_ifne_bool_fallthrough hs]
+    rw [runFast_ifne_bool_fallthrough hs]
     easing_throw d
   have hs' : isSortedByKeyframe ps = true := by simpa using hs
   have hmlen := foldl_putKeyMap_length_le [((0.0 : Float32), e0)] ps
@@ -641,7 +630,7 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
     apply Exists.intro
     refine ⟨?_, ?_⟩
     · easing_prefix hext hsf hcmpSelf hcmpIface hget' hdec
-      rw [hbeq, runFast_ifne_bool_branch hs']
+      rw [runFast_ifne_bool_branch hs']
       easing_build d hget' hdec hm1 hm2 hm3
       rw [Jvm.runJvmResFast_if_icmpne_fallthrough _ hab]
       ui_step_blk
@@ -667,7 +656,7 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
       rw [h]; simp [UInt32.ofNat_add]
     rw [hm, Option.map_none, Option.map_eq_none_iff]
     easing_prefix hext hsf hcmpSelf hcmpIface hget' hdec
-    rw [hbeq, runFast_ifne_bool_branch hs']
+    rw [runFast_ifne_bool_branch hs']
     easing_build d hget' hdec hm1 hm2 hm3
     rw [Jvm.runJvmResFast_if_icmpne_branch _ hab]
     conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing_prog, List.drop]

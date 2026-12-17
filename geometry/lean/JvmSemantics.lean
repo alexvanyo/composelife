@@ -114,7 +114,7 @@ def stepIntOffsetStatic (st : JvmState) (cls method desc : String) :
     match cls, v with
     | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => true
     | "java/lang/Object", .ext (.boxedIntOffset _) => true
-    | _, _ => false
+    | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
   checkCast cls v :=
     match cls, v with
     | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => some v

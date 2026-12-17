@@ -34,16 +34,18 @@ private val forbiddenLeanBodyRules = listOf(
     "run_cmd" to Regex("""\brun_cmd\b"""),
     "run_tac" to Regex("""\brun_tac\b"""),
     "by_elab" to Regex("""\bby_elab\b"""),
-    "#eval" to Regex("""(?<![A-Za-z0-9_])#eval\b"""),
-    "#exit" to Regex("""(?<![A-Za-z0-9_])#exit\b"""),
+    "#eval/#exit/#guard" to Regex("""(?<![A-Za-z0-9_])#(?:eval|exit|guard(?:_msgs|_panic)?)\b"""),
     "elab" to Regex("""\b(?:builtin_)?elab(?:_rules)?\b"""),
     "macro" to Regex("""\b(?:builtin_)?macro(?:_rules)?\b"""),
+    "notation/operator" to Regex("""(?<![`.\w])(?:notation|prefix|infix|infixl|infixr|postfix)(?![`.\w])"""),
     "simproc" to Regex(
         """\b(?:builtin_)?(?:d?simproc(?:_decl)?|cbv_simproc(?:_decl)?|sevalproc|grind_propagator)\b""",
     ),
     "syntax" to Regex(
         """\b(?:(?:builtin_)?syntax|declare_syntax_cat|register_simp_attr|register_option|""" +
-            """register_label_attr|register_tactic_extension|register_linter_set|register_error_explanation)\b""",
+            """register_label_attr|register_tactic_extension|register_linter_set|register_error_explanation|""" +
+            """register_grind_attr|register_sym_simp_attr|docs_to_verso|postprocess_traces|""" +
+            """set_library_suggestions)\b""",
     ),
     "initialize" to Regex("""\b(?:builtin_)?initialize\b"""),
     "debug/trust/warningAsError/warn.sorry/doc.verso option" to
@@ -65,27 +67,33 @@ private val forbiddenLeanBodyRules = listOf(
                 """PersistentEnvExtension|SimplePersistentEnvExtension|ScopedEnvExtension|""" +
                 """EnvExtension|BVDecide\.(?:Frontend|LRAT|External|eval\w*)|Elab\.Tactic\.BVDecide|""" +
                 """BVTrace(?:\.\w+)?|evalBvDecide|evalBvTrace\w*|bvDecide|""" +
-                """IO\.Process|Process\.exit|IO\.FS|runParserCategory\w*|Parser\.parse\w*|mkInputContext|""" +
+                """IO\.Process|Process\.(?:exit|output|spawn|run|Child|Stdio)|IO\.FS|""" +
+                """FS\.(?:writeFile|writeBinFile|readFile|readBinFile|Handle|removeFile|removeDir|""" +
+                """createDir|rename|Stream|lines|withFile)|runParserCategory\w*|Parser\.parse\w*|mkInputContext|""" +
                 """command_elab|term_elab|doElem_elab|inductive_elab|implemented_by|csimp|""" +
                 """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
                 """stx_parser|prec_parser|trailing_parser|leading_parser|category_parser)(?![`\w])|""" +
-                """\.(?:options|env)\b|\bopen\s+Lean\.Core\b""",
+                """\.(?:options|env)\b|\bopen\s+(?:Lean\.Core|IO)\b""",
         ),
 )
 
 private val forbiddenLeanAttrPattern = Regex(
-    """\b(?:builtin_)?(?:implemented_by|extern|csimp|command_elab|term_elab|tactic_elab|doElem_elab|""" +
+    """\b(?:builtin_)?(?:implemented_by|extern|csimp|cpass|command_elab|term_elab|tactic_elab|doElem_elab|""" +
         """inductive_elab|elab_as_elim|tactic|grind_tactic|try_tactic|macro|init|app_elaborator|""" +
         """simproc|dsimproc|cbv_simproc|sym_simproc|sym_dsimproc|sym_discharger|seval|sevalproc|""" +
         """grind_propagator|doElem_control_info|quot_precheck|doc_role|doc_code_block|""" +
-        """doc_directive|doc_command|delab|app_unexpander|unexpander|""" +
+        """doc_directive|doc_command|doc_code_suggestions|doc_code_block_suggestions|doc_inline_md|""" +
+        """doc_block_md|deferred_doc_check|delab|app_unexpander|unexpander|library_suggestions|""" +
+        """frameproc|try_suggestion|formatter|parenthesizer|category_parenthesizer|""" +
+        """command_code_action|hole_code_action|server_rpc_method|register_grind_attr|""" +
+        """register_sym_simp_attr|""" +
         """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
         """stx_parser|prec_parser|parser|trailing_parser|leading_parser|category_parser)\b""",
 )
 
 private val rawKernelBypassPattern = Regex(
     """\b(?:debug\.skipKernelTC|debug\.byAsSorry|debug\.proofAsSorry|debug\.terminalTacticsAsSorry|""" +
-        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry|doc\.verso)\b""",
+        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry|doc\.verso|docs_to_verso)\b""",
 )
 
 private val leanGuillemetIdentPattern = Regex("""«[^»]*»""")

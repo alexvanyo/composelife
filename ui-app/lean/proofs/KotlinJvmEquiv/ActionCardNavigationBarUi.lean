@@ -24,38 +24,41 @@ open ComposeJvm
 set_option maxRecDepth 8000
 set_option maxHeartbeats 400000
 
-private def navBarExpectedClickHeap (tab : ActionCardTab) : Jvm.JvmHeap NavBarExt :=
+private def navBarExpectedClickHeap : Jvm.JvmHeap NavBarExt :=
   { objects := #[
-      .instance speedClickCls [("receiver", .ext (.user (.actionCardState 0 tab)))],
-      .instance editClickCls [("receiver", .ext (.user (.actionCardState 0 tab)))],
-      .instance settingsClickCls [("receiver", .ext (.user (.actionCardState 0 tab)))]] }
+      .instance speedClickCls [("receiver", .ext (.user (.actionCardState 0)))],
+      .instance editClickCls [("receiver", .ext (.user (.actionCardState 0)))],
+      .instance settingsClickCls [("receiver", .ext (.user (.actionCardState 0)))]] }
 
 private def navBarRunSummary (tab : ActionCardTab) (elev : UInt32) :
     Option (NavBarVal × List UiNode × Jvm.JvmHeap NavBarExt) :=
   match Jvm.runJvmResFast (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog 0
       ActionCardNavigationBarKt_ActionCardNavigationBar_prog
       (initComposeState
-        [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 elev),
-         (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) with
+        [(0, .ext (.user (.actionCardState 0))), (1, .i32 elev),
+         (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+        (navBarInitHeap tab)) with
   | some (v, endSt) => some (v, endSt.heap.rootNodes, endSt.jvmHeap)
   | none => none
 
 private theorem navBar_ui_run_case {tab : ActionCardTab} {elev : UInt32} {isElevated : Bool}
-    (h : navBarRunSummary tab elev = some (.unit, actionCardNavBarUi tab isElevated, navBarExpectedClickHeap tab)) :
+    (h : navBarRunSummary tab elev = some (.unit, actionCardNavBarUi tab isElevated, navBarExpectedClickHeap)) :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 elev),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 elev),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap tab)) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = actionCardNavBarUi tab isElevated ∧
-      endSt.jvmHeap = navBarExpectedClickHeap tab := by
+      endSt.jvmHeap = navBarExpectedClickHeap := by
   unfold navBarRunSummary at h
   cases hrun : Jvm.runJvmResFast (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog 0
       ActionCardNavigationBarKt_ActionCardNavigationBar_prog
       (initComposeState
-        [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 elev),
-         (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) with
+        [(0, .ext (.user (.actionCardState 0))), (1, .i32 elev),
+         (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+        (navBarInitHeap tab)) with
   | none => rw [hrun] at h; cases h
   | some p =>
     rw [hrun] at h
@@ -70,77 +73,84 @@ private theorem navBar_ui_tree_speed_false :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 .speed))), (1, .i32 0),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 0),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap .speed)) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = actionCardNavBarUi .speed false ∧
-      endSt.jvmHeap = navBarExpectedClickHeap .speed :=
+      endSt.jvmHeap = navBarExpectedClickHeap :=
   navBar_ui_run_case rfl
 
 private theorem navBar_ui_tree_speed_true :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 .speed))), (1, .i32 1),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 1),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap .speed)) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = actionCardNavBarUi .speed true ∧
-      endSt.jvmHeap = navBarExpectedClickHeap .speed :=
+      endSt.jvmHeap = navBarExpectedClickHeap :=
   navBar_ui_run_case rfl
 
 private theorem navBar_ui_tree_edit_false :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 .edit))), (1, .i32 0),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 0),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap .edit)) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = actionCardNavBarUi .edit false ∧
-      endSt.jvmHeap = navBarExpectedClickHeap .edit :=
+      endSt.jvmHeap = navBarExpectedClickHeap :=
   navBar_ui_run_case rfl
 
 private theorem navBar_ui_tree_edit_true :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 .edit))), (1, .i32 1),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 1),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap .edit)) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = actionCardNavBarUi .edit true ∧
-      endSt.jvmHeap = navBarExpectedClickHeap .edit :=
+      endSt.jvmHeap = navBarExpectedClickHeap :=
   navBar_ui_run_case rfl
 
 private theorem navBar_ui_tree_settings_false :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 .settings))), (1, .i32 0),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 0),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap .settings)) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = actionCardNavBarUi .settings false ∧
-      endSt.jvmHeap = navBarExpectedClickHeap .settings :=
+      endSt.jvmHeap = navBarExpectedClickHeap :=
   navBar_ui_run_case rfl
 
 private theorem navBar_ui_tree_settings_true :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 .settings))), (1, .i32 1),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 1),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap .settings)) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = actionCardNavBarUi .settings true ∧
-      endSt.jvmHeap = navBarExpectedClickHeap .settings :=
+      endSt.jvmHeap = navBarExpectedClickHeap :=
   navBar_ui_run_case rfl
 
 private theorem actionCardNavBar_ui_tree_and_heap_equiv (tab : ActionCardTab) (isElevated : Bool) :
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 (if isElevated then 1 else 0)),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 (if isElevated then 1 else 0)),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap tab)) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = actionCardNavBarUi tab isElevated ∧
-      endSt.jvmHeap = navBarExpectedClickHeap tab := by
+      endSt.jvmHeap = navBarExpectedClickHeap := by
   cases tab <;> cases isElevated
   · exact navBar_ui_tree_speed_false
   · exact navBar_ui_tree_speed_true
@@ -155,8 +165,9 @@ theorem actionCardNavBar_ui_tree_equiv (tab : ActionCardTab) (isElevated : Bool)
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 (if isElevated then 1 else 0)),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 (if isElevated then 1 else 0)),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap tab)) =
         some (.unit, endSt) ∧
       endSt.heap.rootNodes = actionCardNavBarUi tab isElevated := by
   obtain ⟨endSt, hrun, htree, _⟩ := actionCardNavBar_ui_tree_and_heap_equiv tab isElevated
@@ -170,8 +181,9 @@ theorem actionCardNavBar_ui_properties (tab : ActionCardTab) (isElevated : Bool)
     ∃ endSt,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 (if isElevated then 1 else 0)),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 (if isElevated then 1 else 0)),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap tab)) =
         some (.unit, endSt) ∧
       UiNode.countNodes (fun | .navigationBarItem true _ _ _ _ => true | _ => false) endSt.heap.rootNodes = 1 ∧
       UiNode.allInteractiveNodesAccessible endSt.heap.rootNodes = true ∧
@@ -193,17 +205,18 @@ theorem actionCardNavBar_composed_click_dispatch_equiv (tab : ActionCardTab) (is
     ∃ compSt endSpeed endEdit endSettings,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (initComposeState
-          [(0, .ext (.user (.actionCardState 0 tab))), (1, .i32 (if isElevated then 1 else 0)),
-           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]) =
+          [(0, .ext (.user (.actionCardState 0))), (1, .i32 (if isElevated then 1 else 0)),
+           (2, .ext (.modifier [])), (3, .ext .composer), (4, .i32 0), (5, .i32 0)]
+          (navBarInitHeap tab)) =
         some (.unit, compSt) ∧
       Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_1_1_invoke_prog
-        (initComposeState [(0, .heapRef 0)] default compSt.jvmHeap) = some (.unit, endSpeed) ∧
+        (initComposeState [(0, .heapRef 0)] (navBarInitHeap tab) compSt.jvmHeap) = some (.unit, endSpeed) ∧
       endSpeed.heap.user.clickedTab = some .speed ∧
       Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_3_1_invoke_prog
-        (initComposeState [(0, .heapRef 1)] default compSt.jvmHeap) = some (.unit, endEdit) ∧
+        (initComposeState [(0, .heapRef 1)] (navBarInitHeap tab) compSt.jvmHeap) = some (.unit, endEdit) ∧
       endEdit.heap.user.clickedTab = some .edit ∧
       Jvm.runJvmRes navBarBaseHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_5_1_invoke_prog
-        (initComposeState [(0, .heapRef 2)] default compSt.jvmHeap) = some (.unit, endSettings) ∧
+        (initComposeState [(0, .heapRef 2)] (navBarInitHeap tab) compSt.jvmHeap) = some (.unit, endSettings) ∧
       endSettings.heap.user.clickedTab = some .settings := by
   obtain ⟨compSt, hrun, _, hjh⟩ := actionCardNavBar_ui_tree_and_heap_equiv tab isElevated
   refine ⟨compSt, ?_⟩

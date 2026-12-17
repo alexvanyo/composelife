@@ -3114,6 +3114,44 @@ def algKotlinBeqExt : AlgExt → AlgExt → Bool
 def algKotlinEquals (a b : JvmVal) : Bool :=
   Jvm.JvmVal.beqVal algKotlinBeqExt a b
 
+/-- Fail-closed Kotlin `equals` guarded by `JvmVal.equalsModeled` on both operands. -/
+def algKotlinEquals? (h : Jvm.JvmHeap AlgExt) (a b : JvmVal) : Option Bool :=
+  if a.equalsModeled h (fun e => algKotlinBeqExt e e) &&
+     b.equalsModeled h (fun e => algKotlinBeqExt e e) then
+    some (algKotlinEquals a b)
+  else none
+
+/-- Fail-closed list membership check using `algKotlinEquals?`. -/
+def algKotlinListContainsAux? (h : Jvm.JvmHeap AlgExt) (x : JvmVal) : List JvmVal → Option Bool
+  | [] => some false
+  | y :: ys =>
+    match algKotlinEquals? h x y with
+    | some true => some true
+    | some false => algKotlinListContainsAux? h x ys
+    | none => none
+
+/-- Fail-closed array membership check for `LinkedHashSet.add` and `Set.contains`/`Collection.contains`. -/
+def algKotlinArrayContains? (h : Jvm.JvmHeap AlgExt) (elems : Array JvmVal) (x : JvmVal) : Option Bool :=
+  if !x.equalsModeled h (fun e => algKotlinBeqExt e e) then none
+  else algKotlinListContainsAux? h x elems.toList
+
+theorem algKotlinArrayContains?_of_modeled (h : Jvm.JvmHeap AlgExt) (elems : Array JvmVal) (x : JvmVal)
+    (hx : x.equalsModeled h (fun e => algKotlinBeqExt e e) = true)
+    (he : elems.toList.all (·.equalsModeled h (fun e => algKotlinBeqExt e e)) = true) :
+    algKotlinArrayContains? h elems x = some (elems.any (fun y => algKotlinEquals x y)) := by
+  unfold algKotlinArrayContains?
+  simp only [hx, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  rw [← Array.any_toList]
+  generalize elems.toList = xs at he ⊢
+  induction xs with
+  | nil => rfl
+  | cons y ys ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at he
+    simp only [algKotlinListContainsAux?, algKotlinEquals?, hx, he.1, Bool.and_self, ↓reduceIte, List.any_cons]
+    cases algKotlinEquals x y
+    · exact ih he.2
+    · rfl
+
 /-! ### Compose `IntOffset` / `IntRect` (trusted: `ui-unit` 1.13 bytecode) -/
 
 /-- `IntOffset(x, y)` / `packInts`: `(x.toLong() shl 32) or (y.toLong() and 0xFFFFFFFF)`. -/
@@ -3209,8 +3247,10 @@ def algKotlinCollAdd (h : Jvm.JvmHeap AlgExt) (addr : Nat) (elem : JvmVal) :
     if cls == "java/util/ArrayList" then
       some (true, h.set arrAddr (.objArray elemCls (elems.push elem)))
     else if cls == "java/util/LinkedHashSet" then
-      if elems.any (fun y => algKotlinEquals elem y) then some (false, h)
-      else some (true, h.set arrAddr (.objArray elemCls (elems.push elem)))
+      match algKotlinArrayContains? h elems elem with
+      | some true => some (false, h)
+      | some false => some (true, h.set arrAddr (.objArray elemCls (elems.push elem)))
+      | none => none
     else none
   | none => none
 
@@ -3446,8 +3486,10 @@ def algKotlinStepInterfaceLeaf (st : JvmState) (cls method desc : String) : Opti
   | "java/util/Collection", "contains", "(Ljava/lang/Object;)Z", x :: .heapRef addr :: rest =>
     match algKotlinColl? st.jvmHeap addr with
     | some (_, _, _, elems) =>
-      let found := elems.any (fun y => algKotlinEquals x y)
-      .inl (some { st with pc := st.pc + 1, stack := .i32 (if found then 1 else 0) :: rest })
+      match algKotlinArrayContains? st.jvmHeap elems x with
+      | some found =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 (if found then 1 else 0) :: rest })
+      | none => .inr none
     | none => .inr none
   | "java/util/Set", "isEmpty", "()Z", .heapRef addr :: rest
   | "java/util/Collection", "isEmpty", "()Z", .heapRef addr :: rest =>

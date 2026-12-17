@@ -32,7 +32,10 @@ class SliderAndThemeVerificationTests {
             theoremName = "real_platformSlider_equiv",
             leanBody = """
                 |theorem real_platformSlider_equiv
-                |    (value rangeStart rangeEnd : Float32) (steps : UInt32) (colors : SliderColorsModel)
+                |    (value rangeStart rangeEnd : Float32) (steps : UInt32)
+                |    (hSteps : isValidSliderSteps steps = true)
+                |    (hRange : isValidSliderRange rangeStart rangeEnd = true)
+                |    (colors : SliderColorsModel)
                 |    (enabled hasOnFinished : Bool) (changed defMask : UInt32) :
                 |    let finArg : SliderThemeVal := if hasOnFinished then .ext (.lambda "onFinished" 0) else .null
                 |    (∃ endSt,
@@ -73,7 +76,7 @@ class SliderAndThemeVerificationTests {
                 |      UiMobile.KotlinJvmBytecode.PlatformSlider_nonAndroidKt_PlatformSlider_lambda_1_prog := rfl
                 |  rw [heq, heq1]
                 |  have ⟨endSt, hr, hn, _, hv⟩ :=
-                |    platformSlider_ui_equiv value rangeStart rangeEnd steps colors enabled hasOnFinished
+                |    platformSlider_ui_equiv value rangeStart rangeEnd steps hSteps hRange colors enabled hasOnFinished
                 |  have ⟨sr, hrr, hcr, _⟩ :=
                 |    platformSlider_recompose_equiv value rangeStart rangeEnd steps colors enabled changed defMask
                 |  exact ⟨⟨endSt, hr, hn, hv⟩, ⟨sr, hrr, hcr⟩⟩

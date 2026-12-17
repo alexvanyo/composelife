@@ -120,15 +120,19 @@ def mkViewportBaseHooks
     match cls, v with
     | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => true
     | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => true
+    | "java/lang/Float", .ext (.boxedFloat _) => true
     | "java/lang/Comparable", .ext (.boxedFloat _) => true
     | "java/lang/Number", .ext (.boxedFloat _) => true
-    | _, _ => false
+    | "java/lang/Object", .ext _ => true
+    | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
   checkCast cls v :=
     match cls, v with
     | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => some v
     | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => some v
+    | "java/lang/Float", .ext (.boxedFloat _) => some v
     | "java/lang/Comparable", .ext (.boxedFloat _) => some v
     | "java/lang/Number", .ext (.boxedFloat _) => some v
+    | "java/lang/Object", .ext _ => some v
     | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
   resolveStatic _st cls field _desc :=
     match cls, field with

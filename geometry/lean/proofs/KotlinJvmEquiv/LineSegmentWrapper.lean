@@ -157,7 +157,7 @@ def mkLineSegHooks
     | "java/lang/Object", .ext _ => true
     | "kotlin/Pair", .pair _ _ => true
     | "java/lang/Integer", .boxedInt _ => true
-    | _, _ => false
+    | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
   checkCast cls v :=
     match cls, v with
     | "androidx/compose/ui/geometry/Offset", .ext (.boxedOffset _) => some v

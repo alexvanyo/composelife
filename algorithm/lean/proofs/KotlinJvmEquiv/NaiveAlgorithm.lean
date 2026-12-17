@@ -203,16 +203,29 @@ def naiveBaseHooks : Jvm.JvmHooks NaiveExt NaiveHeap :=
         some (some (.ext (.flow step.toNat)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm$computeGenerationWithStep$2",
           "<init>", [.heapRef addr, algo, cs, step, _] =>
-        let jh' := st.jvmHeap.set addr
-          (.instance "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm$computeGenerationWithStep$2"
-            [("this$0", algo), ("$cellState", cs), ("$step", step)])
-        some (none, jh', st.heap)
+        match st.jvmHeap.get? addr with
+        | some (.instance "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm$computeGenerationWithStep$2" _) =>
+          let jh' := st.jvmHeap.set addr
+            (.instance "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm$computeGenerationWithStep$2"
+              [("this$0", algo), ("$cellState", cs), ("$step", step)])
+          some (none, jh', st.heap)
+        | _ => none
       | "com/alexvanyo/composelife/model/ImmutableGameOfLifeState", "<init>", [.heapRef addr, cs] =>
-        let jh' := st.jvmHeap.set addr (.instance immStateCls [("cellState", cs)])
-        some (none, jh', st.heap)
+        match st.jvmHeap.get? addr with
+        | some (.instance c _) =>
+          if c == immStateCls then
+            let jh' := st.jvmHeap.set addr (.instance immStateCls [("cellState", cs)])
+            some (none, jh', st.heap)
+          else none
+        | _ => none
       | "com/alexvanyo/composelife/model/MutableGameOfLifeStateImpl", "<init>", [.heapRef addr, .ext (.cellState cs)] =>
-        let jh' := st.jvmHeap.set addr (.instance mutStateImplCls [("cellState$delegate", .ext (.mutableState cs))])
-        some (none, jh', { st.heap with mutStateVal := cs })
+        match st.jvmHeap.get? addr with
+        | some (.instance c _) =>
+          if c == mutStateImplCls then
+            let jh' := st.jvmHeap.set addr (.instance mutStateImplCls [("cellState$delegate", .ext (.mutableState cs))])
+            some (none, jh', { st.heap with mutStateVal := cs })
+          else none
+        | _ => none
       | _, _, _ => none)
     (invokeStatic := fun st cls method _ args =>
       match cls, method, args with
