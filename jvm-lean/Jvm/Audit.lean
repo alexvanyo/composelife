@@ -507,7 +507,7 @@ private def isStrictOrderTy (ty : Expr) : Bool :=
 open Lean Meta in
 mutual
 private def isTriviallyTrueOrInhabitedM (env : Environment) (e0 : Expr) (depth : Nat)
-    (visitedTypes : Array Expr := #[]) : MetaM Bool :=
+    (visitedTypes : Array Expr := #[]) (onFuelExhausted : Bool := true) : MetaM Bool :=
   match depth with
   | 0 => return false
   | depth + 1 => do
@@ -515,23 +515,23 @@ private def isTriviallyTrueOrInhabitedM (env : Environment) (e0 : Expr) (depth :
   if e.isConstOf ``True || e.isConstOf ``Unit || e.isConstOf ``PUnit then
     return true
   else if e.isAppOfArity ``And 2 then
-    return (← isTriviallyTrueOrInhabitedM env (e.getArg! 0) depth visitedTypes) &&
-      (← isTriviallyTrueOrInhabitedM env (e.getArg! 1) depth visitedTypes)
+    return (← isTriviallyTrueOrInhabitedM env (e.getArg! 0) depth visitedTypes onFuelExhausted) &&
+      (← isTriviallyTrueOrInhabitedM env (e.getArg! 1) depth visitedTypes onFuelExhausted)
   else if e.isAppOfArity ``Or 2 then
-    if ← isTriviallyTrueOrInhabitedM env (e.getArg! 0) depth visitedTypes then return true
-    isTriviallyTrueOrInhabitedM env (e.getArg! 1) depth visitedTypes
+    if ← isTriviallyTrueOrInhabitedM env (e.getArg! 0) depth visitedTypes onFuelExhausted then return true
+    isTriviallyTrueOrInhabitedM env (e.getArg! 1) depth visitedTypes onFuelExhausted
   else if e.isAppOfArity ``Not 1 then
-    isVacuousPropM env (e.getArg! 0) depth visitedTypes
+    isVacuousPropM env (e.getArg! 0) depth visitedTypes onFuelExhausted
   else if let .forallE _ lhs body _ := e then
     if !body.hasLooseBVar 0 then
-      if ← isVacuousPropM env lhs depth visitedTypes then return true
-      isTriviallyTrueOrInhabitedM env body depth visitedTypes
+      if ← isVacuousPropM env lhs depth visitedTypes onFuelExhausted then return true
+      isTriviallyTrueOrInhabitedM env body depth visitedTypes onFuelExhausted
     else return false
   else if e.isAppOfArity ``Exists 2 || e.isAppOfArity ``Subtype 2 then
     lambdaBoundedTelescope (e.getArg! 1) 1 fun xs body => do
       if xs.size == 1 && !body.containsFVar xs[0]!.fvarId! then
-        return (← isTriviallyTrueOrInhabitedM env (← inferType xs[0]!) depth visitedTypes) &&
-          (← isTriviallyTrueOrInhabitedM env body depth visitedTypes)
+        return (← isTriviallyTrueOrInhabitedM env (← inferType xs[0]!) depth visitedTypes onFuelExhausted) &&
+          (← isTriviallyTrueOrInhabitedM env body depth visitedTypes onFuelExhausted)
       else return false
   else if e.isAppOfArity ``Eq 3 then
     let lhs ← whnfSafeNoExec env (e.getArg! 1)
@@ -572,9 +572,9 @@ private def isTriviallyTrueOrInhabitedM (env : Environment) (e0 : Expr) (depth :
       return false
 
 private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
-    (visitedTypes : Array Expr := #[]) : MetaM Bool :=
+    (visitedTypes : Array Expr := #[]) (onFuelExhausted : Bool := true) : MetaM Bool :=
   match depth with
-  | 0 => return true
+  | 0 => return onFuelExhausted
   | depth + 1 => do
   let d0 ← stripTrivialWrappers dom
   let d ← if d0.isConstOf ``False || d0.isConstOf ``Empty || d0.isConstOf ``PEmpty ||
@@ -593,11 +593,11 @@ private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
     let rhs ← whnfSafeNoExec env (d.getArg! 2)
     return lhs == rhs
   else if d.isAppOfArity ``Not 1 then
-    isTriviallyTrueOrInhabitedM env (d.getArg! 0) depth visitedTypes
+    isTriviallyTrueOrInhabitedM env (d.getArg! 0) depth visitedTypes onFuelExhausted
   else if let .forallE _ lhs body _ := d then
     if !body.hasLooseBVar 0 then
-      return (← isTriviallyTrueOrInhabitedM env lhs depth visitedTypes) &&
-        (← isVacuousPropM env body depth visitedTypes)
+      return (← isTriviallyTrueOrInhabitedM env lhs depth visitedTypes onFuelExhausted) &&
+        (← isVacuousPropM env body depth visitedTypes onFuelExhausted)
     else if body == .bvar 0 then
       return (← whnfSafeNoExec env lhs).isSort
     else return false
@@ -631,23 +631,23 @@ private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
   else if d.isAppOfArity ``And 2 then
     let p := d.getArg! 0
     let q := d.getArg! 1
-    if ← isVacuousPropM env p depth visitedTypes then return true
-    if ← isVacuousPropM env q depth visitedTypes then return true
+    if ← isVacuousPropM env p depth visitedTypes onFuelExhausted then return true
+    if ← isVacuousPropM env q depth visitedTypes onFuelExhausted then return true
     return (q.isAppOfArity ``Not 1 && q.getArg! 0 == p) ||
       (p.isAppOfArity ``Not 1 && p.getArg! 0 == q)
   else if d.isAppOfArity ``Or 2 then
-    return (← isVacuousPropM env (d.getArg! 0) depth visitedTypes) &&
-      (← isVacuousPropM env (d.getArg! 1) depth visitedTypes)
+    return (← isVacuousPropM env (d.getArg! 0) depth visitedTypes onFuelExhausted) &&
+      (← isVacuousPropM env (d.getArg! 1) depth visitedTypes onFuelExhausted)
   else if d.isAppOfArity ``Exists 2 || d.isAppOfArity ``Subtype 2 then
     lambdaBoundedTelescope (d.getArg! 1) 1 fun xs body => do
       if xs.size == 1 then
-        if ← isVacuousPropM env (← inferType xs[0]!) depth visitedTypes then return true
-        isVacuousPropM env body depth visitedTypes
+        if ← isVacuousPropM env (← inferType xs[0]!) depth visitedTypes onFuelExhausted then return true
+        isVacuousPropM env body depth visitedTypes onFuelExhausted
       else return false
   else
     match d.getAppFn.constName? with
     | some indName =>
-      if visitedTypes.any (· == d) then return true
+      if visitedTypes.any (· == d) then return onFuelExhausted
       match env.find? indName with
       | some (.inductInfo info) =>
         if info.ctors.isEmpty then return true
@@ -667,7 +667,8 @@ private def isVacuousPropM (env : Environment) (dom : Expr) (depth : Nat)
                   | _ => paramsOk := false
                 if paramsOk then
                   forallTelescope ctorTy fun fvs ctorRet => do
-                    if ← fvs.anyM (fun fv => do isVacuousPropM env (← inferType fv) depth visited') then
+                    if ← fvs.anyM (fun fv => do
+                        isVacuousPropM env (← inferType fv) depth visited' onFuelExhausted) then
                       return true
                     let ctorRetW ← whnfSafeNoExec env ctorRet
                     let retArgs := ctorRetW.getAppArgs
@@ -1160,6 +1161,196 @@ private def isNonTrivialTrapExecOfM (env : Environment) (e : Expr) (progName : N
     else return false
   | _ => return false
 
+open Lean in
+private def exprMentionsDiscrOrLocal (e : Expr) (extraDepth numAlts numDiscrs : Nat) : Bool :=
+  let rec go (d : Nat) : Expr → Bool
+    | .bvar bi =>
+      if bi < d then false
+      else
+        let rel := bi - d
+        rel < extraDepth || (rel ≥ extraDepth + numAlts && rel < extraDepth + numAlts + numDiscrs)
+    | .app f a => go d f || go d a
+    | .lam _ t b _ => go d t || go (d + 1) b
+    | .forallE _ t b _ => go d t || go (d + 1) b
+    | .letE _ t v b _ => go d t || go d v || go (d + 1) b
+    | .mdata _ b => go d b
+    | .proj _ _ s => go d s
+    | _ => false
+  go 0 e
+
+open Lean in
+/-- Identifies `(majorIdx, minorStart, numMinors)` for kernel eliminators (`rec`, `casesOn`, `recOn`,
+`ite`, `dite`, `cond`, and compiler-generated `_sparseCasesOn_*`). -/
+private def matcherElimLayout? (env : Environment) (c : Name) (numArgs : Nat) : Option (Nat × Nat × Nat) :=
+  match c with
+  | ``ite | ``dite =>
+    if numArgs == 5 then some (1, 3, 2) else none
+  | ``cond =>
+    if numArgs == 4 then some (1, 2, 2) else none
+  | _ =>
+    match env.find? c with
+    | some (.recInfo rv) =>
+      if numArgs ≥ rv.getMajorIdx + 1 && rv.numMinors > 0 then
+        some (rv.getMajorIdx, rv.getFirstMinorIdx, rv.numMinors)
+      else none
+    | _ =>
+      match c with
+      | .str indName "casesOn" =>
+        match env.find? indName with
+        | some (.inductInfo iv) =>
+          let majorIdx := iv.numParams + 1 + iv.numIndices
+          let numMinors := iv.ctors.length
+          if numArgs ≥ majorIdx + 1 + numMinors && numMinors > 0 then
+            some (majorIdx, majorIdx + 1, numMinors)
+          else none
+        | _ => none
+      | .str indName "recOn" =>
+        match env.find? indName with
+        | some (.inductInfo iv) =>
+          let majorIdx := iv.numParams + 1 + iv.numIndices
+          let numMinors := iv.ctors.length
+          if numArgs ≥ majorIdx + 1 + numMinors && numMinors > 0 then
+            some (majorIdx, majorIdx + 1, numMinors)
+          else none
+        | _ => none
+      | .str _ s =>
+        if s.startsWith "_sparseCasesOn_" then
+          match env.find? c with
+          | some (.defnInfo di) => Id.run do
+            -- `_sparseCasesOn_*` has signature `∀ params motive major minor₁ ... minor_k, motive ...`
+            let mut binders : Array Expr := #[]
+            let mut cur := di.type
+            while cur.isForall do
+              binders := binders.push cur.bindingDomain!
+              cur := cur.bindingBody!
+            let total := binders.size
+            match cur.getAppFn.consumeMData with
+            | .bvar mIdx =>
+              if mIdx < total then
+                let motivePos := total - 1 - mIdx
+                let majorIdx := motivePos + 1
+                let minorStart := majorIdx + 1
+                let numMinors := total - minorStart
+                if numArgs ≥ total && numMinors > 0 then return some (majorIdx, minorStart, numMinors)
+                else return none
+              else return none
+            | _ => return none
+          | _ => none
+        else none
+      | _ => none
+
+open Lean in
+/-- Validates that a matcher's kernel body is a genuine elimination tree branching on
+discriminant/pattern-bound variables and reaching every alternative `alt_0 .. alt_{numAlts-1}`. -/
+private def validateMatcherBody (env : Environment) (numAlts numDiscrs : Nat) (body0 : Expr) : Bool :=
+  let rec go (fuel extraDepth : Nat) (e : Expr) (reached : Array Bool) : Option (Array Bool) :=
+    match fuel with
+    | 0 => none
+    | f + 1 =>
+      let e := e.consumeMData
+      match e with
+      | .letE _ _ val body _ =>
+        go f extraDepth (body.instantiate1 val) reached
+      | _ =>
+        let fn := e.getAppFn.consumeMData
+        let args := e.getAppArgs
+        match fn with
+        | .bvar bi =>
+          if bi ≥ extraDepth && bi - extraDepth < numAlts then
+            let altIdx := numAlts - 1 - (bi - extraDepth)
+            some (reached.set! altIdx true)
+          else none
+        | .const c _ =>
+          match matcherElimLayout? env c args.size with
+          | some (majorIdx, minorStart, numMinors) =>
+            if majorIdx < args.size && minorStart + numMinors ≤ args.size &&
+                exprMentionsDiscrOrLocal args[majorIdx]! extraDepth numAlts numDiscrs then
+              let rec checkMinors (i : Nat) (r : Array Bool) : Option (Array Bool) :=
+                if i ≥ numMinors then some r
+                else
+                  let (minor, extra) := Id.run do
+                    let mut m := args[minorStart + i]!.consumeMData
+                    let mut ex := 0
+                    while m.isLambda do
+                      m := m.bindingBody!.consumeMData
+                      ex := ex + 1
+                    return (m, ex)
+                  match go f (extraDepth + extra) minor r with
+                  | some r' => checkMinors (i + 1) r'
+                  | none => none
+              checkMinors 0 reached
+            else none
+          | none =>
+            -- Allow `False.elim` / `absurd` / `*.noConfusion` dead-branch eliminators on pattern vars.
+            let isAbsurd := c == ``False.elim || c == ``absurd ||
+              (match c with | .str _ "noConfusion" => true | _ => false)
+            if isAbsurd && args.any (fun a => exprMentionsDiscrOrLocal a extraDepth numAlts numDiscrs) then
+              some reached
+            else none
+        | _ => none
+  match go 128 0 body0 (Array.replicate numAlts false) with
+  | some reached => reached.all id
+  | none => false
+
+open Lean in
+/-- Kernel-type-and-body-verified fallback for `Lean.Meta.Match.Extension.getMatcherInfo?`.
+Used when environments are loaded with `loadExts := false` (e.g., standalone `Lean.Replay` auditing),
+so matcher structure is verified directly against the kernel-replayed `ConstantInfo.type` and
+`ConstantInfo.value` without trusting `.olean` environment extensions or allowing forged `match_*` defs. -/
+private def getMatcherInfoKernel? (env : Environment) (declName : Name) : Option Lean.Meta.MatcherInfo := do
+  if let some info := Lean.Meta.Match.Extension.getMatcherInfo? env declName then
+    return info
+  let .str _ s := declName.eraseMacroScopes | none
+  guard <| s.startsWith "match_"
+  let some (.defnInfo ci) := env.find? declName | none
+  let mut binders : Array Expr := #[]
+  let mut cur := ci.type
+  while cur.isForall do
+    binders := binders.push cur.bindingDomain!
+    cur := cur.bindingBody!
+  let total := binders.size
+  let fn := cur.getAppFn.consumeMData
+  let .bvar mIdx := fn | none
+  guard (mIdx < total)
+  let motivePos := total - 1 - mIdx
+  let discrArgs := cur.getAppArgs
+  let numDiscrs := discrArgs.size
+  guard (numDiscrs > 0 && motivePos + 1 + numDiscrs ≤ total)
+  for j in List.range numDiscrs do
+    match discrArgs[j]!.consumeMData with
+    | .bvar bi =>
+      guard (bi < total && total - 1 - bi == motivePos + 1 + j)
+    | _ => none
+  let firstAltPos := motivePos + 1 + numDiscrs
+  let numAlts := total - firstAltPos
+  guard (numAlts > 0)
+  let mut altInfos : Array Lean.Meta.Match.AltParamInfo := #[]
+  for k in List.range numAlts do
+    let mut altTy := binders[firstAltPos + k]!
+    let mut r := 0
+    while altTy.isForall do
+      r := r + 1
+      altTy := altTy.bindingBody!
+    -- Every alternative's return type must apply `motive`.
+    let expectedMotiveBVar := (firstAltPos + k + r) - motivePos - 1
+    guard (altTy.getAppFn.consumeMData == .bvar expectedMotiveBVar)
+    altInfos := altInfos.push { numFields := r, numOverlaps := 0, hasUnitThunk := false }
+  -- Strip `total` leading lambdas from `ci.value` and validate the kernel elimination body.
+  let mut body := ci.value.consumeMData
+  for _ in List.range total do
+    match body with
+    | .lam _ _ b _ => body := b.consumeMData
+    | _ => none
+  guard (validateMatcherBody env numAlts numDiscrs body)
+  return {
+    numParams := motivePos
+    numDiscrs := numDiscrs
+    altInfos := altInfos
+    uElimPos? := none
+    discrInfos := Array.replicate numDiscrs {}
+    overlaps := {}
+  }
+
 open Lean Meta in
 /-- Checks whether a conclusion expression proves a direct trapping (`= none`) equation for `progName`,
 or `False` (for unreachable secondary arms of `match`/`if`). -/
@@ -1192,7 +1383,7 @@ private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (prog
       else
         return false
     else
-      match e.getAppFn.constName? >>= (Lean.Meta.Match.Extension.getMatcherInfo? env ·) with
+      match e.getAppFn.constName? >>= (getMatcherInfoKernel? env ·) with
       | some info =>
         let args := e.getAppArgs
         let numAlts := info.altNumParams.size
@@ -1235,7 +1426,7 @@ private partial def isDefinitelySomeM (env : Environment) (e : Expr)
       return (← isDefinitelySomeM env (eW.getArg! 2) exFVars d) &&
         (← isDefinitelySomeM env (eW.getArg! 3) exFVars d)
     else
-      match eW.getAppFn.constName? >>= (Lean.Meta.Match.Extension.getMatcherInfo? env ·) with
+      match eW.getAppFn.constName? >>= (getMatcherInfoKernel? env ·) with
       | some info =>
         let args := eW.getAppArgs
         let numAlts := info.altNumParams.size
@@ -1297,7 +1488,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
       else
         return false
     else
-      match e.getAppFn.constName? >>= (Lean.Meta.Match.Extension.getMatcherInfo? env ·) with
+      match e.getAppFn.constName? >>= (getMatcherInfoKernel? env ·) with
       | some info =>
         let args := e.getAppArgs
         let numAlts := info.altNumParams.size
@@ -1335,7 +1526,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
           let trapMinFuel? := minStepsToAnyTrap? env progName
           for i in List.range numAlts do
             let res? ← withAltBodyAndVars args[firstAlt + i]! info.altNumParams[i]! fun xs body => do
-              if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 64) then
+              if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 64 #[] false) then
                 return (false, true, false)
               let provesExec ← conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars
               let provesTrap ← match trapMinFuel? with
@@ -1472,9 +1663,9 @@ open Lean Meta in
 private opaque evalArityFn (arityName : Name) : MetaM (String → String → String → Option Nat)
 
 open Lean Meta in
-/-- `MetaM` entry point checking that every lifted `*_prog` call site under `bytecodePrefix` agrees
-with `liftedDescArity` (when present) on `countDescArgs` / SAM arity. -/
-def auditLiftedDescArityM (bytecodePrefix : Name) : MetaM Unit := do
+/-- Checks every lifted `*_prog` call site under `bytecodePrefix` against a caller-supplied `arityFn`. -/
+def auditLiftedDescArityWithM (bytecodePrefix : Name) (arityFn : String → String → String → Option Nat) :
+    MetaM Unit := do
   let env ← getEnv
   let arityName := Name.str bytecodePrefix "liftedDescArity"
   unless env.contains arityName do return
@@ -1485,7 +1676,6 @@ def auditLiftedDescArityM (bytecodePrefix : Name) : MetaM Unit := do
     if n.isInternal || !n.toString.endsWith "_prog" then continue
     for site in collectProgCallSites info.value #[] do
       sites := sites.insert site
-  let arityFn ← evalArityFn arityName
   for (cls, method, desc, isPacked) in sites do
     let expected? : Option Nat :=
       if isPacked then (auditParseSamArity desc).map fun a => auditCountDescArgs desc * 16 + a
@@ -1499,6 +1689,16 @@ def auditLiftedDescArityM (bytecodePrefix : Name) : MetaM Unit := do
       | none, _ => none
     if let some err := mismatch? then
       throwError m!"{arityName} soundness mismatch for ({cls}, {method}, {desc}): {err}"
+
+open Lean Meta in
+/-- `MetaM` entry point checking that every lifted `*_prog` call site under `bytecodePrefix` agrees
+with `liftedDescArity` (when present) on `countDescArgs` / SAM arity. -/
+def auditLiftedDescArityM (bytecodePrefix : Name) : MetaM Unit := do
+  let env ← getEnv
+  let arityName := Name.str bytecodePrefix "liftedDescArity"
+  unless env.contains arityName do return
+  let arityFn ← evalArityFn arityName
+  auditLiftedDescArityWithM bytecodePrefix arityFn
 
 open Lean Elab Command in
 /-- Verifies that every call site in every lifted `*_prog` under `bytecodePrefix` agrees with
