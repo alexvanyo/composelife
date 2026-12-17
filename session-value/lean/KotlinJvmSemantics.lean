@@ -127,16 +127,12 @@ def checkOptSv : HVal → Option (Option (SessionValue Nat))
   | .ext (.sv s) => some (some s)
   | _ => none
 
-/-- Structural equality for modeled data-class / value extensions; returns `false` for unmodeled
-reference types so `JvmVal.equalsModeled` fails closed on them. -/
+/-- Structural equality for modeled data-class / value extensions without generic `T` payloads;
+returns `false` for opaque `.obj` and `T`-containing records (`.sv`, `.st`, `.surrogate`) so
+`JvmVal.equalsModeled` fails closed on arbitrary `T.equals`. -/
 def beqHolderExt : HolderExt → HolderExt → Bool
   | .uuid a, .uuid b => decide (a = b)
-  | .obj a, .obj b => a == b
-  | .sv a, .sv b => decide (a = b)
   | .info a, .info b => decide (a = b)
-  | .st a, .st b => decide (a = b)
-  | .surrogate u1 v1 l1 lv1, .surrogate u2 v2 l2 lv2 =>
-    decide (u1 = u2 ∧ v1 = v2 ∧ l1 = l2 ∧ lv1 = lv2)
   | .unitObj, .unitObj => true
   | _, _ => false
 
@@ -210,42 +206,64 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
     let (addr, h') := st.jvmHeap.alloc (.instance cls [])
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
   stepInvokeSpecial st cls method desc :=
+    let isHeapInst (addr : Nat) (expected : String) : Bool :=
+      match st.jvmHeap.get? addr with
+      | some (.instance c _) => c == expected
+      | _ => false
+    let isHeapSubtype (addr : Nat) (expected : String) : Bool :=
+      match st.jvmHeap.get? addr with
+      | some (.instance c _) => holderIsSubtypeOf c expected
+      | _ => false
     match cls, method, desc, st.stack with
-    | "java/lang/Object", "<init>", "()V", .heapRef _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "java/lang/Object", "<init>", "()V", .heapRef addr :: rest =>
+      if isHeapSubtype addr "java/lang/Object" then
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion", "<init>",
         "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V", _ :: .heapRef addr :: rest =>
-      let v : HVal := .ext (.companion "SessionValueHolderImpl$Companion")
-      let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-      .inl (some { st with pc := st.pc + 1, stack := stack' })
+      if isHeapInst addr "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Companion" then
+        let v : HVal := .ext (.companion "SessionValueHolderImpl$Companion")
+        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+        .inl (some { st with pc := st.pc + 1, stack := stack' })
+      else .inr none
     | "com/alexvanyo/composelife/sessionvalue/SessionValueState", "<init>",
         "(Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
         locVal :: .ext (.uuid locId) :: .ext (.sv upVal) :: .ext (.uuid upBefore) :: .heapRef addr :: rest =>
-      match checkOptSv locVal with
-      | some optLv =>
-        let v : HVal := .ext (.st ⟨upBefore, upVal, locId, optLv⟩)
-        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-        .inl (some { st with pc := st.pc + 1, stack := stack' })
-      | none => .inr none
+      if isHeapInst addr "com/alexvanyo/composelife/sessionvalue/SessionValueState" then
+        match checkOptSv locVal with
+        | some optLv =>
+          let v : HVal := .ext (.st ⟨upBefore, upVal, locId, optLv⟩)
+          let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+          .inl (some { st with pc := st.pc + 1, stack := stack' })
+        | none => .inr none
+      else .inr none
     | "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate", "<init>",
         "(Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lkotlin/uuid/Uuid;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V",
         locVal :: .ext (.uuid locId) :: .ext (.sv upVal) :: .ext (.uuid upBefore) :: .heapRef addr :: rest =>
-      match checkOptSv locVal with
-      | some optLv =>
-        let v : HVal := .ext (.surrogate upBefore upVal locId optLv)
-        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-        .inl (some { st with pc := st.pc + 1, stack := stack' })
-      | none => .inr none
+      if isHeapInst addr "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl$Surrogate" then
+        match checkOptSv locVal with
+        | some optLv =>
+          let v : HVal := .ext (.surrogate upBefore upVal locId optLv)
+          let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+          .inl (some { st with pc := st.pc + 1, stack := stack' })
+        | none => .inr none
+      else .inr none
     | "androidx/savedstate/compose/serialization/serializers/SnapshotStateListSerializer", "<init>",
         "(Lkotlinx/serialization/KSerializer;)V", .ext (.kSerializer sid) :: .heapRef addr :: rest =>
-      let v : HVal := .ext (.kSerializer (sid + 100))
-      let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-      .inl (some { st with pc := st.pc + 1, stack := stack' })
+      if isHeapInst addr "androidx/savedstate/compose/serialization/serializers/SnapshotStateListSerializer" then
+        let v : HVal := .ext (.kSerializer (sid + 100))
+        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+        .inl (some { st with pc := st.pc + 1, stack := stack' })
+      else .inr none
     | "kotlin/coroutines/jvm/internal/SuspendLambda", "<init>",
         "(ILkotlin/coroutines/Continuation;)V", _ :: .i32 _ :: .heapRef addr :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := putField st.jvmHeap addr "label" (.i32 0) })
-    | "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", .str _ :: .heapRef _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+      if isHeapSubtype addr "kotlin/coroutines/jvm/internal/SuspendLambda" then
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := putField st.jvmHeap addr "label" (.i32 0) })
+      else .inr none
+    | "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", .str _ :: .heapRef addr :: rest =>
+      if isHeapInst addr "java/lang/IllegalStateException" then
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with

@@ -589,9 +589,9 @@ theorem mapAnchors_equals_equiv (xs ys : List (Nat × UInt64)) (hp : LayHeap) :
         ⟨15, [.ext (.anchorMap ys), .ext (.anchorMap xs)], locs, jhTwo, hp⟩ =
       .inl (some ⟨16, [.bool (anchorMapEq xs ys)], locs, jhTwo, hp⟩) := by
     have hxs : (Jvm.JvmVal.ext (LayExt.anchorMap xs)).equalsModeled jhTwo (fun e => layBaseHooks.beqExt e e) = true := by
-      simp [Jvm.JvmVal.equalsModeled, layBaseHooks, layBeqExt_refl]
+      simp [Jvm.JvmVal.equalsModeled, layBaseHooks, layBeqExt_anchorMap_refl]
     have hys : (Jvm.JvmVal.ext (LayExt.anchorMap ys)).equalsModeled jhTwo (fun e => layBaseHooks.beqExt e e) = true := by
-      simp [Jvm.JvmVal.equalsModeled, layBaseHooks, layBeqExt_refl]
+      simp [Jvm.JvmVal.equalsModeled, layBaseHooks, layBeqExt_anchorMap_refl]
     have hs := Jvm.stepInstr_areEqual layBaseHooks (pc := 15) (stkRest := []) (locs := locs) (hp := hp) hxs hys
     have hbeq : Jvm.JvmVal.beqVal layBaseHooks.beqExt (.ext (.anchorMap xs)) (.ext (.anchorMap ys)) =
         anchorMapEq xs ys := rfl

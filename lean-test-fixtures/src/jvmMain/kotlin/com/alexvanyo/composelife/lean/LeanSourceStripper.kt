@@ -222,6 +222,19 @@ private fun hasInterpolationPrefix(out: StringBuilder, interpolationMode: Interp
             hasPrefixToken(precedingLeanToken(out, minOutIdx), anyBang = true)
     }
 
+internal fun normalizeLeanGuillemets(text: String): String {
+    if ('«' !in text && '»' !in text) return text
+    val out = StringBuilder(text.length)
+    for (i in text.indices) {
+        when (val ch = text[i]) {
+            '«' -> if (i > 0 && text[i - 1] != '.' && text[i - 1] != '`') out.append(' ')
+            '»' -> if (i + 1 < text.length && text[i + 1] != '.') out.append(' ')
+            else -> out.append(ch)
+        }
+    }
+    return out.toString()
+}
+
 internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, String>> {
     val result = mutableListOf<Pair<Int, String>>()
     val startPattern = Regex("""@\[|\battribute\s*\[""")
@@ -250,7 +263,7 @@ internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, S
             }
         }
         val endIdx = if (depth == 0) i else stripped.length
-        val block = stripped.substring(match.range.first, endIdx).replace("«", "").replace("»", "")
+        val block = normalizeLeanGuillemets(stripped.substring(match.range.first, endIdx))
         result += match.range.first to block
     }
     return result
@@ -264,6 +277,7 @@ private class LeanFixturesSourceScanner(
     private val out = StringBuilder(source.length)
     private var inIdent = false
     private var prevWasDot = false
+    private var prevWasBacktick = false
 
     fun strip(): String {
         var i = 0
@@ -272,6 +286,7 @@ private class LeanFixturesSourceScanner(
             if (next > i) {
                 inIdent = false
                 prevWasDot = false
+                prevWasBacktick = false
                 i = next
             } else {
                 i = appendCodePoint(i)
@@ -286,6 +301,7 @@ private class LeanFixturesSourceScanner(
         out.append(source, i, i + count)
         inIdent = if (inIdent) LeanIdentChars.isContinue(cp) else LeanIdentChars.isStart(cp)
         prevWasDot = cp == '.'.code
+        prevWasBacktick = cp == '`'.code
         return i + count
     }
 
@@ -316,12 +332,18 @@ private class LeanFixturesSourceScanner(
     private fun scanCharLiteralOrKeep(start: Int, preserve: Boolean): Int {
         val next = start + 1
         val first = source.getOrNull(next)
-        val invalid = inIdent || prevWasDot || first == null
-        if (invalid || first == '\n' || first == '\'') return start
+        val blocked = inIdent || prevWasDot || prevWasBacktick
+        if (blocked || first == null || first == '\'') return start
         val closeIdx = charLiteralCloseIdx(source, next, first)
         val end = if (closeIdx > next && source.getOrNull(closeIdx) == '\'') closeIdx + 1 else start
         if (end > start) {
-            if (preserve) out.append(source, start, end) else repeat(end - start) { out.append(' ') }
+            if (preserve) {
+                out.append(source, start, end)
+            } else {
+                for (k in start until end) {
+                    out.append(if (source[k] == '\n') '\n' else ' ')
+                }
+            }
         }
         return end
     }
@@ -335,9 +357,16 @@ private class LeanFixturesSourceScanner(
             }
             return j
         }
-        var i = start + 2
-        var depth = 1
         out.append("  ")
+        var i = start + 2
+        if (i < source.length) {
+            val cp = Character.codePointAt(source, i)
+            val count = Character.charCount(cp)
+            out.append(if (cp == '\n'.code) '\n' else ' ')
+            if (count > 1) out.append(' ')
+            i += count
+        }
+        var depth = 1
         while (i < source.length && depth > 0) {
             when {
                 source.startsWith("/-", i) -> {
@@ -404,6 +433,7 @@ private class LeanFixturesSourceScanner(
         out.append(' ')
         inIdent = false
         prevWasDot = false
+        prevWasBacktick = false
         val holeMinOutIdx = out.length
         var i = openBrace + 1
         var depth = 1
@@ -423,6 +453,7 @@ private class LeanFixturesSourceScanner(
                 next > i -> {
                     inIdent = false
                     prevWasDot = false
+                    prevWasBacktick = false
                     next
                 }
 
@@ -436,6 +467,7 @@ private class LeanFixturesSourceScanner(
                     out.append(if (depth == 0) ' ' else '}')
                     inIdent = false
                     prevWasDot = false
+                    prevWasBacktick = false
                     i + 1
                 }
 
@@ -473,7 +505,8 @@ private class LeanFixturesSourceScanner(
             hashes++
             i++
         }
-        if (inIdent || prevWasDot || source.getOrNull(i) != '"') return start
+        val blocked = inIdent || prevWasDot || prevWasBacktick
+        if (blocked || source.getOrNull(i) != '"') return start
         val openLen = hashes + 2
         if (preserve) out.append(source, start, start + openLen) else repeat(openLen) { out.append(' ') }
         i++

@@ -46,7 +46,7 @@ class LineSegmentWrapperVerificationTests {
                 |       Jvm.runJvmRes hooks 59 Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_prog
                 |         (initLineSegState [(0, .heapRef listAddr)] h) = some (.heapRef setAddr, endSt) ∧
                 |       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
-                |         some #[boxIntOffset (floorFn p)]) := by
+                |         some #[Geometry.KotlinJvmVerification.boxIntOffset (floorFn p)]) := by
                 |  refine ⟨?_, ?_, ?_⟩
                 |  · rw [show Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_prog =
                 |        Geometry.KotlinJvmBytecode.LineSegmentKt_cellIntersections_prog from rfl]
@@ -91,9 +91,11 @@ class LineSegmentWrapperVerificationTests {
                 |        Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_1_prog
                 |        (initLineSegState [(0, .i64 a), (2, .i64 b)]) = some (.heapRef setAddr, endSt) ∧
                 |      getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
-                |        some (Array.mk ((dedupU64 (segOracle a b).toList).map boxIntOffset))) ∧
+                |        some (Array.mk ((dedupU64 (segOracle a b).toList).map
+                |          Geometry.KotlinJvmVerification.boxIntOffset))) ∧
                 |    (let (setAddr, h) :=
-                |      allocCollection {} "java/util/Set" (Array.mk (initCells.map boxIntOffset))
+                |      allocCollection {} "java/util/Set"
+                |        (Array.mk (initCells.map Geometry.KotlinJvmVerification.boxIntOffset))
                 |     let hooks := mkLineSegHooks (rayMarchFn := rayMarchFn) (floorFn := floorFn)
                 |     let s := floorFn startPt
                 |     let e := floorFn endPt
@@ -109,7 +111,7 @@ class LineSegmentWrapperVerificationTests {
                 |       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
                 |         some (Array.mk ((insertAllU64 initCells
                 |           (coords.toList.map fun (x, y) => packOffset x y)).map
-                |             boxIntOffset))) ∧
+                |             Geometry.KotlinJvmVerification.boxIntOffset))) ∧
                 |    (let (listAddr, h0) :=
                 |      allocCollection {} "java/util/List" (Array.mk ((p :: ps).map boxOffset))
                 |     let (selfAddr, h1) :=
@@ -123,7 +125,7 @@ class LineSegmentWrapperVerificationTests {
                 |         (initLineSegState [(0, .heapRef selfAddr)] h1) = some (.heapRef setAddr, endSt) ∧
                 |       getCollectionElems? endSt.jvmHeap setAddr "java/util/Set" =
                 |         some (Array.mk ((dedupU64 (listIntersectionsOracle (p :: ps))).map
-                |           boxIntOffset))) := by
+                |           Geometry.KotlinJvmVerification.boxIntOffset))) := by
                 |  refine ⟨?_, ?_, ?_⟩
                 |  · rw [show Geometry.RealJvmBytecode.LineSegmentKt_cellIntersections_1_prog =
                 |        Geometry.KotlinJvmBytecode.LineSegmentKt_cellIntersections_1_prog from rfl]

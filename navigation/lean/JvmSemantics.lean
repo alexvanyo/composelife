@@ -106,11 +106,12 @@ def normalizeNavClass : String → String
   | "com/alexvanyo/composelife/navigation/BackstackEntry" => "BackstackEntry"
   | cls => cls
 
+/-- Structural equality on `NavExt` for `Intrinsics.areEqual`: only `kotlin.uuid.Uuid` (value equality)
+and singleton `Companion` objects have modeled `Object.equals`; `BackstackEntry` (inherits `Object.equals`)
+and generic `.obj` fail closed (`false`). -/
 def beqNavExt : NavExt → NavExt → Bool
   | .uuid a, .uuid b => decide (a = b)
-  | .entry a, .entry b => decide (a = b)
   | .companion a, .companion b => a == b
-  | .obj a, .obj b => a == b
   | _, _ => false
 
 /-- Reference equality on `NavExt`: only singleton Kotlin `object` companions have modeled JVM

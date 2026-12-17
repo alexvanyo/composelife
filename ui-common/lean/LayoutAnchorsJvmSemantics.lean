@@ -121,15 +121,21 @@ theorem anchorMapEq_iff_lookup (xs ys : List (Nat × UInt64)) :
     · intro p _
       simp [h p.1]
 
-/-- Extensional equality on `LayExt`, using order-independent map equality for `.anchorMap`. -/
+/-- Extensional equality on `LayExt` for `Intrinsics.areEqual`, whitelisting only structurally modeled
+    value types (order-independent map equality for `.anchorMap`) and failing closed (`false`) on
+    opaque/reference-identity interfaces (`.rect`, `.intRect`, `.placeable`, `.layoutCoords`, `.entrySet`,
+    `.entryIter`, `.scope`). -/
 def layBeqExt : LayExt → LayExt → Bool
   | .anchorMap xs, .anchorMap ys => anchorMapEq xs ys
-  | a, b => a == b
+  | .layoutDir a, .layoutDir b => a == b
+  | .anchorKey a, .anchorKey b => a == b
+  | .boxedOffset a, .boxedOffset b => a == b
+  | .offsetCompanion, .offsetCompanion => true
+  | .mapEntry k1 o1, .mapEntry k2 o2 => k1 == k2 && o1 == o2
+  | _, _ => false
 
-theorem layBeqExt_refl (e : LayExt) : layBeqExt e e = true := by
-  cases e with
-  | anchorMap xs => exact anchorMapEq_refl xs
-  | _ => simp [layBeqExt]
+theorem layBeqExt_anchorMap_refl (xs : List (Nat × UInt64)) : layBeqExt (.anchorMap xs) (.anchorMap xs) = true :=
+  anchorMapEq_refl xs
 
 def layBaseHooks : Jvm.JvmHooks LayExt LayHeap where
   beqExt := layBeqExt

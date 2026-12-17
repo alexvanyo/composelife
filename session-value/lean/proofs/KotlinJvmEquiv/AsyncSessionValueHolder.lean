@@ -322,6 +322,7 @@ private theorem rememberSessionValueHolder_1_init_for_async
           (.svAndListLambda upVal enqueueLambdaTag lid) 0)) } := by
   exact ⟨_, rfl, rfl, rfl⟩
 
+set_option maxHeartbeats 400000 in
 /-- Verifies `rememberAsyncSessionValueHolder` on initial composition (`rememberedList = none`,
 `rememberedHolder = none`): executes lifted `rememberAsyncSessionValueHolder$lambda$0$0` to allocate
 a fresh `SnapshotStateList` at `hp.nextListId`, executes lifted `rememberSessionValueHolder$lambda$0$0`

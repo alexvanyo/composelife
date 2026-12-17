@@ -28,20 +28,20 @@ open Geometry.KotlinJvmBytecode
 open Geometry.KotlinModel
 
 /-- Heap invariant stating `GeometryExtensionsKt` static neighbor offset lists are initialized. -/
-def HasGeometryNeighborLuts (jh : Jvm.JvmHeap Empty) : Prop :=
+def HasGeometryNeighborLuts (jh : Jvm.JvmHeap GeomExt) : Prop :=
   (∃ listAddr arrAddr,
     jh.getStatic? "com/alexvanyo/composelife/geometry/GeometryExtensionsKt" "mooreNeighborOffsets" = some (.heapRef listAddr) ∧
     jh.get? listAddr = some (.instance "java/util/List" [("arr", .heapRef arrAddr)]) ∧
     jh.get? arrAddr = some (.objArray "androidx/compose/ui/unit/IntOffset"
-      (mooreNeighborOffsetsModel.map (fun (dx, dy) => Jvm.JvmVal.boxedLong (packOffset dx dy))).toArray)) ∧
+      (mooreNeighborOffsetsModel.map (fun (dx, dy) => boxIntOffset (packOffset dx dy))).toArray)) ∧
   (∃ listAddr arrAddr,
     jh.getStatic? "com/alexvanyo/composelife/geometry/GeometryExtensionsKt" "vonNeumannNeighborOffsets" = some (.heapRef listAddr) ∧
     jh.get? listAddr = some (.instance "java/util/List" [("arr", .heapRef arrAddr)]) ∧
     jh.get? arrAddr = some (.objArray "androidx/compose/ui/unit/IntOffset"
-      (vonNeumannNeighborOffsetsModel.map (fun (dx, dy) => Jvm.JvmVal.boxedLong (packOffset dx dy))).toArray))
+      (vonNeumannNeighborOffsetsModel.map (fun (dx, dy) => boxIntOffset (packOffset dx dy))).toArray))
 
 /-- Decode a `"java/util/Set"` of boxed `IntOffset` longs into packed `List UInt64`. -/
-def extractPackedSet? (jh : Jvm.JvmHeap Empty) : JvmVal → Option (List UInt64)
+def extractPackedSet? (jh : Jvm.JvmHeap GeomExt) : JvmVal → Option (List UInt64)
   | .heapRef addr =>
     match jh.get? addr with
     | some (.instance "java/util/Set" fields) =>
@@ -50,7 +50,7 @@ def extractPackedSet? (jh : Jvm.JvmHeap Empty) : JvmVal → Option (List UInt64)
         match jh.get? arrAddr with
         | some (.objArray _ elems) =>
           elems.toList.mapM fun
-            | .boxedLong v => some v
+            | .ext (.boxedIntOffset v) => some v
             | _ => none
         | _ => none
       | _ => none
@@ -58,12 +58,12 @@ def extractPackedSet? (jh : Jvm.JvmHeap Empty) : JvmVal → Option (List UInt64)
   | _ => none
 
 /-- Bridge lemma: `GeometryExtensionsKt.chebyshevDistance` JVM bytecode matches `chebyshevDistanceModel`. -/
-theorem chebyshevDistance_equiv (o : UInt64) (jh : Jvm.JvmHeap Empty := {}) :
+theorem chebyshevDistance_equiv (o : UInt64) (jh : Jvm.JvmHeap GeomExt := {}) :
     runJvm 15 GeometryExtensionsKt_chebyshevDistance_prog (initJvmState [(0, .i64 o)] jh) =
       some (.i32 (chebyshevDistanceModel o)) := rfl
 
 /-- Bridge lemma: `GeometryExtensionsKt.manhattanDistance` JVM bytecode matches `manhattanDistanceModel`. -/
-theorem manhattanDistance_equiv (o : UInt64) (jh : Jvm.JvmHeap Empty := {}) :
+theorem manhattanDistance_equiv (o : UInt64) (jh : Jvm.JvmHeap GeomExt := {}) :
     runJvm 15 GeometryExtensionsKt_manhattanDistance_prog (initJvmState [(0, .i64 o)] jh) =
       some (.i32 (manhattanDistanceModel o)) := rfl
 
@@ -74,7 +74,7 @@ theorem clinit_GeometryExtensionsKt_equiv :
       HasGeometryNeighborLuts st'.jvmHeap := by
   refine ⟨_, rfl, ⟨1, 0, rfl, rfl, rfl⟩, ⟨3, 2, rfl, rfl, rfl⟩⟩
 
-private def emptyEq : Empty → Empty → Bool := fun _ _ => false
+private def geomEq : GeomExt → GeomExt → Bool := beqGeomExt
 
 private def neighborEpilogueTail : List JvmInstr :=
   [ .aload 5, .checkcast "java/util/List", .nop, .checkcast "java/lang/Iterable"
@@ -120,10 +120,10 @@ private theorem dedupJvmVals_boxedLong_acc
     (acc ps : List UInt64) (hnodup : (acc ++ ps).Nodup) :
     ps.foldl
         (fun (cur : List JvmVal) x =>
-          let jx := Jvm.JvmVal.boxedLong x
-          if cur.any (fun y => Jvm.JvmVal.beqVal emptyEq jx y) then cur else cur ++ [jx])
-        (acc.map Jvm.JvmVal.boxedLong) =
-      (acc ++ ps).map Jvm.JvmVal.boxedLong := by
+          let jx := boxIntOffset x
+          if cur.any (fun y => Jvm.JvmVal.beqVal geomEq jx y) then cur else cur ++ [jx])
+        (acc.map boxIntOffset) =
+      (acc ++ ps).map boxIntOffset := by
   induction ps generalizing acc with
   | nil => simp
   | cons p ps ih =>
@@ -132,8 +132,8 @@ private theorem dedupJvmVals_boxedLong_acc
       intro hmem
       have hnd := List.nodup_append.mp hnodup
       exact hnd.2.2 p hmem p List.mem_cons_self rfl
-    have hnot : (acc.map Jvm.JvmVal.boxedLong).any
-        (fun y => Jvm.JvmVal.beqVal emptyEq (Jvm.JvmVal.boxedLong p) y) = false := by
+    have hnot : (acc.map boxIntOffset).any
+        (fun y => Jvm.JvmVal.beqVal geomEq (boxIntOffset p) y) = false := by
       rw [Bool.eq_false_iff]
       intro htrue
       rw [List.any_eq_true] at htrue
@@ -141,29 +141,29 @@ private theorem dedupJvmVals_boxedLong_acc
       rw [List.mem_map] at hy
       rcases hy with ⟨q, hq, hqeq⟩
       subst hqeq
-      have hpq : p = q := by simpa [Jvm.JvmVal.beqVal, emptyEq] using hbeq
+      have hpq : p = q := by simpa [Jvm.JvmVal.beqVal, geomEq, beqGeomExt] using hbeq
       subst hpq
       exact hp_notin hq
     rw [hnot]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    have hmap : acc.map (Jvm.JvmVal.boxedLong (Ext := Empty)) ++ [Jvm.JvmVal.boxedLong p] =
-        (acc ++ [p]).map Jvm.JvmVal.boxedLong := by
+    have hmap : acc.map boxIntOffset ++ [boxIntOffset p] =
+        (acc ++ [p]).map boxIntOffset := by
       simp [List.map_append]
     rw [hmap]
     have hnodup' : ((acc ++ [p]) ++ ps).Nodup := by simpa [List.append_assoc] using hnodup
     simpa [List.append_assoc] using ih (acc ++ [p]) hnodup'
 
 private theorem dedupJvmVals_boxedLong_nodup (ps : List UInt64) (hnodup : ps.Nodup) :
-    dedupJvmVals (Jvm.JvmVal.beqVal emptyEq) (ps.map Jvm.JvmVal.boxedLong) =
-      ps.map Jvm.JvmVal.boxedLong := by
+    dedupJvmVals (Jvm.JvmVal.beqVal geomEq) (ps.map boxIntOffset) =
+      ps.map boxIntOffset := by
   dsimp [dedupJvmVals]
-  have h1 : (ps.map Jvm.JvmVal.boxedLong).foldl
+  have h1 : (ps.map boxIntOffset).foldl
       (fun acc x =>
-        if acc.any (fun y => Jvm.JvmVal.beqVal emptyEq x y) then acc else acc ++ [x]) [] =
+        if acc.any (fun y => Jvm.JvmVal.beqVal geomEq x y) then acc else acc ++ [x]) [] =
       ps.foldl
         (fun acc x =>
-          let jx := Jvm.JvmVal.boxedLong x
-          if acc.any (fun y => Jvm.JvmVal.beqVal emptyEq jx y) then acc else acc ++ [jx])
+          let jx := boxIntOffset x
+          if acc.any (fun y => Jvm.JvmVal.beqVal geomEq jx y) then acc else acc ++ [jx])
         ([] : List JvmVal) := by
     rw [List.foldl_map]
   rw [h1]
@@ -180,7 +180,7 @@ private theorem packedOffsets_nodup (o : UInt64) (offsets : List (Int32 × Int32
 private def nextIterLocs (dstListAddr : Nat) (dx dy : Int32) (locs : Nat → JvmVal) :
     Nat → JvmVal :=
   Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs
-    8 (Jvm.JvmVal.boxedLong (packOffset dx dy)))
+    8 (boxIntOffset (packOffset dx dy)))
     9 (.i64 (packOffset dx dy)))
     12 (.heapRef dstListAddr))
     11 (.i32 0)
@@ -220,13 +220,13 @@ private theorem setLocal_ne (locs : Nat → JvmVal) {i idx : Nat} (v : JvmVal)
 local instance : Jvm.HasDefaultIsZero geomHooks := ⟨rfl⟩
 
 private theorem runJvmResFast_nop {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.nop :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
 
 private theorem runJvmResFast_dup {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (hv : v.isCat2 = false := by rfl) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.dup :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, v :: v :: stk, locs, jh, hp⟩ := by
@@ -234,7 +234,7 @@ private theorem runJvmResFast_dup {f pc pc0 : Nat} {prog rest : List JvmInstr}
   unfold Jvm.stepInstr; dsimp only; rw [hv]; rfl
 
 private theorem runJvmResFast_pop {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (hv : v.isCat2 = false := by rfl) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.pop :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ := by
@@ -242,7 +242,7 @@ private theorem runJvmResFast_pop {f pc pc0 : Nat} {prog rest : List JvmInstr}
   unfold Jvm.stepInstr; dsimp only; rw [hv]; rfl
 
 private theorem runJvmResFast_swap {f pc pc0 : Nat} {prog rest : List JvmInstr}
-    {a b : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {a b : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (ha : a.isCat2 = false := by rfl) (hb : b.isCat2 = false := by rfl) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.swap :: rest) ⟨pc0, a :: b :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, b :: a :: stk, locs, jh, hp⟩ := by
@@ -253,39 +253,39 @@ private theorem runJvmResFast_swap {f pc pc0 : Nat} {prog rest : List JvmInstr}
   rfl
 
 private theorem runJvmResFast_iconst {f pc pc0 : Nat} {c : UInt32} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.iconst c :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, .i32 c :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
 
 private theorem runJvmResFast_aload {f pc pc0 idx : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.aload idx :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, locs idx :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
 
 private theorem runJvmResFast_lload {f pc pc0 idx : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.lload idx :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, locs idx :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
 
 private theorem runJvmResFast_astore {f pc pc0 idx : Nat} {prog rest : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.astore idx :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
         ⟨pc + 1, stk, Jvm.setLocal locs idx v, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
 
 private theorem runJvmResFast_lstore {f pc pc0 idx : Nat} {prog rest : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.lstore idx :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
         ⟨pc + 1, stk, Jvm.setLocal locs idx v, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
 
 private theorem runJvmResFast_istore {f pc pc0 idx : Nat} {prog rest : List JvmInstr}
-    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {v : JvmVal} {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.istore idx :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
         ⟨pc + 1, stk, Jvm.setLocal locs idx v, jh, hp⟩ :=
@@ -293,7 +293,7 @@ private theorem runJvmResFast_istore {f pc pc0 idx : Nat} {prog rest : List JvmI
 
 private theorem runJvmResFast_getstatic {f pc pc0 : Nat} {cls field desc : String}
     {prog rest : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} {v : JvmVal}
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} {v : JvmVal}
     (hstat : jh.getStatic? cls field = some v) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.getstatic cls field desc :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, v :: stk, locs, jh, hp⟩ := by
@@ -304,7 +304,7 @@ private theorem runJvmResFast_getstatic {f pc pc0 : Nat} {cls field desc : Strin
 
 private theorem runJvmResFast_newClass {f pc pc0 : Nat} {cls : String}
     {prog rest : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (hne : (cls == "java/lang/StringBuilder") = false := by rfl) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.newClass cls :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, .allocRef cls :: stk, locs, jh, hp⟩ := by
@@ -316,12 +316,12 @@ private theorem runJvmResFast_newClass {f pc pc0 : Nat} {cls : String}
 
 private theorem runJvmResFast_checkcast_boxedLong {f pc pc0 : Nat} {cls : String} {x : UInt64}
     {prog rest : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit}
-    (hc : geomHooks.checkCast cls (.boxedLong x) = some (.boxedLong x) := by rfl) :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
+    (hc : geomHooks.checkCast cls (.ext (.boxedIntOffset x)) = some (.ext (.boxedIntOffset x)) := by rfl) :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.checkcast cls :: rest)
-        ⟨pc0, .boxedLong x :: stk, locs, jh, hp⟩ =
+        ⟨pc0, .ext (.boxedIntOffset x) :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
-        ⟨pc + 1, .boxedLong x :: stk, locs, jh, hp⟩ := by
+        ⟨pc + 1, .ext (.boxedIntOffset x) :: stk, locs, jh, hp⟩ := by
   refine Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) ?_ rfl
   unfold Jvm.stepInstr Jvm.evalCheckCast
   have hc' := hc
@@ -330,7 +330,7 @@ private theorem runJvmResFast_checkcast_boxedLong {f pc pc0 : Nat} {cls : String
 
 private theorem runJvmResFast_checkcast_instance {f pc pc0 addr : Nat} {targetCls objCls : String}
     {fields : List (String × JvmVal)} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit}
     (hget : jh.get? addr = some (.instance objCls fields))
     (hm : Jvm.HeapObj.matchesType geomHooks.isSubtypeOf targetCls (.instance objCls fields) = true := by
       simp [Jvm.HeapObj.matchesType]; decide) :
@@ -345,20 +345,20 @@ private theorem runJvmResFast_checkcast_instance {f pc pc0 addr : Nat} {targetCl
   simp [hm]
 
 private theorem runJvmResFast_iload {f pc pc0 idx : Nat} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.iload idx :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, locs idx :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
 
 private theorem runJvmResFast_lconst {f pc pc0 : Nat} {c : UInt64} {prog rest : List JvmInstr}
-    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.lconst c :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest ⟨pc + 1, .i64 c :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr geomHooks rfl (by simp) rfl rfl
 
 private theorem runJvmResFast_lshr {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {va : UInt64} {vb : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.lshr :: rest)
         ⟨pc0, .i32 vb :: .i64 va :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -367,7 +367,7 @@ private theorem runJvmResFast_lshr {f pc pc0 : Nat} {prog rest : List JvmInstr}
 
 private theorem runJvmResFast_land {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {va vb : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.land :: rest)
         ⟨pc0, .i64 vb :: .i64 va :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -376,7 +376,7 @@ private theorem runJvmResFast_land {f pc pc0 : Nat} {prog rest : List JvmInstr}
 
 private theorem runJvmResFast_l2i {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {va : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.l2i :: rest)
         ⟨pc0, .i64 va :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -385,7 +385,7 @@ private theorem runJvmResFast_l2i {f pc pc0 : Nat} {prog rest : List JvmInstr}
 
 private theorem runJvmResFast_f2d {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {va : Float32} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.f2d :: rest)
         ⟨pc0, .f32 va :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -394,7 +394,7 @@ private theorem runJvmResFast_f2d {f pc pc0 : Nat} {prog rest : List JvmInstr}
 
 private theorem runJvmResFast_d2f {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {va : Float} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.d2f :: rest)
         ⟨pc0, .f64 va :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -403,7 +403,7 @@ private theorem runJvmResFast_d2f {f pc pc0 : Nat} {prog rest : List JvmInstr}
 
 private theorem runJvmResFast_f2i {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {va : Float32} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.f2i :: rest)
         ⟨pc0, .f32 va :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -412,7 +412,7 @@ private theorem runJvmResFast_f2i {f pc pc0 : Nat} {prog rest : List JvmInstr}
 
 private theorem runJvmResFast_fsub {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {va vb : Float32} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.fsub :: rest)
         ⟨pc0, .f32 vb :: .f32 va :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -421,7 +421,7 @@ private theorem runJvmResFast_fsub {f pc pc0 : Nat} {prog rest : List JvmInstr}
 
 private theorem runJvmResFast_fmul {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {va vb : Float32} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.fmul :: rest)
         ⟨pc0, .f32 vb :: .f32 va :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
@@ -446,7 +446,7 @@ private theorem geomHooks_iteNonZero? (v : JvmVal) (t e : Option JvmVal) :
 
 private theorem runJvmResFast_lreturn {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : UInt64} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.lreturn :: rest)
         ⟨pc0, .i64 v :: stk, locs, jh, hp⟩ =
       some (.i64 v, ⟨pc, .i64 v :: stk, locs, jh, hp⟩) := by
@@ -455,7 +455,7 @@ private theorem runJvmResFast_lreturn {f pc pc0 : Nat} {prog rest : List JvmInst
 
 private theorem runJvmResFast_freturn {f pc pc0 : Nat} {prog rest : List JvmInstr}
     {v : Float32} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 1) prog pc (.freturn :: rest)
         ⟨pc0, .f32 v :: stk, locs, jh, hp⟩ =
       some (.f32 v, ⟨pc, .f32 v :: stk, locs, jh, hp⟩) := by
@@ -531,7 +531,7 @@ private def floorToIntBlock : List JvmInstr :=
 
 private theorem runJvmResFast_unpackOffsetXBlock {f pc pc0 slot t : Nat}
     {prog rest : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} {p : UInt64}
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} {p : UInt64}
     (hslot : locs slot = .i64 p) :
     Jvm.runJvmResFast geomHooks (f + 19) prog pc (unpackOffsetXBlock slot t ++ rest)
         ⟨pc0, stk, locs, jh, hp⟩ =
@@ -564,7 +564,7 @@ private theorem runJvmResFast_unpackOffsetXBlock {f pc pc0 slot t : Nat}
 
 private theorem runJvmResFast_unpackOffsetYBlock {f pc pc0 slot t : Nat}
     {prog rest : List JvmInstr} {stk : List JvmVal} {locs : Nat → JvmVal}
-    {jh : Jvm.JvmHeap Empty} {hp : Unit} {p : UInt64}
+    {jh : Jvm.JvmHeap GeomExt} {hp : Unit} {p : UInt64}
     (hslot : locs slot = .i64 p) :
     Jvm.runJvmResFast geomHooks (f + 19) prog pc (unpackOffsetYBlock slot t ++ rest)
         ⟨pc0, stk, locs, jh, hp⟩ =
@@ -597,7 +597,7 @@ private theorem runJvmResFast_unpackOffsetYBlock {f pc pc0 slot t : Nat}
 
 private theorem runJvmResFast_floorToIntBlock {f pc pc0 : Nat}
     {prog rest : List JvmInstr} {x : Float32} {stk : List JvmVal}
-    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap Empty} {hp : Unit} :
+    {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt} {hp : Unit} :
     Jvm.runJvmResFast geomHooks (f + 4) prog pc (floorToIntBlock ++ rest)
         ⟨pc0, .f32 x :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast geomHooks f prog (pc + 4) rest
@@ -610,7 +610,7 @@ private theorem runJvmResFast_floorToIntBlock {f pc pc0 : Nat}
   rfl
 
 /-- Bridge lemma: `GeometryExtensionsKt.floor` JVM bytecode matches `floorModel`. -/
-theorem floor_equiv (o : UInt64) (jh : Jvm.JvmHeap Empty := {}) :
+theorem floor_equiv (o : UInt64) (jh : Jvm.JvmHeap GeomExt := {}) :
     runJvm 55 GeometryExtensionsKt_floor_prog (initJvmState [(0, .i64 o)] jh) =
       some (.i64 (floorModel o)) := by
   let locs0 : Nat → JvmVal := Jvm.setLocal (fun _ => .i32 0) 0 (.i64 o)
@@ -646,7 +646,7 @@ theorem floor_equiv (o : UInt64) (jh : Jvm.JvmHeap Empty := {}) :
   rfl
 
 /-- Bridge lemma: `GeometryExtensionsKt.sideOfLine` JVM bytecode matches `sideOfLineModel`. -/
-theorem sideOfLine_equiv (point startPt endPt : UInt64) (jh : Jvm.JvmHeap Empty := {}) :
+theorem sideOfLine_equiv (point startPt endPt : UInt64) (jh : Jvm.JvmHeap GeomExt := {}) :
     runJvm 200 GeometryExtensionsKt_sideOfLine_prog
         (initJvmState [(0, .i64 point), (2, .i64 startPt), (4, .i64 endPt)] jh) =
       some (.f32 (sideOfLineModel point startPt endPt)) := by
@@ -725,13 +725,13 @@ theorem sideOfLine_equiv (point startPt endPt : UInt64) (jh : Jvm.JvmHeap Empty 
     Jvm.runJvmRes_of_runJvmResFast0 geomHooks _ _ _ _ rfl hfast]
   rfl
 
-private theorem step_neighbor_iter_head {fieldName : String} {jh : Jvm.JvmHeap Empty}
+private theorem step_neighbor_iter_head {fieldName : String} {jh : Jvm.JvmHeap GeomExt}
     {srcArrAddr dstListAddr itAddr : Nat}
     {srcElems : Array JvmVal} {idx : Nat} {dx dy : Int32}
     {locs : Nat → JvmVal}
     (hlt : idx < srcElems.size)
     (hsrc : jh.get? srcArrAddr = some (.objArray "androidx/compose/ui/unit/IntOffset" srcElems))
-    (helem : srcElems[idx] = Jvm.JvmVal.boxedLong (packOffset dx dy))
+    (helem : srcElems[idx] = boxIntOffset (packOffset dx dy))
     (hit : jh.get? itAddr = some (.instance "java/util/Iterator"
       [("arr", .heapRef srcArrAddr), ("idx", .i32 (UInt32.ofNat idx))]))
     (hidx_lt : idx < 2 ^ 32)
@@ -806,7 +806,7 @@ private theorem step_neighbor_iter_head {fieldName : String} {jh : Jvm.JvmHeap E
   simp only [hadd1]
   rfl
 
-private theorem step_neighbor_iter_tail {fieldName : String} {jh1 : Jvm.JvmHeap Empty}
+private theorem step_neighbor_iter_tail {fieldName : String} {jh1 : Jvm.JvmHeap GeomExt}
     {dstArrAddr dstListAddr : Nat} {dstElems : Array JvmVal}
     {dx dy : Int32} {o : UInt64} {locs : Nat → JvmVal}
     (hdstList1 : jh1.get? dstListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef dstArrAddr)]))
@@ -825,7 +825,7 @@ private theorem step_neighbor_iter_tail {fieldName : String} {jh1 : Jvm.JvmHeap 
         , locals := nextIterLocs dstListAddr dx dy locs
         , jvmHeap :=
             jh1.set dstArrAddr
-              (.objArray "java/lang/Object" (dstElems.push (Jvm.JvmVal.boxedLong (addPackedOffset (packOffset dx dy) o))))
+              (.objArray "java/lang/Object" (dstElems.push (boxIntOffset (addPackedOffset (packOffset dx dy) o))))
         , heap := () } := by
   dsimp [neighborIterMidTail]
   -- pc 34: lload 9
@@ -865,13 +865,13 @@ private theorem step_neighbor_iter_tail {fieldName : String} {jh1 : Jvm.JvmHeap 
   -- pc 42: goto 20
   rw [Jvm.runJvmResFast_goto geomHooks, drop20_neighborProgram]
 
-private theorem step_neighbor_iter {fieldName : String} {jh : Jvm.JvmHeap Empty}
+private theorem step_neighbor_iter {fieldName : String} {jh : Jvm.JvmHeap GeomExt}
     {srcArrAddr dstArrAddr dstListAddr itAddr : Nat}
     {srcElems dstElems : Array JvmVal} {idx : Nat} {dx dy : Int32} {o : UInt64}
     {locs : Nat → JvmVal}
     (hlt : idx < srcElems.size)
     (hsrc : jh.get? srcArrAddr = some (.objArray "androidx/compose/ui/unit/IntOffset" srcElems))
-    (helem : srcElems[idx] = Jvm.JvmVal.boxedLong (packOffset dx dy))
+    (helem : srcElems[idx] = boxIntOffset (packOffset dx dy))
     (hit : jh.get? itAddr = some (.instance "java/util/Iterator"
       [("arr", .heapRef srcArrAddr), ("idx", .i32 (UInt32.ofNat idx))]))
     (hdstList : jh.get? dstListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef dstArrAddr)]))
@@ -892,7 +892,7 @@ private theorem step_neighbor_iter {fieldName : String} {jh : Jvm.JvmHeap Empty}
         , jvmHeap :=
             (jh.set itAddr (.instance "java/util/Iterator"
               [("arr", .heapRef srcArrAddr), ("idx", .i32 (UInt32.ofNat (idx + 1)))])).set dstArrAddr
-              (.objArray "java/lang/Object" (dstElems.push (Jvm.JvmVal.boxedLong (addPackedOffset (packOffset dx dy) o))))
+              (.objArray "java/lang/Object" (dstElems.push (boxIntOffset (addPackedOffset (packOffset dx dy) o))))
         , heap := () } := by
   let jh1 := jh.set itAddr (.instance "java/util/Iterator"
     [("arr", .heapRef srcArrAddr), ("idx", .i32 (UInt32.ofNat (idx + 1)))])
@@ -910,14 +910,14 @@ private theorem neighbor_loop_run {fieldName : String}
     {srcArrAddr dstArrAddr dstListAddr itAddr : Nat}
     {srcElems : Array JvmVal} {offsets : List (Int32 × Int32)} {o : UInt64}
     (hsrc_size : srcElems.size = offsets.length)
-    (hsrc_elems : srcElems.toList = offsets.map (fun (dx, dy) => Jvm.JvmVal.boxedLong (packOffset dx dy)))
+    (hsrc_elems : srcElems.toList = offsets.map (fun (dx, dy) => boxIntOffset (packOffset dx dy)))
     (hsrc_lt32 : offsets.length < 2 ^ 32)
     (hsrc_ne_it : srcArrAddr ≠ itAddr)
     (hsrc_ne_dstArr : srcArrAddr ≠ dstArrAddr)
     (hdstList_ne_it : dstListAddr ≠ itAddr)
     (hdstList_ne_dstArr : dstListAddr ≠ dstArrAddr)
     (hdstArr_ne_it : dstArrAddr ≠ itAddr) :
-    ∀ (rem : Nat) (k : Nat) (jh : Jvm.JvmHeap Empty) (dstElems : Array JvmVal) (locs : Nat → JvmVal),
+    ∀ (rem : Nat) (k : Nat) (jh : Jvm.JvmHeap GeomExt) (dstElems : Array JvmVal) (locs : Nat → JvmVal),
       k ≤ offsets.length →
       rem = offsets.length - k →
       jh.get? srcArrAddr = some (.objArray "androidx/compose/ui/unit/IntOffset" srcElems) →
@@ -926,7 +926,7 @@ private theorem neighbor_loop_run {fieldName : String}
       jh.get? dstListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef dstArrAddr)]) →
       jh.get? dstArrAddr = some (.objArray "java/lang/Object" dstElems) →
       dstElems.toList =
-        (offsets.take k).map (fun (dx, dy) => Jvm.JvmVal.boxedLong (addPackedOffset (packOffset dx dy) o)) →
+        (offsets.take k).map (fun (dx, dy) => boxIntOffset (addPackedOffset (packOffset dx dy) o)) →
       locs 0 = .i64 o →
       locs 5 = .heapRef dstListAddr →
       locs 7 = .heapRef itAddr →
@@ -937,7 +937,7 @@ private theorem neighbor_loop_run {fieldName : String}
         jh_end.get? dstListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef dstArrAddr)]) ∧
         jh_end.get? dstArrAddr = some (.objArray "java/lang/Object" finalElems) ∧
         finalElems.toList =
-          offsets.map (fun (dx, dy) => Jvm.JvmVal.boxedLong (addPackedOffset (packOffset dx dy) o)) ∧
+          offsets.map (fun (dx, dy) => boxIntOffset (addPackedOffset (packOffset dx dy) o)) ∧
         locs_end 0 = .i64 o ∧
         locs_end 5 = .heapRef dstListAddr ∧
         locs_end 7 = .heapRef itAddr ∧
@@ -958,13 +958,13 @@ private theorem neighbor_loop_run {fieldName : String}
     have hlt_src : k < srcElems.size := by rw [hsrc_size]; exact hk_lt
     let dx := (offsets[k]'hk_lt).1
     let dy := (offsets[k]'hk_lt).2
-    have helem : srcElems[k]'hlt_src = Jvm.JvmVal.boxedLong (packOffset dx dy) := by
+    have helem : srcElems[k]'hlt_src = boxIntOffset (packOffset dx dy) := by
       have h1 : srcElems[k]'hlt_src = srcElems.toList[k]'(by simpa [hsrc_size] using hk_lt) := rfl
       rw [h1]
       simp [hsrc_elems, List.getElem_map, dx, dy]
     let jh1 := jh.set itAddr (.instance "java/util/Iterator"
       [("arr", .heapRef srcArrAddr), ("idx", .i32 (UInt32.ofNat (k + 1)))])
-    let dstElems' := dstElems.push (Jvm.JvmVal.boxedLong (addPackedOffset (packOffset dx dy) o))
+    let dstElems' := dstElems.push (boxIntOffset (addPackedOffset (packOffset dx dy) o))
     let jh2 := jh1.set dstArrAddr (.objArray "java/lang/Object" dstElems')
     let locs' := nextIterLocs dstListAddr dx dy locs
     have hstep := step_neighbor_iter (fieldName := fieldName)
@@ -986,7 +986,7 @@ private theorem neighbor_loop_run {fieldName : String}
       exact Jvm.jvmHeap_get?_set_self (by rw [Jvm.jvmHeap_get?_set_ne _ _ hdstArr_ne_it, hdstArr])
     have hdst_elems' :
         dstElems'.toList =
-          (offsets.take (k + 1)).map (fun (dx, dy) => Jvm.JvmVal.boxedLong (addPackedOffset (packOffset dx dy) o)) := by
+          (offsets.take (k + 1)).map (fun (dx, dy) => boxIntOffset (addPackedOffset (packOffset dx dy) o)) := by
       dsimp [dstElems']
       rw [Array.toList_push, hdst_elems, List.take_succ_eq_append_getElem hk_lt, List.map_append, List.map_singleton]
     rcases ih (k + 1) jh2 dstElems' locs' hk_lt (by omega) hsrc2 hit2 hdstList2 hdstArr2 hdst_elems'
@@ -1000,8 +1000,8 @@ private theorem neighbor_loop_run {fieldName : String}
     exact hrun
 
 private theorem mapM_unbox_boxedLong {α : Type} (g : JvmVal → Option UInt64)
-    (hg : ∀ v, g (.boxedLong v) = some v) (f : α → UInt64) (xs : List α) :
-    List.mapM (g ∘ fun x => Jvm.JvmVal.boxedLong (f x)) xs = some (xs.map f) := by
+    (hg : ∀ v, g (.ext (.boxedIntOffset v)) = some v) (f : α → UInt64) (xs : List α) :
+    List.mapM (g ∘ fun x => boxIntOffset (f x)) xs = some (xs.map f) := by
   induction xs with
   | nil => simp
   | cons _ _ ih => simp [Function.comp_apply, hg, List.mapM_cons, ih]
@@ -1009,7 +1009,7 @@ private theorem mapM_unbox_boxedLong {α : Type} (g : JvmVal → Option UInt64)
 private theorem run_neighbor_epilogue {fieldName : String}
     {srcArrAddr dstArrAddr dstListAddr itAddr : Nat}
     {srcElems finalElems : Array JvmVal} {offsets : List (Int32 × Int32)} {o : UInt64}
-    {jh_end : Jvm.JvmHeap Empty} {locs_end : Nat → JvmVal}
+    {jh_end : Jvm.JvmHeap GeomExt} {locs_end : Nat → JvmVal}
     (hsrc_size : srcElems.size = offsets.length)
     (hsrc_lt32 : offsets.length < 2 ^ 32)
     (hnodup : offsets.Nodup)
@@ -1019,7 +1019,7 @@ private theorem run_neighbor_epilogue {fieldName : String}
     (hdstList_e : jh_end.get? dstListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef dstArrAddr)]))
     (hdstArr_e : jh_end.get? dstArrAddr = some (.objArray "java/lang/Object" finalElems))
     (hfin_e : finalElems.toList =
-      offsets.map (fun (dx, dy) => Jvm.JvmVal.boxedLong (addPackedOffset (packOffset dx dy) o)))
+      offsets.map (fun (dx, dy) => boxIntOffset (addPackedOffset (packOffset dx dy) o)))
     (h5e : locs_end 5 = .heapRef dstListAddr)
     (h7e : locs_end 7 = .heapRef itAddr) :
     ∃ setAddr st',
@@ -1058,27 +1058,27 @@ private theorem run_neighbor_epilogue {fieldName : String}
   rw [runJvmResFast_checkcast_instance hdstList_e]
   -- pc 47: invokestatic CollectionsKt.toSet
   have hdedup :
-      (dedupJvmVals (Jvm.JvmVal.beqVal emptyEq) finalElems.toList).toArray =
-        (offsets.map fun (dx, dy) => Jvm.JvmVal.boxedLong (addPackedOffset (packOffset dx dy) o)).toArray := by
+      (dedupJvmVals (Jvm.JvmVal.beqVal geomEq) finalElems.toList).toArray =
+        (offsets.map fun (dx, dy) => boxIntOffset (addPackedOffset (packOffset dx dy) o)).toArray := by
     rw [hfin_e]
     have hmap : offsets.map (fun (dx, dy) =>
-        Jvm.JvmVal.boxedLong (Ext := Empty) (addPackedOffset (packOffset dx dy) o)) =
-        (offsets.map fun (dx, dy) => addPackedOffset (packOffset dx dy) o).map Jvm.JvmVal.boxedLong := by
+        boxIntOffset (addPackedOffset (packOffset dx dy) o)) =
+        (offsets.map fun (dx, dy) => addPackedOffset (packOffset dx dy) o).map boxIntOffset := by
       simp [List.map_map]
     rw [hmap, dedupJvmVals_boxedLong_nodup _ (packedOffsets_nodup o offsets hnodup)]
-  -- `toSet` only deduplicates by `beqVal` when every element's `equals` is modeled (boxed longs are).
+  -- `toSet` only deduplicates by `beqVal` when every element's `equals` is modeled (boxed IntOffsets are).
   have hmodeled : finalElems.toList.all (·.equalsModeled jh_end (fun e => geomHooks.beqExt e e)) = true := by
     rw [List.all_eq_true]
     intro v hv
     rw [hfin_e, List.mem_map] at hv
-    obtain ⟨_, _, rfl⟩ := hv
-    rfl
+    obtain ⟨⟨dx, dy⟩, _, rfl⟩ := hv
+    simp [beqGeomExt, Jvm.JvmVal.equalsModeled]
   rw [show (3 : Nat) = 2 + 1 by omega]
   rw [Jvm.runJvmResFast_invokestatic_step geomHooks (by
     simp [Jvm.stepInvokeStaticGeneric, Jvm.extractListArray?, hdstList_e, hdstArr_e, hmodeled]
     exact ⟨rfl, rfl, rfl⟩)]
   -- pc 48: areturn
-  let dedupArr := (dedupJvmVals (Jvm.JvmVal.beqVal emptyEq) finalElems.toList).toArray
+  let dedupArr := (dedupJvmVals (Jvm.JvmVal.beqVal geomEq) finalElems.toList).toArray
   let setArrAddr := (jh_end.alloc (.objArray "java/lang/Object" dedupArr)).1
   let h1 := (jh_end.alloc (.objArray "java/lang/Object" dedupArr)).2
   let setAddr := (h1.alloc (.instance "java/util/Set" [("arr", .heapRef setArrAddr)])).1
@@ -1096,13 +1096,13 @@ private theorem run_neighbor_epilogue {fieldName : String}
   exact mapM_unbox_boxedLong _ (fun _ => rfl) _ offsets
 
 private theorem run_neighbor_program {fieldName : String}
-    {jh : Jvm.JvmHeap Empty} {srcListAddr srcArrAddr : Nat}
+    {jh : Jvm.JvmHeap GeomExt} {srcListAddr srcArrAddr : Nat}
     {srcElems : Array JvmVal} {offsets : List (Int32 × Int32)} (o : UInt64)
     (hstat : jh.getStatic? "com/alexvanyo/composelife/geometry/GeometryExtensionsKt" fieldName = some (.heapRef srcListAddr))
     (hlist : jh.get? srcListAddr = some (.instance "java/util/List" [("arr", .heapRef srcArrAddr)]))
     (harr : jh.get? srcArrAddr = some (.objArray "androidx/compose/ui/unit/IntOffset" srcElems))
     (hsrc_size : srcElems.size = offsets.length)
-    (hsrc_elems : srcElems.toList = offsets.map (fun (dx, dy) => Jvm.JvmVal.boxedLong (packOffset dx dy)))
+    (hsrc_elems : srcElems.toList = offsets.map (fun (dx, dy) => boxIntOffset (packOffset dx dy)))
     (hsrc_lt31 : offsets.length < 2 ^ 31)
     (hnodup : offsets.Nodup) :
     ∃ setAddr st',
@@ -1263,7 +1263,7 @@ private theorem run_neighbor_program {fieldName : String}
   exact Jvm.runJvmRes_of_runJvmResFast0 geomHooks _ _ _ _ rfl (hprologue.trans (hloop.trans hepi))
 
 /-- Bridge lemma: `GeometryExtensionsKt.getMooreNeighbors` JVM bytecode matches `getMooreNeighborsModel`. -/
-theorem getMooreNeighbors_equiv (o : UInt64) {jh : Jvm.JvmHeap Empty}
+theorem getMooreNeighbors_equiv (o : UInt64) {jh : Jvm.JvmHeap GeomExt}
     (hlut : HasGeometryNeighborLuts jh) :
     ∃ setAddr st',
       runJvmRes 214 GeometryExtensionsKt_getMooreNeighbors_prog (initJvmState [(0, .i64 o)] jh) =
@@ -1278,7 +1278,7 @@ theorem getMooreNeighbors_equiv (o : UInt64) {jh : Jvm.JvmHeap Empty}
     (by simp) (by simp) (by decide) hnd
 
 /-- Bridge lemma: `GeometryExtensionsKt.getVonNeumannNeighbors` JVM bytecode matches `getVonNeumannNeighborsModel`. -/
-theorem getVonNeumannNeighbors_equiv (o : UInt64) {jh : Jvm.JvmHeap Empty}
+theorem getVonNeumannNeighbors_equiv (o : UInt64) {jh : Jvm.JvmHeap GeomExt}
     (hlut : HasGeometryNeighborLuts jh) :
     ∃ setAddr st',
       runJvmRes 122 GeometryExtensionsKt_getVonNeumannNeighbors_prog (initJvmState [(0, .i64 o)] jh) =

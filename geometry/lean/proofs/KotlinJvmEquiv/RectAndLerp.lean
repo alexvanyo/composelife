@@ -32,8 +32,8 @@ def layoutDirVal : LayoutDirectionModel → JvmVal
   | .rtl => .allocRef "androidx/compose/ui/unit/LayoutDirection.Rtl"
 
 /-- Heap containing `RectExtensionsKt$WhenMappings.$EnumSwitchMapping$0 = int[]{1, 2}`. -/
-def rectWhenMappingsHeap : Jvm.JvmHeap Empty :=
-  let (addr, h) := ({} : Jvm.JvmHeap Empty).alloc (.intArray #[1, 2])
+def rectWhenMappingsHeap : Jvm.JvmHeap GeomExt :=
+  let (addr, h) := ({} : Jvm.JvmHeap GeomExt).alloc (.intArray #[1, 2])
   h.setStatic "com/alexvanyo/composelife/geometry/RectExtensionsKt$WhenMappings"
     "$EnumSwitchMapping$0" (.heapRef addr)
 
@@ -50,7 +50,7 @@ def mkRectLerpHooks
     (offsetTimes : UInt64 → Float32 → UInt64 := fun o _ => o)
     (offsetDiv : UInt64 → Float32 → UInt64 := fun o _ => o)
     (lerpInt : Int32 → Int32 → Float32 → Int32 := fun a _ _ => a) :
-    Jvm.JvmHooks Empty Unit where
+    Jvm.JvmHooks GeomExt Unit where
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
     | "androidx/compose/ui/geometry/Rect", "getTopLeft-F1C5BW0", "()J",

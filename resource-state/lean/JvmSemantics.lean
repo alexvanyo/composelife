@@ -126,10 +126,11 @@ def normalizeRsClass : String → String
     "ResourceStateKt$asResourceState$2"
   | cls => cls
 
+/-- Structural equality on `RsExt` for `Intrinsics.areEqual`: only singletons (`ResourceState.Loading`,
+`Unit`, `COROUTINE_SUSPENDED`) are unconditionally modeled; `Throwable`/`CompositeException` (reference identity),
+`ResourceState.Failure` (delegates to `Throwable.equals`), and generic `RsVal.obj` fail closed (`false`). -/
 def beqRsExt : RsExt → RsExt → Bool
-  | .res a, .res b => decide (a = b)
-  | .throwable a, .throwable b => decide (a = b)
-  | .valList a, .valList b => decide (a = b)
+  | .res .loading, .res .loading => true
   | .unit, .unit => true
   | .coroutineSuspended, .coroutineSuspended => true
   | _, _ => false
@@ -441,6 +442,15 @@ def mkRsHooksAndCollect (resolveProg : (String × String × String) → Option (
       checkInstanceOf := checkRsInstanceOf
       checkCast := checkRsCast
       resolveStatic := resolveRsStatic
+      stepInvokeStatic := fun st cls method desc =>
+        match normalizeRsClass cls, method, desc, st.stack with
+        | "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+            .ext (.res .loading) :: .ext (.res r) :: rest
+        | "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+            .ext (.res r) :: .ext (.res .loading) :: rest =>
+          let eq := match r with | .loading => true | _ => false
+          .inl (some { st with pc := st.pc + 1, stack := .bool eq :: rest })
+        | _, _, _, _ => .inr none
     }
     (hooks0, collectRsFlowWith hooks0 resolveProg fuel (fun _ _ _ _ _ => none))
   | d + 1 =>
@@ -644,6 +654,13 @@ def mkRsHooksAndCollect (resolveProg : (String × String × String) → Option (
             | _ => .inr none
       stepInvokeStatic := fun st cls method desc =>
         match normalizeRsClass cls, method, desc with
+        | "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z" =>
+          match st.stack with
+          | .ext (.res .loading) :: .ext (.res r) :: rest
+          | .ext (.res r) :: .ext (.res .loading) :: rest =>
+            let eq := match r with | .loading => true | _ => false
+            .inl (some { st with pc := st.pc + 1, stack := .bool eq :: rest })
+          | _ => .inr none
         | "kotlin/collections/ArraysKt", "toList", "([Ljava/lang/Object;)Ljava/util/List;" =>
           match st.stack with
           | .heapRef arrAddr :: rest =>

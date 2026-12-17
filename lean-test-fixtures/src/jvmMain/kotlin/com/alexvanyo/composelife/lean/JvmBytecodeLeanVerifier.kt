@@ -171,7 +171,10 @@ object JvmBytecodeLeanVerifier {
         classEntries.forEach { (path, bytes) ->
             digest.update(path.toByteArray())
             digest.update(0)
+            digest.update(bytes.size.toString().toByteArray())
+            digest.update(0)
             digest.update(bytes)
+            digest.update(0)
         }
         val cacheKey = CompiledBytecodeCacheKey(
             leanDir = leanDir,

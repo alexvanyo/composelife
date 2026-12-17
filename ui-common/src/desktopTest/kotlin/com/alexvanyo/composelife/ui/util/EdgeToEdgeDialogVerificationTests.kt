@@ -32,9 +32,11 @@ class EdgeToEdgeDialogVerificationTests {
             theoremName = "real_edgeToEdgeDialog_equiv",
             leanBody = """
                 |theorem real_edgeToEdgeDialog_equiv
-                |    (useDefaultProps : Bool) (propsTag : String) (changed defMask : UInt32) :
-                |    let propsArg : DialogVal := if useDefaultProps then .null else .ext (.user (.dialogProps "custom"))
-                |    let expectedProps : String := if useDefaultProps then defaultDialogPropsTag else "custom"
+                |    (useDefaultProps back outside platWidth : Bool) (changed defMask : UInt32) :
+                |    let propsArg : DialogVal :=
+                |      if useDefaultProps then .null else .ext (.user (.dialogProps back outside platWidth))
+                |    let expectedProps : String :=
+                |      if useDefaultProps then defaultDialogPropsTag else formatDialogProps back outside platWidth
                 |    (∃ endSt,
                 |      Jvm.runJvmRes dialogHooks 180
                 |        UiCommon.RealJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_prog
@@ -51,7 +53,7 @@ class EdgeToEdgeDialogVerificationTests {
                 |      Jvm.runJvmRes dialogHooks 30
                 |        UiCommon.RealJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog
                 |        (initComposeState
-                |          [(0, .ext (.lambda "onDismiss" 0)), (1, .ext (.user (.dialogProps propsTag))),
+                |          [(0, .ext (.lambda "onDismiss" 0)), (1, .ext (.user (.dialogProps back outside platWidth))),
                 |           (2, .ext (.lambda "dialogContent" 0)), (3, .i32 changed), (4, .i32 defMask),
                 |           (5, .ext .composer)]) =
                 |        some (.ext .unitObj, endSt) ∧
@@ -63,8 +65,8 @@ class EdgeToEdgeDialogVerificationTests {
                 |      UiCommon.KotlinJvmBytecode.EdgeToEdgeDialog_nonAndroidKt_PlatformEdgeToEdgeDialog_lambda_0_prog :=
                 |    rfl
                 |  rw [heq, heq0]
-                |  have ⟨endSt, hr, hn, _⟩ := edgeToEdgeDialog_delegation_equiv useDefaultProps
-                |  have ⟨sr, hrr, hcr, _⟩ := edgeToEdgeDialog_recompose_equiv propsTag changed defMask
+                |  have ⟨endSt, hr, hn, _⟩ := edgeToEdgeDialog_delegation_equiv useDefaultProps back outside platWidth
+                |  have ⟨sr, hrr, hcr, _⟩ := edgeToEdgeDialog_recompose_equiv back outside platWidth changed defMask
                 |  exact ⟨⟨endSt, hr, hn⟩, ⟨sr, hrr, hcr⟩⟩
             """.trimMargin(),
         )

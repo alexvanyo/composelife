@@ -492,12 +492,38 @@ def stepComposerInterface (st : JvmState) (method _desc : String) :
     .inl (some { st with pc := st.pc + 1, stack := rest, heap := { st.heap with composer := comp' } })
   | _, _ => .inr none
 
+/-- Structural `Object.equals` hook on `TimeExt` for `Intrinsics.areEqual`: fails closed (`false`) on
+interfaces and opaque runtime handles (`.composer`, `.clock`, `.stateRef`, `.closureRef`). -/
+def hooksBeqTimeExt : TimeExt → TimeExt → Bool
+  | .period p1, .period p2 => decide (p1 = p2)
+  | .timeUnit u1, .timeUnit u2 => decide (u1 = u2)
+  | .instant e1, .instant e2 => decide (e1 = e2)
+  | .timeZone tz1, .timeZone tz2 => decide (tz1 = tz2)
+  | .durationUnit u1, .durationUnit u2 => decide (u1 = u2)
+  | .composerEmpty, .composerEmpty => true
+  | .joinedKey l1 r1, .joinedKey l2 r2 => hooksBeqTimeExt l1 l2 && hooksBeqTimeExt r1 r2
+  | .keyList xs, .keyList ys => hooksBeqTimeExtList xs ys
+  | .keyI32 v1, .keyI32 v2 => decide (v1 = v2)
+  | .keyI64 v1, .keyI64 v2 => decide (v1 = v2)
+  | .keyBool b1, .keyBool b2 => decide (b1 = b2)
+  | .keyStr s1, .keyStr s2 => decide (s1 = s2)
+  | .keyNull, .keyNull => true
+  | .keyPair a1 b1, .keyPair a2 b2 => hooksBeqTimeExt a1 a2 && hooksBeqTimeExt b1 b2
+  | .companion c1, .companion c2 => decide (c1 = c2)
+  | .unit, .unit => true
+  | _, _ => false
+where
+  hooksBeqTimeExtList : List TimeExt → List TimeExt → Bool
+    | [], [] => true
+    | x :: xs, y :: ys => hooksBeqTimeExt x y && hooksBeqTimeExtList xs ys
+    | _, _ => false
+
 /-- Hook builder parameterized by bytecode lookup (`resolveProg`) and bounded recursion depth/fuel. -/
 def mkTimeHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : Nat) :
     Jvm.JvmHooks TimeExt TimeHeap :=
   match depth with
   | 0 => {
-      beqExt := beqTimeExt
+      beqExt := hooksBeqTimeExt
       beqRefExt := beqRefTimeExt
       checkInstanceOf := checkTimeInstanceOf
       checkCast := checkTimeCast
@@ -523,7 +549,7 @@ def mkTimeHooks (resolveProg : String → Option (List JvmInstr)) (depth fuel : 
           | none => none
         | none => none
     {
-      beqExt := beqTimeExt
+      beqExt := hooksBeqTimeExt
       beqRefExt := beqRefTimeExt
       checkInstanceOf := checkTimeInstanceOf
       checkCast := checkTimeCast
