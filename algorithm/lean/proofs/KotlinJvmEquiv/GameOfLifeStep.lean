@@ -453,6 +453,14 @@ theorem algKotlinColl?_of {jh : Jvm.JvmHeap AlgExt} {a arr : Nat} {cls ec : Stri
     algKotlinColl? jh a = some (cls, arr, ec, (enc l).toArray) := by
   simp [algKotlinColl?, hc.1, hc.2, hcls]
 
+theorem enc_toArray_contains? (jh : Jvm.JvmHeap AlgExt) (l : List (Int32 × Int32)) (x : Int32 × Int32) :
+    algKotlinArrayContains? jh (enc l).toArray (encV x) = some (l.contains x) := by
+  have hx : (encV x).equalsModeled jh (fun e => algKotlinBeqExt e e) = true := by
+    simp [encV, Jvm.JvmVal.equalsModeled, algKotlinBeqExt]
+  have hl : (enc l).toArray.toList.all (·.equalsModeled jh (fun e => algKotlinBeqExt e e)) = true := by
+    simp [enc, encV, Jvm.JvmVal.equalsModeled, algKotlinBeqExt]
+  rw [algKotlinArrayContains?_of_modeled jh _ _ hx hl, enc_toArray_any]
+
 /-- `addAll` of cells into a `LinkedHashSet` of cells. -/
 theorem collAddAll_lhs : ∀ (xs acc : List (Int32 × Int32)) (jh : Jvm.JvmHeap AlgExt) (c ca : Nat) (ec : String),
     IsColl jh c "java/util/LinkedHashSet" ca ec acc → c ≠ ca →
@@ -464,12 +472,11 @@ theorem collAddAll_lhs : ∀ (xs acc : List (Int32 × Int32)) (jh : Jvm.JvmHeap 
   | x :: xs, acc, jh, c, ca, ec, hc, hne => by
     have hadd : algKotlinCollAdd jh c (encV x) =
         some (!(acc.contains x), jh.set ca (.objArray ec (enc (ins acc x)).toArray)) := by
-      simp only [algKotlinCollAdd, algKotlinColl?_of hc rfl]
-      simp only [enc_toArray_any, enc_ins]
+      simp only [algKotlinCollAdd, algKotlinColl?_of hc rfl, enc_toArray_contains?, enc_ins]
       cases hx : acc.contains x
-      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, List.push_toArray]
+      · simp only [Bool.not_false, List.push_toArray]
         rfl
-      · simp only [↓reduceIte, Bool.not_true]
+      · simp only [Bool.not_true, ↓reduceIte]
         rw [heap_set_get_self hc.2]
         rfl
     have hc' : IsColl (jh.set ca (.objArray ec (enc (ins acc x)).toArray)) c "java/util/LinkedHashSet" ca ec
@@ -647,7 +654,7 @@ theorem step_contains {s sa : Nat} {scls sec : String} {l : List (Int32 × Int32
   simp only [Jvm.stepInvokeInterfaceGeneric]
   rw [hw_iface_leaf _ _ _ _ (by intro cls; simp [show (Jvm.parseMethodParamTags "(Ljava/lang/Object;)Z").length = 1
       from rfl])]
-  simp only [algKotlinStepInterfaceLeaf, algKotlinColl?_of hs hscls, enc_toArray_any]
+  simp only [algKotlinStepInterfaceLeaf, algKotlinColl?_of hs hscls, enc_toArray_contains?]
   rfl
 
 theorem step_isEmpty {m ma : Nat} {mcls mec : String} {l : List (Int32 × Int32)}

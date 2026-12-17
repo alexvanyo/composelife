@@ -411,9 +411,14 @@ def mkTimeCoroHooks (depth fuel : Nat) : Jvm.JvmHooks TimeCoroExt TimeCoroHeap :
         | "kotlin/coroutines/jvm/internal/SuspendLambda", "<init>", "(ILkotlin/coroutines/Continuation;)V",
             _cont :: .i32 arity :: .heapRef addr :: rest =>
           if arity == 2 then
-            match coroSetField st.jvmHeap addr "label" (.i32 0) with
-            | some jh' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
-            | none => .inr none
+            match st.jvmHeap.get? addr with
+            | some (.instance objCls _) =>
+              if isCoroSubtypeOf objCls "kotlin/coroutines/jvm/internal/SuspendLambda" then
+                match coroSetField st.jvmHeap addr "label" (.i32 0) with
+                | some jh' => .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+                | none => .inr none
+              else .inr none
+            | _ => .inr none
           else .inr none
         | "com/alexvanyo/composelife/timeutil/PeriodUntilKt$periodUntil$2$1", "<init>",
             "(Lkotlinx/datetime/DateTimeUnit;Lkotlin/time/Instant;Lkotlinx/datetime/TimeZone;Lkotlin/time/Clock;Lkotlin/coroutines/Continuation;)V",

@@ -142,11 +142,11 @@ def timeOpaqueConsts : NameSet :=
     |>.insert ``Jvm.i64ToFloat
     |>.insert ``Jvm.i32ToFloat
     |>.insert ``Jvm.floatToI64
-    |>.insert ``Compose.startMovableGroup
+    |>.insert ``Compose.startMovableGroup?
     |>.insert ``Compose.endMovableGroup
-    |>.insert ``Compose.checkChangedSlot
-    |>.insert ``Compose.readRememberSlot
-    |>.insert ``Compose.writeRememberSlot
+    |>.insert ``Compose.checkChangedSlot?
+    |>.insert ``Compose.readRememberSlot?
+    |>.insert ``Compose.writeRememberSlot?
     |>.insert ``Compose.allocState
     |>.insert ``Compose.readState
 

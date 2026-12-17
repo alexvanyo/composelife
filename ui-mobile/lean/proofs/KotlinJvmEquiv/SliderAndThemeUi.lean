@@ -102,10 +102,37 @@ private def themeLam1Sig : String :=
 def themeLambdaInitHeap (u : SliderThemeUserHeap := default) : SliderThemeHeap :=
   { composer := Compose.startRestartGroup {} 0, user := u }
 
+/-- Material3 `SliderState` preconditions: `require(steps >= 0)` and non-empty non-NaN `valueRange`. -/
+def isValidSliderSteps (steps : UInt32) : Bool :=
+  !steps.toBitVec.slt 0#32
+
+def isValidSliderRange (rStart rEnd : Float32) : Bool :=
+  !rStart.isNaN && !rEnd.isNaN && decide (rStart ≤ rEnd)
+
+private def sliderUserInvokeVirtual (st : Jvm.JvmState SliderThemeExt SliderThemeHeap)
+    (cls method _desc : String) (args : List SliderThemeVal) :
+    Option (Option SliderThemeVal × Jvm.JvmHeap SliderThemeExt × SliderThemeHeap) :=
+  match cls, method, args with
+  | "androidx/compose/material3/SliderState", "setValue",
+      [.ext (.user (.sliderStateObj _ _ rStart rEnd)), .f32 v] =>
+    if isValidSliderRange rStart rEnd then
+      some (none, st.jvmHeap, { st.heap with user := { st.heap.user with sliderValueSet := some v.toBits } })
+    else none
+  | "androidx/compose/runtime/ProvidableCompositionLocal", "provides",
+      [.ext (.user .localAppliedKey), .boxedBool b] =>
+    some (some (.ext (.user (.provided b))), st.jvmHeap, st.heap)
+  | "com/alexvanyo/composelife/resourcestate/ResourceState$Success", "getValue", [.ext (.user (.resSuccess cfg))] =>
+    some (some (.ext (.user (.darkCfg cfg))), st.jvmHeap, st.heap)
+  | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "colorScheme",
+      [.ext (.user .themeSingleton), darkVal, .ext .composer, _] =>
+    (extractBool? darkVal).map fun b =>
+      (some (.ext (.user (.colorSchemeTag (if b then "dark" else "light")))), st.jvmHeap, st.heap)
+  | _, _, _ => none
+
 /-- Compositional Compose JVM hooks for `PlatformSlider_nonAndroidKt` and `ThemeKt`.
     Preserves `steps`, `valueRange`, `sliderState`, `interactionSource`, `colors`, and `typography`,
     threads `(st.jvmHeap, st.heap)` through child lambdas, captures exact `recordRecompose` arguments,
-    and fails closed on invalid arguments or child failure. -/
+    and fails closed on invalid arguments (including `steps < 0` or empty/NaN `valueRange`) or child failure. -/
 def sliderThemeHooks
     (runProviderBody : String → List SliderThemeVal → Jvm.JvmHeap SliderThemeExt → SliderThemeHeap →
       Option (List UiNode × Jvm.JvmHeap SliderThemeExt × SliderThemeHeap))
@@ -169,26 +196,15 @@ def sliderThemeHooks
           [.ext (.user (.prefsProvider pid))] =>
         some (some (.ext (.user (.composeLifePrefs pid))), st.jvmHeap, st.heap)
       | _, _, _ => none)
-    (userInvokeVirtual := fun st cls method _ args =>
-      match cls, method, args with
-      | "androidx/compose/material3/SliderState", "setValue", [.ext (.user (.sliderStateObj _ _ _ _)), .f32 v] =>
-        some (none, st.jvmHeap, { st.heap with user := { st.heap.user with sliderValueSet := some v.toBits } })
-      | "androidx/compose/runtime/ProvidableCompositionLocal", "provides",
-          [.ext (.user .localAppliedKey), .boxedBool b] =>
-        some (some (.ext (.user (.provided b))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/resourcestate/ResourceState$Success", "getValue", [.ext (.user (.resSuccess cfg))] =>
-        some (some (.ext (.user (.darkCfg cfg))), st.jvmHeap, st.heap)
-      | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "colorScheme",
-          [.ext (.user .themeSingleton), darkVal, .ext .composer, _] =>
-        (extractBool? darkVal).map fun b =>
-          (some (.ext (.user (.colorSchemeTag (if b then "dark" else "light")))), st.jvmHeap, st.heap)
-      | _, _, _ => none)
+    (userInvokeVirtual := sliderUserInvokeVirtual)
     (userInvokeSpecial := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/material3/SliderState", "<init>",
           [.allocRef "androidx/compose/material3/SliderState", .f32 initVal, .i32 steps,
            .ext (.user (.valueRangeObj rStart rEnd))] =>
-        some (some (.ext (.user (.sliderStateObj initVal.toBits steps rStart rEnd))), st.jvmHeap, st.heap)
+        if isValidSliderSteps steps && isValidSliderRange rStart rEnd then
+          some (some (.ext (.user (.sliderStateObj initVal.toBits steps rStart rEnd))), st.jvmHeap, st.heap)
+        else none
       | "androidx/compose/material3/Typography", "<init>",
           .allocRef "androidx/compose/material3/Typography" :: _ =>
         some (some (.ext (.user (.typographyObj "default"))), st.jvmHeap, st.heap)
@@ -331,20 +347,289 @@ private def expectedSliderNode (value rangeStart rangeEnd : Float32) (steps : UI
      ("enabled", if enabled then "true" else "false"),
      ("hasOnFinished", if hasOnFinished then "true" else "false")] [] []]
 
-private def runPlatformSliderCheck (value rangeStart rangeEnd : Float32) (steps : UInt32)
-    (colors : SliderColorsModel) (enabled hasOnFinished : Bool) :
-    Option (Jvm.JvmVal SliderThemeExt × List UiNode × Bool × Option UInt32) :=
-  match Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
-      PlatformSlider_nonAndroidKt_PlatformSlider_prog
-      (platformSliderInitState value rangeStart rangeEnd steps colors enabled hasOnFinished) with
-  | some (ret, endSt) =>
-    some (ret, endSt.heap.rootNodes, endSt.heap.updateScopeLambda.isSome, endSt.heap.user.sliderValueSet)
-  | none => none
+private def stepFastUntil (hooks : Jvm.JvmHooks SliderThemeExt SliderThemeHeap) (stopPc : Nat) :
+    Nat → List Jvm.JvmInstr → Nat → List Jvm.JvmInstr →
+    Jvm.JvmState SliderThemeExt SliderThemeHeap →
+    Option (Nat × List Jvm.JvmInstr × Jvm.JvmState SliderThemeExt SliderThemeHeap)
+  | 0, _, _, _, _ => none
+  | fuel + 1, prog, pc, instrs, st =>
+    if pc == stopPc then some (fuel + 1, instrs, st)
+    else match instrs with
+    | [] => none
+    | .goto target :: _ =>
+      stepFastUntil hooks stopPc fuel prog target (prog.drop target) { st with pc := target }
+    | .ifeq target :: rest =>
+      match st.stack with
+      | v :: srest =>
+        match hooks.isZero? v with
+        | some true => stepFastUntil hooks stopPc fuel prog target (prog.drop target) { st with pc := target, stack := srest }
+        | some false => stepFastUntil hooks stopPc fuel prog (pc + 1) rest { st with pc := pc + 1, stack := srest }
+        | none => none
+      | _ => none
+    | .ifne target :: rest =>
+      match st.stack with
+      | v :: srest =>
+        match hooks.isZero? v with
+        | some true => stepFastUntil hooks stopPc fuel prog (pc + 1) rest { st with pc := pc + 1, stack := srest }
+        | some false => stepFastUntil hooks stopPc fuel prog target (prog.drop target) { st with pc := target, stack := srest }
+        | none => none
+      | _ => none
+    | .if_icmpeq target :: rest =>
+      match st.stack with
+      | b :: a :: srest =>
+        match a.asI32?, b.asI32? with
+        | some va, some vb =>
+          if va == vb then stepFastUntil hooks stopPc fuel prog target (prog.drop target) { st with pc := target, stack := srest }
+          else stepFastUntil hooks stopPc fuel prog (pc + 1) rest { st with pc := pc + 1, stack := srest }
+        | _, _ => none
+      | _ => none
+    | .if_icmpne target :: rest =>
+      match st.stack with
+      | b :: a :: srest =>
+        match a.asI32?, b.asI32? with
+        | some va, some vb =>
+          if va != vb then stepFastUntil hooks stopPc fuel prog target (prog.drop target) { st with pc := target, stack := srest }
+          else stepFastUntil hooks stopPc fuel prog (pc + 1) rest { st with pc := pc + 1, stack := srest }
+        | _, _ => none
+      | _ => none
+    | .ifnull target :: rest =>
+      match st.stack with
+      | v :: srest =>
+        if v.isNull then stepFastUntil hooks stopPc fuel prog target (prog.drop target) { st with pc := target, stack := srest }
+        else stepFastUntil hooks stopPc fuel prog (pc + 1) rest { st with pc := pc + 1, stack := srest }
+      | _ => none
+    | .if_acmpne target :: rest =>
+      match st.stack with
+      | b :: a :: srest =>
+        match Jvm.JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
+        | some true => stepFastUntil hooks stopPc fuel prog (pc + 1) rest { st with pc := pc + 1, stack := srest }
+        | some false => stepFastUntil hooks stopPc fuel prog target (prog.drop target) { st with pc := target, stack := srest }
+        | none => none
+      | _ => none
+    | instr :: rest =>
+      if Jvm.isBranchInstr instr then none
+      else match instr with
+      | .i2l => none
+      | _ =>
+        match Jvm.stepInstr hooks instr { st with pc := pc } with
+        | .inl (some st') =>
+          if st'.pc == pc + 1 then stepFastUntil hooks stopPc fuel prog (pc + 1) rest st'
+          else none
+        | _ => none
+
+private theorem runJvmResFast_of_stepFastUntil
+    (hooks : Jvm.JvmHooks SliderThemeExt SliderThemeHeap) (stopPc : Nat) :
+    ∀ (fuel : Nat) (prog : List Jvm.JvmInstr) (pc : Nat) (instrs : List Jvm.JvmInstr)
+      (st : Jvm.JvmState SliderThemeExt SliderThemeHeap)
+      (rem : Nat) (instrs' : List Jvm.JvmInstr) (st' : Jvm.JvmState SliderThemeExt SliderThemeHeap),
+      stepFastUntil hooks stopPc fuel prog pc instrs st = some (rem, instrs', st') →
+      Jvm.runJvmResFast hooks fuel prog pc instrs st =
+        Jvm.runJvmResFast hooks rem prog stopPc instrs' st'
+  | 0, _, _, _, _, _, _, _, h => by simp [stepFastUntil] at h
+  | fuel + 1, prog, pc, instrs, st, rem, instrs', st', h => by
+    unfold stepFastUntil at h
+    split at h
+    · rename_i heq
+      have hpc : pc = stopPc := by simpa using heq
+      injection h with h1
+      rcases h1 with ⟨rfl, rfl, rfl⟩
+      subst hpc
+      rfl
+    · split at h
+      · simp at h
+      · rename_i target _
+        simp only [Jvm.runJvmResFast, Jvm.isBranchInstr, Jvm.dispatchBranch, ↓reduceIte]
+        exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog target (prog.drop target)
+          { st with pc := target } rem instrs' st' h
+      · rename_i target rest
+        simp only [Jvm.runJvmResFast, Jvm.isBranchInstr, Jvm.dispatchBranch, ↓reduceIte]
+        cases hstk : st.stack with
+        | nil => simp [hstk] at h
+        | cons v srest =>
+          simp only [hstk] at h ⊢
+          cases hz : hooks.isZero? v with
+          | none => simp [hz] at h
+          | some b =>
+            simp only [hz] at h ⊢
+            cases b with
+            | true => exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog target (prog.drop target) _ rem instrs' st' h
+            | false => exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog (pc + 1) rest _ rem instrs' st' h
+      · rename_i target rest
+        simp only [Jvm.runJvmResFast, Jvm.isBranchInstr, Jvm.dispatchBranch, ↓reduceIte]
+        cases hstk : st.stack with
+        | nil => simp [hstk] at h
+        | cons v srest =>
+          simp only [hstk] at h ⊢
+          cases hz : hooks.isZero? v with
+          | none => simp [hz] at h
+          | some b =>
+            simp only [hz] at h ⊢
+            cases b with
+            | true => exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog (pc + 1) rest _ rem instrs' st' h
+            | false => exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog target (prog.drop target) _ rem instrs' st' h
+      · rename_i target rest
+        simp only [Jvm.runJvmResFast, Jvm.isBranchInstr, Jvm.dispatchBranch, ↓reduceIte]
+        cases hstk : st.stack with
+        | nil => simp [hstk] at h
+        | cons b s1 =>
+          cases s1 with
+          | nil => simp [hstk] at h
+          | cons a srest =>
+            simp only [hstk] at h ⊢
+            cases ha : a.asI32? with
+            | none => simp [ha] at h
+            | some va =>
+              cases hb : b.asI32? with
+              | none => simp [ha, hb] at h
+              | some vb =>
+                simp only [ha, hb] at h ⊢
+                split at h
+                · rename_i heq; simp only [heq, ↓reduceIte]
+                  exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog target (prog.drop target) _ rem instrs' st' h
+                · rename_i hne; simp only [hne]
+                  exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog (pc + 1) rest _ rem instrs' st' h
+      · rename_i target rest
+        simp only [Jvm.runJvmResFast, Jvm.isBranchInstr, Jvm.dispatchBranch, ↓reduceIte]
+        cases hstk : st.stack with
+        | nil => simp [hstk] at h
+        | cons b s1 =>
+          cases s1 with
+          | nil => simp [hstk] at h
+          | cons a srest =>
+            simp only [hstk] at h ⊢
+            cases ha : a.asI32? with
+            | none => simp [ha] at h
+            | some va =>
+              cases hb : b.asI32? with
+              | none => simp [ha, hb] at h
+              | some vb =>
+                simp only [ha, hb] at h ⊢
+                by_cases hcmp : (va == vb) = true
+                · simp only [bne, hcmp, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h ⊢
+                  exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog (pc + 1) rest _ rem instrs' st' h
+                · have hcmpF : (va == vb) = false := Bool.eq_false_iff.mpr hcmp
+                  simp only [bne, hcmpF, Bool.not_false, ↓reduceIte] at h ⊢
+                  exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog target (prog.drop target) _ rem instrs' st' h
+      · rename_i target rest
+        simp only [Jvm.runJvmResFast, Jvm.isBranchInstr, Jvm.dispatchBranch, ↓reduceIte]
+        cases hstk : st.stack with
+        | nil => simp [hstk] at h
+        | cons v srest =>
+          simp only [hstk] at h ⊢
+          split at h
+          · rename_i hn; simp only [hn]
+            exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog target (prog.drop target) _ rem instrs' st' h
+          · rename_i hn; simp only [hn]
+            exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog (pc + 1) rest _ rem instrs' st' h
+      · rename_i target rest
+        simp only [Jvm.runJvmResFast, Jvm.isBranchInstr, Jvm.dispatchBranch, ↓reduceIte]
+        cases hstk : st.stack with
+        | nil => simp [hstk] at h
+        | cons b s1 =>
+          cases s1 with
+          | nil => simp [hstk] at h
+          | cons a srest =>
+            simp only [hstk] at h ⊢
+            cases hr : Jvm.JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
+            | none => simp [hr] at h
+            | some eq =>
+              simp only [hr] at h ⊢
+              cases eq with
+              | true => exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog (pc + 1) rest _ rem instrs' st' h
+              | false => exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog target (prog.drop target) _ rem instrs' st' h
+      · rename_i instr rest _ _ _ _ _ _ _
+        split at h
+        · simp at h
+        · rename_i hnb
+          have hbr : Jvm.isBranchInstr instr = false := Bool.eq_false_iff.mpr hnb
+          split at h
+          · simp at h
+          · rename_i hni2l
+            cases hs : Jvm.stepInstr hooks instr { st with pc := pc } with
+            | inr _ => simp [hs] at h
+            | inl o =>
+              cases o with
+              | none => simp [hs] at h
+              | some st1 =>
+                simp only [hs] at h
+                split at h
+                · rename_i hpc1
+                  have hpc1' : st1.pc = pc + 1 := by simpa using hpc1
+                  rw [Jvm.runJvmResFast_step_of_stepInstr (hooks := hooks) hbr (fun h2 => hni2l h2.1) hs hpc1']
+                  exact runJvmResFast_of_stepFastUntil hooks stopPc fuel prog (pc + 1) rest st1 rem instrs' st' h
+                · simp at h
+
+private theorem platformSlider_step_init
+    (f pc0 : Nat) (rest : List Jvm.JvmInstr) (initVal rStart rEnd : Float32) (steps : UInt32)
+    (stk : List SliderThemeVal) (locs : Nat → SliderThemeVal)
+    (jh : Jvm.JvmHeap SliderThemeExt) (hp : SliderThemeHeap)
+    (hSteps : isValidSliderSteps steps = true) (hRange : isValidSliderRange rStart rEnd = true) :
+    Jvm.runJvmResFast sliderThemeBaseHooks (f + 1) PlatformSlider_nonAndroidKt_PlatformSlider_prog 243
+      (.invokespecial "androidx/compose/material3/SliderState" "<init>"
+        "(FILkotlin/ranges/ClosedFloatingPointRange;)V" :: rest)
+      ⟨pc0, .ext (.user (.valueRangeObj rStart rEnd)) :: .i32 steps :: .f32 initVal ::
+        .allocRef "androidx/compose/material3/SliderState" ::
+        .allocRef "androidx/compose/material3/SliderState" :: stk, locs, jh, hp⟩ =
+    Jvm.runJvmResFast sliderThemeBaseHooks f PlatformSlider_nonAndroidKt_PlatformSlider_prog 244 rest
+      ⟨244, .ext (.user (.sliderStateObj initVal.toBits steps rStart rEnd)) :: stk, locs, jh, hp⟩ := by
+  apply Jvm.runJvmResFast_invokespecial_step
+  have hCond : (isValidSliderSteps steps && isValidSliderRange rStart rEnd) = true := by
+    simp [hSteps, hRange]
+  unfold Jvm.stepInvokeSpecialGeneric sliderThemeBaseHooks sliderThemeHooks
+  dsimp only [mkComposeHooks]
+  have hpop :
+      popArgs
+        ((liftedDescArity "androidx/compose/material3/SliderState" "<init>"
+            "(FILkotlin/ranges/ClosedFloatingPointRange;)V").getD
+          (countDescArgs "(FILkotlin/ranges/ClosedFloatingPointRange;)V") + 1)
+        (.ext (.user (.valueRangeObj rStart rEnd)) :: .i32 steps :: .f32 initVal ::
+          .allocRef "androidx/compose/material3/SliderState" ::
+          .allocRef "androidx/compose/material3/SliderState" :: stk) =
+      some ([.allocRef "androidx/compose/material3/SliderState", .f32 initVal, .i32 steps,
+          .ext (.user (.valueRangeObj rStart rEnd))],
+        .allocRef "androidx/compose/material3/SliderState" :: stk) := rfl
+  rw [hpop]
+  simp [hCond]
+
+private theorem platformSlider_step_setValue
+    (f pc0 : Nat) (rest : List Jvm.JvmInstr) (initBits steps : UInt32) (rStart rEnd v : Float32)
+    (stk : List SliderThemeVal) (locs : Nat → SliderThemeVal)
+    (jh : Jvm.JvmHeap SliderThemeExt) (hp : SliderThemeHeap)
+    (hRange : isValidSliderRange rStart rEnd = true) :
+    Jvm.runJvmResFast sliderThemeBaseHooks (f + 1) PlatformSlider_nonAndroidKt_PlatformSlider_prog 261
+      (.invokevirtual "androidx/compose/material3/SliderState" "setValue" "(F)V" :: rest)
+      ⟨pc0, .f32 v :: .ext (.user (.sliderStateObj initBits steps rStart rEnd)) :: stk, locs, jh, hp⟩ =
+    Jvm.runJvmResFast sliderThemeBaseHooks f PlatformSlider_nonAndroidKt_PlatformSlider_prog 262 rest
+      ⟨262, stk, locs, jh, { hp with user := { hp.user with sliderValueSet := some v.toBits } }⟩ := by
+  apply Jvm.runJvmResFast_invokevirtual_step
+  have hConst : Jvm.stepInvokeVirtualGeneric sliderThemeBaseHooks
+      ⟨261, .f32 v :: .ext (.user (.sliderStateObj initBits steps rStart rEnd)) :: stk, locs, jh, hp⟩
+      "androidx/compose/material3/SliderState" "setValue" "(F)V" =
+      Jvm.stepInvokeVirtualGeneric
+        (mkComposeHooks (descArity := liftedDescArity)
+          (userInvokeVirtual := fun _ _ _ _ _ =>
+            sliderUserInvokeVirtual
+              ⟨261, .f32 v :: .ext (.user (.sliderStateObj initBits steps rStart rEnd)) :: stk, locs, jh, hp⟩
+              "androidx/compose/material3/SliderState" "setValue" "(F)V"
+              [.ext (.user (.sliderStateObj initBits steps rStart rEnd)), .f32 v]))
+        ⟨261, .f32 v :: .ext (.user (.sliderStateObj initBits steps rStart rEnd)) :: stk, locs, jh, hp⟩
+        "androidx/compose/material3/SliderState" "setValue" "(F)V" := rfl
+  have hU : sliderUserInvokeVirtual
+      ⟨261, .f32 v :: .ext (.user (.sliderStateObj initBits steps rStart rEnd)) :: stk, locs, jh, hp⟩
+      "androidx/compose/material3/SliderState" "setValue" "(F)V"
+      [.ext (.user (.sliderStateObj initBits steps rStart rEnd)), .f32 v] =
+      some (none, jh, { hp with user := { hp.user with sliderValueSet := some v.toBits } }) := by
+    simp [sliderUserInvokeVirtual, hRange]
+  rw [hConst, hU]
+  rfl
 
 /-- `PlatformSlider` constructs `SliderState(value, steps, valueRange)`, updates `sliderState.value = value`,
     and emits `Slider` preserving `steps`, `valueRange`, `colors`, `interactionSource`, `enabled`, and callbacks,
-    universally over symbolic `value`, `rangeStart`, `rangeEnd`, `steps`, `colors`, `enabled`, `hasOnFinished`. -/
+    universally over symbolic `value`, valid `rangeStart ≤ rangeEnd` (non-NaN), non-negative `steps`,
+    `colors`, `enabled`, and `hasOnFinished`. -/
 theorem platformSlider_ui_equiv (value rangeStart rangeEnd : Float32) (steps : UInt32)
+    (hSteps : isValidSliderSteps steps = true)
+    (hRange : isValidSliderRange rangeStart rangeEnd = true)
     (colors : SliderColorsModel) (enabled hasOnFinished : Bool) :
     ∃ endSt,
       Jvm.runJvmRes sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog
@@ -353,21 +638,57 @@ theorem platformSlider_ui_equiv (value rangeStart rangeEnd : Float32) (steps : U
       endSt.heap.rootNodes = expectedSliderNode value rangeStart rangeEnd steps colors enabled hasOnFinished ∧
       endSt.heap.updateScopeLambda.isSome = true ∧
       endSt.heap.user.sliderValueSet = some value.toBits := by
-  have hcheck : runPlatformSliderCheck value rangeStart rangeEnd steps colors enabled hasOnFinished =
+  have hcheck : ∃ f1 rest1 pc1 stk1 locs1 jh1 hp1 f2 rest2 pc2 stk2 locs2 jh2 hp2,
+      stepFastUntil sliderThemeBaseHooks 243 400
+        PlatformSlider_nonAndroidKt_PlatformSlider_prog 0 PlatformSlider_nonAndroidKt_PlatformSlider_prog
+        (platformSliderInitState value rangeStart rangeEnd steps colors enabled hasOnFinished) =
+      some (f1 + 1,
+        .invokespecial "androidx/compose/material3/SliderState" "<init>"
+          "(FILkotlin/ranges/ClosedFloatingPointRange;)V" :: rest1,
+        ⟨pc1, .ext (.user (.valueRangeObj rangeStart rangeEnd)) :: .i32 steps :: .f32 value ::
+          .allocRef "androidx/compose/material3/SliderState" ::
+          .allocRef "androidx/compose/material3/SliderState" :: stk1, locs1, jh1, hp1⟩) ∧
+      stepFastUntil sliderThemeBaseHooks 261 f1
+        PlatformSlider_nonAndroidKt_PlatformSlider_prog 244 rest1
+        ⟨244, .ext (.user (.sliderStateObj value.toBits steps rangeStart rangeEnd)) :: stk1, locs1, jh1, hp1⟩ =
+      some (f2 + 1,
+        .invokevirtual "androidx/compose/material3/SliderState" "setValue" "(F)V" :: rest2,
+        ⟨pc2, .f32 value :: .ext (.user (.sliderStateObj value.toBits steps rangeStart rangeEnd)) :: stk2,
+          locs2, jh2, hp2⟩) ∧
+      (match Jvm.runJvmResFast sliderThemeBaseHooks f2 PlatformSlider_nonAndroidKt_PlatformSlider_prog 262 rest2
+          ⟨262, stk2, locs2, jh2, { hp2 with user := { hp2.user with sliderValueSet := some value.toBits } }⟩ with
+        | some (ret, endSt) =>
+          some (ret, endSt.heap.rootNodes, endSt.heap.updateScopeLambda.isSome, endSt.heap.user.sliderValueSet)
+        | none => none) =
       some (.unit, expectedSliderNode value rangeStart rangeEnd steps colors enabled hasOnFinished,
         true, some value.toBits) := by
-    cases enabled <;> cases hasOnFinished <;> rfl
-  unfold runPlatformSliderCheck at hcheck
-  cases hr : Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
+    cases enabled <;> cases hasOnFinished <;> exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, rfl, rfl⟩
+  rcases hcheck with ⟨f1, rest1, pc1, stk1, locs1, jh1, hp1, f2, rest2, pc2, stk2, locs2, jh2, hp2, hs1, hs2, htail⟩
+  let st1' : Jvm.JvmState SliderThemeExt SliderThemeHeap :=
+    ⟨244, .ext (.user (.sliderStateObj value.toBits steps rangeStart rangeEnd)) :: stk1, locs1, jh1, hp1⟩
+  let st2' : Jvm.JvmState SliderThemeExt SliderThemeHeap :=
+    ⟨262, stk2, locs2, jh2, { hp2 with user := { hp2.user with sliderValueSet := some value.toBits } }⟩
+  have hrun : Jvm.runJvmResFast sliderThemeBaseHooks 400 PlatformSlider_nonAndroidKt_PlatformSlider_prog 0
       PlatformSlider_nonAndroidKt_PlatformSlider_prog
-      (platformSliderInitState value rangeStart rangeEnd steps colors enabled hasOnFinished) with
-  | none => simp [hr] at hcheck
+      (platformSliderInitState value rangeStart rangeEnd steps colors enabled hasOnFinished) =
+      Jvm.runJvmResFast sliderThemeBaseHooks f2 PlatformSlider_nonAndroidKt_PlatformSlider_prog 262 rest2 st2' := by
+    rw [runJvmResFast_of_stepFastUntil sliderThemeBaseHooks 243 400 _ 0 _ _ _ _ _ hs1]
+    rw [platformSlider_step_init f1 pc1 rest1 value rangeStart rangeEnd steps stk1 locs1 jh1 hp1 hSteps hRange]
+    rw [runJvmResFast_of_stepFastUntil sliderThemeBaseHooks 261 f1 _ 244 rest1 st1' _ _ _ hs2]
+    exact platformSlider_step_setValue f2 pc2 rest2 value.toBits steps rangeStart rangeEnd value stk2 locs2 jh2 hp2 hRange
+  change (match Jvm.runJvmResFast sliderThemeBaseHooks f2 PlatformSlider_nonAndroidKt_PlatformSlider_prog 262 rest2 st2' with
+    | some (ret, endSt) =>
+      some (ret, endSt.heap.rootNodes, endSt.heap.updateScopeLambda.isSome, endSt.heap.user.sliderValueSet)
+    | none => none) = _ at htail
+  cases hr : Jvm.runJvmResFast sliderThemeBaseHooks f2 PlatformSlider_nonAndroidKt_PlatformSlider_prog 262 rest2 st2' with
+  | none => simp [hr] at htail
   | some p =>
     cases p with
     | mk r endSt =>
-      simp only [hr, Option.some.injEq, Prod.mk.injEq] at hcheck
-      rcases hcheck with ⟨rfl, h1, h2, h3⟩
-      exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl hr, h1, h2, h3⟩
+      simp only [hr, Option.some.injEq, Prod.mk.injEq] at htail
+      rcases htail with ⟨rfl, hn, hu, hv⟩
+      rw [← hrun] at hr
+      exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast _ _ _ 0 _ _ _ rfl rfl hr, hn, hu, hv⟩
 
 private def runPlatformSliderSkipAndRecompose (enabled hasOnFinished : Bool) :
     Option (SliderThemeVal × SliderThemeVal × Bool × List UiNode ×

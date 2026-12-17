@@ -55,35 +55,29 @@ def sceneHooks2 : Jvm.JvmHooks SceneExt SceneHeap := mkSceneHooks2 sceneResolveP
 private abbrev contentLambdaTag : String :=
   "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/SinglePaneScene.content$lambda$0:(Lcom/alexvanyo/composelife/navigation3/scene/SinglePaneScene;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
-private theorem sceneBeqExt_eq_beq (e1 e2 : SceneExt)
-    (hm1 : sceneBeqExt e1 e1 = true) (hm2 : sceneBeqExt e2 e2 = true) :
-    sceneBeqExt e1 e2 = (e1 == e2) := by
-  cases e1 <;> cases e2 <;> simp [sceneBeqExt] at hm1 hm2 ⊢
-  all_goals (rw [Bool.eq_iff_iff]; simp [beq_iff_eq])
-
-private theorem runJvm_step_areEqual_scene (hooks : Jvm.JvmHooks SceneExt SceneHeap)
+private theorem runJvm_step_areEqual_extEq (hooks : Jvm.JvmHooks SceneExt SceneHeap)
     (hbeq : hooks.beqExt = sceneBeqExt)
+    (hstat : hooks.stepInvokeStatic = sceneBaseHooks.stepInvokeStatic)
     (fuel pc nextPc : Nat) (prog : List JvmInstr) (locs : Nat → ScVal) (jh : Jvm.JvmHeap SceneExt) (hp : SceneHeap)
-    (e1 e2 : SceneExt) (rest : List ScVal)
+    (e1 e2 : SceneExt) (eq : Bool) (rest : List ScVal)
     (hnext : pc + 1 = nextPc)
     (hinstr : prog[pc]? =
       some (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z"))
-    (hm1 : sceneBeqExt e1 e1 = true := by simp [sceneBeqExt])
-    (hm2 : sceneBeqExt e2 e2 = true := by simp [sceneBeqExt]) :
+    (hu1 : sceneBeqExt e1 e1 = false)
+    (heq : hp.extEq e1 e2 = some eq) :
     Jvm.runJvm hooks (fuel + 1) prog ⟨pc, .ext e2 :: .ext e1 :: rest, locs, jh, hp⟩ =
-    Jvm.runJvm hooks fuel prog ⟨nextPc, .bool (e1 == e2) :: rest, locs, jh, hp⟩ := by
+    Jvm.runJvm hooks fuel prog ⟨nextPc, .bool eq :: rest, locs, jh, hp⟩ := by
   subst hnext
-  have h1 : (Jvm.JvmVal.ext e1).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact hm1
-  have h2 : (Jvm.JvmVal.ext e2).equalsModeled jh (fun e => hooks.beqExt e e) = true := by
-    rw [hbeq]; exact hm2
-  have hEq : sceneBeqExt e1 e2 = (e1 == e2) := sceneBeqExt_eq_beq e1 e2 hm1 hm2
-  have hStep := Jvm.stepInstr_areEqual hooks (pc := pc) (a := .ext e1) (b := .ext e2)
-    (stkRest := rest) (locs := locs) (jh := jh) (hp := hp) h1 h2
   rw [Jvm.runJvm, hinstr]
-  dsimp only
-  rw [hStep]
-  simp only [Jvm.JvmVal.beqVal, hbeq, hEq]
+  dsimp only [Jvm.stepInstr, Jvm.stepInvokeStaticGeneric]
+  simp only [Jvm.JvmVal.equalsModeled, hbeq, hu1, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  rw [hstat]
+  have hs : sceneBaseHooks.stepInvokeStatic ⟨pc, .ext e2 :: .ext e1 :: rest, locs, jh, hp⟩
+      "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z" =
+      match hp.extEq e1 e2 with
+      | some eq => .inl (some ⟨pc + 1, .bool eq :: rest, locs, jh, hp⟩)
+      | none => .inr none := rfl
+  rw [hs, heq]
 
 private theorem runJvm_step_ifeq_true (hooks : Jvm.JvmHooks SceneExt SceneHeap)
     (hite : hooks.iteZero? = fun v jump fall =>
@@ -264,100 +258,68 @@ theorem singlePaneScene_equals_wrong_class_equiv (k eid ck : Nat) (prev : List (
       (initSceneJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh) =
     some (.i32 0) := rfl
 
-/-- Full structural equality proof for `SinglePaneScene.equals` across distinct references (`heapRef 0` vs `heapRef 1`),
-covering equal objects and inequality on each of the 4 compared fields (`key`, `entry`, `previousEntries`, `entries`). -/
+/-- Full field-wise equality proof for `SinglePaneScene.equals` across distinct references (`heapRef 0` vs `heapRef 1`),
+parametric over abstract JVM `Object.equals` outcomes (`hp.extEq`) on `key`, `entry`, `previousEntries`, and `entries`. -/
 theorem singlePaneScene_equals_distinct_equiv
-    (k1 eid1 ck1 k2 eid2 ck2 : Nat) (prev1 entries1 prev2 entries2 : List (Nat × Nat)) (hp : SceneHeap) :
+    (k1 eid1 ck1 k2 eid2 ck2 : Nat) (prev1 entries1 prev2 entries2 : List (Nat × Nat))
+    (eqK eqE eqPrev eqEnts : Bool) (hp : SceneHeap)
+    (hEqK : hp.extEq (.keyVal k1) (.keyVal k2) = some eqK)
+    (hEqE : hp.extEq (.navEntry eid1 ck1) (.navEntry eid2 ck2) = some eqE)
+    (hEqPrev : hp.extEq (.entryList prev1) (.entryList prev2) = some eqPrev)
+    (hEqEnts : hp.extEq (.entryList entries1) (.entryList entries2) = some eqEnts) :
     let jh : Jvm.JvmHeap SceneExt :=
       { objects := #[mkSinglePaneObj k1 eid1 ck1 prev1 entries1, mkSinglePaneObj k2 eid2 ck2 prev2 entries2] }
     Jvm.runJvm sceneHooks 60 SinglePaneScene_equals_prog
       (initSceneJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh) =
-    some (.i32 (if (k1 == k2) && (eid1 == eid2 && ck1 == ck2) && (prev1 == prev2) && (entries1 == entries2)
-                then 1 else 0)) := by
+    some (.i32 (if eqK && eqE && eqPrev && eqEnts then 1 else 0)) := by
   let jh : Jvm.JvmHeap SceneExt :=
     { objects := #[mkSinglePaneObj k1 eid1 ck1 prev1 entries1, mkSinglePaneObj k2 eid2 ck2 prev2 entries2] }
   let st0 := initSceneJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh
   change Jvm.runJvm sceneHooks 60 SinglePaneScene_equals_prog st0 = _
   have h1 : Jvm.runJvm sceneHooks 60 SinglePaneScene_equals_prog st0 =
       Jvm.runJvm sceneHooks 42 SinglePaneScene_equals_prog
-        { st0 with pc := 22, stack := [.ext (.keyVal k2), .ext (.keyVal k1)] } := rfl
-  rw [h1, runJvm_step_areEqual_scene sceneHooks rfl 41 22 23 _ _ _ _ _ _ [] rfl rfl]
-  by_cases hk : (SceneExt.keyVal k1 == SceneExt.keyVal k2) = true
-  · rw [hk, runJvm_step_ifeq_true sceneHooks rfl 40 47 23 24 _ _ _ _ [] rfl rfl]
-    have hk' : (k1 == k2) = true := by simpa using hk
-    have h2 : Jvm.runJvm sceneHooks 40 SinglePaneScene_equals_prog
-        ⟨24, [], st0.locals, st0.jvmHeap, st0.heap⟩ =
-        Jvm.runJvm sceneHooks 35 SinglePaneScene_equals_prog
-          ⟨29, [.ext (.navEntry eid2 ck2), .ext (.navEntry eid1 ck1)], st0.locals, st0.jvmHeap, st0.heap⟩ := rfl
-    rw [h2, runJvm_step_areEqual_scene sceneHooks rfl 34 29 30 _ _ _ _ _ _ [] rfl rfl]
-    by_cases he : (SceneExt.navEntry eid1 ck1 == SceneExt.navEntry eid2 ck2) = true
-    · rw [he, runJvm_step_ifeq_true sceneHooks rfl 33 47 30 31 _ _ _ _ [] rfl rfl]
-      have he' : (eid1 == eid2 && ck1 == ck2) = true := by
-        have hEq : SceneExt.navEntry eid1 ck1 = SceneExt.navEntry eid2 ck2 := beq_iff_eq.mp he
-        cases hEq; simp
-      have h3 : Jvm.runJvm sceneHooks 33 SinglePaneScene_equals_prog
-          ⟨31, [], st0.locals, st0.jvmHeap, st0.heap⟩ =
-          Jvm.runJvm sceneHooks 28 SinglePaneScene_equals_prog
-            ⟨36, [.ext (.entryList prev2), .ext (.entryList prev1)], st0.locals, st0.jvmHeap, st0.heap⟩ := rfl
-      rw [h3, runJvm_step_areEqual_scene sceneHooks rfl 27 36 37 _ _ _ _ _ _ [] rfl rfl]
-      by_cases hpv : (SceneExt.entryList prev1 == SceneExt.entryList prev2) = true
-      · rw [hpv, runJvm_step_ifeq_true sceneHooks rfl 26 47 37 38 _ _ _ _ [] rfl rfl]
-        have hpv' : (prev1 == prev2) = true := by
-          have hEq : SceneExt.entryList prev1 = SceneExt.entryList prev2 := beq_iff_eq.mp hpv
-          cases hEq; simp
-        have h4 : Jvm.runJvm sceneHooks 26 SinglePaneScene_equals_prog
-            ⟨38, [], st0.locals, st0.jvmHeap, st0.heap⟩ =
-            Jvm.runJvm sceneHooks 21 SinglePaneScene_equals_prog
-              ⟨43, [.ext (.entryList entries2), .ext (.entryList entries1)], st0.locals, st0.jvmHeap, st0.heap⟩ := rfl
-        rw [h4, runJvm_step_areEqual_scene sceneHooks rfl 20 43 44 _ _ _ _ _ _ [] rfl rfl]
-        by_cases hes : (SceneExt.entryList entries1 == SceneExt.entryList entries2) = true
-        · rw [hes, runJvm_step_ifeq_true sceneHooks rfl 19 47 44 45 _ _ _ _ [] rfl rfl]
-          have hes' : (entries1 == entries2) = true := by
-            have hEq : SceneExt.entryList entries1 = SceneExt.entryList entries2 := beq_iff_eq.mp hes
-            cases hEq; simp
-          simp only [hk', he', hpv', hes', Bool.and_self, ↓reduceIte]
-          rfl
-        · have hesF : (SceneExt.entryList entries1 == SceneExt.entryList entries2) = false := Bool.eq_false_iff.mpr hes
-          have hesF' : (entries1 == entries2) = false := by
-            cases h : (entries1 == entries2) with
-            | false => rfl
-            | true =>
-              have ht : entries1 = entries2 := beq_iff_eq.mp h
-              subst ht; exact absurd (beq_self_eq_true _) hes
-          rw [hesF, runJvm_step_ifeq_false sceneHooks rfl 19 47 44 _ _ _ _ [] rfl]
-          simp only [hk', he', hpv', hesF', Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-          rfl
-      · have hpvF : (SceneExt.entryList prev1 == SceneExt.entryList prev2) = false := Bool.eq_false_iff.mpr hpv
-        have hpvF' : (prev1 == prev2) = false := by
-          cases h : (prev1 == prev2) with
-          | false => rfl
-          | true =>
-            have ht : prev1 = prev2 := beq_iff_eq.mp h
-            subst ht; exact absurd (beq_self_eq_true _) hpv
-        rw [hpvF, runJvm_step_ifeq_false sceneHooks rfl 26 47 37 _ _ _ _ [] rfl]
-        simp only [hk', he', hpvF', Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        rfl
-    · have heF : (SceneExt.navEntry eid1 ck1 == SceneExt.navEntry eid2 ck2) = false := Bool.eq_false_iff.mpr he
-      have heF' : (eid1 == eid2 && ck1 == ck2) = false := by
-        cases h : (eid1 == eid2 && ck1 == ck2) with
-        | false => rfl
-        | true =>
-          simp only [Bool.and_eq_true, beq_iff_eq] at h
-          rcases h with ⟨rfl, rfl⟩
-          exact absurd (beq_self_eq_true _) he
-      rw [heF, runJvm_step_ifeq_false sceneHooks rfl 33 47 30 _ _ _ _ [] rfl]
-      simp only [hk', heF', Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      rfl
-  · have hkF : (SceneExt.keyVal k1 == SceneExt.keyVal k2) = false := Bool.eq_false_iff.mpr hk
-    have hkF' : (k1 == k2) = false := by
-      cases h : (k1 == k2) with
-      | false => rfl
-      | true =>
-        have ht : k1 = k2 := beq_iff_eq.mp h
-        subst ht; exact absurd (beq_self_eq_true _) hk
-    rw [hkF, runJvm_step_ifeq_false sceneHooks rfl 40 47 23 _ _ _ _ [] rfl]
-    simp only [hkF', Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        ⟨22, [.ext (.keyVal k2), .ext (.keyVal k1)], st0.locals, st0.jvmHeap, hp⟩ := rfl
+  rw [h1, runJvm_step_areEqual_extEq sceneHooks rfl rfl 41 22 23 _ _ _ _ _ _ eqK [] rfl rfl rfl hEqK]
+  cases eqK with
+  | false =>
+    rw [runJvm_step_ifeq_false sceneHooks rfl 40 47 23 _ _ _ _ [] rfl]
     rfl
+  | true =>
+    rw [runJvm_step_ifeq_true sceneHooks rfl 40 47 23 24 _ _ _ _ [] rfl rfl]
+    have h2 : Jvm.runJvm sceneHooks 40 SinglePaneScene_equals_prog
+        ⟨24, [], st0.locals, st0.jvmHeap, hp⟩ =
+        Jvm.runJvm sceneHooks 35 SinglePaneScene_equals_prog
+          ⟨29, [.ext (.navEntry eid2 ck2), .ext (.navEntry eid1 ck1)], st0.locals, st0.jvmHeap, hp⟩ := rfl
+    rw [h2, runJvm_step_areEqual_extEq sceneHooks rfl rfl 34 29 30 _ _ _ _ _ _ eqE [] rfl rfl rfl hEqE]
+    cases eqE with
+    | false =>
+      rw [runJvm_step_ifeq_false sceneHooks rfl 33 47 30 _ _ _ _ [] rfl]
+      rfl
+    | true =>
+      rw [runJvm_step_ifeq_true sceneHooks rfl 33 47 30 31 _ _ _ _ [] rfl rfl]
+      have h3 : Jvm.runJvm sceneHooks 33 SinglePaneScene_equals_prog
+          ⟨31, [], st0.locals, st0.jvmHeap, hp⟩ =
+          Jvm.runJvm sceneHooks 28 SinglePaneScene_equals_prog
+            ⟨36, [.ext (.entryList prev2), .ext (.entryList prev1)], st0.locals, st0.jvmHeap, hp⟩ := rfl
+      rw [h3, runJvm_step_areEqual_extEq sceneHooks rfl rfl 27 36 37 _ _ _ _ _ _ eqPrev [] rfl rfl rfl hEqPrev]
+      cases eqPrev with
+      | false =>
+        rw [runJvm_step_ifeq_false sceneHooks rfl 26 47 37 _ _ _ _ [] rfl]
+        rfl
+      | true =>
+        rw [runJvm_step_ifeq_true sceneHooks rfl 26 47 37 38 _ _ _ _ [] rfl rfl]
+        have h4 : Jvm.runJvm sceneHooks 26 SinglePaneScene_equals_prog
+            ⟨38, [], st0.locals, st0.jvmHeap, hp⟩ =
+            Jvm.runJvm sceneHooks 21 SinglePaneScene_equals_prog
+              ⟨43, [.ext (.entryList entries2), .ext (.entryList entries1)], st0.locals, st0.jvmHeap, hp⟩ := rfl
+        rw [h4, runJvm_step_areEqual_extEq sceneHooks rfl rfl 20 43 44 _ _ _ _ _ _ eqEnts [] rfl rfl rfl hEqEnts]
+        cases eqEnts with
+        | false =>
+          rw [runJvm_step_ifeq_false sceneHooks rfl 19 47 44 _ _ _ _ [] rfl]
+          rfl
+        | true =>
+          rw [runJvm_step_ifeq_true sceneHooks rfl 19 47 44 45 _ _ _ _ [] rfl rfl]
+          rfl
 
 theorem singlePaneScene_hashCode_equiv (k eid ck : Nat) (prev : List (Nat × Nat)) (hp : SceneHeap) :
     Jvm.runJvm sceneHooks 35 SinglePaneScene_hashCode_prog
@@ -458,7 +420,9 @@ theorem singlePaneScene_content_lambda_skip_equiv (k eid ck compId : Nat) (prev 
   ⟨_, rfl, rfl, rfl⟩
 
 theorem singlePaneSceneStrategy_init_and_clinit_equiv (hp : SceneHeap) :
-    Jvm.runJvm sceneBaseHooks 10 SinglePaneSceneStrategy_init_prog (initSceneJvmState [(0, .heapRef 0)] hp {}) =
+    let jh : Jvm.JvmHeap SceneExt :=
+      { objects := #[.instance "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy" []] }
+    Jvm.runJvm sceneBaseHooks 10 SinglePaneSceneStrategy_init_prog (initSceneJvmState [(0, .heapRef 0)] hp jh) =
       some .unit ∧
     Jvm.runJvm sceneBaseHooks 5 SinglePaneSceneStrategy_clinit_prog (initSceneJvmState [] hp {}) =
       some .unit :=
@@ -642,7 +606,22 @@ private theorem singlePaneSceneStrategy_calculateScene_run (scopeId eid ck : Nat
             hp jh1) =
         Jvm.runJvmRes sceneBaseHooks n SinglePaneScene_init_prog
           ⟨13, [.ext (.keyVal ck), .heapRef outAddr], locsI, mkH [], hp⟩ := by
-      intro n; rw [hPushEq]; rfl
+      intro n
+      rw [hPushEq]
+      have h0_10 : Jvm.runJvmRes sceneBaseHooks (n + 13) SinglePaneScene_init_prog
+          (initSceneJvmState
+            [(0, .heapRef outAddr), (1, .ext (.keyVal ck)), (2, .ext (.navEntry eid ck)), (3, .ext (.entryList xs))]
+            hp (mkH [])) =
+          Jvm.runJvmRes sceneBaseHooks (n + 3) SinglePaneScene_init_prog
+            ⟨10, [.heapRef outAddr], locsI, mkH [], hp⟩ := rfl
+      rw [h0_10, Jvm.runJvmRes_nonbranch sceneBaseHooks (n + 2) SinglePaneScene_init_prog _ _ rfl rfl]
+      have hs10 : Jvm.stepInstr sceneBaseHooks (.invokespecial "java/lang/Object" "<init>" "()V")
+          ⟨10, [.heapRef outAddr], locsI, mkH [], hp⟩ =
+          match (mkH []).get? outAddr with
+          | some (.instance _ _) => .inl (some ⟨11, [], locsI, mkH [], hp⟩)
+          | _ => .inr none := rfl
+      rw [hs10, hGet []]
+      rfl
     have h14_16 : ∀ n jhX,
         Jvm.runJvmRes sceneBaseHooks (n + 2) SinglePaneScene_init_prog ⟨14, [], locsI, jhX, hp⟩ =
         Jvm.runJvmRes sceneBaseHooks n SinglePaneScene_init_prog ⟨16, [.ext (.navEntry eid ck), .heapRef outAddr], locsI, jhX, hp⟩ :=
@@ -925,100 +904,69 @@ theorem sceneState_equals_wrong_class_equiv (entries : List (Nat × Nat)) (overl
       (initSceneJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh) =
     some (.i32 0) := rfl
 
-/-- Full structural equality proof for `SceneState.equals` across distinct references (`heapRef 0` vs `heapRef 1`),
-covering equal objects and inequality on each of the 4 fields (`entries`, `overlayScenes`, `currentScene`, `previousScenes`). -/
+/-- Full field-wise equality proof for `SceneState.equals` across distinct references (`heapRef 0` vs `heapRef 1`),
+parametric over abstract JVM `Object.equals` outcomes (`hp.extEq`) on `entries`, `overlayScenes`, `currentScene`,
+and `previousScenes`. -/
 theorem sceneState_equals_distinct_equiv
-    (e1 e2 : List (Nat × Nat)) (o1 o2 p1 p2 : List Nat) (c1 c2 : Nat) (hp : SceneHeap) :
+    (e1 e2 : List (Nat × Nat)) (o1 o2 p1 p2 : List Nat) (c1 c2 : Nat)
+    (eqE eqO eqC eqP : Bool) (hp : SceneHeap)
+    (hEqE : hp.extEq (.entryList e1) (.entryList e2) = some eqE)
+    (hEqO : hp.extEq (.sceneList o1) (.sceneList o2) = some eqO)
+    (hEqC : hp.extEq (.scene c1) (.scene c2) = some eqC)
+    (hEqP : hp.extEq (.sceneList p1) (.sceneList p2) = some eqP) :
     let jh : Jvm.JvmHeap SceneExt :=
       { objects := #[mkSceneStateObj e1 o1 p1 c1, mkSceneStateObj e2 o2 p2 c2] }
     Jvm.runJvm sceneBaseHooks 60 SceneState_equals_prog
       (initSceneJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh) =
-    some (.i32 (if (e1 == e2) && (o1 == o2) && (c1 == c2) && (p1 == p2) then 1 else 0)) := by
+    some (.i32 (if eqE && eqO && eqC && eqP then 1 else 0)) := by
   let jh : Jvm.JvmHeap SceneExt :=
     { objects := #[mkSceneStateObj e1 o1 p1 c1, mkSceneStateObj e2 o2 p2 c2] }
   let st0 := initSceneJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh
   change Jvm.runJvm sceneBaseHooks 60 SceneState_equals_prog st0 = _
   have h1 : Jvm.runJvm sceneBaseHooks 60 SceneState_equals_prog st0 =
       Jvm.runJvm sceneBaseHooks 42 SceneState_equals_prog
-        { st0 with pc := 22, stack := [.ext (.entryList e2), .ext (.entryList e1)] } := rfl
-  rw [h1, runJvm_step_areEqual_scene sceneBaseHooks rfl 41 22 23 _ _ _ _ _ _ [] rfl rfl]
-  by_cases he : (SceneExt.entryList e1 == SceneExt.entryList e2) = true
-  · rw [he, runJvm_step_ifeq_true sceneBaseHooks rfl 40 47 23 24 _ _ _ _ [] rfl rfl]
-    have he' : (e1 == e2) = true := by
-      have hEq : SceneExt.entryList e1 = SceneExt.entryList e2 := beq_iff_eq.mp he
-      cases hEq; simp
-    have h2 : Jvm.runJvm sceneBaseHooks 40 SceneState_equals_prog
-        ⟨24, [], st0.locals, st0.jvmHeap, st0.heap⟩ =
-        Jvm.runJvm sceneBaseHooks 35 SceneState_equals_prog
-          ⟨29, [.ext (.sceneList o2), .ext (.sceneList o1)], st0.locals, st0.jvmHeap, st0.heap⟩ := rfl
-    rw [h2, runJvm_step_areEqual_scene sceneBaseHooks rfl 34 29 30 _ _ _ _ _ _ [] rfl rfl]
-    by_cases ho : (SceneExt.sceneList o1 == SceneExt.sceneList o2) = true
-    · rw [ho, runJvm_step_ifeq_true sceneBaseHooks rfl 33 47 30 31 _ _ _ _ [] rfl rfl]
-      have ho' : (o1 == o2) = true := by
-        have hEq : SceneExt.sceneList o1 = SceneExt.sceneList o2 := beq_iff_eq.mp ho
-        cases hEq; simp
-      have h3 : Jvm.runJvm sceneBaseHooks 33 SceneState_equals_prog
-          ⟨31, [], st0.locals, st0.jvmHeap, st0.heap⟩ =
-          Jvm.runJvm sceneBaseHooks 28 SceneState_equals_prog
-            ⟨36, [.ext (.scene c2), .ext (.scene c1)], st0.locals, st0.jvmHeap, st0.heap⟩ := rfl
-      rw [h3, runJvm_step_areEqual_scene sceneBaseHooks rfl 27 36 37 _ _ _ _ _ _ [] rfl rfl]
-      by_cases hc : (SceneExt.scene c1 == SceneExt.scene c2) = true
-      · rw [hc, runJvm_step_ifeq_true sceneBaseHooks rfl 26 47 37 38 _ _ _ _ [] rfl rfl]
-        have hc' : (c1 == c2) = true := by
-          have hEq : SceneExt.scene c1 = SceneExt.scene c2 := beq_iff_eq.mp hc
-          cases hEq; simp
-        have h4 : Jvm.runJvm sceneBaseHooks 26 SceneState_equals_prog
-            ⟨38, [], st0.locals, st0.jvmHeap, st0.heap⟩ =
-            Jvm.runJvm sceneBaseHooks 21 SceneState_equals_prog
-              ⟨43, [.ext (.sceneList p2), .ext (.sceneList p1)], st0.locals, st0.jvmHeap, st0.heap⟩ := rfl
-        rw [h4, runJvm_step_areEqual_scene sceneBaseHooks rfl 20 43 44 _ _ _ _ _ _ [] rfl rfl]
-        by_cases hpv : (SceneExt.sceneList p1 == SceneExt.sceneList p2) = true
-        · rw [hpv, runJvm_step_ifeq_true sceneBaseHooks rfl 19 47 44 45 _ _ _ _ [] rfl rfl]
-          have hpv' : (p1 == p2) = true := by
-            have hEq : SceneExt.sceneList p1 = SceneExt.sceneList p2 := beq_iff_eq.mp hpv
-            cases hEq; simp
-          simp only [he', ho', hc', hpv', Bool.and_self, ↓reduceIte]
-          rfl
-        · have hpvF : (SceneExt.sceneList p1 == SceneExt.sceneList p2) = false := Bool.eq_false_iff.mpr hpv
-          have hpvF' : (p1 == p2) = false := by
-            cases h : (p1 == p2) with
-            | false => rfl
-            | true =>
-              have ht : p1 = p2 := beq_iff_eq.mp h
-              subst ht; exact absurd (beq_self_eq_true _) hpv
-          rw [hpvF, runJvm_step_ifeq_false sceneBaseHooks rfl 19 47 44 _ _ _ _ [] rfl]
-          simp only [he', ho', hc', hpvF', Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-          rfl
-      · have hcF : (SceneExt.scene c1 == SceneExt.scene c2) = false := Bool.eq_false_iff.mpr hc
-        have hcF' : (c1 == c2) = false := by
-          cases h : (c1 == c2) with
-          | false => rfl
-          | true =>
-            have ht : c1 = c2 := beq_iff_eq.mp h
-            subst ht; exact absurd (beq_self_eq_true _) hc
-        rw [hcF, runJvm_step_ifeq_false sceneBaseHooks rfl 26 47 37 _ _ _ _ [] rfl]
-        simp only [he', ho', hcF', Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        rfl
-    · have hoF : (SceneExt.sceneList o1 == SceneExt.sceneList o2) = false := Bool.eq_false_iff.mpr ho
-      have hoF' : (o1 == o2) = false := by
-        cases h : (o1 == o2) with
-        | false => rfl
-        | true =>
-          have ht : o1 = o2 := beq_iff_eq.mp h
-          subst ht; exact absurd (beq_self_eq_true _) ho
-      rw [hoF, runJvm_step_ifeq_false sceneBaseHooks rfl 33 47 30 _ _ _ _ [] rfl]
-      simp only [he', hoF', Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      rfl
-  · have heF : (SceneExt.entryList e1 == SceneExt.entryList e2) = false := Bool.eq_false_iff.mpr he
-    have heF' : (e1 == e2) = false := by
-      cases h : (e1 == e2) with
-      | false => rfl
-      | true =>
-        have ht : e1 = e2 := beq_iff_eq.mp h
-        subst ht; exact absurd (beq_self_eq_true _) he
-    rw [heF, runJvm_step_ifeq_false sceneBaseHooks rfl 40 47 23 _ _ _ _ [] rfl]
-    simp only [heF', Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        ⟨22, [.ext (.entryList e2), .ext (.entryList e1)], st0.locals, st0.jvmHeap, hp⟩ := rfl
+  rw [h1, runJvm_step_areEqual_extEq sceneBaseHooks rfl rfl 41 22 23 _ _ _ _ _ _ eqE [] rfl rfl rfl hEqE]
+  cases eqE with
+  | false =>
+    rw [runJvm_step_ifeq_false sceneBaseHooks rfl 40 47 23 _ _ _ _ [] rfl]
     rfl
+  | true =>
+    rw [runJvm_step_ifeq_true sceneBaseHooks rfl 40 47 23 24 _ _ _ _ [] rfl rfl]
+    have h2 : Jvm.runJvm sceneBaseHooks 40 SceneState_equals_prog
+        ⟨24, [], st0.locals, st0.jvmHeap, hp⟩ =
+        Jvm.runJvm sceneBaseHooks 35 SceneState_equals_prog
+          ⟨29, [.ext (.sceneList o2), .ext (.sceneList o1)], st0.locals, st0.jvmHeap, hp⟩ := rfl
+    rw [h2, runJvm_step_areEqual_extEq sceneBaseHooks rfl rfl 34 29 30 _ _ _ _ _ _ eqO [] rfl rfl rfl hEqO]
+    cases eqO with
+    | false =>
+      rw [runJvm_step_ifeq_false sceneBaseHooks rfl 33 47 30 _ _ _ _ [] rfl]
+      rfl
+    | true =>
+      rw [runJvm_step_ifeq_true sceneBaseHooks rfl 33 47 30 31 _ _ _ _ [] rfl rfl]
+      have h3 : Jvm.runJvm sceneBaseHooks 33 SceneState_equals_prog
+          ⟨31, [], st0.locals, st0.jvmHeap, hp⟩ =
+          Jvm.runJvm sceneBaseHooks 28 SceneState_equals_prog
+            ⟨36, [.ext (.scene c2), .ext (.scene c1)], st0.locals, st0.jvmHeap, hp⟩ := rfl
+      rw [h3, runJvm_step_areEqual_extEq sceneBaseHooks rfl rfl 27 36 37 _ _ _ _ _ _ eqC [] rfl rfl rfl hEqC]
+      cases eqC with
+      | false =>
+        rw [runJvm_step_ifeq_false sceneBaseHooks rfl 26 47 37 _ _ _ _ [] rfl]
+        rfl
+      | true =>
+        rw [runJvm_step_ifeq_true sceneBaseHooks rfl 26 47 37 38 _ _ _ _ [] rfl rfl]
+        have h4 : Jvm.runJvm sceneBaseHooks 26 SceneState_equals_prog
+            ⟨38, [], st0.locals, st0.jvmHeap, hp⟩ =
+            Jvm.runJvm sceneBaseHooks 21 SceneState_equals_prog
+              ⟨43, [.ext (.sceneList p2), .ext (.sceneList p1)], st0.locals, st0.jvmHeap, hp⟩ := rfl
+        rw [h4, runJvm_step_areEqual_extEq sceneBaseHooks rfl rfl 20 43 44 _ _ _ _ _ _ eqP [] rfl rfl rfl hEqP]
+        cases eqP with
+        | false =>
+          rw [runJvm_step_ifeq_false sceneBaseHooks rfl 19 47 44 _ _ _ _ [] rfl]
+          rfl
+        | true =>
+          rw [runJvm_step_ifeq_true sceneBaseHooks rfl 19 47 44 45 _ _ _ _ [] rfl rfl]
+          rfl
 
 theorem sceneState_hashCode_equiv (entries : List (Nat × Nat)) (overlays prevs : List Nat)
     (cur : Nat) (hp : SceneHeap) :

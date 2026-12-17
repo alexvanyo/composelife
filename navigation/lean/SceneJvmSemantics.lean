@@ -43,6 +43,7 @@ inductive SceneExt where
 
 structure SceneHeap where
   evalStrategy : Nat → Nat → List (Nat × Nat) → Option Nat := fun _ _ _ => none
+  extEq : SceneExt → SceneExt → Option Bool := fun _ _ => none
   hashOf : SceneExt → UInt32 := fun _ => 0
   toStringOf : SceneExt → String := fun _ => ""
   shouldExecute : Bool := true
@@ -77,13 +78,8 @@ def sceneIsSubtypeOf (a b : String) : Bool :=
   | _, _ => Jvm.defaultIsSubtypeOf a b
 
 def sceneBeqExt : SceneExt → SceneExt → Bool
-  | .keyVal a, .keyVal b => a == b
   | .unitObj, .unitObj => true
   | .clsTag a, .clsTag b => a == b
-  | .entryList a, .entryList b => a == b
-  | .scene a, .scene b => a == b
-  | .sceneList a, .sceneList b => a == b
-  | .navEntry a1 k1, .navEntry a2 k2 => a1 == a2 && k1 == k2
   | _, _ => false
 
 def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
@@ -98,6 +94,23 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
     match v with
     | .ext e => some (hp.toStringOf e)
     | _ => none
+  checkInstanceOf cls v :=
+    match cls, v with
+    | "androidx/navigation3/runtime/NavEntry", .ext (.navEntry _ _) => true
+    | "androidx/navigation3/scene/Scene", .ext (.scene _) => true
+    | "com/alexvanyo/composelife/navigation3/scene/SceneStrategy", .ext (.strategy _) => true
+    | "com/alexvanyo/composelife/navigation3/scene/SceneStrategy", .ext (.chainedStrategy _ _) => true
+    | "com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope", .ext (.scope _) => true
+    | "kotlin/jvm/functions/Function0", .ext (.onBackFn _) => true
+    | "kotlin/jvm/functions/Function2", .ext (.composableLambda _ _) => true
+    | "java/util/List", .ext (.entryList _) => true
+    | "java/util/List", .ext (.sceneList _) => true
+    | "java/util/Map", .ext .metadataMap => true
+    | "kotlin/Unit", .ext .unitObj => true
+    | "java/lang/Class", .ext (.clsTag _) => true
+    | "androidx/compose/runtime/Composer", .ext (.composer _) => true
+    | "java/lang/Object", .ext _ => true
+    | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
   checkCast cls v :=
     match cls, v with
     | "androidx/navigation3/runtime/NavEntry", .ext (.navEntry _ _) => some v
@@ -113,8 +126,10 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
   stepInvokeSpecial st cls method desc :=
     match cls, method, desc, st.stack with
-    | "java/lang/Object", "<init>", "()V", .heapRef _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "java/lang/Object", "<init>", "()V", .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance _ _) => .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _ => .inr none
     | "androidx/navigation3/scene/Scene", "getMetadata", "()Ljava/util/Map;", .heapRef addr :: rest =>
       match st.jvmHeap.get? addr with
       | some (.instance cname _) =>
@@ -125,6 +140,11 @@ def sceneBaseHooks : Jvm.JvmHooks SceneExt SceneHeap where
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
+    | "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+        .ext b :: .ext a :: rest =>
+      match st.heap.extEq a b with
+      | some eq => .inl (some { st with pc := st.pc + 1, stack := .bool eq :: rest })
+      | none => .inr none
     | "kotlin/collections/CollectionsKt", "listOf", "(Ljava/lang/Object;)Ljava/util/List;",
         .ext (.navEntry eid ck) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.entryList [(eid, ck)]) :: rest })

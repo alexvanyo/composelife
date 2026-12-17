@@ -182,19 +182,11 @@ theorem sortPairsByKeyframe_of_sorted (ps : List (Float32 × UiEasing)) (h : isS
       simp only [Bool.and_eq_true, floatCompareLe, decide_eq_true_eq] at h
       simp [insertPairSorted, h.1]
 
-/-! ### Element-wise `Pair.equals` transports sortedness -/
+/-! ### Key equality transports sortedness & fail-closed `pairListAreEqual?` -/
 
-/-- `Pair<Float, Easing>.equals` as `beqUiExt` compares list elements. -/
-def pairEquals (pq : (Float32 × UiEasing) × (Float32 × UiEasing)) : Bool :=
-  floatKeyEq pq.1.1 pq.2.1 && pq.1.2 == pq.2.2
-
-theorem beqUiExt_pairList (xs ys : List (Float32 × UiEasing)) :
-    beqUiExt (.pairList xs) (.pairList ys) = (xs.length == ys.length && (xs.zip ys).all pairEquals) := by
-  simp only [beqUiExt]
-  congr 2
-
-theorem sorted_of_pairEquals :
-    ∀ (s ps : List (Float32 × UiEasing)), s.length = ps.length → (s.zip ps).all pairEquals = true →
+theorem sorted_of_keysEq :
+    ∀ (s ps : List (Float32 × UiEasing)), s.length = ps.length →
+      (s.zip ps).all (fun ((k1, _), (k2, _)) => floatKeyEq k1 k2) = true →
       isSortedByKeyframe s = true → isSortedByKeyframe ps = true := by
   intro s
   induction s with
@@ -224,34 +216,46 @@ theorem sorted_of_pairEquals :
           have hab := hall.1
           simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hall
           have hbb := hall.2.1
-          simp only [pairEquals, Bool.and_eq_true] at hab hbb
-          have h1 := floatCompare_congr_left hab.1 b.1
-          have h2 := floatCompare_congr_right hbb.1 a'.1
+          have h1 := floatCompare_congr_left hab b.1
+          have h2 := floatCompare_congr_right hbb a'.1
           simp only [floatCompareLe] at hs ⊢
           rw [← h2, ← h1]
           simp [hs.1]
 
-theorem pairEquals_refl (ps : List (Float32 × UiEasing)) : (ps.zip ps).all pairEquals = true := by
-  induction ps with
-  | nil => rfl
-  | cons p ps ih =>
-    simp only [List.zip_cons_cons, List.all_cons, ih, Bool.and_true]
-    simp [pairEquals, floatKeyEq]
+theorem pairListAreEqual?_refl (ps : List (Float32 × UiEasing)) :
+    pairListAreEqual? ps ps = some true := by
+  unfold pairListAreEqual?
+  have hkeys : (ps.zip ps).all (fun ((k1, _), (k2, _)) => floatKeyEq k1 k2) = true := by
+    induction ps with
+    | nil => rfl
+    | cons p ps ih =>
+      simp only [List.zip_cons_cons, List.all_cons, ih, Bool.and_true]
+      simp [floatKeyEq]
+  have heas : (ps.zip ps).all (fun ((_, e1), (_, e2)) => e1 == e2) = true := by
+    clear hkeys
+    induction ps with
+    | nil => rfl
+    | cons p ps ih => simp only [List.zip_cons_cons, List.all_cons, beq_self_eq_true, Bool.true_and]; exact ih
+  simp [hkeys, heas]
 
-/-- `sortedBy { it.first } == toList()` holds exactly when the pairs are sorted by keyframe. -/
-theorem beqUiExt_sortPairs_eq_isSorted (ps : List (Float32 × UiEasing)) :
-    beqUiExt (.pairList (sortPairsByKeyframe ps)) (.pairList ps) = isSortedByKeyframe ps := by
-  rw [beqUiExt_pairList]
+/-- `sortedBy { it.first } == toList()` holds exactly when the pairs are sorted by keyframe,
+    using fail-closed `pairListAreEqual?` (never assuming structural `Easing.equals` inequality). -/
+theorem pairListAreEqual?_sortPairs_eq_isSorted (ps : List (Float32 × UiEasing)) :
+    pairListAreEqual? (sortPairsByKeyframe ps) ps = some (isSortedByKeyframe ps) := by
   cases hs : isSortedByKeyframe ps with
   | true =>
-    rw [sortPairsByKeyframe_of_sorted ps hs, pairEquals_refl]
-    simp
+    rw [sortPairsByKeyframe_of_sorted ps hs, pairListAreEqual?_refl]
   | false =>
-    apply Bool.eq_false_iff.mpr
-    intro h
-    simp only [Bool.and_eq_true, beq_iff_eq] at h
-    have := sorted_of_pairEquals _ ps h.1 h.2 (sortPairsByKeyframe_sorted ps)
-    rw [hs] at this
-    exact Bool.false_ne_true this
+    unfold pairListAreEqual?
+    by_cases hlen : (sortPairsByKeyframe ps).length = ps.length
+    · have hkeysFalse :
+          ((sortPairsByKeyframe ps).zip ps).all (fun ((k1, _), (k2, _)) => floatKeyEq k1 k2) = false := by
+        apply Bool.eq_false_iff.mpr
+        intro h
+        have := sorted_of_keysEq _ ps hlen h (sortPairsByKeyframe_sorted ps)
+        rw [hs] at this
+        exact Bool.false_ne_true this
+      simp [hlen, hkeysFalse]
+    · simp [hlen]
 
 end UiCommon.KotlinJvmVerification

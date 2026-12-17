@@ -719,7 +719,7 @@ def mkComposeHooks {UserExt UserHeap : Type} [DecidableEq UserExt]
   { isSubtypeOf := isSubtypeOf
     checkInstanceOf := fun cls v =>
       match v with
-      | .ext (.user u) => userInstanceOf u cls
+      | .ext (.user u) => cls == "java/lang/Object" || userInstanceOf u cls
       | .ext e => (checkCastComposeExt (fun _ _ => none) cls e).isSome
       | _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
     checkCast := fun cls v =>

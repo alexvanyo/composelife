@@ -34,7 +34,7 @@ private theorem navBar_pass2_skip (tab : ActionCardTab) (isElevated : Bool)
     (hdata : g.dataKey? = none)
     (hdirty : g.dirty = false)
     (htrace : hp1.composer.traceEnabled = false)
-    (hslots : g.slots = .ext (.user (.actionCardState 0 tab)) :: .i32 (if isElevated then 1 else 0) :: .ext (.modifier []) :: restSlots) :
+    (hslots : g.slots = .ext (.user (.actionCardState 0)) :: .i32 (if isElevated then 1 else 0) :: .ext (.modifier []) :: restSlots) :
     ∃ st2,
       Jvm.runJvmRes (navBarHooks navBarExecBody) 250 ActionCardNavigationBarKt_ActionCardNavigationBar_prog
         (navBarInitState tab isElevated (beginRecomposeHeap hp1) jh1) = some (.unit, st2) ∧
@@ -92,7 +92,7 @@ theorem actionCardNavBar_skipping_soundness (tab : ActionCardTab) (isElevated : 
           | cons s2 restSlots =>
             simp only [hs0, hs1, hs2, List.take_succ_cons, List.take_zero, List.cons.injEq, and_true] at htake
             rcases htake with ⟨rfl, rfl, rfl⟩
-            have hslots : g.slots = .ext (.user (.actionCardState 0 tab)) ::
+            have hslots : g.slots = .ext (.user (.actionCardState 0)) ::
                 .i32 (if isElevated then 1 else 0) :: .ext (.modifier []) :: restSlots := by
               rw [hs0, hs1, hs2]
             have ⟨st2, hrun2, hsk2, hrn2⟩ :=

@@ -269,6 +269,94 @@ internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, S
     return result
 }
 
+private object LeanCommentScanner {
+    fun skipComment(source: String, out: StringBuilder, start: Int): Int = when {
+        source.startsWith("--", start) -> skipLineComment(source, out, start)
+
+        source.startsWith("/-!", start) || source.startsWith("/--", start) ->
+            skipDocComment(source, out, start)
+
+        else -> skipPlainBlockComment(source, out, start)
+    }
+
+    private fun skipLineComment(source: String, out: StringBuilder, start: Int): Int {
+        var j = start
+        while (j < source.length && source[j] != '\n') {
+            out.append(' ')
+            j++
+        }
+        return j
+    }
+
+    private fun skipBlockCommentBody(source: String, out: StringBuilder, start: Int): Int {
+        var i = start
+        var depth = 1
+        while (i < source.length && depth > 0) {
+            when {
+                source.startsWith("/-", i) -> {
+                    depth++
+                    out.append("  ")
+                    i += 2
+                }
+
+                source.startsWith("-/", i) -> {
+                    depth--
+                    out.append("  ")
+                    i += 2
+                }
+
+                else -> {
+                    out.append(if (source[i] == '\n') '\n' else ' ')
+                    i++
+                }
+            }
+        }
+        check(depth == 0) { "Unterminated Lean block comment." }
+        return i
+    }
+
+    private fun skipPlainBlockComment(source: String, out: StringBuilder, start: Int): Int {
+        out.append("  ")
+        var i = start + 2
+        if (i < source.length) {
+            val cp = Character.codePointAt(source, i)
+            val count = Character.charCount(cp)
+            out.append(if (cp == '\n'.code) '\n' else ' ')
+            if (count > 1) out.append(' ')
+            i += count
+        }
+        return skipBlockCommentBody(source, out, i)
+    }
+
+    private fun skipDocComment(source: String, out: StringBuilder, start: Int): Int {
+        // Lean 4.34.0 parses `/-!` and `/--` via `symbolNoAntiquot`, which runs `whitespace`
+        // (skipping whitespace, `--` line comments, and plain `/- ... -/` block comments)
+        // before entering `commentBody` (`finishCommentBlock 1`).
+        out.append("   ")
+        var i = start + 3
+        var scanning = true
+        while (i < source.length && scanning) {
+            val ch = source[i]
+            val isPlainBlock = source.startsWith("/-", i) &&
+                !source.startsWith("/-!", i) &&
+                !source.startsWith("/--", i)
+            when {
+                ch.isWhitespace() -> {
+                    out.append(if (ch == '\n') '\n' else ' ')
+                    i++
+                }
+
+                source.startsWith("--", i) -> i = skipLineComment(source, out, i)
+
+                isPlainBlock -> i = skipPlainBlockComment(source, out, i)
+
+                else -> scanning = false
+            }
+        }
+        return skipBlockCommentBody(source, out, i)
+    }
+}
+
 private class LeanFixturesSourceScanner(
     private val source: String,
     private val preserveStrings: Boolean,
@@ -306,7 +394,7 @@ private class LeanFixturesSourceScanner(
     }
 
     private fun stepToken(i: Int, preserve: Boolean, minOutIdx: Int): Int = when {
-        source.startsWith("--", i) || source.startsWith("/-", i) -> skipComment(i)
+        source.startsWith("--", i) || source.startsWith("/-", i) -> LeanCommentScanner.skipComment(source, out, i)
         source[i] == '«' -> copyGuillemetIdent(i)
         !inIdent && source[i] in '0'..'9' -> LeanIdentChars.copyNumberLiteral(source, i, out)
         source[i] == '\'' -> scanCharLiteralOrKeep(i, preserve)
@@ -319,7 +407,7 @@ private class LeanFixturesSourceScanner(
         out.append(source[start])
         var i = start + 1
         var closed = false
-        while (i < source.length && source[i] != '\n' && !closed) {
+        while (i < source.length && !closed) {
             val ch = source[i]
             out.append(ch)
             i++
@@ -346,49 +434,6 @@ private class LeanFixturesSourceScanner(
             }
         }
         return end
-    }
-
-    private fun skipComment(start: Int): Int {
-        if (source.startsWith("--", start)) {
-            var j = start
-            while (j < source.length && source[j] != '\n') {
-                out.append(' ')
-                j++
-            }
-            return j
-        }
-        out.append("  ")
-        var i = start + 2
-        if (i < source.length) {
-            val cp = Character.codePointAt(source, i)
-            val count = Character.charCount(cp)
-            out.append(if (cp == '\n'.code) '\n' else ' ')
-            if (count > 1) out.append(' ')
-            i += count
-        }
-        var depth = 1
-        while (i < source.length && depth > 0) {
-            when {
-                source.startsWith("/-", i) -> {
-                    depth++
-                    out.append("  ")
-                    i += 2
-                }
-
-                source.startsWith("-/", i) -> {
-                    depth--
-                    out.append("  ")
-                    i += 2
-                }
-
-                else -> {
-                    out.append(if (source[i] == '\n') '\n' else ' ')
-                    i++
-                }
-            }
-        }
-        check(depth == 0) { "Unterminated Lean block comment." }
-        return i
     }
 
     private fun appendStringEscape(i: Int, preserve: Boolean) {

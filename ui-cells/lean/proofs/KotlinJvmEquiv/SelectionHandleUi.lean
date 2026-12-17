@@ -28,6 +28,7 @@ set_option maxHeartbeats 600000
 /-- Domain extension for `SelectionHandleKt`. -/
 inductive SelHandleUserExt where
   | dpState (dp : Float32)
+  | boxedDp (dp : Float32)
   | circleShape
   | singletonsObj
   deriving DecidableEq, Repr, Inhabited
@@ -55,7 +56,7 @@ def selHandleHooksWith
   mkComposeHooks
     (userCheckCast := fun cls u =>
       match u, cls with
-      | .dpState _, "androidx/compose/ui/unit/Dp" => some (.ext (.user u))
+      | .boxedDp _, "androidx/compose/ui/unit/Dp" => some (.ext (.user u))
       | .circleShape, "androidx/compose/ui/graphics/Shape" => some (.ext (.user u))
       | _, _ => none)
     (descArity := liftedDescArity)
@@ -67,7 +68,7 @@ def selHandleHooksWith
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
       | "androidx/compose/runtime/State", "getValue", [.ext (.user (.dpState d))] =>
-        some (some (.ext (.user (.dpState d))), st.jvmHeap, st.heap)
+        some (some (.ext (.user (.boxedDp d))), st.jvmHeap, st.heap)
       | _, _, _ => none)
     (userInvokeSpecial := fun st cls method _ args =>
       match cls, method, args with
@@ -76,7 +77,7 @@ def selHandleHooksWith
       | _, _, _ => none)
     (userInvokeVirtual := fun st cls method _ args =>
       match cls, method, args with
-      | "androidx/compose/ui/unit/Dp", "unbox-impl", [.ext (.user (.dpState d))] =>
+      | "androidx/compose/ui/unit/Dp", "unbox-impl", [.ext (.user (.boxedDp d))] =>
         some (some (.f32 d), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt",
           "getLambda$-1272467086$ComposeLife_ui_cells", [.ext (.user .singletonsObj)] =>

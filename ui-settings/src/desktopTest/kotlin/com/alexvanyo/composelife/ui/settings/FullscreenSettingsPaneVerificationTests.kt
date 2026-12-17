@@ -36,10 +36,11 @@ class FullscreenSettingsPaneVerificationTests {
                 |      Jvm.runJvmRes (fullscreenHooks fullscreenExecSlot) 300
                 |        UiSettings.RealJvmBytecode.FullscreenSettingsPaneKt_FullscreenSettingsPane_prog
                 |        (initComposeState
-                |          [(0, .ext (.user (.detailPaneCtx 0))), (1, .ext (.user (.listPaneState 0 showList showDetail))),
+                |          [(0, .ext (.user (.detailPaneCtx 0))), (1, .ext (.user (.listPaneState 0))),
                 |           (2, .ext (.user (.detailPaneState 0))), (3, .ext (.lambda "onBack" 0)),
                 |           (4, .ext (.lambda "setCat" 0)), (5, .ext (.modifier [])),
-                |           (6, .ext .composer), (7, .i32 0), (8, .i32 0)]) =
+                |           (6, .ext .composer), (7, .i32 0), (8, .i32 0)]
+                |          (fsInitHeap showList showDetail)) =
                 |        some (.unit, endSt) ∧
                 |      endSt.heap.rootNodes =
                 |        [.custom "ListDetailPaneScaffold"

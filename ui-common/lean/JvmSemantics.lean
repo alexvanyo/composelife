@@ -36,6 +36,7 @@ inductive UiExt where
   | easing (e : UiEasing)
   | sortedByComparator
   | mapRef (id : Nat)
+  | floatSet (xs : List Float32)
   | floatList (xs : List Float32)
   | easingList (xs : List UiEasing)
   | pairList (xs : List (Float32 × UiEasing))
@@ -78,21 +79,27 @@ def isUiCommonSubtypeOf (subCls supCls : String) : Bool :=
     (nSub == "EasingPiecewiseKt$Easing$$inlined$sortedBy$1" && nSup == "java/util/Comparator") ||
     Jvm.defaultIsSubtypeOf subCls supCls
 
-/-- Structural equality on `UiExt` matching JVM `Object.equals` for boxed floats and pair lists;
-    fails closed (`false`) on `.mapRef` (since `java.util.Map.equals` is structural over entries, not ref IDs)
-    and opaque function/easing interfaces. -/
+/-- Structural equality on `UiExt` matching JVM `Object.equals` for boxed floats and float lists;
+    fails closed (`false`) on `.mapRef`, `.floatSet`, `.easingList`, `.pairList` (since `Easing` is an open
+    interface with structural overrides), and opaque function/easing interfaces. -/
 def beqUiExt : UiExt → UiExt → Bool
   | .boxedFloat a, .boxedFloat b => Model.floatKeyEq a b
   | .notLambda, .notLambda => true
   | .sortedByComparator, .sortedByComparator => true
   | .floatList xs, .floatList ys =>
     xs.length == ys.length && (xs.zip ys).all (fun (a, b) => Model.floatKeyEq a b)
-  | .easingList xs, .easingList ys => xs == ys
-  | .pairList xs, .pairList ys =>
-    xs.length == ys.length &&
-      (xs.zip ys).all (fun ((k1, e1), (k2, e2)) => Model.floatKeyEq k1 k2 && e1 == e2)
   | .companion a, .companion b => a == b
   | _, _ => false
+
+/-- Fail-closed partial structural equality on `List<Pair<Float, Easing>>` for `Intrinsics.areEqual`:
+    returns `some false` whenever lengths or any float key differ (sound on JVM regardless of `Easing.equals`),
+    `some true` whenever all keys and `UiEasing` handles match (sound by reflexivity), and `none` (fails closed)
+    when all keys match but some pair has distinct `UiEasing` handles that could compare equal on JVM. -/
+def pairListAreEqual? (xs ys : List (Float32 × UiEasing)) : Option Bool :=
+  if xs.length != ys.length then some false
+  else if !(xs.zip ys).all (fun ((k1, _), (k2, _)) => Model.floatKeyEq k1 k2) then some false
+  else if (xs.zip ys).all (fun ((_, e1), (_, e2)) => e1 == e2) then some true
+  else none
 
 /-- Reference identity on `UiExt` for `if_acmpeq` / `if_acmpne`. -/
 def beqRefUiExt : UiExt → UiExt → Option Bool
@@ -225,8 +232,10 @@ def checkUiInstanceOf (cls : String) (v : JvmVal) : Bool :=
   | "java/util/List", .ext (.floatList _) => true
   | "java/util/List", .ext (.easingList _) => true
   | "java/util/List", .ext (.pairList _) => true
-  | "java/util/Set", .ext (.floatList _) => true
+  | "java/util/Set", .ext (.floatSet _) => true
+  | "java/util/Collection", .ext (.floatSet _) => true
   | "java/util/Collection", .ext (.easingList _) => true
+  | "java/lang/Iterable", .ext (.floatSet _) => true
   | "java/lang/Iterable", .ext (.floatList _) => true
   | "java/lang/Iterable", .ext (.easingList _) => true
   | "java/lang/Iterable", .ext (.pairList _) => true
@@ -245,8 +254,10 @@ def checkUiCast (cls : String) (v : JvmVal) : Option JvmVal :=
   | "java/util/List", .ext (.floatList _) => some v
   | "java/util/List", .ext (.easingList _) => some v
   | "java/util/List", .ext (.pairList _) => some v
-  | "java/util/Set", .ext (.floatList _) => some v
+  | "java/util/Set", .ext (.floatSet _) => some v
+  | "java/util/Collection", .ext (.floatSet _) => some v
   | "java/util/Collection", .ext (.easingList _) => some v
+  | "java/lang/Iterable", .ext (.floatSet _) => some v
   | "java/lang/Iterable", .ext (.floatList _) => some v
   | "java/lang/Iterable", .ext (.easingList _) => some v
   | "java/lang/Iterable", .ext (.pairList _) => some v
@@ -493,6 +504,13 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
         | "kotlin/collections/MapsKt", "build", "(Ljava/util/Map;)Ljava/util/Map;",
             .ext (.mapRef mid) :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .ext (.mapRef mid) :: rest })
+        | "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+            .ext (.pairList ys) :: .ext (.pairList xs) :: rest =>
+          match pairListAreEqual? xs ys with
+          | some eq => .inl (some { st with pc := st.pc + 1, stack := .bool eq :: rest })
+          | none => .inr none
+        | "kotlin/collections/CollectionsKt", "toList", "(Ljava/lang/Iterable;)Ljava/util/List;",
+            .ext (.floatSet xs) :: rest
         | "kotlin/collections/CollectionsKt", "toList", "(Ljava/lang/Iterable;)Ljava/util/List;",
             .ext (.floatList xs) :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .ext (.floatList xs) :: rest })
@@ -524,9 +542,13 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
           | none => .inr none
         | "java/util/Map", "put", _, .ext (.easing e) :: .ext (.boxedFloat k) :: .ext (.mapRef mid) :: rest =>
           if hMid : mid < st.heap.maps.size then
+            let prev : JvmVal :=
+              match st.heap.maps[mid].find? (fun (k0, _) => Model.floatKeyEq k0 k) with
+              | some (_, e0) => .ext (.easing e0)
+              | none => .null
             let m' := Model.putKeyMap st.heap.maps[mid] k e
             let heap' := { st.heap with maps := st.heap.maps.set mid m' hMid }
-            .inl (some { st with pc := st.pc + 1, stack := .null :: rest, heap := heap' })
+            .inl (some { st with pc := st.pc + 1, stack := prev :: rest, heap := heap' })
           else .inr none
         | "java/util/Map", "size", "()I", .ext (.mapRef mid) :: rest =>
           match st.heap.maps[mid]? with
@@ -534,7 +556,7 @@ def mkUiCommonHooks (resolveProg : String → Option (List JvmInstr)) (depth fue
           | none => .inr none
         | "java/util/Map", "keySet", "()Ljava/util/Set;", .ext (.mapRef mid) :: rest =>
           match st.heap.maps[mid]? with
-          | some m => .inl (some { st with pc := st.pc + 1, stack := .ext (.floatList (m.map Prod.fst)) :: rest })
+          | some m => .inl (some { st with pc := st.pc + 1, stack := .ext (.floatSet (m.map Prod.fst)) :: rest })
           | none => .inr none
         | "java/util/Map", "values", "()Ljava/util/Collection;", .ext (.mapRef mid) :: rest =>
           match st.heap.maps[mid]? with

@@ -90,11 +90,12 @@ def normalizeCalcClass : String → String
   | "com/alexvanyo/composelife/mosaiccalculator/CheckedEvalResult$Error" => "CheckedEvalResult$Error"
   | cls => cls
 
-/-- Whether `Object.equals` on a `CalcExt` value is faithfully modeled by derived `DecidableEq`. -/
+/-- Whether `Object.equals` on a `CalcExt` value is faithfully modeled by derived `DecidableEq`.
+    `.keyEvent` drops `alt`/`ctrl`/`shift` modifier fields, so it fails closed (`false`). -/
 def calcExtEqualsModeled : CalcExt → Bool
-  | .calcOp _ | .calcErr _ | .calcKey _ | .calcState _ | .evalRes _ | .keyEvent _
+  | .calcOp _ | .calcErr _ | .calcKey _ | .calcState _ | .evalRes _
   | .composerEmpty | .stateRef _ | .modifier none | .companion _ | .unit => true
-  | .composer | .scopeUpdateScope _ | .modifier (some _) | .closureRef _ _ => false
+  | .composer | .scopeUpdateScope _ | .modifier (some _) | .closureRef _ _ | .keyEvent _ => false
 
 /-- Equality on `CalcExt` values used by `Intrinsics.areEqual`. -/
 def beqCalcExt (a b : CalcExt) : Bool :=
@@ -298,8 +299,14 @@ private def checkCalcInstanceOf (cls : String) (v : JvmVal) : Bool :=
   | "CheckedEvalResult$Value", .ext (.evalRes (.value _)) => true
   | "CheckedEvalResult", .ext (.evalRes _) => true
   | "CalculatorState", .ext (.calcState _) => true
+  | "com/jakewharton/mosaic/modifier/Modifier", .ext (.modifier _) => true
+  | "androidx/compose/runtime/MutableState", .ext (.stateRef _) => true
+  | "androidx/compose/runtime/State", .ext (.stateRef _) => true
+  | "kotlin/jvm/functions/Function1", .ext (.closureRef _ 1) => true
+  | "kotlin/jvm/functions/Function2", .ext (.closureRef _ 2) => true
+  | "kotlin/jvm/functions/Function3", .ext (.closureRef _ 3) => true
   | "java/lang/Object", .ext _ => true
-  | _, _ => false
+  | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
 
 private def checkCalcCast (cls : String) (v : JvmVal) : Option JvmVal :=
   match normalizeCalcClass cls, v with
