@@ -170,6 +170,34 @@ def holderBaseHooks : Jvm.JvmHooks HolderExt HolderHeap where
     | .coroutineSuspended, .unitObj | .unitObj, .coroutineSuspended => some false
     | .coroutineSuspended, .flow _ | .flow _, .coroutineSuspended => some false
     | _, _ => none
+  checkInstanceOf cls v :=
+    match cls, v with
+    | "androidx/compose/runtime/State", .ext (.mutableStateRef _) => true
+    | "androidx/compose/runtime/MutableState", .ext (.mutableStateRef _) => true
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueState", .ext (.st _) => true
+    | "com/alexvanyo/composelife/sessionvalue/SessionValue", .ext (.sv _) => true
+    | "com/alexvanyo/composelife/sessionvalue/SessionValueHolder", .ext (.holderRef _) => true
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo", .ext (.info _) => true
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active", .ext (.info (.active ..)) => true
+    | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive", .ext (.info (.inactive ..)) => true
+    | "kotlin/uuid/Uuid", .ext (.uuid _) => true
+    | "kotlin/Unit", .ext .unitObj => true
+    | "kotlin/jvm/functions/Function0", .ext (.lambda _ _ 0) => true
+    | "kotlin/jvm/functions/Function1", .ext (.fn1 _) => true
+    | "kotlin/jvm/functions/Function1", .ext (.lambda _ _ 1) => true
+    | "kotlin/jvm/functions/Function2", .ext (.fn2 _) => true
+    | "kotlin/jvm/functions/Function2", .ext (.lambda _ _ 2) => true
+    | "kotlin/jvm/functions/Function3", .ext (.fn3 _) => true
+    | "java/util/Collection", .ext (.mutableListRef _) => true
+    | "java/util/List", .ext (.mutableListRef _) => true
+    | "java/lang/Iterable", .ext (.mutableListRef _) => true
+    | "androidx/compose/runtime/snapshots/SnapshotStateList", .ext (.mutableListRef _) => true
+    | "kotlinx/serialization/KSerializer", .ext (.kSerializer _) => true
+    | "kotlinx/coroutines/CoroutineScope", .ext .coroutineScope => true
+    | "kotlinx/coroutines/flow/Flow", .ext (.flow _) => true
+    | "androidx/compose/runtime/Composer", .ext (.composer _) => true
+    | "java/lang/Object", .ext _ => true
+    | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
   checkCast cls v :=
     match cls, v with
     | "androidx/compose/runtime/State", .ext (.mutableStateRef _) => some v

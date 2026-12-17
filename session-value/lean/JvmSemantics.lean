@@ -118,6 +118,8 @@ def svHooks : Jvm.JvmHooks SvExt Unit where
   checkInstanceOf :=
     let base := Jvm.defaultCheckInstanceOf fun cls ext =>
       match cls, ext with
+      | "java/lang/Object", _ => true
+      | "kotlin/uuid/Uuid", .uuid _ => true
       | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo", .info _ => true
       | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Active", .info (.active ..) => true
       | "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo$Inactive", .info (.inactive ..) => true

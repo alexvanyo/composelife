@@ -1068,36 +1068,81 @@ private def withAltBody {α : Type} (alt : Expr) (numParams : Nat) (k : Expr →
   withAltBodyAndVars alt numParams fun _ body => k body
 
 open Lean in
-private def progReadsLocalAtEntry (env : Environment) (progName : Name) : Bool :=
+private def progEntryLocalSlot? (env : Environment) (progName : Name) : Option Nat :=
   match env.find? progName with
   | some (.defnInfo info) =>
     match extractListElements info.value with
     | some instrs =>
       if h : 0 < instrs.size then
-        match instrs[0].consumeMData.getAppFn.constName? with
+        let instr := instrs[0].consumeMData
+        match instr.getAppFn.constName? with
         | some `Jvm.JvmInstr.aload | some `Jvm.JvmInstr.iload | some `Jvm.JvmInstr.lload
-        | some `Jvm.JvmInstr.fload | some `Jvm.JvmInstr.dload => true
-        | _ => false
-      else false
-    | none => false
-  | _ => false
+        | some `Jvm.JvmInstr.fload | some `Jvm.JvmInstr.dload =>
+          instr.getAppArgs[0]? >>= extractGroundNat?
+        | _ => none
+      else none
+    | none => none
+  | _ => none
 
 open Lean Meta in
-private def isEmptyInitJvmStateM (env : Environment) (stExpr : Expr) : MetaM Bool := do
-  let st' ← stripTrivialWrappers stExpr
-  if st'.isAppOf `Jvm.initJvmState then
-    let args := st'.getAppArgs
-    if let some slotsArg := args[2]? then
-      let slotsW ← whnfSafeNoExec env slotsArg
-      return slotsW.consumeMData.isAppOfArity ``List.nil 1
-  else if st'.isAppOf `Jvm.JvmState.mk then
-    let args := st'.getAppArgs
-    if let some locsArg := args[4]? then
-      let locsW ← whnfSafeNoExec env locsArg
-      match locsW.consumeMData with
-      | .lam _ _ body _ => return !body.hasLooseBVar 0
-      | _ => return false
-  return false
+/-- Extracts a ground `Nat` `k` when `cond` compares `iVar` to `k` (`iVar = k`, `k = iVar`,
+`(iVar == k) = true`, `(k == iVar) = true`, or `Nat.beq`). -/
+private def extractSlotEqCondM (env : Environment) (iVar : Expr) (cond : Expr) : MetaM (Option Nat) := do
+  let c := (← whnfSafeNoExec env cond).consumeMData
+  if c.isAppOfArity ``Eq 3 then
+    let lhs := c.getArg! 1
+    let rhs := c.getArg! 2
+    if lhs == iVar then return ← extractGroundNatM env rhs
+    if rhs == iVar then return ← extractGroundNatM env lhs
+    if rhs.consumeMData.isConstOf ``Bool.true then
+      let lhsW := (← whnfSafeNoExec env lhs).consumeMData
+      if lhsW.isAppOfArity ``BEq.beq 4 || lhsW.isAppOfArity ``Nat.beq 2 then
+        let args := lhsW.getAppArgs
+        let a := args[args.size - 2]!
+        let b := args[args.size - 1]!
+        if a == iVar then return ← extractGroundNatM env b
+        if b == iVar then return ← extractGroundNatM env a
+  return none
+
+open Lean Meta in
+/-- Returns `false` if a state's `locals` body leaves `entrySlot` unbound (constant default or
+`ite`/`dite` chain that only binds slots other than `entrySlot`). -/
+private partial def localsBodyBindsSlotM (env : Environment) (iVar : Expr) (body : Expr)
+    (entrySlot : Nat) (fuel : Nat) : MetaM Bool := do
+  if fuel == 0 then return true
+  let b := (← whnfSafeNoExec env body).consumeMData
+  if !b.containsFVar iVar.fvarId! then
+    return false
+  if b.isAppOfArity ``ite 5 then
+    if let some k ← extractSlotEqCondM env iVar (b.getArg! 1) then
+      if k == entrySlot then return true
+      return ← localsBodyBindsSlotM env iVar (b.getArg! 4) entrySlot (fuel - 1)
+  if b.isAppOfArity ``dite 5 then
+    if let some k ← extractSlotEqCondM env iVar (b.getArg! 1) then
+      if k == entrySlot then return true
+      match (b.getArg! 4).consumeMData with
+      | .lam _ _ eb _ =>
+        if !eb.hasLooseBVar 0 then
+          return ← localsBodyBindsSlotM env iVar eb entrySlot (fuel - 1)
+      | _ => pure ()
+  return true
+
+open Lean Meta in
+private def isEntryLocalUnboundM (env : Environment) (stExpr : Expr) (entrySlot : Nat) : MetaM Bool := do
+  -- Project field 2 (`locals`) and reduce through `def` wrappers (`private def emptySt := ...`).
+  let locsW := (← whnfSafeNoExec env (.proj `Jvm.JvmState 2 stExpr)).consumeMData
+  match locsW with
+  | .lam n ty body bi =>
+    withLocalDecl n bi ty fun iVar => do
+      return !(← localsBodyBindsSlotM env iVar (body.instantiate1 iVar) entrySlot 64)
+  | _ =>
+    let st' ← stripTrivialWrappers stExpr
+    if st'.isAppOf `Jvm.initJvmState then
+      let args := st'.getAppArgs
+      if let some slotsArg := args[2]? then
+        let slotsW := (← whnfSafeNoExec env slotsArg).consumeMData
+        if slotsW.isAppOfArity ``List.nil 1 then return true
+    return false
 
 open Lean Meta in
 private def isNonTrivialTrapExecOfM (env : Environment) (e : Expr) (progName : Name)
@@ -1108,8 +1153,9 @@ private def isNonTrivialTrapExecOfM (env : Environment) (e : Expr) (progName : N
   | some (.standard _ _ stateIdx) =>
     let args := e'.getAppArgs
     if h : stateIdx < args.size then
-      if progReadsLocalAtEntry env progName && (← isEmptyInitJvmStateM env args[stateIdx]) then
-        return false
+      if let some entrySlot := progEntryLocalSlot? env progName then
+        if ← isEntryLocalUnboundM env args[stateIdx] entrySlot then
+          return false
       return true
     else return false
   | _ => return false

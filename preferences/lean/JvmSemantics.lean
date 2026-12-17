@@ -139,7 +139,7 @@ def svRRJavaEq (a b : PrefSessionValue RoundRectangleModel) : Bool :=
 /-- Structural `Object.equals` on `PrefExt` for `Intrinsics.areEqual`: whitelists exact Kotlin `data class`
 / value types, enums, and singletons (using `Float.compare` semantics for `RoundRectangle` / `svRR`);
 fails closed (`false`) on `Iterator` (`.qaProtoIter`), order-sensitive `Set` wrappers (`.qaSet`, `.qaModelSet`),
-and Wire proto / `LoadedComposeLifePreferences` structs (`.rrProto`, `.prefsProto`, `.loadedPrefs`). -/
+and Wire proto / `LoadedComposeLifePreferences` structs (`.rrProto`, `.periodProto`, `.uuidProto`, `.prefsProto`, `.loadedPrefs`). -/
 def prefBeqExt : PrefExt → PrefExt → Bool
   | .rr a, .rr b => rrJavaEq a b
   | .tool a, .tool b => a == b
@@ -154,10 +154,8 @@ def prefBeqExt : PrefExt → PrefExt → Bool
   | .qaProto a, .qaProto b => a == b
   | .qaList a, .qaList b => a == b
   | .period a, .period b => a == b
-  | .periodProto a, .periodProto b => a == b
   | .periodCompanion, .periodCompanion => true
   | .uuid a, .uuid b => a == b
-  | .uuidProto a, .uuidProto b => a == b
   | .uuidCompanion, .uuidCompanion => true
   | .svRR a, .svRR b => svRRJavaEq a b
   | .svPeriod a, .svPeriod b => a == b
@@ -772,6 +770,37 @@ def prefsCopyDefaultDesc : String :=
 def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
   beqExt := prefBeqExt
   isSubtypeOf := prefIsSubtypeOf
+  checkInstanceOf cls v :=
+    match cls, v with
+    | "com/alexvanyo/composelife/preferences/CurrentShape", .ext (.rr _) => true
+    | "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle", .ext (.rr _) => true
+    | "com/alexvanyo/composelife/preferences/CurrentShapeType", .ext (.shapeType _) => true
+    | "com/alexvanyo/composelife/preferences/AlgorithmType", .ext (.alg _) => true
+    | "com/alexvanyo/composelife/preferences/DarkThemeConfig", .ext (.dark _) => true
+    | "com/alexvanyo/composelife/preferences/ToolConfig", .ext (.tool _) => true
+    | "com/alexvanyo/composelife/preferences/QuickAccessSetting", .ext (.qa _) => true
+    | "com/alexvanyo/composelife/preferences/proto/QuickAccessSettingProto", .ext (.qaProto _) => true
+    | "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto", .ext (.rrProto _) => true
+    | "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto", .ext (.periodProto _) => true
+    | "com/alexvanyo/composelife/preferences/proto/UUIDProto", .ext (.uuidProto _) => true
+    | "com/alexvanyo/composelife/preferences/proto/PreferencesProto", .ext (.prefsProto _) => true
+    | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", .ext (.loadedPrefs _) => true
+    | "com/alexvanyo/composelife/sessionvalue/SessionValue", .ext (.svRR _) => true
+    | "com/alexvanyo/composelife/sessionvalue/SessionValue", .ext (.svPeriod _) => true
+    | "kotlinx/datetime/DateTimePeriod", .ext (.period _) => true
+    | "kotlin/uuid/Uuid", .ext (.uuid _) => true
+    | "java/util/List", .ext (.qaList _) => true
+    | "java/util/Set", .ext (.qaSet _) => true
+    | "java/util/Set", .ext (.qaModelSet _) => true
+    | "java/util/Collection", .ext (.qaList _) => true
+    | "java/util/Collection", .ext (.qaSet _) => true
+    | "java/util/Collection", .ext (.qaModelSet _) => true
+    | "java/lang/Iterable", .ext (.qaList _) => true
+    | "java/lang/Iterable", .ext (.qaSet _) => true
+    | "java/lang/Iterable", .ext (.qaModelSet _) => true
+    | "java/util/Iterator", .ext (.qaProtoIter _) => true
+    | "java/lang/Object", .ext _ => true
+    | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
   checkCast cls v :=
     match cls, v with
     | "com/alexvanyo/composelife/preferences/CurrentShape", .ext (.rr _) => some v

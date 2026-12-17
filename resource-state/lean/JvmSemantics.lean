@@ -241,6 +241,9 @@ def checkRsInstanceOf (cls : String) (v : JvmVal) : Bool :=
     | "kotlinx/coroutines/flow/Flow", .resFlow _ => true
     | "kotlinx/coroutines/flow/FlowCollector", .sinkCollector => true
     | "kotlin/coroutines/Continuation", .continuation => true
+    | "kotlin/jvm/functions/Function1", .closureRef 1 _ => true
+    | "kotlin/jvm/functions/Function2", .closureRef 2 _ => true
+    | "kotlin/jvm/functions/Function3", .closureRef 3 _ => true
     | "java/lang/Object", _ => true
     | _, _ => false) cls v
 

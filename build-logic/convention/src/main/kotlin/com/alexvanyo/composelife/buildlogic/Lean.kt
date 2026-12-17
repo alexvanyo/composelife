@@ -312,8 +312,27 @@ private val leanAxiomPattern = Regex("""(?<![`.\w])axiom(?![`.\w])""")
 private val leanGuillemetIdentPattern = Regex("""«[^»]*»""")
 private val leanRawKernelBypassPattern = Regex(
     """\b(?:debug\.skipKernelTC|debug\.byAsSorry|debug\.proofAsSorry|debug\.terminalTacticsAsSorry|""" +
-        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry|doc\.verso)\b""",
+        """skipKernelTC|byAsSorry|proofAsSorry|terminalTacticsAsSorry|doc\.verso|docs_to_verso)\b""",
 )
+private val leanSyntaxKeywordPattern = Regex("""(?<![`.\w])(elab|macro|notation)(?![`.\w])""")
+private val leanGuillemetSyntaxKeywordPattern = Regex(
+    """«\s*(?:elab|macro|notation|prefix|infix|infixl|infixr|postfix)\s*»""",
+)
+private val leanSafeNotationPreservedPattern = Regex("""^notation\s+"[A-Za-z0-9_ℕℤℚ]+"\s*=>""")
+private val leanSafeNotationNormPattern = Regex("""^notation\s+=>""")
+private val leanPrecedingLocalPattern = Regex("""(?<![`.\w])local\s+$""")
+private val leanSafeElabMacroPreservedPattern = Regex(
+    """^(?:elab|macro)\s+(?:"[A-Za-z0-9_ \[\],;()]+"|[A-Za-z0-9_']+\s*:\s*[A-Za-z0-9_.]+(?:,\*)?)""" +
+        """(?:\s+(?:"[A-Za-z0-9_ \[\],;()]+"|[A-Za-z0-9_']+\s*:\s*[A-Za-z0-9_.]+(?:,\*)?))*\s*:\s*""" +
+        """(?:tactic|conv)\s*=>""",
+)
+private val leanSafeElabMacroNormPattern = Regex(
+    """^(?:elab|macro)\s+(?:[A-Za-z0-9_']+\s*:\s*[A-Za-z0-9_.]+(?:,\*)?\s*)*:\s*(?:tactic|conv)\s*=>""",
+)
+private val leanSafeAxiomAuditElabPreservedPattern = Regex(
+    """^elab\s+"#audit_master_theorem_(?:axioms|names)"\s*:\s*command\s*=>""",
+)
+private val leanSafeAxiomAuditElabNormPattern = Regex("""^elab\s+:\s*command\s*=>""")
 private val leanAxiomAuditPathPattern = Regex("""^[^/]+/lean/AxiomAudit\.lean$""")
 private val leanTcbAllowlist = setOf("jvm-lean/Jvm/Audit.lean", "jvm-lean/Jvm/Tactics.lean")
 private val leanKotlinCodegenExternAllowlist = setOf("session-value/lean/SessionValue/Basic.lean")
@@ -327,14 +346,16 @@ private val leanForbiddenNonTcbRules = listOf(
         Regex("""(?<![`\w])(?:run_meta|run_elab|run_cmd|run_tac|by_elab)(?![`\w])"""),
     "unsafe declaration" to Regex("""(?<![`.\w])unsafe(?![`.\w])"""),
     "initialize/builtin_initialize" to Regex("""(?<![`.\w])(?:builtin_)?initialize(?![`.\w])"""),
-    "#eval/#exit command" to Regex("""#(?:eval|exit)\b"""),
+    "#eval/#exit/#guard command" to Regex("""#(?:eval|exit|guard(?:_msgs|_panic)?)\b"""),
+    "custom operator or metaprogramming directive (prefix/infix/postfix/docs_to_verso/postprocess_traces)" to Regex(
+        """(?<![`.\w])(?:prefix|infix|infixl|infixr|postfix|docs_to_verso|postprocess_traces|""" +
+            """set_library_suggestions|register_grind_attr|register_sym_simp_attr)(?![`.\w])""",
+    ),
     "command/term elaborator, simproc, or elab_rules/macro_rules" to Regex(
         """(?<![`.\w])(?:(?:builtin_)?(?:elab_rules|macro_rules|syntax|d?simproc(?:_decl)?|""" +
             """cbv_simproc(?:_decl)?|sevalproc|grind_propagator)|declare_syntax_cat|""" +
             """builtin_elab|builtin_macro|register_simp_attr|register_option|register_label_attr|""" +
-            """register_tactic_extension|register_linter_set|register_error_explanation)\b|""" +
-            """(?<![`.\w])(?:elab|macro)\b(?:(?!=>|\|)[\s\S])*?:\s*""" +
-            """(?!tactic\b|conv\b)\S+(?:\s*<=\s*\S+)?\s*(?:=>|\|)""",
+            """register_tactic_extension|register_linter_set|register_error_explanation)\b""",
     ),
     "message interpolation (m!...)" to Regex("""(?<![`.\w])m!(?![`.\w'!])"""),
     "environment/state mutation or dynamic syntax API" to Regex(
@@ -350,26 +371,92 @@ private val leanForbiddenNonTcbRules = listOf(
             """PersistentEnvExtension|SimplePersistentEnvExtension|ScopedEnvExtension|""" +
             """EnvExtension|BVDecide\.(?:Frontend|LRAT|External|eval\w*)|Elab\.Tactic\.BVDecide|""" +
             """BVTrace(?:\.\w+)?|evalBvDecide|evalBvTrace\w*|bvDecide|""" +
-            """IO\.Process|Process\.exit|IO\.FS|runParserCategory\w*|Parser\.parse\w*|mkInputContext|""" +
+            """IO\.Process|Process\.(?:exit|output|spawn|run|Child|Stdio)|IO\.FS|""" +
+            """FS\.(?:writeFile|writeBinFile|readFile|readBinFile|Handle|removeFile|removeDir|""" +
+            """createDir|rename|Stream|lines|withFile)|runParserCategory\w*|Parser\.parse\w*|mkInputContext|""" +
             """command_elab|term_elab|doElem_elab|inductive_elab|implemented_by|csimp|""" +
             """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
             """stx_parser|prec_parser|trailing_parser|leading_parser|category_parser)(?![`\w])|""" +
-            """\.(?:options|env)\b|\bopen\s+Lean\.Core\b""",
+            """\.(?:options|env)\b|\bopen\s+(?:Lean\.Core|IO)\b""",
     ),
 )
 
 private val leanForbiddenAttrRules = listOf(
-    "implemented_by/csimp/elab/parser/simproc/tactic/init attribute" to Regex(
-        """\b(?:builtin_)?(?:implemented_by|csimp|command_elab|term_elab|tactic_elab|doElem_elab|""" +
+    "implemented_by/csimp/elab/parser/simproc/tactic/init/cpass attribute" to Regex(
+        """\b(?:builtin_)?(?:implemented_by|csimp|cpass|command_elab|term_elab|tactic_elab|doElem_elab|""" +
             """inductive_elab|elab_as_elim|tactic|grind_tactic|try_tactic|macro|init|app_elaborator|""" +
             """simproc|dsimproc|cbv_simproc|sym_simproc|sym_dsimproc|sym_discharger|seval|sevalproc|""" +
             """grind_propagator|doElem_control_info|quot_precheck|doc_role|doc_code_block|""" +
-            """doc_directive|doc_command|delab|app_unexpander|unexpander|""" +
+            """doc_directive|doc_command|doc_code_suggestions|doc_code_block_suggestions|doc_inline_md|""" +
+            """doc_block_md|deferred_doc_check|delab|app_unexpander|unexpander|library_suggestions|""" +
+            """frameproc|try_suggestion|formatter|parenthesizer|category_parenthesizer|""" +
+            """command_code_action|hole_code_action|server_rpc_method|register_grind_attr|""" +
+            """register_sym_simp_attr|""" +
             """command_parser|term_parser|tactic_parser|doElem_parser|attr_parser|prio_parser|""" +
             """stx_parser|prec_parser|parser|trailing_parser|leading_parser|category_parser)\b""",
     ),
     "extern attribute" to Regex("""\bextern\b"""),
 )
+
+private fun isAllowedSyntaxDeclAt(
+    text: String,
+    pos: Int,
+    keyword: String,
+    preserved: Boolean,
+    isAxiomAudit: Boolean,
+): Boolean {
+    val tail = text.substring(pos)
+    return when {
+        keyword == "notation" && !isAxiomAudit -> {
+            val before = text.substring(0, pos)
+            val pattern = if (preserved) leanSafeNotationPreservedPattern else leanSafeNotationNormPattern
+            leanPrecedingLocalPattern.containsMatchIn(before) && pattern.containsMatchIn(tail)
+        }
+
+        keyword == "elab" && isAxiomAudit -> {
+            val pattern = if (preserved) leanSafeAxiomAuditElabPreservedPattern else leanSafeAxiomAuditElabNormPattern
+            pattern.containsMatchIn(tail)
+        }
+
+        !isAxiomAudit -> {
+            val pattern = if (preserved) leanSafeElabMacroPreservedPattern else leanSafeElabMacroNormPattern
+            pattern.containsMatchIn(tail)
+        }
+
+        else -> false
+    }
+}
+
+private fun findUnsafeSyntaxDecls(entry: LeanAuditEntry): List<String> {
+    val hits = mutableListOf<String>()
+    val isAxiomAudit = leanAxiomAuditPathPattern.matches(entry.relPath)
+    val preserved = stripLeanCommentsPreservingStrings(entry.raw)
+    for (rawView in entry.rawViews) {
+        for (m in leanGuillemetSyntaxKeywordPattern.findAll(rawView)) {
+            val lineNum = rawView.substring(0, m.range.first).count { it == '\n' } + 1
+            hits += "${entry.file.path}:$lineNum: guillemet-wrapped syntax keyword ${m.value}"
+        }
+        for (m in leanSyntaxKeywordPattern.findAll(rawView)) {
+            val pos = m.range.first
+            val kw = m.groupValues[1]
+            if (!isAllowedSyntaxDeclAt(preserved, pos, kw, preserved = true, isAxiomAudit = isAxiomAudit)) {
+                val lineNum = rawView.substring(0, pos).count { it == '\n' } + 1
+                hits += "${entry.file.path}:$lineNum: unsafe $kw declaration"
+            }
+        }
+    }
+    for (normView in entry.normViews) {
+        for (m in leanSyntaxKeywordPattern.findAll(normView)) {
+            val pos = m.range.first
+            val kw = m.groupValues[1]
+            if (!isAllowedSyntaxDeclAt(normView, pos, kw, preserved = false, isAxiomAudit = isAxiomAudit)) {
+                val lineNum = normView.substring(0, pos).count { it == '\n' } + 1
+                hits += "${entry.file.path}:$lineNum: unsafe $kw declaration"
+            }
+        }
+    }
+    return hits.distinct()
+}
 
 private data class LeanAuditEntry(
     val file: File,
@@ -422,6 +509,13 @@ abstract class CheckLeanBvCheckTask : DefaultTask() {
         }
         checkForbiddenNonTcbRules(entries)
         checkForbiddenAttrRules(entries)
+        val unsafeSyntaxHits = entries
+            .filter { it.relPath !in leanTcbAllowlist }
+            .flatMap(::findUnsafeSyntaxDecls)
+        check(unsafeSyntaxHits.isEmpty()) {
+            "Lean sources use unsafe elab/macro/notation declarations outside TCB allowlist:\n" +
+                unsafeSyntaxHits.joinToString("\n")
+        }
         val stamp = stampFile.get().asFile
         stamp.parentFile.mkdirs()
         stamp.writeText("scanned ${files.size} file(s)\n")

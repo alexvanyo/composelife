@@ -37,13 +37,25 @@ package com.alexvanyo.composelife.buildlogic
  *    no `--` / `/-` comment stripping inside holes, closing `idS "{/-" {payload}` desyncs).
  */
 internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
-    val plain = LeanBuildLogicSourceScanner(source, InterpolationMode.NONE).strip()
-    val builtinInterp = LeanBuildLogicSourceScanner(source, InterpolationMode.BUILTIN_ONLY).strip()
-    val anyBangInterp = LeanBuildLogicSourceScanner(source, InterpolationMode.ANY_BANG_PREFIX).strip()
-    val topLevelAllStrings = LeanBuildLogicSourceScanner(source, InterpolationMode.TOP_LEVEL_ALL_STRINGS).strip()
-    val allStrings = LeanBuildLogicSourceScanner(source, InterpolationMode.ALL_STRINGS).strip()
-    val noHoleComments = LeanBuildLogicSourceScanner(source, InterpolationMode.ALL_NONBARE_NO_HOLE_COMMENTS).strip()
-    val allNoHoleComments = LeanBuildLogicSourceScanner(source, InterpolationMode.ALL_STRINGS_NO_HOLE_COMMENTS).strip()
+    val plain = LeanBuildLogicSourceScanner(source, false, InterpolationMode.NONE).strip()
+    val builtinInterp = LeanBuildLogicSourceScanner(source, false, InterpolationMode.BUILTIN_ONLY).strip()
+    val anyBangInterp = LeanBuildLogicSourceScanner(source, false, InterpolationMode.ANY_BANG_PREFIX).strip()
+    val topLevelAllStrings = LeanBuildLogicSourceScanner(
+        source,
+        false,
+        InterpolationMode.TOP_LEVEL_ALL_STRINGS,
+    ).strip()
+    val allStrings = LeanBuildLogicSourceScanner(source, false, InterpolationMode.ALL_STRINGS).strip()
+    val noHoleComments = LeanBuildLogicSourceScanner(
+        source,
+        false,
+        InterpolationMode.ALL_NONBARE_NO_HOLE_COMMENTS,
+    ).strip()
+    val allNoHoleComments = LeanBuildLogicSourceScanner(
+        source,
+        false,
+        InterpolationMode.ALL_STRINGS_NO_HOLE_COMMENTS,
+    ).strip()
     return listOf(
         plain,
         builtinInterp,
@@ -54,6 +66,9 @@ internal fun stripLeanCommentsAndStringsViews(source: String): List<String> {
         allNoHoleComments,
     ).distinct()
 }
+
+internal fun stripLeanCommentsPreservingStrings(source: String): String =
+    LeanBuildLogicSourceScanner(source, preserveStrings = true, InterpolationMode.NONE).strip()
 
 private enum class InterpolationMode {
     NONE,
@@ -255,8 +270,105 @@ internal fun findBalancedLeanAttributeBlocks(stripped: String): List<Pair<Int, S
     return result
 }
 
+private object LeanCommentScanner {
+    fun skipComment(source: String, out: StringBuilder, start: Int): Int = when {
+        source.startsWith("--", start) -> skipLineComment(source, out, start)
+
+        source.startsWith("/-!", start) || source.startsWith("/--", start) ->
+            skipDocComment(source, out, start)
+
+        else -> skipPlainBlockComment(source, out, start)
+    }
+
+    fun appendEscapedChar(out: StringBuilder, next: Char, preserve: Boolean) {
+        if (preserve) {
+            out.append('\\').append(next)
+        } else {
+            out.append(' ').append(if (next == '\n') '\n' else ' ')
+        }
+    }
+
+    private fun skipLineComment(source: String, out: StringBuilder, start: Int): Int {
+        var j = start
+        while (j < source.length && source[j] != '\n') {
+            out.append(' ')
+            j++
+        }
+        return j
+    }
+
+    private fun skipBlockCommentBody(source: String, out: StringBuilder, start: Int): Int {
+        var i = start
+        var depth = 1
+        while (i < source.length && depth > 0) {
+            when {
+                source.startsWith("/-", i) -> {
+                    depth++
+                    out.append("  ")
+                    i += 2
+                }
+
+                source.startsWith("-/", i) -> {
+                    depth--
+                    out.append("  ")
+                    i += 2
+                }
+
+                else -> {
+                    out.append(if (source[i] == '\n') '\n' else ' ')
+                    i++
+                }
+            }
+        }
+        check(depth == 0) { "Unterminated Lean block comment." }
+        return i
+    }
+
+    private fun skipPlainBlockComment(source: String, out: StringBuilder, start: Int): Int {
+        out.append("  ")
+        var i = start + 2
+        if (i < source.length) {
+            val cp = Character.codePointAt(source, i)
+            val count = Character.charCount(cp)
+            out.append(if (cp == '\n'.code) '\n' else ' ')
+            if (count > 1) out.append(' ')
+            i += count
+        }
+        return skipBlockCommentBody(source, out, i)
+    }
+
+    private fun skipDocComment(source: String, out: StringBuilder, start: Int): Int {
+        // Lean 4.34.0 parses `/-!` and `/--` via `symbolNoAntiquot`, which runs `whitespace`
+        // (skipping whitespace, `--` line comments, and plain `/- ... -/` block comments)
+        // before entering `commentBody` (`finishCommentBlock 1`).
+        out.append("   ")
+        var i = start + 3
+        var scanning = true
+        while (i < source.length && scanning) {
+            val ch = source[i]
+            val isPlainBlock = source.startsWith("/-", i) &&
+                !source.startsWith("/-!", i) &&
+                !source.startsWith("/--", i)
+            when {
+                ch.isWhitespace() -> {
+                    out.append(if (ch == '\n') '\n' else ' ')
+                    i++
+                }
+
+                source.startsWith("--", i) -> i = skipLineComment(source, out, i)
+
+                isPlainBlock -> i = skipPlainBlockComment(source, out, i)
+
+                else -> scanning = false
+            }
+        }
+        return skipBlockCommentBody(source, out, i)
+    }
+}
+
 private class LeanBuildLogicSourceScanner(
     private val source: String,
+    private val preserveStrings: Boolean,
     private val interpolationMode: InterpolationMode,
 ) {
     private val out = StringBuilder(source.length)
@@ -267,7 +379,7 @@ private class LeanBuildLogicSourceScanner(
     fun strip(): String {
         var i = 0
         while (i < source.length) {
-            val next = stepToken(i, minOutIdx = 0)
+            val next = stepToken(i, preserveStrings, minOutIdx = 0)
             if (next > i) {
                 inIdent = false
                 prevWasDot = false
@@ -296,19 +408,19 @@ private class LeanBuildLogicSourceScanner(
         if (!skipComments && (source.startsWith("--", i) || source.startsWith("/-", i))) {
             i
         } else {
-            stepToken(i, holeMinOutIdx)
+            stepToken(i, preserve = false, minOutIdx = holeMinOutIdx)
         }
     } catch (_: IllegalStateException) {
         null
     }
 
-    private fun stepToken(i: Int, minOutIdx: Int): Int = when {
-        source.startsWith("--", i) || source.startsWith("/-", i) -> skipComment(i)
+    private fun stepToken(i: Int, preserve: Boolean, minOutIdx: Int): Int = when {
+        source.startsWith("--", i) || source.startsWith("/-", i) -> LeanCommentScanner.skipComment(source, out, i)
         source[i] == '«' -> copyGuillemetIdent(i)
         !inIdent && source[i] in '0'..'9' -> LeanIdentChars.copyNumberLiteral(source, i, out)
-        source[i] == '\'' -> skipCharLiteralOrKeep(i)
-        source[i] == 'r' -> skipRawStringOrKeep(i)
-        source[i] == '"' -> skipDoubleQuotedString(i, minOutIdx)
+        source[i] == '\'' -> skipCharLiteralOrKeep(i, preserve)
+        source[i] == 'r' -> skipRawStringOrKeep(i, preserve)
+        source[i] == '"' -> skipDoubleQuotedString(i, preserve, minOutIdx)
         else -> i
     }
 
@@ -316,7 +428,7 @@ private class LeanBuildLogicSourceScanner(
         out.append(source[start])
         var i = start + 1
         var closed = false
-        while (i < source.length && source[i] != '\n' && !closed) {
+        while (i < source.length && !closed) {
             val ch = source[i]
             out.append(ch)
             i++
@@ -326,7 +438,7 @@ private class LeanBuildLogicSourceScanner(
         return i
     }
 
-    private fun skipCharLiteralOrKeep(start: Int): Int {
+    private fun skipCharLiteralOrKeep(start: Int, preserve: Boolean): Int {
         val next = start + 1
         val first = source.getOrNull(next)
         val blocked = inIdent || prevWasDot || prevWasBacktick
@@ -334,65 +446,26 @@ private class LeanBuildLogicSourceScanner(
         val closeIdx = charLiteralCloseIdx(source, next, first)
         val end = if (closeIdx > next && source.getOrNull(closeIdx) == '\'') closeIdx + 1 else start
         if (end > start) {
-            for (k in start until end) {
-                out.append(if (source[k] == '\n') '\n' else ' ')
+            if (preserve) {
+                out.append(source, start, end)
+            } else {
+                for (k in start until end) {
+                    out.append(if (source[k] == '\n') '\n' else ' ')
+                }
             }
         }
         return end
     }
 
-    private fun skipComment(start: Int): Int {
-        if (source.startsWith("--", start)) {
-            var j = start
-            while (j < source.length && source[j] != '\n') {
-                out.append(' ')
-                j++
-            }
-            return j
-        }
-        out.append("  ")
-        var i = start + 2
-        if (i < source.length) {
-            val cp = Character.codePointAt(source, i)
-            val count = Character.charCount(cp)
-            out.append(if (cp == '\n'.code) '\n' else ' ')
-            if (count > 1) out.append(' ')
-            i += count
-        }
-        var depth = 1
-        while (i < source.length && depth > 0) {
-            when {
-                source.startsWith("/-", i) -> {
-                    depth++
-                    out.append("  ")
-                    i += 2
-                }
-
-                source.startsWith("-/", i) -> {
-                    depth--
-                    out.append("  ")
-                    i += 2
-                }
-
-                else -> {
-                    out.append(if (source[i] == '\n') '\n' else ' ')
-                    i++
-                }
-            }
-        }
-        check(depth == 0) { "Unterminated Lean block comment." }
-        return i
-    }
-
-    private fun skipDoubleQuotedString(start: Int, minOutIdx: Int): Int {
-        val parseHoles = hasInterpolationPrefix(out, interpolationMode, minOutIdx)
-        out.append(' ')
+    private fun skipDoubleQuotedString(start: Int, preserve: Boolean, minOutIdx: Int): Int {
+        val parseHoles = !preserve && hasInterpolationPrefix(out, interpolationMode, minOutIdx)
+        out.append(if (preserve) '"' else ' ')
         var i = start + 1
         var closed = false
         while (i < source.length && !closed) {
             val ch = source[i]
             if (ch == '\\' && i + 1 < source.length) {
-                out.append(' ').append(if (source[i + 1] == '\n') '\n' else ' ')
+                LeanCommentScanner.appendEscapedChar(out, source[i + 1], preserve)
                 i += 2
             } else if (parseHoles && ch == '{') {
                 val savedLen = out.length
@@ -405,7 +478,7 @@ private class LeanBuildLogicSourceScanner(
                     closed = true
                 }
             } else {
-                out.append(if (ch == '\n') '\n' else ' ')
+                out.append(if (preserve || ch == '\n') ch else ' ')
                 i++
                 if (ch == '"') closed = true
             }
@@ -473,7 +546,7 @@ private class LeanBuildLogicSourceScanner(
         return i
     }
 
-    private fun skipRawStringOrKeep(start: Int): Int {
+    private fun skipRawStringOrKeep(start: Int, preserve: Boolean): Int {
         var i = start + 1
         var hashes = 0
         while (i < source.length && source[i] == '#') {
@@ -482,17 +555,25 @@ private class LeanBuildLogicSourceScanner(
         }
         val blocked = inIdent || prevWasDot || prevWasBacktick
         if (blocked || source.getOrNull(i) != '"') return start
-        repeat(hashes + 2) { out.append(' ') }
+        if (preserve) {
+            out.append(source, start, i + 1)
+        } else {
+            repeat(hashes + 2) { out.append(' ') }
+        }
         i++
         val closing = "\"" + "#".repeat(hashes)
         var closed = false
         while (i < source.length && !closed) {
             if (source.startsWith(closing, i)) {
-                repeat(closing.length) { out.append(' ') }
+                if (preserve) {
+                    out.append(closing)
+                } else {
+                    repeat(closing.length) { out.append(' ') }
+                }
                 i += closing.length
                 closed = true
             } else {
-                out.append(if (source[i] == '\n') '\n' else ' ')
+                out.append(if (preserve || source[i] == '\n') source[i] else ' ')
                 i++
             }
         }

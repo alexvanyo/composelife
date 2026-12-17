@@ -34,10 +34,10 @@ def navBarCheckPass1 (tab : ActionCardTab) (isElevated : Bool) :
     | [] => none
   | _ => none
 
-def navBarExpectedPass1 (tab : ActionCardTab) (isElevated : Bool) :
+def navBarExpectedPass1 (_tab : ActionCardTab) (isElevated : Bool) :
     Compose.GroupPath × Int32 × Option NavBarVal × Bool × Bool × List NavBarVal :=
   ([(0, 1817923386)], 1817923386, none, false, false,
-   [.ext (.user (.actionCardState 0 tab)), .i32 (if isElevated then 1 else 0), .ext (.modifier [])])
+   [.ext (.user (.actionCardState 0)), .i32 (if isElevated then 1 else 0), .ext (.modifier [])])
 
 theorem navBarCheckPass1_speed_false :
     navBarCheckPass1 .speed false = some (navBarExpectedPass1 .speed false) := rfl

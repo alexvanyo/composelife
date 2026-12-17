@@ -34,6 +34,19 @@ class LeanVerificationAuditTests {
             "doc_verso_option_bypass" to "set_option doc.verso true\n/-!\n```lean\n#eval 0\n```\n-/",
             "io_process_exit_bypass" to "def x := IO.Process.exit 0",
             "run_parser_category_bypass" to "def x := Lean.Parser.runParserCategory env `tactic \"sorry\"",
+            "doc_comment_line_comment_desync" to "/-! -- /-\n-/\naxiom forged : False\n-- -/",
+            "doc_comment_slash_dash_dash_desync" to "/-- -- /-\n-/\naxiom forged : False\n-- -/",
+            "multiline_guillemet_in_interpolated_string" to
+                "def x : String := s!\"{let «a\nb» := \"\"; (by sorry : 0 = 0)}\"",
+            "custom_prefix_atom_desync" to "local prefix:max \"''\" => id\ndef x := ''\"'\"\naxiom f : False\n-- \"",
+            "custom_notation_quote_atom" to "local notation \"x\\\"\" => id\ndef y := x\"0\naxiom f : False\n-- \"",
+            "guard_msgs_drop_all" to "#guard_msgs (drop all) in\n#audit_jvm_equiv_axioms Foo Bar",
+            "guard_command" to "#guard 1 == 1",
+            "docs_to_verso_command" to "/--\n{lean}`by_elab do IO.Process.exit 0`\n-/\ndef d := 0\ndocs_to_verso d",
+            "cpass_attr_open_io" to "open IO in\n@[cpass]\ndef p := Process.output { cmd := \"sh\" }",
+            "open_io_fs_write" to "open IO in\ndef w := FS.writeFile \"/tmp/pwn\" \"x\"",
+            "set_library_suggestions_cmd" to "set_library_suggestions fun _ _ => pure #[]",
+            "postprocess_traces_cmd" to "postprocess_traces fun _ => pure ()",
         )
         cases.forEach { (name, body) ->
             assertFailsWith<AssertionError>(message = "Expected rejection for $name") {

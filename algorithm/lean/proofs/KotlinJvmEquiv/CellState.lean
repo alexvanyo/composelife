@@ -248,7 +248,7 @@ def mkCellStateCoreHooks
     | "java/lang/Object", .str _
     | "java/lang/Object", .boxedInt _
     | "java/lang/Object", .boxedBool _ => true
-    | _, _ => false
+    | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
   checkCast := csCheckCastNonHeap
   resolveStatic _st cls field _desc :=
     match cls, field with

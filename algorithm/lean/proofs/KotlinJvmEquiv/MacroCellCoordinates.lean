@@ -1449,6 +1449,8 @@ theorem parts_not_mem (leaf : UInt64) (ox oy : Int32) {j k : Nat} (hj : j < 8) (
 
 theorem fast_set_add_lhs {ip : InvokeProg} {f pc pc0 : Nat} {prog rest : List JvmInstr} {stk : List JvmVal}
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap AlgExt} {hp : AlgHeap} {es : Array JvmVal} {x : JvmVal}
+    (hx : x.equalsModeled (lhsHeap jh es) (fun e => algKotlinBeqExt e e) = true)
+    (hes : es.toList.all (·.equalsModeled (lhsHeap jh es) (fun e => algKotlinBeqExt e e)) = true)
     (hnot : es.any (fun y => algKotlinEquals x y) = false) :
     Jvm.runJvmResFast (algKotlinHooksWith ip) (f + 1) prog pc
         (.invokeinterface "java/util/Set" "add" "(Ljava/lang/Object;)Z" :: rest)
@@ -1463,7 +1465,7 @@ theorem fast_set_add_lhs {ip : InvokeProg} {f pc pc0 : Nat} {prog rest : List Jv
         "java/util/Set" "add" "(Ljava/lang/Object;)Z" := rfl
   rw [hE]
   unfold algKotlinStepInterfaceLeaf
-  simp only [algKotlinCollAdd, lhsHeap_coll, hnot]
+  simp only [algKotlinCollAdd, lhsHeap_coll, algKotlinArrayContains?_of_modeled _ _ _ hx hes, hnot]
   simp [lhsHeap_set]
 
 /-- The inner-loop locals of `leafToCoordinates` (`y = j`, `x = k`). -/
@@ -1537,7 +1539,10 @@ theorem l2c_iter {rp : String → Option (List JvmInstr)} {d1 sf : Nat} (hres : 
       mcc_rfl_step
       mcc_rfl_step
       rw [hpk]
-      refine (fast_set_add_lhs (parts_not_mem leaf ox oy hj hk)).trans ?_
+      refine (fast_set_add_lhs
+        (by simp [Jvm.JvmVal.equalsModeled, algKotlinBeqExt])
+        (by simp [encodeCoords, encodeIntOffsets, Jvm.JvmVal.equalsModeled, algKotlinBeqExt])
+        (parts_not_mem leaf ox oy hj hk)).trans ?_
       mcc_step_blk
       mcc_branch
       rfl
