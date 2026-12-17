@@ -82,6 +82,7 @@ object JvmBytecodeLeanVerifier {
 
     private data class TheoremCheckRequest(
         val spec: JvmBytecodeVerificationSpec,
+        val repoRoot: Path,
         val leanDir: Path,
         val leanEnv: Map<String, String>,
         val tempDir: Path,
@@ -140,9 +141,10 @@ object JvmBytecodeLeanVerifier {
         )
         val tempDir = Files.createTempDirectory("composelife-jvm-verify-")
         try {
-            val verifyOutput = checkTheoremFile(
+            checkTheoremFile(
                 TheoremCheckRequest(
                     spec = spec,
+                    repoRoot = repoRoot,
                     leanDir = leanDir,
                     leanEnv = leanEnv,
                     tempDir = tempDir,
@@ -151,10 +153,6 @@ object JvmBytecodeLeanVerifier {
                     extraImports = extras.extraImports,
                     extraOpens = extras.extraOpens,
                 ),
-            )
-            assertAxiomsAreStandard(
-                theoremName = theoremName,
-                leanOutput = verifyOutput,
             )
         } finally {
             tempDir.toFile().deleteRecursively()
@@ -269,6 +267,7 @@ object JvmBytecodeLeanVerifier {
         val baseLeanPath = baseLeanPathCache.computeIfAbsent(leanDir) {
             runProcess(
                 workingDir = leanDir,
+                env = mapOf("ELAN_NO_OVERRIDE_NOTICE" to "1"),
                 command = listOf("lake", "env", "printenv", "LEAN_PATH"),
             ).trim()
         }
@@ -308,7 +307,7 @@ object JvmBytecodeLeanVerifier {
         )
     }
 
-    private fun checkTheoremFile(request: TheoremCheckRequest): String {
+    private fun checkTheoremFile(request: TheoremCheckRequest) {
         val bodyLibDir = compileTheoremBodyOlean(request)
         val bodyLeanEnv = mapOf(
             "LEAN_PATH" to listOf(
@@ -316,28 +315,23 @@ object JvmBytecodeLeanVerifier {
                 request.leanEnv.getValue("LEAN_PATH"),
             ).filter { it.isNotEmpty() }.joinToString(":"),
         )
-        val auditFile = request.tempDir.resolve("VerifyAudit.lean")
-        val auditSource = buildString {
-            appendLine("import Jvm.Audit")
-            appendLine("import TheoremBody")
-            appendLine()
-            appendLine(buildKernelAxiomAuditSnippet(spec = request.spec, theoremName = request.theoremName))
-            appendLine("#print axioms _root_.${request.theoremName}")
-        }
-        auditFile.writeText(auditSource)
-        return runProcess(
+        val replayBinary = LeanReplayAuditor.ensureBinary(
+            repoRoot = request.repoRoot,
+            leanDir = request.leanDir,
+        )
+        LeanReplayAuditor.runAudit(
             workingDir = request.leanDir,
             env = bodyLeanEnv,
-            command = listOf(
-                "lake",
-                "env",
-                "lean",
-                "-DwarningAsError=true",
-                "-j",
-                "2",
-                "-M",
-                "4096",
-                auditFile.toString(),
+            auditor = replayBinary,
+            args = listOf(
+                "--theorem",
+                "TheoremBody",
+                "--theorem-name",
+                request.theoremName,
+                "--bytecode-ns",
+                request.spec.realBytecodeNamespace,
+                "--bytecode-mod",
+                "RealJvmBytecode",
             ),
         )
     }
@@ -408,7 +402,7 @@ private fun findRepoRoot(moduleDirName: String): Path {
     error("Unable to locate repository root containing script/jvm-bytecode2lean.py and $moduleDirName/lean.")
 }
 
-private fun runProcess(workingDir: Path, command: List<String>, env: Map<String, String> = emptyMap()): String {
+internal fun runProcess(workingDir: Path, command: List<String>, env: Map<String, String> = emptyMap()): String {
     val processBuilder = ProcessBuilder(command)
         .directory(workingDir.toFile())
         .redirectErrorStream(true)

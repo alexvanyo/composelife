@@ -43,5 +43,6 @@ tasks.named<Test>("jvmTest") {
         rootProject.fileTree("jvm-lean") { exclude(".lake/**") },
         rootProject.fileTree("compose-jvm-lean") { exclude(".lake/**") },
         rootProject.file("script/jvm-bytecode2lean.py"),
+        rootProject.file("script/lean-replay-audit.lean"),
     )
 }

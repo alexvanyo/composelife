@@ -126,6 +126,20 @@ abstract class VerifyLeanTask @Inject constructor(private val execOperations: Ex
     @get:Input
     abstract val target: Property<String>
 
+    @get:Input
+    abstract val moduleNamespace: Property<String>
+
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:InputFile
+    abstract val auditLeanFile: RegularFileProperty
+
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:InputFile
+    abstract val replayAuditScript: RegularFileProperty
+
+    @get:Internal
+    abstract val replayCacheDir: DirectoryProperty
+
     @get:OutputFile
     abstract val stampFile: RegularFileProperty
 
@@ -146,11 +160,37 @@ abstract class VerifyLeanTask @Inject constructor(private val execOperations: Ex
 
     @TaskAction
     fun verify() {
+        val workDir = this@VerifyLeanTask.workingDir.get().asFile
         execOperations.exec {
-            workingDir = this@VerifyLeanTask.workingDir.get().asFile
+            workingDir = workDir
             environment("ELAN_NO_OVERRIDE_NOTICE", "1")
             commandLine("lake", "build", "--wfail", target.get())
         }
+        val replayBinary = LeanReplayAuditor.ensureBinary(
+            execOperations = execOperations,
+            workingDir = workDir,
+            auditLeanFile = auditLeanFile.get().asFile,
+            replayScriptFile = replayAuditScript.get().asFile,
+            cacheRootDir = replayCacheDir.get().asFile,
+        )
+        val ns = moduleNamespace.get()
+        LeanReplayAuditor.runAudit(
+            execOperations = execOperations,
+            workingDir = workDir,
+            auditor = replayBinary,
+            args = listOf(
+                "--master",
+                "AxiomAudit",
+                "--master-mod",
+                "${ns}Theorems",
+                "--master-prefix",
+                "theorems",
+                "--proof-mod",
+                "${ns}Proofs",
+                "--proof-prefix",
+                "proofs",
+            ),
+        )
         val stamp = stampFile.get().asFile
         stamp.parentFile.mkdirs()
         stamp.writeText("${target.get()}\n")
@@ -617,6 +657,17 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
     @get:Input
     abstract val moduleNamespace: Property<String>
 
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:InputFile
+    abstract val auditLeanFile: RegularFileProperty
+
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:InputFile
+    abstract val replayAuditScript: RegularFileProperty
+
+    @get:Internal
+    abstract val replayCacheDir: DirectoryProperty
+
     @get:OutputDirectory
     abstract val generatedBytecodeDir: DirectoryProperty
 
@@ -628,7 +679,9 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         val bytecodeOutDir: File,
         val leanFileName: String,
         val oleanRelativePath: String,
+        val verifNamespace: String,
         val leanNamespace: String,
+        val bytecodeModName: String,
         val instrType: String,
         val qualifyNames: Boolean,
         val allowedUnlifted: List<String>,
@@ -679,7 +732,9 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                     bytecodeOutDir = bytecodeOutDir,
                     leanFileName = "JvmBytecode.lean",
                     oleanRelativePath = ".lake/build/lib/lean/JvmBytecode.olean",
+                    verifNamespace = "$ns.JvmVerification",
                     leanNamespace = "$ns.JvmBytecode",
+                    bytecodeModName = "JvmBytecode",
                     instrType = "$ns.JvmVerification.JvmInstr",
                     qualifyNames = false,
                     allowedUnlifted = emptyList(),
@@ -697,7 +752,9 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                     bytecodeOutDir = bytecodeOutDir,
                     leanFileName = "KotlinJvmBytecode.lean",
                     oleanRelativePath = ".lake/build/lib/lean/KotlinJvmBytecode.olean",
+                    verifNamespace = "$ns.KotlinJvmVerification",
                     leanNamespace = "$ns.KotlinJvmBytecode",
+                    bytecodeModName = "KotlinJvmBytecode",
                     instrType = "$ns.JvmVerification.JvmInstr",
                     qualifyNames = true,
                     allowedUnlifted = kotlinUnliftedMethods.get(),
@@ -731,8 +788,14 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
             compileJvmEquivSubmodules(target.workDir, jvmEquivDir, target.proofsSubdirName, oleanFile)
         }
 
+        val rootOlean = File(
+            target.workDir,
+            ".lake/build/lib/lean/proofs/${target.proofsSubdirName}.olean",
+        )
+        rootOlean.parentFile.mkdirs()
         execOperations.exec {
             workingDir = target.workDir
+            environment("ELAN_NO_OVERRIDE_NOTICE", "1")
             commandLine(
                 "lake",
                 "env",
@@ -742,9 +805,34 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                 "2",
                 "-M",
                 "4096",
-                target.rootProofFile,
+                "--root=${target.workDir.absolutePath}",
+                "-o",
+                rootOlean.absolutePath,
+                rootFile.absolutePath,
             )
         }
+        val replayBinary = LeanReplayAuditor.ensureBinary(
+            execOperations = execOperations,
+            workingDir = target.workDir,
+            auditLeanFile = auditLeanFile.get().asFile,
+            replayScriptFile = replayAuditScript.get().asFile,
+            cacheRootDir = replayCacheDir.get().asFile,
+        )
+        LeanReplayAuditor.runAudit(
+            execOperations = execOperations,
+            workingDir = target.workDir,
+            auditor = replayBinary,
+            args = listOf(
+                "--jvm-equiv",
+                "proofs.${target.proofsSubdirName}",
+                "--verif-ns",
+                target.verifNamespace,
+                "--bytecode-ns",
+                target.leanNamespace,
+                "--bytecode-mod",
+                target.bytecodeModName,
+            ),
+        )
     }
 
     /** Lifts the target's classes, returning the bytecode Lean file (left untouched when the lift is unchanged). */
@@ -839,7 +927,10 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
             .flatMap { file -> file.readLines().mapNotNull { proofsImportRegex.find(it)?.groupValues?.get(1) } }
             .toSet()
         val excludedPrefixes = (BYTECODE_PROOF_SUBDIRS - importedSubdirs + proofsSubdirName).map { "proofs/$it/" }
-        val otherOleans = collectOleanFiles(libLeanDir) { rel -> excludedPrefixes.any { rel.startsWith(it) } }
+        val excludedRoots = BYTECODE_PROOF_SUBDIRS.map { "proofs/$it.olean" }.toSet()
+        val otherOleans = collectOleanFiles(libLeanDir) { rel ->
+            rel in excludedRoots || excludedPrefixes.any { rel.startsWith(it) }
+        }
         return computeFilesSha256(listOf(bytecodeOlean) + lratFiles + otherOleans)
     }
 
