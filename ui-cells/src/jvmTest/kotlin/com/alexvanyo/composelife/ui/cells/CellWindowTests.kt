@@ -372,8 +372,7 @@ class CellWindowTests :
     }
 
     @Test
-    fun tracking_viewport_animates_to_fit_cells() = runUiTest { uiGraph ->
-        val ctx = uiGraph.cellWindowTestsCtx
+    fun tracking_viewport_animates_to_fit_cells() = runUiTest { ctx ->
 
         val mutableGameOfLifeState = MutableGameOfLifeState(
             cellState = setOf(
