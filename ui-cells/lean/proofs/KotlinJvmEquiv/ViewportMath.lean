@@ -106,7 +106,12 @@ def mkViewportBaseHooks
     (winEq : Bool := true) :
     Jvm.JvmHooks VpExt Unit where
   isSubtypeOf := ucIsSubtype
-  beqExt a b := a == b
+  beqExt a b :=
+    match a, b with
+    | .boxedIntOffset x, .boxedIntOffset y => x == y
+    | .boxedOffset x, .boxedOffset y => x == y
+    | .boxedFloat x, .boxedFloat y => (x.isNaN && y.isNaN) || x.toBits == y.toBits
+    | _, _ => false
   formatConcatArgExt _ _ v :=
     match v with
     | .f32 f => some (vpFormatFloat32 f)

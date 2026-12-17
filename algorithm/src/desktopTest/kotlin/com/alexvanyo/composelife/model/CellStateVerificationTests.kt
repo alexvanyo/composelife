@@ -37,7 +37,7 @@ class CellStateVerificationTests {
                 |    (hbb : (p :: rest).length < 2 ^ 32)
                 |    (ha : a.length < 2 ^ 32) (hb : b.length < 2 ^ 32)
                 |    (hndA : (p :: rest).Nodup) (hlenA : (p :: rest).length < 2 ^ 31) :
-                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map .boxedLong))
+                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map csBoxIntOffset))
                 |     let (c1, h1) := h0.alloc
                 |       (.instance "com/alexvanyo/composelife/model/CellStateImpl" [("aliveCells", .heapRef s1)])
                 |     ∃ csAddr resSet endSt,
@@ -48,8 +48,8 @@ class CellStateVerificationTests {
                 |       csGetField? endSt.jvmHeap csAddr "com/alexvanyo/composelife/model/CellStateImpl"
                 |         "aliveCells" = some (.heapRef resSet) ∧
                 |       getCsCol? endSt.jvmHeap resSet =
-                |         some (Array.mk ((offsetByModel cells d).map .boxedLong))) ∧
-                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((p :: rest).map .boxedLong))
+                |         some (Array.mk ((offsetByModel cells d).map csBoxIntOffset))) ∧
+                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((p :: rest).map csBoxIntOffset))
                 |     let (c1, h1) := h0.alloc
                 |       (.instance "com/alexvanyo/composelife/model/CellStateImpl" [("aliveCells", .heapRef s1)])
                 |     let bb := boundingBoxModel (p :: rest)
@@ -65,7 +65,7 @@ class CellStateVerificationTests {
                 |         some (.i32 bb.2.2.1.toUInt32) ∧
                 |       csGetField? endSt.jvmHeap rectAddr "androidx/compose/ui/unit/IntRect" "bottom" =
                 |         some (.i32 bb.2.2.2.toUInt32)) ∧
-                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map .boxedLong))
+                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map csBoxIntOffset))
                 |     let (c1, h1) := h0.alloc
                 |       (.instance "com/alexvanyo/composelife/model/CellStateImpl" [("aliveCells", .heapRef s1)])
                 |     ∃ csAddr resSet endSt,
@@ -76,9 +76,9 @@ class CellStateVerificationTests {
                 |       csGetField? endSt.jvmHeap csAddr "com/alexvanyo/composelife/model/CellStateImpl"
                 |         "aliveCells" = some (.heapRef resSet) ∧
                 |       getCsCol? endSt.jvmHeap resSet =
-                |         some (Array.mk ((withCellModel cells p isAlive).map .boxedLong))) ∧
-                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))
-                |     let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk (b.map .boxedLong))
+                |         some (Array.mk ((withCellModel cells p isAlive).map csBoxIntOffset))) ∧
+                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))
+                |     let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk (b.map csBoxIntOffset))
                 |     let (c1, h2) := h1.alloc
                 |       (.instance "com/alexvanyo/composelife/model/CellStateImpl" [("aliveCells", .heapRef s1)])
                 |     let (c2, h3) := h2.alloc
@@ -86,8 +86,8 @@ class CellStateVerificationTests {
                 |     Jvm.runJvm cellStateHooks 40 Algorithm.RealJvmBytecode.CellState_equals_prog
                 |       (Jvm.initJvmState [(0, .heapRef c1), (1, .heapRef c2)] (.i32 0) () h3) =
                 |       some (.i32 (if cellStateEqualsModel a b then 1 else 0))) ∧
-                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((p :: rest).map .boxedLong))
-                |     let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk ((d :: cells).map .boxedLong))
+                |    (let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((p :: rest).map csBoxIntOffset))
+                |     let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk ((d :: cells).map csBoxIntOffset))
                 |     let (c1, h2) := h1.alloc
                 |       (.instance "com/alexvanyo/composelife/model/CellStateImpl" [("aliveCells", .heapRef s1)])
                 |     let (c2, h3) := h2.alloc

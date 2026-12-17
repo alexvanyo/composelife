@@ -60,10 +60,12 @@ theorem controller_getCanNavigateBack_equiv (idA idB : String) (hne : (idA == id
           (.invokestatic "com/alexvanyo/composelife/navigation/NavigationStateKt" "getCurrentEntry"
             "(Lcom/alexvanyo/composelife/navigation/NavigationState;)Lcom/alexvanyo/composelife/navigation/NavigationEntry;")
           { st0 with pc := 5, stack := [.heapRef 3] } =
-          match mapLookup? #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+          match (match mapLookup? h2 #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+            | some (some e) => some e | _ => none) with
           | some e => .inl (some { st0 with pc := 6, stack := [e] })
           | none =>
-            match mapLookup? #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+            match (match mapLookup? h2 #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+              | some (some e) => some e | _ => none) with
             | some e => .inl (some { st0 with pc := 6, stack := [e] })
             | none => .inr none := rfl
       rw [h5', mapLookup_single_uuid]
@@ -89,13 +91,15 @@ theorem controller_getCanNavigateBack_equiv (idA idB : String) (hne : (idA == id
           (.invokestatic "com/alexvanyo/composelife/navigation/NavigationStateKt" "getCurrentEntry"
             "(Lcom/alexvanyo/composelife/navigation/NavigationState;)Lcom/alexvanyo/composelife/navigation/NavigationEntry;")
           { st0 with pc := 5, stack := [.heapRef 4] } =
-          match mapLookup? #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idB)) with
+          match (match mapLookup? h3 #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idB)) with
+            | some (some e) => some e | _ => none) with
           | some e => .inl (some { st0 with pc := 6, stack := [e] })
           | none =>
-            match mapLookup? #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idB)) with
+            match (match mapLookup? h3 #[(.ext (.uuid idA), .heapRef 0), (.ext (.uuid idB), .heapRef 1)] (.ext (.uuid idB)) with
+              | some (some e) => some e | _ => none) with
             | some e => .inl (some { st0 with pc := 6, stack := [e] })
             | none => .inr none := rfl
-      rw [h5', mapLookup_pair_snd_uuid idA idB _ _ hne]
+      rw [h5', mapLookup_pair_snd_uuid h3 idA idB _ _ hne]
     change Jvm.runJvm bsHooks 30 MutableBackstackNavigationControllerKt_getCanNavigateBack_prog st0 = some (.i32 1)
     rw [h0to5, Jvm.runJvm_nonbranch bsHooks 24 MutableBackstackNavigationControllerKt_getCanNavigateBack_prog _ _ rfl rfl, hstep5]
     rfl
@@ -149,10 +153,12 @@ theorem controller_withExpectedActor_equiv (idA idB : String) (hne : (idB == idA
         (.invokestatic "com/alexvanyo/composelife/navigation/NavigationStateKt" "getCurrentEntry"
           "(Lcom/alexvanyo/composelife/navigation/NavigationState;)Lcom/alexvanyo/composelife/navigation/NavigationEntry;")
         ⟨16, [.heapRef 3, .heapRef 3, .ext (.fn2 "block")], locs, h2, hp⟩ =
-        match mapLookup? #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+        match (match mapLookup? h2 #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+          | some (some e) => some e | _ => none) with
         | some e => .inl (some ⟨17, [e, .heapRef 3, .ext (.fn2 "block")], locs, h2, hp⟩)
         | none =>
-          match mapLookup? #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+          match (match mapLookup? h2 #[(.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idA)) with
+            | some (some e) => some e | _ => none) with
           | some e => .inl (some ⟨17, [e, .heapRef 3, .ext (.fn2 "block")], locs, h2, hp⟩)
           | none => .inr none := rfl
     rw [hraw, mapLookup_single_uuid]

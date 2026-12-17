@@ -50,9 +50,10 @@ def isInactive : JvmVal → Bool
   | .ext (.info (.inactive ..)) => true
   | _ => false
 
+/-- Structural equality on `SvExt` for `Intrinsics.areEqual`: only `Uuid` is modeled;
+opaque generic `T` (`.obj`) fails closed (`false`). -/
 def beqExt : SvExt → SvExt → Bool
   | .uuid a, .uuid b => a == b
-  | .obj a, .obj b => a == b
   | _, _ => false
 
 def beqVal (a b : JvmVal) : Bool :=
@@ -60,9 +61,6 @@ def beqVal (a b : JvmVal) : Bool :=
 
 @[simp] theorem beqVal_uuid (a b : Uuid) :
     Jvm.JvmVal.beqVal beqExt (.ext (.uuid a)) (.ext (.uuid b)) = (a == b) := rfl
-
-@[simp] theorem beqVal_obj (a b : Nat) :
-    Jvm.JvmVal.beqVal beqExt (.ext (.obj a)) (.ext (.obj b)) = (a == b) := rfl
 
 @[simp] theorem beqVal_bool (a b : Bool) :
     Jvm.JvmVal.beqVal beqExt (.bool a) (.bool b) = (a == b) := rfl
@@ -263,9 +261,6 @@ def runJvm := Jvm.runJvm svHooks
 
 @[simp] theorem svHooks_beqExt_uuid (a b : Uuid) :
     Jvm.JvmVal.beqVal svHooks.beqExt (.ext (.uuid a)) (.ext (.uuid b)) = (a == b) := rfl
-
-@[simp] theorem svHooks_beqExt_obj (a b : Nat) :
-    Jvm.JvmVal.beqVal svHooks.beqExt (.ext (.obj a)) (.ext (.obj b)) = (a == b) := rfl
 
 @[simp] theorem svHooks_beqExt_bool (a b : Bool) :
     Jvm.JvmVal.beqVal svHooks.beqExt (.bool a) (.bool b) = (a == b) := rfl

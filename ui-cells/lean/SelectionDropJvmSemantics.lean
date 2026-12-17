@@ -108,8 +108,17 @@ def sdRefEq? : SdExt → SdExt → Option Bool
   | .composer _, _ | _, .composer _ => some false
   | _, _ => none
 
+/-- Structural equality on `SdExt` for `Intrinsics.areEqual`, returning `false` for unmodeled/reference-identity
+    constructors so `JvmVal.equalsModeled` fails closed. `.cellState id` denotes a canonical `CellState` value
+    equivalence class ID (disjoint from reference identity in `sdRefEq?`). -/
+def sdBeqExt : SdExt → SdExt → Bool
+  | .composerEmpty, .composerEmpty => true
+  | .companion a, .companion b => a == b
+  | .cellState a, .cellState b => a == b
+  | _, _ => false
+
 def sdBaseHooks : Jvm.JvmHooks SdExt SdHeap where
-  beqExt a b := a == b
+  beqExt := sdBeqExt
   beqRefExt := sdRefEq?
   formatConcatArgExt _st hp v := sdFormatConcatArg hp v
   checkCast cls v :=

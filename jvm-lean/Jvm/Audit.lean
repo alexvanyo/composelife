@@ -1083,12 +1083,20 @@ private def progReadsLocalAtEntry (env : Environment) (progName : Name) : Bool :
   | _ => false
 
 open Lean Meta in
-private def isEmptyInitJvmStateM (stExpr : Expr) : MetaM Bool := do
+private def isEmptyInitJvmStateM (env : Environment) (stExpr : Expr) : MetaM Bool := do
   let st' ← stripTrivialWrappers stExpr
   if st'.isAppOf `Jvm.initJvmState then
     let args := st'.getAppArgs
-    if let some last := args[args.size - 1]? then
-      return last.consumeMData.isAppOfArity ``List.nil 1
+    if let some slotsArg := args[2]? then
+      let slotsW ← whnfSafeNoExec env slotsArg
+      return slotsW.consumeMData.isAppOfArity ``List.nil 1
+  else if st'.isAppOf `Jvm.JvmState.mk then
+    let args := st'.getAppArgs
+    if let some locsArg := args[4]? then
+      let locsW ← whnfSafeNoExec env locsArg
+      match locsW.consumeMData with
+      | .lam _ _ body _ => return !body.hasLooseBVar 0
+      | _ => return false
   return false
 
 open Lean Meta in
@@ -1100,7 +1108,7 @@ private def isNonTrivialTrapExecOfM (env : Environment) (e : Expr) (progName : N
   | some (.standard _ _ stateIdx) =>
     let args := e'.getAppArgs
     if h : stateIdx < args.size then
-      if progReadsLocalAtEntry env progName && (← isEmptyInitJvmStateM args[stateIdx]) then
+      if progReadsLocalAtEntry env progName && (← isEmptyInitJvmStateM env args[stateIdx]) then
         return false
       return true
     else return false
@@ -1460,6 +1468,14 @@ elab "#audit_jvm_equiv_axioms" verifNs:ident bytecodeNs:ident : command => do
   let env ← getEnv
   let verifPrefix := verifNs.getId
   let bytecodePrefix := bytecodeNs.getId
+  let bytecodeMod : Name := match bytecodePrefix with
+    | .str _ s => Name.mkSimple s
+    | _ => bytecodePrefix
+  let some bytecodeModIdx := env.getModuleIdx? bytecodeMod |
+    throwError m!"expected lifted bytecode module `{bytecodeMod}` to be imported in environment"
+  let arityName := Name.str bytecodePrefix "liftedDescArity"
+  unless env.getModuleIdxFor? arityName == some bytecodeModIdx do
+    throwError m!"expected `{arityName}` to originate from lifted bytecode module `{bytecodeMod}`"
   auditLiftedDescArity bytecodePrefix
   let mut count := 0
   let mut provenProgs : NameSet := {}
@@ -1475,7 +1491,7 @@ elab "#audit_jvm_equiv_axioms" verifNs:ident bytecodeNs:ident : command => do
     let used := ci.type.getUsedConstants
     if referencesJvmExec env used then
       for c in used do
-        if bytecodePrefix.isPrefixOf c then
+        if bytecodePrefix.isPrefixOf c && env.getModuleIdxFor? c == some bytecodeModIdx then
           if ← liftTermElabM <| provesExecutionOfM ci.type c then
             provenProgs := provenProgs.insert c
     let bad ← liftTermElabM <| nonStandardAxioms n
@@ -1488,6 +1504,9 @@ elab "#audit_jvm_equiv_axioms" verifNs:ident bytecodeNs:ident : command => do
     unless ci matches .defnInfo _ do continue
     if n.isInternal then continue
     if n.toString.endsWith "_prog" then
+      if env.getModuleIdxFor? n != some bytecodeModIdx then
+        logError m!"lifted JVM program {n} must originate from bytecode module `{bytecodeMod}`"
+        continue
       bytecodeProgs := bytecodeProgs + 1
       unless provenProgs.contains n do
         logError m!"lifted JVM program {n} has no non-trivial JVM execution equivalence theorem in {verifPrefix}"

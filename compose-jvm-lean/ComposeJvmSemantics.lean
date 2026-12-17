@@ -525,12 +525,6 @@ private def beqDoubleCompose (a b : Float) : Bool :=
 private def isNotNaNBits32 (bits : UInt32) : Bool :=
   (bits &&& 0x7FFFFFFF) ≤ 0x7F800000
 
-private def beqFloatBoxedCompose (a b : Float32) : Bool :=
-  decide (a = b)
-
-private def beqDoubleBoxedCompose (a b : Float) : Bool :=
-  decide (a = b)
-
 /-- Whether `Object.equals` on a `ComposeExt` value is faithfully modeled by derived `DecidableEq`.
     Returns `false` for payloadless/opaque reference-equality Compose runtime objects
     (`.tooltipState`, `.colorScheme`, `.coroutineScope`, `.drawScope`,
@@ -565,11 +559,8 @@ def composeExtEqualsModeled {UserExt : Type}
   | _ => false
 
 def beqComposeStructVal {UserExt : Type} [DecidableEq UserExt] :
-    Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Bool
-  | .f32 a, .f32 b => beqFloatBoxedCompose a b
-  | .f64 a, .f64 b => beqDoubleBoxedCompose a b
-  | .pair a1 a2, .pair b1 b2 => beqComposeStructVal a1 b1 && beqComposeStructVal a2 b2
-  | a, b => Jvm.JvmVal.beqVal (fun x y => x == y) a b
+    Jvm.JvmVal (ComposeExt UserExt) → Jvm.JvmVal (ComposeExt UserExt) → Bool :=
+  Jvm.JvmVal.beqVal (fun x y => x == y)
 
 /-- Fail-closed structural equality for `Composer.changed`, `MutableState.setValue`, and `startMovableGroup`:
     returns `none` whenever either operand has unmodeled `Object.equals` or when comparing two distinct

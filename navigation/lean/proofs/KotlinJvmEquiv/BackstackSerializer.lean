@@ -93,11 +93,12 @@ private theorem runJvmRes_addEntry_2node_root (depth fuel : Nat) (hf : 40 ≤ fu
         { st0 with pc := 2, stack := [.ext (.uuid idA), .heapRef remAddr] } =
         match getColl? hBase remAddr "java/util/Set" with
         | some elems =>
-          let found := elems.toList.any fun x => bsValEq x (.ext (.uuid idA))
-          .inl (some { st0 with pc := 3, stack := [.i32 (if found then 1 else 0)] })
+          match bsListAnyEq? hBase elems.toList (.ext (.uuid idA)) with
+          | some found => .inl (some { st0 with pc := 3, stack := [.i32 (if found then 1 else 0)] })
+          | none => .inr none
         | none => .inr none := by cases depth <;> rfl
     rw [hraw, hSet]
-    simp [bsValEq, BEq.beq, bsExtBeq]
+    simp [bsListAnyEq?, bsListAnyEqAux?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne]
   have h3to7 : ∀ m, Jvm.runJvmRes hooks (m + 3) BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
       { st0 with pc := 3, stack := [.i32 1] } =
       Jvm.runJvmRes hooks m BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
@@ -111,13 +112,13 @@ private theorem runJvmRes_addEntry_2node_root (depth fuel : Nat) (hf : 40 ≤ fu
         { st0 with pc := 7, stack := [.ext (.uuid idA), .heapRef 3] } =
         match getMapEntries? hBase 3 with
         | some entries =>
-          match mapLookup? entries (.ext (.uuid idA)) with
-          | some v => .inl (some { st0 with pc := 8, stack := [v] })
-          | none => .inr none
+          match mapLookup? hBase entries (.ext (.uuid idA)) with
+          | some (some v) => .inl (some { st0 with pc := 8, stack := [v] })
+          | _ => .inr none
         | none => .inr none := by cases depth <;> rfl
     rw [hraw, hMap]
     dsimp only
-    rw [mapLookup_pair_snd_uuid idB idA _ _ hne]
+    rw [mapLookup_pair_snd_uuid hBase idB idA _ _ hne]
   let locs8 := setLocal st0.locals 5 (.heapRef 0)
   let hAfterSurr : Jvm.JvmHeap BsExt :=
     { hBase with objects := hBase.objects.push (.instance surrCls [
@@ -383,13 +384,15 @@ private theorem runJvmRes_addEntry_2node_root (depth fuel : Nat) (hf : 40 ≤ fu
         { st0 with pc := 51, locals := locs8, stack := [.ext (.uuid idA), .heapRef remAddr], jvmHeap := hAfterAdd } =
         match getColl? hAfterAdd remAddr "java/util/Set" with
         | some elems =>
-          let present := elems.toList.any fun x => bsValEq x (.ext (.uuid idA))
-          let filtered := Array.mk (elems.toList.filter fun x => !bsValEq x (.ext (.uuid idA)))
-          .inl (some { st0 with pc := 52, locals := locs8, stack := [.i32 (if present then 1 else 0)], jvmHeap := setColl hAfterAdd remAddr "java/util/Set" filtered })
+          match bsListAnyEq? hAfterAdd elems.toList (.ext (.uuid idA)),
+                bsListFilterNeq? hAfterAdd elems.toList (.ext (.uuid idA)) with
+          | some present, some filtered =>
+            .inl (some { st0 with pc := 52, locals := locs8, stack := [.i32 (if present then 1 else 0)], jvmHeap := setColl hAfterAdd remAddr "java/util/Set" (Array.mk filtered) })
+          | _, _ => .inr none
         | none => .inr none := by cases depth <;> rfl
     rw [hraw, hSetAfterAdd]
-    have hne' : idB ≠ idA := fun h => by subst h; simp at hne
-    simp [bsValEq, BEq.beq, bsExtBeq, hne', hAfterAdd, hAfterSurr, hRemSet]
+    simp [bsListAnyEq?, bsListAnyEqAux?, bsListFilterNeq?, bsListFilterNeqAux?,
+      Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne, hAfterAdd, hAfterSurr, hRemSet]
   rw [h0to2 (k + 38),
       Jvm.runJvmRes_nonbranch hooks (k + 37) _ _ _ rfl rfl, hStep2]
   dsimp only
@@ -464,8 +467,10 @@ private theorem runJvmRes_addEntry_2node_child_false (depth fuel : Nat) (hf : 60
       .inl (some { st0 with pc := 3, stack := [.i32 1] }) := by
     have hraw : Jvm.stepInstr hooks (.invokeinterface "java/util/Set" "contains" "(Ljava/lang/Object;)Z")
         { st0 with pc := 2, stack := [.ext (.uuid idB), .heapRef 5] } =
-        .inl (some { st0 with pc := 3, stack := [.i32 (if ([.ext (.uuid idB), .ext (.uuid idA)] : List BsVal).any (fun x => bsValEq x (.ext (.uuid idB))) then 1 else 0)] }) := rfl
-    rw [hraw]; simp [bsValEq, BEq.beq, bsExtBeq]
+        match bsListAnyEq? h0 [.ext (.uuid idB), .ext (.uuid idA)] (.ext (.uuid idB)) with
+        | some found => .inl (some { st0 with pc := 3, stack := [.i32 (if found then 1 else 0)] })
+        | none => .inr none := rfl
+    rw [hraw]; simp [bsListAnyEq?, bsListAnyEqAux?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled]
   have h3to7 : ∀ m, Jvm.runJvmRes hooks (m + 3) BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
       { st0 with pc := 3, stack := [.i32 1] } =
       Jvm.runJvmRes hooks m BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
@@ -475,9 +480,9 @@ private theorem runJvmRes_addEntry_2node_child_false (depth fuel : Nat) (hf : 60
       .inl (some { st0 with pc := 8, stack := [.heapRef 1] }) := by
     have hraw : Jvm.stepInstr hooks (.invokestatic "kotlin/collections/MapsKt" "getValue" "(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;")
         { st0 with pc := 7, stack := [.ext (.uuid idB), .heapRef 3] } =
-        match mapLookup? #[(.ext (.uuid idB), .heapRef 1), (.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB)) with
-        | some v => .inl (some { st0 with pc := 8, stack := [v] })
-        | none => .inr none := rfl
+        match mapLookup? h0 #[(.ext (.uuid idB), .heapRef 1), (.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB)) with
+        | some (some v) => .inl (some { st0 with pc := 8, stack := [v] })
+        | _ => .inr none := rfl
     rw [hraw, mapLookup_pair_fst_uuid]
   let locs24 := setLocal (setLocal (setLocal st0.locals 5 (.heapRef 1)) 6 (.ext (.uuid idA))) 7 (.i32 0)
   have h8to25 : ∀ m, Jvm.runJvmRes hooks (m + 17) BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
@@ -513,10 +518,15 @@ private theorem runJvmRes_addEntry_2node_child_false (depth fuel : Nat) (hf : 60
       .inl (some { st0 with pc := 52, locals := locs24, stack := [.i32 1], jvmHeap := hFinal }) := by
     have hraw : Jvm.stepInstr hooks (.invokeinterface "java/util/Set" "remove" "(Ljava/lang/Object;)Z")
         { st0 with pc := 51, locals := locs24, stack := [.ext (.uuid idB), .heapRef 5], jvmHeap := hMid2 } =
-        let present := ([.ext (.uuid idB)] : List BsVal).any fun x => bsValEq x (.ext (.uuid idB))
-        let filtered := Array.mk (([.ext (.uuid idB)] : List BsVal).filter fun x => !bsValEq x (.ext (.uuid idB)))
-        .inl (some { st0 with pc := 52, locals := locs24, stack := [.i32 (if present then 1 else 0)], jvmHeap := setColl hMid2 5 "java/util/Set" filtered }) := rfl
-    rw [hraw]; simp [bsValEq, BEq.beq, bsExtBeq]; rfl
+        match bsListAnyEq? hMid2 [.ext (.uuid idB)] (.ext (.uuid idB)),
+              bsListFilterNeq? hMid2 [.ext (.uuid idB)] (.ext (.uuid idB)) with
+        | some present, some filtered =>
+          .inl (some { st0 with pc := 52, locals := locs24, stack := [.i32 (if present then 1 else 0)], jvmHeap := setColl hMid2 5 "java/util/Set" (Array.mk filtered) })
+        | _, _ => .inr none := rfl
+    rw [hraw]
+    simp [bsListAnyEq?, bsListAnyEqAux?, bsListFilterNeq?, bsListFilterNeqAux?,
+      Jvm.JvmVal.equalsModeled, bsExtEqualsModeled]
+    rfl
   dsimp only
   change ∃ endSt, Jvm.runJvmRes hooks (k + 60) BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog st0 =
       some (.unit, endSt) ∧ endSt.jvmHeap = hFinal ∧ endSt.heap = {}
@@ -567,8 +577,10 @@ private theorem runJvmRes_addEntry_2node_child_true (depth fuel : Nat) (hf : 60 
       .inl (some { st0 with pc := 3, stack := [.i32 1] }) := by
     have hraw : Jvm.stepInstr hooks (.invokeinterface "java/util/Set" "contains" "(Ljava/lang/Object;)Z")
         { st0 with pc := 2, stack := [.ext (.uuid idB), .heapRef 9] } =
-        .inl (some { st0 with pc := 3, stack := [.i32 (if ([.ext (.uuid idB), .ext (.uuid idA)] : List BsVal).any (fun x => bsValEq x (.ext (.uuid idB))) then 1 else 0)] }) := rfl
-    rw [hraw]; simp [bsValEq, BEq.beq, bsExtBeq]
+        match bsListAnyEq? h0 [.ext (.uuid idB), .ext (.uuid idA)] (.ext (.uuid idB)) with
+        | some found => .inl (some { st0 with pc := 3, stack := [.i32 (if found then 1 else 0)] })
+        | none => .inr none := rfl
+    rw [hraw]; simp [bsListAnyEq?, bsListAnyEqAux?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled]
   have h3to7 : ∀ m, Jvm.runJvmRes hooks (m + 3) BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
       { st0 with pc := 3, stack := [.i32 1] } =
       Jvm.runJvmRes hooks m BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
@@ -578,9 +590,9 @@ private theorem runJvmRes_addEntry_2node_child_true (depth fuel : Nat) (hf : 60 
       .inl (some { st0 with pc := 8, stack := [.heapRef 1] }) := by
     have hraw : Jvm.stepInstr hooks (.invokestatic "kotlin/collections/MapsKt" "getValue" "(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;")
         { st0 with pc := 7, stack := [.ext (.uuid idB), .heapRef 3] } =
-        match mapLookup? #[(.ext (.uuid idB), .heapRef 1), (.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB)) with
-        | some v => .inl (some { st0 with pc := 8, stack := [v] })
-        | none => .inr none := rfl
+        match mapLookup? h0 #[(.ext (.uuid idB), .heapRef 1), (.ext (.uuid idA), .heapRef 0)] (.ext (.uuid idB)) with
+        | some (some v) => .inl (some { st0 with pc := 8, stack := [v] })
+        | _ => .inr none := rfl
     rw [hraw, mapLookup_pair_fst_uuid]
   let locs24 := setLocal (setLocal (setLocal st0.locals 5 (.heapRef 1)) 6 (.ext (.uuid idA))) 7 (.i32 0)
   have h8to25 : ∀ m, Jvm.runJvmRes hooks (m + 17) BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog
@@ -616,10 +628,15 @@ private theorem runJvmRes_addEntry_2node_child_true (depth fuel : Nat) (hf : 60 
       .inl (some { st0 with pc := 52, locals := locs24, stack := [.i32 1], jvmHeap := hFinal }) := by
     have hraw : Jvm.stepInstr hooks (.invokeinterface "java/util/Set" "remove" "(Ljava/lang/Object;)Z")
         { st0 with pc := 51, locals := locs24, stack := [.ext (.uuid idB), .heapRef 9], jvmHeap := hMid2 } =
-        let present := ([.ext (.uuid idB)] : List BsVal).any fun x => bsValEq x (.ext (.uuid idB))
-        let filtered := Array.mk (([.ext (.uuid idB)] : List BsVal).filter fun x => !bsValEq x (.ext (.uuid idB)))
-        .inl (some { st0 with pc := 52, locals := locs24, stack := [.i32 (if present then 1 else 0)], jvmHeap := setColl hMid2 9 "java/util/Set" filtered }) := rfl
-    rw [hraw]; simp [bsValEq, BEq.beq, bsExtBeq]; rfl
+        match bsListAnyEq? hMid2 [.ext (.uuid idB)] (.ext (.uuid idB)),
+              bsListFilterNeq? hMid2 [.ext (.uuid idB)] (.ext (.uuid idB)) with
+        | some present, some filtered =>
+          .inl (some { st0 with pc := 52, locals := locs24, stack := [.i32 (if present then 1 else 0)], jvmHeap := setColl hMid2 9 "java/util/Set" (Array.mk filtered) })
+        | _, _ => .inr none := rfl
+    rw [hraw]
+    simp [bsListAnyEq?, bsListAnyEqAux?, bsListFilterNeq?, bsListFilterNeqAux?,
+      Jvm.JvmVal.equalsModeled, bsExtEqualsModeled]
+    rfl
   dsimp only
   change ∃ endSt, Jvm.runJvmRes hooks (k + 60) BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog st0 =
       some (.unit, endSt) ∧ endSt.jvmHeap = hFinal ∧ endSt.heap = {}
@@ -725,13 +742,14 @@ theorem backstackMapSerializer_lambda_0_chain_equiv (idA idB valA valB : String)
     have hraw : Jvm.stepInstr bsHooks
         (.invokestatic "kotlin/collections/CollectionsKt" "toMutableSet" "(Ljava/lang/Iterable;)Ljava/util/Set;")
         { st0 with pc := 12, locals := locs12, stack := [.heapRef 7], jvmHeap := h12 } =
-        let dedup := ([.ext (.uuid idB), .ext (.uuid idA)] : List BsVal).foldl
-          (fun acc x => if acc.any (bsValEq · x) then acc else acc ++ [x]) []
-        let (setAddr, h') := allocColl h12 "java/util/Set" (Array.mk dedup)
-        .inl (some { st0 with pc := 13, locals := locs12, stack := [.heapRef setAddr], jvmHeap := h' }) := rfl
+        match bsListDedup? h12 [.ext (.uuid idB), .ext (.uuid idA)] with
+        | some dedup =>
+          let (setAddr, h') := allocColl h12 "java/util/Set" (Array.mk dedup)
+          .inl (some { st0 with pc := 13, locals := locs12, stack := [.heapRef setAddr], jvmHeap := h' })
+        | none => .inr none := rfl
     rw [hraw]
-    have hne' : idB ≠ idA := fun h => by subst h; simp at hne
-    simp [List.foldl, bsValEq, BEq.beq, bsExtBeq, hne', allocColl, Jvm.JvmHeap.alloc, h12, hPre,
+    simp [bsListDedup?, bsListDedupAux?, bsListAnyEq?, bsListAnyEqAux?,
+      Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne, allocColl, Jvm.JvmHeap.alloc, h12, hPre,
       mkTwoNodeAddEntryHeapSwapped]
   have h13to30 : ∀ m, Jvm.runJvmRes bsHooks (m + 16) BackstackStateKt_BackstackMapSerializer_lambda_0_prog
       { st0 with pc := 13, locals := locs12, stack := [.heapRef 9], jvmHeap := hPre } =
@@ -857,9 +875,9 @@ theorem backstackMapSerializer_lambda_1_equiv (idA idB valA valB : String)
     have hraw : Jvm.stepInstr bsHooks
         (.invokestatic "kotlin/collections/MapsKt" "getValue" "(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;")
         { st0 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 5], jvmHeap := hPre37, heap := hp13 } =
-        match mapLookup? #[(.ext (.uuid idA), .heapRef 7)] (.ext (.uuid idA)) with
-        | some v => .inl (some { st0 with pc := 38, locals := locs37', stack := [v], jvmHeap := hPre37, heap := hp13 })
-        | none => .inr none := rfl
+        match mapLookup? hPre37 #[(.ext (.uuid idA), .heapRef 7)] (.ext (.uuid idA)) with
+        | some (some v) => .inl (some { st0 with pc := 38, locals := locs37', stack := [v], jvmHeap := hPre37, heap := hp13 })
+        | _ => .inr none := rfl
     rw [hraw, mapLookup_single_uuid]
   let hPre58 : Jvm.JvmHeap BsExt :=
     { objects := #[
@@ -896,20 +914,21 @@ theorem backstackMapSerializer_lambda_1_equiv (idA idB valA valB : String)
     have hraw : Jvm.stepInstr bsHooks
         (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
         { st0 with pc := 58, locals := locs58, stack := [.heapRef 8, .ext (.uuid idB), .heapRef 5], jvmHeap := hPre58, heap := hp58 } =
-        let prevVal := (mapLookup? #[(.ext (.uuid idA), .heapRef 7)] (.ext (.uuid idB))).getD .null
-        let h' := mapPut hPre58 5 (.ext (.uuid idB)) (.heapRef 8)
-        .inl (some { st0 with pc := 59, locals := locs58, stack := [prevVal], jvmHeap := h', heap := hp58 }) := rfl
-    have hne' : idA ≠ idB := fun h => by subst h; simp at hne
-    have hlookup : mapLookup? #[(.ext (.uuid idA), .heapRef 7)] (.ext (.uuid idB)) = none := by
-      simp [mapLookup?, bsValEq, BEq.beq, bsExtBeq, hne']
-    have hput : mapPut hPre58 5 (.ext (.uuid idB)) (.heapRef 8) = hPost58 := by
-      have hputRaw : mapPut hPre58 5 (.ext (.uuid idB)) (.heapRef 8) =
-          bsSetHeapAt hPre58 4 (.objArray "java/lang/Object"
-            (Array.mk (([.pair (.ext (.uuid idA)) (.heapRef 7)] : List BsVal).filter
-              (fun | .pair k' _ => !bsValEq k' (.ext (.uuid idB)) | _ => true) ++
-              [.pair (.ext (.uuid idB)) (.heapRef 8)]))) := rfl
+        match mapLookup? hPre58 #[(.ext (.uuid idA), .heapRef 7)] (.ext (.uuid idB)),
+              mapPut? hPre58 5 (.ext (.uuid idB)) (.heapRef 8) with
+        | some prevOpt, some h' =>
+          .inl (some { st0 with pc := 59, locals := locs58, stack := [prevOpt.getD .null], jvmHeap := h', heap := hp58 })
+        | _, _ => .inr none := rfl
+    have hlookup : mapLookup? hPre58 #[(.ext (.uuid idA), .heapRef 7)] (.ext (.uuid idB)) = some none := by
+      simp [mapLookup?, mapLookupList?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne]
+    have hput : mapPut? hPre58 5 (.ext (.uuid idB)) (.heapRef 8) = some hPost58 := by
+      have hputRaw : mapPut? hPre58 5 (.ext (.uuid idB)) (.heapRef 8) =
+          match mapFilterEntries? hPre58 (.ext (.uuid idB)) [.pair (.ext (.uuid idA)) (.heapRef 7)] with
+          | some filtered => some (bsSetHeapAt hPre58 4 (.objArray "java/lang/Object"
+              (Array.mk (filtered ++ [.pair (.ext (.uuid idB)) (.heapRef 8)]))))
+          | none => none := rfl
       rw [hputRaw]
-      simp [bsValEq, BEq.beq, bsExtBeq, hne']
+      simp [mapFilterEntries?, hne]
       rfl
     rw [hraw, hlookup, hput]; rfl
   have hRun : Jvm.runJvmRes bsHooks 120 BackstackStateKt_BackstackMapSerializer_lambda_1_prog st0 =
@@ -992,13 +1011,14 @@ theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
       have hraw : Jvm.stepInstr bsHooks
           (.invokestatic "kotlin/collections/CollectionsKt" "toMutableSet" "(Ljava/lang/Iterable;)Ljava/util/Set;")
           { st0 with pc := 12, locals := locs12, stack := [.heapRef 7], jvmHeap := h12 } =
-          let dedup := ([.ext (.uuid idB), .ext (.uuid idA)] : List BsVal).foldl
-            (fun acc x => if acc.any (bsValEq · x) then acc else acc ++ [x]) []
-          let (setAddr, h') := allocColl h12 "java/util/Set" (Array.mk dedup)
-          .inl (some { st0 with pc := 13, locals := locs12, stack := [.heapRef setAddr], jvmHeap := h' }) := rfl
+          match bsListDedup? h12 [.ext (.uuid idB), .ext (.uuid idA)] with
+          | some dedup =>
+            let (setAddr, h') := allocColl h12 "java/util/Set" (Array.mk dedup)
+            .inl (some { st0 with pc := 13, locals := locs12, stack := [.heapRef setAddr], jvmHeap := h' })
+          | none => .inr none := rfl
       rw [hraw]
-      have hne' : idB ≠ idA := fun h => by subst h; simp at hne
-      simp [List.foldl, bsValEq, BEq.beq, bsExtBeq, hne', allocColl, Jvm.JvmHeap.alloc, h12, hPre,
+      simp [bsListDedup?, bsListDedupAux?, bsListAnyEq?, bsListAnyEqAux?,
+        Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne, allocColl, Jvm.JvmHeap.alloc, h12, hPre,
         mkTwoNodeAddEntryHeapSwapped]
     have h13to30 : ∀ m, Jvm.runJvmRes bsHooks (m + 16) BackstackStateKt_BackstackMapSerializer_lambda_0_prog
         { st0 with pc := 13, locals := locs12, stack := [.heapRef 9], jvmHeap := hPre } =
@@ -1081,9 +1101,9 @@ theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
     have hraw : Jvm.stepInstr bsHooks
         (.invokestatic "kotlin/collections/MapsKt" "getValue" "(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;")
         { st1 with pc := 37, locals := locs37', stack := [.ext (.uuid idA), .heapRef 13], jvmHeap := hPre37, heap := hp13 } =
-        match mapLookup? #[(.ext (.uuid idA), .heapRef 15)] (.ext (.uuid idA)) with
-        | some v => .inl (some { st1 with pc := 38, locals := locs37', stack := [v], jvmHeap := hPre37, heap := hp13 })
-        | none => .inr none := rfl
+        match mapLookup? hPre37 #[(.ext (.uuid idA), .heapRef 15)] (.ext (.uuid idA)) with
+        | some (some v) => .inl (some { st1 with pc := 38, locals := locs37', stack := [v], jvmHeap := hPre37, heap := hp13 })
+        | _ => .inr none := rfl
     rw [hraw, mapLookup_single_uuid]
   let hPre58 := mkRt #[.pair (.ext (.uuid idA)) (.heapRef 15)] 2 [e0Obj, e1Obj]
   let hp58 : BsHeap := { restoredPrevs := [(valA, .null), (valB, .heapRef 15)] }
@@ -1100,20 +1120,21 @@ theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
     have hraw : Jvm.stepInstr bsHooks
         (.invokeinterface "java/util/Map" "put" "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
         { st1 with pc := 58, locals := locs58, stack := [.heapRef 16, .ext (.uuid idB), .heapRef 13], jvmHeap := hPre58, heap := hp58 } =
-        let prevVal := (mapLookup? #[(.ext (.uuid idA), .heapRef 15)] (.ext (.uuid idB))).getD .null
-        let h' := mapPut hPre58 13 (.ext (.uuid idB)) (.heapRef 16)
-        .inl (some { st1 with pc := 59, locals := locs58, stack := [prevVal], jvmHeap := h', heap := hp58 }) := rfl
-    have hne' : idA ≠ idB := fun h => by subst h; simp at hneSym
-    have hlookup : mapLookup? #[(.ext (.uuid idA), .heapRef 15)] (.ext (.uuid idB)) = none := by
-      simp [mapLookup?, bsValEq, BEq.beq, bsExtBeq, hne']
-    have hput : mapPut hPre58 13 (.ext (.uuid idB)) (.heapRef 16) = hPost58 := by
-      have hputRaw : mapPut hPre58 13 (.ext (.uuid idB)) (.heapRef 16) =
-          bsSetHeapAt hPre58 12 (.objArray "java/lang/Object"
-            (Array.mk (([.pair (.ext (.uuid idA)) (.heapRef 15)] : List BsVal).filter
-              (fun | .pair k' _ => !bsValEq k' (.ext (.uuid idB)) | _ => true) ++
-              [.pair (.ext (.uuid idB)) (.heapRef 16)]))) := rfl
+        match mapLookup? hPre58 #[(.ext (.uuid idA), .heapRef 15)] (.ext (.uuid idB)),
+              mapPut? hPre58 13 (.ext (.uuid idB)) (.heapRef 16) with
+        | some prevOpt, some h' =>
+          .inl (some { st1 with pc := 59, locals := locs58, stack := [prevOpt.getD .null], jvmHeap := h', heap := hp58 })
+        | _, _ => .inr none := rfl
+    have hlookup : mapLookup? hPre58 #[(.ext (.uuid idA), .heapRef 15)] (.ext (.uuid idB)) = some none := by
+      simp [mapLookup?, mapLookupList?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hneSym]
+    have hput : mapPut? hPre58 13 (.ext (.uuid idB)) (.heapRef 16) = some hPost58 := by
+      have hputRaw : mapPut? hPre58 13 (.ext (.uuid idB)) (.heapRef 16) =
+          match mapFilterEntries? hPre58 (.ext (.uuid idB)) [.pair (.ext (.uuid idA)) (.heapRef 15)] with
+          | some filtered => some (bsSetHeapAt hPre58 12 (.objArray "java/lang/Object"
+              (Array.mk (filtered ++ [.pair (.ext (.uuid idB)) (.heapRef 16)]))))
+          | none => none := rfl
       rw [hputRaw]
-      simp [bsValEq, BEq.beq, bsExtBeq, hne']
+      simp [mapFilterEntries?, hneSym]
       rfl
     rw [hraw, hlookup, hput]; rfl
   have hDeser : Jvm.runJvmRes bsHooks 120 BackstackStateKt_BackstackMapSerializer_lambda_1_prog st1 =
@@ -1170,11 +1191,11 @@ theorem backstackMapSerializer_addEntry_already_visited_equiv (idVisited idOther
     have hraw : Jvm.stepInstr bsHooks
         (.invokeinterface "java/util/Set" "contains" "(Ljava/lang/Object;)Z")
         { st0 with pc := 2, stack := [.ext (.uuid idVisited), .heapRef 3] } =
-        let found := ([.ext (.uuid idOther)] : List BsVal).any fun x => bsValEq x (.ext (.uuid idVisited))
-        .inl (some { st0 with pc := 3, stack := [.i32 (if found then 1 else 0)] }) := rfl
-    have hne' : idOther ≠ idVisited := fun h => by subst h; simp at hne
+        match bsListAnyEq? h2 [.ext (.uuid idOther)] (.ext (.uuid idVisited)) with
+        | some found => .inl (some { st0 with pc := 3, stack := [.i32 (if found then 1 else 0)] })
+        | none => .inr none := rfl
     rw [hraw]
-    simp [bsValEq, BEq.beq, bsExtBeq, hne']
+    simp [bsListAnyEq?, bsListAnyEqAux?, Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne]
   have hRun : Jvm.runJvmRes bsHooks 20 BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog st0 =
       some (.unit, { st0 with pc := 4, stack := [] }) := by
     rw [show (20 : Nat) = 18 + 2 from rfl, h0to2 18,

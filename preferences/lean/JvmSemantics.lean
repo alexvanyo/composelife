@@ -114,9 +114,34 @@ abbrev PState := Jvm.JvmState PrefExt Unit
 def initPrefJvmState (slots : List (Nat × PVal)) (jh : Jvm.JvmHeap PrefExt := {}) : PState :=
   Jvm.initJvmState slots (.i32 0) () jh
 
+/-- Exact JVM `Float.compare(a, b) == 0` equality used by Kotlin `data class` `equals` on `Float` fields:
+collapses all NaN bit-patterns to equal and distinguishes `-0.0f` from `+0.0f`. -/
+def float32JavaEq (a b : Float32) : Bool :=
+  (a.isNaN && b.isNaN) || a.toBits == b.toBits
+
+/-- Exact Kotlin `data class CurrentShape.RoundRectangle.equals` semantics. -/
+def rrJavaEq (a b : RoundRectangleModel) : Bool :=
+  float32JavaEq a.sizeFraction b.sizeFraction && float32JavaEq a.cornerFraction b.cornerFraction
+
+/-- Exact Kotlin `data class SessionValue<CurrentShape.RoundRectangle>.equals` semantics. -/
+def svRRJavaEq (a b : PrefSessionValue RoundRectangleModel) : Bool :=
+  a.sessionId == b.sessionId && a.valueId == b.valueId && rrJavaEq a.value b.value
+
+@[simp] theorem float32JavaEq_refl (a : Float32) : float32JavaEq a a = true := by
+  simp [float32JavaEq]
+
+@[simp] theorem rrJavaEq_refl (a : RoundRectangleModel) : rrJavaEq a a = true := by
+  simp [rrJavaEq]
+
+@[simp] theorem svRRJavaEq_refl (a : PrefSessionValue RoundRectangleModel) : svRRJavaEq a a = true := by
+  simp [svRRJavaEq]
+
+/-- Structural `Object.equals` on `PrefExt` for `Intrinsics.areEqual`: whitelists exact Kotlin `data class`
+/ value types, enums, and singletons (using `Float.compare` semantics for `RoundRectangle` / `svRR`);
+fails closed (`false`) on `Iterator` (`.qaProtoIter`), order-sensitive `Set` wrappers (`.qaSet`, `.qaModelSet`),
+and Wire proto / `LoadedComposeLifePreferences` structs (`.rrProto`, `.prefsProto`, `.loadedPrefs`). -/
 def prefBeqExt : PrefExt → PrefExt → Bool
-  | .rr a, .rr b => a == b
-  | .rrProto a, .rrProto b => a == b
+  | .rr a, .rr b => rrJavaEq a b
   | .tool a, .tool b => a == b
   | .toolProto a, .toolProto b => a == b
   | .alg a, .alg b => a == b
@@ -128,27 +153,15 @@ def prefBeqExt : PrefExt → PrefExt → Bool
   | .qa a, .qa b => a == b
   | .qaProto a, .qaProto b => a == b
   | .qaList a, .qaList b => a == b
-  | .qaSet a, .qaSet b => a == b
-  | .qaModelSet a, .qaModelSet b => a == b
-  | .qaProtoIter a, .qaProtoIter b => a == b
   | .period a, .period b => a == b
   | .periodProto a, .periodProto b => a == b
   | .periodCompanion, .periodCompanion => true
   | .uuid a, .uuid b => a == b
   | .uuidProto a, .uuidProto b => a == b
   | .uuidCompanion, .uuidCompanion => true
-  | .svRR a, .svRR b => a == b
+  | .svRR a, .svRR b => svRRJavaEq a b
   | .svPeriod a, .svPeriod b => a == b
-  | .prefsProto a, .prefsProto b => a == b
-  | .loadedPrefs a, .loadedPrefs b => a == b
   | _, _ => false
-
-theorem prefBeqExt_eq_beq (a b : PrefExt) : prefBeqExt a b = (a == b) := by
-  apply Bool.eq_iff_iff.mpr
-  cases a <;> cases b <;> simp [prefBeqExt, beq_iff_eq]
-
-theorem prefBeqExt_self (e : PrefExt) : prefBeqExt e e = true := by
-  rw [prefBeqExt_eq_beq]; exact beq_self_eq_true e
 
 def prefIsSubtypeOf (subCls supCls : String) : Bool :=
   match subCls, supCls with
@@ -833,101 +846,126 @@ def prefBaseHooks : Jvm.JvmHooks PrefExt Unit where
     let (addr, h') := st.jvmHeap.alloc (.instance cls [])
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
   stepInvokeSpecial st cls method desc :=
+    let isHeapInst (addr : Nat) (expected : String) : Bool :=
+      match st.jvmHeap.get? addr with
+      | some (.instance c _) => c == expected
+      | _ => false
+    let isAnyHeapInst (addr : Nat) : Bool :=
+      match st.jvmHeap.get? addr with
+      | some (.instance _ _) => true
+      | _ => false
     match cls, method, desc, st.stack with
-    | "java/lang/Object", "<init>", "()V", _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
-    | "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", .str _ :: .heapRef _ :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "java/lang/Object", "<init>", "()V", .heapRef addr :: rest =>
+      if isAnyHeapInst addr then
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
+    | "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", .str _ :: .heapRef addr :: rest =>
+      if isHeapInst addr "java/lang/IllegalStateException" then
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      else .inr none
     | "java/util/ArrayList", "<init>", "()V", .heapRef addr :: rest =>
-      let h' := { st.jvmHeap with objects := Array.mk (st.jvmHeap.objects.toList.set addr
-        (.instance "java/util/ArrayList" [("elems", .ext (.qaModelSet []))])) }
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      if isHeapInst addr "java/util/ArrayList" then
+        let h' := { st.jvmHeap with objects := Array.mk (st.jvmHeap.objects.toList.set addr
+          (.instance "java/util/ArrayList" [("elems", .ext (.qaModelSet []))])) }
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      else .inr none
     | "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle", "<init>", "(FF)V",
         cf :: sf :: .heapRef addr :: rest =>
-      match sf.asF32?, cf.asF32? with
-      | some vsf, some vcf =>
-        let v : PVal := .ext (.rr { sizeFraction := vsf, cornerFraction := vcf })
-        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-        .inl (some { st with pc := st.pc + 1, stack := stack' })
-      | _, _ => .inr none
+      if isHeapInst addr "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" then
+        match sf.asF32?, cf.asF32? with
+        | some vsf, some vcf =>
+          let v : PVal := .ext (.rr { sizeFraction := vsf, cornerFraction := vcf })
+          let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+          .inl (some { st with pc := st.pc + 1, stack := stack' })
+        | _, _ => .inr none
+      else .inr none
     | "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto", "<init>",
         "(FFLokio/ByteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
         .null :: vMask :: vUnknown :: cf :: sf :: .heapRef addr :: rest =>
-      match vMask.asI32? with
-      | some mask =>
-        -- Bit 2 is `unknownFields : ByteString`; fail closed if bit 2 is clear.
-        if bitClear mask 2 then
-          let _ := vUnknown
-          .inr none
-        else
-          let osf := if bitClear mask 0 then sf.asF32? else some (Float32.ofBits 0)
-          let ocf := if bitClear mask 1 then cf.asF32? else some (Float32.ofBits 0)
-          match osf, ocf with
-          | some vsf, some vcf =>
-            let v : PVal := .ext (.rrProto { sizeFraction := vsf, cornerFraction := vcf })
-            let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-            .inl (some { st with pc := st.pc + 1, stack := stack' })
-          | _, _ => .inr none
-      | none => .inr none
+      if isHeapInst addr "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto" then
+        match vMask.asI32? with
+        | some mask =>
+          -- Bit 2 is `unknownFields : ByteString`; fail closed if bit 2 is clear.
+          if bitClear mask 2 then
+            let _ := vUnknown
+            .inr none
+          else
+            let osf := if bitClear mask 0 then sf.asF32? else some (Float32.ofBits 0)
+            let ocf := if bitClear mask 1 then cf.asF32? else some (Float32.ofBits 0)
+            match osf, ocf with
+            | some vsf, some vcf =>
+              let v : PVal := .ext (.rrProto { sizeFraction := vsf, cornerFraction := vcf })
+              let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+              .inl (some { st with pc := st.pc + 1, stack := stack' })
+            | _, _ => .inr none
+        | none => .inr none
+      else .inr none
     | "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto", "<init>",
         "(Ljava/lang/String;Lokio/ByteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
         .null :: vMask :: vUnknown :: vStr :: .heapRef addr :: rest =>
-      match vMask.asI32? with
-      | some mask =>
-        -- Bit 1 is `unknownFields : ByteString`; fail closed if bit 1 is clear.
-        if bitClear mask 1 then
-          let _ := vUnknown
-          .inr none
-        else
-          let os := if bitClear mask 0 then
-            match vStr with | .str s => some s | _ => none
-          else some ""
-          match os with
-          | some s =>
-            let v : PVal := .ext (.periodProto s)
-            let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-            .inl (some { st with pc := st.pc + 1, stack := stack' })
-          | none => .inr none
-      | none => .inr none
+      if isHeapInst addr "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto" then
+        match vMask.asI32? with
+        | some mask =>
+          -- Bit 1 is `unknownFields : ByteString`; fail closed if bit 1 is clear.
+          if bitClear mask 1 then
+            let _ := vUnknown
+            .inr none
+          else
+            let os := if bitClear mask 0 then
+              match vStr with | .str s => some s | _ => none
+            else some ""
+            match os with
+            | some s =>
+              let v : PVal := .ext (.periodProto s)
+              let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+              .inl (some { st with pc := st.pc + 1, stack := stack' })
+            | none => .inr none
+        | none => .inr none
+      else .inr none
     | "com/alexvanyo/composelife/preferences/proto/UUIDProto", "<init>",
         "(Ljava/lang/String;Lokio/ByteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
         .null :: vMask :: vUnknown :: vStr :: .heapRef addr :: rest =>
-      match vMask.asI32? with
-      | some mask =>
-        -- Bit 1 is `unknownFields : ByteString`; fail closed if bit 1 is clear.
-        if bitClear mask 1 then
-          let _ := vUnknown
-          .inr none
-        else
-          let os := if bitClear mask 0 then
-            match vStr with | .str s => some s | _ => none
-          else some ""
-          match os with
-          | some s =>
-            let v : PVal := .ext (.uuidProto s)
-            let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-            .inl (some { st with pc := st.pc + 1, stack := stack' })
-          | none => .inr none
-      | none => .inr none
+      if isHeapInst addr "com/alexvanyo/composelife/preferences/proto/UUIDProto" then
+        match vMask.asI32? with
+        | some mask =>
+          -- Bit 1 is `unknownFields : ByteString`; fail closed if bit 1 is clear.
+          if bitClear mask 1 then
+            let _ := vUnknown
+            .inr none
+          else
+            let os := if bitClear mask 0 then
+              match vStr with | .str s => some s | _ => none
+            else some ""
+            match os with
+            | some s =>
+              let v : PVal := .ext (.uuidProto s)
+              let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+              .inl (some { st with pc := st.pc + 1, stack := stack' })
+            | none => .inr none
+        | none => .inr none
+      else .inr none
     | "com/alexvanyo/composelife/sessionvalue/SessionValue", "<init>",
         "(Lkotlin/uuid/Uuid;Lkotlin/uuid/Uuid;Ljava/lang/Object;)V",
         val :: .ext (.uuid vid) :: .ext (.uuid sid) :: .heapRef addr :: rest =>
-      match val with
-      | .ext (.rr r) =>
-        let v : PVal := .ext (.svRR ⟨sid, vid, r⟩)
-        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-        .inl (some { st with pc := st.pc + 1, stack := stack' })
-      | .ext (.period s) =>
-        let v : PVal := .ext (.svPeriod ⟨sid, vid, s⟩)
-        let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
-        .inl (some { st with pc := st.pc + 1, stack := stack' })
-      | _ => .inr none
+      if isHeapInst addr "com/alexvanyo/composelife/sessionvalue/SessionValue" then
+        match val with
+        | .ext (.rr r) =>
+          let v : PVal := .ext (.svRR ⟨sid, vid, r⟩)
+          let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+          .inl (some { st with pc := st.pc + 1, stack := stack' })
+        | .ext (.period s) =>
+          let v : PVal := .ext (.svPeriod ⟨sid, vid, s⟩)
+          let stack' := rest.map fun x => match x with | .heapRef a => if a == addr then v else x | _ => x
+          .inl (some { st with pc := st.pc + 1, stack := stack' })
+        | _ => .inr none
+      else .inr none
     | "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences", "<init>", desc,
         .ext (.svPeriod pruneSv) :: vWinClip :: .ext (.svPeriod syncSv) :: vSyncMet :: vClip :: vOnb ::
         .ext (.tool mouse) :: .ext (.tool stylus) :: .ext (.tool touch) ::
         vNoKeep :: vDisGl :: vDisAgsl :: .ext (.dark darkCfg) :: .ext (.svRR rrSv) ::
         .ext (.shapeType stype) :: .ext (.alg alg) :: .ext (.qaModelSet qaSet) :: .heapRef addr :: rest =>
-      if desc == loadedPrefsInitDesc then
+      if desc == loadedPrefsInitDesc &&
+          isHeapInst addr "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences" then
         match vDisAgsl.asI32?, vDisGl.asI32?, vNoKeep.asI32?, vOnb.asI32?, vClip.asI32?, vSyncMet.asI32?, vWinClip.asI32? with
         | some b1, some b2, some b3, some b4, some b5, some b6, some b7 =>
           let lp : LoadedPrefsModel := {

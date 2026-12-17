@@ -25,10 +25,22 @@ open Algorithm.KotlinModel
 
 set_option maxRecDepth 2000
 
-private abbrev CsVal := Jvm.JvmVal Empty
-private abbrev CsState := Jvm.JvmState Empty Unit
+/-- Typed extension distinguishing boxed Compose `IntOffset` from `java.lang.Long` (`.boxedLong`). -/
+inductive CellStateExt where
+  | boxedIntOffset (v : UInt64)
+  deriving DecidableEq, Repr, Inhabited
 
-private def initCsState (slots : List (Nat × CsVal)) (jh : Jvm.JvmHeap Empty := {}) : CsState :=
+def beqCellStateExt : CellStateExt → CellStateExt → Bool
+  | .boxedIntOffset a, .boxedIntOffset b => a == b
+
+abbrev CsVal := Jvm.JvmVal CellStateExt
+private abbrev CsState := Jvm.JvmState CellStateExt Unit
+
+/-- Construct a boxed `androidx/compose/ui/unit/IntOffset` JVM value. -/
+abbrev csBoxIntOffset (p : UInt64) : CsVal :=
+  .ext (.boxedIntOffset p)
+
+private def initCsState (slots : List (Nat × CsVal)) (jh : Jvm.JvmHeap CellStateExt := {}) : CsState :=
   Jvm.initJvmState slots (.i32 0) () jh
 
 private def csCls : String := "com/alexvanyo/composelife/model/CellState"
@@ -43,20 +55,20 @@ private def csIsSubtype (sub sup : String) : Bool :=
   (sub == "java/util/List" && (sup == "java/lang/Iterable" || sup == "java/util/Collection")) ||
   sup == "java/lang/Object"
 
-private def csHasInstanceType (h : Jvm.JvmHeap Empty) (addr : Nat) (cls : String) : Bool :=
+private def csHasInstanceType (h : Jvm.JvmHeap CellStateExt) (addr : Nat) (cls : String) : Bool :=
   match h.get? addr with
   | some (.instance objCls _) => objCls == cls || csIsSubtype objCls cls
   | _ => false
 
-def csGetField? (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : String) : Option CsVal :=
+def csGetField? (h : Jvm.JvmHeap CellStateExt) (addr : Nat) (cls field : String) : Option CsVal :=
   match h.get? addr with
   | some obj => obj.getField? csIsSubtype cls field
   | none => none
 
-private def csSetHeapAt (h : Jvm.JvmHeap Empty) (addr : Nat) (obj : Jvm.HeapObj Empty) : Jvm.JvmHeap Empty :=
+private def csSetHeapAt (h : Jvm.JvmHeap CellStateExt) (addr : Nat) (obj : Jvm.HeapObj CellStateExt) : Jvm.JvmHeap CellStateExt :=
   { h with objects := Array.mk (h.objects.toList.set addr obj) }
 
-private def csSetField (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : String) (v : CsVal) : Jvm.JvmHeap Empty :=
+private def csSetField (h : Jvm.JvmHeap CellStateExt) (addr : Nat) (cls field : String) (v : CsVal) : Jvm.JvmHeap CellStateExt :=
   match h.get? addr with
   | some obj =>
     match obj.setField csIsSubtype cls field v with
@@ -64,11 +76,11 @@ private def csSetField (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : String)
     | none => h
   | none => h
 
-def allocCsCol (h : Jvm.JvmHeap Empty) (cls : String) (elems : Array CsVal) : Nat × Jvm.JvmHeap Empty :=
+def allocCsCol (h : Jvm.JvmHeap CellStateExt) (cls : String) (elems : Array CsVal) : Nat × Jvm.JvmHeap CellStateExt :=
   let (arrAddr, h1) := h.alloc (.objArray "java/lang/Object" elems)
   h1.alloc (.instance cls [("arr", .heapRef arrAddr)])
 
-def getCsCol? (h : Jvm.JvmHeap Empty) (colAddr : Nat) : Option (Array CsVal) :=
+def getCsCol? (h : Jvm.JvmHeap CellStateExt) (colAddr : Nat) : Option (Array CsVal) :=
   match csGetField? h colAddr "java/lang/Object" "arr" with
   | some (.heapRef arrAddr) =>
     match h.get? arrAddr with
@@ -76,33 +88,82 @@ def getCsCol? (h : Jvm.JvmHeap Empty) (colAddr : Nat) : Option (Array CsVal) :=
     | _ => none
   | _ => none
 
-private def setCsCol (h : Jvm.JvmHeap Empty) (colAddr : Nat) (elems : Array CsVal) : Jvm.JvmHeap Empty :=
+private def setCsCol (h : Jvm.JvmHeap CellStateExt) (colAddr : Nat) (elems : Array CsVal) : Jvm.JvmHeap CellStateExt :=
   match csGetField? h colAddr "java/lang/Object" "arr" with
   | some (.heapRef arrAddr) => csSetHeapAt h arrAddr (.objArray "java/lang/Object" elems)
   | _ => h
 
-private def csValEq : CsVal → CsVal → Bool
-  | .boxedLong a, .boxedLong b => a == b
-  | .i64 a, .i64 b => a == b
-  | .i32 a, .i32 b => a == b
-  | .str a, .str b => a == b
-  | .heapRef a, .heapRef b => a == b
-  | _, _ => false
+/-- Fail-closed structural equality for `Set`/`Collection` hooks in `CellState`: guarded by
+`JvmVal.equalsModeled` so unmodeled heap instances fail closed (`none`). -/
+private def csValEq? (jh : Jvm.JvmHeap CellStateExt) (a b : CsVal) : Option Bool :=
+  if a.equalsModeled jh (fun e => beqCellStateExt e e) &&
+     b.equalsModeled jh (fun e => beqCellStateExt e e) then
+    some (Jvm.JvmVal.beqVal beqCellStateExt a b)
+  else
+    none
 
-private def arrayContainsVal (arr : Array CsVal) (v : CsVal) : Bool :=
-  arr.toList.any (csValEq · v)
+private def listContainsValAux? (jh : Jvm.JvmHeap CellStateExt) : List CsVal → CsVal → Option Bool
+  | [], _ => some false
+  | x :: xs, v =>
+    match csValEq? jh x v with
+    | some true => some true
+    | some false => listContainsValAux? jh xs v
+    | none => none
 
-private def arrayUnionVals (a b : Array CsVal) : Array CsVal :=
-  Array.mk (b.toList.foldl (fun acc x => if acc.any (csValEq · x) then acc else acc ++ [x]) a.toList)
+private def listContainsVal? (jh : Jvm.JvmHeap CellStateExt) (xs : List CsVal) (v : CsVal) : Option Bool :=
+  if !v.equalsModeled jh (fun e => beqCellStateExt e e) then none
+  else listContainsValAux? jh xs v
 
-private def arraySubVals (a b : Array CsVal) : Array CsVal :=
-  Array.mk (a.toList.filter (fun x => !b.toList.any (csValEq · x)))
+private def arrayContainsVal? (jh : Jvm.JvmHeap CellStateExt) (arr : Array CsVal) (v : CsVal) : Option Bool :=
+  listContainsVal? jh arr.toList v
 
-private def arrayContainsAll (a b : Array CsVal) : Bool :=
-  b.toList.all (fun x => a.toList.any (csValEq · x))
+private def listFilterNeqValAux? (jh : Jvm.JvmHeap CellStateExt) : List CsVal → CsVal → Option (List CsVal)
+  | [], _ => some []
+  | x :: xs, v =>
+    match csValEq? jh x v, listFilterNeqValAux? jh xs v with
+    | some true, some rest => some rest
+    | some false, some rest => some (x :: rest)
+    | _, _ => none
 
-private def arrayDedupVals (a : Array CsVal) : Array CsVal :=
-  Array.mk (a.toList.foldl (fun acc x => if acc.any (csValEq · x) then acc else acc ++ [x]) [])
+private def listFilterNeqVal? (jh : Jvm.JvmHeap CellStateExt) (xs : List CsVal) (v : CsVal) : Option (List CsVal) :=
+  if !v.equalsModeled jh (fun e => beqCellStateExt e e) then none
+  else listFilterNeqValAux? jh xs v
+
+private def listUnionValsAux? (jh : Jvm.JvmHeap CellStateExt) (acc : List CsVal) : List CsVal → Option (List CsVal)
+  | [] => some acc
+  | x :: xs =>
+    match listContainsVal? jh acc x with
+    | some true => listUnionValsAux? jh acc xs
+    | some false => listUnionValsAux? jh (acc ++ [x]) xs
+    | none => none
+
+private def arrayUnionVals? (jh : Jvm.JvmHeap CellStateExt) (a b : Array CsVal) : Option (Array CsVal) :=
+  (listUnionValsAux? jh a.toList b.toList).map Array.mk
+
+private def listSubValsAux? (jh : Jvm.JvmHeap CellStateExt) (b : List CsVal) : List CsVal → Option (List CsVal)
+  | [] => some []
+  | x :: xs =>
+    match listContainsVal? jh b x, listSubValsAux? jh b xs with
+    | some true, some rest => some rest
+    | some false, some rest => some (x :: rest)
+    | _, _ => none
+
+private def arraySubVals? (jh : Jvm.JvmHeap CellStateExt) (a b : Array CsVal) : Option (Array CsVal) :=
+  (listSubValsAux? jh b.toList a.toList).map Array.mk
+
+private def listContainsAllAux? (jh : Jvm.JvmHeap CellStateExt) (a : List CsVal) : List CsVal → Option Bool
+  | [] => some true
+  | x :: xs =>
+    match listContainsVal? jh a x, listContainsAllAux? jh a xs with
+    | some true, some r => some r
+    | some false, some _ => some false
+    | _, _ => none
+
+private def arrayContainsAll? (jh : Jvm.JvmHeap CellStateExt) (a b : Array CsVal) : Option Bool :=
+  listContainsAllAux? jh a.toList b.toList
+
+private def arrayDedupVals? (jh : Jvm.JvmHeap CellStateExt) (a : Array CsVal) : Option (Array CsVal) :=
+  (listUnionValsAux? jh [] a.toList).map Array.mk
 
 /-- Format a Compose `IntOffset` (`UInt64`) as `"(x, y)"`, matching `IntOffset.toString()`. -/
 def formatCellOffset (p : UInt64) : String :=
@@ -110,11 +171,11 @@ def formatCellOffset (p : UInt64) : String :=
     Jvm.i32ToDecimalString (cellOffsetY p).toUInt32 ++ ")"
 
 private def formatCsVal : CsVal → Option String
-  | .boxedLong p => some (formatCellOffset p)
+  | .ext (.boxedIntOffset p) => some (formatCellOffset p)
   | .str s => some s
   | .null => some "null"
   | .i32 n | .boxedInt n => some (Jvm.i32ToDecimalString n)
-  | .i64 n => some (Jvm.i64ToDecimalString n)
+  | .i64 n | .boxedLong n => some (Jvm.i64ToDecimalString n)
   | _ => none
 
 private def joinCsStrings (sep : String) : List String → String
@@ -137,10 +198,12 @@ def formatCsSet (elems : Array CsVal) : Option String :=
 private def csCheckCastNonHeap (cls : String) (v : CsVal) : Option CsVal :=
   match v with
   | .null => some .null
+  | .ext (.boxedIntOffset _) =>
+    if cls == "androidx/compose/ui/unit/IntOffset" || cls == "java/lang/Object" then some v else none
   | .boxedLong _ =>
-    if cls == "androidx/compose/ui/unit/IntOffset" || cls == "java/lang/Long" ||
-       cls == "java/lang/Number" || cls == "java/lang/Object" ||
-       cls == "java/io/Serializable" || cls == "java/lang/Comparable" then some v else none
+    if cls == "java/lang/Long" || cls == "java/lang/Number" ||
+       cls == "java/lang/Object" || cls == "java/io/Serializable" ||
+       cls == "java/lang/Comparable" then some v else none
   | .pair _ _ =>
     if cls == "kotlin/Pair" || cls == "java/lang/Object" ||
        cls == "java/io/Serializable" then some v else none
@@ -164,7 +227,8 @@ def mkCellStateCoreHooks
     (windowPointsFn : CsVal → Array UInt64 := fun _ => #[])
     (offsetByDispatch :
       Option (CsState → UInt64 → Nat → List CsVal → Sum (Option CsState) (Option CsVal)) := none) :
-    Jvm.JvmHooks Empty Unit where
+    Jvm.JvmHooks CellStateExt Unit where
+  beqExt := beqCellStateExt
   isSubtypeOf := csIsSubtype
   formatConcatArgExt jh _hp v :=
     match v with
@@ -175,9 +239,10 @@ def mkCellStateCoreHooks
     | _ => none
   checkInstanceOf cls v :=
     match cls, v with
-    | "androidx/compose/ui/unit/IntOffset", .boxedLong _ => true
+    | "androidx/compose/ui/unit/IntOffset", .ext (.boxedIntOffset _) => true
     | "kotlin/Pair", .pair _ _ => true
     | "java/lang/String", .str _ => true
+    | "java/lang/Object", .ext (.boxedIntOffset _)
     | "java/lang/Object", .boxedLong _
     | "java/lang/Object", .pair _ _
     | "java/lang/Object", .str _
@@ -259,7 +324,7 @@ def mkCellStateCoreHooks
       match offsetByDispatch, delta.asI64? with
       | some dispatch, some vd => dispatch st vd addr rest
       | _, _ => .inr none
-    | "androidx/compose/ui/unit/IntOffset", "unbox-impl", "()J", .boxedLong v :: rest =>
+    | "androidx/compose/ui/unit/IntOffset", "unbox-impl", "()J", .ext (.boxedIntOffset v) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 v :: rest })
     | "androidx/compose/ui/unit/IntRect$Companion", "getZero", "()Landroidx/compose/ui/unit/IntRect;",
         .allocRef "androidx/compose/ui/unit/IntRect$Companion" :: rest =>
@@ -291,7 +356,10 @@ def mkCellStateCoreHooks
       if csHasInstanceType st.jvmHeap addr "java/util/Set" then
         match getCsCol? st.jvmHeap addr with
         | some elems =>
-          .inl (some { st with pc := st.pc + 1, stack := .i32 (if arrayContainsVal elems elem then 1 else 0) :: rest })
+          match arrayContainsVal? st.jvmHeap elems elem with
+          | some found =>
+            .inl (some { st with pc := st.pc + 1, stack := .i32 (if found then 1 else 0) :: rest })
+          | none => .inr none
         | none => .inr none
       else .inr none
     | "java/util/Set", "containsAll", "(Ljava/util/Collection;)Z",
@@ -300,18 +368,23 @@ def mkCellStateCoreHooks
          csHasInstanceType st.jvmHeap otherAddr "java/util/Collection" then
         match getCsCol? st.jvmHeap addr, getCsCol? st.jvmHeap otherAddr with
         | some a, some b =>
-          .inl (some { st with pc := st.pc + 1, stack := .i32 (if arrayContainsAll a b then 1 else 0) :: rest })
+          match arrayContainsAll? st.jvmHeap a b with
+          | some ok =>
+            .inl (some { st with pc := st.pc + 1, stack := .i32 (if ok then 1 else 0) :: rest })
+          | none => .inr none
         | _, _ => .inr none
       else .inr none
     | "java/util/Collection", "add", "(Ljava/lang/Object;)Z", elem :: .heapRef addr :: rest =>
       match getCsCol? st.jvmHeap addr with
       | some elems =>
         if csHasInstanceType st.jvmHeap addr "java/util/Set" then
-          if arrayContainsVal elems elem then
+          match arrayContainsVal? st.jvmHeap elems elem with
+          | some true =>
             .inl (some { st with pc := st.pc + 1, stack := .i32 0 :: rest })
-          else
+          | some false =>
             let h' := setCsCol st.jvmHeap addr (Array.mk (elems.toList ++ [elem]))
             .inl (some { st with pc := st.pc + 1, stack := .i32 1 :: rest, jvmHeap := h' })
+          | none => .inr none
         else if csHasInstanceType st.jvmHeap addr "java/util/List" then
           let h' := setCsCol st.jvmHeap addr (Array.mk (elems.toList ++ [elem]))
           .inl (some { st with pc := st.pc + 1, stack := .i32 1 :: rest, jvmHeap := h' })
@@ -357,7 +430,7 @@ def mkCellStateCoreHooks
       | none => .inr none
     | "androidx/compose/ui/unit/IntOffset", "box-impl", "(J)Landroidx/compose/ui/unit/IntOffset;", v :: rest =>
       match v.asI64? with
-      | some p => .inl (some { st with pc := st.pc + 1, stack := .boxedLong p :: rest })
+      | some p => .inl (some { st with pc := st.pc + 1, stack := csBoxIntOffset p :: rest })
       | none => .inr none
     | "androidx/compose/ui/unit/IntOffset", "plus-qkQi6aY", "(JJ)J", b :: a :: rest =>
       match a.asI64?, b.asI64? with
@@ -379,7 +452,7 @@ def mkCellStateCoreHooks
         "(Landroidx/compose/ui/unit/IntRect;)Ljava/util/List;", .heapRef winAddr :: rest =>
       if csHasInstanceType st.jvmHeap winAddr intRectCls then
         let (addr, h') := allocCsCol st.jvmHeap "java/util/List"
-          (Array.mk ((windowPointsFn (.heapRef winAddr)).toList.map Jvm.JvmVal.boxedLong))
+          (Array.mk ((windowPointsFn (.heapRef winAddr)).toList.map csBoxIntOffset))
         .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
       else .inr none
     | "kotlin/collections/SetsKt", "emptySet", "()Ljava/util/Set;", rest =>
@@ -389,30 +462,42 @@ def mkCellStateCoreHooks
         elem :: .heapRef setAddr :: rest =>
       match getCsCol? st.jvmHeap setAddr with
       | some elems =>
-        let next := if arrayContainsVal elems elem then elems else Array.mk (elems.toList ++ [elem])
-        let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" next
-        .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        match arrayContainsVal? st.jvmHeap elems elem with
+        | some found =>
+          let next := if found then elems else Array.mk (elems.toList ++ [elem])
+          let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" next
+          .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        | none => .inr none
       | none => .inr none
     | "kotlin/collections/SetsKt", "minus", "(Ljava/util/Set;Ljava/lang/Object;)Ljava/util/Set;",
         elem :: .heapRef setAddr :: rest =>
       match getCsCol? st.jvmHeap setAddr with
       | some elems =>
-        let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" (Array.mk (elems.toList.filter (fun x => !csValEq x elem)))
-        .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        match listFilterNeqVal? st.jvmHeap elems.toList elem with
+        | some filtered =>
+          let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" (Array.mk filtered)
+          .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        | none => .inr none
       | none => .inr none
     | "kotlin/collections/CollectionsKt", "union", "(Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/Set;",
         .heapRef bAddr :: .heapRef aAddr :: rest =>
       match getCsCol? st.jvmHeap aAddr, getCsCol? st.jvmHeap bAddr with
       | some a, some b =>
-        let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" (arrayUnionVals a b)
-        .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        match arrayUnionVals? st.jvmHeap a b with
+        | some u =>
+          let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" u
+          .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        | none => .inr none
       | _, _ => .inr none
     | "kotlin/collections/CollectionsKt", "subtract", "(Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/Set;",
         .heapRef bAddr :: .heapRef aAddr :: rest =>
       match getCsCol? st.jvmHeap aAddr, getCsCol? st.jvmHeap bAddr with
       | some a, some b =>
-        let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" (arraySubVals a b)
-        .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        match arraySubVals? st.jvmHeap a b with
+        | some s =>
+          let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" s
+          .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        | none => .inr none
       | _, _ => .inr none
     | "kotlin/collections/CollectionsKt", "collectionSizeOrDefault", "(Ljava/lang/Iterable;I)I",
         defVal :: .heapRef colAddr :: rest =>
@@ -424,8 +509,11 @@ def mkCellStateCoreHooks
         .heapRef colAddr :: rest =>
       match getCsCol? st.jvmHeap colAddr with
       | some elems =>
-        let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" (arrayDedupVals elems)
-        .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        match arrayDedupVals? st.jvmHeap elems with
+        | some dedup =>
+          let (addr, h') := allocCsCol st.jvmHeap "java/util/Set" dedup
+          .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
+        | none => .inr none
       | none => .inr none
     | "com/alexvanyo/composelife/model/CellStateKt", "CellState",
         "(Ljava/util/Set;)Lcom/alexvanyo/composelife/model/CellState;", .heapRef setAddr :: rest =>
@@ -439,8 +527,11 @@ def mkCellStateCoreHooks
       | some (.heapRef sA), some (.heapRef sB) =>
         match getCsCol? st.jvmHeap sA, getCsCol? st.jvmHeap sB with
         | some elemsA, some elemsB =>
-          let eq := elemsA.size == elemsB.size && arrayContainsAll elemsA elemsB
-          .inl (some { st with pc := st.pc + 1, stack := .i32 (if eq then 1 else 0) :: rest })
+          match arrayContainsAll? st.jvmHeap elemsA elemsB with
+          | some ok =>
+            let eq := elemsA.size == elemsB.size && ok
+            .inl (some { st with pc := st.pc + 1, stack := .i32 (if eq then 1 else 0) :: rest })
+          | none => .inr none
         | _, _ => .inr none
       | _, _ => .inr none
     | _, _, _, _ => .inr none
@@ -449,7 +540,7 @@ def mkCellStateCoreHooks
 def mkCellStateBaseHooks
     (hashCodeFn : CsVal → UInt32 := fun _ => 0)
     (windowPointsFn : CsVal → Array UInt64 := fun _ => #[]) :
-    Jvm.JvmHooks Empty Unit :=
+    Jvm.JvmHooks CellStateExt Unit :=
   mkCellStateCoreHooks hashCodeFn windowPointsFn none
 
 /-- Dispatch `CellState.offsetBy--gyyYBs` to lifted `CellState_offsetBy_prog` under `mkCellStateBaseHooks`. -/
@@ -475,10 +566,10 @@ private def csOffsetByDispatch
 def mkCellStateHooks
     (hashCodeFn : CsVal → UInt32 := fun _ => 0)
     (windowPointsFn : CsVal → Array UInt64 := fun _ => #[]) :
-    Jvm.JvmHooks Empty Unit :=
+    Jvm.JvmHooks CellStateExt Unit :=
   mkCellStateCoreHooks hashCodeFn windowPointsFn (some (csOffsetByDispatch hashCodeFn windowPointsFn))
 
-abbrev cellStateHooks : Jvm.JvmHooks Empty Unit := mkCellStateHooks
+abbrev cellStateHooks : Jvm.JvmHooks CellStateExt Unit := mkCellStateHooks
 
 private instance (hashCodeFn : CsVal → UInt32) (windowPointsFn : CsVal → Array UInt64)
     (offDisp : Option (CsState → UInt64 → Nat → List CsVal → Sum (Option CsState) (Option CsVal))) :
@@ -518,72 +609,83 @@ private theorem csHooks_iteNZ (hashCodeFn : CsVal → UInt32) (windowPointsFn : 
   | none => rfl
   | some x => cases h : (x == 0) <;> simp [h, Jvm.defaultIteVal] <;> split <;> rfl
 
-private theorem any_csValEq_map_boxedLong (xs : List UInt64) (p : UInt64) :
-    (xs.map (@Jvm.JvmVal.boxedLong Empty)).any (csValEq · (.boxedLong p)) = xs.contains p := by
+private theorem csValEq?_boxIntOffset (jh : Jvm.JvmHeap CellStateExt) (a b : UInt64) :
+    csValEq? jh (csBoxIntOffset a) (csBoxIntOffset b) = some (a == b) := by
+  simp [csValEq?, Jvm.JvmVal.equalsModeled, Jvm.JvmVal.beqVal, beqCellStateExt]
+
+private theorem listContainsVal?_map_boxIntOffset (jh : Jvm.JvmHeap CellStateExt) (xs : List UInt64) (p : UInt64) :
+    listContainsVal? jh (xs.map csBoxIntOffset) (csBoxIntOffset p) = some (xs.contains p) := by
+  have hmod : (csBoxIntOffset p).equalsModeled jh (fun e => beqCellStateExt e e) = true := by
+    simp [Jvm.JvmVal.equalsModeled, beqCellStateExt]
+  simp only [listContainsVal?, hmod, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   induction xs with
   | nil => rfl
   | cons x xs ih =>
-    simp only [List.map_cons, List.any_cons, List.contains_cons, ih]
+    simp only [List.map_cons, listContainsValAux?, csValEq?_boxIntOffset, List.contains_cons]
     have hcomm : (x == p) = (p == x) := by
       by_cases h : x = p
       · subst h; simp
       · simp [beq_eq_false_iff_ne.mpr h, beq_eq_false_iff_ne.mpr (Ne.symm h)]
-    change (x == p || xs.contains p) = (p == x || xs.contains p)
     rw [hcomm]
+    cases (p == x)
+    · simpa using ih
+    · rfl
 
-private theorem arrayContainsVal_map_boxedLong (xs : List UInt64) (p : UInt64) :
-    arrayContainsVal (Array.mk (xs.map (@Jvm.JvmVal.boxedLong Empty))) (.boxedLong p) = xs.contains p :=
-  any_csValEq_map_boxedLong xs p
+private theorem arrayContainsVal?_map_boxIntOffset (jh : Jvm.JvmHeap CellStateExt) (xs : List UInt64) (p : UInt64) :
+    arrayContainsVal? jh (Array.mk (xs.map csBoxIntOffset)) (csBoxIntOffset p) = some (xs.contains p) :=
+  listContainsVal?_map_boxIntOffset jh xs p
 
-private theorem arrayUnionVals_map_boxedLong (a b : List UInt64) :
-    arrayUnionVals (Array.mk (a.map (@Jvm.JvmVal.boxedLong Empty))) (Array.mk (b.map (@Jvm.JvmVal.boxedLong Empty))) =
-      Array.mk ((b.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) a).map (@Jvm.JvmVal.boxedLong Empty)) := by
-  unfold arrayUnionVals
-  suffices ∀ acc : List UInt64,
-      List.foldl (fun (acc' : List CsVal) x => if acc'.any (csValEq · x) then acc' else acc' ++ [x])
-        (acc.map (@Jvm.JvmVal.boxedLong Empty)) (b.map (@Jvm.JvmVal.boxedLong Empty)) =
-      (List.foldl (fun acc' x => if acc'.contains x then acc' else acc' ++ [x]) acc b).map (@Jvm.JvmVal.boxedLong Empty) by
-    exact congrArg Array.mk (this a)
-  induction b with
-  | nil => intro acc; rfl
+private theorem listFilterNeqVal?_map_boxIntOffset (jh : Jvm.JvmHeap CellStateExt) (xs : List UInt64) (p : UInt64) :
+    listFilterNeqVal? jh (xs.map csBoxIntOffset) (csBoxIntOffset p) =
+      some ((xs.filter (· != p)).map csBoxIntOffset) := by
+  have hmod : (csBoxIntOffset p).equalsModeled jh (fun e => beqCellStateExt e e) = true := by
+    simp [Jvm.JvmVal.equalsModeled, beqCellStateExt]
+  simp only [listFilterNeqVal?, hmod, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  induction xs with
+  | nil => rfl
   | cons x xs ih =>
-    intro acc
-    simp only [List.map_cons, List.foldl_cons, any_csValEq_map_boxedLong]
+    simp only [List.map_cons, listFilterNeqValAux?, csValEq?_boxIntOffset, ih, List.filter_cons, bne]
+    cases (x == p) <;> simp
+
+private theorem listUnionValsAux?_map_boxIntOffset (jh : Jvm.JvmHeap CellStateExt) (acc b : List UInt64) :
+    listUnionValsAux? jh (acc.map csBoxIntOffset) (b.map csBoxIntOffset) =
+      some ((b.foldl (fun acc' x => if acc'.contains x then acc' else acc' ++ [x]) acc).map csBoxIntOffset) := by
+  induction b generalizing acc with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.map_cons, listUnionValsAux?, listContainsVal?_map_boxIntOffset, List.foldl_cons]
     cases hc : acc.contains x
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      have happ : (acc.map (@Jvm.JvmVal.boxedLong Empty)) ++ [(@Jvm.JvmVal.boxedLong Empty) x] =
-          (acc ++ [x]).map (@Jvm.JvmVal.boxedLong Empty) := by simp
+      have happ : acc.map csBoxIntOffset ++ [csBoxIntOffset x] = (acc ++ [x]).map csBoxIntOffset := by simp
       rw [happ]; exact ih (acc ++ [x])
     · simp only [↓reduceIte]; exact ih acc
 
-private theorem arraySubVals_map_boxedLong (a b : List UInt64) :
-    arraySubVals (Array.mk (a.map (@Jvm.JvmVal.boxedLong Empty))) (Array.mk (b.map (@Jvm.JvmVal.boxedLong Empty))) =
-      Array.mk ((a.filter fun x => !b.contains x).map (@Jvm.JvmVal.boxedLong Empty)) := by
-  unfold arraySubVals
-  apply congrArg Array.mk
+private theorem arrayUnionVals?_map_boxIntOffset (jh : Jvm.JvmHeap CellStateExt) (a b : List UInt64) :
+    arrayUnionVals? jh (Array.mk (a.map csBoxIntOffset)) (Array.mk (b.map csBoxIntOffset)) =
+      some (Array.mk ((b.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) a).map csBoxIntOffset)) := by
+  simp [arrayUnionVals?, listUnionValsAux?_map_boxIntOffset]
+
+private theorem arraySubVals?_map_boxIntOffset (jh : Jvm.JvmHeap CellStateExt) (a b : List UInt64) :
+    arraySubVals? jh (Array.mk (a.map csBoxIntOffset)) (Array.mk (b.map csBoxIntOffset)) =
+      some (Array.mk ((a.filter fun x => !b.contains x).map csBoxIntOffset)) := by
+  suffices listSubValsAux? jh (b.map csBoxIntOffset) (a.map csBoxIntOffset) =
+      some ((a.filter fun x => !b.contains x).map csBoxIntOffset) by
+    simp [arraySubVals?, this]
   induction a with
   | nil => rfl
   | cons x xs ih =>
-    simp only [List.map_cons, List.filter_cons]
-    change (if !((b.map (@Jvm.JvmVal.boxedLong Empty)).any (csValEq · (.boxedLong x))) then
-        Jvm.JvmVal.boxedLong x ::
-          List.filter (fun y => !((b.map (@Jvm.JvmVal.boxedLong Empty)).any (csValEq · y)))
-            (xs.map (@Jvm.JvmVal.boxedLong Empty))
-      else List.filter (fun y => !((b.map (@Jvm.JvmVal.boxedLong Empty)).any (csValEq · y)))
-          (xs.map (@Jvm.JvmVal.boxedLong Empty))) =
-      List.map (@Jvm.JvmVal.boxedLong Empty)
-        (if !b.contains x then x :: xs.filter (fun y => !b.contains y) else xs.filter (fun y => !b.contains y))
-    rw [any_csValEq_map_boxedLong]
-    cases b.contains x <;> simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, List.map_cons, ih]
+    simp only [List.map_cons, listSubValsAux?, listContainsVal?_map_boxIntOffset, ih, List.filter_cons]
+    cases b.contains x <;> simp
 
-private theorem arrayContainsAll_map_boxedLong (a b : List UInt64) :
-    arrayContainsAll (Array.mk (a.map (@Jvm.JvmVal.boxedLong Empty))) (Array.mk (b.map (@Jvm.JvmVal.boxedLong Empty))) =
-      b.all (fun x => a.contains x) := by
-  unfold arrayContainsAll
+private theorem arrayContainsAll?_map_boxIntOffset (jh : Jvm.JvmHeap CellStateExt) (a b : List UInt64) :
+    arrayContainsAll? jh (Array.mk (a.map csBoxIntOffset)) (Array.mk (b.map csBoxIntOffset)) =
+      some (b.all (fun x => a.contains x)) := by
+  unfold arrayContainsAll?
   induction b with
   | nil => rfl
   | cons x xs ih =>
-    simp only [List.map_cons, List.all_cons, any_csValEq_map_boxedLong, ih]
+    simp only [List.map_cons, listContainsAllAux?, listContainsVal?_map_boxIntOffset, ih, List.all_cons]
+    cases a.contains x <;> simp
 
 private theorem int32_ext {a b : Int32} (h : a.toBitVec = b.toBitVec) : a = b := by
   cases a; cases b
@@ -682,7 +784,7 @@ private theorem int32_sle_false_iff_lt (a b : Int32) :
   omega
 
 private theorem step_if_icmple_branch {f pc target : Nat} {prog rest : List Jvm.JvmInstr}
-    {a b : UInt32} {stk : List CsVal} {locs : Nat → CsVal} {jh : Jvm.JvmHeap Empty}
+    {a b : UInt32} {stk : List CsVal} {locs : Nat → CsVal} {jh : Jvm.JvmHeap CellStateExt}
     (h : a.toBitVec.sle b.toBitVec = true) :
     Jvm.runJvmResFast cellStateHooks (f + 1) prog pc (.if_icmple target :: rest)
         ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
@@ -691,7 +793,7 @@ private theorem step_if_icmple_branch {f pc target : Nat} {prog rest : List Jvm.
   simp [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, Jvm.dispatchBranch, h]
 
 private theorem step_if_icmple_fallthrough {f pc target : Nat} {prog rest : List Jvm.JvmInstr}
-    {a b : UInt32} {stk : List CsVal} {locs : Nat → CsVal} {jh : Jvm.JvmHeap Empty}
+    {a b : UInt32} {stk : List CsVal} {locs : Nat → CsVal} {jh : Jvm.JvmHeap CellStateExt}
     (h : a.toBitVec.sle b.toBitVec = false) :
     Jvm.runJvmResFast cellStateHooks (f + 1) prog pc (.if_icmple target :: rest)
         ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
@@ -700,7 +802,7 @@ private theorem step_if_icmple_fallthrough {f pc target : Nat} {prog rest : List
   simp [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, Jvm.dispatchBranch, h]
 
 private theorem step_if_icmpge_branch {f pc target : Nat} {prog rest : List Jvm.JvmInstr}
-    {a b : UInt32} {stk : List CsVal} {locs : Nat → CsVal} {jh : Jvm.JvmHeap Empty}
+    {a b : UInt32} {stk : List CsVal} {locs : Nat → CsVal} {jh : Jvm.JvmHeap CellStateExt}
     (h : b.toBitVec.sle a.toBitVec = true) :
     Jvm.runJvmResFast cellStateHooks (f + 1) prog pc (.if_icmpge target :: rest)
         ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
@@ -709,7 +811,7 @@ private theorem step_if_icmpge_branch {f pc target : Nat} {prog rest : List Jvm.
   simp [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, Jvm.dispatchBranch, h]
 
 private theorem step_if_icmpge_fallthrough {f pc target : Nat} {prog rest : List Jvm.JvmInstr}
-    {a b : UInt32} {stk : List CsVal} {locs : Nat → CsVal} {jh : Jvm.JvmHeap Empty}
+    {a b : UInt32} {stk : List CsVal} {locs : Nat → CsVal} {jh : Jvm.JvmHeap CellStateExt}
     (h : b.toBitVec.sle a.toBitVec = false) :
     Jvm.runJvmResFast cellStateHooks (f + 1) prog pc (.if_icmpge target :: rest)
         ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
@@ -717,17 +819,17 @@ private theorem step_if_icmpge_fallthrough {f pc target : Nat} {prog rest : List
   rw [Jvm.runJvmResFast_at_branch_cons cellStateHooks (hbr := rfl)]
   simp [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, Jvm.dispatchBranch, h]
 
-private theorem step_aload_cs (hooks : Jvm.JvmHooks Empty Unit) {f pc idx : Nat}
+private theorem step_aload_cs (hooks : Jvm.JvmHooks CellStateExt Unit) {f pc idx : Nat}
     {prog rest : List Jvm.JvmInstr} {stk : List CsVal} {locs : Nat → CsVal}
-    {jh : Jvm.JvmHeap Empty} {v : CsVal} (hv : locs idx = v) :
+    {jh : Jvm.JvmHeap CellStateExt} {v : CsVal} (hv : locs idx = v) :
     Jvm.runJvmResFast hooks (f + 1) prog pc (.aload idx :: rest) ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, v :: stk, locs, jh, ()⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp)
     (by dsimp only [Jvm.stepInstr]; rw [hv]) rfl
 
-private theorem step_iload_cs (hooks : Jvm.JvmHooks Empty Unit) {f pc idx : Nat}
+private theorem step_iload_cs (hooks : Jvm.JvmHooks CellStateExt Unit) {f pc idx : Nat}
     {prog rest : List Jvm.JvmInstr} {stk : List CsVal} {locs : Nat → CsVal}
-    {jh : Jvm.JvmHeap Empty} {v : UInt32} (hv : locs idx = .i32 v) :
+    {jh : Jvm.JvmHeap CellStateExt} {v : UInt32} (hv : locs idx = .i32 v) :
     Jvm.runJvmResFast hooks (f + 1) prog pc (.iload idx :: rest) ⟨pc, stk, locs, jh, ()⟩ =
       Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, .i32 v :: stk, locs, jh, ()⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp)
@@ -736,7 +838,7 @@ private theorem step_iload_cs (hooks : Jvm.JvmHooks Empty Unit) {f pc idx : Nat}
 /-! ### CellState / CellStateImpl constructors, accessors, and static init -/
 
 theorem cellState_init_equiv :
-    let (selfAddr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance csCls [])
+    let (selfAddr, h) := ({} : Jvm.JvmHeap CellStateExt).alloc (.instance csCls [])
     Jvm.runJvm cellStateHooks 10 CellState_init_prog (initCsState [(0, .heapRef selfAddr)] h) =
       some .unit := rfl
 
@@ -747,14 +849,14 @@ theorem cellState_clinit_equiv :
   ⟨_, rfl, rfl⟩
 
 theorem cellStateImpl_init_equiv (setRef : CsVal) (hnn : setRef.isNull = false) :
-    let (selfAddr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance csImplCls [])
+    let (selfAddr, h) := ({} : Jvm.JvmHeap CellStateExt).alloc (.instance csImplCls [])
     ∃ endSt,
       Jvm.runJvmRes cellStateHooks 15 CellStateImpl_init_prog
         (initCsState [(0, .heapRef selfAddr), (1, setRef)] h) = some (.unit, endSt) ∧
       csGetField? endSt.jvmHeap selfAddr csImplCls "aliveCells" = some setRef := by
   dsimp only
-  let h0 : Jvm.JvmHeap Empty := ⟨#[.instance csImplCls []], []⟩
-  let h1 : Jvm.JvmHeap Empty := ⟨#[.instance csImplCls [("aliveCells", setRef)]], []⟩
+  let h0 : Jvm.JvmHeap CellStateExt := ⟨#[.instance csImplCls []], []⟩
+  let h1 : Jvm.JvmHeap CellStateExt := ⟨#[.instance csImplCls [("aliveCells", setRef)]], []⟩
   let locs := (initCsState [(0, .heapRef 0), (1, setRef)] h0).locals
   have hfast :
       Jvm.runJvmResFast cellStateHooks 15 CellStateImpl_init_prog 0 CellStateImpl_init_prog
@@ -771,7 +873,7 @@ theorem cellStateImpl_init_equiv (setRef : CsVal) (hnn : setRef.isNull = false) 
   exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 cellStateHooks 15 _ _ _ rfl hfast, rfl⟩
 
 theorem cellStateImpl_getAliveCells_equiv (setRef : CsVal) :
-    let (selfAddr, h) := ({} : Jvm.JvmHeap Empty).alloc (.instance csImplCls [("aliveCells", setRef)])
+    let (selfAddr, h) := ({} : Jvm.JvmHeap CellStateExt).alloc (.instance csImplCls [("aliveCells", setRef)])
     Jvm.runJvm cellStateHooks 10 CellStateImpl_getAliveCells_prog
       (initCsState [(0, .heapRef selfAddr)] h) = some setRef := rfl
 
@@ -783,14 +885,55 @@ theorem cellStateImpl_toString_empty_equiv :
 
 set_option maxHeartbeats 600000 in
 theorem cellStateImpl_toString_equiv (p : UInt64) :
-    let (setAddr, h0) := allocCsCol {} "java/util/Set" #[.boxedLong p]
+    let (setAddr, h0) := allocCsCol {} "java/util/Set" #[csBoxIntOffset p]
     let (selfAddr, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef setAddr)])
     Jvm.runJvm cellStateHooks 20 CellStateImpl_toString_prog
       (initCsState [(0, .heapRef selfAddr)] h1) =
       some (.str ("CellStateImpl([" ++ formatCellOffset p ++ "])")) := by
-  dsimp only
-  change some (@Jvm.JvmVal.str Empty ("CellStateImpl(" ++ ("[" ++ formatCellOffset p ++ "]") ++ ")")) =
-    some (@Jvm.JvmVal.str Empty ("CellStateImpl([" ++ formatCellOffset p ++ "])"))
+  dsimp only [allocCsCol, Jvm.JvmHeap.alloc]
+  let h1 : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" #[csBoxIntOffset p],
+       .instance "java/util/Set" [("arr", .heapRef 0)],
+       .instance csImplCls [("aliveCells", .heapRef 1)]], []⟩
+  let st0 := initCsState [(0, .heapRef 2)] h1
+  have h0to3 : Jvm.runJvmRes cellStateHooks 20 CellStateImpl_toString_prog st0 =
+      Jvm.runJvmRes cellStateHooks 17 CellStateImpl_toString_prog
+        { st0 with pc := 3, stack := [.heapRef 1] } := rfl
+  have hStep3 : Jvm.stepInstr cellStateHooks
+      (.invokestatic "kotlin/collections/CollectionsKt" "toSet" "(Ljava/lang/Iterable;)Ljava/util/Set;")
+      { st0 with pc := 3, stack := [.heapRef 1] } =
+      .inl (some { st0 with
+        pc := 4, stack := [.heapRef 4],
+        jvmHeap := (allocCsCol h1 "java/util/Set" #[csBoxIntOffset p]).2 }) := by
+    have hmodeled : [csBoxIntOffset p].all
+        (·.equalsModeled h1 (fun e => cellStateHooks.beqExt e e)) = true := by
+      simp [Jvm.JvmVal.equalsModeled, cellStateHooks, mkCellStateHooks, mkCellStateCoreHooks, beqCellStateExt]
+    change (match Jvm.extractListArray? h1 1 with
+      | some elems =>
+        if !elems.toList.all (·.equalsModeled h1 (fun e => cellStateHooks.beqExt e e)) then
+          cellStateHooks.stepInvokeStatic { st0 with pc := 3, stack := [.heapRef 1] }
+            "kotlin/collections/CollectionsKt" "toSet" "(Ljava/lang/Iterable;)Ljava/util/Set;"
+        else
+          let dedup := (Jvm.dedupJvmVals (Jvm.JvmVal.beqVal cellStateHooks.beqExt) elems.toList).toArray
+          let (arrAddr, h1') := h1.alloc (.objArray "java/lang/Object" dedup)
+          let (setAddr, h2') := h1'.alloc (.instance "java/util/Set" [("arr", .heapRef arrAddr)])
+          Sum.inl (some { st0 with pc := 4, stack := [.heapRef setAddr], jvmHeap := h2' })
+      | none => cellStateHooks.stepInvokeStatic { st0 with pc := 3, stack := [.heapRef 1] }
+          "kotlin/collections/CollectionsKt" "toSet" "(Ljava/lang/Iterable;)Ljava/util/Set;") = _
+    have hExt : Jvm.extractListArray? h1 1 = some #[csBoxIntOffset p] := rfl
+    rw [hExt]; dsimp only
+    rw [hmodeled]; simp [Jvm.dedupJvmVals, allocCsCol, Jvm.JvmHeap.alloc, h1]
+  have hres : Jvm.runJvmRes cellStateHooks 20 CellStateImpl_toString_prog st0 =
+      some (.str ("CellStateImpl(" ++ ("[" ++ formatCellOffset p ++ "]") ++ ")"),
+        { st0 with
+          pc := 5,
+          stack := [.str ("CellStateImpl(" ++ ("[" ++ formatCellOffset p ++ "]") ++ ")")],
+          jvmHeap := (allocCsCol h1 "java/util/Set" #[csBoxIntOffset p]).2 }) := by
+    rw [h0to3, Jvm.runJvmRes_nonbranch cellStateHooks 16 _ _ _ rfl rfl, hStep3]
+    rfl
+  change Jvm.runJvm cellStateHooks 20 CellStateImpl_toString_prog st0 = _
+  rw [Jvm.runJvm_eq_runJvmRes cellStateHooks (csHooks_iteZ _ _) (csHooks_iteNZ _ _) 20, hres]
+  dsimp only [Option.map]
   have hstr : "CellStateImpl(" ++ ("[" ++ formatCellOffset p ++ "]") ++ ")" =
       "CellStateImpl([" ++ formatCellOffset p ++ "])" := by
     simp only [String.append_assoc]
@@ -799,7 +942,7 @@ theorem cellStateImpl_toString_equiv (p : UInt64) :
   rw [hstr]
 
 theorem cellStateKt_cellState_equiv (cells : List UInt64) :
-    let (setAddr, h) := allocCsCol {} "java/util/Set" (Array.mk (cells.map .boxedLong))
+    let (setAddr, h) := allocCsCol {} "java/util/Set" (Array.mk (cells.map csBoxIntOffset))
     ∃ csAddr endSt,
       Jvm.runJvmRes cellStateHooks 20 CellStateKt_CellState_prog
         (initCsState [(0, .heapRef setAddr)] h) = some (.heapRef csAddr, endSt) ∧
@@ -822,28 +965,71 @@ theorem cellStateKt_toCellState_singleton_equiv (x y : Int32) :
       Jvm.runJvmRes cellStateHooks 120 CellStateKt_toCellState_prog
         (initCsState [(0, .heapRef setAddr)] h) = some (.heapRef csAddr, endSt) ∧
       csGetField? endSt.jvmHeap csAddr csImplCls "aliveCells" = some (.heapRef resSet) ∧
-      getCsCol? endSt.jvmHeap resSet = some #[.boxedLong (packCellOffset x y)] := by
+      getCsCol? endSt.jvmHeap resSet = some #[csBoxIntOffset (packCellOffset x y)] := by
   have hx : x.toUInt32.toInt32 = x := by cases x; rfl
   have hy : y.toUInt32.toInt32 = y := by cases y; rfl
-  have hrun :
-      let (setAddr, h) := allocCsCol {} "java/util/Set"
-        #[.pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32)]
-      ∃ csAddr resSet endSt,
-        Jvm.runJvmResFast cellStateHooks 120 CellStateKt_toCellState_prog 0 CellStateKt_toCellState_prog
-          (initCsState [(0, .heapRef setAddr)] h) = some (.heapRef csAddr, endSt) ∧
-        csGetField? endSt.jvmHeap csAddr csImplCls "aliveCells" = some (.heapRef resSet) ∧
-        getCsCol? endSt.jvmHeap resSet = some #[.boxedLong (packCellOffset x.toUInt32.toInt32 y.toUInt32.toInt32)] :=
-    ⟨7, 6, _, rfl, rfl, rfl⟩
-  dsimp only at hrun ⊢
-  rcases hrun with ⟨csAddr, resSet, endSt, hr, hf, hc⟩
-  rw [hx, hy] at hc
-  exact ⟨csAddr, resSet, endSt, Jvm.runJvmRes_of_runJvmResFast0 cellStateHooks 120 _ _ _ rfl hr, hf, hc⟩
+  dsimp only [allocCsCol, Jvm.JvmHeap.alloc]
+  let q := packCellOffset x.toUInt32.toInt32 y.toUInt32.toInt32
+  let h0 : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" #[.pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32)],
+       .instance "java/util/Set" [("arr", .heapRef 0)]], []⟩
+  let jh48 : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" #[.pair (.boxedInt x.toUInt32) (.boxedInt y.toUInt32)],
+       .instance "java/util/Set" [("arr", .heapRef 0)],
+       .objArray "java/lang/Object" #[csBoxIntOffset q],
+       .instance "java/util/ArrayList" [("arr", .heapRef 2)],
+       .instance "java/util/Iterator" [("arr", .heapRef 0), ("idx", .i32 1)]], []⟩
+  let st0 := initCsState [(0, .heapRef 1)] h0
+  have hpre : ∃ locs48, ∀ k,
+      Jvm.runJvmResFast cellStateHooks (k + 51) CellStateKt_toCellState_prog 0 CellStateKt_toCellState_prog st0 =
+      Jvm.runJvmResFast cellStateHooks k CellStateKt_toCellState_prog 48
+        (CellStateKt_toCellState_prog.drop 48) ⟨48, [.heapRef 3], locs48, jh48, ()⟩ :=
+    ⟨_, fun _ => rfl⟩
+  rcases hpre with ⟨locs48, h0to48⟩
+  have hStep48 : Jvm.stepInvokeStaticGeneric cellStateHooks
+      ⟨48, [.heapRef 3], locs48, jh48, ()⟩
+      "kotlin/collections/CollectionsKt" "toSet" "(Ljava/lang/Iterable;)Ljava/util/Set;" =
+      .inl (some ⟨49, [.heapRef 6], locs48,
+        (allocCsCol jh48 "java/util/Set" #[csBoxIntOffset q]).2, ()⟩) := by
+    have hmodeled : [csBoxIntOffset q].all
+        (·.equalsModeled jh48 (fun e => cellStateHooks.beqExt e e)) = true := by
+      simp [Jvm.JvmVal.equalsModeled, cellStateHooks, mkCellStateHooks, mkCellStateCoreHooks, beqCellStateExt]
+    change (match Jvm.extractListArray? jh48 3 with
+      | some elems =>
+        if !elems.toList.all (·.equalsModeled jh48 (fun e => cellStateHooks.beqExt e e)) then
+          cellStateHooks.stepInvokeStatic ⟨48, [.heapRef 3], locs48, jh48, ()⟩
+            "kotlin/collections/CollectionsKt" "toSet" "(Ljava/lang/Iterable;)Ljava/util/Set;"
+        else
+          let dedup := (Jvm.dedupJvmVals (Jvm.JvmVal.beqVal cellStateHooks.beqExt) elems.toList).toArray
+          let (arrAddr, h1') := jh48.alloc (.objArray "java/lang/Object" dedup)
+          let (setAddr, h2') := h1'.alloc (.instance "java/util/Set" [("arr", .heapRef arrAddr)])
+          Sum.inl (some (⟨49, [.heapRef setAddr], locs48, h2', ()⟩ : CsState))
+      | none => cellStateHooks.stepInvokeStatic ⟨48, [.heapRef 3], locs48, jh48, ()⟩
+          "kotlin/collections/CollectionsKt" "toSet" "(Ljava/lang/Iterable;)Ljava/util/Set;") = _
+    have hExt : Jvm.extractListArray? jh48 3 = some #[csBoxIntOffset q] := rfl
+    rw [hExt]; dsimp only
+    rw [hmodeled]; simp [Jvm.dedupJvmVals, allocCsCol, Jvm.JvmHeap.alloc, jh48]
+  let hAfter48 := (allocCsCol jh48 "java/util/Set" #[csBoxIntOffset q]).2
+  let hFinal := (hAfter48.alloc (.instance csImplCls [("aliveCells", .heapRef 6)])).2
+  have hfast : Jvm.runJvmResFast cellStateHooks 120 CellStateKt_toCellState_prog 0
+      CellStateKt_toCellState_prog st0 =
+      some (.heapRef 7, ⟨50, [.heapRef 7], locs48, hFinal, ()⟩) := by
+    rw [show (120 : Nat) = 69 + 51 from rfl, h0to48 69]
+    conv => lhs; arg 5; whnf
+    rw [show (69 : Nat) = 68 + 1 from rfl]
+    rw [Jvm.runJvmResFast_invokestatic_step cellStateHooks hStep48]
+    rfl
+  refine ⟨7, 6, ⟨50, [.heapRef 7], locs48, hFinal, ()⟩,
+    Jvm.runJvmRes_of_runJvmResFast0 cellStateHooks 120 _ _ _ rfl hfast, rfl, ?_⟩
+  change getCsCol? hFinal 6 = some #[csBoxIntOffset (packCellOffset x y)]
+  rw [show packCellOffset x y = q by simp [q, hx, hy]]
+  rfl
 
 /-! ### CellState operations -/
 
 theorem cellState_union_equiv (a b : List UInt64) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))
-    let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk (b.map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))
+    let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk (b.map csBoxIntOffset))
     let (c1, h2) := h1.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let (c2, h3) := h2.alloc (.instance csImplCls [("aliveCells", .heapRef s2)])
     ∃ csAddr resSet endSt,
@@ -851,14 +1037,47 @@ theorem cellState_union_equiv (a b : List UInt64) :
         (initCsState [(0, .heapRef c1), (1, .heapRef c2)] h3) = some (.heapRef csAddr, endSt) ∧
       csGetField? endSt.jvmHeap csAddr csImplCls "aliveCells" = some (.heapRef resSet) ∧
       getCsCol? endSt.jvmHeap resSet =
-        some (Array.mk ((b.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) a).map .boxedLong)) := by
-  refine ⟨8, 7, _, rfl, rfl, ?_⟩
-  change some (arrayUnionVals (Array.mk (a.map .boxedLong)) (Array.mk (b.map .boxedLong))) = _
-  rw [arrayUnionVals_map_boxedLong]
+        some (Array.mk ((b.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) a).map csBoxIntOffset)) := by
+  dsimp only [allocCsCol, Jvm.JvmHeap.alloc]
+  let h3 : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" (Array.mk (a.map csBoxIntOffset)),
+       .instance "java/util/Set" [("arr", .heapRef 0)],
+       .objArray "java/lang/Object" (Array.mk (b.map csBoxIntOffset)),
+       .instance "java/util/Set" [("arr", .heapRef 2)],
+       .instance csImplCls [("aliveCells", .heapRef 1)],
+       .instance csImplCls [("aliveCells", .heapRef 3)]], []⟩
+  let st0 := initCsState [(0, .heapRef 4), (1, .heapRef 5)] h3
+  have h0to9 : Jvm.runJvmRes cellStateHooks 30 CellState_union_prog st0 =
+      Jvm.runJvmRes cellStateHooks 21 CellState_union_prog
+        { st0 with pc := 9, stack := [.heapRef 3, .heapRef 1] } := rfl
+  have hStep9 : Jvm.stepInstr cellStateHooks
+      (.invokestatic "kotlin/collections/CollectionsKt" "union" "(Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/Set;")
+      { st0 with pc := 9, stack := [.heapRef 3, .heapRef 1] } =
+      .inl (some { st0 with
+        pc := 10, stack := [.heapRef 7],
+        jvmHeap := (allocCsCol h3 "java/util/Set"
+          (Array.mk ((b.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) a).map csBoxIntOffset))).2 }) := by
+    have hraw : Jvm.stepInstr cellStateHooks
+        (.invokestatic "kotlin/collections/CollectionsKt" "union" "(Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/Set;")
+        { st0 with pc := 9, stack := [.heapRef 3, .heapRef 1] } =
+        match arrayUnionVals? h3 (Array.mk (a.map csBoxIntOffset)) (Array.mk (b.map csBoxIntOffset)) with
+        | some u =>
+          let (addr, h') := allocCsCol h3 "java/util/Set" u
+          .inl (some { st0 with pc := 10, stack := [.heapRef addr], jvmHeap := h' })
+        | none => .inr none := rfl
+    rw [hraw, arrayUnionVals?_map_boxIntOffset]
+    rfl
+  let hAfter9 := (allocCsCol h3 "java/util/Set"
+    (Array.mk ((b.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) a).map csBoxIntOffset))).2
+  let hFinal := (hAfter9.alloc (.instance csImplCls [("aliveCells", .heapRef 7)])).2
+  refine ⟨8, 7, { st0 with pc := 11, stack := [.heapRef 8], jvmHeap := hFinal }, ?_, rfl, rfl⟩
+  change Jvm.runJvmRes cellStateHooks 30 CellState_union_prog st0 = _
+  rw [h0to9, Jvm.runJvmRes_nonbranch cellStateHooks 20 _ _ _ rfl rfl, hStep9]
+  rfl
 
 theorem cellState_subtract_equiv (a b : List UInt64) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))
-    let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk (b.map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))
+    let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk (b.map csBoxIntOffset))
     let (c1, h2) := h1.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let (c2, h3) := h2.alloc (.instance csImplCls [("aliveCells", .heapRef s2)])
     ∃ csAddr resSet endSt,
@@ -866,32 +1085,43 @@ theorem cellState_subtract_equiv (a b : List UInt64) :
         (initCsState [(0, .heapRef c1), (1, .heapRef c2)] h3) = some (.heapRef csAddr, endSt) ∧
       csGetField? endSt.jvmHeap csAddr csImplCls "aliveCells" = some (.heapRef resSet) ∧
       getCsCol? endSt.jvmHeap resSet =
-        some (Array.mk ((a.filter fun x => !b.contains x).map .boxedLong)) := by
-  refine ⟨8, 7, _, rfl, rfl, ?_⟩
-  change some (arraySubVals (Array.mk (a.map .boxedLong)) (Array.mk (b.map .boxedLong))) = _
-  rw [arraySubVals_map_boxedLong]
-
-set_option maxHeartbeats 1200000 in
-theorem cellState_offsetBy_singleton_equiv (p d : UInt64) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" #[.boxedLong p]
-    let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
-    ∃ csAddr resSet endSt,
-      Jvm.runJvmRes cellStateHooks 120 CellState_offsetBy_prog
-        (initCsState [(0, .heapRef c1), (1, .i64 d)] h1) = some (.heapRef csAddr, endSt) ∧
-      csGetField? endSt.jvmHeap csAddr csImplCls "aliveCells" = some (.heapRef resSet) ∧
-      getCsCol? endSt.jvmHeap resSet = some #[.boxedLong (addCellOffset p d)] := by
-  have hfast :
-      let (s1, h0) := allocCsCol {} "java/util/Set" #[.boxedLong p]
-      let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
-      ∃ csAddr resSet endSt,
-        Jvm.runJvmResFast cellStateHooks 120 CellState_offsetBy_prog 0 CellState_offsetBy_prog
-          (initCsState [(0, .heapRef c1), (1, .i64 d)] h1) = some (.heapRef csAddr, endSt) ∧
-        csGetField? endSt.jvmHeap csAddr csImplCls "aliveCells" = some (.heapRef resSet) ∧
-        getCsCol? endSt.jvmHeap resSet = some #[.boxedLong (addCellOffset p d)] :=
-    ⟨8, 7, _, rfl, rfl, rfl⟩
-  dsimp only at hfast ⊢
-  rcases hfast with ⟨csAddr, resSet, endSt, hrun, hf, hc⟩
-  exact ⟨csAddr, resSet, endSt, Jvm.runJvmRes_of_runJvmResFast0 cellStateHooks 120 _ _ _ rfl hrun, hf, hc⟩
+        some (Array.mk ((a.filter fun x => !b.contains x).map csBoxIntOffset)) := by
+  dsimp only [allocCsCol, Jvm.JvmHeap.alloc]
+  let h3 : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" (Array.mk (a.map csBoxIntOffset)),
+       .instance "java/util/Set" [("arr", .heapRef 0)],
+       .objArray "java/lang/Object" (Array.mk (b.map csBoxIntOffset)),
+       .instance "java/util/Set" [("arr", .heapRef 2)],
+       .instance csImplCls [("aliveCells", .heapRef 1)],
+       .instance csImplCls [("aliveCells", .heapRef 3)]], []⟩
+  let st0 := initCsState [(0, .heapRef 4), (1, .heapRef 5)] h3
+  have h0to9 : Jvm.runJvmRes cellStateHooks 30 CellState_subtract_prog st0 =
+      Jvm.runJvmRes cellStateHooks 21 CellState_subtract_prog
+        { st0 with pc := 9, stack := [.heapRef 3, .heapRef 1] } := rfl
+  have hStep9 : Jvm.stepInstr cellStateHooks
+      (.invokestatic "kotlin/collections/CollectionsKt" "subtract" "(Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/Set;")
+      { st0 with pc := 9, stack := [.heapRef 3, .heapRef 1] } =
+      .inl (some { st0 with
+        pc := 10, stack := [.heapRef 7],
+        jvmHeap := (allocCsCol h3 "java/util/Set"
+          (Array.mk ((a.filter fun x => !b.contains x).map csBoxIntOffset))).2 }) := by
+    have hraw : Jvm.stepInstr cellStateHooks
+        (.invokestatic "kotlin/collections/CollectionsKt" "subtract" "(Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/Set;")
+        { st0 with pc := 9, stack := [.heapRef 3, .heapRef 1] } =
+        match arraySubVals? h3 (Array.mk (a.map csBoxIntOffset)) (Array.mk (b.map csBoxIntOffset)) with
+        | some s =>
+          let (addr, h') := allocCsCol h3 "java/util/Set" s
+          .inl (some { st0 with pc := 10, stack := [.heapRef addr], jvmHeap := h' })
+        | none => .inr none := rfl
+    rw [hraw, arraySubVals?_map_boxIntOffset]
+    rfl
+  let hAfter9 := (allocCsCol h3 "java/util/Set"
+    (Array.mk ((a.filter fun x => !b.contains x).map csBoxIntOffset))).2
+  let hFinal := (hAfter9.alloc (.instance csImplCls [("aliveCells", .heapRef 7)])).2
+  refine ⟨8, 7, { st0 with pc := 11, stack := [.heapRef 8], jvmHeap := hFinal }, ?_, rfl, rfl⟩
+  change Jvm.runJvmRes cellStateHooks 30 CellState_subtract_prog st0 = _
+  rw [h0to9, Jvm.runJvmRes_nonbranch cellStateHooks 20 _ _ _ rfl rfl, hStep9]
+  rfl
 
 private theorem cs_u32_slt_zero_of_lt (n : Nat) (hn : n < 2 ^ 31) :
     (UInt32.ofNat n).toBitVec.slt 0#32 = false := by
@@ -907,28 +1137,25 @@ private theorem cs_u32_slt_zero_of_lt (n : Nat) (hn : n < 2 ^ 31) :
     · omega
   rw [h0, hn']; exact decide_eq_false (by omega)
 
-private theorem arrayDedupVals_map_boxedLong_of_nodup (xs : List UInt64) (hnd : xs.Nodup) :
-    arrayDedupVals (Array.mk (xs.map (@Jvm.JvmVal.boxedLong Empty))) =
-      Array.mk (xs.map (@Jvm.JvmVal.boxedLong Empty)) := by
-  unfold arrayDedupVals
+private def arrayDedupBoxed (xs : List UInt64) : Array CsVal :=
+  Array.mk ((xs.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) []).map csBoxIntOffset)
+
+private theorem arrayDedupBoxed_of_nodup (xs : List UInt64) (hnd : xs.Nodup) :
+    arrayDedupBoxed xs = Array.mk (xs.map csBoxIntOffset) := by
+  unfold arrayDedupBoxed
   suffices ∀ (acc ys : List UInt64), ys.Nodup → (∀ x ∈ ys, acc.contains x = false) →
-      List.foldl (fun (a : List CsVal) x => if a.any (csValEq · x) then a else a ++ [x])
-        (acc.map (@Jvm.JvmVal.boxedLong Empty)) (ys.map (@Jvm.JvmVal.boxedLong Empty)) =
-      (acc ++ ys).map (@Jvm.JvmVal.boxedLong Empty) by
-    simpa using this [] xs hnd (fun _ _ => rfl)
+      List.foldl (fun a x => if a.contains x then a else a ++ [x]) acc ys = acc ++ ys by
+    simpa using congrArg (fun l => Array.mk (l.map csBoxIntOffset)) (this [] xs hnd (fun _ _ => rfl))
   intro acc ys
   induction ys generalizing acc with
   | nil => intro _ _; simp
   | cons y ys ih =>
     intro hnd' hdisj
     rw [List.nodup_cons] at hnd'
-    simp only [List.map_cons, List.foldl_cons, any_csValEq_map_boxedLong]
+    simp only [List.foldl_cons]
     have hny : acc.contains y = false := hdisj y (by simp)
     rw [hny]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    have happ : acc.map (@Jvm.JvmVal.boxedLong Empty) ++ [(@Jvm.JvmVal.boxedLong Empty) y] =
-        (acc ++ [y]).map (@Jvm.JvmVal.boxedLong Empty) := by simp
-    rw [happ]
     have hdisj' : ∀ x ∈ ys, (acc ++ [y]).contains x = false := by
       intro x hx
       have h1 : acc.contains x = false := hdisj x (by simp [hx])
@@ -939,9 +1166,9 @@ private theorem arrayDedupVals_map_boxedLong_of_nodup (xs : List UInt64) (hnd : 
     rw [ih (acc ++ [y]) hnd'.2 hdisj']
     simp [List.append_assoc]
 
-private theorem cs_fast_step (hooks : Jvm.JvmHooks Empty Unit) {f pc : Nat}
+private theorem cs_fast_step (hooks : Jvm.JvmHooks CellStateExt Unit) {f pc : Nat}
     {prog : List Jvm.JvmInstr} {instr : Jvm.JvmInstr} {rest : List Jvm.JvmInstr}
-    {stk stk' : List CsVal} {ls ls' : Nat → CsVal} {jh jh' : Jvm.JvmHeap Empty}
+    {stk stk' : List CsVal} {ls ls' : Nat → CsVal} {jh jh' : Jvm.JvmHeap CellStateExt}
     (hnb : Jvm.isBranchInstr instr = false)
     (hno : ¬(instr = .i2l ∧ ∃ r', rest = .lconst 4294967295 :: .land :: r'))
     (hstep : Jvm.stepInstr hooks instr ⟨pc, stk, ls, jh, ()⟩ = Sum.inl (some ⟨pc + 1, stk', ls', jh', ()⟩)) :
@@ -962,34 +1189,34 @@ theorem cs_object_hashCode_null_traps :
     cellStateHooks.stepInvokeVirtual ⟨0, [.null], fun _ => .i32 0, {}, ()⟩
       "java/lang/Object" "hashCode" "()I" = .inr none := rfl
 
-private theorem csHeap_get?_push3_lt (objs : Array (Jvm.HeapObj Empty))
-    (o0 o1 o2 : Jvm.HeapObj Empty) (statics : List (String × String × CsVal))
+private theorem csHeap_get?_push3_lt (objs : Array (Jvm.HeapObj CellStateExt))
+    (o0 o1 o2 : Jvm.HeapObj CellStateExt) (statics : List (String × String × CsVal))
     {addr : Nat} (hlt : addr < objs.size) :
     (Jvm.JvmHeap.mk (((objs.push o0).push o1).push o2) statics).get? addr = objs[addr]? := by
   simp only [Jvm.JvmHeap.get?, Array.getElem?_push, Array.size_push]
   simp [hlt, show addr ≠ objs.size by omega, show addr ≠ objs.size + 1 by omega,
     show addr ≠ objs.size + 1 + 1 by omega]
 
-private theorem csHeap_get?_push3_0 (objs : Array (Jvm.HeapObj Empty))
-    (o0 o1 o2 : Jvm.HeapObj Empty) (statics : List (String × String × CsVal)) :
+private theorem csHeap_get?_push3_0 (objs : Array (Jvm.HeapObj CellStateExt))
+    (o0 o1 o2 : Jvm.HeapObj CellStateExt) (statics : List (String × String × CsVal)) :
     (Jvm.JvmHeap.mk (((objs.push o0).push o1).push o2) statics).get? objs.size = some o0 := by
   simp only [Jvm.JvmHeap.get?, Array.getElem?_push, Array.size_push]
   simp [show objs.size ≠ objs.size + 1 + 1 by omega]
 
-private theorem csHeap_get?_push3_1 (objs : Array (Jvm.HeapObj Empty))
-    (o0 o1 o2 : Jvm.HeapObj Empty) (statics : List (String × String × CsVal)) :
+private theorem csHeap_get?_push3_1 (objs : Array (Jvm.HeapObj CellStateExt))
+    (o0 o1 o2 : Jvm.HeapObj CellStateExt) (statics : List (String × String × CsVal)) :
     (Jvm.JvmHeap.mk (((objs.push o0).push o1).push o2) statics).get? (objs.size + 1) = some o1 := by
   simp only [Jvm.JvmHeap.get?, Array.getElem?_push, Array.size_push]
   simp
 
-private theorem csHeap_get?_push3_2 (objs : Array (Jvm.HeapObj Empty))
-    (o0 o1 o2 : Jvm.HeapObj Empty) (statics : List (String × String × CsVal)) :
+private theorem csHeap_get?_push3_2 (objs : Array (Jvm.HeapObj CellStateExt))
+    (o0 o1 o2 : Jvm.HeapObj CellStateExt) (statics : List (String × String × CsVal)) :
     (Jvm.JvmHeap.mk (((objs.push o0).push o1).push o2) statics).get? (objs.size + 2) = some o2 := by
   simp only [Jvm.JvmHeap.get?, Array.getElem?_push, Array.size_push]
   simp
 
-private theorem csJvmHeap_set_push3_0 (objs : Array (Jvm.HeapObj Empty))
-    (o0 o0' o1 o2 : Jvm.HeapObj Empty) (statics : List (String × String × CsVal)) :
+private theorem csJvmHeap_set_push3_0 (objs : Array (Jvm.HeapObj CellStateExt))
+    (o0 o0' o1 o2 : Jvm.HeapObj CellStateExt) (statics : List (String × String × CsVal)) :
     (Jvm.JvmHeap.mk (((objs.push o0).push o1).push o2) statics).set objs.size o0' =
       ⟨((objs.push o0').push o1).push o2, statics⟩ := by
   have hlt : objs.size < (((objs.push o0).push o1).push o2).size := by simp; omega
@@ -1000,8 +1227,8 @@ private theorem csJvmHeap_set_push3_0 (objs : Array (Jvm.HeapObj Empty))
   rw [List.set_append]
   simp
 
-private theorem csJvmHeap_set_push3_2 (objs : Array (Jvm.HeapObj Empty))
-    (o0 o1 o2 o2' : Jvm.HeapObj Empty) (statics : List (String × String × CsVal)) :
+private theorem csJvmHeap_set_push3_2 (objs : Array (Jvm.HeapObj CellStateExt))
+    (o0 o1 o2 o2' : Jvm.HeapObj CellStateExt) (statics : List (String × String × CsVal)) :
     (Jvm.JvmHeap.mk (((objs.push o0).push o1).push o2) statics).set (objs.size + 2) o2' =
       ⟨((objs.push o0).push o1).push o2', statics⟩ := by
   have hlt : objs.size + 2 < (((objs.push o0).push o1).push o2).size := by simp
@@ -1012,9 +1239,9 @@ private theorem csJvmHeap_set_push3_2 (objs : Array (Jvm.HeapObj Empty))
   rw [List.set_append]
   simp [show ¬(objs.size + 2 < objs.size) by omega]
 
-private theorem cs_step_iter_hasNext (hooks : Jvm.JvmHooks Empty Unit)
+private theorem cs_step_iter_hasNext (hooks : Jvm.JvmHooks CellStateExt Unit)
     {pc itAddr arrAddr : Nat} {idx : UInt32} {arrCls : String} {elems : Array CsVal}
-    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap CellStateExt}
     (hIt : jh.get? itAddr = some (.instance "java/util/Iterator" [("arr", .heapRef arrAddr), ("idx", .i32 idx)]))
     (hArr : jh.get? arrAddr = some (.objArray arrCls elems)) :
     Jvm.stepInvokeInterfaceGeneric hooks ⟨pc, .heapRef itAddr :: stk, ls, jh, ()⟩
@@ -1023,9 +1250,9 @@ private theorem cs_step_iter_hasNext (hooks : Jvm.JvmHooks Empty Unit)
   unfold Jvm.stepInvokeInterfaceGeneric
   simp [hIt, hArr]
 
-private theorem cs_step_iter_next (hooks : Jvm.JvmHooks Empty Unit)
+private theorem cs_step_iter_next (hooks : Jvm.JvmHooks CellStateExt Unit)
     {pc itAddr arrAddr : Nat} {idx : UInt32} {arrCls : String} {elems : Array CsVal}
-    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap CellStateExt}
     (hIt : jh.get? itAddr = some (.instance "java/util/Iterator" [("arr", .heapRef arrAddr), ("idx", .i32 idx)]))
     (hArr : jh.get? arrAddr = some (.objArray arrCls elems))
     (hlt : idx.toNat < elems.size) :
@@ -1036,22 +1263,22 @@ private theorem cs_step_iter_next (hooks : Jvm.JvmHooks Empty Unit)
   unfold Jvm.stepInvokeInterfaceGeneric
   simp [hIt, hArr, hlt]
 
-private theorem cs_step_col_add (hooks : Jvm.JvmHooks Empty Unit)
+private theorem cs_step_col_add (hooks : Jvm.JvmHooks CellStateExt Unit)
     {pc listAddr arrAddr : Nat} {v : UInt64} {elems : Array CsVal}
-    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap CellStateExt}
     (hList : jh.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]))
     (hArr : jh.get? arrAddr = some (.objArray "java/lang/Object" elems)) :
-    Jvm.stepInvokeInterfaceGeneric hooks ⟨pc, .boxedLong v :: .heapRef listAddr :: stk, ls, jh, ()⟩
+    Jvm.stepInvokeInterfaceGeneric hooks ⟨pc, csBoxIntOffset v :: .heapRef listAddr :: stk, ls, jh, ()⟩
       "java/util/Collection" "add" "(Ljava/lang/Object;)Z" =
     Sum.inl (some ⟨pc + 1, .i32 1 :: stk, ls,
-      jh.set arrAddr (.objArray "java/lang/Object" (elems.push (.boxedLong v))), ()⟩) := by
-  have hcompat : Jvm.isArrayElemCompat hooks jh "java/lang/Object" (.boxedLong v) = true := rfl
+      jh.set arrAddr (.objArray "java/lang/Object" (elems.push (csBoxIntOffset v))), ()⟩) := by
+  have hcompat : Jvm.isArrayElemCompat hooks jh "java/lang/Object" (csBoxIntOffset v) = true := rfl
   unfold Jvm.stepInvokeInterfaceGeneric
   simp [hList, hArr, hcompat]
 
-private theorem cs_step_checkcast (hooks : Jvm.JvmHooks Empty Unit)
-    {pc addr : Nat} {cls : String} {obj : Jvm.HeapObj Empty}
-    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap Empty}
+private theorem cs_step_checkcast (hooks : Jvm.JvmHooks CellStateExt Unit)
+    {pc addr : Nat} {cls : String} {obj : Jvm.HeapObj CellStateExt}
+    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap CellStateExt}
     (hget : jh.get? addr = some obj) (hmat : obj.matchesType hooks.isSubtypeOf cls = true) :
     Jvm.stepInstr hooks (.checkcast cls) ⟨pc, .heapRef addr :: stk, ls, jh, ()⟩ =
     Sum.inl (some ⟨pc + 1, .heapRef addr :: stk, ls, jh, ()⟩) := by
@@ -1064,83 +1291,70 @@ private theorem cs_step_checkcast (hooks : Jvm.JvmHooks Empty Unit)
   dsimp only
   rw [hc]
 
-private theorem cs_dedupJvmVals_eq_arrayDedupVals (beqExt : Empty → Empty → Bool) (xs : List UInt64) :
-    (Jvm.dedupJvmVals (Jvm.JvmVal.beqVal beqExt) (xs.map .boxedLong)).toArray =
-      arrayDedupVals (Array.mk (xs.map .boxedLong)) := by
+private theorem cs_dedupJvmVals_eq_arrayDedupBoxed (xs : List UInt64) :
+    (Jvm.dedupJvmVals (Jvm.JvmVal.beqVal beqCellStateExt) (xs.map csBoxIntOffset)).toArray =
+      arrayDedupBoxed xs := by
   have hgen : ∀ (ys acc : List UInt64),
-      (ys.map (@Jvm.JvmVal.boxedLong Empty)).foldl
-        (fun a x => if a.any (fun y => Jvm.JvmVal.beqVal beqExt x y) then a else a ++ [x])
-        (acc.map .boxedLong) =
-      (ys.map (@Jvm.JvmVal.boxedLong Empty)).foldl
-        (fun a x => if a.any (csValEq · x) then a else a ++ [x])
-        (acc.map .boxedLong) := by
+      (ys.map csBoxIntOffset).foldl
+        (fun a x => if a.any (fun y => Jvm.JvmVal.beqVal beqCellStateExt x y) then a else a ++ [x])
+        (acc.map csBoxIntOffset) =
+      (ys.foldl (fun a x => if a.contains x then a else a ++ [x]) acc).map csBoxIntOffset := by
     intro ys
     induction ys with
     | nil => intro _; rfl
     | cons y ys ih =>
       intro acc
       simp only [List.map_cons, List.foldl_cons]
-      have hany : (acc.map (@Jvm.JvmVal.boxedLong Empty)).any
-            (fun z => Jvm.JvmVal.beqVal beqExt (.boxedLong y) z) =
-          (acc.map (@Jvm.JvmVal.boxedLong Empty)).any (csValEq · (.boxedLong y)) := by
+      have hany : (acc.map csBoxIntOffset).any
+            (fun z => Jvm.JvmVal.beqVal beqCellStateExt (csBoxIntOffset y) z) =
+          acc.contains y := by
         induction acc with
         | nil => rfl
         | cons a as iha =>
-          simp only [List.map_cons, List.any_cons, iha]
-          have heq : Jvm.JvmVal.beqVal beqExt (.boxedLong y) (.boxedLong a) =
-              csValEq (.boxedLong a) (.boxedLong y) := by
-            change (y == a) = (a == y)
-            by_cases h : y = a
-            · subst h; simp
-            · simp [beq_false_of_ne h, beq_false_of_ne (Ne.symm h)]
-          rw [heq]
+          simp only [List.map_cons, List.any_cons, List.contains_cons, iha]
+          rfl
       rw [hany]
-      split
-      · exact ih acc
-      · have happ : acc.map (@Jvm.JvmVal.boxedLong Empty) ++ [.boxedLong y] =
-            (acc ++ [y]).map .boxedLong := by simp
+      cases acc.contains y
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        have happ : acc.map csBoxIntOffset ++ [csBoxIntOffset y] = (acc ++ [y]).map csBoxIntOffset := by simp
         rw [happ]; exact ih (acc ++ [y])
-  unfold Jvm.dedupJvmVals arrayDedupVals
+      · simp only [↓reduceIte]; exact ih acc
+  unfold Jvm.dedupJvmVals arrayDedupBoxed
   have h := hgen xs []
   simp only [List.map_nil] at h
   rw [h]
 
-private theorem cs_step_toSet (hooks : Jvm.JvmHooks Empty Unit)
+private theorem cs_step_toSet (hooks : Jvm.JvmHooks CellStateExt Unit)
     {pc colAddr arrAddr : Nat} {xs : List UInt64}
-    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap Empty}
+    {stk : List CsVal} {ls : Nat → CsVal} {jh : Jvm.JvmHeap CellStateExt}
     (hCol : jh.get? colAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]))
-    (hArr : jh.get? arrAddr = some (.objArray "java/lang/Object" (Array.mk (xs.map .boxedLong)))) :
+    (hArr : jh.get? arrAddr = some (.objArray "java/lang/Object" (Array.mk (xs.map csBoxIntOffset))))
+    (hbeq : hooks.beqExt = beqCellStateExt := by rfl) :
     Jvm.stepInstr hooks (.invokestatic "kotlin/collections/CollectionsKt" "toSet" "(Ljava/lang/Iterable;)Ljava/util/Set;")
       ⟨pc, .heapRef colAddr :: stk, ls, jh, ()⟩ =
-    let (setAddr, h') := allocCsCol jh "java/util/Set" (arrayDedupVals (Array.mk (xs.map .boxedLong)))
+    let (setAddr, h') := allocCsCol jh "java/util/Set" (arrayDedupBoxed xs)
     Sum.inl (some ⟨pc + 1, .heapRef setAddr :: stk, ls, h', ()⟩) := by
-  have hall : (xs.map (@Jvm.JvmVal.boxedLong Empty)).all
-      (·.equalsModeled jh (fun e => hooks.beqExt e e)) = true := by
-    clear hArr
-    induction xs with
-    | nil => rfl
-    | cons _ _ ih => simp [Jvm.JvmVal.equalsModeled, ih]
   unfold Jvm.stepInstr Jvm.stepInvokeStaticGeneric Jvm.extractListArray?
-  simp [hCol, hArr, hall, cs_dedupJvmVals_eq_arrayDedupVals, allocCsCol]
+  simp [hCol, hArr, hbeq, Jvm.JvmVal.equalsModeled, beqCellStateExt, cs_dedupJvmVals_eq_arrayDedupBoxed, allocCsCol]
 
-private def offHeap (objs : Array (Jvm.HeapObj Empty)) (statics : List (String × String × CsVal))
-    (sArrAddr : Nat) (out : List UInt64) (k : Nat) : Jvm.JvmHeap Empty :=
-  ⟨((objs.push (.objArray "java/lang/Object" (Array.mk (out.map .boxedLong)))).push
+private def offHeap (objs : Array (Jvm.HeapObj CellStateExt)) (statics : List (String × String × CsVal))
+    (sArrAddr : Nat) (out : List UInt64) (k : Nat) : Jvm.JvmHeap CellStateExt :=
+  ⟨((objs.push (.objArray "java/lang/Object" (Array.mk (out.map csBoxIntOffset)))).push
      (.instance "java/util/ArrayList" [("arr", .heapRef objs.size)])).push
      (.instance "java/util/Iterator" [("arr", .heapRef sArrAddr), ("idx", .i32 (UInt32.ofNat k))]),
    statics⟩
 
 private theorem csGetField_obj_arr (cls : String) (arrAddr : Nat) :
-    (Jvm.HeapObj.instance cls [("arr", @Jvm.JvmVal.heapRef Empty arrAddr)]).getField? csIsSubtype "java/lang/Object" "arr" =
+    (Jvm.HeapObj.instance cls [("arr", @Jvm.JvmVal.heapRef CellStateExt arrAddr)]).getField? csIsSubtype "java/lang/Object" "arr" =
       some (.heapRef arrAddr) := by
   unfold Jvm.HeapObj.getField? csIsSubtype
   simp
 
-private theorem offHeap_getCsCol_list (objs : Array (Jvm.HeapObj Empty))
+private theorem offHeap_getCsCol_list (objs : Array (Jvm.HeapObj CellStateExt))
     (statics : List (String × String × CsVal)) (sArrAddr : Nat)
     (out : List UInt64) (k : Nat) :
     getCsCol? (offHeap objs statics sArrAddr out k) (objs.size + 1) =
-      some (Array.mk (out.map .boxedLong)) := by
+      some (Array.mk (out.map csBoxIntOffset)) := by
   unfold getCsCol? csGetField? offHeap
   rw [csHeap_get?_push3_1]
   dsimp only
@@ -1151,11 +1365,11 @@ private theorem offHeap_getCsCol_list (objs : Array (Jvm.HeapObj Empty))
 private theorem offsetBy_loop_run
     (hashCodeFn : CsVal → UInt32) (windowPointsFn : CsVal → Array UInt64)
     (offDisp : Option (CsState → UInt64 → Nat → List CsVal → Sum (Option CsState) (Option CsVal)))
-    (objs : Array (Jvm.HeapObj Empty)) (statics : List (String × String × CsVal))
+    (objs : Array (Jvm.HeapObj CellStateExt)) (statics : List (String × String × CsVal))
     (sArrAddr : Nat) (cells : List UInt64) (d : UInt64)
     (hlen : cells.length < 2 ^ 31)
     (hsaLt : sArrAddr < objs.size)
-    (hsaGet : objs[sArrAddr]? = some (.objArray "java/lang/Object" (Array.mk (cells.map .boxedLong)))) :
+    (hsaGet : objs[sArrAddr]? = some (.objArray "java/lang/Object" (Array.mk (cells.map csBoxIntOffset)))) :
     let hooks := mkCellStateCoreHooks hashCodeFn windowPointsFn offDisp
     ∀ (k : Nat), k ≤ cells.length → ∀ (out : List UInt64) (locs : Nat → CsVal) (extra : Nat),
       locs 1 = .i64 d →
@@ -1201,7 +1415,7 @@ private theorem offsetBy_loop_run
     have hdrop : cells.drop k = cells[k] :: cells.drop (k + 1) := List.drop_eq_getElem_cons hklt
     let p := cells[k]
     let locs' := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
-      locs 9 (.boxedLong p)) 10 (.i64 p)) 13 (.heapRef (objs.size + 1))) 12 (.i32 0)
+      locs 9 (csBoxIntOffset p)) 10 (.i64 p)) 13 (.heapRef (objs.size + 1))) 12 (.i32 0)
     have hstep1 :
         Jvm.runJvmResFast hooks (extra + 23 * (m + 1) + 3)
           CellState_offsetBy_prog 21 (CellState_offsetBy_prog.drop 21)
@@ -1224,11 +1438,11 @@ private theorem offsetBy_loop_run
       rw [show f + 21 = (f + 20) + 1 from rfl, Jvm.runJvmResFast_ifeq_fallthrough hooks (by decide)]
       rw [show f + 20 = (f + 19) + 1 from rfl, step_aload_cs hooks h8]
       rw [show f + 19 = (f + 18) + 1 from rfl]
-      rw [Jvm.runJvmResFast_invokeinterface_step hooks (stk' := [.boxedLong p])
+      rw [Jvm.runJvmResFast_invokeinterface_step hooks (stk' := [csBoxIntOffset p])
         (jh' := offHeap objs statics sArrAddr out (k + 1)) (hp' := ())
         (by
           unfold offHeap
-          have hltArr : (UInt32.ofNat k).toNat < (Array.mk (cells.map (@Jvm.JvmVal.boxedLong Empty))).size := by
+          have hltArr : (UInt32.ofNat k).toNat < (Array.mk (cells.map csBoxIntOffset)).size := by
             simp [htn, hklt]
           rw [cs_step_iter_next hooks (csHeap_get?_push3_2 _ _ _ _ _)
             (by rw [csHeap_get?_push3_lt _ _ _ _ _ hsaLt, hsaGet]) hltArr]
@@ -1251,7 +1465,7 @@ private theorem offsetBy_loop_run
       -- PC 37..40: plus-qkQi6aY, box-impl, aload 13, swap
       rw [Jvm.runJvmResFast_stepBlockChunk hooks 4 (f + 7)]
       change Jvm.runJvmResFast hooks (f + 3) CellState_offsetBy_prog 41 (CellState_offsetBy_prog.drop 41)
-        ⟨41, [.boxedLong (addCellOffset p d), .heapRef (objs.size + 1)], locs',
+        ⟨41, [csBoxIntOffset (addCellOffset p d), .heapRef (objs.size + 1)], locs',
           offHeap objs statics sArrAddr out (k + 1), ()⟩ = _
       conv => lhs; arg 5; whnf
       -- PC 41: Collection.add
@@ -1279,13 +1493,13 @@ private theorem offsetBy_loop_run
 private theorem cellState_offsetBy_onHeap_core
     (hashCodeFn : CsVal → UInt32) (windowPointsFn : CsVal → Array UInt64)
     (offDisp : Option (CsState → UInt64 → Nat → List CsVal → Sum (Option CsState) (Option CsVal)))
-    (jh : Jvm.JvmHeap Empty) (cAddr sAddr sArrAddr : Nat)
+    (jh : Jvm.JvmHeap CellStateExt) (cAddr sAddr sArrAddr : Nat)
     (cells : List UInt64) (d : UInt64)
     (hlen : cells.length < 2 ^ 31)
     (hcLt : cAddr < jh.objects.size) (hsLt : sAddr < jh.objects.size) (hsaLt : sArrAddr < jh.objects.size)
     (hcGet : jh.objects[cAddr]? = some (.instance csImplCls [("aliveCells", .heapRef sAddr)]))
     (hsGet : jh.objects[sAddr]? = some (.instance "java/util/Set" [("arr", .heapRef sArrAddr)]))
-    (hsaGet : jh.objects[sArrAddr]? = some (.objArray "java/lang/Object" (Array.mk (cells.map .boxedLong))))
+    (hsaGet : jh.objects[sArrAddr]? = some (.objArray "java/lang/Object" (Array.mk (cells.map csBoxIntOffset))))
     (extra : Nat) :
     let hooks := mkCellStateCoreHooks hashCodeFn windowPointsFn offDisp
     let base := jh.objects.size
@@ -1295,16 +1509,16 @@ private theorem cellState_offsetBy_onHeap_core
         some (.heapRef (base + 5), endSt) ∧
       csGetField? endSt.jvmHeap (base + 5) csImplCls "aliveCells" = some (.heapRef (base + 4)) ∧
       getCsCol? endSt.jvmHeap (base + 4) =
-        some (arrayDedupVals (Array.mk ((offsetByModel cells d).map .boxedLong))) ∧
+        some (arrayDedupBoxed (offsetByModel cells d)) ∧
       (∀ addr, addr < base → endSt.jvmHeap.get? addr = jh.get? addr) := by
   dsimp only
   cases jh with | mk objs statics =>
   dsimp only at hcLt hsLt hsaLt hcGet hsGet hsaGet ⊢
   let hooks := mkCellStateCoreHooks hashCodeFn windowPointsFn offDisp
   let base := objs.size
-  let jh0 : Jvm.JvmHeap Empty := ⟨objs, statics⟩
+  let jh0 : Jvm.JvmHeap CellStateExt := ⟨objs, statics⟩
   let st0 := initCsState [(0, .heapRef cAddr), (1, .i64 d)] jh0
-  let jhAL : Jvm.JvmHeap Empty :=
+  let jhAL : Jvm.JvmHeap CellStateExt :=
     ⟨(objs.push (.objArray "java/lang/Object" #[])).push
        (.instance "java/util/ArrayList" [("arr", .heapRef base)]), statics⟩
   let locs21 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
@@ -1313,7 +1527,7 @@ private theorem cellState_offsetBy_onHeap_core
   have hgetAL_sAddr : jhAL.get? sAddr = some (.instance "java/util/Set" [("arr", .heapRef sArrAddr)]) := by
     simp only [jhAL, Jvm.JvmHeap.get?, Array.getElem?_push, Array.size_push]
     simp [show sAddr ≠ objs.size by omega, show sAddr ≠ objs.size + 1 by omega, hsGet]
-  have hgetAL_sArrAddr : jhAL.get? sArrAddr = some (.objArray "java/lang/Object" (Array.mk (cells.map .boxedLong))) := by
+  have hgetAL_sArrAddr : jhAL.get? sArrAddr = some (.objArray "java/lang/Object" (Array.mk (cells.map csBoxIntOffset))) := by
     simp only [jhAL, Jvm.JvmHeap.get?, Array.getElem?_push, Array.size_push]
     simp [show sArrAddr ≠ objs.size by omega, show sArrAddr ≠ objs.size + 1 by omega, hsaGet]
   have hgetAL_list : jhAL.get? (base + 1) = some (.instance "java/util/ArrayList" [("arr", .heapRef base)]) := by
@@ -1370,7 +1584,7 @@ private theorem cellState_offsetBy_onHeap_core
     -- PC 12: collectionSizeOrDefault
     conv => lhs; arg 5; whnf
     rw [show f + 9 = (f + 8) + 1 from rfl]
-    have hexAL : Jvm.extractListArray? jhAL sAddr = some (Array.mk (cells.map .boxedLong)) := by
+    have hexAL : Jvm.extractListArray? jhAL sAddr = some (Array.mk (cells.map csBoxIntOffset)) := by
       simp [Jvm.extractListArray?, hgetAL_sAddr, hgetAL_sArrAddr]
     rw [cs_fast_step hooks
       (stk' := [.i32 (UInt32.ofNat cells.length), .heapRef (base + 1), .heapRef (base + 1)])
@@ -1415,7 +1629,7 @@ private theorem cellState_offsetBy_onHeap_core
     (by simp [locs21, Jvm.setLocal, base])
   simp only [Nat.sub_zero, List.drop_zero, List.nil_append] at hloop
   let jh44 := offHeap objs statics sArrAddr (cells.map (addCellOffset · d)) cells.length
-  let dedupArr := arrayDedupVals (Array.mk ((cells.map (addCellOffset · d)).map (@Jvm.JvmVal.boxedLong Empty)))
+  let dedupArr := arrayDedupBoxed (cells.map (addCellOffset · d))
   let jh48 := (allocCsCol jh44 "java/util/Set" dedupArr).2
   let jh49 := (jh48.alloc (.instance csImplCls [("aliveCells", .heapRef (base + 4))])).2
   have hjh44_sz : jh44.objects.size = base + 3 := by simp [jh44, offHeap, base]
@@ -1442,7 +1656,7 @@ private theorem cellState_offsetBy_onHeap_core
       have hCol44 : jh44.get? (base + 1) = some (.instance "java/util/ArrayList" [("arr", .heapRef base)]) :=
         csHeap_get?_push3_1 _ _ _ _ _
       have hArr44 : jh44.get? base =
-          some (.objArray "java/lang/Object" (Array.mk ((cells.map (addCellOffset · d)).map .boxedLong))) :=
+          some (.objArray "java/lang/Object" (Array.mk ((cells.map (addCellOffset · d)).map csBoxIntOffset))) :=
         csHeap_get?_push3_0 _ _ _ _ _
       rw [cs_step_toSet hooks hCol44 hArr44]
       simp [allocCsCol, Jvm.JvmHeap.alloc, hjh44_sz, dedupArr, jh48])]
@@ -1512,16 +1726,16 @@ private theorem nodup_map_inj {α β : Type} {f : α → β} (hf : ∀ a b, f a 
 
 theorem cellState_offsetBy_equiv (cells : List UInt64) (d : UInt64)
     (hnd : cells.Nodup) (hlen : cells.length < 2 ^ 31) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map csBoxIntOffset))
     let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     ∃ csAddr resSet endSt,
       Jvm.runJvmRes cellStateHooks (23 * cells.length + 31) CellState_offsetBy_prog
         (initCsState [(0, .heapRef c1), (1, .i64 d)] h1) = some (.heapRef csAddr, endSt) ∧
       csGetField? endSt.jvmHeap csAddr csImplCls "aliveCells" = some (.heapRef resSet) ∧
-      getCsCol? endSt.jvmHeap resSet = some (Array.mk ((offsetByModel cells d).map .boxedLong)) := by
+      getCsCol? endSt.jvmHeap resSet = some (Array.mk ((offsetByModel cells d).map csBoxIntOffset)) := by
   dsimp only
-  let h1 : Jvm.JvmHeap Empty :=
-    ⟨#[.objArray "java/lang/Object" (Array.mk (cells.map .boxedLong)),
+  let h1 : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" (Array.mk (cells.map csBoxIntOffset)),
        .instance "java/util/Set" [("arr", .heapRef 0)],
        .instance csImplCls [("aliveCells", .heapRef 1)]], []⟩
   have hsz3 : h1.objects.size = 3 := rfl
@@ -1530,46 +1744,107 @@ theorem cellState_offsetBy_equiv (cells : List UInt64) (d : UInt64)
       (by omega) (by omega) (by omega) rfl rfl rfl 0
   have hndOff : (offsetByModel cells d).Nodup :=
     nodup_map_inj (fun _ _ h => addCellOffset_inj_left h) cells hnd
-  rw [arrayDedupVals_map_boxedLong_of_nodup (offsetByModel cells d) hndOff] at hcol
+  rw [arrayDedupBoxed_of_nodup (offsetByModel cells d) hndOff] at hcol
+  exact ⟨8, 7, endSt, hrun, hfield, hcol⟩
+
+theorem cellState_offsetBy_singleton_equiv (p d : UInt64) :
+    let (s1, h0) := allocCsCol {} "java/util/Set" #[csBoxIntOffset p]
+    let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
+    ∃ csAddr resSet endSt,
+      Jvm.runJvmRes cellStateHooks 120 CellState_offsetBy_prog
+        (initCsState [(0, .heapRef c1), (1, .i64 d)] h1) = some (.heapRef csAddr, endSt) ∧
+      csGetField? endSt.jvmHeap csAddr csImplCls "aliveCells" = some (.heapRef resSet) ∧
+      getCsCol? endSt.jvmHeap resSet = some #[csBoxIntOffset (addCellOffset p d)] := by
+  dsimp only
+  let h1 : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" #[csBoxIntOffset p],
+       .instance "java/util/Set" [("arr", .heapRef 0)],
+       .instance csImplCls [("aliveCells", .heapRef 1)]], []⟩
+  have hsz3 : h1.objects.size = 3 := rfl
+  obtain ⟨endSt, hrun, hfield, hcol, _⟩ :=
+    cellState_offsetBy_onHeap_core (fun _ => 0) (fun _ => #[]) _ h1 2 1 0 [p] d (by simp)
+      (by omega) (by omega) (by omega) rfl rfl rfl 66
   exact ⟨8, 7, endSt, hrun, hfield, hcol⟩
 
 theorem cellState_withCell_equiv (cells : List UInt64) (p : UInt64) (isAlive : Bool) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map csBoxIntOffset))
     let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     ∃ csAddr resSet endSt,
       Jvm.runJvmRes cellStateHooks 30 CellState_withCell_prog
         (initCsState [(0, .heapRef c1), (1, .i64 p), (3, .i32 (if isAlive then 1 else 0))] h1) =
         some (.heapRef csAddr, endSt) ∧
       csGetField? endSt.jvmHeap csAddr csImplCls "aliveCells" = some (.heapRef resSet) ∧
-      getCsCol? endSt.jvmHeap resSet = some (Array.mk ((withCellModel cells p isAlive).map .boxedLong)) := by
+      getCsCol? endSt.jvmHeap resSet = some (Array.mk ((withCellModel cells p isAlive).map csBoxIntOffset)) := by
+  dsimp only [allocCsCol, Jvm.JvmHeap.alloc]
+  let h1 : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" (Array.mk (cells.map csBoxIntOffset)),
+       .instance "java/util/Set" [("arr", .heapRef 0)],
+       .instance csImplCls [("aliveCells", .heapRef 1)]], []⟩
   cases isAlive
-  · refine ⟨5, 4, _, rfl, rfl, ?_⟩
-    change some (Array.mk ((cells.map (@Jvm.JvmVal.boxedLong Empty)).filter (fun x => !csValEq x (.boxedLong p)))) = _
-    congr 1
-    apply congrArg Array.mk
-    induction cells with
-    | nil => rfl
-    | cons x xs ih =>
-      simp only [withCellModel, Bool.false_eq_true, ↓reduceIte, List.map_cons, List.filter_cons]
-      change (if !(x == p) then
-          Jvm.JvmVal.boxedLong x ::
-            List.filter (fun y => !csValEq y (.boxedLong p)) (xs.map (@Jvm.JvmVal.boxedLong Empty))
-        else List.filter (fun y => !csValEq y (.boxedLong p)) (xs.map (@Jvm.JvmVal.boxedLong Empty))) =
-        List.map (@Jvm.JvmVal.boxedLong Empty) (if !(x == p) then x :: xs.filter (· != p) else xs.filter (· != p))
-      cases (x == p) <;>
-        simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, List.map_cons, ih, withCellModel]
-  · refine ⟨5, 4, _, rfl, rfl, ?_⟩
-    change some (if arrayContainsVal (Array.mk (cells.map (@Jvm.JvmVal.boxedLong Empty))) (.boxedLong p) then
-      Array.mk (cells.map (@Jvm.JvmVal.boxedLong Empty))
-      else Array.mk (cells.map (@Jvm.JvmVal.boxedLong Empty) ++ [(@Jvm.JvmVal.boxedLong Empty) p])) = _
-    rw [arrayContainsVal_map_boxedLong]
-    unfold withCellModel
-    simp only [↓reduceIte]
-    cases cells.contains p <;> simp only [Bool.false_eq_true, ↓reduceIte, List.map_append, List.map_cons, List.map_nil]
+  · let st0 := initCsState [(0, .heapRef 2), (1, .i64 p), (3, .i32 0)] h1
+    have h0to13 : Jvm.runJvmRes cellStateHooks 30 CellState_withCell_prog st0 =
+        Jvm.runJvmRes cellStateHooks 24 CellState_withCell_prog
+          { st0 with pc := 13, stack := [csBoxIntOffset p, .heapRef 1] } := rfl
+    have hStep13 : Jvm.stepInstr cellStateHooks
+        (.invokestatic "kotlin/collections/SetsKt" "minus" "(Ljava/util/Set;Ljava/lang/Object;)Ljava/util/Set;")
+        { st0 with pc := 13, stack := [csBoxIntOffset p, .heapRef 1] } =
+        .inl (some { st0 with
+          pc := 14, stack := [.heapRef 4],
+          jvmHeap := (allocCsCol h1 "java/util/Set"
+            (Array.mk ((cells.filter (· != p)).map csBoxIntOffset))).2 }) := by
+      have hraw : Jvm.stepInstr cellStateHooks
+          (.invokestatic "kotlin/collections/SetsKt" "minus" "(Ljava/util/Set;Ljava/lang/Object;)Ljava/util/Set;")
+          { st0 with pc := 13, stack := [csBoxIntOffset p, .heapRef 1] } =
+          match listFilterNeqVal? h1 (cells.map csBoxIntOffset) (csBoxIntOffset p) with
+          | some filtered =>
+            let (addr, h') := allocCsCol h1 "java/util/Set" (Array.mk filtered)
+            .inl (some { st0 with pc := 14, stack := [.heapRef addr], jvmHeap := h' })
+          | none => .inr none := rfl
+      rw [hraw, listFilterNeqVal?_map_boxIntOffset]
+      rfl
+    let hAfter13 := (allocCsCol h1 "java/util/Set"
+      (Array.mk ((cells.filter (· != p)).map csBoxIntOffset))).2
+    let hFinal := (hAfter13.alloc (.instance csImplCls [("aliveCells", .heapRef 4)])).2
+    refine ⟨5, 4, { st0 with pc := 15, stack := [.heapRef 5], jvmHeap := hFinal }, ?_, rfl, rfl⟩
+    change Jvm.runJvmRes cellStateHooks 30 CellState_withCell_prog st0 = _
+    rw [h0to13, Jvm.runJvmRes_nonbranch cellStateHooks 23 _ _ _ rfl rfl, hStep13]
+    rfl
+  · let st0 := initCsState [(0, .heapRef 2), (1, .i64 p), (3, .i32 1)] h1
+    have h0to6 : Jvm.runJvmRes cellStateHooks 30 CellState_withCell_prog st0 =
+        Jvm.runJvmRes cellStateHooks 24 CellState_withCell_prog
+          { st0 with pc := 6, stack := [csBoxIntOffset p, .heapRef 1] } := rfl
+    have hStep6 : Jvm.stepInstr cellStateHooks
+        (.invokestatic "kotlin/collections/SetsKt" "plus" "(Ljava/util/Set;Ljava/lang/Object;)Ljava/util/Set;")
+        { st0 with pc := 6, stack := [csBoxIntOffset p, .heapRef 1] } =
+        .inl (some { st0 with
+          pc := 7, stack := [.heapRef 4],
+          jvmHeap := (allocCsCol h1 "java/util/Set"
+            (Array.mk ((withCellModel cells p true).map csBoxIntOffset))).2 }) := by
+      have hraw : Jvm.stepInstr cellStateHooks
+          (.invokestatic "kotlin/collections/SetsKt" "plus" "(Ljava/util/Set;Ljava/lang/Object;)Ljava/util/Set;")
+          { st0 with pc := 6, stack := [csBoxIntOffset p, .heapRef 1] } =
+          match arrayContainsVal? h1 (Array.mk (cells.map csBoxIntOffset)) (csBoxIntOffset p) with
+          | some found =>
+            let next := if found then Array.mk (cells.map csBoxIntOffset)
+              else Array.mk (cells.map csBoxIntOffset ++ [csBoxIntOffset p])
+            let (addr, h') := allocCsCol h1 "java/util/Set" next
+            .inl (some { st0 with pc := 7, stack := [.heapRef addr], jvmHeap := h' })
+          | none => .inr none := rfl
+      rw [hraw, arrayContainsVal?_map_boxIntOffset]
+      unfold withCellModel
+      simp only [↓reduceIte]
+      cases cells.contains p <;> simp [List.map_append, allocCsCol, Jvm.JvmHeap.alloc, h1]
+    let hAfter6 := (allocCsCol h1 "java/util/Set"
+      (Array.mk ((withCellModel cells p true).map csBoxIntOffset))).2
+    let hFinal := (hAfter6.alloc (.instance csImplCls [("aliveCells", .heapRef 4)])).2
+    refine ⟨5, 4, { st0 with pc := 15, stack := [.heapRef 5], jvmHeap := hFinal }, ?_, rfl, rfl⟩
+    change Jvm.runJvmRes cellStateHooks 30 CellState_withCell_prog st0 = _
+    rw [h0to6, Jvm.runJvmRes_nonbranch cellStateHooks 23 _ _ _ rfl rfl, hStep6]
+    rfl
 
 /-! ### `CellState.getAliveCellsInWindow` -/
 
-private def winHeap (alive winPts outPts : Array CsVal) (idx : UInt32) : Jvm.JvmHeap Empty :=
+private def winHeap (alive winPts outPts : Array CsVal) (idx : UInt32) : Jvm.JvmHeap CellStateExt :=
   ⟨#[.objArray "java/lang/Object" alive,
      .instance "java/util/Set" [("arr", .heapRef 0)],
      .instance csImplCls [("aliveCells", .heapRef 1)],
@@ -1583,22 +1858,24 @@ private def winHeap (alive winPts outPts : Array CsVal) (idx : UInt32) : Jvm.Jvm
 private theorem win_loop_step {f : Nat}
     {winFn : CsVal → Array UInt64}
     {alive winPts outPts : Array CsVal} {idx : UInt32} {p : UInt64} {locs : Nat → CsVal}
+    {found : Bool}
     (hlt : idx.toNat < winPts.size)
-    (hget : winPts[idx.toNat] = .boxedLong p)
+    (hget : winPts[idx.toNat] = csBoxIntOffset p)
+    (hcont : arrayContainsVal? (winHeap alive winPts outPts (idx + 1)) alive (csBoxIntOffset p) = some found)
     (h0 : locs 0 = .heapRef 2)
     (h5 : locs 5 = .heapRef 7)
     (h7 : locs 7 = .heapRef 8) :
     let hooks := mkCellStateHooks (windowPointsFn := winFn)
-    let nextOut := if arrayContainsVal alive (.boxedLong p) then outPts.push (.boxedLong p) else outPts
-    let locs' := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 8 (.boxedLong p)) 9 (.i64 p)) 11 (.i32 0)
+    let nextOut := if found then outPts.push (csBoxIntOffset p) else outPts
+    let locs' := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 8 (csBoxIntOffset p)) 9 (.i64 p)) 11 (.i32 0)
     Jvm.runJvmResFast hooks (f + 24) CellState_getAliveCellsInWindow_prog 21
       (CellState_getAliveCellsInWindow_prog.drop 21) ⟨21, [], locs, winHeap alive winPts outPts idx, ()⟩ =
-    Jvm.runJvmResFast hooks (if arrayContainsVal alive (.boxedLong p) then f + 1 else f + 6)
+    Jvm.runJvmResFast hooks (if found then f + 1 else f + 6)
       CellState_getAliveCellsInWindow_prog 21
       (CellState_getAliveCellsInWindow_prog.drop 21) ⟨21, [], locs', winHeap alive winPts nextOut (idx + 1), ()⟩ := by
   dsimp only
   let hooks := mkCellStateHooks (windowPointsFn := winFn)
-  let locs' := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 8 (.boxedLong p)) 9 (.i64 p)) 11 (.i32 0)
+  let locs' := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 8 (csBoxIntOffset p)) 9 (.i64 p)) 11 (.i32 0)
   conv => lhs; arg 5; whnf
   -- PC 21: aload 7
   rw [show f + 24 = (f + 23) + 1 from rfl, step_aload_cs hooks h7]
@@ -1613,9 +1890,9 @@ private theorem win_loop_step {f : Nat}
   rw [show f + 22 = (f + 21) + 1 from rfl, Jvm.runJvmResFast_ifeq_fallthrough hooks (by decide)]
   -- PC 24: aload 7
   rw [show f + 21 = (f + 20) + 1 from rfl, step_aload_cs hooks h7]
-  -- PC 25: Iterator.next -> .boxedLong p
+  -- PC 25: Iterator.next -> csBoxIntOffset p
   rw [show f + 20 = (f + 19) + 1 from rfl]
-  rw [Jvm.runJvmResFast_invokeinterface_step hooks (stk' := [.boxedLong p])
+  rw [Jvm.runJvmResFast_invokeinterface_step hooks (stk' := [csBoxIntOffset p])
     (jh' := winHeap alive winPts outPts (idx + 1)) (hp' := ())
     (by
       change (if h : idx.toNat < winPts.size then
@@ -1630,14 +1907,24 @@ private theorem win_loop_step {f : Nat}
   conv => lhs; arg 5; whnf
   -- PC 33: aload 0
   rw [show f + 12 = (f + 11) + 1 from rfl, step_aload_cs hooks (v := .heapRef 2) (by simp [locs', Jvm.setLocal, h0])]
-  -- PC 34..37: getAliveCells, lload 9, box-impl, Set.contains
-  rw [Jvm.runJvmResFast_stepBlockChunk hooks 4 (f + 11)]
-  change Jvm.runJvmResFast hooks (f + 7) CellState_getAliveCellsInWindow_prog 38
-    (CellState_getAliveCellsInWindow_prog.drop 38)
-    ⟨38, [.i32 (if arrayContainsVal alive (.boxedLong p) then 1 else 0)], locs',
+  -- PC 34..36: getAliveCells, lload 9, box-impl
+  rw [Jvm.runJvmResFast_stepBlockChunk hooks 3 (f + 11)]
+  change Jvm.runJvmResFast hooks (f + 8) CellState_getAliveCellsInWindow_prog 37
+    (CellState_getAliveCellsInWindow_prog.drop 37)
+    ⟨37, [csBoxIntOffset p, .heapRef 1], locs',
       winHeap alive winPts outPts (idx + 1), ()⟩ = _
   conv => lhs; arg 5; whnf
-  cases hc : arrayContainsVal alive (.boxedLong p)
+  -- PC 37: Set.contains
+  rw [show f + 8 = (f + 7) + 1 from rfl]
+  rw [Jvm.runJvmResFast_invokeinterface_step hooks (stk' := [.i32 (if found then 1 else 0)])
+    (jh' := winHeap alive winPts outPts (idx + 1)) (hp' := ())
+    (by
+      change (match arrayContainsVal? (winHeap alive winPts outPts (idx + 1)) alive (csBoxIntOffset p) with
+        | some b => Sum.inl (some (Jvm.JvmState.mk 38 [.i32 (if b then 1 else 0)] locs'
+            (winHeap alive winPts outPts (idx + 1)) ()))
+        | none => Sum.inr none) = _
+      rw [hcont])]
+  cases found
   · simp only [Bool.false_eq_true, ↓reduceIte]
     rw [show f + 7 = (f + 6) + 1 from rfl, Jvm.runJvmResFast_ifeq_branch hooks rfl]
   · simp only [↓reduceIte]
@@ -1645,11 +1932,11 @@ private theorem win_loop_step {f : Nat}
     -- PC 39: aload 5
     rw [show f + 6 = (f + 5) + 1 from rfl, step_aload_cs hooks (v := .heapRef 7) (by simp [locs', Jvm.setLocal, h5])]
     -- PC 40: aload 8
-    rw [show f + 5 = (f + 4) + 1 from rfl, step_aload_cs hooks (v := .boxedLong p) (by simp [locs', Jvm.setLocal])]
+    rw [show f + 5 = (f + 4) + 1 from rfl, step_aload_cs hooks (v := csBoxIntOffset p) (by simp [locs', Jvm.setLocal])]
     -- PC 41: Collection.add
     rw [show f + 4 = (f + 3) + 1 from rfl]
     rw [Jvm.runJvmResFast_invokeinterface_step hooks (stk' := [.i32 1])
-      (jh' := winHeap alive winPts (outPts.push (.boxedLong p)) (idx + 1)) (hp' := ()) (by rfl)]
+      (jh' := winHeap alive winPts (outPts.push (csBoxIntOffset p)) (idx + 1)) (hp' := ()) (by rfl)]
     -- PC 42: pop
     rw [show f + 3 = (f + 2) + 1 from rfl]
     rw [Jvm.runJvmResFast_step_of_stepInstr hooks rfl (by simp) rfl rfl]
@@ -1669,11 +1956,11 @@ private theorem win_loop_run {winFn : CsVal → Array UInt64}
           CellState_getAliveCellsInWindow_prog 21
           (CellState_getAliveCellsInWindow_prog.drop 21)
           ⟨21, [], locs,
-            winHeap (Array.mk (alive.map .boxedLong)) (Array.mk (winPts.map .boxedLong))
-              (Array.mk (outPts.map .boxedLong)) (UInt32.ofNat k), ()⟩ =
+            winHeap (Array.mk (alive.map csBoxIntOffset)) (Array.mk (winPts.map csBoxIntOffset))
+              (Array.mk (outPts.map csBoxIntOffset)) (UInt32.ofNat k), ()⟩ =
           some (.heapRef 7, endSt) ∧
         getCsCol? endSt.jvmHeap 7 =
-          some (Array.mk ((outPts ++ (winPts.drop k).filter (fun p => alive.contains p)).map .boxedLong)) := by
+          some (Array.mk ((outPts ++ (winPts.drop k).filter (fun p => alive.contains p)).map csBoxIntOffset)) := by
   intro k _hk
   induction hrem : winPts.length - k generalizing k with
   | zero =>
@@ -1681,20 +1968,20 @@ private theorem win_loop_run {winFn : CsVal → Array UInt64}
     have hk_eq : k = winPts.length := by omega
     subst hk_eq
     refine ⟨⟨48, [.heapRef 7], locs,
-      winHeap (Array.mk (alive.map .boxedLong)) (Array.mk (winPts.map .boxedLong))
-        (Array.mk (outPts.map .boxedLong)) (UInt32.ofNat winPts.length), ()⟩, ?_, ?_⟩
+      winHeap (Array.mk (alive.map csBoxIntOffset)) (Array.mk (winPts.map csBoxIntOffset))
+        (Array.mk (outPts.map csBoxIntOffset)) (UInt32.ofNat winPts.length), ()⟩, ?_, ?_⟩
     · rw [show extra + 24 * 0 + 8 = extra + 8 from by omega]
       conv => lhs; arg 5; whnf
       rw [show extra + 8 = (extra + 7) + 1 from rfl, step_aload_cs _ h7]
       rw [show extra + 7 = (extra + 6) + 1 from rfl]
       rw [Jvm.runJvmResFast_invokeinterface_step _ (stk' := [.i32 0])
-        (jh' := winHeap (Array.mk (alive.map .boxedLong)) (Array.mk (winPts.map .boxedLong))
-          (Array.mk (outPts.map .boxedLong)) (UInt32.ofNat winPts.length)) (hp' := ())
+        (jh' := winHeap (Array.mk (alive.map csBoxIntOffset)) (Array.mk (winPts.map csBoxIntOffset))
+          (Array.mk (outPts.map csBoxIntOffset)) (UInt32.ofNat winPts.length)) (hp' := ())
         (by
           change Sum.inl (some (Jvm.JvmState.mk 23
-            [.i32 (if (UInt32.ofNat winPts.length).toNat < (Array.mk (winPts.map (@Jvm.JvmVal.boxedLong Empty))).size then 1 else 0)]
-            locs (winHeap (Array.mk (alive.map .boxedLong)) (Array.mk (winPts.map .boxedLong))
-              (Array.mk (outPts.map .boxedLong)) (UInt32.ofNat winPts.length)) ())) = _
+            [.i32 (if (UInt32.ofNat winPts.length).toNat < (Array.mk (winPts.map csBoxIntOffset)).size then 1 else 0)]
+            locs (winHeap (Array.mk (alive.map csBoxIntOffset)) (Array.mk (winPts.map csBoxIntOffset))
+              (Array.mk (outPts.map csBoxIntOffset)) (UInt32.ofNat winPts.length)) ())) = _
           simp [Nat.mod_eq_of_lt hsz])]
       rw [show extra + 6 = (extra + 5) + 1 from rfl, Jvm.runJvmResFast_ifeq_branch _ rfl]
       conv => lhs; arg 5; whnf
@@ -1708,24 +1995,24 @@ private theorem win_loop_run {winFn : CsVal → Array UInt64}
     have hklt32 : k < 2 ^ 32 := Nat.lt_trans hklt hsz
     have htoNat : (UInt32.ofNat k).toNat = k := by
       simp [Nat.mod_eq_of_lt hklt32]
-    have hltArr : (UInt32.ofNat k).toNat < (Array.mk (winPts.map (@Jvm.JvmVal.boxedLong Empty))).size := by
+    have hltArr : (UInt32.ofNat k).toNat < (Array.mk (winPts.map csBoxIntOffset)).size := by
       simp [htoNat, hklt]
-    have hget : (Array.mk (winPts.map (@Jvm.JvmVal.boxedLong Empty)))[(UInt32.ofNat k).toNat] =
-        .boxedLong winPts[k] := by
+    have hget : (Array.mk (winPts.map csBoxIntOffset))[(UInt32.ofNat k).toNat] =
+        csBoxIntOffset winPts[k] := by
       simp [htoNat]
     have hdrop : winPts.drop k = winPts[k] :: winPts.drop (k + 1) := List.drop_eq_getElem_cons hklt
     have hidxNext : UInt32.ofNat k + 1 = UInt32.ofNat (k + 1) := by
       simp [UInt32.ofNat_add]
     have hstep := win_loop_step (winFn := winFn) (f := extra + 24 * m + 8)
-      (alive := Array.mk (alive.map .boxedLong))
-      (winPts := Array.mk (winPts.map .boxedLong))
-      (outPts := Array.mk (outPts.map .boxedLong))
-      (idx := UInt32.ofNat k) (p := winPts[k]) (locs := locs) hltArr hget h0 h5 h7
+      (alive := Array.mk (alive.map csBoxIntOffset))
+      (winPts := Array.mk (winPts.map csBoxIntOffset))
+      (outPts := Array.mk (outPts.map csBoxIntOffset))
+      (idx := UInt32.ofNat k) (p := winPts[k]) (locs := locs) (found := alive.contains winPts[k])
+      hltArr hget (arrayContainsVal?_map_boxIntOffset _ alive winPts[k]) h0 h5 h7
     dsimp only at hstep
-    rw [arrayContainsVal_map_boxedLong] at hstep
     rw [show extra + 24 * (m + 1) + 8 = (extra + 24 * m + 8) + 24 from by omega]
     rw [hstep, hidxNext]
-    let locs' := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 8 (.boxedLong winPts[k])) 9 (.i64 winPts[k])) 11 (.i32 0)
+    let locs' := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 8 (csBoxIntOffset winPts[k])) 9 (.i64 winPts[k])) 11 (.i32 0)
     have h0' : locs' 0 = .heapRef 2 := by simp [locs', Jvm.setLocal, h0]
     have h5' : locs' 5 = .heapRef 7 := by simp [locs', Jvm.setLocal, h5]
     have h7' : locs' 7 = .heapRef 8 := by simp [locs', Jvm.setLocal, h7]
@@ -1739,8 +2026,8 @@ private theorem win_loop_run {winFn : CsVal → Array UInt64}
       simp only [Bool.false_eq_true, ↓reduceIte]
       exact hcol
     · simp only [↓reduceIte]
-      have happ : (Array.mk (outPts.map (@Jvm.JvmVal.boxedLong Empty))).push ((@Jvm.JvmVal.boxedLong Empty) winPts[k]) =
-          Array.mk ((outPts ++ [winPts[k]]).map (@Jvm.JvmVal.boxedLong Empty)) := by
+      have happ : (Array.mk (outPts.map csBoxIntOffset)).push (csBoxIntOffset winPts[k]) =
+          Array.mk ((outPts ++ [winPts[k]]).map csBoxIntOffset) := by
         simp [Array.push]
       rw [happ]
       have hrec := ih (k + 1) (by omega) (by omega) (outPts ++ [winPts[k]]) locs' (extra + 1) h0' h5' h7'
@@ -1753,7 +2040,7 @@ private theorem win_loop_run {winFn : CsVal → Array UInt64}
 
 set_option maxHeartbeats 800000 in
 theorem cellState_getAliveCellsInWindow_equiv (alive winPts : List UInt64) (hsz : winPts.length < 2 ^ 32) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (alive.map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (alive.map csBoxIntOffset))
     let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let (winAddr, h2) := h1.alloc (.instance intRectCls
       [("left", .i32 0), ("top", .i32 0), ("right", .i32 0), ("bottom", .i32 0)])
@@ -1763,11 +2050,11 @@ theorem cellState_getAliveCellsInWindow_equiv (alive winPts : List UInt64) (hsz 
         (initCsState [(0, .heapRef c1), (1, .heapRef winAddr)] h2) =
         some (.heapRef listAddr, endSt) ∧
       getCsCol? endSt.jvmHeap listAddr =
-        some (Array.mk ((winPts.filter fun p => alive.contains p).map .boxedLong)) := by
+        some (Array.mk ((winPts.filter fun p => alive.contains p).map csBoxIntOffset)) := by
   dsimp only
   let hooks := mkCellStateHooks (windowPointsFn := fun _ => Array.mk winPts)
-  let hInit : Jvm.JvmHeap Empty :=
-    ⟨#[.objArray "java/lang/Object" (Array.mk (alive.map .boxedLong)),
+  let hInit : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" (Array.mk (alive.map csBoxIntOffset)),
        .instance "java/util/Set" [("arr", .heapRef 0)],
        .instance csImplCls [("aliveCells", .heapRef 1)],
        .instance intRectCls [("left", .i32 0), ("top", .i32 0), ("right", .i32 0), ("bottom", .i32 0)]], []⟩
@@ -1781,8 +2068,8 @@ theorem cellState_getAliveCellsInWindow_equiv (alive winPts : List UInt64) (hsz 
       Jvm.runJvmResFast hooks (f + 1) CellState_getAliveCellsInWindow_prog 21
         (CellState_getAliveCellsInWindow_prog.drop 21)
         ⟨21, [], locs21,
-          winHeap (Array.mk (alive.map .boxedLong)) (Array.mk (winPts.map .boxedLong))
-            (Array.mk ([].map .boxedLong)) (UInt32.ofNat 0), ()⟩ := by
+          winHeap (Array.mk (alive.map csBoxIntOffset)) (Array.mk (winPts.map csBoxIntOffset))
+            (Array.mk ([].map csBoxIntOffset)) (UInt32.ofNat 0), ()⟩ := by
     intro f
     rw [Jvm.runJvmResFast_stepBlockChunk hooks 21 ((f + 1) + 21)]
     rfl
@@ -1798,7 +2085,7 @@ theorem cellState_getAliveCellsInWindow_equiv (alive winPts : List UInt64) (hsz 
 
 theorem cellState_getAliveCellsInWindow_inAndOut_equiv (alive : List UInt64) (pIn pOut : UInt64)
     (hIn : alive.contains pIn = true) (hOut : alive.contains pOut = false) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (alive.map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (alive.map csBoxIntOffset))
     let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let (winAddr, h2) := h1.alloc (.instance intRectCls
       [("left", .i32 0), ("top", .i32 0), ("right", .i32 0), ("bottom", .i32 0)])
@@ -1807,7 +2094,7 @@ theorem cellState_getAliveCellsInWindow_inAndOut_equiv (alive : List UInt64) (pI
         78 CellState_getAliveCellsInWindow_prog
         (initCsState [(0, .heapRef c1), (1, .heapRef winAddr)] h2) =
         some (.heapRef listAddr, endSt) ∧
-      getCsCol? endSt.jvmHeap listAddr = some #[.boxedLong pIn] := by
+      getCsCol? endSt.jvmHeap listAddr = some #[csBoxIntOffset pIn] := by
   have h := cellState_getAliveCellsInWindow_equiv alive [pOut, pIn] (by simp)
   simp only [List.length_cons, List.length_nil, List.filter_cons, List.filter_nil,
     hIn, hOut, Bool.false_eq_true, ↓reduceIte, List.map_cons, List.map_nil] at h
@@ -1828,43 +2115,43 @@ theorem cellState_getBoundingBox_empty_equiv :
   ⟨3, _, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem cellState_equals_nonCellState_false (cells : List UInt64) (s : String) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (cells.map csBoxIntOffset))
     let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     Jvm.runJvm cellStateHooks 30 CellState_equals_prog
       (initCsState [(0, .heapRef c1), (1, .str s)] h1) = some (.i32 0) := rfl
 
 theorem cellState_equals_equiv (a b : List UInt64) (ha : a.length < 2 ^ 32) (hb : b.length < 2 ^ 32) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))
-    let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk (b.map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))
+    let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk (b.map csBoxIntOffset))
     let (c1, h2) := h1.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let (c2, h3) := h2.alloc (.instance csImplCls [("aliveCells", .heapRef s2)])
     Jvm.runJvm cellStateHooks 40 CellState_equals_prog
       (initCsState [(0, .heapRef c1), (1, .heapRef c2)] h3) =
       some (.i32 (if cellStateEqualsModel a b then 1 else 0)) := by
   dsimp only
-  let hHeap : Jvm.JvmHeap Empty :=
-    ⟨#[.objArray "java/lang/Object" (Array.mk (a.map .boxedLong)),
+  let hHeap : Jvm.JvmHeap CellStateExt :=
+    ⟨#[.objArray "java/lang/Object" (Array.mk (a.map csBoxIntOffset)),
        .instance "java/util/Set" [("arr", .heapRef 0)],
-       .objArray "java/lang/Object" (Array.mk (b.map .boxedLong)),
+       .objArray "java/lang/Object" (Array.mk (b.map csBoxIntOffset)),
        .instance "java/util/Set" [("arr", .heapRef 2)],
        .instance csImplCls [("aliveCells", .heapRef 1)],
        .instance csImplCls [("aliveCells", .heapRef 3)]], []⟩
   let locs := (initCsState [(0, .heapRef 4), (1, .heapRef 5)] hHeap).locals
   have hst :
       initCsState
-        [(0, .heapRef ((allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))).2
-            "java/util/Set" (Array.mk (b.map .boxedLong))).2.alloc
-            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))).1)])).1),
-         (1, .heapRef (((allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))).2
-            "java/util/Set" (Array.mk (b.map .boxedLong))).2.alloc
-            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))).1)])).2.alloc
-            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))).2
-            "java/util/Set" (Array.mk (b.map .boxedLong))).1)])).1)]
-        (((allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))).2
-            "java/util/Set" (Array.mk (b.map .boxedLong))).2.alloc
-            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))).1)])).2.alloc
-            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map .boxedLong))).2
-            "java/util/Set" (Array.mk (b.map .boxedLong))).1)])).2 =
+        [(0, .heapRef ((allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))).2
+            "java/util/Set" (Array.mk (b.map csBoxIntOffset))).2.alloc
+            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))).1)])).1),
+         (1, .heapRef (((allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))).2
+            "java/util/Set" (Array.mk (b.map csBoxIntOffset))).2.alloc
+            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))).1)])).2.alloc
+            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))).2
+            "java/util/Set" (Array.mk (b.map csBoxIntOffset))).1)])).1)]
+        (((allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))).2
+            "java/util/Set" (Array.mk (b.map csBoxIntOffset))).2.alloc
+            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))).1)])).2.alloc
+            (.instance csImplCls [("aliveCells", .heapRef (allocCsCol (allocCsCol {} "java/util/Set" (Array.mk (a.map csBoxIntOffset))).2
+            "java/util/Set" (Array.mk (b.map csBoxIntOffset))).1)])).2 =
       ⟨0, [], locs, hHeap, ()⟩ := rfl
   have hres : ∃ endSt,
       Jvm.runJvmResFast cellStateHooks 40 CellState_equals_prog 0 CellState_equals_prog
@@ -1883,8 +2170,8 @@ theorem cellState_equals_equiv (a b : List UInt64) (ha : a.length < 2 ^ 32) (hb 
       rw [Jvm.runJvmResFast_stepBlockChunk cellStateHooks 7 37]
       change Jvm.runJvmResFast cellStateHooks 30 CellState_equals_prog 12
         (CellState_equals_prog.drop 12)
-        ⟨12, [.i32 (UInt32.ofNat (Array.mk (b.map Jvm.JvmVal.boxedLong)).size),
-              .i32 (UInt32.ofNat (Array.mk (a.map Jvm.JvmVal.boxedLong)).size)], locs, hHeap, ()⟩ = _
+        ⟨12, [.i32 (UInt32.ofNat (Array.mk (b.map csBoxIntOffset)).size),
+              .i32 (UInt32.ofNat (Array.mk (a.map csBoxIntOffset)).size)], locs, hHeap, ()⟩ = _
       simp
     by_cases hlen : a.length = b.length
     · have huEq : UInt32.ofNat a.length = UInt32.ofNat b.length := congrArg UInt32.ofNat hlen
@@ -1895,12 +2182,21 @@ theorem cellState_equals_equiv (a b : List UInt64) (ha : a.length < 2 ^ 32) (hb 
             ⟨20, [.i32 (if b.all (fun x => a.contains x) then 1 else 0)], locs, hHeap, ()⟩ := by
         conv => lhs; arg 5; whnf
         rw [show (30 : Nat) = 29 + 1 from rfl, Jvm.runJvmResFast_if_icmpne_fallthrough cellStateHooks huEq]
-        rw [Jvm.runJvmResFast_stepBlockChunk cellStateHooks 7 29]
-        change Jvm.runJvmResFast cellStateHooks 22 CellState_equals_prog 20
-          (CellState_equals_prog.drop 20)
-          ⟨20, [.i32 (if arrayContainsAll (Array.mk (a.map .boxedLong)) (Array.mk (b.map .boxedLong)) then 1 else 0)],
-            locs, hHeap, ()⟩ = _
-        rw [arrayContainsAll_map_boxedLong]
+        rw [Jvm.runJvmResFast_stepBlockChunk cellStateHooks 6 29]
+        change Jvm.runJvmResFast cellStateHooks 23 CellState_equals_prog 19
+          (CellState_equals_prog.drop 19)
+          ⟨19, [.heapRef 3, .heapRef 1], locs, hHeap, ()⟩ = _
+        conv => lhs; arg 5; whnf
+        rw [show (23 : Nat) = 22 + 1 from rfl]
+        rw [Jvm.runJvmResFast_invokeinterface_step cellStateHooks
+          (stk' := [.i32 (if b.all (fun x => a.contains x) then 1 else 0)])
+          (jh' := hHeap) (hp' := ())
+          (by
+            change (match arrayContainsAll? hHeap (Array.mk (a.map csBoxIntOffset)) (Array.mk (b.map csBoxIntOffset)) with
+              | some ok => Sum.inl (some (Jvm.JvmState.mk 20 [.i32 (if ok then 1 else 0)] locs hHeap ()))
+              | none => Sum.inr none) = _
+            rw [arrayContainsAll?_map_boxIntOffset])]
+        rfl
       cases hall : b.all (fun x => a.contains x)
       · refine ⟨⟨24, [.i32 0], locs, hHeap, ()⟩, ?_⟩
         rw [h1, h2, hall]
@@ -1956,7 +2252,7 @@ theorem cellStateKt_equalsModuloOffset_empty_equiv :
       (initCsState [(0, .heapRef c1), (1, .heapRef c2)] h3) = some (.i32 1) := rfl
 
 theorem cellStateKt_equalsModuloOffset_diffSize_equiv (p : UInt64) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" #[.boxedLong p]
+    let (s1, h0) := allocCsCol {} "java/util/Set" #[csBoxIntOffset p]
     let (s2, h1) := allocCsCol h0 "java/util/Set" #[]
     let (c1, h2) := h1.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let (c2, h3) := h2.alloc (.instance csImplCls [("aliveCells", .heapRef s2)])
@@ -1992,20 +2288,20 @@ private def csExtremumLoopInstrs (p0 itSlot tmpL tmpZ curSlot bestSlot : Nat)
     .istore bestSlot,
     .goto p0 ]
 
-private theorem csHeap_get?_push1_lt (objs : Array (Jvm.HeapObj Empty))
-    (o : Jvm.HeapObj Empty) (statics : List (String × String × CsVal))
+private theorem csHeap_get?_push1_lt (objs : Array (Jvm.HeapObj CellStateExt))
+    (o : Jvm.HeapObj CellStateExt) (statics : List (String × String × CsVal))
     {addr : Nat} (hlt : addr < objs.size) :
     (Jvm.JvmHeap.mk (objs.push o) statics).get? addr = objs[addr]? := by
   simp only [Jvm.JvmHeap.get?, Array.getElem?_push]
   simp [show addr ≠ objs.size by omega]
 
-private theorem csHeap_get?_push1_eq (objs : Array (Jvm.HeapObj Empty))
-    (o : Jvm.HeapObj Empty) (statics : List (String × String × CsVal)) :
+private theorem csHeap_get?_push1_eq (objs : Array (Jvm.HeapObj CellStateExt))
+    (o : Jvm.HeapObj CellStateExt) (statics : List (String × String × CsVal)) :
     (Jvm.JvmHeap.mk (objs.push o) statics).get? objs.size = some o := by
   simp only [Jvm.JvmHeap.get?, Array.getElem?_push_size]
 
-private theorem csJvmHeap_set_push1 (objs : Array (Jvm.HeapObj Empty))
-    (o o' : Jvm.HeapObj Empty) (statics : List (String × String × CsVal)) :
+private theorem csJvmHeap_set_push1 (objs : Array (Jvm.HeapObj CellStateExt))
+    (o o' : Jvm.HeapObj CellStateExt) (statics : List (String × String × CsVal)) :
     (Jvm.JvmHeap.mk (objs.push o) statics).set objs.size o' = ⟨objs.push o', statics⟩ := by
   have hlt : objs.size < (objs.push o).size := by simp
   simp only [Jvm.JvmHeap.set, hlt, ↓reduceDIte]
@@ -2023,10 +2319,10 @@ private theorem cs_extremum_loop (prog : List Jvm.JvmInstr)
     (hdist : itSlot ≠ tmpL ∧ itSlot ≠ tmpZ ∧ itSlot ≠ curSlot ∧ itSlot ≠ bestSlot ∧
              bestSlot ≠ tmpL ∧ bestSlot ≠ tmpZ ∧ bestSlot ≠ curSlot ∧
              curSlot ≠ tmpL ∧ curSlot ≠ tmpZ ∧ tmpL ≠ tmpZ)
-    (objs : Array (Jvm.HeapObj Empty)) (statics : List (String × String × CsVal))
+    (objs : Array (Jvm.HeapObj CellStateExt)) (statics : List (String × String × CsVal))
     (sArrAddr : Nat) (cells : List UInt64) (hlen : cells.length < 2 ^ 32)
     (hsaLt : sArrAddr < objs.size)
-    (hsaGet : objs[sArrAddr]? = some (.objArray "java/lang/Object" (Array.mk (cells.map .boxedLong))))
+    (hsaGet : objs[sArrAddr]? = some (.objArray "java/lang/Object" (Array.mk (cells.map csBoxIntOffset))))
     {contFuel : Nat} {P : Option (CsVal × CsState) → Prop} :
     ∀ (k : Nat), k ≤ cells.length → ∀ (best : Int32) (locs : Nat → CsVal) (extra : Nat),
       locs itSlot = .heapRef objs.size →
@@ -2083,7 +2379,7 @@ private theorem cs_extremum_loop (prog : List Jvm.JvmInstr)
     let p := cells[k]
     let v : Int32 := if isY then cellOffsetY p else cellOffsetX p
     let locsMid := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs tmpL (.i64 p)) tmpZ (.i32 0)) curSlot (.i32 v.toUInt32)
-    let jhNext : Jvm.JvmHeap Empty :=
+    let jhNext : Jvm.JvmHeap CellStateExt :=
       ⟨objs.push (.instance "java/util/Iterator" [("arr", .heapRef sArrAddr), ("idx", .i32 (UInt32.ofNat (k + 1)))]), statics⟩
     let f := extra + 19 * m + 3 + contFuel
     rw [show extra + 19 * (m + 1) + 3 + contFuel = f + 19 by omega]
@@ -2108,10 +2404,10 @@ private theorem cs_extremum_loop (prog : List Jvm.JvmInstr)
       rw [show f + 17 = (f + 16) + 1 from rfl, Jvm.runJvmResFast_ifeq_fallthrough cellStateHooks (by decide)]
       rw [show f + 16 = (f + 15) + 1 from rfl, step_aload_cs cellStateHooks hIt]
       rw [show f + 15 = (f + 14) + 1 from rfl]
-      rw [Jvm.runJvmResFast_invokeinterface_step cellStateHooks (stk' := [.boxedLong p])
+      rw [Jvm.runJvmResFast_invokeinterface_step cellStateHooks (stk' := [csBoxIntOffset p])
         (jh' := jhNext) (hp' := ())
         (by
-          have hltArr : (UInt32.ofNat k).toNat < (Array.mk (cells.map (@Jvm.JvmVal.boxedLong Empty))).size := by
+          have hltArr : (UInt32.ofNat k).toNat < (Array.mk (cells.map csBoxIntOffset)).size := by
             simp [htn, hklt]
           rw [cs_step_iter_next cellStateHooks (csHeap_get?_push1_eq _ _ _)
             (by rw [csHeap_get?_push1_lt _ _ _ hsaLt, hsaGet]) hltArr]
@@ -2227,7 +2523,7 @@ private theorem cs_extremum_loop (prog : List Jvm.JvmInstr)
 
 theorem cellState_getBoundingBox_nonEmpty_equiv_extra (p : UInt64) (rest : List UInt64)
     (hlen : (p :: rest).length < 2 ^ 32) (extra : Nat) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((p :: rest).map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((p :: rest).map csBoxIntOffset))
     let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let bb := boundingBoxModel (p :: rest)
     ∃ rectAddr endSt,
@@ -2243,21 +2539,21 @@ theorem cellState_getBoundingBox_nonEmpty_equiv_extra (p : UInt64) (rest : List 
   let minY := rest.foldl (csExtremumStep true false) (cellOffsetY p)
   let maxX := rest.foldl (csExtremumStep false true) (cellOffsetX p)
   let maxY := rest.foldl (csExtremumStep true true) (cellOffsetY p)
-  let objs0 : Array (Jvm.HeapObj Empty) :=
-    #[.objArray "java/lang/Object" (Array.mk (cells.map .boxedLong)),
+  let objs0 : Array (Jvm.HeapObj CellStateExt) :=
+    #[.objArray "java/lang/Object" (Array.mk (cells.map csBoxIntOffset)),
       .instance "java/util/Set" [("arr", .heapRef 0)],
       .instance csImplCls [("aliveCells", .heapRef 1)]]
-  let itDone : Jvm.HeapObj Empty :=
+  let itDone : Jvm.HeapObj CellStateExt :=
     .instance "java/util/Iterator" [("arr", .heapRef 0), ("idx", .i32 (UInt32.ofNat cells.length))]
   let objs1 := objs0.push itDone
   let objs2 := objs1.push itDone
   let objs3 := objs2.push itDone
   let objs4 := objs3.push itDone
-  let rectObj : Jvm.HeapObj Empty :=
+  let rectObj : Jvm.HeapObj CellStateExt :=
     .instance intRectCls
       [("bottom", .i32 (maxY.toUInt32 + 1)), ("right", .i32 (maxX.toUInt32 + 1)),
        ("top", .i32 minY.toUInt32), ("left", .i32 minX.toUInt32)]
-  let hFinal : Jvm.JvmHeap Empty := ⟨objs4.push rectObj, []⟩
+  let hFinal : Jvm.JvmHeap CellStateExt := ⟨objs4.push rectObj, []⟩
   let P : Option (CsVal × CsState) → Prop :=
     fun r => ∃ endSt, r = some (.heapRef 7, endSt) ∧ endSt.jvmHeap = hFinal
   have h195 : ∀ (locs : Nat → CsVal) (f : Nat),
@@ -2485,15 +2781,15 @@ theorem cellState_getBoundingBox_nonEmpty_equiv_extra (p : UInt64) (rest : List 
   · rw [hjh]; rfl
   · rw [hjh]; rfl
   · rw [hjh]
-    change some (@Jvm.JvmVal.i32 Empty (maxX.toUInt32 + 1)) = some (@Jvm.JvmVal.i32 Empty (maxX + 1).toUInt32)
+    change some (@Jvm.JvmVal.i32 CellStateExt (maxX.toUInt32 + 1)) = some (@Jvm.JvmVal.i32 CellStateExt (maxX + 1).toUInt32)
     rw [haddX]
   · rw [hjh]
-    change some (@Jvm.JvmVal.i32 Empty (maxY.toUInt32 + 1)) = some (@Jvm.JvmVal.i32 Empty (maxY + 1).toUInt32)
+    change some (@Jvm.JvmVal.i32 CellStateExt (maxY.toUInt32 + 1)) = some (@Jvm.JvmVal.i32 CellStateExt (maxY + 1).toUInt32)
     rw [haddY]
 
 theorem cellState_getBoundingBox_nonEmpty_equiv (p : UInt64) (rest : List UInt64)
     (hlen : (p :: rest).length < 2 ^ 32) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((p :: rest).map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((p :: rest).map csBoxIntOffset))
     let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let bb := boundingBoxModel (p :: rest)
     ∃ rectAddr endSt,
@@ -2506,7 +2802,7 @@ theorem cellState_getBoundingBox_nonEmpty_equiv (p : UInt64) (rest : List UInt64
   cellState_getBoundingBox_nonEmpty_equiv_extra p rest hlen 0
 
 theorem cellState_getBoundingBox_singleton_equiv (p : UInt64) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" #[.boxedLong p]
+    let (s1, h0) := allocCsCol {} "java/util/Set" #[csBoxIntOffset p]
     let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let bb := boundingBoxModel [p]
     ∃ rectAddr endSt,
@@ -2519,7 +2815,7 @@ theorem cellState_getBoundingBox_singleton_equiv (p : UInt64) :
   cellState_getBoundingBox_nonEmpty_equiv_extra p [] (by simp) 10
 
 theorem cellState_getBoundingBox_pair_equiv (p1 p2 : UInt64) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" #[.boxedLong p1, .boxedLong p2]
+    let (s1, h0) := allocCsCol {} "java/util/Set" #[csBoxIntOffset p1, csBoxIntOffset p2]
     let (c1, h1) := h0.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let bb := boundingBoxModel [p1, p2]
     ∃ rectAddr endSt,
@@ -2545,8 +2841,8 @@ def equalsModuloOffsetNonEmptyModel (a0 : UInt64) (as : List UInt64) (b0 : UInt6
 theorem cellStateKt_equalsModuloOffset_nonEmpty_equiv
     (a0 : UInt64) (as : List UInt64) (b0 : UInt64) (bs : List UInt64)
     (hndA : (a0 :: as).Nodup) (hlenA : (a0 :: as).length < 2 ^ 31) (hlenB : (b0 :: bs).length < 2 ^ 31) :
-    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((a0 :: as).map .boxedLong))
-    let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk ((b0 :: bs).map .boxedLong))
+    let (s1, h0) := allocCsCol {} "java/util/Set" (Array.mk ((a0 :: as).map csBoxIntOffset))
+    let (s2, h1) := allocCsCol h0 "java/util/Set" (Array.mk ((b0 :: bs).map csBoxIntOffset))
     let (c1, h2) := h1.alloc (.instance csImplCls [("aliveCells", .heapRef s1)])
     let (c2, h3) := h2.alloc (.instance csImplCls [("aliveCells", .heapRef s2)])
     Jvm.runJvm cellStateHooks (38 * as.length + 38 * bs.length + 180) CellStateKt_equalsModuloOffset_prog
@@ -2557,10 +2853,10 @@ theorem cellStateKt_equalsModuloOffset_nonEmpty_equiv
   let b := b0 :: bs
   have haLen : a.length < 2 ^ 31 := hlenA
   have hbLen : b.length < 2 ^ 31 := hlenB
-  let objs0 : Array (Jvm.HeapObj Empty) :=
-    #[.objArray "java/lang/Object" (Array.mk (a.map .boxedLong)),
+  let objs0 : Array (Jvm.HeapObj CellStateExt) :=
+    #[.objArray "java/lang/Object" (Array.mk (a.map csBoxIntOffset)),
       .instance "java/util/Set" [("arr", .heapRef 0)],
-      .objArray "java/lang/Object" (Array.mk (b.map .boxedLong)),
+      .objArray "java/lang/Object" (Array.mk (b.map csBoxIntOffset)),
       .instance "java/util/Set" [("arr", .heapRef 2)],
       .instance csImplCls [("aliveCells", .heapRef 1)],
       .instance csImplCls [("aliveCells", .heapRef 3)]]
@@ -2574,8 +2870,8 @@ theorem cellStateKt_equalsModuloOffset_nonEmpty_equiv
     rw [Jvm.runJvmResFast_stepBlockChunk cellStateHooks 12 (38 * as.length + 38 * bs.length + 180)]
     change Jvm.runJvmResFast cellStateHooks (38 * as.length + 38 * bs.length + 168)
       CellStateKt_equalsModuloOffset_prog 12 (CellStateKt_equalsModuloOffset_prog.drop 12)
-      ⟨12, [.i32 (UInt32.ofNat (Array.mk (b.map (@Jvm.JvmVal.boxedLong Empty))).size),
-            .i32 (UInt32.ofNat (Array.mk (a.map (@Jvm.JvmVal.boxedLong Empty))).size)],
+      ⟨12, [.i32 (UInt32.ofNat (Array.mk (b.map csBoxIntOffset)).size),
+            .i32 (UInt32.ofNat (Array.mk (a.map csBoxIntOffset)).size)],
         st0.locals, ⟨objs0, []⟩, ()⟩ = _
     simp
   have hRes : ∃ endSt,
@@ -2600,9 +2896,9 @@ theorem cellStateKt_equalsModuloOffset_nonEmpty_equiv
         unfold equalsModuloOffsetNonEmptyModel
         simp [a, b, htailEq, minXA, minYA, minXB, minYB, minA, minB, delta, hmx, hmy]
       rw [hModEq]
-      let itADone : Jvm.HeapObj Empty :=
+      let itADone : Jvm.HeapObj CellStateExt :=
         .instance "java/util/Iterator" [("arr", .heapRef 0), ("idx", .i32 (UInt32.ofNat a.length))]
-      let itBDone : Jvm.HeapObj Empty :=
+      let itBDone : Jvm.HeapObj CellStateExt :=
         .instance "java/util/Iterator" [("arr", .heapRef 2), ("idx", .i32 (UInt32.ofNat b.length))]
       let objs1 := objs0.push itADone
       let objs2 := objs1.push itADone
@@ -2665,12 +2961,12 @@ theorem cellStateKt_equalsModuloOffset_nonEmpty_equiv
         obtain ⟨offEndSt, hOffRun, hOffField, hOffCol, hOffPres⟩ :=
           cellState_offsetBy_onHeap_core (fun _ => 0) (fun _ => #[]) none ⟨objs4, []⟩ 4 1 0 a delta haLen
             (by rw [hOffBase]; omega) (by rw [hOffBase]; omega) (by rw [hOffBase]; omega) rfl rfl rfl (2 * a.length + 9)
-        have hOffFuel : 23 * a.length + 31 + (2 * a.length + 9) = 25 * (Array.mk (a.map (@Jvm.JvmVal.boxedLong Empty))).size + 40 := by
+        have hOffFuel : 23 * a.length + 31 + (2 * a.length + 9) = 25 * (Array.mk (a.map csBoxIntOffset)).size + 40 := by
           simp; omega
         rw [hOffFuel] at hOffRun
         have hndOff : (offsetByModel a delta).Nodup :=
           nodup_map_inj (fun _ _ h => addCellOffset_inj_left h) a hndA
-        rw [arrayDedupVals_map_boxedLong_of_nodup (offsetByModel a delta) hndOff] at hOffCol
+        rw [arrayDedupBoxed_of_nodup (offsetByModel a delta) hndOff] at hOffCol
         rw [hOffBase] at hOffRun hOffField hOffCol hOffPres
         have hstep237 :
             Jvm.stepInstr cellStateHooks
@@ -2681,7 +2977,7 @@ theorem cellStateKt_equalsModuloOffset_nonEmpty_equiv
           dsimp only [Jvm.stepInstr, Jvm.stepInvokeVirtualGeneric, cellStateHooks, mkCellStateHooks,
             mkCellStateCoreHooks, Jvm.JvmVal.asI64?, csGetField?, getCsCol?]
           change (match Jvm.runJvmRes (mkCellStateBaseHooks (fun _ => 0) (fun _ => #[]))
-              (25 * (Array.mk (a.map (@Jvm.JvmVal.boxedLong Empty))).size + 40)
+              (25 * (Array.mk (a.map csBoxIntOffset)).size + 40)
               CellState_offsetBy_prog (initCsState [(0, .heapRef 4), (1, .i64 delta)] ⟨objs4, []⟩) with
             | some (res, endSt) =>
               Sum.inl (some ({ pc := 238, stack := [res], locals := locs233, jvmHeap := endSt.jvmHeap, heap := () } : CsState))
@@ -2703,10 +2999,10 @@ theorem cellStateKt_equalsModuloOffset_nonEmpty_equiv
           -- PC 239: Intrinsics.areEqual
           have hC2Field : csGetField? offEndSt.jvmHeap 5 csCls "aliveCells" = some (.heapRef 3) := by
             unfold csGetField?; rw [hOffPres 5 (by decide)]; rfl
-          have hS2Col : getCsCol? offEndSt.jvmHeap 3 = some (Array.mk (b.map .boxedLong)) := by
+          have hS2Col : getCsCol? offEndSt.jvmHeap 3 = some (Array.mk (b.map csBoxIntOffset)) := by
             unfold getCsCol? csGetField?
             rw [hOffPres 3 (by decide)]
-            change (match some (@Jvm.JvmVal.heapRef Empty 2) with
+            change (match some (@Jvm.JvmVal.heapRef CellStateExt 2) with
               | some (.heapRef arrAddr) =>
                 match offEndSt.jvmHeap.get? arrAddr with
                 | some (.objArray _ elems) => some elems
@@ -2735,14 +3031,14 @@ theorem cellStateKt_equalsModuloOffset_nonEmpty_equiv
             have h1 : Jvm.stepInstr cellStateHooks
                 (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z")
                 ⟨239, [.heapRef 5, .heapRef 15], locs233, offEndSt.jvmHeap, ()⟩ =
-              if ((@Jvm.JvmVal.heapRef Empty 15).equalsModeled offEndSt.jvmHeap (fun e => cellStateHooks.beqExt e e) &&
-                  (@Jvm.JvmVal.heapRef Empty 5).equalsModeled offEndSt.jvmHeap (fun e => cellStateHooks.beqExt e e)) = true then
+              if ((@Jvm.JvmVal.heapRef CellStateExt 15).equalsModeled offEndSt.jvmHeap (fun e => cellStateHooks.beqExt e e) &&
+                  (@Jvm.JvmVal.heapRef CellStateExt 5).equalsModeled offEndSt.jvmHeap (fun e => cellStateHooks.beqExt e e)) = true then
                 Sum.inl (some (Jvm.JvmState.mk 240
                   [.bool (Jvm.JvmVal.beqVal cellStateHooks.beqExt (.heapRef 15) (.heapRef 5))]
                   locs233 offEndSt.jvmHeap ()))
               else cellStateHooks.stepInvokeStatic ⟨239, [.heapRef 5, .heapRef 15], locs233, offEndSt.jvmHeap, ()⟩
                 "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z" := rfl
-            have hmod5 : (@Jvm.JvmVal.heapRef Empty 5).equalsModeled offEndSt.jvmHeap
+            have hmod5 : (@Jvm.JvmVal.heapRef CellStateExt 5).equalsModeled offEndSt.jvmHeap
                 (fun e => cellStateHooks.beqExt e e) = false := by
               simp only [Jvm.JvmVal.equalsModeled, hOffPres 5 (by decide)]
               rfl
@@ -2753,15 +3049,18 @@ theorem cellStateKt_equalsModuloOffset_nonEmpty_equiv
               | some (.heapRef s1), some (.heapRef s2) =>
                 match getCsCol? offEndSt.jvmHeap s1, getCsCol? offEndSt.jvmHeap s2 with
                 | some xs, some ys =>
-                  let eq := xs.size == ys.size && arrayContainsAll xs ys
-                  Sum.inl (some (Jvm.JvmState.mk 240 [.i32 (if eq then 1 else 0)] locs233 offEndSt.jvmHeap ()))
+                  match arrayContainsAll? offEndSt.jvmHeap xs ys with
+                  | some ok =>
+                    let eq := xs.size == ys.size && ok
+                    Sum.inl (some (Jvm.JvmState.mk 240 [.i32 (if eq then 1 else 0)] locs233 offEndSt.jvmHeap ()))
+                  | none => Sum.inr none
                 | _, _ => Sum.inr none
               | _, _ => Sum.inr none) = _
             rw [hC1Field, hC2Field]
             dsimp only
             rw [hOffCol, hS2Col]
             dsimp only
-            rw [arrayContainsAll_map_boxedLong]
+            rw [arrayContainsAll?_map_boxIntOffset]
             simp [cellStateEqualsModel]
           rw [show f + 6 = (f + 5) + 1 from rfl, cs_fast_step cellStateHooks rfl (by simp) hstep239]
           rfl
