@@ -44,13 +44,13 @@ kotlin {
     jvm("desktop")
 
     sourceSets {
-        val commonMain by getting {
+        val commonMain = getByName("commonMain") {
             dependencies {
                 implementation(libs.androidx.compose.runtime)
                 implementation(libs.mosaic.runtime)
             }
         }
-        val desktopTest by getting {
+        val desktopTest = getByName("desktopTest") {
             dependencies {
                 implementation(projects.leanTestFixtures)
                 implementation(libs.kotlin.test)
