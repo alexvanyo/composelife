@@ -98,6 +98,13 @@ private val rawKernelBypassPattern = Regex(
 
 private val leanGuillemetIdentPattern = Regex("""«[^»]*»""")
 
+/**
+ * Best-effort defense-in-depth pre-compilation lint over inline theorem bodies.
+ *
+ * Kernel soundness, axiom hygiene, LRAT certificate re-verification, and bytecode coverage are enforced
+ * authoritatively on the compiled `.olean` artifacts by [LeanReplayAuditor] (`Lean.Kernel.Environment.replay` at
+ * `trustLevel := 0`, `loadExts := false`), rather than relying on source scanning.
+ */
 internal fun validateLeanBody(theoremName: String, leanBody: String) {
     assertFalse(
         rawKernelBypassPattern.containsMatchIn(leanBody),
@@ -127,37 +134,6 @@ internal fun validateLeanBody(theoremName: String, leanBody: String) {
         "Theorem $theoremName body contains forbidden Lean construct `$matched`.",
     )
 }
-
-internal fun buildKernelAxiomAuditSnippet(spec: JvmBytecodeVerificationSpec, theoremName: String): String = """
-    |run_meta do
-    |  let env ← _root_.Lean.MonadEnv.getEnv
-    |  let thmName : _root_.Lean.Name := ``_root_.$theoremName
-    |  let some ci := env.find? thmName |
-    |    _root_.Lean.throwError m!"Expected proven theorem {thmName} in environment."
-    |  unless ci matches .thmInfo _ do
-    |    _root_.Lean.throwError m!"Declaration {thmName} must be a theorem, not an axiom or definition."
-    |  let ns : _root_.Lean.Name := `${spec.realBytecodeNamespace}
-    |  _root_.Jvm.auditLiftedDescArityM ns
-    |  let some realModIdx := env.getModuleIdx? `RealJvmBytecode |
-    |    _root_.Lean.throwError m!"Expected RealJvmBytecode module in environment."
-    |  let arityName := _root_.Lean.Name.str ns "liftedDescArity"
-    |  unless env.getModuleIdxFor? arityName == some realModIdx do
-    |    _root_.Lean.throwError m!"Expected {arityName} to originate from RealJvmBytecode."
-    |  let realProgs := ci.type.getUsedConstants.filter (fun c =>
-    |    ns.isPrefixOf c && env.getModuleIdxFor? c == some realModIdx && c.toString.endsWith "_prog")
-    |  unless ← realProgs.anyM (_root_.Jvm.provesExecutionOfM ci.type) do
-    |    _root_.Lean.throwError
-    |      m!"Theorem {thmName} must conclude non-trivially about running (`runJvm*`) lifted real bytecode under {ns}."
-    |  _root_.Lean.Meta.forallTelescope ci.type fun fvars _ => do
-    |    for fv in fvars do
-    |      let h ← _root_.Lean.Meta.inferType fv
-    |      if ← realProgs.anyM (_root_.Jvm.assumesProgM h) then
-    |        _root_.Lean.throwError
-    |          m!"Theorem {thmName} must not assume running or constraining real bytecode in a hypothesis."
-    |  let bad ← _root_.Jvm.nonStandardAxioms thmName
-    |  unless bad.isEmpty do
-    |    _root_.Lean.throwError m!"Theorem depended on non-standard axioms: {bad.toList}"
-""".trimMargin()
 
 internal fun assertAxiomsAreStandard(theoremName: String, leanOutput: String) {
     assertFalse(
@@ -190,7 +166,6 @@ internal fun assertAxiomsAreStandard(theoremName: String, leanOutput: String) {
         .split(',')
         .map { it.trim() }
         .filter { it.isNotEmpty() }
-    // `bv_check` axioms are only name-checked here; the kernel audit snippet re-runs each one's certificate.
     val unexpected = axioms.filterNot { axiom ->
         axiom in allowedAxioms || "._native.bv_decide." in axiom
     }

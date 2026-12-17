@@ -126,6 +126,10 @@ class LeanConventionPlugin :
             stampFile.set(layout.buildDirectory.file("lean/check-bv-check.stamp"))
         }
 
+        val jvmAuditLeanFile = isolated.rootProject.projectDirectory.file("jvm-lean/Jvm/Audit.lean")
+        val leanReplayAuditScript = isolated.rootProject.projectDirectory.file("script/lean-replay-audit.lean")
+        val leanReplayCacheDir = isolated.rootProject.projectDirectory.dir("build/lean-replay-audit")
+
         val verifyLean = tasks.register("verifyLean", VerifyLeanTask::class.java) {
             description = "Formally verifies Lean logic using Lean 4 with warnings as errors (--wfail)"
             group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -133,6 +137,10 @@ class LeanConventionPlugin :
             workingDir.set(leanExtension.leanDirectory)
             leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles, sharedComposeJvmLeanFiles)
             target.set(leanExtension.target)
+            moduleNamespace.set(leanExtension.target.map { leanTarget -> leanTarget.substringBefore(':') })
+            auditLeanFile.set(jvmAuditLeanFile)
+            replayAuditScript.set(leanReplayAuditScript)
+            replayCacheDir.set(leanReplayCacheDir)
             stampFile.set(layout.buildDirectory.file("lean/verify-lean.stamp"))
             usesService(heavyTaskLimitingBuildService)
             usesService(leanTaskLimitingBuildService)
@@ -197,6 +205,9 @@ class LeanConventionPlugin :
             leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles, sharedComposeJvmLeanFiles)
             scriptFile.set(jvmBytecodeLiftScript)
             moduleNamespace.set(leanExtension.target.map { leanTarget -> leanTarget.substringBefore(':') })
+            auditLeanFile.set(jvmAuditLeanFile)
+            replayAuditScript.set(leanReplayAuditScript)
+            replayCacheDir.set(leanReplayCacheDir)
             generatedBytecodeDir.set(layout.buildDirectory.dir("generated/lean/jvm"))
             stampFile.set(layout.buildDirectory.file("lean/verify-jvm-bytecode.stamp"))
             classFiles.from(
@@ -249,6 +260,9 @@ class LeanConventionPlugin :
                     .withPathSensitivity(PathSensitivity.RELATIVE)
                 inputs.file(jvmBytecodeLiftScript)
                     .withPropertyName("jvmBytecodeLiftScript")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                inputs.file(leanReplayAuditScript)
+                    .withPropertyName("leanReplayAuditScript")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
                 // Each test case spawns `lake env lean` (up to 4 GiB), so share the Lean concurrency limit.
                 usesService(leanTaskLimitingBuildService)
