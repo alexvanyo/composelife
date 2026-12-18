@@ -38,7 +38,7 @@ public fun getSealedObjectsFromNode(
     val sealedObjects = mutableListOf<ClassName>()
 
     while (nodeDeque.isNotEmpty()) {
-        when (val node = nodeDeque.pop()) {
+        when (val node: SealedClassNode = nodeDeque.pop()) {
             is SealedClassNode.Object -> sealedObjects.add(node.className)
             is SealedClassNode.SealedClass ->
                 when (treeTraversalOrder) {
