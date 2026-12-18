@@ -70,6 +70,17 @@ lean {
         "com/alexvanyo/composelife/ui/util/CompositionLocalSharedTransitionScopeKt\$ParentClip\$1.class",
         "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeKt.class",
         "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeKt\$asLayoutDirectionAwareScope\$1.class",
+        "com/alexvanyo/composelife/ui/util/PredictiveBackHandlerKt.class",
+        "com/alexvanyo/composelife/ui/util/PredictiveBackHandlerKt\$rememberCompletablePredictiveBackStateHolder\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/CompletablePredictiveBackState\$Running.class",
+        "com/alexvanyo/composelife/ui/util/CompletablePredictiveBackStateInfo.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedWindowInsetsPaddingKt.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedWindowInsetsPaddingKt\$animatedWindowInsetsPadding\$1\$animatedInsets\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/SealedEnumLayoutKt.class",
+        "com/alexvanyo/composelife/ui/util/SealedEnumLayoutKt\$Layout\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$defaultTargetRenderingComparator\$\$inlined\$compareBy\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$ConstraintsCache.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$TargetStateLayoutId.class",
     )
 }
 

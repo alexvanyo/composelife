@@ -32,5 +32,11 @@ import proofs.KotlinJvmEquiv.DragGesture
 import proofs.KotlinJvmEquiv.TransformGesture
 import proofs.KotlinJvmEquiv.TransformSizeZoom
 import proofs.KotlinJvmEquiv.TransformRotation
+import proofs.KotlinJvmEquiv.SealedEnumAndAnimContent
+import proofs.KotlinJvmEquiv.AnimatedWindowInsetsComposed
+import proofs.KotlinJvmEquiv.AnimatedWindowInsets
+import proofs.KotlinJvmEquiv.PredictiveBackTypes
+import proofs.KotlinJvmEquiv.PredictiveBackRemember
+import proofs.KotlinJvmEquiv.PredictiveBackHandler
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode

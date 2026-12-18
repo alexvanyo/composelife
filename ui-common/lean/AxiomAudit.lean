@@ -22,6 +22,7 @@ import theorems.UiUtilModelTheorems
 import theorems.LayoutAndAnchorsModelTheorems
 import theorems.AnimatedVisibilityUiModelTheorems
 import theorems.GestureAndUtilModelTheorems
+import theorems.RuntimeUtilsModelTheorems
 import proofs.Mutations
 
 open Lean Elab Command in
@@ -30,7 +31,7 @@ elab "#audit_master_theorem_axioms" : command =>
     (fun mod => mod == `theorems.TargetStateModelTheorems || mod == `theorems.EasingPiecewiseModelTheorems ||
       mod == `theorems.ColorComponentModelTheorems || mod == `theorems.UiUtilModelTheorems ||
       mod == `theorems.LayoutAndAnchorsModelTheorems || mod == `theorems.AnimatedVisibilityUiModelTheorems ||
-      mod == `theorems.GestureAndUtilModelTheorems)
+      mod == `theorems.GestureAndUtilModelTheorems || mod == `theorems.RuntimeUtilsModelTheorems)
 
 #audit_master_theorem_axioms
 
@@ -40,7 +41,7 @@ elab "#audit_master_theorem_names" : command =>
     (fun mod => mod == `theorems.TargetStateModelTheorems || mod == `theorems.EasingPiecewiseModelTheorems ||
       mod == `theorems.ColorComponentModelTheorems || mod == `theorems.UiUtilModelTheorems ||
       mod == `theorems.LayoutAndAnchorsModelTheorems || mod == `theorems.AnimatedVisibilityUiModelTheorems ||
-      mod == `theorems.GestureAndUtilModelTheorems)
+      mod == `theorems.GestureAndUtilModelTheorems || mod == `theorems.RuntimeUtilsModelTheorems)
     (fun mod => mod.getRoot == `proofs)
 
 #audit_master_theorem_names
