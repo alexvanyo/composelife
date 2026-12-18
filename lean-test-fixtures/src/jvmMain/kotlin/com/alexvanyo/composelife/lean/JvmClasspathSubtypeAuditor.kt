@@ -77,7 +77,6 @@ private val librarySentinelByPrefix = listOf(
     "kotlinx/coroutines/" to "kotlinx/coroutines/CoroutineScope.class",
     "kotlinx/datetime/" to "kotlinx/datetime/DateTimePeriod.class",
     "kotlinx/serialization/" to "kotlinx/serialization/KSerializer.class",
-    "com/jakewharton/mosaic/" to "com/jakewharton/mosaic/modifier/Modifier.class",
 )
 
 private fun isLibraryOnClasspath(classLoader: ClassLoader, internalClassName: String): Boolean {
@@ -100,8 +99,7 @@ internal fun resolveAuditedHierarchy(
             requireProjectClassesOnClasspath &&
                 (
                     internalClassName.startsWith("androidx/") ||
-                        internalClassName.startsWith("kotlinx/") ||
-                        internalClassName.startsWith("com/jakewharton/mosaic/")
+                        internalClassName.startsWith("kotlinx/")
                     )
         val mustExist =
             (requireProjectClassesOnClasspath && internalClassName.startsWith(SUBTYPE_PROJECT_CLASS_PREFIX)) ||
