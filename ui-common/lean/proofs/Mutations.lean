@@ -17,16 +17,20 @@
 import models.TargetStateModel
 import models.EasingPiecewiseModel
 import models.AnimatedVisibilityUiModel
+import models.GestureAndUtilModel
 import ComposeJvmSemantics
 import JvmSemantics
 import LayoutAnchorsJvmSemantics
+import GestureUtilJvmSemantics
 
 namespace UiCommon.Mutations
 
 open UiCommon.Model
 open UiCommon.AnimatedVisibilityUiModel
+open UiCommon.GestureAndUtilModel
 open UiCommon.JvmVerification
 open UiCommon.LayoutAnchorsJvmSemantics
+open UiCommon.GestureUtilJvmSemantics
 open ComposeJvm
 
 set_option maxRecDepth 4000
@@ -179,6 +183,60 @@ theorem mutant_layoutAnchors_badMapCast_and_nullInit_failsClosed :
     let initProg : List Jvm.JvmInstr := [.aconstNull, .invokespecial "java/lang/Object" "<init>" "()V", .vreturn]
     Jvm.evalCheckCast layBaseHooks jh "java/util/Map" (.heapRef 0) = none ∧
     Jvm.runJvm layBaseHooks 5 initProg (initLayJvmState [] {} jh) = none :=
+  ⟨rfl, rfl⟩
+
+/-! ### Wave 1 Gesture & Util Non-Vacuity & Mutant Checks -/
+
+/-- Non-vacuity and mutant check: `TouchSlopState.reset` clears a non-zero accumulated delta,
+    whereas omitting reset leaves it non-zero. -/
+theorem mutant_touchSlop_reset_nonvacuous :
+    let s : TouchSlopState := { orientation := some .horizontal, totalPositionChange := 42 }
+    (s.reset offsetZero).totalPositionChange = offsetZero ∧
+    s.totalPositionChange ≠ offsetZero :=
+  ⟨rfl, by decide⟩
+
+/-- Mutant: ignoring `excludedPointerTypes` returns a non-unspecified centroid on an excluded-only event,
+    violating `calculateCentroid_no_active_pointers`. -/
+theorem mutant_calculateCentroid_ignoring_exclusion_fails :
+    let ops : OffsetOps := { zero := 0, unspecified := offsetUnspecified, plus := (· + ·), div := fun a _ => a }
+    let ch : PointerChange :=
+      { id := 1, pointerType := 2, pressed := true, previousPressed := true, position := 7, previousPosition := 7 }
+    calculateCentroid ops [2] true [ch] = offsetUnspecified ∧
+    calculateCentroid ops [] true [ch] ≠ offsetUnspecified :=
+  ⟨rfl, by decide⟩
+
+/-- Mutant: failing to skip collapsed ranges emits a replacement on a collapsed change,
+    violating `trimWhitespace_skips_collapsed`. -/
+def mutantTrimWhitespaceNoCollapsedGuard (isWs : Char → Bool) (cs : List TextChangeEntry) :
+    List (UInt32 × UInt32 × String) :=
+  cs.map fun c => (c.rangeMin, c.rangeMax, filterNonWhitespace isWs c.substring)
+
+theorem mutant_trimWhitespace_collapsed_detected :
+    let c : TextChangeEntry := { rangeMin := 2, rangeMax := 2, collapsed := true, substring := "" }
+    trimWhitespaceReplacements (fun ch => ch == ' ') [c] = [] ∧
+    mutantTrimWhitespaceNoCollapsedGuard (fun ch => ch == ' ') [c] ≠ [] := by
+  refine ⟨rfl, ?_⟩
+  intro h
+  cases h
+
+/-- Mutant: omitting the `animatedVisibilityScope == null` guard in `trySharedElement` fails the
+    null-scope identity property. -/
+theorem mutant_trySharedElement_missing_animScope_guard :
+    let composeThen (a b : String) : String := if b == "Modifier" then a else a ++ "+" ++ b
+    trySharedElementModel composeThen "Modifier" (fun _ _ => "shared") "base" (none : Option Nat) (some 1) = "base" ∧
+    trySharedElementWithCallerManagedVisibilityModel composeThen "Modifier" (fun _ => "shared") "base" (some 1) ≠
+      "base" :=
+  ⟨rfl, by decide⟩
+
+/-- Mutant: casting an unrelated heap instance to `LayoutDirectionAwareScope` or invoking `Object.<init>`
+    on `null` fails closed in `gestureBaseHooks`. -/
+theorem mutant_gestureHooks_badCast_and_nullInit_failsClosed :
+    let jh : Jvm.JvmHeap GestureExt :=
+      { objects := #[.instance "com/alexvanyo/composelife/ui/util/TouchSlopDetector" []] }
+    let initProg : List Jvm.JvmInstr := [.aconstNull, .invokespecial "java/lang/Object" "<init>" "()V", .vreturn]
+    Jvm.evalCheckCast gestureBaseHooks jh "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScope"
+      (.heapRef 0) = none ∧
+    Jvm.runJvm gestureBaseHooks 5 initProg (initGestureJvmState [] {} jh) = none :=
   ⟨rfl, rfl⟩
 
 end UiCommon.Mutations

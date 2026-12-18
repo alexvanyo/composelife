@@ -15,10 +15,12 @@
  -/
 
 import theorems.LabeledSwitchUiModelTheorems
+import theorems.SliderAndAnchorsModelTheorems
 import ComposeJvmSemantics
 
 namespace UiMobile.Mutations
 open UiMobile.LabeledSwitchUiModel
+open UiMobile.SliderAndAnchorsModel
 open ComposeJvm
 
 set_option maxRecDepth 4000
@@ -108,5 +110,75 @@ theorem mutant_theme_darkFlag_detected :
   change some [UiNode.custom "MaterialTheme" [("colorScheme", "dark")] [] []] =
     some [UiNode.custom "MaterialTheme" [("colorScheme", "light")] [] []] at h'
   simp at h'
+
+/-- Mutant: using strict `<` instead of `≤` in `ContinuousDraggableAnchors.closestAnchor(pos, true)`
+    wrongly returns `none` at `pos = maxPos`. -/
+def buggyClosestAnchorUpwards (a : ContinuousDraggableAnchorsModel) (pos : Float32) : Option Float32 :=
+  if pos < a.maxPos then some (a.closestAnchor pos) else none
+
+theorem mutant_anchors_strict_upper_bound_detected :
+    let a : ContinuousDraggableAnchorsModel := ⟨Float32.ofBits 0x00000000, Float32.ofBits 0x42c80000⟩
+    buggyClosestAnchorUpwards a a.maxPos = none ∧
+      (a.closestAnchorDirectional a.maxPos true).isSome = true := by
+  decide
+
+/-- Mutant: `stepsToTickFractions` allocating `steps + 1` ticks instead of `steps + 2` breaks length. -/
+def buggyStepsToTickFractionsRat (steps : Nat) : List (Nat × Nat) :=
+  if steps == 0 then []
+  else (List.range (steps + 1)).map fun i => (i, steps + 1)
+
+theorem mutant_stepsToTickFractions_length_detected :
+    (buggyStepsToTickFractionsRat 3).length ≠ 3 + 2 := by
+  decide
+
+/-- Mutant: `setProgress` omitting the `resolvedValue == sliderValue` early-return guard always emits a value. -/
+def buggyRunSetProgress {T : Type} (bijection : SliderBijectionModel T)
+    (rStart rEnd : Float32) (steps : UInt32) (tickFractions : List Float32)
+    (targetValue : Float32) : SetProgressResult T :=
+  let resolved := resolveSliderProgressValue rStart rEnd steps tickFractions targetValue
+  { changed := true, emittedValue := some (bijection.sliderToValue resolved) }
+
+theorem mutant_setProgress_unchanged_guard_detected :
+    let rStart := Float32.ofBits 0x00000000
+    let rEnd := Float32.ofBits 0x3f800000
+    let v := Float32.ofBits 0x3f000000
+    buggyRunSetProgress identitySliderBijection rStart rEnd 0 [] v ≠
+      runSetProgress identitySliderBijection rStart rEnd 0 [] v v := by
+  decide
+
+/-- Mutant: omitting `clearAndSetSemantics` from `LabeledSlider`'s slider `Box` breaks accessibility structure. -/
+def buggyLabeledSliderUiNoSemantics
+    (mods : List ModAttr) (labelSlotNodes overlayNodes : List UiNode)
+    (sliderValue rStart rEnd : Float32) (steps : UInt32) (enabled hasOnFinished : Bool)
+    (onValueChangeTarget colorsTag : String) : List UiNode :=
+  [ .layout "Column" mods
+      (labelSlotNodes ++
+        [ .layout "Box"
+            [ .custom "progressSemantics"
+                [Nat.repr sliderValue.toBits.toNat,
+                 formatSliderFloatRange rStart rEnd,
+                 Nat.repr steps.toNat] ]
+            [ .custom "PlatformSlider"
+                [ ("valueBits", Nat.repr sliderValue.toBits.toNat),
+                  ("onValueChange", onValueChangeTarget),
+                  ("valueRange", formatSliderFloatRange rStart rEnd),
+                  ("steps", Nat.repr steps.toNat),
+                  ("hasOnFinished", if hasOnFinished then "true" else "false"),
+                  ("interactionSource", "provided"),
+                  ("colors", colorsTag),
+                  ("enabled", if enabled then "true" else "false") ]
+                [] [],
+              .layout "Box" [] overlayNodes ] ]) ]
+
+theorem mutant_labeledSlider_missing_semantics_detected :
+    let rStart := Float32.ofBits 0x00000000
+    let rEnd := Float32.ofBits 0x3f800000
+    let v := Float32.ofBits 0x3f000000
+    UiNode.existsNode
+      (fun
+        | .layout "Box" boxMods _ => boxMods.contains (.clearAndSetSemantics "sem")
+        | _ => false)
+      (buggyLabeledSliderUiNoSemantics [] [] [] v rStart rEnd 0 true false "cb" "default") = false := by
+  decide +kernel
 
 end UiMobile.Mutations
