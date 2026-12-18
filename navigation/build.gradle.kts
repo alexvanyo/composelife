@@ -48,6 +48,16 @@ lean {
         "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy.class",
         "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneKt.class",
         "com/alexvanyo/composelife/navigation3/scene/SceneState.class",
+        "com/alexvanyo/composelife/navigation3/scene/BackStackAwareLifecycleNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/ComposableSingletons\$SceneSetupNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/ComposableSingletons\$SharedEntryInSceneNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneSetupNavEntryDecorator.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneSetupNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/SharedEntryInSceneNavEntryDecorator.class",
+        "com/alexvanyo/composelife/navigation3/scene/SharedEntryInSceneNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation/DecoratedNavEntriesKt.class",
+        "com/alexvanyo/composelife/navigation/RetainedValuesStoreNavEntryDecorator.class",
+        "com/alexvanyo/composelife/navigation/RetainedValuesStoreNavEntryDecoratorKt.class",
     )
 }
 

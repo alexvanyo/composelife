@@ -18,6 +18,7 @@ import Jvm.Audit
 import theorems.BackstackNavigationModelTheorems
 import theorems.BackstackStateModelTheorems
 import theorems.SceneStrategyModelTheorems
+import theorems.NavEntryDecoratorsModelTheorems
 import proofs.Mutations
 
 open Lean Elab Command in
@@ -25,7 +26,8 @@ elab "#audit_master_theorem_axioms" : command =>
   Jvm.checkMasterTheoremAxioms
     (fun mod => mod == `theorems.BackstackNavigationModelTheorems ||
       mod == `theorems.BackstackStateModelTheorems ||
-      mod == `theorems.SceneStrategyModelTheorems)
+      mod == `theorems.SceneStrategyModelTheorems ||
+      mod == `theorems.NavEntryDecoratorsModelTheorems)
 
 #audit_master_theorem_axioms
 
@@ -34,7 +36,8 @@ elab "#audit_master_theorem_names" : command =>
   Jvm.checkMasterTheoremNames
     (fun mod => mod == `theorems.BackstackNavigationModelTheorems ||
       mod == `theorems.BackstackStateModelTheorems ||
-      mod == `theorems.SceneStrategyModelTheorems)
+      mod == `theorems.SceneStrategyModelTheorems ||
+      mod == `theorems.NavEntryDecoratorsModelTheorems)
     (fun mod => mod.getRoot == `proofs)
 
 #audit_master_theorem_names

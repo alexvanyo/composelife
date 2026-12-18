@@ -21,5 +21,8 @@ import proofs.KotlinJvmEquiv.BackstackState
 import proofs.KotlinJvmEquiv.BackstackInnerClasses
 import proofs.KotlinJvmEquiv.BackstackSerializer
 import proofs.KotlinJvmEquiv.SceneStrategy
+import proofs.KotlinJvmEquiv.SceneSetupDecorator
+import proofs.KotlinJvmEquiv.NavEntryDecorators
+import proofs.KotlinJvmEquiv.DecoratedNavEntries
 
 #audit_jvm_equiv_axioms Navigation.KotlinJvmVerification Navigation.KotlinJvmBytecode

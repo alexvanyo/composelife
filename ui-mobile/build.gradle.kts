@@ -35,10 +35,15 @@ lean {
     packageName = "com.alexvanyo.composelife.ui.mobile.component"
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons\$LabeledSliderKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons\$ListDetailSceneStrategyKt.class",
         "com/alexvanyo/composelife/ui/mobile/component/ContinuousDraggableAnchors.class",
+        "com/alexvanyo/composelife/ui/mobile/component/DialogScene.class",
+        "com/alexvanyo/composelife/ui/mobile/component/DialogSceneStrategy.class",
         "com/alexvanyo/composelife/ui/mobile/component/LabeledSliderKt.class",
         "com/alexvanyo/composelife/ui/mobile/component/LabeledSliderKt\$IdentitySliderBijection\$1.class",
         "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScene.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListDetailSceneStrategy.class",
         "com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt.class",
         "com/alexvanyo/composelife/ui/mobile/ThemeKt.class",
     )
