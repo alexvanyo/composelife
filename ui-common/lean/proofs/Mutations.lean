@@ -18,19 +18,23 @@ import models.TargetStateModel
 import models.EasingPiecewiseModel
 import models.AnimatedVisibilityUiModel
 import models.GestureAndUtilModel
+import models.RuntimeUtilsModel
 import ComposeJvmSemantics
 import JvmSemantics
 import LayoutAnchorsJvmSemantics
 import GestureUtilJvmSemantics
+import RuntimeUtilsJvmSemantics
 
 namespace UiCommon.Mutations
 
 open UiCommon.Model
 open UiCommon.AnimatedVisibilityUiModel
 open UiCommon.GestureAndUtilModel
+open UiCommon.RuntimeUtilsModel
 open UiCommon.JvmVerification
 open UiCommon.LayoutAnchorsJvmSemantics
 open UiCommon.GestureUtilJvmSemantics
+open UiCommon.RuntimeUtilsJvmSemantics
 open ComposeJvm
 
 set_option maxRecDepth 4000
@@ -237,6 +241,63 @@ theorem mutant_gestureHooks_badCast_and_nullInit_failsClosed :
     Jvm.evalCheckCast gestureBaseHooks jh "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScope"
       (.heapRef 0) = none ∧
     Jvm.runJvm gestureBaseHooks 5 initProg (initGestureJvmState [] {} jh) = none :=
+  ⟨rfl, rfl⟩
+
+/-! ### Wave 3 Runtime Utils Non-Vacuity & Mutant Checks -/
+
+/-- Mutant: omitting the ID equality check in `resolvePreCompletedState` leaks another handler's
+    in-progress predictive back event. -/
+def mutantResolvePreCompletedIgnoreId (ts : NavTransitionState) : CompletablePredictiveBackState :=
+  match ts with
+  | .idle => .notRunning
+  | .inProgress ev => .running ev.touchX ev.touchY ev.progress (edgeOfSwipeEdge ev.swipeEdge)
+
+theorem mutant_predictiveBack_missing_id_guard :
+    let ev : NavigationEventSnapshot :=
+      { touchX := (1.0 : Float32), touchY := (2.0 : Float32), progress := (0.5 : Float32), swipeEdge := 0 }
+    resolvePreCompletedState "holder-A" (some "holder-B") (.inProgress ev) = .notRunning ∧
+    mutantResolvePreCompletedIgnoreId (.inProgress ev) ≠ .notRunning := by
+  refine ⟨rfl, ?_⟩
+  intro h
+  cases h
+
+/-- Mutant: ignoring `isPlaced` in `animateInsetStep` launches a coroutine animation before placement,
+    violating `animatedInsets_unplaced_never_launches`. -/
+def mutantAnimateInsetIgnorePlaced (cur : AnimatableIntState) (target : UInt32) : AnimateInsetResult :=
+  let launched := if cur.targetValue != target then some target else none
+  { animatable := cur, launchedTarget := launched, returnedValue := cur.value }
+
+theorem mutant_animatedInsets_unplaced_launch_detected :
+    let cur : AnimatableIntState := { value := 0, targetValue := 0, label := "lbl" }
+    (animateInsetStep (some cur) false "lbl" 48).launchedTarget = none ∧
+    (mutantAnimateInsetIgnorePlaced cur 48).launchedTarget = some 48 :=
+  ⟨rfl, rfl⟩
+
+/-- Mutant: checking only `measurables.length == enumCount` misses duplicate layoutIds, whereas
+    `checkSealedEnumBijection` rejects them. -/
+theorem mutant_sealedEnumBijection_duplicate_key_detected :
+    let items : List (String × String) := [("A", "m1"), ("A", "m2")]
+    items.length = 2 ∧
+    checkSealedEnumBijection 2 items = false ∧
+    checkSealedEnumBijection 2 [("A", "m1"), ("B", "m2")] = true :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- Mutant: swapping `provisional` and `current` priorities breaks `targetRenderingOrder_provisional_before_current_before_other`. -/
+theorem mutant_targetRenderingOrder_swap_detected :
+    let ts : TargetState String Unit := .inProgress "cur" "prov" (0.5 : Float32) ()
+    defaultTargetRenderingCompare ts "prov" "cur" = -1 ∧
+    defaultTargetRenderingCompare ts "cur" "prov" = 1 :=
+  ⟨rfl, rfl⟩
+
+/-- Mutant: casting an unrelated heap instance to `CompletablePredictiveBackStateHolderImpl` or
+    invoking `Object.<init>` on `null` fails closed in `runtimeBaseHooks`. -/
+theorem mutant_runtimeHooks_badCast_and_nullInit_failsClosed :
+    let jh : Jvm.JvmHeap RuntimeExt :=
+      { objects := #[.instance "com/alexvanyo/composelife/ui/util/CompletablePredictiveBackStateInfo" []] }
+    let initProg : List Jvm.JvmInstr := [.aconstNull, .invokespecial "java/lang/Object" "<init>" "()V", .vreturn]
+    Jvm.evalCheckCast runtimeBaseHooks jh
+      "com/alexvanyo/composelife/ui/util/CompletablePredictiveBackStateHolderImpl" (.heapRef 0) = none ∧
+    Jvm.runJvm runtimeBaseHooks 5 initProg (initRuntimeJvmState [] {} jh) = none :=
   ⟨rfl, rfl⟩
 
 end UiCommon.Mutations

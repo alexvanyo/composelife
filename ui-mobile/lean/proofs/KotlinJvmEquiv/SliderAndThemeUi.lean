@@ -129,6 +129,41 @@ private def sliderUserInvokeVirtual (st : Jvm.JvmState SliderThemeExt SliderThem
       (some (.ext (.user (.colorSchemeTag (if b then "dark" else "light")))), st.jvmHeap, st.heap)
   | _, _, _ => none
 
+/-- Local descriptor-arity table for `PlatformSlider_nonAndroidKt` and `ThemeKt` so kernel `whnf`
+    does not linearly scan the module-wide 167-method `liftedDescArity` table on every call. -/
+private def sliderThemeDescArity (cls method desc : String) : Option Nat :=
+  if cls == "<invokedynamic-packed>" then
+    match desc with
+    | "()Lkotlin/jvm/functions/Function0;" => some 0
+    | "(ZLkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function2;" => some 34
+    | "(ZLkotlin/jvm/functions/Function2;I)Lkotlin/jvm/functions/Function2;" => some 50
+    | "(Lcom/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider;Lkotlin/jvm/functions/Function2;I)Lkotlin/jvm/functions/Function2;" => some 50
+    | "(FLkotlin/jvm/functions/Function1;Lkotlin/ranges/ClosedFloatingPointRange;ILkotlin/jvm/functions/Function0;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/material3/SliderColors;Landroidx/compose/ui/Modifier;ZII)Lkotlin/jvm/functions/Function2;" => some 178
+    | _ => none
+  else match method with
+  | "endReplaceGroup" | "endRestartGroup" | "rememberedValue" | "skipToGroupEnd"
+  | "getEmpty" | "isTraceInProgress" | "traceEventEnd" | "getComposeLifePreferences"
+  | "getValue" | "booleanValue" => some 0
+  | "changed" | "changedInstance" | "consume" | "startReplaceGroup" | "startRestartGroup"
+  | "updateRememberedValue" | "sourceInformationMarkerEnd" | "provides"
+  | "updateChangedFlags" | "updateScope" | "setValue" | "getDarkThemeConfigState"
+  | "valueOf" => some 1
+  | "shouldExecute" | "sourceInformation" | "isSystemInDarkTheme" | "invoke"
+  | "areEqual" | "checkNotNullParameter" => some 2
+  | "sourceInformationMarkerStart" | "colorScheme" | "shouldUseDarkTheme" => some 3
+  | "traceEventStart" | "CompositionLocalProvider" | "compositionLocalOf$default"
+  | "ComposeLifeTheme" => some 4
+  | "rememberComposableLambda" => some 5
+  | "MaterialTheme" => some 7
+  | "Slider" | "PlatformSlider" => some 12
+  | "<init>" =>
+    match cls with
+    | "kotlin/NoWhenBranchMatchedException" => some 0
+    | "androidx/compose/material3/SliderState" => some 3
+    | "androidx/compose/material3/Typography" => some 17
+    | _ => none
+  | _ => none
+
 /-- Compositional Compose JVM hooks for `PlatformSlider_nonAndroidKt` and `ThemeKt`.
     Preserves `steps`, `valueRange`, `sliderState`, `interactionSource`, `colors`, and `typography`,
     threads `(st.jvmHeap, st.heap)` through child lambdas, captures exact `recordRecompose` arguments,
@@ -143,7 +178,7 @@ def sliderThemeHooks
       fun args jh hp => some (none, jh, recordRecompose hp args)) :
     Jvm.JvmHooks SliderThemeExt SliderThemeHeap :=
   mkComposeHooks
-    (descArity := liftedDescArity)
+    (descArity := sliderThemeDescArity)
     (userEqualsModeled := fun
       | .valueRangeObj s e =>
         !s.isNaN && !e.isNaN && s.toBits != 0x80000000 && e.toBits != 0x80000000 && s ≤ e
@@ -579,7 +614,7 @@ private theorem platformSlider_step_init
   dsimp only [mkComposeHooks]
   have hpop :
       popArgs
-        ((liftedDescArity "androidx/compose/material3/SliderState" "<init>"
+        ((sliderThemeDescArity "androidx/compose/material3/SliderState" "<init>"
             "(FILkotlin/ranges/ClosedFloatingPointRange;)V").getD
           (countDescArgs "(FILkotlin/ranges/ClosedFloatingPointRange;)V") + 1)
         (.ext (.user (.valueRangeObj rStart rEnd)) :: .i32 steps :: .f32 initVal ::
@@ -606,7 +641,7 @@ private theorem platformSlider_step_setValue
       ⟨261, .f32 v :: .ext (.user (.sliderStateObj initBits steps rStart rEnd)) :: stk, locs, jh, hp⟩
       "androidx/compose/material3/SliderState" "setValue" "(F)V" =
       Jvm.stepInvokeVirtualGeneric
-        (mkComposeHooks (descArity := liftedDescArity)
+        (mkComposeHooks (descArity := sliderThemeDescArity)
           (userInvokeVirtual := fun _ _ _ _ _ =>
             sliderUserInvokeVirtual
               ⟨261, .f32 v :: .ext (.user (.sliderStateObj initBits steps rStart rEnd)) :: stk, locs, jh, hp⟩
@@ -916,7 +951,50 @@ theorem theme_skipping_soundness (alreadyApplied darkTheme : Bool) :
             Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h1,
             Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl h2, hsk, hn⟩
 
-set_option maxHeartbeats 1200000 in
+private abbrev ThemeWrapperRunGoal (provId : Nat) (st : DarkThemeStateCase) (systemDark : Bool) : Prop :=
+  ∃ endSt,
+    Jvm.runJvmRes sliderThemeWrapperHooks 150 ThemeKt_ComposeLifeTheme_prog
+      (initComposeState
+        [(0, .ext (.user (.prefsProvider provId))), (1, .ext (.lambda "userContent" 0 2)),
+         (2, .ext .composer), (3, .i32 0)]
+        { user := { darkState := st, systemDark := systemDark } }) =
+      some (.unit, endSt) ∧
+    endSt.heap.rootNodes =
+      [.custom "CompositionLocalProvider" [("applied", "true")] []
+        [.custom "MaterialTheme"
+          [("colorScheme", if expectedShouldUseDarkTheme st systemDark then "dark" else "light"),
+           ("typography", "default")] []
+          [.text "userContent" []]]]
+
+private theorem theme_wrapper_run_loading (provId : Nat) (systemDark : Bool) :
+    ThemeWrapperRunGoal provId .loading systemDark := by
+  cases systemDark <;> exact runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl
+
+private theorem theme_wrapper_run_failure (provId : Nat) (systemDark : Bool) :
+    ThemeWrapperRunGoal provId .failure systemDark := by
+  cases systemDark <;> exact runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl
+
+private theorem theme_wrapper_run_follow (provId : Nat) (systemDark : Bool) :
+    ThemeWrapperRunGoal provId .successFollowSystem systemDark := by
+  cases systemDark <;> exact runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl
+
+private theorem theme_wrapper_run_dark (provId : Nat) (systemDark : Bool) :
+    ThemeWrapperRunGoal provId .successDark systemDark := by
+  cases systemDark <;> exact runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl
+
+private theorem theme_wrapper_run_light (provId : Nat) (systemDark : Bool) :
+    ThemeWrapperRunGoal provId .successLight systemDark := by
+  cases systemDark <;> exact runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl
+
+private theorem theme_wrapper_run_case (provId : Nat) (st : DarkThemeStateCase) (systemDark : Bool) :
+    ThemeWrapperRunGoal provId st systemDark := by
+  cases st with
+  | loading => exact theme_wrapper_run_loading provId systemDark
+  | failure => exact theme_wrapper_run_failure provId systemDark
+  | successFollowSystem => exact theme_wrapper_run_follow provId systemDark
+  | successDark => exact theme_wrapper_run_dark provId systemDark
+  | successLight => exact theme_wrapper_run_light provId systemDark
+
 /-- Context-receiver `ComposeLifeTheme` overload executes lifted `shouldUseDarkTheme`, `ComposeLifeTheme_1`,
     and `MaterialTheme` end-to-end, plus `<clinit>`, default `LocalAppliedComposeLifeTheme = false`,
     annotation holder, and both `updateScope` recomposition lambdas with exact argument forwarding. -/
@@ -953,9 +1031,8 @@ theorem theme_wrapper_and_helpers_equiv (provId : Nat) (st : DarkThemeStateCase)
       endSt.heap.recomposeCalls = 1 ∧
       endSt.heap.recomposeArgs =
         [[.i32 (if darkTheme then 1 else 0), .ext (.lambda "userContent" 0 2), .ext .composer,
-          .i32 (Compose.updateChangedFlags (changed ||| 1))]]) := by
-  cases st <;> cases systemDark <;>
-    exact ⟨runComposeUi_ui (sk := false) (hasUpd := true) rfl rfl, rfl, rfl, rfl,
-      ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+          .i32 (Compose.updateChangedFlags (changed ||| 1))]]) :=
+  ⟨theme_wrapper_run_case provId st systemDark, rfl, rfl, rfl,
+    ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
 end UiMobile.KotlinJvmVerification

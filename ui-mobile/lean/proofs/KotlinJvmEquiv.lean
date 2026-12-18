@@ -25,5 +25,10 @@ import proofs.KotlinJvmEquiv.LabeledSliderUi
 import proofs.KotlinJvmEquiv.LabeledSliderFloatUi
 import proofs.KotlinJvmEquiv.DialogSceneStrategy
 import proofs.KotlinJvmEquiv.ListDetailSceneStrategy
+import proofs.KotlinJvmEquiv.TextFieldDropdownHelpers
+import proofs.KotlinJvmEquiv.TextFieldDropdownUi
+import proofs.KotlinJvmEquiv.EditableSliderState
+import proofs.KotlinJvmEquiv.EditableSliderHelpers
+import proofs.KotlinJvmEquiv.EditableSliderUi
 
 #audit_jvm_equiv_axioms UiMobile.KotlinJvmVerification UiMobile.KotlinJvmBytecode
