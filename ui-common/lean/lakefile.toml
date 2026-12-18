@@ -13,6 +13,7 @@ roots = [
   "models.LayoutAndAnchorsModel",
   "models.AnimatedVisibilityUiModel",
   "models.GestureAndUtilModel",
+  "models.RuntimeUtilsModel",
   "proofs.TargetStateModelProofs",
   "proofs.EasingPiecewiseModelProofs",
   "proofs.ColorComponentModelProofs",
@@ -20,6 +21,7 @@ roots = [
   "proofs.LayoutAndAnchorsModelProofs",
   "proofs.AnimatedVisibilityUiModelProofs",
   "proofs.GestureAndUtilModelProofs",
+  "proofs.RuntimeUtilsModelProofs",
   "theorems.TargetStateModelTheorems",
   "theorems.EasingPiecewiseModelTheorems",
   "theorems.ColorComponentModelTheorems",
@@ -27,10 +29,12 @@ roots = [
   "theorems.LayoutAndAnchorsModelTheorems",
   "theorems.AnimatedVisibilityUiModelTheorems",
   "theorems.GestureAndUtilModelTheorems",
+  "theorems.RuntimeUtilsModelTheorems",
   "proofs.Mutations",
   "JvmSemantics",
   "LayoutAnchorsJvmSemantics",
   "GestureUtilJvmSemantics",
+  "RuntimeUtilsJvmSemantics",
   "AxiomAudit",
 ]
 

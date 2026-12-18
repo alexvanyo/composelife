@@ -17,12 +17,14 @@
 import theorems.LabeledSwitchUiModelTheorems
 import theorems.SliderAndAnchorsModelTheorems
 import theorems.SceneStrategiesModelTheorems
+import theorems.ControlsUiModelTheorems
 import ComposeJvmSemantics
 
 namespace UiMobile.Mutations
 open UiMobile.LabeledSwitchUiModel
 open UiMobile.SliderAndAnchorsModel
 open UiMobile.SceneStrategiesModel
+open UiMobile.ControlsUiModel
 open ComposeJvm
 
 set_option maxRecDepth 4000
@@ -269,5 +271,68 @@ theorem mutant_listDetailPaneScene_animateSize_detected :
         | _ => false)
       (buggyListDetailPaneSceneContentAnimateSize true true "onBack" "d" [] []) = false := by
   decide +kernel
+
+/-- Mutant: flipping `ArrowDropUp` / `ArrowDropDown` in `TextFieldDropdown` breaks trailing icon bijection. -/
+def buggyTextFieldDropdownTrailingIcon (isShowingDropdownMenu : Bool) : String :=
+  if isShowingDropdownMenu then "Icons.Filled.ArrowDropDown" else "Icons.Filled.ArrowDropUp"
+
+theorem mutant_textFieldDropdown_trailingIcon_flip_detected :
+    buggyTextFieldDropdownTrailingIcon true ≠ textFieldDropdownTrailingIcon true ∧
+    buggyTextFieldDropdownTrailingIcon false ≠ textFieldDropdownTrailingIcon false := by
+  decide
+
+/-- Mutant: `TextFieldDropdown` item selection forgetting to close the dropdown menu. -/
+def buggyTextFieldDropdownSelectLeavesOpen
+    (s : TextFieldDropdownState) (v : DropdownOptionModel) : TextFieldDropdownState :=
+  { s with selectedHistory := s.selectedHistory ++ [v] }
+
+theorem mutant_textFieldDropdown_select_stays_open_detected :
+    let s : TextFieldDropdownState := { isShowingDropdownMenu := true, selectedHistory := [] }
+    let v : DropdownOptionModel := { displayText := "A" }
+    (buggyTextFieldDropdownSelectLeavesOpen s v).isShowingDropdownMenu = true ∧
+    (textFieldDropdownSelect s v).isShowingDropdownMenu = false := by
+  decide
+
+/-- Mutant: `EditableSliderState.onTextFieldFocusChanged` omitting the `isFirstFocusedChanged` guard
+    wrongly commits on the very first unfocused event. -/
+def buggyOnTextFieldFocusChangedNoFirstGuard {T : Type}
+    (s : EditableSliderStateModel T) (isFocused : Bool) : EditableSliderStateModel T :=
+  if !isFocused then
+    let commit : SessionValueCommit T :=
+      { expected := s.persistedSessionValue
+        newValue := { sessionId := s.nextUuid, valueId := s.nextUuid + 1, value := s.currentValue } }
+    { s with
+      isFirstFocusedChanged := false
+      nextUuid := s.nextUuid + 2
+      commits := s.commits ++ [commit]
+      finishedCount := if s.hasOnValueChangeFinished then s.finishedCount + 1 else s.finishedCount }
+  else
+    { s with isFirstFocusedChanged := false }
+
+theorem mutant_editableSlider_missing_first_focus_guard_detected :
+    let s : EditableSliderStateModel Int :=
+      { textToValue := fun _ => some 5
+        coerceInRange := id
+        transientText := "5"
+        persistedSessionValue := { sessionId := 1, valueId := 1, value := 3 }
+        nonTransientValueText := "3"
+        isFirstFocusedChanged := true }
+    (buggyOnTextFieldFocusChangedNoFirstGuard s false).commits.length = 1 ∧
+    (s.onTextFieldFocusChanged false).commits.length = 0 := by
+  decide
+
+/-- Mutant: `EditableSliderState.isError` inverted (`isSome` instead of `isNone`) breaks error detection. -/
+def buggyEditableSliderIsError {T : Type} (s : EditableSliderStateModel T) : Bool :=
+  s.transientValue.isSome
+
+theorem mutant_editableSlider_inverted_isError_detected :
+    let s : EditableSliderStateModel Int :=
+      { textToValue := fun _ => none
+        coerceInRange := id
+        transientText := "bad"
+        persistedSessionValue := { sessionId := 1, valueId := 1, value := 3 }
+        nonTransientValueText := "3" }
+    buggyEditableSliderIsError s = false ∧ s.isError = true := by
+  decide
 
 end UiMobile.Mutations

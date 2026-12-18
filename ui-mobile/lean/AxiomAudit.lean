@@ -18,6 +18,7 @@ import Jvm.Audit
 import theorems.LabeledSwitchUiModelTheorems
 import theorems.SliderAndAnchorsModelTheorems
 import theorems.SceneStrategiesModelTheorems
+import theorems.ControlsUiModelTheorems
 import proofs.Mutations
 
 open Lean Elab Command in
