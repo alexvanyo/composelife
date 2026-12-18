@@ -96,7 +96,7 @@ kotlinxBrowser = "0.6.1"
 #kotlinxCollectionsImmutable
 kotlinxCollectionsImmutable = "0.5.2"
 #kotlinxCoroutines
-kotlinxCoroutines = "1.11.0"
+kotlinxCoroutines = "1.12.0-rc01"
 #kotlinxDatetime
 kotlinxDatetime = "0.8.0-0.6.x-compat"
 #kotlinxIo
