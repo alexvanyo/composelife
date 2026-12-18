@@ -19,5 +19,9 @@ import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.LabeledSwitchUi
 import proofs.KotlinJvmEquiv.LabeledSwitchLifecycleUi
 import proofs.KotlinJvmEquiv.SliderAndThemeUi
+import proofs.KotlinJvmEquiv.ContinuousDraggableAnchors
+import proofs.KotlinJvmEquiv.LabeledSliderHelpers
+import proofs.KotlinJvmEquiv.LabeledSliderUi
+import proofs.KotlinJvmEquiv.LabeledSliderFloatUi
 
 #audit_jvm_equiv_axioms UiMobile.KotlinJvmVerification UiMobile.KotlinJvmBytecode

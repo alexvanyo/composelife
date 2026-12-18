@@ -7,10 +7,14 @@ moreLeanArgs = ["-M4096", "-j2"]
 name = "UiMobile"
 roots = [
   "models.LabeledSwitchUiModel",
+  "models.SliderAndAnchorsModel",
   "proofs.LabeledSwitchUiModelProofs",
+  "proofs.SliderAndAnchorsModelProofs",
   "theorems.LabeledSwitchUiModelTheorems",
+  "theorems.SliderAndAnchorsModelTheorems",
   "proofs.Mutations",
   "JvmSemantics",
+  "AnchorsSliderJvmSemantics",
   "AxiomAudit",
 ]
 

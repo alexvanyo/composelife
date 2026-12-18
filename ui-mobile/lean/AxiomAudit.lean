@@ -16,18 +16,19 @@
 
 import Jvm.Audit
 import theorems.LabeledSwitchUiModelTheorems
+import theorems.SliderAndAnchorsModelTheorems
 import proofs.Mutations
 
 open Lean Elab Command in
 elab "#audit_master_theorem_axioms" : command =>
-  Jvm.checkMasterTheoremAxioms (· == `theorems.LabeledSwitchUiModelTheorems)
+  Jvm.checkMasterTheoremAxioms (fun mod => mod.getRoot == `theorems)
 
 #audit_master_theorem_axioms
 
 open Lean Elab Command in
 elab "#audit_master_theorem_names" : command =>
   Jvm.checkMasterTheoremNames
-    (· == `theorems.LabeledSwitchUiModelTheorems)
+    (fun mod => mod.getRoot == `theorems)
     (fun mod => mod.getRoot == `proofs)
 
 #audit_master_theorem_names

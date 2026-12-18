@@ -61,6 +61,15 @@ lean {
         "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.class",
         "com/alexvanyo/composelife/ui/util/CrossfadeKt.class",
         "com/alexvanyo/composelife/ui/util/EdgeToEdgeDialog_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/util/TouchSlopDetector.class",
+        "com/alexvanyo/composelife/ui/util/CustomDragGestureDetectorKt.class",
+        "com/alexvanyo/composelife/ui/util/CustomTransformGestureDetectorKt.class",
+        "com/alexvanyo/composelife/ui/util/TrimWhitespace.class",
+        "com/alexvanyo/composelife/ui/util/TrimWhitespaceKt.class",
+        "com/alexvanyo/composelife/ui/util/CompositionLocalSharedTransitionScopeKt.class",
+        "com/alexvanyo/composelife/ui/util/CompositionLocalSharedTransitionScopeKt\$ParentClip\$1.class",
+        "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeKt.class",
+        "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeKt\$asLayoutDirectionAwareScope\$1.class",
     )
 }
 

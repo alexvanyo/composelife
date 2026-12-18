@@ -26,5 +26,11 @@ import proofs.KotlinJvmEquiv.LayoutAndAnchors
 import proofs.KotlinJvmEquiv.AnimatedVisibilityUi
 import proofs.KotlinJvmEquiv.CrossfadeUi
 import proofs.KotlinJvmEquiv.EdgeToEdgeDialogUi
+import proofs.KotlinJvmEquiv.SharedTransitionAndUtil
+import proofs.KotlinJvmEquiv.TouchSlop
+import proofs.KotlinJvmEquiv.DragGesture
+import proofs.KotlinJvmEquiv.TransformGesture
+import proofs.KotlinJvmEquiv.TransformSizeZoom
+import proofs.KotlinJvmEquiv.TransformRotation
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode
