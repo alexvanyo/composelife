@@ -16,11 +16,13 @@
 
 import theorems.LabeledSwitchUiModelTheorems
 import theorems.SliderAndAnchorsModelTheorems
+import theorems.SceneStrategiesModelTheorems
 import ComposeJvmSemantics
 
 namespace UiMobile.Mutations
 open UiMobile.LabeledSwitchUiModel
 open UiMobile.SliderAndAnchorsModel
+open UiMobile.SceneStrategiesModel
 open ComposeJvm
 
 set_option maxRecDepth 4000
@@ -179,6 +181,93 @@ theorem mutant_labeledSlider_missing_semantics_detected :
         | .layout "Box" boxMods _ => boxMods.contains (.clearAndSetSemantics "sem")
         | _ => false)
       (buggyLabeledSliderUiNoSemantics [] [] [] v rStart rEnd 0 true false "cb" "default") = false := by
+  decide +kernel
+
+/-- Mutant: using `any` instead of `all` in `DialogSceneStrategy` wrongly wraps mixed dialog/non-dialog scenes. -/
+def buggyCalculateDialogSceneAny (wrappedResult : Option SceneModel) (onBack : String) : DialogSceneResult :=
+  match wrappedResult with
+  | Option.none => .none
+  | some wrappedScene =>
+    if wrappedScene.entries.any NavEntryModel.isDialogableTrue then
+      .dialog { key := wrappedScene.key, wrappedScene := wrappedScene, onBackButtonPressed := onBack }
+    else
+      .wrapped wrappedScene
+
+theorem mutant_dialogSceneStrategy_any_vs_all_detected :
+    let eDialog : NavEntryModel := { contentKey := "d", dialogable := some true }
+    let eNormal : NavEntryModel := { contentKey := "n", dialogable := some false }
+    let scene : SceneModel := { key := "k", entries := [eDialog, eNormal], previousEntries := [] }
+    buggyCalculateDialogSceneAny (some scene) "onBack" ≠
+      calculateDialogScene (some scene) "onBack" := by
+  decide
+
+/-- Mutant: forgetting to clear `LocalSharedTransitionScope` to `null` in `DialogScene.content`. -/
+def buggyDialogSceneContentNoClear (onBackButtonPressed : String) (wrappedContentNodes : List UiNode) :
+    List UiNode :=
+  [ .custom "PlatformEdgeToEdgeDialog" [("onDismissRequest", onBackButtonPressed)] []
+      [ .custom "SharedTransitionLayout" [] [] wrappedContentNodes ] ]
+
+theorem mutant_dialogScene_missing_scope_clear_detected :
+    UiNode.existsNode
+      (fun
+        | .custom "CompositionLocalProvider" lp _ _ =>
+          lp.contains ("LocalSharedTransitionScope", "null")
+        | _ => false)
+      (buggyDialogSceneContentNoClear "onBack" []) = false := by
+  decide +kernel
+
+/-- Mutant: dropping only 1 entry instead of 2 in `ListDetailSceneStrategy.calculateScene`. -/
+def buggyCalculateListDetailSceneDropOne (entries : List NavEntryModel) (onBack : String) :
+    Option ListDetailPaneSceneModel :=
+  match entries.getLast? with
+  | none => none
+  | some detailEntry =>
+    if !detailEntry.isVisibleDetail then none
+    else if entries.length < 2 then none
+    else match entries[entries.length - 2]? with
+    | none => none
+    | some listEntry =>
+      if !listEntry.isVisibleList then none
+      else some
+        { key := listEntry.contentKey
+          listEntry := listEntry
+          detailEntry := detailEntry
+          previousEntries := dropLastEntries entries 1
+          onBackButtonPressed := onBack }
+
+theorem mutant_listDetailSceneStrategy_dropLast_one_detected :
+    let ePrev : NavEntryModel := { contentKey := "prev" }
+    let eList : NavEntryModel := { contentKey := "list", listVisible := some true }
+    let eDetail : NavEntryModel := { contentKey := "detail", detailVisible := some true }
+    buggyCalculateListDetailSceneDropOne [ePrev, eList, eDetail] "onBack" ≠
+      calculateListDetailScene [ePrev, eList, eDetail] "onBack" := by
+  decide
+
+/-- Mutant: enabling `animateInternalContentSizeChanges = true` in `ListDetailPaneScene`'s `AnimatedContent`. -/
+def buggyListDetailPaneSceneContentAnimateSize
+    (showList showDetail : Bool) (onBack detailKey : String)
+    (listNodes detailNodes : List UiNode) : List UiNode :=
+  [ .custom "ListDetailPaneScaffold"
+      [ ("showList", if showList then "true" else "false"),
+        ("showDetail", if showDetail then "true" else "false"),
+        ("onBackButtonPressed", onBack) ]
+      []
+      [ .custom "ListPane" [] [] listNodes,
+        .custom "DetailPane" [] []
+          [ .custom "AnimatedContent"
+              [ ("targetState", s!"Single({detailKey})"),
+                ("contentKey", detailKey),
+                ("animateInternalContentSizeChanges", "true"),
+                ("label", "ListDetailPaneScene AnimatedContent") ]
+              [] detailNodes ] ] ]
+
+theorem mutant_listDetailPaneScene_animateSize_detected :
+    UiNode.existsNode
+      (fun
+        | .custom "AnimatedContent" acProps _ _ =>
+          acProps.contains ("animateInternalContentSizeChanges", "false")
+        | _ => false)
+      (buggyListDetailPaneSceneContentAnimateSize true true "onBack" "d" [] []) = false := by
   decide +kernel
 
 end UiMobile.Mutations

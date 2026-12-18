@@ -17,6 +17,7 @@
 import models.BackstackNavigationModel
 import models.BackstackStateModel
 import models.SceneStrategyModel
+import models.NavEntryDecoratorsModel
 import proofs.BackstackNavigationModelProofs
 
 namespace Navigation.Mutations
@@ -24,6 +25,7 @@ namespace Navigation.Mutations
 open Navigation.Model
 open Navigation.KotlinModel
 open Navigation.SceneModel
+open Navigation.DecoratorsModel
 
 /-- Non-vacuity check: a concrete two-entry backstack satisfies `WellFormedBackstack`
     and demonstrates `navigate`, `popBackstack`, and `popUpTo` behavior. -/
@@ -129,6 +131,45 @@ def mutantSinglePaneTakeHead {K E : Type} (contentKey : E → K) (entries : List
 
 theorem mutantSinglePaneTakeHead_violates_last_entry :
     mutantSinglePaneTakeHead id [1, 2] ≠ singlePaneCalculate id [1, 2] := by
+  decide +kernel
+
+/-- Mutant: `SceneSetupNavEntryDecorator` rendering even when `contentKey ∈ entriesToExclude`. -/
+def mutantSceneSetupIgnoreExclude {K S : Type} [DecidableEq K]
+    (slots : List (K × S)) (_entriesToExclude : List K) (contentKey : K) (mkSlot : K → S) :
+    SceneSetupResult K S :=
+  let s := mkSlot contentKey
+  { rendered := true, slots := assocPut slots contentKey s, usedSlot := some s }
+
+theorem mutantSceneSetupIgnoreExclude_violates_skip :
+    mutantSceneSetupIgnoreExclude ([] : List (Nat × Nat)) [7] 7 id ≠
+      sceneSetupDecorate ([] : List (Nat × Nat)) [7] 7 none id := by
+  decide +kernel
+
+/-- Mutant: `BackStackAwareLifecycleNavEntryDecorator` inverting `RESUMED` and `CREATED`. -/
+def mutantBackStackLifecycleInverted {K : Type} [DecidableEq K] (backStackKeys : List K) (entryKey : K) :
+    LifecycleState :=
+  if backStackKeys.any (fun k => decide (k = entryKey)) then .created else .resumed
+
+theorem mutantBackStackLifecycleInverted_violates_resumed :
+    mutantBackStackLifecycleInverted [1, 2] 2 ≠ backStackMaxLifecycle [1, 2] 2 := by
+  decide +kernel
+
+/-- Mutant: `RetainedValuesStoreNavEntryDecorator.onPop` forgetting to clear `contentKey`. -/
+def mutantRetainedValuesNoOpPop {K V : Type} (registry : List (K × V)) (_contentKey : K) : List (K × V) :=
+  registry
+
+theorem mutantRetainedValuesNoOpPop_violates_clear :
+    assocLookup (mutantRetainedValuesNoOpPop [(1, "a")] 1) 1 ≠
+      assocLookup (retainedValuesOnPop [(1, "a")] 1) 1 := by
+  decide +kernel
+
+/-- Mutant: `DecoratedNavEntries` attaching wrong metadata key breaks `navigationEntryOf` roundtrip. -/
+def mutantWrapWrongMetadataKey {K E : Type} (idOf : E → K) (entry : E) : DecoratedNavEntryModel K E :=
+  { key := entry, contentKey := idOf entry, metadata := [("wrong.key", entry)] }
+
+theorem mutantWrapWrongMetadataKey_violates_roundtrip :
+    navigationEntryOf (mutantWrapWrongMetadataKey (fun x : Nat => x) 42) ≠
+      navigationEntryOf (wrapBackstackEntry (fun x : Nat => x) 42) := by
   decide +kernel
 
 end Navigation.Mutations

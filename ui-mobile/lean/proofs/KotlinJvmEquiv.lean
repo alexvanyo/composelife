@@ -23,5 +23,7 @@ import proofs.KotlinJvmEquiv.ContinuousDraggableAnchors
 import proofs.KotlinJvmEquiv.LabeledSliderHelpers
 import proofs.KotlinJvmEquiv.LabeledSliderUi
 import proofs.KotlinJvmEquiv.LabeledSliderFloatUi
+import proofs.KotlinJvmEquiv.DialogSceneStrategy
+import proofs.KotlinJvmEquiv.ListDetailSceneStrategy
 
 #audit_jvm_equiv_axioms UiMobile.KotlinJvmVerification UiMobile.KotlinJvmBytecode

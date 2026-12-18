@@ -8,13 +8,17 @@ name = "UiMobile"
 roots = [
   "models.LabeledSwitchUiModel",
   "models.SliderAndAnchorsModel",
+  "models.SceneStrategiesModel",
   "proofs.LabeledSwitchUiModelProofs",
   "proofs.SliderAndAnchorsModelProofs",
+  "proofs.SceneStrategiesModelProofs",
   "theorems.LabeledSwitchUiModelTheorems",
   "theorems.SliderAndAnchorsModelTheorems",
+  "theorems.SceneStrategiesModelTheorems",
   "proofs.Mutations",
   "JvmSemantics",
   "AnchorsSliderJvmSemantics",
+  "SceneStrategiesJvmSemantics",
   "AxiomAudit",
 ]
 
