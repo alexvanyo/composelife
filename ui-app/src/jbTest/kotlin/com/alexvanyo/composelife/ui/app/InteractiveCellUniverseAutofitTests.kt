@@ -35,9 +35,6 @@ import com.alexvanyo.composelife.model.toCellState
 import com.alexvanyo.composelife.parameterizedstring.ParameterizedString
 import com.alexvanyo.composelife.parameterizedstring.parameterizedStringResolver
 import com.alexvanyo.composelife.preferences.TestComposeLifePreferences
-import com.alexvanyo.composelife.scopes.ApplicationGraph
-import com.alexvanyo.composelife.scopes.UiGraph
-import com.alexvanyo.composelife.scopes.UiScope
 import com.alexvanyo.composelife.test.BaseUiInjectTest
 import com.alexvanyo.composelife.test.runUiTest
 import com.alexvanyo.composelife.ui.app.resources.DisableAutofit
@@ -48,12 +45,9 @@ import com.alexvanyo.composelife.ui.cells.offset
 import com.alexvanyo.composelife.ui.cells.scale
 import com.alexvanyo.composelife.ui.util.ClipboardReaderWriter
 import com.alexvanyo.composelife.ui.util.FullscreenModeManager
-import dev.zacsweers.metro.ContributesTo
-import dev.zacsweers.metro.asContribution
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-@ContributesTo(UiScope::class)
 interface InteractiveCellUniverseAutofitTestsUiCtx {
     val interactiveCellUniverse: InteractiveCellUniverse
     val cellStateParser: CellStateParser
@@ -62,19 +56,16 @@ interface InteractiveCellUniverseAutofitTestsUiCtx {
     val testComposeLifePreferences: TestComposeLifePreferences
 }
 
-val UiGraph.interactiveCellUniverseAutofitTestsUiCtx: InteractiveCellUniverseAutofitTestsUiCtx get() =
-    this as InteractiveCellUniverseAutofitTestsUiCtx
-
 @OptIn(ExperimentalTestApi::class)
 class InteractiveCellUniverseAutofitTests :
-    BaseUiInjectTest(
-        { globalGraph.asContribution<ApplicationGraph.Factory>().create(it) },
+    BaseUiInjectTest<JbTestApplicationGraph, JbTestUiGraph>(
+        applicationGraphCreator = ::createJbTestApplicationGraph,
+        uiGraphCreator = JbTestApplicationGraph::create,
     ) {
 
     @Suppress("LongMethod")
     @Test
-    fun autofit_updates_viewport_to_fit_pattern() = runUiTest { uiGraph ->
-        val uiCtx = uiGraph.interactiveCellUniverseAutofitTestsUiCtx
+    fun autofit_updates_viewport_to_fit_pattern() = runUiTest { uiCtx ->
         uiCtx.testComposeLifePreferences.disableAGSL = true
         val mutableCellWindowViewportState = MutableCellWindowViewportState(
             offset = Offset.Zero,
