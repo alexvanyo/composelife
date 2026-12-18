@@ -50,8 +50,8 @@ androidx.tracing:tracing-desktop:2.1.0-alpha01
 androidx.tracing:tracing-wire-desktop:2.1.0-alpha01
 androidx.tracing:tracing-wire:2.1.0-alpha01
 androidx.tracing:tracing:2.1.0-alpha01
-androidx.window:window-core-jvm:1.6.0-alpha05
-androidx.window:window-core:1.6.0-alpha05
+androidx.window:window-core-jvm:1.6.0-alpha06
+androidx.window:window-core:1.6.0-alpha06
 app.cash.sqldelight:async-extensions-jvm:2.4.1
 app.cash.sqldelight:async-extensions:2.4.1
 app.cash.sqldelight:coroutines-extensions-jvm:2.4.1
