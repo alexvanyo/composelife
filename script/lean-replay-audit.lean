@@ -629,7 +629,8 @@ private def runJvmEquivMode (rootMod verifNs bytecodeNs bytecodeMod : Name) : IO
       if n.isInternal then acc
       else if verifNs.isPrefixOf n && (ci matches .thmInfo _ || ci matches .axiomInfo _) then
         acc.push n
-      else if bytecodeNs.isPrefixOf n && (ci matches .defnInfo _) && n.toString.endsWith "_prog" then
+      else if bytecodeNs.isPrefixOf n && (ci matches .defnInfo _) &&
+          (n.toString.endsWith "_prog" || n.toString.endsWith "_handlers") then
         acc.push n
       else acc
   let bvRef ← IO.mkRef ({} : BvVerifierState)
@@ -673,6 +674,9 @@ private def runJvmEquivMode (rootMod verifNs bytecodeNs bytecodeMod : Name) : IO
     if n.toString.endsWith "_prog" then
       unless bundle.projectModuleMap[n]? == some bytecodeMod do
         throw <| IO.userError s!"lifted JVM program '{n}' must originate from bytecode module '{bytecodeMod}'"
+      if let some hName := Jvm.expectedHandlersConst? bundle.replayedEnv n then
+        unless bundle.projectModuleMap[hName]? == some bytecodeMod do
+          throw <| IO.userError s!"lifted JVM exception handlers '{hName}' must originate from bytecode module '{bytecodeMod}'"
       bytecodeProgs := bytecodeProgs + 1
       unless provenProgs.contains n do
         throw <| IO.userError s!"lifted JVM program '{n}' has no non-trivial JVM execution equivalence theorem in '{verifNs}'"
@@ -685,7 +689,8 @@ private def runTheoremMode (rootMod thmName bytecodeNs bytecodeMod : Name) : IO 
   let bundle ← loadAndReplay rootMod (needBaseExts := true) fun rawConsts _ =>
     let base := (allProjectAxiomNames rawConsts).push thmName |>.push arityName
     rawConsts.fold (init := base) fun acc n ci =>
-      if !n.isInternal && bytecodeNs.isPrefixOf n && (ci matches .defnInfo _) && n.toString.endsWith "_prog" then
+      if !n.isInternal && bytecodeNs.isPrefixOf n && (ci matches .defnInfo _) &&
+          (n.toString.endsWith "_prog" || n.toString.endsWith "_handlers") then
         acc.push n
       else acc
   let bvRef ← IO.mkRef ({} : BvVerifierState)

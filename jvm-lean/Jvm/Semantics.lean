@@ -2736,4 +2736,287 @@ def runJvmRes {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
       | .inr (some res) => some (res, st)
       | .inr none => none
 
+/-- Outcome of executing a JVM method with exception-table dispatch: either normal return with
+the returned `JvmVal`, or an uncaught exception propagating out of the frame. -/
+inductive JvmExecOutcome (Ext : Type) where
+  | returned (val : JvmVal Ext)
+  | thrown (ex : JvmVal Ext)
+
+/-- Optional hook allowing potentially-throwing JVM instructions (such as `invoke*` calls inside a
+`try` block or trapping array/field/div instructions) to throw a modeled exception `(exVal, jh', hp')`
+before normal `stepInstr` execution. Returning `none` means the instruction executes normally. -/
+abbrev JvmThrowHook (Ext Heap : Type) :=
+  JvmState Ext Heap → JvmInstr → Option (JvmVal Ext × JvmHeap Ext × Heap)
+
+/-- Instructions that may throw an exception at runtime per JVMS §6.5 (excluding `.athrow`, which
+always throws explicitly from the operand stack). Pure local/stack/arithmetic/branch/return
+instructions return `false`, ensuring symbolic `throwHook`s never block straight-line reduction. -/
+def canThrowInstr : JvmInstr → Bool
+  | .invokevirtual _ _ _ | .invokespecial _ _ _ | .invokestatic _ _ _
+  | .invokeinterface _ _ _ | .invokedynamic _ _ _
+  | .idiv | .irem | .ldiv | .lrem
+  | .getfield _ _ _ | .putfield _ _ _ | .getstatic _ _ _ | .putstatic _ _ _
+  | .newClass _ | .newarray _ | .anewarray _ | .arraylength
+  | .aaload | .aastore | .baload | .bastore | .caload | .castore
+  | .saload | .sastore | .iaload | .iastore | .laload | .lastore
+  | .faload | .fastore | .daload | .dastore
+  | .checkcast _ => true
+  | _ => false
+
+/-- Checks that `exVal` is a valid non-null reference value that can be thrown by `athrow` or a
+modeled throw hook. Per JVMS §6.5 `athrow`, throwing `.null` is rejected fail-closed (`false`)
+rather than silently caught by an `any` handler. -/
+def isValidThrowableRef {Ext : Type} (jh : JvmHeap Ext) : JvmVal Ext → Bool
+  | .heapRef addr => (jh.get? addr).isSome
+  | .ext _ => true
+  | _ => false
+
+/-- Checks whether exception-table entry `h` matches thrown value `exVal` (JVMS §2.10).
+`catchType? = none` (`any`, e.g. `finally`) matches every valid throwable; `catchType? = some cls`
+delegates to `evalInstanceOf?`. -/
+def handlerMatches {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (jh : JvmHeap Ext)
+    (exVal : JvmVal Ext) (h : JvmExceptionHandler) : Option Bool :=
+  match h.catchType? with
+  | none => some true
+  | some cls => evalInstanceOf? hooks jh cls exVal
+
+/-- Dispatches a thrown value `exVal` at `pc` through `handlers` in table order (JVMS §2.10).
+Returns:
+- `none` if `exVal` is null/invalid or a matching handler's subtype check is unmodeled,
+- `some (.inl st')` if a handler matched (clears operand stack to `[exVal]`, jumps to `handlerPc`),
+- `some (.inr exVal)` if no handler matched (exception escapes the frame uncaught). -/
+def dispatchException {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler) (pc : Nat) (st : JvmState Ext Heap)
+    (exVal : JvmVal Ext) : Option (Sum (JvmState Ext Heap) (JvmVal Ext)) :=
+  if !isValidThrowableRef st.jvmHeap exVal then none
+  else
+    let rec go : List JvmExceptionHandler → Option (Sum (JvmState Ext Heap) (JvmVal Ext))
+      | [] => some (.inr exVal)
+      | h :: rest =>
+        if h.fromPc ≤ pc && pc < h.toPc then
+          match handlerMatches hooks st.jvmHeap exVal h with
+          | some true => some (.inl { st with pc := h.handlerPc, stack := [exVal] })
+          | some false => go rest
+          | none => none
+        else
+          go rest
+    go handlers
+
+/-- Runs a lifted JVM program with exception-table dispatch (`handlers`) and an optional
+`throwHook` for exceptions raised by potentially-throwing instructions inside `try` blocks. -/
+def runJvmResWithHandlers {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler)
+    (throwHook : JvmThrowHook Ext Heap := fun _ _ => none) :
+    Nat → List JvmInstr → JvmState Ext Heap → Option (JvmExecOutcome Ext × JvmState Ext Heap)
+  | 0, _, _ => none
+  | fuel + 1, prog, st =>
+    match prog[st.pc]? with
+    | none => none
+    | some .athrow =>
+      match st.stack with
+      | exVal :: _ =>
+        match dispatchException hooks handlers st.pc st exVal with
+        | some (.inl st') => runJvmResWithHandlers hooks handlers throwHook fuel prog st'
+        | some (.inr ex) => some (.thrown ex, st)
+        | none => none
+      | _ => none
+    | some (.ifeq target) =>
+      match st.stack with
+      | v :: rest =>
+        match hooks.isZero? v with
+        | some true => runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+        | some false => runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | none => none
+      | _ => none
+    | some (.ifne target) =>
+      match st.stack with
+      | v :: rest =>
+        match hooks.isZero? v with
+        | some true => runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | some false => runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+        | none => none
+      | _ => none
+    | some (.iflt target) =>
+      match st.stack with
+      | v :: rest =>
+        match v.asI32? with
+        | some iv =>
+          if iv.toBitVec.slt 0#32 then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | none => none
+      | _ => none
+    | some (.ifle target) =>
+      match st.stack with
+      | v :: rest =>
+        match v.asI32? with
+        | some iv =>
+          if iv.toBitVec.sle 0#32 then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | none => none
+      | _ => none
+    | some (.ifgt target) =>
+      match st.stack with
+      | v :: rest =>
+        match v.asI32? with
+        | some iv =>
+          if (0#32).slt iv.toBitVec then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | none => none
+      | _ => none
+    | some (.ifge target) =>
+      match st.stack with
+      | v :: rest =>
+        match v.asI32? with
+        | some iv =>
+          if (0#32).sle iv.toBitVec then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | none => none
+      | _ => none
+    | some (.ifnull target) =>
+      match st.stack with
+      | v :: rest =>
+        if v.isNull then
+          runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+        else
+          runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+      | _ => none
+    | some (.ifnonnull target) =>
+      match st.stack with
+      | v :: rest =>
+        if !v.isNull then
+          runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+        else
+          runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+      | _ => none
+    | some (.if_icmpeq target) =>
+      match st.stack with
+      | b :: a :: rest =>
+        match a.asI32?, b.asI32? with
+        | some av, some bv =>
+          if av == bv then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | _, _ => none
+      | _ => none
+    | some (.if_icmpne target) =>
+      match st.stack with
+      | b :: a :: rest =>
+        match a.asI32?, b.asI32? with
+        | some av, some bv =>
+          if !(av == bv) then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | _, _ => none
+      | _ => none
+    | some (.if_icmplt target) =>
+      match st.stack with
+      | b :: a :: rest =>
+        match a.asI32?, b.asI32? with
+        | some av, some bv =>
+          if av.toBitVec.slt bv.toBitVec then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | _, _ => none
+      | _ => none
+    | some (.if_icmpge target) =>
+      match st.stack with
+      | b :: a :: rest =>
+        match a.asI32?, b.asI32? with
+        | some av, some bv =>
+          if bv.toBitVec.sle av.toBitVec then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | _, _ => none
+      | _ => none
+    | some (.if_icmpgt target) =>
+      match st.stack with
+      | b :: a :: rest =>
+        match a.asI32?, b.asI32? with
+        | some av, some bv =>
+          if bv.toBitVec.slt av.toBitVec then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | _, _ => none
+      | _ => none
+    | some (.if_icmple target) =>
+      match st.stack with
+      | b :: a :: rest =>
+        match a.asI32?, b.asI32? with
+        | some av, some bv =>
+          if av.toBitVec.sle bv.toBitVec then
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+          else
+            runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | _, _ => none
+      | _ => none
+    | some (.if_acmpeq target) =>
+      match st.stack with
+      | b :: a :: rest =>
+        match JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
+        | some true => runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+        | some false => runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | none => none
+      | _ => none
+    | some (.if_acmpne target) =>
+      match st.stack with
+      | b :: a :: rest =>
+        match JvmVal.refEq? hooks.beqRefExt a b hooks.extDisjointFromHeap with
+        | some true => runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := st.pc + 1, stack := rest }
+        | some false => runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+        | none => none
+      | _ => none
+    | some (.tableswitch low targets defaultTarget) =>
+      match st.stack with
+      | key :: rest =>
+        match key.asI32? with
+        | some kv =>
+          let target := tableswitchTarget kv low targets defaultTarget
+          runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+        | none => none
+      | _ => none
+    | some (.lookupswitch cases defaultTarget) =>
+      match st.stack with
+      | key :: rest =>
+        match key.asI32? with
+        | some kv =>
+          let target := lookupswitchTarget kv cases defaultTarget
+          runJvmResWithHandlers hooks handlers throwHook fuel prog { st with pc := target, stack := rest }
+        | none => none
+      | _ => none
+    | some instr =>
+      match if canThrowInstr instr then throwHook st instr else none with
+      | some (exVal, jh', hp') =>
+        let stThrown := { st with jvmHeap := jh', heap := hp' }
+        match dispatchException hooks handlers st.pc stThrown exVal with
+        | some (.inl st') => runJvmResWithHandlers hooks handlers throwHook fuel prog st'
+        | some (.inr ex) => some (.thrown ex, stThrown)
+        | none => none
+      | none =>
+        match stepInstr hooks instr st with
+        | .inl (some st') => runJvmResWithHandlers hooks handlers throwHook fuel prog st'
+        | .inl none => none
+        | .inr (some res) => some (.returned res, st)
+        | .inr none => none
+
+/-- Runs a lifted JVM program with exception-table dispatch and returns only the outcome
+(`.returned val` or `.thrown ex`). -/
+def runJvmWithHandlers {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler)
+    (throwHook : JvmThrowHook Ext Heap := fun _ _ => none)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap) : Option (JvmExecOutcome Ext) :=
+  (runJvmResWithHandlers hooks handlers throwHook fuel prog st).map Prod.fst
+
 end Jvm

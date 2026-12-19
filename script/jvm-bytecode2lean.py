@@ -103,6 +103,8 @@ class DisassembledMethod:
     jvm_descriptor: str = ""
     is_native: bool = False
     is_synchronized: bool = False
+    code_length: int = 0
+    exception_table: tuple[tuple[int, int, int, str | None], ...] = ()
 
 
 def to_u32_lit(val: int | str) -> str:
@@ -150,14 +152,20 @@ def lean_str_lit(s: str) -> str:
 
 def read_class_const_pool(
     class_file: Path,
-) -> tuple[dict[int, str], dict[int, int], dict[int, int], list[tuple[str, str, bool, bool]]]:
-    """Reads exact constant pool entries and non-abstract method `(name, descriptor, is_native, is_synchronized)` table."""
+) -> tuple[
+    dict[int, str],
+    dict[int, int],
+    dict[int, int],
+    list[tuple[str, str, bool, bool, int, tuple[tuple[int, int, int, str | None], ...]]],
+]:
+    """Reads exact constant pool entries and non-abstract method metadata (including binary exception tables)."""
     data = class_file.read_bytes()
     if len(data) < 10 or struct.unpack_from(">I", data, 0)[0] != 0xCAFEBABE:
         raise ValueError(f"Not a valid JVM class file: {class_file}")
     cp_count = struct.unpack_from(">H", data, 8)[0]
     pos = 10
     utf8_pool: dict[int, str] = {}
+    class_pool: dict[int, int] = {}
     float_bits_pool: dict[int, int] = {}
     double_bits_pool: dict[int, int] = {}
     idx = 1
@@ -190,7 +198,11 @@ def read_class_const_pool(
             double_bits_pool[idx] = struct.unpack_from(">Q", data, pos)[0]
             pos += 8
             idx += 2
-        elif tag in (7, 8, 16, 19, 20):  # Class, String, MethodType, Module, Package
+        elif tag == 7:  # Class
+            class_pool[idx] = struct.unpack_from(">H", data, pos)[0]
+            pos += 2
+            idx += 1
+        elif tag in (8, 16, 19, 20):  # String, MethodType, Module, Package
             pos += 2
             idx += 1
         elif tag in (9, 10, 11, 12, 17, 18):  # Fieldref..InvokeDynamic
@@ -218,22 +230,59 @@ def read_class_const_pool(
     # Parse methods table
     methods_count = struct.unpack_from(">H", data, pos)[0]
     pos += 2
-    binary_methods: list[tuple[str, str, bool, bool]] = []
+    binary_methods: list[
+        tuple[str, str, bool, bool, int, tuple[tuple[int, int, int, str | None], ...]]
+    ] = []
     for _ in range(methods_count):
         acc, name_idx, desc_idx, attr_count = struct.unpack_from(">HHHH", data, pos)
         pos += 8
         has_code = False
+        code_length = 0
+        exc_entries: list[tuple[int, int, int, str | None]] = []
         for _ in range(attr_count):
             attr_name_idx = struct.unpack_from(">H", data, pos)[0]
             attr_len = struct.unpack_from(">I", data, pos + 2)[0]
+            attr_end = pos + 6 + attr_len
             if utf8_pool.get(attr_name_idx) == "Code":
                 has_code = True
-            pos += 6 + attr_len
+                if attr_len < 10:
+                    raise ValueError(f"Truncated Code attribute in {class_file}")
+                code_length = struct.unpack_from(">I", data, pos + 10)[0]
+                exc_off = pos + 14 + code_length
+                if exc_off + 2 > attr_end:
+                    raise ValueError(f"Truncated Code bytecode/exception table in {class_file}")
+                exc_len = struct.unpack_from(">H", data, exc_off)[0]
+                if exc_off + 2 + exc_len * 8 > attr_end:
+                    raise ValueError(f"Truncated exception table entries in {class_file}")
+                for i_exc in range(exc_len):
+                    start_pc, end_pc, handler_pc, catch_type = struct.unpack_from(
+                        ">HHHH", data, exc_off + 2 + i_exc * 8
+                    )
+                    if catch_type == 0:
+                        catch_cls: str | None = None
+                    else:
+                        cls_name_idx = class_pool.get(catch_type)
+                        if cls_name_idx is None or cls_name_idx not in utf8_pool:
+                            raise ValueError(
+                                f"Invalid catch_type CP index #{catch_type} in {class_file}"
+                            )
+                        catch_cls = utf8_pool[cls_name_idx]
+                    exc_entries.append((start_pc, end_pc, handler_pc, catch_cls))
+            pos = attr_end
         is_abstract = (acc & 0x0400) != 0
         is_native = (acc & 0x0100) != 0
         is_synchronized = (acc & 0x0020) != 0
         if not is_abstract and (has_code or is_native):
-            binary_methods.append((utf8_pool[name_idx], utf8_pool[desc_idx], is_native, is_synchronized))
+            binary_methods.append(
+                (
+                    utf8_pool[name_idx],
+                    utf8_pool[desc_idx],
+                    is_native,
+                    is_synchronized,
+                    code_length,
+                    tuple(exc_entries),
+                )
+            )
     return utf8_pool, float_bits_pool, double_bits_pool, binary_methods
 
 
@@ -470,11 +519,12 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
     cur_params = ""
     cur_descriptor = ""
     cur_instrs: list[tuple[int, str, str]] = []
-    cur_has_exc_table = False
+    cur_exc_row_count = 0
     in_class_body = False
     in_code = False
     in_exc_table = False
     in_switch: tuple[int, str, list[str]] | None = None
+    parsed_exc_counts: list[int] = []
 
     def flush_current() -> None:
         if cur_name is not None and cur_instrs:
@@ -486,10 +536,11 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                     raw_instrs=cur_instrs,
                     const_pool=const_pool,
                     bootstrap_methods=bootstrap_methods,
-                    has_exception_table=cur_has_exc_table,
+                    has_exception_table=cur_exc_row_count > 0,
                     jvm_descriptor=cur_descriptor,
                 )
             )
+            parsed_exc_counts.append(cur_exc_row_count)
 
     for line in lines:
         if not in_class_body:
@@ -511,7 +562,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                 cur_params = sig_match.group(2)
                 cur_descriptor = ""
                 cur_instrs = []
-                cur_has_exc_table = False
+                cur_exc_row_count = 0
                 continue
             if clinit_re.match(line):
                 flush_current()
@@ -519,7 +570,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                 cur_params = ""
                 cur_descriptor = "()V"
                 cur_instrs = []
-                cur_has_exc_table = False
+                cur_exc_row_count = 0
                 continue
         if cur_name is None:
             continue
@@ -535,7 +586,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                 cur_name = None
                 cur_descriptor = ""
                 cur_instrs = []
-                cur_has_exc_table = False
+                cur_exc_row_count = 0
                 continue
         if stripped == "Code:":
             in_code = True
@@ -544,7 +595,7 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
             continue
         if in_exc_table:
             if exc_row_re.match(line):
-                cur_has_exc_table = True
+                cur_exc_row_count += 1
                 continue
             if stripped == "" or stripped == "}" or stripped.startswith(_CODE_SECTION_END_PREFIXES) or not line.startswith("  "):
                 in_exc_table = False
@@ -583,28 +634,45 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
 
     flush_current()
     # Cross-check against the binary `.class` methods table so no non-abstract method is ever silently dropped.
-    sync_keys: set[tuple[str, str]] = {
-        (b_name, b_desc) for b_name, b_desc, _b_native, b_sync in binary_methods if b_sync
+    binary_code_info: dict[
+        tuple[str, str], tuple[bool, int, tuple[tuple[int, int, int, str | None], ...]]
+    ] = {
+        (b_name, b_desc): (b_sync, b_code_len, b_exc_table)
+        for b_name, b_desc, b_native, b_sync, b_code_len, b_exc_table in binary_methods
+        if not b_native
     }
     parsed_keys: set[tuple[str, str]] = set()
     for idx_m, m in enumerate(results):
         canon_name = "<init>" if m.jvm_name == owner_internal.replace("/", ".") else m.jvm_name
-        parsed_keys.add((canon_name, m.jvm_descriptor))
-        if (canon_name, m.jvm_descriptor) in sync_keys:
-            results[idx_m] = DisassembledMethod(
-                owner_internal=m.owner_internal,
-                jvm_name=m.jvm_name,
-                descriptor_params=m.descriptor_params,
-                raw_instrs=m.raw_instrs,
-                const_pool=m.const_pool,
-                bootstrap_methods=m.bootstrap_methods,
-                has_exception_table=m.has_exception_table,
-                jvm_descriptor=m.jvm_descriptor,
-                is_native=m.is_native,
-                is_synchronized=True,
+        key = (canon_name, m.jvm_descriptor)
+        parsed_keys.add(key)
+        info = binary_code_info.get(key)
+        if info is None:
+            raise ValueError(
+                f"Parsed method {owner_internal}.{canon_name}:{m.jvm_descriptor} not found in binary .class {class_file}"
             )
+        b_sync, b_code_len, b_exc_table = info
+        if parsed_exc_counts[idx_m] != len(b_exc_table):
+            raise ValueError(
+                f"Exception table length mismatch for {owner_internal}.{canon_name}:{m.jvm_descriptor}: "
+                f"javap parsed {parsed_exc_counts[idx_m]} rows vs binary {len(b_exc_table)} entries"
+            )
+        results[idx_m] = DisassembledMethod(
+            owner_internal=m.owner_internal,
+            jvm_name=m.jvm_name,
+            descriptor_params=m.descriptor_params,
+            raw_instrs=m.raw_instrs,
+            const_pool=m.const_pool,
+            bootstrap_methods=m.bootstrap_methods,
+            has_exception_table=len(b_exc_table) > 0,
+            jvm_descriptor=m.jvm_descriptor,
+            is_native=m.is_native,
+            is_synchronized=b_sync,
+            code_length=b_code_len,
+            exception_table=b_exc_table,
+        )
     missing_non_native: list[str] = []
-    for b_name, b_desc, b_native, b_sync in binary_methods:
+    for b_name, b_desc, b_native, b_sync, _b_code_len, _b_exc_table in binary_methods:
         if b_native:
             results.append(
                 DisassembledMethod(
@@ -682,11 +750,6 @@ def lift_method(
         raise ValueError(
             f"Method {method.jvm_name} is ACC_SYNCHRONIZED "
             "(monitor semantics are outside supported JVM subset)",
-        )
-    if method.has_exception_table:
-        raise ValueError(
-            f"Method {method.jvm_name} has a non-empty Exception table "
-            "(try/catch/finally is outside supported JVM subset)",
         )
     offset_to_idx = {off: idx for idx, (off, _, _) in enumerate(method.raw_instrs)}
     lifted: list[str] = []
@@ -832,6 +895,45 @@ def lift_method(
     return lifted
 
 
+def lift_exception_table(method: DisassembledMethod) -> list[str]:
+    """Translates a method's binary exception table into Lean `Jvm.JvmExceptionHandler` terms."""
+    if not method.exception_table:
+        return []
+    offset_to_idx = {off: idx for idx, (off, _, _) in enumerate(method.raw_instrs)}
+    num_instrs = len(method.raw_instrs)
+    lifted_handlers: list[str] = []
+    for start_pc, end_pc, handler_pc, catch_cls in method.exception_table:
+        from_idx = offset_to_idx.get(start_pc)
+        if from_idx is None:
+            raise ValueError(
+                f"Exception table start_pc={start_pc} in {method.jvm_name} does not match any instruction offset"
+            )
+        if end_pc == method.code_length:
+            to_idx = num_instrs
+        else:
+            to_idx = offset_to_idx.get(end_pc)
+            if to_idx is None:
+                raise ValueError(
+                    f"Exception table end_pc={end_pc} in {method.jvm_name} does not match any instruction offset "
+                    f"or code_length={method.code_length}"
+                )
+        handler_idx = offset_to_idx.get(handler_pc)
+        if handler_idx is None:
+            raise ValueError(
+                f"Exception table handler_pc={handler_pc} in {method.jvm_name} does not match any instruction offset"
+            )
+        if not (0 <= from_idx < to_idx <= num_instrs) or not (0 <= handler_idx < num_instrs):
+            raise ValueError(
+                f"Exception table entry ({from_idx}, {to_idx}, {handler_idx}) out of bounds [0, {num_instrs}) "
+                f"in {method.jvm_name}"
+            )
+        catch_expr = "none" if catch_cls is None else f"(some {lean_str_lit(catch_cls)})"
+        lifted_handlers.append(
+            f"Jvm.JvmExceptionHandler.mk {from_idx} {to_idx} {handler_idx} {catch_expr}"
+        )
+    return lifted_handlers
+
+
 def parse_sam_arity(desc: str) -> int | None:
     """Returns N if `desc` has return type `Lkotlin/jvm/functions/FunctionN;` for N in 0..6."""
     idx = desc.find(")")
@@ -934,7 +1036,7 @@ def generate_lean_bytecode_file(
         mid = method_id(m)
         overload_counts[mid] = overload_counts.get(mid, 0) + 1
 
-    lifted_entries: list[tuple[DisassembledMethod, list[str]]] = []
+    lifted_entries: list[tuple[DisassembledMethod, list[str], list[str]]] = []
     skipped: list[tuple[str, str, str]] = []
     collected_arities: dict[tuple[str, str], dict[str, int]] = {}
     required_set = set(required_methods)
@@ -944,6 +1046,7 @@ def generate_lean_bytecode_file(
         method_arities: dict[tuple[str, str], dict[str, int]] = {}
         try:
             instrs = lift_method(m, method_arities)
+            handlers = lift_exception_table(m)
         except ValueError as exc:
             if matches_required:
                 raise ValueError(f"Required method {m.jvm_name} failed to lift: {exc}") from exc
@@ -953,7 +1056,7 @@ def generate_lean_bytecode_file(
             bucket = collected_arities.setdefault(key, {})
             for desc, cnt in descs.items():
                 bucket[desc] = bucket.get(desc, 0) + cnt
-        lifted_entries.append((m, instrs))
+        lifted_entries.append((m, instrs, handlers))
 
     if strict:
         allowed = set(allowed_unlifted or [])
@@ -982,8 +1085,8 @@ def generate_lean_bytecode_file(
         if stale:
             raise ValueError(f"--strict: --allow-unlifted methods were not found or now lift: {stale}")
 
-    assigned = assign_lean_names([m for m, _ in lifted_entries], qualify=qualify_names)
-    lifted_by_obj = {id(m): instrs for m, instrs in lifted_entries}
+    assigned = assign_lean_names([m for m, _, _ in lifted_entries], qualify=qualify_names)
+    lifted_by_obj = {id(m): (instrs, handlers) for m, instrs, handlers in lifted_entries}
 
     found_names = {m.jvm_name for m, _ in assigned} | {strip_kotlin_mangle(m.jvm_name) for m, _ in assigned} | {
         lean_name for _, lean_name in assigned
@@ -1008,9 +1111,12 @@ def generate_lean_bytecode_file(
 
     total_instrs = 0
     for m, lean_name in assigned:
-        instrs = lifted_by_obj[id(m)]
+        instrs, handlers = lifted_by_obj[id(m)]
         total_instrs += len(instrs)
         lines.append(f"def {lean_name} : List {instr_type} := [{', '.join(instrs)}]")
+        if handlers:
+            handlers_name = f"{lean_name.removesuffix('_prog')}_handlers"
+            lines.append(f"def {handlers_name} : List Jvm.JvmExceptionHandler := [{', '.join(handlers)}]")
 
     lines.append("")
     if collected_arities:

@@ -60,8 +60,8 @@ def nonStandardAxioms (n : Name) : MetaM (Array Name) := do
 
 open Lean in
 private inductive JvmExecKind where
-  | standard (progArgIdx fuelArgIdx stateArgIdx : Nat)
-  | fast (fuelArgIdx progArgIdx pcArgIdx instrsArgIdx : Nat)
+  | standard (progArgIdx fuelArgIdx stateArgIdx : Nat) (handlersArgIdx? : Option Nat := none)
+  | fast (fuelArgIdx progArgIdx pcArgIdx instrsArgIdx : Nat) (handlersArgIdx? : Option Nat := none)
   deriving DecidableEq
 
 open Lean in
@@ -69,9 +69,14 @@ open Lean in
 Rejects suffix spoofing (e.g., `fake_runJvm`). -/
 private def resolveJvmExecKind (env : Environment) (fn : Name) (depth : Nat := 4) : Option JvmExecKind :=
   match fn with
-  | `Jvm.runJvm | `Jvm.runJvmRes => some (.standard (progArgIdx := 4) (fuelArgIdx := 3) (stateArgIdx := 5))
+  | `Jvm.runJvm | `Jvm.runJvmRes =>
+    some (.standard (progArgIdx := 4) (fuelArgIdx := 3) (stateArgIdx := 5) (handlersArgIdx? := none))
+  | `Jvm.runJvmWithHandlers | `Jvm.runJvmResWithHandlers =>
+    some (.standard (progArgIdx := 6) (fuelArgIdx := 5) (stateArgIdx := 7) (handlersArgIdx? := some 3))
   | `Jvm.runJvmFast | `Jvm.runJvmResFast | `Jvm.runJvmValFast =>
-    some (.fast (fuelArgIdx := 3) (progArgIdx := 4) (pcArgIdx := 5) (instrsArgIdx := 6))
+    some (.fast (fuelArgIdx := 3) (progArgIdx := 4) (pcArgIdx := 5) (instrsArgIdx := 6) (handlersArgIdx? := none))
+  | `Jvm.runJvmResWithHandlersFast =>
+    some (.fast (fuelArgIdx := 5) (progArgIdx := 6) (pcArgIdx := 7) (instrsArgIdx := 8) (handlersArgIdx? := some 3))
   | _ =>
     match depth with
     | 0 => none
@@ -94,15 +99,18 @@ private def resolveJvmExecKind (env : Environment) (fn : Name) (depth : Nat := 4
               | _ => none
             else
               some (lamCount + (canonIdx - headArgs.size))
+          let mapOptArg : Option Nat → Option (Option Nat)
+            | none => some none
+            | some idx => (mapArg idx).map some
           match resolveJvmExecKind env inner d with
-          | some (.standard pIdx fIdx sIdx) =>
-            match mapArg pIdx, mapArg fIdx, mapArg sIdx with
-            | some p', some f', some s' => return some (.standard p' f' s')
-            | _, _, _ => return none
-          | some (.fast fIdx pIdx pcIdx iIdx) =>
-            match mapArg fIdx, mapArg pIdx, mapArg pcIdx, mapArg iIdx with
-            | some f', some p', some pc', some i' => return some (.fast f' p' pc' i')
+          | some (.standard pIdx fIdx sIdx hIdx?) =>
+            match mapArg pIdx, mapArg fIdx, mapArg sIdx, mapOptArg hIdx? with
+            | some p', some f', some s', some h' => return some (.standard p' f' s' h')
             | _, _, _, _ => return none
+          | some (.fast fIdx pIdx pcIdx iIdx hIdx?) =>
+            match mapArg fIdx, mapArg pIdx, mapArg pcIdx, mapArg iIdx, mapOptArg hIdx? with
+            | some f', some p', some pc', some i', some h' => return some (.fast f' p' pc' i' h')
+            | _, _, _, _, _ => return none
           | none => return none
         | none => return none
       | _ => none
@@ -171,6 +179,8 @@ def executesProg (env : Environment) (ty : Expr) (progName : Name) : Bool :=
 open Lean in
 private def isJvmStepperConst (c : Name) : Bool :=
   c == `Jvm.stepInstr ||
+  c == `Jvm.dispatchException ||
+  c == `Jvm.handlerMatches ||
   c == `Jvm.stepListAt ||
   c == `Jvm.stepListAtClean ||
   c == `Jvm.stepBlock ||
@@ -820,11 +830,44 @@ private def stateStartsAtPcZeroM (env : Environment) (stExpr : Expr) : MetaM Boo
   let pcProj := mkProj `Jvm.JvmState 0 st'
   isZeroNatM env pcProj
 
+open Lean in
+/-- If `progName` (ending in `_prog`) has a companion lifted `<base>_handlers` definition in `env`,
+returns `some <base>_handlers`. -/
+def expectedHandlersConst? (env : Environment) (progName : Name) : Option Name :=
+  match progName with
+  | .str pre s =>
+    if s.endsWith "_prog" then
+      let hName := .str pre ((s.dropEnd 5).toString ++ "_handlers")
+      if env.contains hName then some hName else none
+    else none
+  | _ => none
+
 open Lean Meta in
-private def isDirectExecOfM (env : Environment) (e : Expr) (progName : Name)
-    (minFuel : Nat := 1) (allowFast : Bool := true) : MetaM Bool := do
+private def handlersArgMatchesM (env : Environment) (progName : Name) (args : Array Expr)
+    (handlersArgIdx? : Option Nat) : MetaM Bool := do
+  match expectedHandlersConst? env progName, handlersArgIdx? with
+  | some expectedH, some hIdx =>
+    if h : hIdx < args.size then
+      isExactProgConstM args[hIdx] expectedH
+    else
+      return false
+  | some _, none => return false
+  | none, none => return true
+  | none, some hIdx =>
+    if h : hIdx < args.size then
+      let hW ← whnfSafeNoExec env args[hIdx]
+      return hW.isAppOfArity ``List.nil 1
+    else
+      return false
+
+open Lean Meta in
+/-- Checks whether `e` is a direct PC-0 execution of `progName` (with exact companion `_handlers`
+when present). Returns `some true` for `*WithHandlers` executors, `some false` for plain executors,
+and `none` otherwise. -/
+private def directExecHandlersModeM (env : Environment) (e : Expr) (progName : Name)
+    (minFuel : Nat := 1) (allowFast : Bool := true) : MetaM (Option Bool) := do
   let e' ← stripTrivialWrappers e
-  if !e'.isApp then return false
+  if !e'.isApp then return none
   let fuelOk (fuelExpr : Expr) : MetaM Bool := do
     if minFuel ≤ 1 then
       return !(← isZeroNatM env fuelExpr)
@@ -833,22 +876,31 @@ private def isDirectExecOfM (env : Environment) (e : Expr) (progName : Name)
       | some k => return minFuel ≤ k
       | none => return false
   match e'.getAppFn.constName? >>= (resolveJvmExecKind env ·) with
-  | none => return false
-  | some (.standard progIdx fuelIdx stateIdx) =>
+  | none => return none
+  | some (.standard progIdx fuelIdx stateIdx hIdx?) =>
     let args := e'.getAppArgs
-    if !(progIdx < args.size && fuelIdx < args.size && stateIdx < args.size) then return false
-    if !(← isExactProgConstM args[progIdx]! progName) then return false
-    if !(← fuelOk args[fuelIdx]!) then return false
-    stateStartsAtPcZeroM env args[stateIdx]!
-  | some (.fast fuelIdx progIdx pcIdx instrsIdx) =>
-    if !allowFast then return false
+    if !(progIdx < args.size && fuelIdx < args.size && stateIdx < args.size) then return none
+    if !(← isExactProgConstM args[progIdx]! progName) then return none
+    if !(← handlersArgMatchesM env progName args hIdx?) then return none
+    if !(← fuelOk args[fuelIdx]!) then return none
+    if !(← stateStartsAtPcZeroM env args[stateIdx]!) then return none
+    return some hIdx?.isSome
+  | some (.fast fuelIdx progIdx pcIdx instrsIdx hIdx?) =>
+    if !allowFast then return none
     let args := e'.getAppArgs
     if !(fuelIdx < args.size && progIdx < args.size && pcIdx < args.size && instrsIdx < args.size) then
-      return false
-    if !(← fuelOk args[fuelIdx]!) then return false
-    if !(← isZeroNatM env args[pcIdx]!) then return false
-    if !(← isExactProgConstM args[progIdx]! progName) then return false
-    isExactProgConstM args[instrsIdx]! progName
+      return none
+    if !(← handlersArgMatchesM env progName args hIdx?) then return none
+    if !(← fuelOk args[fuelIdx]!) then return none
+    if !(← isZeroNatM env args[pcIdx]!) then return none
+    if !(← isExactProgConstM args[progIdx]! progName) then return none
+    if !(← isExactProgConstM args[instrsIdx]! progName) then return none
+    return some hIdx?.isSome
+
+open Lean Meta in
+private def isDirectExecOfM (env : Environment) (e : Expr) (progName : Name)
+    (minFuel : Nat := 1) (allowFast : Bool := true) : MetaM Bool := do
+  return (← directExecHandlersModeM env e progName minFuel allowFast).isSome
 
 open Lean in
 private def isGroundCtorApp (env : Environment) (e : Expr) : Bool :=
@@ -1042,7 +1094,7 @@ private def isNonConstOptionMapExecOfM (env : Environment) (e : Expr) (progName 
     let fn := e'.getArg! 2
     let inner := e'.getArg! 3
     if !(← fnUsesItsArgM env fn) then return false
-    isDirectExecOfM env inner progName
+    return (← directExecHandlersModeM env inner progName) == some false
   else
     return false
 
@@ -1151,7 +1203,7 @@ private def isNonTrivialTrapExecOfM (env : Environment) (e : Expr) (progName : N
   if !(← isDirectExecOfM env e progName minFuel (allowFast := false)) then return false
   let e' ← stripTrivialWrappers e
   match e'.getAppFn.constName? >>= (resolveJvmExecKind env ·) with
-  | some (.standard _ _ stateIdx) =>
+  | some (.standard _ _ stateIdx _) =>
     let args := e'.getAppArgs
     if h : stateIdx < args.size then
       if let some entrySlot := progEntryLocalSlot? env progName then
@@ -1352,36 +1404,143 @@ private def getMatcherInfoKernel? (env : Environment) (declName : Name) : Option
   }
 
 open Lean Meta in
-/-- Checks whether a conclusion expression proves a direct trapping (`= none`) equation for `progName`,
-or `False` (for unreachable secondary arms of `match`/`if`). -/
+private def isBareExistentialFVar (e : Expr) (exFVars : Array FVarId) : Bool :=
+  match e.consumeMData with
+  | .fvar fv => exFVars.contains fv
+  | _ => false
+
+open Lean Meta in
+/-- Checks whether an inner outcome expression (either `JvmExecOutcome Ext` or
+`JvmExecOutcome Ext × JvmState Ext Heap`) is definitely a `.returned` or `.thrown` outcome along
+every branch. Returns `(allOutcome, anyReturned)`. -/
+private partial def classifyOutcomeExprM (env : Environment) (e : Expr)
+    (exFVars : Array FVarId := #[]) (depth : Nat := 6) : MetaM (Bool × Bool) := do
+  let eW ← whnfSafeNoExec env e
+  if isBareExistentialFVar eW exFVars then return (false, false)
+  let fn := eW.getAppFn.consumeMData
+  if fn.isConstOf `Jvm.JvmExecOutcome.returned then
+    return (true, true)
+  if fn.isConstOf `Jvm.JvmExecOutcome.thrown then
+    return (true, false)
+  if eW.isAppOfArity ``Prod.mk 4 then
+    return ← classifyOutcomeExprM env (eW.getArg! 2) exFVars depth
+  match depth with
+  | 0 => return (false, false)
+  | d + 1 =>
+    if eW.isAppOfArity ``ite 5 then
+      let (a1, r1) ← classifyOutcomeExprM env (eW.getArg! 3) exFVars d
+      let (a2, r2) ← classifyOutcomeExprM env (eW.getArg! 4) exFVars d
+      return (a1 && a2, r1 || r2)
+    else if eW.isAppOfArity ``dite 5 then
+      let (a1, r1) ← lambdaBoundedTelescope (eW.getArg! 3) 1 fun _ b => classifyOutcomeExprM env b exFVars d
+      let (a2, r2) ← lambdaBoundedTelescope (eW.getArg! 4) 1 fun _ b => classifyOutcomeExprM env b exFVars d
+      return (a1 && a2, r1 || r2)
+    else if eW.isAppOfArity ``cond 4 then
+      let (a1, r1) ← classifyOutcomeExprM env (eW.getArg! 2) exFVars d
+      let (a2, r2) ← classifyOutcomeExprM env (eW.getArg! 3) exFVars d
+      return (a1 && a2, r1 || r2)
+    else
+      match eW.getAppFn.constName? >>= (getMatcherInfoKernel? env ·) with
+      | some info =>
+        let args := eW.getAppArgs
+        let numAlts := info.altNumParams.size
+        let firstAlt := info.getFirstAltPos
+        if numAlts == 0 || firstAlt + numAlts > args.size then return (false, false)
+        let mut allOk := true
+        let mut anyRet := false
+        for i in List.range numAlts do
+          let res? ← withAltBody args[firstAlt + i]! info.altNumParams[i]! fun body =>
+            classifyOutcomeExprM env body exFVars d
+          match res? with
+          | some (a, r) => allOk := allOk && a; anyRet := anyRet || r
+          | none => allOk := false
+        return (allOk, anyRet)
+      | none => return (false, false)
+
+open Lean Meta in
+/-- Positive structural check for `*WithHandlers` results: every branch is `Option.some` of a
+concrete `.returned` or `.thrown` outcome. Returns `(allSomeOutcome, anyReturned)`. -/
+private partial def isDefinitelySomeOutcomeM (env : Environment) (e : Expr)
+    (exFVars : Array FVarId := #[]) (depth : Nat := 6) : MetaM (Bool × Bool) := do
+  let eW ← whnfSafeNoExec env e
+  if isBareExistentialFVar eW exFVars then return (false, false)
+  if eW.isAppOfArity ``Option.some 2 then
+    return ← classifyOutcomeExprM env (eW.getArg! 1) exFVars depth
+  if isOptionNoneExpr eW then return (false, false)
+  match depth with
+  | 0 => return (false, false)
+  | d + 1 =>
+    if eW.isAppOfArity ``ite 5 then
+      let (a1, r1) ← isDefinitelySomeOutcomeM env (eW.getArg! 3) exFVars d
+      let (a2, r2) ← isDefinitelySomeOutcomeM env (eW.getArg! 4) exFVars d
+      return (a1 && a2, r1 || r2)
+    else if eW.isAppOfArity ``dite 5 then
+      let (a1, r1) ← lambdaBoundedTelescope (eW.getArg! 3) 1 fun _ b => isDefinitelySomeOutcomeM env b exFVars d
+      let (a2, r2) ← lambdaBoundedTelescope (eW.getArg! 4) 1 fun _ b => isDefinitelySomeOutcomeM env b exFVars d
+      return (a1 && a2, r1 || r2)
+    else if eW.isAppOfArity ``cond 4 then
+      let (a1, r1) ← isDefinitelySomeOutcomeM env (eW.getArg! 2) exFVars d
+      let (a2, r2) ← isDefinitelySomeOutcomeM env (eW.getArg! 3) exFVars d
+      return (a1 && a2, r1 || r2)
+    else
+      match eW.getAppFn.constName? >>= (getMatcherInfoKernel? env ·) with
+      | some info =>
+        let args := eW.getAppArgs
+        let numAlts := info.altNumParams.size
+        let firstAlt := info.getFirstAltPos
+        if numAlts == 0 || firstAlt + numAlts > args.size then return (false, false)
+        let mut allOk := true
+        let mut anyRet := false
+        for i in List.range numAlts do
+          let res? ← withAltBody args[firstAlt + i]! info.altNumParams[i]! fun body =>
+            isDefinitelySomeOutcomeM env body exFVars d
+          match res? with
+          | some (a, r) => allOk := allOk && a; anyRet := anyRet || r
+          | none => allOk := false
+        return (allOk, anyRet)
+      | none => return (false, false)
+
+open Lean Meta in
+/-- Checks whether a conclusion expression proves a direct trapping (`= none`) or throwing
+(`*WithHandlers = some (.thrown _, _)`) equation for `progName`, or `False` (for unreachable
+secondary arms of `match`/`if`). -/
 private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (progName : Name)
-    (minFuel : Nat) : MetaM Bool := do
+    (minFuel : Nat) (exFVars : Array FVarId := #[]) : MetaM Bool := do
   let e := e.consumeMData
   match e with
   | .letE n t v body _ =>
-    withLetDecl n t v fun fv => conclusionProvesTrapOfM env (body.instantiate1 fv) progName minFuel
+    withLetDecl n t v fun fv => conclusionProvesTrapOfM env (body.instantiate1 fv) progName minFuel exFVars
   | _ =>
     if e.isConstOf ``False then return true
+    else if e.isAppOfArity ``Exists 2 then
+      lambdaBoundedTelescope (e.getArg! 1) 1 fun xs body => do
+        if xs.size == 1 then
+          conclusionProvesTrapOfM env body progName minFuel (exFVars.push xs[0]!.fvarId!)
+        else return false
     else if e.isAppOf ``Prod.casesOn && e.getAppNumArgs ≥ 5 then
       lambdaBoundedTelescope (e.getArg! 4) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesTrapOfM env body progName minFuel else return false
+        if xs.size == 2 then conclusionProvesTrapOfM env body progName minFuel exFVars else return false
     else if e.isAppOf ``Prod.rec && e.getAppNumArgs ≥ 5 then
       lambdaBoundedTelescope (e.getArg! 3) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesTrapOfM env body progName minFuel else return false
+        if xs.size == 2 then conclusionProvesTrapOfM env body progName minFuel exFVars else return false
     else if e.isAppOfArity ``And 2 then
-      if ← conclusionProvesTrapOfM env (e.getArg! 0) progName minFuel then return true
-      conclusionProvesTrapOfM env (e.getArg! 1) progName minFuel
+      if ← conclusionProvesTrapOfM env (e.getArg! 0) progName minFuel exFVars then return true
+      conclusionProvesTrapOfM env (e.getArg! 1) progName minFuel exFVars
     else if e.isAppOfArity ``Eq 3 then
       let lhs ← stripTrivialWrappers (e.getArg! 1)
       let rhs ← stripTrivialWrappers (e.getArg! 2)
-      if ← isNonTrivialTrapExecOfM env lhs progName minFuel then
-        let rhsW ← whnfSafeNoExec env rhs
-        return isOptionNoneExpr rhsW
-      else if ← isNonTrivialTrapExecOfM env rhs progName minFuel then
-        let lhsW ← whnfSafeNoExec env lhs
-        return isOptionNoneExpr lhsW
-      else
-        return false
+      let checkSide (execSide resSide : Expr) : MetaM Bool := do
+        if ← isNonTrivialTrapExecOfM env execSide progName minFuel then
+          let resW ← whnfSafeNoExec env resSide
+          if isOptionNoneExpr resW then return true
+          if (← directExecHandlersModeM env execSide progName minFuel (allowFast := false)) == some true then
+            let (allOut, _) ← isDefinitelySomeOutcomeM env resW exFVars
+            return allOut
+          return false
+        else
+          return false
+      if ← checkSide lhs rhs then return true
+      checkSide rhs lhs
     else
       match e.getAppFn.constName? >>= (getMatcherInfoKernel? env ·) with
       | some info =>
@@ -1390,16 +1549,10 @@ private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (prog
         let firstAlt := info.getFirstAltPos
         if numAlts == 1 && firstAlt + 1 ≤ args.size then
           return (← withAltBody args[firstAlt]! info.altNumParams[0]! fun body =>
-            conclusionProvesTrapOfM env body progName minFuel).getD false
+            conclusionProvesTrapOfM env body progName minFuel exFVars).getD false
         else
           return false
       | none => return false
-
-open Lean Meta in
-private def isBareExistentialFVar (e : Expr) (exFVars : Array FVarId) : Bool :=
-  match e.consumeMData with
-  | .fvar fv => exFVars.contains fv
-  | _ => false
 
 open Lean Meta in
 /-- Positive structural check that an `Option` expression is definitely `Option.some _` along every branch.
@@ -1475,12 +1628,22 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
       let lhs ← stripTrivialWrappers (e.getArg! 1)
       let rhs ← stripTrivialWrappers (e.getArg! 2)
       if lhs == rhs then return false
-      else if ← isDirectExecOfM env lhs progName then
+      else if let some withHandlers ← directExecHandlersModeM env lhs progName then
         let rhsW ← whnfSafeNoExec env rhs
-        return rhsW != lhs && (← isDefinitelySomeM env rhsW exFVars)
-      else if ← isDirectExecOfM env rhs progName then
+        if rhsW == lhs then return false
+        if withHandlers then
+          let (allOut, anyRet) ← isDefinitelySomeOutcomeM env rhsW exFVars
+          return allOut && anyRet
+        else
+          isDefinitelySomeM env rhsW exFVars
+      else if let some withHandlers ← directExecHandlersModeM env rhs progName then
         let lhsW ← whnfSafeNoExec env lhs
-        return lhsW != rhs && (← isDefinitelySomeM env lhsW exFVars)
+        if lhsW == rhs then return false
+        if withHandlers then
+          let (allOut, anyRet) ← isDefinitelySomeOutcomeM env lhsW exFVars
+          return allOut && anyRet
+        else
+          isDefinitelySomeM env lhsW exFVars
       else if ← isNonConstOptionMapExecOfM env lhs progName then
         isDefinitelySomeM env rhs exFVars
       else if ← isNonConstOptionMapExecOfM env rhs progName then
@@ -1753,6 +1916,10 @@ elab "#audit_jvm_equiv_axioms" verifNs:ident bytecodeNs:ident : command => do
       if env.getModuleIdxFor? n != some bytecodeModIdx then
         logError m!"lifted JVM program {n} must originate from bytecode module `{bytecodeMod}`"
         continue
+      if let some hName := expectedHandlersConst? env n then
+        if env.getModuleIdxFor? hName != some bytecodeModIdx then
+          logError m!"lifted JVM exception handlers {hName} must originate from bytecode module `{bytecodeMod}`"
+          continue
       bytecodeProgs := bytecodeProgs + 1
       unless provenProgs.contains n do
         logError m!"lifted JVM program {n} has no non-trivial JVM execution equivalence theorem in {verifPrefix}"
