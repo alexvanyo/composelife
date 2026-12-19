@@ -112,7 +112,7 @@ jacoco = "0.8.15"
 #jetbrainsNavigationEvent
 jetbrainsNavigationEvent = "1.1.0"
 #jetbrainsCompose
-jetbrainsCompose = "1.13.0"
+jetbrainsCompose = "1.14.0-alpha01"
 #jetbrainsCompose
 jetbrainsComposeGradlePlugin = "1.13.0"
 #jetbrainsComposeMaterialIconsExtended
