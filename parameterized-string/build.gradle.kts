@@ -26,8 +26,26 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "ParameterizedString:static"
+    packageName = "com.alexvanyo.composelife.parameterizedstring"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_jbKt.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_jbNonAndroidKt.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedString\$BasicString.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$ParameterizedStringArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$StringArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$IntArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$FloatArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$DoubleArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$CharArg.class",
+    )
 }
 
 kotlin {
@@ -110,6 +128,7 @@ kotlin {
         val desktopTest = getByName("desktopTest") {
             dependsOn(jvmTest)
             dependencies {
+                implementation(projects.leanTestFixtures)
                 implementation(compose.desktop.currentOs)
             }
         }
