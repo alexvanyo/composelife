@@ -239,6 +239,65 @@ class JvmExceptionTableVerificationTests {
         }
     }
 
+    @Test
+    fun reusable_auto_stepping_tactics_verify_normal_and_exception_methods() {
+        val repoRoot = findRepoRootForExcTest()
+        val jvmLeanDir = repoRoot.resolve("jvm-lean")
+        val auditor = LeanReplayAuditor.ensureBinary(repoRoot = repoRoot, leanDir = jvmLeanDir)
+        val tempDir = Files.createTempDirectory("composelife-jvm-tactics-")
+        try {
+            val bytecodeLean = tempDir.resolve("ExcBytecode.lean")
+            liftFixtureClass(repoRoot = repoRoot, tempDir = tempDir, outputLean = bytecodeLean)
+
+            val libDir = tempDir.resolve("lib")
+            Files.createDirectories(libDir)
+            val leanEnv = leanEnvWith(jvmLeanDir = jvmLeanDir, libDir = libDir, sysroot = auditor.sysroot)
+
+            runExcCommand(
+                workingDir = tempDir,
+                env = leanEnv,
+                command = listOf(
+                    "lean",
+                    bytecodeLean.toString(),
+                    "-o",
+                    libDir.resolve("ExcBytecode.olean").toString(),
+                ),
+            )
+
+            val tacticProofLean = tempDir.resolve("TacticProofs.lean")
+            tacticProofLean.writeText(buildTacticProofsLean())
+            runExcCommand(
+                workingDir = tempDir,
+                env = leanEnv,
+                command = listOf(
+                    "lean",
+                    tacticProofLean.toString(),
+                    "-o",
+                    libDir.resolve("TacticProofs.olean").toString(),
+                ),
+            )
+
+            val auditOut = LeanReplayAuditor.runAudit(
+                workingDir = tempDir,
+                env = leanEnv,
+                auditor = auditor,
+                args = listOf(
+                    "--jvm-equiv",
+                    "TacticProofs",
+                    "--verif-ns",
+                    "TacticProofs",
+                    "--bytecode-ns",
+                    "ExcBytecode",
+                    "--bytecode-mod",
+                    "ExcBytecode",
+                ),
+            )
+            assertTrue(auditOut.contains("jvm-equiv OK"), "Expected jvm-equiv OK, got:\n$auditOut")
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
+
     private fun liftFixtureClass(repoRoot: Path, tempDir: Path, outputLean: Path) {
         val classResPath = "com/alexvanyo/composelife/lean/JvmExceptionFixtures.class"
         val classBytes = javaClass.classLoader.getResourceAsStream(classResPath)?.use { it.readBytes() }
@@ -268,12 +327,17 @@ class JvmExceptionTableVerificationTests {
     }
 }
 
-private fun buildCommonHooksLean(): String = """
-import Jvm.Semantics
-import Jvm.FastExec
-import Jvm.Audit
-import ExcBytecode
-
+private fun buildCommonHooksLean(extraImport: String = ""): String = buildString {
+    appendLine("import Jvm.Semantics")
+    appendLine("import Jvm.FastExec")
+    appendLine("import Jvm.Audit")
+    if (extraImport.isNotEmpty()) {
+        appendLine("import $extraImport")
+    }
+    appendLine("import ExcBytecode")
+    appendLine()
+    append(
+        """
 def excIsSubtypeOf (sub sup : String) : Bool :=
   sub == sup ||
   sup == "java/lang/Object" ||
@@ -310,7 +374,9 @@ def excHooks : Jvm.JvmHooks Empty Unit := {
         .inl (some { st with pc := st.pc + 1, stack := .i32 (x + 5) :: rest })
     | _, _, _ => .inr none
 }
-""".trimIndent()
+        """.trimIndent(),
+    )
+}
 
 private fun buildValidExceptionProofsLean(): String = buildString {
     appendLine(buildCommonHooksLean())
@@ -435,6 +501,75 @@ private fun buildValidExceptionProofsLean(): String = buildString {
     appendLine("end ExcProofs")
     appendLine()
     appendLine("#audit_jvm_equiv_axioms ExcProofs ExcBytecode")
+}
+
+private fun buildTacticProofsLean(): String = buildString {
+    appendLine(buildCommonHooksLean(extraImport = "Jvm.Tactics"))
+    appendLine()
+    appendLine("namespace TacticProofs")
+    appendLine()
+    appendLine("theorem init_tactic :")
+    appendLine("    ∃ st', Jvm.runJvmRes excHooks 20")
+    appendLine("      ExcBytecode.com_alexvanyo_composelife_lean_JvmExceptionFixtures_prog")
+    appendLine("      (Jvm.initJvmState [(0, .heapRef 0)] (heap := ())")
+    appendLine("        (jvmHeap := (({} : Jvm.JvmHeap Empty).alloc")
+    appendLine("          (.instance \"com/alexvanyo/composelife/lean/JvmExceptionFixtures\" [])).2)) =")
+    appendLine("      some (.unit, st') := by")
+    appendLine("  jvm_auto_step")
+    appendLine()
+    appendLine("theorem clinit_tactic :")
+    appendLine("    ∃ st', Jvm.runJvmRes excHooks 20 ExcBytecode.clinit_JvmExceptionFixtures_prog")
+    appendLine("      (Jvm.initJvmState [] (heap := ())) = some (.unit, st') := by")
+    appendLine("  jvm_auto_step")
+    appendLine()
+    appendLine("theorem externalCallPlaceholder_symbolic_tactic (x : UInt32) :")
+    appendLine("    ∃ st', Jvm.runJvmRes excHooks 20 ExcBytecode.externalCallPlaceholder_prog")
+    appendLine("      (Jvm.initJvmState [(0, .i32 x)] (heap := ())) = some (.i32 (x + 5), st') := by")
+    appendLine("  jvm_auto_step")
+    appendLine()
+    appendLine("theorem tryCatchMultiHandler_step_to_tactic :")
+    appendLine("    ∃ st', Jvm.runJvmResWithHandlers excHooks")
+    appendLine("      ExcBytecode.tryCatchMultiHandler_handlers (fun _ _ => none)")
+    appendLine("      100 ExcBytecode.tryCatchMultiHandler_prog (Jvm.initJvmState [(0, .i32 2)] (heap := ())) =")
+    appendLine("      some (.returned (.i32 2), st') := by")
+    appendLine("  jvm_to_fast")
+    appendLine("  jvm_step_to 2")
+    appendLine("  jvm_step_n 2")
+    appendLine("  jvm_auto_step")
+    appendLine()
+    appendLine("private def symCounterHeap (c : UInt32) : Jvm.JvmHeap Empty :=")
+    appendLine("  (({} : Jvm.JvmHeap Empty).alloc")
+    appendLine("    (.instance \"com/alexvanyo/composelife/lean/ExceptionCounter\" [(\"count\", .i32 c)])).2")
+    appendLine()
+    appendLine("theorem tryFinallyAndRethrow_symbolic_tactic (c : UInt32) (shouldThrow : Bool) :")
+    appendLine("    ∃ st', Jvm.runJvmResWithHandlers excHooks")
+    appendLine("      ExcBytecode.tryFinallyAndRethrow_handlers (fun _ _ => none)")
+    appendLine("      100 ExcBytecode.tryFinallyAndRethrow_prog")
+    appendLine("      (Jvm.initJvmState [(0, .heapRef 0), (1, .i32 (if shouldThrow then 1 else 0))]")
+    appendLine("        (heap := ()) (jvmHeap := symCounterHeap c)) =")
+    appendLine("      some (if shouldThrow then .thrown (.heapRef 1) else .returned (.i32 42), st') ∧")
+    appendLine("      st'.jvmHeap.get? 0 =")
+    appendLine("        some (.instance \"com/alexvanyo/composelife/lean/ExceptionCounter\"")
+    appendLine("          [(\"count\", .i32 (c + 1))]) := by")
+    appendLine("  cases shouldThrow <;> (jvm_auto_step; rfl)")
+    appendLine()
+    appendLine("theorem nestedTryCatch_tactic :")
+    appendLine("    ∃ st', Jvm.runJvmResWithHandlers excHooks")
+    appendLine("      ExcBytecode.nestedTryCatch_handlers (fun _ _ => none)")
+    appendLine("      100 ExcBytecode.nestedTryCatch_prog (Jvm.initJvmState [(0, .i32 1)] (heap := ())) =")
+    appendLine("      some (.returned (.i32 10), st') := by")
+    appendLine("  jvm_auto_step")
+    appendLine()
+    appendLine("theorem tryCatchAroundCall_symbolic_tactic (x : UInt32) :")
+    appendLine("    ∃ st', Jvm.runJvmResWithHandlers excHooks")
+    appendLine("      ExcBytecode.tryCatchAroundCall_handlers (fun _ _ => none)")
+    appendLine("      100 ExcBytecode.tryCatchAroundCall_prog (Jvm.initJvmState [(0, .i32 x)] (heap := ())) =")
+    appendLine("      some (.returned (.i32 (x + 5)), st') := by")
+    appendLine("  jvm_auto_step")
+    appendLine()
+    appendLine("end TacticProofs")
+    appendLine()
+    appendLine("#audit_jvm_equiv_axioms TacticProofs ExcBytecode")
 }
 
 private fun buildAdversarialExceptionProofLean(badTheorem: String): String = buildString {
