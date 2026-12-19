@@ -86,4 +86,14 @@ inductive JvmInstr where
   | ireturn | lreturn | areturn | freturn | dreturn | vreturn
   deriving Repr, Inhabited
 
+/-- A single JVM exception-table entry (`Code_attribute.exception_table`, JVMS §4.7.3),
+with byte offsets mapped to lifted instruction indices (`fromPc ≤ pc < toPc`).
+`catchType? = none` represents `catch_type = 0` (`any`, e.g. `finally` blocks). -/
+structure JvmExceptionHandler where
+  fromPc : Nat
+  toPc : Nat
+  handlerPc : Nat
+  catchType? : Option String := none
+  deriving Repr, DecidableEq, Inhabited
+
 end Jvm

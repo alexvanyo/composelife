@@ -1679,4 +1679,280 @@ theorem runJvmResFast_at_branch_cons {Ext Heap : Type} (hooks : JvmHooks Ext Hea
       evalResBranchInstrCons hooks f1 prog pc instr rest st := by
   cases instr <;> simp [isBranchInstr] at hbr <;> simp [runJvmResFast, evalResBranchInstrCons, isBranchInstr]
 
+/-! ### Fast Exception-Table Execution (`runJvmResWithHandlersFast`) -/
+
+/-- Fast instruction-cursor version of `runJvmResWithHandlers` avoiding O(pc) `prog[pc]?`
+indexing on sequential steps while remaining 100% sound with respect to `runJvmResWithHandlers`. -/
+def runJvmResWithHandlersFast {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler)
+    (throwHook : JvmThrowHook Ext Heap := fun _ _ => none) :
+    Nat → List JvmInstr → Nat → List JvmInstr → JvmState Ext Heap →
+      Option (JvmExecOutcome Ext × JvmState Ext Heap)
+  | 0, _, _, _, _ => none
+  | _, _, _, [], _ => none
+  | f1 + 1, prog, pc, instr :: rest, st =>
+    match instr with
+    | .athrow =>
+      match st.stack with
+      | exVal :: _ =>
+        match dispatchException hooks handlers pc { st with pc := pc } exVal with
+        | some (.inl st') =>
+          runJvmResWithHandlersFast hooks handlers throwHook f1 prog st'.pc (prog.drop st'.pc) st'
+        | some (.inr ex) => some (.thrown ex, { st with pc := pc })
+        | none => none
+      | _ => none
+    | _ =>
+      if isBranchInstr instr then
+        dispatchBranch hooks pc instr st.stack
+          (fun target s =>
+            runJvmResWithHandlersFast hooks handlers throwHook f1 prog target (prog.drop target)
+              { st with pc := target, stack := s })
+          (fun s =>
+            runJvmResWithHandlersFast hooks handlers throwHook f1 prog (pc + 1) rest
+              { st with pc := pc + 1, stack := s })
+      else
+        let st0 := { st with pc := pc }
+        match if canThrowInstr instr then throwHook st0 instr else none with
+        | some (exVal, jh', hp') =>
+          let stThrown := { st0 with jvmHeap := jh', heap := hp' }
+          match dispatchException hooks handlers pc stThrown exVal with
+          | some (.inl st') =>
+            runJvmResWithHandlersFast hooks handlers throwHook f1 prog st'.pc (prog.drop st'.pc) st'
+          | some (.inr ex) => some (.thrown ex, stThrown)
+          | none => none
+        | none =>
+          match stepInstr hooks instr st0 with
+          | .inl (some st') =>
+            if st'.pc = pc + 1 then
+              runJvmResWithHandlersFast hooks handlers throwHook f1 prog (pc + 1) rest st'
+            else
+              runJvmResWithHandlersFast hooks handlers throwHook f1 prog st'.pc (prog.drop st'.pc) st'
+          | .inl none => none
+          | .inr (some v) => some (.returned v, st0)
+          | .inr none => none
+
+private theorem runJvmResWithHandlers_nonbranch {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler) (throwHook : JvmThrowHook Ext Heap)
+    (f1 : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap) (instr : JvmInstr)
+    (hget : prog[st.pc]? = some instr) (hnbr : isBranchInstr instr = false)
+    (hnt : instr ≠ .athrow) :
+    runJvmResWithHandlers hooks handlers throwHook (f1 + 1) prog st =
+      match if canThrowInstr instr then throwHook st instr else none with
+      | some (exVal, jh', hp') =>
+        let stThrown := { st with jvmHeap := jh', heap := hp' }
+        match dispatchException hooks handlers st.pc stThrown exVal with
+        | some (.inl st') => runJvmResWithHandlers hooks handlers throwHook f1 prog st'
+        | some (.inr ex) => some (.thrown ex, stThrown)
+        | none => none
+      | none =>
+        match stepInstr hooks instr st with
+        | .inl (some st') => runJvmResWithHandlers hooks handlers throwHook f1 prog st'
+        | .inl none => none
+        | .inr (some res) => some (.returned res, st)
+        | .inr none => none := by
+  cases instr <;> simp [isBranchInstr] at hnbr <;> try contradiction
+  all_goals simp only [runJvmResWithHandlers, hget]; rfl
+
+private theorem runJvmResWithHandlers_branch_of_evalBranchTarget {Ext Heap : Type}
+    (hooks : JvmHooks Ext Heap) (handlers : List JvmExceptionHandler)
+    (throwHook : JvmThrowHook Ext Heap) {f1 : Nat} {prog : List JvmInstr}
+    {st : JvmState Ext Heap} {instr : JvmInstr}
+    (hget : prog[st.pc]? = some instr) (hbr : isBranchInstr instr = true) :
+    runJvmResWithHandlers hooks handlers throwHook (f1 + 1) prog st =
+      match evalBranchTarget hooks st.pc instr st.stack with
+      | some (_, nextPc, s') =>
+        runJvmResWithHandlers hooks handlers throwHook f1 prog { st with pc := nextPc, stack := s' }
+      | none => none := by
+  cases instr <;> simp [isBranchInstr] at hbr <;>
+    simp only [runJvmResWithHandlers, evalBranchTarget, dispatchBranch, hget]
+  all_goals first
+  | rfl
+  | (rcases st.stack with _ | ⟨v0, s0⟩ <;> try rfl
+     all_goals first
+     | ((dsimp only; split <;> rfl); done)
+     | ((dsimp only; cases h0 : hooks.isZero? v0 with | none => simp | some b => cases b <;> simp); done)
+     | ((dsimp only; cases h0 : v0.asI32? <;> simp <;> try (split <;> rfl)); done)
+     | (rcases s0 with _ | ⟨v1, s⟩ <;> try rfl
+        dsimp only
+        first
+        | ((cases h1 : v1.asI32? with
+           | none => simp
+           | some _ => cases h0 : v0.asI32? with
+             | none => simp
+             | some _ => simp; split <;> rfl); done)
+        | ((cases h1 : JvmVal.refEq? hooks.beqRefExt v1 v0 hooks.extDisjointFromHeap with
+           | none => simp
+           | some b => cases b <;> simp); done)))
+
+theorem runJvmResWithHandlers_of_fast {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler) (throwHook : JvmThrowHook Ext Heap)
+    (fuel : Nat) (prog : List JvmInstr) (pc : Nat) (instrs : List JvmInstr)
+    (st : JvmState Ext Heap) (res : JvmExecOutcome Ext × JvmState Ext Heap)
+    (hpc : st.pc = pc) (hdrop : prog.drop pc = instrs)
+    (hfast : runJvmResWithHandlersFast hooks handlers throwHook fuel prog pc instrs st = some res) :
+    runJvmResWithHandlers hooks handlers throwHook fuel prog st = some res := by
+  induction fuel generalizing pc instrs st with
+  | zero => simp [runJvmResWithHandlersFast] at hfast
+  | succ f1 ih =>
+    rcases instrs with _ | ⟨instr, rest⟩
+    · simp [runJvmResWithHandlersFast] at hfast
+    · have h0 : prog[st.pc]? = some instr := by
+        have hg : (prog.drop pc)[0]? = prog[pc]? := by simp [List.getElem?_drop]
+        rw [hpc, ← hg, hdrop]; rfl
+      have hst : { st with pc := pc } = st := by cases st; cases hpc; rfl
+      by_cases hath : instr = .athrow
+      · subst hath
+        simp only [runJvmResWithHandlers, h0]
+        simp only [runJvmResWithHandlersFast, hst] at hfast
+        rw [← hpc] at hfast
+        rcases hstk : st.stack with _ | ⟨exVal, restS⟩
+        · simp [hstk] at hfast
+        · simp only [hstk] at hfast ⊢
+          cases hd : dispatchException hooks handlers st.pc st exVal with
+          | none => simp [hd] at hfast
+          | some out =>
+            simp only [hd] at hfast ⊢
+            cases out with
+            | inl st' => exact ih st'.pc (prog.drop st'.pc) st' rfl rfl hfast
+            | inr ex => exact hfast
+      · by_cases hbr : isBranchInstr instr
+        · rw [runJvmResWithHandlers_branch_of_evalBranchTarget hooks handlers throwHook h0 hbr, hpc]
+          have hfastBr :
+              (match evalBranchTarget hooks pc instr st.stack with
+              | some (true, target, s) =>
+                runJvmResWithHandlersFast hooks handlers throwHook f1 prog target (prog.drop target)
+                  { st with pc := target, stack := s }
+              | some (false, _, s) =>
+                runJvmResWithHandlersFast hooks handlers throwHook f1 prog (pc + 1) rest
+                  { st with pc := pc + 1, stack := s }
+              | none => none) = some res := by
+            rw [← dispatchBranch_eq_evalBranchTarget]
+            cases instr <;> simp [isBranchInstr] at hbr <;>
+              simpa [runJvmResWithHandlersFast, isBranchInstr] using hfast
+          cases hev : evalBranchTarget hooks pc instr st.stack with
+          | none => simp [hev] at hfastBr
+          | some x =>
+            rcases x with ⟨taken, nextPc, s'⟩
+            simp only [hev] at hfastBr ⊢
+            cases taken with
+            | true => exact ih nextPc (prog.drop nextPc) { st with pc := nextPc, stack := s' } rfl rfl hfastBr
+            | false =>
+              have hnpc := evalBranchTarget_false_pc hooks hev
+              subst hnpc
+              exact ih (pc + 1) rest { st with pc := pc + 1, stack := s' } rfl
+                (by rw [← List.drop_drop, hdrop]; rfl) hfastBr
+        · have hbrf : isBranchInstr instr = false := Bool.eq_false_iff.mpr hbr
+          rw [runJvmResWithHandlers_nonbranch hooks handlers throwHook f1 prog st instr h0 hbrf hath]
+          have hf :
+              (match if canThrowInstr instr then throwHook st instr else none with
+              | some (exVal, jh', hp') =>
+                let stThrown := { st with jvmHeap := jh', heap := hp' }
+                match dispatchException hooks handlers pc stThrown exVal with
+                | some (.inl st') =>
+                  runJvmResWithHandlersFast hooks handlers throwHook f1 prog st'.pc (prog.drop st'.pc) st'
+                | some (.inr ex) => some (.thrown ex, stThrown)
+                | none => none
+              | none =>
+                match stepInstr hooks instr st with
+                | .inl (some st') =>
+                  if st'.pc = pc + 1 then
+                    runJvmResWithHandlersFast hooks handlers throwHook f1 prog (pc + 1) rest st'
+                  else
+                    runJvmResWithHandlersFast hooks handlers throwHook f1 prog st'.pc (prog.drop st'.pc) st'
+                | .inl none => none
+                | .inr (some v) => some (.returned v, st)
+                | .inr none => none) = some res := by
+            cases instr <;> try contradiction
+            all_goals simp only [runJvmResWithHandlersFast, hbrf, Bool.false_eq_true, ↓reduceIte, ← hpc] at hfast ⊢
+            all_goals exact hfast
+          cases hth : (if canThrowInstr instr then throwHook st instr else none) with
+          | some thr =>
+            rcases thr with ⟨exVal, jh', hp'⟩
+            simp only [hth] at hf ⊢
+            rw [← hpc] at hf
+            cases hd : dispatchException hooks handlers st.pc { st with jvmHeap := jh', heap := hp' } exVal with
+            | none => simp [hd] at hf
+            | some out =>
+              simp only [hd] at hf ⊢
+              cases out with
+              | inl st' => exact ih st'.pc (prog.drop st'.pc) st' rfl rfl hf
+              | inr ex => exact hf
+          | none =>
+            simp only [hth] at hf ⊢
+            cases hs : stepInstr hooks instr st with
+            | inl opt =>
+              cases opt with
+              | none => simp [hs] at hf
+              | some st' =>
+                simp only [hs] at hf ⊢
+                split at hf
+                · next hpc' =>
+                  exact ih (pc + 1) rest st' hpc' (by rw [← List.drop_drop, hdrop]; rfl) hf
+                · exact ih st'.pc (prog.drop st'.pc) st' rfl rfl hf
+            | inr r =>
+              cases r with
+              | none => simp [hs] at hf
+              | some v => simp only [hs] at hf ⊢; exact hf
+
+theorem runJvmResWithHandlers_of_fast0 {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler) (throwHook : JvmThrowHook Ext Heap := fun _ _ => none)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap)
+    (res : JvmExecOutcome Ext × JvmState Ext Heap)
+    (hpc : st.pc = 0)
+    (hfast : runJvmResWithHandlersFast hooks handlers throwHook fuel prog 0 prog st = some res) :
+    runJvmResWithHandlers hooks handlers throwHook fuel prog st = some res :=
+  runJvmResWithHandlers_of_fast hooks handlers throwHook fuel prog 0 prog st res hpc rfl hfast
+
+theorem runJvmWithHandlers_of_fast0 {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler) (throwHook : JvmThrowHook Ext Heap := fun _ _ => none)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap)
+    (out : JvmExecOutcome Ext) (st' : JvmState Ext Heap)
+    (hpc : st.pc = 0)
+    (hfast : runJvmResWithHandlersFast hooks handlers throwHook fuel prog 0 prog st = some (out, st')) :
+    runJvmWithHandlers hooks handlers throwHook fuel prog st = some out := by
+  unfold runJvmWithHandlers
+  rw [runJvmResWithHandlers_of_fast0 hooks handlers throwHook fuel prog st (out, st') hpc hfast]
+  rfl
+
+private theorem dispatchException_nil {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (pc : Nat) (st : JvmState Ext Heap) (exVal : JvmVal Ext) :
+    dispatchException hooks [] pc st exVal =
+      if !isValidThrowableRef st.jvmHeap exVal then none else some (.inr exVal) := rfl
+
+/-- When `handlers = []` and `throwHook` never throws, `runJvmResWithHandlers` agrees identically
+with `runJvmRes` on every normal-return execution. -/
+theorem runJvmResWithHandlers_eq_runJvmRes_of_returned {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap)
+    (v : JvmVal Ext) (st' : JvmState Ext Heap) :
+    runJvmRes hooks fuel prog st = some (v, st') ↔
+      runJvmResWithHandlers hooks [] (fun _ _ => none) fuel prog st = some (.returned v, st') := by
+  induction fuel generalizing st with
+  | zero => simp [runJvmRes, runJvmResWithHandlers]
+  | succ f1 ih =>
+    cases h : prog[st.pc]? with
+    | none => simp [runJvmRes, runJvmResWithHandlers, h]
+    | some instr =>
+      by_cases hath : instr = .athrow
+      · subst hath
+        have hstep : stepInstr hooks .athrow st = .inr none := rfl
+        rw [runJvmRes_nonbranch hooks f1 prog st .athrow h rfl, hstep]
+        simp only [runJvmResWithHandlers, h]
+        rcases st.stack with _ | ⟨exVal, rest⟩
+        · simp
+        · simp only [dispatchException_nil]
+          by_cases hv : (!isValidThrowableRef st.jvmHeap exVal) = true <;> simp [hv]
+      · by_cases hbr : isBranchInstr instr
+        · rw [runJvmRes_branch_of_evalBranchTarget hooks h hbr,
+            runJvmResWithHandlers_branch_of_evalBranchTarget hooks [] (fun _ _ => none) h hbr]
+          cases evalBranchTarget hooks st.pc instr st.stack with
+          | none => simp
+          | some x => rcases x with ⟨_, npc, s'⟩; exact ih _
+        · have hbrf : isBranchInstr instr = false := Bool.eq_false_iff.mpr hbr
+          rw [runJvmRes_nonbranch hooks f1 prog st instr h hbrf,
+            runJvmResWithHandlers_nonbranch hooks [] (fun _ _ => none) f1 prog st instr h hbrf hath]
+          simp only [ite_self]
+          cases stepInstr hooks instr st with
+          | inl opt => cases opt with | none => simp | some stNext => exact ih stNext
+          | inr r => cases r with | none => simp | some v' => simp
+
 end Jvm
