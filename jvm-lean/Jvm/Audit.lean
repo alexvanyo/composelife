@@ -181,6 +181,10 @@ private def isJvmStepperConst (c : Name) : Bool :=
   c == `Jvm.stepInstr ||
   c == `Jvm.dispatchException ||
   c == `Jvm.handlerMatches ||
+  c == `Jvm.stepFastUntil ||
+  c == `Jvm.stepFastN ||
+  c == `Jvm.stepFastWithHandlersUntil ||
+  c == `Jvm.stepFastWithHandlersN ||
   c == `Jvm.stepListAt ||
   c == `Jvm.stepListAtClean ||
   c == `Jvm.stepBlock ||
@@ -1415,7 +1419,13 @@ open Lean Meta in
 every branch. Returns `(allOutcome, anyReturned)`. -/
 private partial def classifyOutcomeExprM (env : Environment) (e : Expr)
     (exFVars : Array FVarId := #[]) (depth : Nat := 6) : MetaM (Bool × Bool) := do
-  let eW ← whnfSafeNoExec env e
+  let e0 ← stripTrivialWrappers e
+  let eW ←
+    if e0.isAppOfArity ``ite 5 || e0.isAppOfArity ``dite 5 || e0.isAppOfArity ``cond 4 ||
+       e0.isAppOfArity ``Prod.mk 4 then
+      pure e0
+    else
+      whnfSafeNoExec env e0
   if isBareExistentialFVar eW exFVars then return (false, false)
   let fn := eW.getAppFn.consumeMData
   if fn.isConstOf `Jvm.JvmExecOutcome.returned then
@@ -1462,7 +1472,13 @@ open Lean Meta in
 concrete `.returned` or `.thrown` outcome. Returns `(allSomeOutcome, anyReturned)`. -/
 private partial def isDefinitelySomeOutcomeM (env : Environment) (e : Expr)
     (exFVars : Array FVarId := #[]) (depth : Nat := 6) : MetaM (Bool × Bool) := do
-  let eW ← whnfSafeNoExec env e
+  let e0 ← stripTrivialWrappers e
+  let eW ←
+    if e0.isAppOfArity ``ite 5 || e0.isAppOfArity ``dite 5 || e0.isAppOfArity ``cond 4 ||
+       e0.isAppOfArity ``Option.some 2 then
+      pure e0
+    else
+      whnfSafeNoExec env e0
   if isBareExistentialFVar eW exFVars then return (false, false)
   if eW.isAppOfArity ``Option.some 2 then
     return ← classifyOutcomeExprM env (eW.getArg! 1) exFVars depth

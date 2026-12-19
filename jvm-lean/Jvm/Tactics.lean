@@ -427,4 +427,358 @@ def isRunJvmAtForwardGoto (runValName runResName : Name) : TacticM Bool := do
           return pcVal < tgtVal
   return false
 
+/-! ### Reusable Auto-Stepping JVM Bytecode Tactics -/
+
+/-- Decoded `runJvmResFast` or `runJvmResWithHandlersFast` call on the LHS of an equality goal. -/
+private inductive FastExecCall where
+  | plain (extTy heapTy hooks fuel prog pc instrs st : Expr)
+  | withHandlers (extTy heapTy hooks handlers throwHook fuel prog pc instrs st : Expr)
+
+private def decodeFastExecCall? (e : Expr) : Option FastExecCall :=
+  let e := e.consumeMData
+  if e.isAppOfArity ``Jvm.runJvmResFast 8 then
+    let a := e.getAppArgs
+    some (.plain a[0]! a[1]! a[2]! a[3]! a[4]! a[5]! a[6]! a[7]!)
+  else if e.isAppOfArity ``Jvm.runJvmResWithHandlersFast 10 then
+    let a := e.getAppArgs
+    some (.withHandlers a[0]! a[1]! a[2]! a[3]! a[4]! a[5]! a[6]! a[7]! a[8]! a[9]!)
+  else
+    none
+
+private def mkFastExecApp (call : FastExecCall) (fuel pc instrs st : Expr) : Expr :=
+  match call with
+  | .plain extTy heapTy hooks _ prog _ _ _ =>
+    mkAppN (mkConst ``Jvm.runJvmResFast) #[extTy, heapTy, hooks, fuel, prog, pc, instrs, st]
+  | .withHandlers extTy heapTy hooks handlers throwHook _ prog _ _ _ =>
+    mkAppN (mkConst ``Jvm.runJvmResWithHandlersFast)
+      #[extTy, heapTy, hooks, handlers, throwHook, fuel, prog, pc, instrs, st]
+
+private def isReturnInstrName (n : Name) : Bool :=
+  n == ``Jvm.JvmInstr.ireturn || n == ``Jvm.JvmInstr.lreturn ||
+  n == ``Jvm.JvmInstr.freturn || n == ``Jvm.JvmInstr.dreturn ||
+  n == ``Jvm.JvmInstr.areturn || n == ``Jvm.JvmInstr.vreturn
+
+/-- Shallowly normalizes a `Jvm.JvmState` constructor (evaluating `pc` to a Nat literal and
+simplifying `Jvm.setLocal` lookups only on the `stack`) without unfolding opaque symbolic heaps. -/
+private def normStepStateShallow (st : Expr) : MetaM Expr := do
+  let stW ← whnf st
+  if stW.isAppOfArity ``Jvm.JvmState.mk 7 then
+    let a := stW.getAppArgs
+    let pc' ← normJvmNatWith {} a[2]!
+    return mkAppN stW.getAppFn #[a[0]!, a[1]!, pc', a[3]!, a[4]!, a[5]!, a[6]!]
+  return stW
+
+/-- Unpacks `some (a, b, c)` from `stepFastUntil` / `stepFastWithHandlersUntil`. -/
+private def unpackTripleSome? (e : Expr) : MetaM (Option (Expr × Expr × Expr)) := do
+  let eW ← whnf e
+  if !eW.isAppOfArity ``Option.some 2 then return none
+  let p1 ← whnf (eW.getArg! 1)
+  if !p1.isAppOfArity ``Prod.mk 4 then return none
+  let rem ← normJvmNatWith {} (p1.getArg! 2)
+  let p2 ← whnf (p1.getArg! 3)
+  if !p2.isAppOfArity ``Prod.mk 4 then return none
+  let instrs' := p2.getArg! 2
+  let st' ← normStepStateShallow (p2.getArg! 3)
+  return some (rem, instrs', st')
+
+/-- Unpacks `some (a, b, c, d)` from `stepFastN` / `stepFastWithHandlersN`. -/
+private def unpackQuadSome? (e : Expr) : MetaM (Option (Expr × Expr × Expr × Expr)) := do
+  let eW ← whnf e
+  if !eW.isAppOfArity ``Option.some 2 then return none
+  let p1 ← whnf (eW.getArg! 1)
+  if !p1.isAppOfArity ``Prod.mk 4 then return none
+  let rem ← normJvmNatWith {} (p1.getArg! 2)
+  let p2 ← whnf (p1.getArg! 3)
+  if !p2.isAppOfArity ``Prod.mk 4 then return none
+  let nextPc ← normJvmNatWith {} (p2.getArg! 2)
+  let p3 ← whnf (p2.getArg! 3)
+  if !p3.isAppOfArity ``Prod.mk 4 then return none
+  let nextInstrs := p3.getArg! 2
+  let nextSt ← normStepStateShallow (p3.getArg! 3)
+  return some (rem, nextPc, nextInstrs, nextSt)
+
+/-- Rewrites the LHS of the main equality goal `lhs = rhs` using `eqLhs : lhs = newLhs`,
+handling both direct `lhs = rhs` and `(lhs).map f = rhs`. -/
+private def rewriteMainEqLhs (eqLhs : Expr) (newLhs : Expr) : TacticM Unit := do
+  let mvarId ← getMainGoal
+  let tgt := (← mvarId.getType).consumeMData
+  let some (_, lhs, rhs) := tgt.eq? | throwError "expected an equality goal"
+  let (inner, isMap) := unwrapRunLhs lhs
+  let (fullNewLhs, fullEq) ←
+    if isMap then
+      let ma := lhs.getAppArgs
+      let fullNew := mkAppN lhs.getAppFn #[ma[0]!, ma[1]!, ma[2]!, newLhs]
+      let fnPrefix := mkAppN lhs.getAppFn #[ma[0]!, ma[1]!, ma[2]!]
+      pure (fullNew, ← mkCongrArg fnPrefix eqLhs)
+    else
+      let _ := inner
+      pure (newLhs, eqLhs)
+  let newGoalTy ← mkEq fullNewLhs rhs
+  let newMVar ← mkFreshExprSyntheticOpaqueMVar newGoalTy (← mvarId.getTag)
+  let proof ← mkEqTrans fullEq newMVar
+  mvarId.assign proof
+  replaceMainGoal [newMVar.mvarId!]
+
+/-- Converts a `Jvm.runJvm`, `Jvm.runJvmRes`, `Jvm.runJvmWithHandlers`, or
+`Jvm.runJvmResWithHandlers` goal (including leading `∃ st', ...` and `∃ st', ... ∧ ...`)
+into its `*Fast` form at PC 0. -/
+def jvmToFastCore : TacticM Unit := do
+  let tgt := (← getMainTarget).consumeMData
+  let mut trailingGoals : List MVarId := []
+  if tgt.isAppOfArity ``Exists 2 then
+    let mvarId ← getMainGoal
+    let dom := tgt.getArg! 0
+    let pred := tgt.getArg! 1
+    let u ← getLevel dom
+    let wMVar ← mkFreshExprMVar (some dom) .natural `st'
+    let hTy := (pred.beta #[wMVar]).consumeMData
+    if hTy.isAppOfArity ``And 2 then
+      let lhsTy := hTy.getArg! 0
+      let rhsTy := hTy.getArg! 1
+      let h1 ← mkFreshExprSyntheticOpaqueMVar lhsTy (← mvarId.getTag)
+      let h2 ← mkFreshExprSyntheticOpaqueMVar rhsTy (← mvarId.getTag)
+      let andProof := mkApp4 (mkConst ``And.intro) lhsTy rhsTy h1 h2
+      let exProof := mkAppN (mkConst ``Exists.intro [u]) #[dom, pred, wMVar, andProof]
+      mvarId.assign exProof
+      replaceMainGoal [h1.mvarId!]
+      trailingGoals := [h2.mvarId!]
+    else
+      let hMVar ← mkFreshExprSyntheticOpaqueMVar hTy (← mvarId.getTag)
+      let exProof := mkAppN (mkConst ``Exists.intro [u]) #[dom, pred, wMVar, hMVar]
+      mvarId.assign exProof
+      replaceMainGoal [hMVar.mvarId!]
+  let tgt := (← getMainTarget).consumeMData
+  let some (_, lhs, _) := tgt.eq? |
+    throwError "jvm_to_fast: expected an equality goal `Jvm.runJvm* ... = some ...`"
+  let lhs := lhs.consumeMData
+  if lhs.isAppOfArity ``Jvm.runJvmResFast 8 || lhs.isAppOfArity ``Jvm.runJvmResWithHandlersFast 10 then
+    pure ()
+  else if lhs.isAppOfArity ``Jvm.runJvmFast 8 then
+    evalTactic (← `(tactic| unfold Jvm.runJvmFast))
+  else if lhs.isAppOfArity ``Jvm.runJvmRes 6 then
+    evalTactic (← `(tactic| refine Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ (by first | rfl | assumption) ?_))
+  else if lhs.isAppOfArity ``Jvm.runJvm 6 then
+    evalTactic (← `(tactic| refine Jvm.runJvm_of_runJvmFast0 _ _ _ _ _ (by first | rfl | assumption) ?_))
+    evalTactic (← `(tactic| unfold Jvm.runJvmFast))
+  else if lhs.isAppOfArity ``Jvm.runJvmResWithHandlers 8 then
+    evalTactic (← `(tactic| refine Jvm.runJvmResWithHandlers_of_fast0 _ _ _ _ _ _ _ (by first | rfl | assumption) ?_))
+  else if lhs.isAppOfArity ``Jvm.runJvmWithHandlers 8 then
+    evalTactic (← `(tactic| refine Jvm.runJvmWithHandlers_of_fast0 _ _ _ _ _ _ _ _ (by first | rfl | assumption) ?_))
+  else
+    throwError "jvm_to_fast: unrecognized JVM executor on LHS: {lhs.getAppFn}"
+  if !trailingGoals.isEmpty then
+    appendGoals trailingGoals
+
+/-- Steps the LHS `runJvmResFast` / `runJvmResWithHandlersFast` goal forward until `stopPc` using
+`stepFastUntil` / `stepFastWithHandlersUntil`. -/
+def jvmStepToCore (stopPcExpr : Expr) : TacticM Unit := do
+  let tgt := (← getMainTarget).consumeMData
+  let some (_, lhs, _) := tgt.eq? | throwError "jvm_step_to: expected an equality goal"
+  let (inner, _) := unwrapRunLhs lhs
+  let some call := decodeFastExecCall? inner |
+    throwError "jvm_step_to: LHS must be `Jvm.runJvmResFast` or `Jvm.runJvmResWithHandlersFast` (run `jvm_to_fast` first)"
+  let stopPcNorm ← normJvmNatWith {} stopPcExpr
+  match call with
+  | .plain extTy heapTy hooks fuel prog pc instrs st =>
+    let stepTerm := mkAppN (mkConst ``Jvm.stepFastUntil)
+      #[extTy, heapTy, hooks, stopPcNorm, fuel, prog, pc, instrs, st]
+    let some (rem, instrs', st') ← unpackTripleSome? stepTerm |
+      throwError "jvm_step_to: `stepFastUntil` did not reduce to `some (...)` at stopPc={stopPcNorm} (hit symbolic branch/invoke or ran out of fuel)"
+    let resTy := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``Nat)
+      (mkApp2 (mkConst ``Prod [Level.zero, Level.zero])
+        (mkApp (mkConst ``List [Level.zero]) (mkConst ``Jvm.JvmInstr))
+        (mkApp2 (mkConst ``Jvm.JvmState) extTy heapTy))
+    let innerPair := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero])
+      #[mkApp (mkConst ``List [Level.zero]) (mkConst ``Jvm.JvmInstr),
+        mkApp2 (mkConst ``Jvm.JvmState) extTy heapTy, instrs', st']
+    let outerPair := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero])
+      #[mkConst ``Nat,
+        mkApp2 (mkConst ``Prod [Level.zero, Level.zero])
+          (mkApp (mkConst ``List [Level.zero]) (mkConst ``Jvm.JvmInstr))
+          (mkApp2 (mkConst ``Jvm.JvmState) extTy heapTy),
+        rem, innerPair]
+    let expectedSome := mkApp2 (mkConst ``Option.some [Level.zero]) resTy outerPair
+    let hStep ← mkExpectedTypeHint (← mkEqRefl expectedSome) (← mkEq stepTerm expectedSome)
+    let eqLhs := mkAppN (mkConst ``Jvm.runJvmResFast_of_stepFastUntil)
+      #[extTy, heapTy, hooks, stopPcNorm, fuel, prog, pc, instrs, st, rem, instrs', st', hStep]
+    let newLhs := mkFastExecApp call rem stopPcNorm instrs' st'
+    rewriteMainEqLhs eqLhs newLhs
+  | .withHandlers extTy heapTy hooks handlers throwHook fuel prog pc instrs st =>
+    let stepTerm := mkAppN (mkConst ``Jvm.stepFastWithHandlersUntil)
+      #[extTy, heapTy, hooks, handlers, throwHook, stopPcNorm, fuel, prog, pc, instrs, st]
+    let some (rem, instrs', st') ← unpackTripleSome? stepTerm |
+      throwError "jvm_step_to: `stepFastWithHandlersUntil` did not reduce to `some (...)` at stopPc={stopPcNorm}"
+    let resTy := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``Nat)
+      (mkApp2 (mkConst ``Prod [Level.zero, Level.zero])
+        (mkApp (mkConst ``List [Level.zero]) (mkConst ``Jvm.JvmInstr))
+        (mkApp2 (mkConst ``Jvm.JvmState) extTy heapTy))
+    let innerPair := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero])
+      #[mkApp (mkConst ``List [Level.zero]) (mkConst ``Jvm.JvmInstr),
+        mkApp2 (mkConst ``Jvm.JvmState) extTy heapTy, instrs', st']
+    let outerPair := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero])
+      #[mkConst ``Nat,
+        mkApp2 (mkConst ``Prod [Level.zero, Level.zero])
+          (mkApp (mkConst ``List [Level.zero]) (mkConst ``Jvm.JvmInstr))
+          (mkApp2 (mkConst ``Jvm.JvmState) extTy heapTy),
+        rem, innerPair]
+    let expectedSome := mkApp2 (mkConst ``Option.some [Level.zero]) resTy outerPair
+    let hStep ← mkExpectedTypeHint (← mkEqRefl expectedSome) (← mkEq stepTerm expectedSome)
+    let eqLhs := mkAppN (mkConst ``Jvm.runJvmResWithHandlersFast_of_stepUntil)
+      #[extTy, heapTy, hooks, handlers, throwHook, stopPcNorm, fuel, prog, pc, instrs, st, rem, instrs', st', hStep]
+    let newLhs := mkFastExecApp call rem stopPcNorm instrs' st'
+    rewriteMainEqLhs eqLhs newLhs
+
+/-- Steps the LHS `runJvmResFast` / `runJvmResWithHandlersFast` goal forward by exactly `n` steps
+using `stepFastN` / `stepFastWithHandlersN`. -/
+def jvmStepNCore (nExpr : Expr) : TacticM Unit := do
+  let tgt := (← getMainTarget).consumeMData
+  let some (_, lhs, _) := tgt.eq? | throwError "jvm_step_n: expected an equality goal"
+  let (inner, _) := unwrapRunLhs lhs
+  let some call := decodeFastExecCall? inner |
+    throwError "jvm_step_n: LHS must be `Jvm.runJvmResFast` or `Jvm.runJvmResWithHandlersFast` (run `jvm_to_fast` first)"
+  let nNorm ← normJvmNatWith {} nExpr
+  let mkQuadSome (extTy heapTy rem nextPc nextInstrs nextSt : Expr) : Expr :=
+    let instrsTy := mkApp (mkConst ``List [Level.zero]) (mkConst ``Jvm.JvmInstr)
+    let stTy := mkApp2 (mkConst ``Jvm.JvmState) extTy heapTy
+    let p3Ty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) instrsTy stTy
+    let p2Ty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``Nat) p3Ty
+    let p1Ty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``Nat) p2Ty
+    let p3 := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero]) #[instrsTy, stTy, nextInstrs, nextSt]
+    let p2 := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero]) #[mkConst ``Nat, p3Ty, nextPc, p3]
+    let p1 := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero]) #[mkConst ``Nat, p2Ty, rem, p2]
+    mkApp2 (mkConst ``Option.some [Level.zero]) p1Ty p1
+  match call with
+  | .plain extTy heapTy hooks fuel prog pc instrs st =>
+    let stepTerm := mkAppN (mkConst ``Jvm.stepFastN)
+      #[extTy, heapTy, hooks, nNorm, fuel, prog, pc, instrs, st]
+    let some (rem, nextPc, nextInstrs, nextSt) ← unpackQuadSome? stepTerm |
+      throwError "jvm_step_n: `stepFastN` did not reduce to `some (...)` for n={nNorm}"
+    let expectedSome := mkQuadSome extTy heapTy rem nextPc nextInstrs nextSt
+    let hStep ← mkExpectedTypeHint (← mkEqRefl expectedSome) (← mkEq stepTerm expectedSome)
+    let eqLhs := mkAppN (mkConst ``Jvm.runJvmResFast_of_stepFastN)
+      #[extTy, heapTy, hooks, nNorm, fuel, prog, pc, instrs, st, rem, nextPc, nextInstrs, nextSt, hStep]
+    let newLhs := mkFastExecApp call rem nextPc nextInstrs nextSt
+    rewriteMainEqLhs eqLhs newLhs
+  | .withHandlers extTy heapTy hooks handlers throwHook fuel prog pc instrs st =>
+    let stepTerm := mkAppN (mkConst ``Jvm.stepFastWithHandlersN)
+      #[extTy, heapTy, hooks, handlers, throwHook, nNorm, fuel, prog, pc, instrs, st]
+    let some (rem, nextPc, nextInstrs, nextSt) ← unpackQuadSome? stepTerm |
+      throwError "jvm_step_n: `stepFastWithHandlersN` did not reduce to `some (...)` for n={nNorm}"
+    let expectedSome := mkQuadSome extTy heapTy rem nextPc nextInstrs nextSt
+    let hStep ← mkExpectedTypeHint (← mkEqRefl expectedSome) (← mkEq stepTerm expectedSome)
+    let eqLhs := mkAppN (mkConst ``Jvm.runJvmResWithHandlersFast_of_stepN)
+      #[extTy, heapTy, hooks, handlers, throwHook, nNorm, fuel, prog, pc, instrs, st, rem, nextPc, nextInstrs, nextSt, hStep]
+    let newLhs := mkFastExecApp call rem nextPc nextInstrs nextSt
+    rewriteMainEqLhs eqLhs newLhs
+
+/-- Automatically converts a `Jvm.runJvm*` goal to fast execution (if needed), steps through all
+concrete instructions (straight-line, concrete branches, forward gotos, concrete exception dispatches)
+up to `maxSteps`, and finishes terminating `*return`/uncaught `.athrow` steps automatically when
+possible. Stops cleanly at the first symbolic branch, symbolic invoke, or backward loop edge. -/
+def jvmAutoStepCore (maxSteps : Nat := 256) : TacticM Unit := do
+  -- Auto-convert standard `Jvm.runJvm*` goals to `*Fast` form.
+  let tgt0 := (← getMainTarget).consumeMData
+  let needsInit :=
+    tgt0.isAppOfArity ``Exists 2 ||
+    match tgt0.eq? with
+    | some (_, lhs, _) =>
+      let (inner, _) := unwrapRunLhs lhs
+      (decodeFastExecCall? inner).isNone
+    | none => false
+  if needsInit then
+    jvmToFastCore
+  let tgt := (← getMainTarget).consumeMData
+  let some (_, lhs, _) := tgt.eq? | throwError "jvm_auto_step: expected an equality goal"
+  let (inner, _) := unwrapRunLhs lhs
+  let some call := decodeFastExecCall? inner |
+    throwError "jvm_auto_step: LHS must be `Jvm.runJvmResFast` or `Jvm.runJvmResWithHandlersFast`"
+  let (initFuel, initPc, initInstrs, initSt) := match call with
+    | .plain _ _ _ f _ p i s => (f, p, i, s)
+    | .withHandlers _ _ _ _ _ f _ p i s => (f, p, i, s)
+  -- MetaM lookahead: count maximum concrete non-terminating steps (stopping on return, backward goto, or symbolic halt).
+  let mut steps : Nat := 0
+  let mut curFuel := initFuel
+  let mut curPc := initPc
+  let mut curInstrs := initInstrs
+  let mut curSt := initSt
+  for _ in [:maxSteps] do
+    let instrsW ← whnf curInstrs
+    if !instrsW.isAppOfArity ``List.cons 3 then break
+    let headInstr ← whnf (instrsW.getArg! 1)
+    let headFn := headInstr.getAppFn.constName?
+    -- Stop before return instructions so we can finish them cleanly after the batch step.
+    if let some fn := headFn then
+      if isReturnInstrName fn then break
+      -- Stop before backward `goto` edges to guarantee termination on loops.
+      if fn == ``Jvm.JvmInstr.goto && headInstr.getAppNumArgs == 1 then
+        if let (some pcN, some tgtN) := (← evalNatLit? curPc, ← evalNatLit? (headInstr.getArg! 0)) then
+          if tgtN ≤ pcN then break
+    -- Probe 1 concrete step using `stepFastN` / `stepFastWithHandlersN`.
+    let oneStep := match call with
+      | .plain extTy heapTy hooks _ prog _ _ _ =>
+        mkAppN (mkConst ``Jvm.stepFastN)
+          #[extTy, heapTy, hooks, toExpr (1 : Nat), curFuel, prog, curPc, instrsW, curSt]
+      | .withHandlers extTy heapTy hooks handlers throwHook _ prog _ _ _ =>
+        mkAppN (mkConst ``Jvm.stepFastWithHandlersN)
+          #[extTy, heapTy, hooks, handlers, throwHook, toExpr (1 : Nat), curFuel, prog, curPc, instrsW, curSt]
+    let some (rem1, nextPc1, nextInstrs1, nextSt1) ← unpackQuadSome? oneStep | break
+    let some _ ← evalNatLit? nextPc1 | break
+    steps := steps + 1
+    curFuel := rem1
+    curPc := nextPc1
+    curInstrs := nextInstrs1
+    curSt := nextSt1
+  if steps > 0 then
+    jvmStepNCore (toExpr steps)
+  -- Check if we landed on a terminating instruction (`*return` or uncaught `.athrow`): reduce the final step!
+  let tgtAfter := (← getMainTarget).consumeMData
+  if let some (_, lhsAfter, rhsAfter) := tgtAfter.eq? then
+    let (innerAfter, _) := unwrapRunLhs lhsAfter
+    if let some callAfter := decodeFastExecCall? innerAfter then
+      let instrsAfter := match callAfter with
+        | .plain _ _ _ _ _ _ i _ => i
+        | .withHandlers _ _ _ _ _ _ _ _ i _ => i
+      let instrsW ← whnf instrsAfter
+      let isTerminatingHead : Bool :=
+        if instrsW.isAppOfArity ``List.cons 3 then
+          match (instrsW.getArg! 1).consumeMData.getAppFn.constName? with
+          | some fn => isReturnInstrName fn || fn == ``Jvm.JvmInstr.athrow
+          | none => false
+        else false
+      if isTerminatingHead then
+        let innerW ← whnf innerAfter
+        if innerW.isAppOfArity ``Option.some 2 then
+          let eqFinal ← mkExpectedTypeHint (← mkEqRefl innerW) (← mkEq innerAfter innerW)
+          rewriteMainEqLhs eqFinal innerW
+          rwOptionMapResult
+          -- Close immediately if LHS and RHS are now definitionally equal.
+          let tgtEnd := (← getMainTarget).consumeMData
+          if let some (_, lEnd, rEnd) := tgtEnd.eq? then
+            if ← isDefEq lEnd rEnd then
+              evalTactic (← `(tactic| rfl))
+          else
+            let _ := rhsAfter
+
+/-- Converts a `Jvm.runJvm*` goal (including leading `∃ st', ...`) into its `*Fast` form at PC 0. -/
+elab "jvm_to_fast" : tactic => jvmToFastCore
+
+/-- Steps a `Jvm.runJvmResFast` / `Jvm.runJvmResWithHandlersFast` goal forward until `stopPc`. -/
+elab "jvm_step_to " stopPc:term : tactic => do
+  let e ← elabTerm stopPc (some (mkConst ``Nat))
+  jvmStepToCore e
+
+/-- Steps a `Jvm.runJvmResFast` / `Jvm.runJvmResWithHandlersFast` goal forward by `n` steps. -/
+elab "jvm_step_n " n:term : tactic => do
+  let e ← elabTerm n (some (mkConst ``Nat))
+  jvmStepNCore e
+
+/-- Automatically steps through concrete JVM bytecode instructions (including branches, forward
+gotos, and exception-table dispatches) up to `maxSteps` (default 256), closing terminating goals
+by `rfl` when possible and stopping cleanly at symbolic branches, invokes, or backward loop edges. -/
+elab "jvm_auto_step" maxSteps?:(num)? : tactic => do
+  let cap := match maxSteps? with
+    | some n => n.getNat
+    | none => 256
+  jvmAutoStepCore cap
+
 end Jvm.Tactics
