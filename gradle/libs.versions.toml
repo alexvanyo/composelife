@@ -2,9 +2,9 @@
 #androidDesugarJdkLibs
 androidDesugarJdkLibs = "2.1.5"
 #androidGradlePlugin
-androidGradlePlugin = "9.5.1"
+androidGradlePlugin = "9.6.0-alpha08"
 #androidTools
-androidTools = "32.5.1"
+androidTools = "32.6.0-alpha08"
 #androidxActivity
 androidxActivity = "1.14.0-alpha03"
 #androidxAnnotation

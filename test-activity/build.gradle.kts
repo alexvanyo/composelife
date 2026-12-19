@@ -49,8 +49,6 @@ kotlin {
         }
         val androidMain = getByName("androidMain") {
             dependencies {
-                api(libs.androidx.compose.uiTestManifest)
-
                 implementation(libs.androidx.activityCompose)
                 implementation(libs.androidx.appcompat)
             }
