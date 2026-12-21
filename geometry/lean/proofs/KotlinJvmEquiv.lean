@@ -20,5 +20,6 @@ import proofs.KotlinJvmEquiv.GeometryExtensions
 import proofs.KotlinJvmEquiv.OffsetExtensions
 import proofs.KotlinJvmEquiv.RectAndLerp
 import proofs.KotlinJvmEquiv.LineSegmentWrapper
+import proofs.KotlinJvmEquiv.PlatformFactories
 
 #audit_jvm_equiv_axioms Geometry.KotlinJvmVerification Geometry.KotlinJvmBytecode

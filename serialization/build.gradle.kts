@@ -39,6 +39,7 @@ lean {
         "com/alexvanyo/composelife/serialization/IntOffsetSerializer.class",
         "com/alexvanyo/composelife/serialization/OffsetSerializer.class",
         "com/alexvanyo/composelife/serialization/RectSerializer.class",
+        "com/alexvanyo/composelife/serialization/SurrogatingSerializerKt.class",
         "com/alexvanyo/composelife/serialization/SurrogatingSerializerKt\$SurrogatingSerializer\$1.class",
         "com/alexvanyo/composelife/serialization/SealedEnumSaverKt.class",
         "com/alexvanyo/composelife/serialization/KSerializerSaverKt.class",

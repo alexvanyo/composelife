@@ -33,6 +33,10 @@ plugins {
 lean {
     target = "ResourceState:static"
     packageName = "com.alexvanyo.composelife.resourcestate"
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState\$Loading.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState\$Success.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState\$Failure.class")
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceStateKt.class")
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/CompositeException.class")
     kotlinBytecodeClassPaths.add(
@@ -45,7 +49,13 @@ lean {
         "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1.class",
     )
     kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1\$1.class",
+    )
+    kotlinBytecodeClassPaths.add(
         "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1\$2.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1\$2\$1.class",
     )
     kotlinBytecodeClassPaths.add(
         "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$2.class",
