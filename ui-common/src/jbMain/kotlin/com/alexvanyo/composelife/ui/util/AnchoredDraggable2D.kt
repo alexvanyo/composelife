@@ -431,7 +431,7 @@ internal abstract class DragGestureNode(
                     // the drag start event offset is the down event + touch slop value
                     // or in this case the event that triggered the touch slop minus
                     // the post slop offset
-                    channel?.trySend(DragStarted(dragStartedOffset))
+                    val _ = channel?.trySend(DragStarted(dragStartedOffset))
                 }
             }
 
@@ -441,17 +441,17 @@ internal abstract class DragGestureNode(
             val velocity =
                 velocityTracker.calculateVelocity(Velocity(maximumVelocity, maximumVelocity))
             velocityTracker.resetTracking()
-            channel?.trySend(DragStopped(velocity.toValidVelocity()))
+            val _ = channel?.trySend(DragStopped(velocity.toValidVelocity()))
         }
 
-        val onDragCancel: () -> Unit = { channel?.trySend(DragCancelled) }
+        val onDragCancel: () -> Unit = { val _ = channel?.trySend(DragCancelled) }
 
         val shouldAwaitTouchSlop: () -> Boolean = { !startDragImmediately() }
 
         val onDrag: (change: PointerInputChange, dragAmount: Offset) -> Unit =
             { change, delta ->
                 velocityTracker.addPointerInputChange(change)
-                channel?.trySend(DragDelta(delta))
+                val _ = channel?.trySend(DragDelta(delta))
             }
 
         coroutineScope {
@@ -465,7 +465,7 @@ internal abstract class DragGestureNode(
                     onDrag = onDrag,
                 )
             } catch (cancellation: CancellationException) {
-                channel?.trySend(DragCancelled)
+                val _ = channel?.trySend(DragCancelled)
                 if (!isActive) throw cancellation
             }
         }

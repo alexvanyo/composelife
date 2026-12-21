@@ -44,6 +44,6 @@ class FakeRequestHandler {
      * Adds the [mockRequestHandler] to the queue of [MockRequestHandler]s used to respond to requests.
      */
     fun addRequestHandler(mockRequestHandler: MockRequestHandler) {
-        handlers.trySend(mockRequestHandler)
+        val _ = handlers.trySend(mockRequestHandler)
     }
 }

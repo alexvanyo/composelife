@@ -66,13 +66,13 @@ class WebFullscreenModeManager(val element: Element, val document: Document) :
 
     override fun requestEnterFullscreenMode(): Deferred<Result<Unit>> {
         val completableDeferred = CompletableDeferred<Result<Unit>>()
-        requests.trySend(Request(RequestType.EnterFullscreen, completableDeferred))
+        val _ = requests.trySend(Request(RequestType.EnterFullscreen, completableDeferred))
         return completableDeferred
     }
 
     override fun requestExitFullscreenMode(): Deferred<Result<Unit>> {
         val completableDeferred = CompletableDeferred<Result<Unit>>()
-        requests.trySend(Request(RequestType.ExitFullscreen, completableDeferred))
+        val _ = requests.trySend(Request(RequestType.ExitFullscreen, completableDeferred))
         return completableDeferred
     }
 

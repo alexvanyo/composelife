@@ -181,14 +181,14 @@ internal class MutableCellStateDropStateHolderImpl(
                     // - the session acquires data, is dropped, and then ends
                     channelFlow {
                         launch {
-                            snapshotFlow { session.isEnded && !session.isDropped }.filter { it }.first()
+                            val _ = snapshotFlow { session.isEnded && !session.isDropped }.filter { it }.first()
                             Logger.d { "Session ended without dropping" }
                             send(Unit)
                         }
                         launch {
                             val deserializationResult = awaitAndParseCellState(session, cellStateParser)
                             session.deserializationResult = deserializationResult
-                            snapshotFlow { session.isDropped }.filter { it }.first()
+                            val _ = snapshotFlow { session.isDropped }.filter { it }.first()
                             when (deserializationResult) {
                                 is DeserializationResult.Successful -> {
                                     setSelectionToCellState(
@@ -201,7 +201,7 @@ internal class MutableCellStateDropStateHolderImpl(
                                     // TODO: Show error for unsuccessful drag and drop
                                 }
                             }
-                            snapshotFlow { session.isEnded }.filter { it }.first()
+                            val _ = snapshotFlow { session.isEnded }.filter { it }.first()
                             Logger.d { "Session dropped and ended" }
                             send(Unit)
                         }
