@@ -68,7 +68,7 @@ class InlineEditPaneStateTests :
             setCompletedClipboardWatchingOnboarding(false)
             setEnableClipboardWatching(true)
         }
-        snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
+        val _ = snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
 
         lateinit var inlineEditPaneState: InlineEditPaneState
 
@@ -112,7 +112,7 @@ class InlineEditPaneStateTests :
             setCompletedClipboardWatchingOnboarding(false)
             setEnableClipboardWatching(true)
         }
-        snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
+        val _ = snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
 
         lateinit var inlineEditPaneState: InlineEditPaneState
 
@@ -155,7 +155,7 @@ class InlineEditPaneStateTests :
             setCompletedClipboardWatchingOnboarding(false)
             setEnableClipboardWatching(true)
         }
-        snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
+        val _ = snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
 
         lateinit var inlineEditPaneState: InlineEditPaneState
 
@@ -198,7 +198,7 @@ class InlineEditPaneStateTests :
             setCompletedClipboardWatchingOnboarding(true)
             setEnableClipboardWatching(true)
         }
-        snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
+        val _ = snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
 
         lateinit var inlineEditPaneState: InlineEditPaneState
 
@@ -242,7 +242,7 @@ class InlineEditPaneStateTests :
             setCompletedClipboardWatchingOnboarding(true)
             setEnableClipboardWatching(false)
         }
-        snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
+        val _ = snapshotFlow { composeLifePreferences.loadedPreferencesState }.successes().first()
 
         lateinit var inlineEditPaneState: InlineEditPaneState
 

@@ -202,8 +202,8 @@ class WebAsyncFileSystem(
             val result = buffer.writerAction()
 
             val writable = handle.createWritable().await()
-            writable.write(createInt8ArrayFromKotlin(buffer.readByteArray())).await()
-            writable.close().await()
+            val _ = writable.write(createInt8ArrayFromKotlin(buffer.readByteArray())).await()
+            val _ = writable.close().await()
             result
         }
 
@@ -315,13 +315,13 @@ private class WebWritableSink(
                 val file = handle.getFile().await()
                 val options = createWritableOptions(keepExistingData = true)
                 handle.createWritable(options).await().apply {
-                    seek(file.size).await()
+                    val _ = seek(file.size).await()
                 }
             } else {
                 handle.createWritable().await()
             }
-            writable.write(createInt8ArrayFromKotlin(bytes)).await()
-            writable.close().await()
+            val _ = writable.write(createInt8ArrayFromKotlin(bytes)).await()
+            val _ = writable.close().await()
         }
     }
 }
