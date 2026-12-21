@@ -22,25 +22,18 @@ import proofs.KotlinJvmEquiv.PrimitiveArgsData
 import proofs.KotlinJvmEquiv.ParameterizedStringFactories
 import proofs.KotlinJvmEquiv.ParameterizedStringResolve
 import proofs.KotlinJvmEquiv.ParameterizedStringCompose
+import proofs.KotlinJvmEquiv.SerializersCompanions
+import proofs.KotlinJvmEquiv.SerializersBasicAndPsArg
+import proofs.KotlinJvmEquiv.SerializersStrIntFloat
+import proofs.KotlinJvmEquiv.SerializersDoubleChar
 
 /-!
 # Root JVM Bytecode Equivalence Audit for `:parameterized-string`
 
-Aggregates all JVM bytecode formal verification theorems across the 10 lifted
-`:parameterized-string` classes (94 methods, 1,086 JVM instructions):
-- `ParameterizedString$BasicString` (15 methods)
-- `ParameterizedStringArgument$ParameterizedStringArg` (13 methods)
-- `ParameterizedStringArgument$StringArg` (11 methods)
-- `ParameterizedStringArgument$IntArg` (11 methods)
-- `ParameterizedStringArgument$FloatArg` (11 methods)
-- `ParameterizedStringArgument$DoubleArg` (11 methods)
-- `ParameterizedStringArgument$CharArg` (11 methods)
-- `ParameterizedString_jbKt` (6 methods)
-- `ParameterizedString_jbNonAndroidKt` (1 method)
-- `ParameterizedString_desktopKt` (4 methods)
-
-and verifies zero custom axioms and 100% lifted-program coverage via
-`#audit_jvm_equiv_axioms`.
+Aggregates all JVM bytecode formal verification theorems across all 26 lifted
+`:parameterized-string` classes (183 methods) including all 7 `$$serializer`
+and `$Companion` classes, and verifies zero custom axioms and 100%
+lifted-program coverage via `#audit_jvm_equiv_axioms`.
 -/
 
 #audit_jvm_equiv_axioms ParameterizedString.KotlinJvmVerification ParameterizedString.KotlinJvmBytecode

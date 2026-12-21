@@ -39,12 +39,30 @@ lean {
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_jbKt.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_jbNonAndroidKt.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString\$BasicString.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedString\$BasicString\$\$serializer.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedString\$BasicString\$Companion.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedString\$Companion.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$ParameterizedStringArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/" +
+            "ParameterizedStringArgument\$ParameterizedStringArg\$\$serializer.class",
+        "com/alexvanyo/composelife/parameterizedstring/" +
+            "ParameterizedStringArgument\$ParameterizedStringArg\$Companion.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$StringArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$StringArg\$\$serializer.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$StringArg\$Companion.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$IntArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$IntArg\$\$serializer.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$IntArg\$Companion.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$FloatArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$FloatArg\$\$serializer.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$FloatArg\$Companion.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$DoubleArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$DoubleArg\$\$serializer.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$DoubleArg\$Companion.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$CharArg.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$CharArg\$\$serializer.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$CharArg\$Companion.class",
     )
 }
 

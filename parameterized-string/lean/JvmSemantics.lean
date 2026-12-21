@@ -25,6 +25,9 @@ export Jvm (JvmInstr setLocal)
 abbrev clsParameterizedString : String :=
   "com/alexvanyo/composelife/parameterizedstring/ParameterizedString"
 
+abbrev clsParameterizedStringCompanion : String :=
+  "com/alexvanyo/composelife/parameterizedstring/ParameterizedString$Companion"
+
 abbrev clsBasicString : String :=
   "com/alexvanyo/composelife/parameterizedstring/ParameterizedString$BasicString"
 
@@ -106,7 +109,10 @@ inductive PsExt where
   | lazyLambda (target : String)
   | lazyMode (name : String)
   | lazyObj (mode : String) (target : String)
+  | encoder (id : Nat)
   | compositeEncoder (id : Nat)
+  | decoder (id : Nat)
+  | compositeDecoder (id : Nat)
   | serialDescriptor (name : String)
   | serializerObj (name : String)
   | serializerSingleton (cls : String)
@@ -128,7 +134,10 @@ def PsExt.beq : PsExt → PsExt → Bool
   | .lazyLambda a, .lazyLambda b => a == b
   | .lazyMode a, .lazyMode b => a == b
   | .lazyObj m1 t1, .lazyObj m2 t2 => m1 == m2 && t1 == t2
+  | .encoder a, .encoder b => a == b
   | .compositeEncoder a, .compositeEncoder b => a == b
+  | .decoder a, .decoder b => a == b
+  | .compositeDecoder a, .compositeDecoder b => a == b
   | .serialDescriptor a, .serialDescriptor b => a == b
   | .serializerObj a, .serializerObj b => a == b
   | .serializerSingleton a, .serializerSingleton b => a == b
@@ -138,6 +147,9 @@ def PsExt.beq : PsExt → PsExt → Bool
 /-- Recorded `kotlinx.serialization` `CompositeEncoder` calls during `write$Self`. -/
 inductive EncodedElem where
   | superWriteSelf
+  | beginStructure (encId : Nat) (descName : String)
+  | endStructure (encId : Nat) (descName : String)
+  | writeSelf (cls : String) (valAddr : Nat) (descName : String)
   | str (idx : UInt32) (v : String)
   | int (idx : UInt32) (v : UInt32)
   | float (idx : UInt32) (v : Float32)
@@ -162,6 +174,15 @@ structure PsHeap where
   fmtDouble : Float → String := fun d => toString d
   fmtHeapRef : Nat → String := fun a => s!"@{a}"
   refAreEqual : Nat → Nat → Bool := fun a b => a == b
+  decodeSeq : Bool := true
+  decodeIndices : List UInt32 := [0xFFFFFFFF]
+  decodeStr : UInt32 → String := fun _ => ""
+  decodeInt : UInt32 → UInt32 := fun _ => 0
+  decodeFloat : UInt32 → Float32 := fun _ => 0.0
+  decodeDouble : UInt32 → Float := fun _ => 0.0
+  decodeChar : UInt32 → UInt16 := fun _ => 0
+  decodeSerializable : UInt32 → String → Jvm.JvmVal PsExt := fun _ _ => .null
+  decoderEvents : List String := []
 
 abbrev PsVal := Jvm.JvmVal PsExt
 abbrev PsState := Jvm.JvmState PsExt PsHeap
@@ -170,17 +191,51 @@ def initPsJvmState (slots : List (Nat × PsVal))
     (hp : PsHeap := {}) (jh : Jvm.JvmHeap PsExt := {}) : PsState :=
   Jvm.initJvmState slots (.i32 0) hp jh
 
+/-- Whether `cls` is one of the 7 Companion classes created in `<clinit>`. -/
+def isPsCompanionCls (cls : String) : Bool :=
+  cls == clsBasicStringCompanion || cls == clsParamStrArgCompanion ||
+  cls == clsStringArgCompanion || cls == clsIntArgCompanion ||
+  cls == clsFloatArgCompanion || cls == clsDoubleArgCompanion ||
+  cls == clsCharArgCompanion
+
+/-- Whether `cls` is one of the 7 `$$serializer` singletons referenced in `init_1`. -/
+def isPsSerializerCls (cls : String) : Bool :=
+  cls == clsBasicStringSerializer || cls == clsParamStrArgSerializer ||
+  cls == clsStringArgSerializer || cls == clsIntArgSerializer ||
+  cls == clsFloatArgSerializer || cls == clsDoubleArgSerializer ||
+  cls == clsCharArgSerializer
+
+/-- Whether `cls` is one of the 7 `@Serializable` data classes. -/
+def isPsDataCls (cls : String) : Bool :=
+  cls == clsBasicString || cls == clsParamStrArg || cls == clsStringArg ||
+  cls == clsIntArg || cls == clsFloatArg || cls == clsDoubleArg || cls == clsCharArg
+
 /-- Class hierarchy subtyping for `:parameterized-string` plus standard JVM defaults. -/
 def psIsSubtypeOf (subCls supCls : String) : Bool :=
   if subCls == clsBasicString && supCls == clsParameterizedString then true
   else if (subCls == clsParamStrArg || subCls == clsStringArg || subCls == clsIntArg ||
       subCls == clsFloatArg || subCls == clsDoubleArg || subCls == clsCharArg) &&
       supCls == clsParameterizedStringArg then true
+  else if isPsSerializerCls subCls &&
+      (supCls == "kotlinx/serialization/internal/GeneratedSerializer" ||
+       supCls == "kotlinx/serialization/KSerializer" ||
+       supCls == "kotlinx/serialization/SerializationStrategy" ||
+       supCls == "kotlinx/serialization/DeserializationStrategy") then true
+  else if subCls == "kotlinx/serialization/internal/PluginGeneratedSerialDescriptor" &&
+      supCls == "kotlinx/serialization/descriptors/SerialDescriptor" then true
+  else if subCls == "kotlinx/serialization/UnknownFieldException" &&
+      (supCls == "kotlinx/serialization/SerializationException" ||
+       supCls == "java/lang/IllegalArgumentException" ||
+       supCls == "java/lang/RuntimeException" ||
+       supCls == "java/lang/Exception" ||
+       supCls == "java/lang/Throwable") then true
   else if subCls == "kotlinx/serialization/internal/ArrayListSerializer" &&
       (supCls == "kotlinx/serialization/KSerializer" ||
-       supCls == "kotlinx/serialization/SerializationStrategy") then true
+       supCls == "kotlinx/serialization/SerializationStrategy" ||
+       supCls == "kotlinx/serialization/DeserializationStrategy") then true
   else if subCls == "kotlinx/serialization/KSerializer" &&
-      supCls == "kotlinx/serialization/SerializationStrategy" then true
+      (supCls == "kotlinx/serialization/SerializationStrategy" ||
+       supCls == "kotlinx/serialization/DeserializationStrategy") then true
   else Jvm.defaultIsSubtypeOf subCls supCls
 
 /-- Decodes a boxed/string JVM value in `resolvedArgs` into a `Model.ResolvedArg`. -/
@@ -209,20 +264,6 @@ def jvmDoubleHashCode (d : Float) : UInt32 :=
   let bits : UInt64 := if d.isNaN then 0x7FF8000000000000 else d.toBits
   (bits ^^^ (bits >>> 32)).toUInt32
 
-/-- Whether `cls` is one of the 7 Companion classes created in `<clinit>`. -/
-private def isPsCompanionCls (cls : String) : Bool :=
-  cls == clsBasicStringCompanion || cls == clsParamStrArgCompanion ||
-  cls == clsStringArgCompanion || cls == clsIntArgCompanion ||
-  cls == clsFloatArgCompanion || cls == clsDoubleArgCompanion ||
-  cls == clsCharArgCompanion
-
-/-- Whether `cls` is one of the 7 `$$serializer` singletons referenced in `init_1`. -/
-private def isPsSerializerCls (cls : String) : Bool :=
-  cls == clsBasicStringSerializer || cls == clsParamStrArgSerializer ||
-  cls == clsStringArgSerializer || cls == clsIntArgSerializer ||
-  cls == clsFloatArgSerializer || cls == clsDoubleArgSerializer ||
-  cls == clsCharArgSerializer
-
 /-- Non-recursive base hooks for `:parameterized-string` leaf operations. -/
 def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
   beqExt := PsExt.beq
@@ -244,6 +285,12 @@ def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
     | "kotlin/Lazy", .ext (.lazyObj _ _) => true
     | "kotlinx/serialization/KSerializer", .ext (.serializerObj _) => true
     | "kotlinx/serialization/SerializationStrategy", .ext (.serializerObj _) => true
+    | "kotlinx/serialization/DeserializationStrategy", .ext (.serializerObj _) => true
+    | "kotlinx/serialization/KSerializer", .ext (.serializerSingleton _) => true
+    | "kotlinx/serialization/SerializationStrategy", .ext (.serializerSingleton _) => true
+    | "kotlinx/serialization/DeserializationStrategy", .ext (.serializerSingleton _) => true
+    | "kotlinx/serialization/internal/GeneratedSerializer", .ext (.serializerSingleton _) => true
+    | "kotlinx/serialization/descriptors/SerialDescriptor", .ext (.serialDescriptor _) => true
     | "java/lang/Float", .ext (.boxedFloat _) => true
     | "java/lang/Number", .ext (.boxedFloat _) => true
     | "java/lang/Double", .ext (.boxedDouble _) => true
@@ -260,6 +307,12 @@ def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
     | "kotlin/Lazy", .ext (.lazyObj _ _) => some v
     | "kotlinx/serialization/KSerializer", .ext (.serializerObj _) => some v
     | "kotlinx/serialization/SerializationStrategy", .ext (.serializerObj _) => some v
+    | "kotlinx/serialization/DeserializationStrategy", .ext (.serializerObj _) => some v
+    | "kotlinx/serialization/KSerializer", .ext (.serializerSingleton _) => some v
+    | "kotlinx/serialization/SerializationStrategy", .ext (.serializerSingleton _) => some v
+    | "kotlinx/serialization/DeserializationStrategy", .ext (.serializerSingleton _) => some v
+    | "kotlinx/serialization/internal/GeneratedSerializer", .ext (.serializerSingleton _) => some v
+    | "kotlinx/serialization/descriptors/SerialDescriptor", .ext (.serialDescriptor _) => some v
     | "java/lang/Float", .ext (.boxedFloat _) => some v
     | "java/lang/Number", .ext (.boxedFloat _) => some v
     | "java/lang/Double", .ext (.boxedDouble _) => some v
@@ -277,8 +330,23 @@ def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
       some (.i32 8)
     | "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument", "Companion" =>
       some (.ext (.companionObj clsParameterizedStringArg))
+    | "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument$Companion", "$$INSTANCE" =>
+      some (.ext (.companionObj clsParameterizedStringArg))
+    | "kotlinx/serialization/internal/StringSerializer", "INSTANCE" =>
+      some (.ext (.serializerObj "kotlinx/serialization/internal/StringSerializer"))
+    | "kotlinx/serialization/internal/IntSerializer", "INSTANCE" =>
+      some (.ext (.serializerObj "kotlinx/serialization/internal/IntSerializer"))
+    | "kotlinx/serialization/internal/FloatSerializer", "INSTANCE" =>
+      some (.ext (.serializerObj "kotlinx/serialization/internal/FloatSerializer"))
+    | "kotlinx/serialization/internal/DoubleSerializer", "INSTANCE" =>
+      some (.ext (.serializerObj "kotlinx/serialization/internal/DoubleSerializer"))
+    | "kotlinx/serialization/internal/CharSerializer", "INSTANCE" =>
+      some (.ext (.serializerObj "kotlinx/serialization/internal/CharSerializer"))
     | _, "INSTANCE" =>
       if isPsSerializerCls cls then some (.ext (.serializerSingleton cls))
+      else st.jvmHeap.getStatic? cls field
+    | _, "descriptor" =>
+      if isPsSerializerCls cls then some (.ext (.serialDescriptor cls))
       else st.jvmHeap.getStatic? cls field
     | _, _ => st.jvmHeap.getStatic? cls field
   stepNewClass st cls :=
@@ -293,6 +361,12 @@ def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
       if cls == "java/lang/Object" then
         match st.jvmHeap.get? addr with
         | some (.instance _ _) => .inl (some { st with pc := st.pc + 1, stack := rest })
+        | _ => .inr none
+      else if isPsSerializerCls cls || cls == clsParameterizedStringCompanion || isPsCompanionCls cls then
+        match st.jvmHeap.get? addr with
+        | some (.instance objCls _) =>
+          if objCls == cls then .inl (some { st with pc := st.pc + 1, stack := rest })
+          else .inr none
         | _ => .inr none
       else .inr none
     | "<init>", "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V", .null :: .heapRef addr :: rest =>
@@ -366,6 +440,13 @@ def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
             .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
           else .inr none
         | _, _ => .inr none
+      else if cls == "kotlinx/serialization/UnknownFieldException" then
+        match st.jvmHeap.get? addr, v.asI32? with
+        | some (.instance "kotlinx/serialization/UnknownFieldException" _), some idx =>
+          let h' := st.jvmHeap.set addr
+            (.instance "kotlinx/serialization/UnknownFieldException" [("index", .i32 idx)])
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+        | _, _ => .inr none
       else .inr none
     | "<init>", "(F)V", v :: .heapRef addr :: rest =>
       if cls == clsFloatArg then
@@ -396,6 +477,99 @@ def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
             .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
           else .inr none
         | _, _ => .inr none
+      else .inr none
+    | "<init>", "(Ljava/lang/String;Lkotlinx/serialization/internal/GeneratedSerializer;I)V",
+        cntVal :: serVal :: .str serialName :: .heapRef addr :: rest =>
+      if cls == "kotlinx/serialization/internal/PluginGeneratedSerialDescriptor" then
+        match st.jvmHeap.get? addr, cntVal.asI32? with
+        | some (.instance "kotlinx/serialization/internal/PluginGeneratedSerialDescriptor" _), some cnt =>
+          let h' := st.jvmHeap.set addr
+            (.instance "kotlinx/serialization/internal/PluginGeneratedSerialDescriptor"
+              [("serialName", .str serialName), ("generatedSerializer", serVal), ("elementsCount", .i32 cnt)])
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+        | _, _ => .inr none
+      else .inr none
+    | "typeParametersSerializers", "()[Lkotlinx/serialization/KSerializer;", _recv :: rest =>
+      if cls == "kotlinx/serialization/internal/GeneratedSerializer" then
+        let (arrAddr, h') := st.jvmHeap.alloc (.objArray "kotlinx/serialization/KSerializer" #[])
+        .inl (some { st with pc := st.pc + 1, stack := .heapRef arrAddr :: rest, jvmHeap := h' })
+      else .inr none
+    | "<init>", "(ILjava/lang/String;Ljava/util/List;Lkotlinx/serialization/internal/SerializationConstructorMarker;)V",
+        _marker :: argsVal :: .str valStr :: seenVal :: .heapRef addr :: rest =>
+      if cls == clsBasicString && !argsVal.isNull then
+        match st.jvmHeap.get? addr, seenVal.asI32? with
+        | some (.instance objCls _), some seen =>
+          if objCls == clsBasicString && (3 &&& seen) == 3 then
+            let h' := st.jvmHeap.set addr (.instance clsBasicString [("args", argsVal), ("value", .str valStr)])
+            .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          else .inr none
+        | _, _ => .inr none
+      else .inr none
+    | "<init>", "(ILcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;Lkotlinx/serialization/internal/SerializationConstructorMarker;)V",
+        _marker :: psVal :: seenVal :: .heapRef addr :: rest =>
+      if cls == clsParamStrArg && !psVal.isNull then
+        match st.jvmHeap.get? addr, seenVal.asI32? with
+        | some (.instance objCls _), some seen =>
+          if objCls == clsParamStrArg && (1 &&& seen) == 1 then
+            let h' := st.jvmHeap.set addr (.instance clsParamStrArg [("value", psVal)])
+            .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          else .inr none
+        | _, _ => .inr none
+      else .inr none
+    | "<init>", "(ILjava/lang/String;Lkotlinx/serialization/internal/SerializationConstructorMarker;)V",
+        _marker :: .str s :: seenVal :: .heapRef addr :: rest =>
+      if cls == clsStringArg then
+        match st.jvmHeap.get? addr, seenVal.asI32? with
+        | some (.instance objCls _), some seen =>
+          if objCls == clsStringArg && (1 &&& seen) == 1 then
+            let h' := st.jvmHeap.set addr (.instance clsStringArg [("value", .str s)])
+            .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          else .inr none
+        | _, _ => .inr none
+      else .inr none
+    | "<init>", "(IILkotlinx/serialization/internal/SerializationConstructorMarker;)V",
+        _marker :: v :: seenVal :: .heapRef addr :: rest =>
+      if cls == clsIntArg then
+        match st.jvmHeap.get? addr, seenVal.asI32?, v.asI32? with
+        | some (.instance objCls _), some seen, some iv =>
+          if objCls == clsIntArg && (1 &&& seen) == 1 then
+            let h' := st.jvmHeap.set addr (.instance clsIntArg [("value", .i32 iv)])
+            .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          else .inr none
+        | _, _, _ => .inr none
+      else .inr none
+    | "<init>", "(IFLkotlinx/serialization/internal/SerializationConstructorMarker;)V",
+        _marker :: v :: seenVal :: .heapRef addr :: rest =>
+      if cls == clsFloatArg then
+        match st.jvmHeap.get? addr, seenVal.asI32?, v.asF32? with
+        | some (.instance objCls _), some seen, some fv =>
+          if objCls == clsFloatArg && (1 &&& seen) == 1 then
+            let h' := st.jvmHeap.set addr (.instance clsFloatArg [("value", .f32 fv)])
+            .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          else .inr none
+        | _, _, _ => .inr none
+      else .inr none
+    | "<init>", "(IDLkotlinx/serialization/internal/SerializationConstructorMarker;)V",
+        _marker :: v :: seenVal :: .heapRef addr :: rest =>
+      if cls == clsDoubleArg then
+        match st.jvmHeap.get? addr, seenVal.asI32?, v.asF64? with
+        | some (.instance objCls _), some seen, some dv =>
+          if objCls == clsDoubleArg && (1 &&& seen) == 1 then
+            let h' := st.jvmHeap.set addr (.instance clsDoubleArg [("value", .f64 dv)])
+            .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          else .inr none
+        | _, _, _ => .inr none
+      else .inr none
+    | "<init>", "(ICLkotlinx/serialization/internal/SerializationConstructorMarker;)V",
+        _marker :: v :: seenVal :: .heapRef addr :: rest =>
+      if cls == clsCharArg then
+        match st.jvmHeap.get? addr, seenVal.asI32?, v.asI32? with
+        | some (.instance objCls _), some seen, some cv =>
+          if objCls == clsCharArg && (1 &&& seen) == 1 then
+            let h' := st.jvmHeap.set addr (.instance clsCharArg [("value", .i32 (cv &&& 0xFFFF))])
+            .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+          else .inr none
+        | _, _, _ => .inr none
       else .inr none
     | _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
@@ -506,6 +680,26 @@ def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
           .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
         else .inr none
       | _ => .inr none
+    | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString",
+        "access$get$cachedSerializer$delegate$cp", "()Lkotlin/Lazy;", rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lazyObj "PUBLICATION" clsParameterizedString) :: rest })
+    | _, "access$get$childSerializers$cp", "()[Lkotlin/Lazy;", rest =>
+      if cls == clsBasicString || cls == clsParamStrArg then
+        match st.jvmHeap.getStatic? cls "$childSerializers" with
+        | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
+        | none => .inr none
+      else .inr none
+    | _, "write$Self$ComposeLife_parameterized_string", _,
+        .ext (.serialDescriptor descName) :: .ext (.compositeEncoder _) :: .heapRef valAddr :: rest =>
+      if isPsDataCls cls then
+        match st.jvmHeap.get? valAddr with
+        | some (.instance objCls _) =>
+          if objCls == cls then
+            let hp' := { st.heap with encodedElems := .writeSelf cls valAddr descName :: st.heap.encodedElems }
+            .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
+          else .inr none
+        | _ => .inr none
+      else .inr none
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
@@ -565,6 +759,15 @@ def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
           else .inr none
         | _ => .inr none
       else .inr none
+    | "kotlinx/serialization/internal/PluginGeneratedSerialDescriptor", "addElement",
+        "(Ljava/lang/String;Z)V", isOptVal :: .str elemName :: .heapRef descAddr :: rest =>
+      match st.jvmHeap.get? descAddr, isOptVal.asI32? with
+      | some (.instance "kotlinx/serialization/internal/PluginGeneratedSerialDescriptor" fields), some optBits =>
+        let h' := st.jvmHeap.set descAddr
+          (.instance "kotlinx/serialization/internal/PluginGeneratedSerialDescriptor"
+            (("elem:" ++ elemName, .bool (optBits != 0)) :: fields))
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      | _, _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeInterface st cls method desc :=
     match cls, method, desc, st.stack with
@@ -641,6 +844,81 @@ def psBaseHooks : Jvm.JvmHooks PsExt PsHeap where
         let hp' := { st.heap with encodedElems := .serializable i serName valAddr :: st.heap.encodedElems }
         .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
       | none => .inr none
+    | "kotlinx/serialization/encoding/Encoder", "beginStructure",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeEncoder;",
+        .ext (.serialDescriptor descName) :: .ext (.encoder encId) :: rest =>
+      let hp' := { st.heap with encodedElems := .beginStructure encId descName :: st.heap.encodedElems }
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.compositeEncoder encId) :: rest, heap := hp' })
+    | "kotlinx/serialization/encoding/CompositeEncoder", "endStructure",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;)V",
+        .ext (.serialDescriptor descName) :: .ext (.compositeEncoder encId) :: rest =>
+      let hp' := { st.heap with encodedElems := .endStructure encId descName :: st.heap.encodedElems }
+      .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
+    | "kotlinx/serialization/encoding/Decoder", "beginStructure",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeDecoder;",
+        .ext (.serialDescriptor descName) :: .ext (.decoder decId) :: rest =>
+      let hp' := { st.heap with decoderEvents := ("begin:" ++ descName) :: st.heap.decoderEvents }
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.compositeDecoder decId) :: rest, heap := hp' })
+    | "kotlinx/serialization/encoding/CompositeDecoder", "endStructure",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;)V",
+        .ext (.serialDescriptor descName) :: .ext (.compositeDecoder _) :: rest =>
+      let hp' := { st.heap with decoderEvents := ("end:" ++ descName) :: st.heap.decoderEvents }
+      .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
+    | "kotlinx/serialization/encoding/CompositeDecoder", "decodeSequentially", "()Z",
+        .ext (.compositeDecoder _) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .bool st.heap.decodeSeq :: rest })
+    | "kotlinx/serialization/encoding/CompositeDecoder", "decodeElementIndex",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;)I",
+        .ext (.serialDescriptor _) :: .ext (.compositeDecoder _) :: rest =>
+      match st.heap.decodeIndices with
+      | idx :: tail =>
+        let hp' := { st.heap with decodeIndices := tail }
+        .inl (some { st with pc := st.pc + 1, stack := .i32 idx :: rest, heap := hp' })
+      | [] =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 0xFFFFFFFF :: rest })
+    | "kotlinx/serialization/encoding/CompositeDecoder", "decodeStringElement",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Ljava/lang/String;",
+        idxVal :: .ext (.serialDescriptor _) :: .ext (.compositeDecoder _) :: rest =>
+      match idxVal.asI32? with
+      | some idx =>
+        .inl (some { st with pc := st.pc + 1, stack := .str (st.heap.decodeStr idx) :: rest })
+      | none => .inr none
+    | "kotlinx/serialization/encoding/CompositeDecoder", "decodeIntElement",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)I",
+        idxVal :: .ext (.serialDescriptor _) :: .ext (.compositeDecoder _) :: rest =>
+      match idxVal.asI32? with
+      | some idx =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.decodeInt idx) :: rest })
+      | none => .inr none
+    | "kotlinx/serialization/encoding/CompositeDecoder", "decodeFloatElement",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)F",
+        idxVal :: .ext (.serialDescriptor _) :: .ext (.compositeDecoder _) :: rest =>
+      match idxVal.asI32? with
+      | some idx =>
+        .inl (some { st with pc := st.pc + 1, stack := .f32 (st.heap.decodeFloat idx) :: rest })
+      | none => .inr none
+    | "kotlinx/serialization/encoding/CompositeDecoder", "decodeDoubleElement",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)D",
+        idxVal :: .ext (.serialDescriptor _) :: .ext (.compositeDecoder _) :: rest =>
+      match idxVal.asI32? with
+      | some idx =>
+        .inl (some { st with pc := st.pc + 1, stack := .f64 (st.heap.decodeDouble idx) :: rest })
+      | none => .inr none
+    | "kotlinx/serialization/encoding/CompositeDecoder", "decodeCharElement",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)C",
+        idxVal :: .ext (.serialDescriptor _) :: .ext (.compositeDecoder _) :: rest =>
+      match idxVal.asI32? with
+      | some idx =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.decodeChar idx).toUInt32 :: rest })
+      | none => .inr none
+    | "kotlinx/serialization/encoding/CompositeDecoder", "decodeSerializableElement",
+        "(Lkotlinx/serialization/descriptors/SerialDescriptor;ILkotlinx/serialization/DeserializationStrategy;Ljava/lang/Object;)Ljava/lang/Object;",
+        _prev :: .ext (.serializerObj serName) :: idxVal :: .ext (.serialDescriptor _) ::
+          .ext (.compositeDecoder _) :: rest =>
+      match idxVal.asI32? with
+      | some idx =>
+        .inl (some { st with pc := st.pc + 1, stack := st.heap.decodeSerializable idx serName :: rest })
+      | none => .inr none
     | _, _, _, _ => .inr none
   stepInvokeDynamic st bsm name desc :=
     match bsm, desc, st.stack with
@@ -712,5 +990,49 @@ def mkPsHooks (resolveProg : String → Option (List JvmInstr)) (subFuel : Nat) 
             | none => .inr none
           | none => .inr none
         | _, _, _, _ => base0.stepInvokeStatic st cls method desc }
+
+/-- Hooks extending `psBaseHooks` with lifted-program dispatch for `$$serializer` bridge methods
+(`serialize_1 → serialize`, `deserialize_1 → deserialize`) and `ParameterizedString$Companion.serializer → get$cachedSerializer`. -/
+def mkPsSerializerHooks (resolveProg : String → Option (List JvmInstr)) (subFuel : Nat) :
+    Jvm.JvmHooks PsExt PsHeap :=
+  { psBaseHooks with
+    stepInvokeSpecial := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString$Companion",
+        "get$cachedSerializer", "()Lkotlinx/serialization/KSerializer;", recv :: rest =>
+        match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+        | some prog =>
+          match Jvm.runJvmRes psBaseHooks subFuel prog
+              (initPsJvmState [(0, recv)] st.heap st.jvmHeap) with
+          | some (retVal, endSt) =>
+            .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+          | none => .inr none
+        | none => .inr none
+      | _, _, _, _ => psBaseHooks.stepInvokeSpecial st cls method desc
+    stepInvokeVirtual := fun st cls method desc =>
+      match method, st.stack with
+      | "serialize", valRef :: encVal :: recv :: rest =>
+        if isPsSerializerCls cls then
+          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+          | some prog =>
+            match Jvm.runJvmRes psBaseHooks subFuel prog
+                (initPsJvmState [(0, recv), (1, encVal), (2, valRef)] st.heap st.jvmHeap) with
+            | some (_, endSt) =>
+              .inl (some { st with pc := st.pc + 1, stack := rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+            | none => .inr none
+          | none => .inr none
+        else psBaseHooks.stepInvokeVirtual st cls method desc
+      | "deserialize", decVal :: recv :: rest =>
+        if isPsSerializerCls cls then
+          match resolveProg (cls ++ "." ++ method ++ ":" ++ desc) with
+          | some prog =>
+            match Jvm.runJvmRes psBaseHooks subFuel prog
+                (initPsJvmState [(0, recv), (1, decVal)] st.heap st.jvmHeap) with
+            | some (retVal, endSt) =>
+              .inl (some { st with pc := st.pc + 1, stack := retVal :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+            | none => .inr none
+          | none => .inr none
+        else psBaseHooks.stepInvokeVirtual st cls method desc
+      | _, _ => psBaseHooks.stepInvokeVirtual st cls method desc }
 
 end ParameterizedString.JvmVerification
