@@ -18,5 +18,9 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.Preferences
 import proofs.KotlinJvmEquiv.PreferencesTraps
+import proofs.KotlinJvmEquiv.DomainEnums
+import proofs.KotlinJvmEquiv.QuickAccessSettingEnum
+import proofs.KotlinJvmEquiv.CurrentShapeAndSerializer
+import proofs.KotlinJvmEquiv.LoadedPreferencesData
 
 #audit_jvm_equiv_axioms Preferences.KotlinJvmVerification Preferences.KotlinJvmBytecode
