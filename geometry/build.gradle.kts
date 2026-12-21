@@ -46,8 +46,11 @@ lean {
     packageName = "com.alexvanyo.composelife.geometry"
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/geometry/GeometryExtensionsKt.class",
+        "com/alexvanyo/composelife/geometry/IntOffset_jbKt.class",
         "com/alexvanyo/composelife/geometry/OffsetExtensionsKt.class",
+        "com/alexvanyo/composelife/geometry/Offset_jbKt.class",
         "com/alexvanyo/composelife/geometry/RectExtensionsKt.class",
+        "com/alexvanyo/composelife/geometry/RectExtensionsKt\$WhenMappings.class",
         "com/alexvanyo/composelife/geometry/IntSizeLerpKt.class",
         "com/alexvanyo/composelife/geometry/LineSegmentKt.class",
         "com/alexvanyo/composelife/geometry/LineSegmentPath.class",
