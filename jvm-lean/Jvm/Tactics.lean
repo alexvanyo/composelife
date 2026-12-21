@@ -499,7 +499,7 @@ private def unpackQuadSome? (e : Expr) : MetaM (Option (Expr × Expr × Expr × 
 
 /-- Rewrites the LHS of the main equality goal `lhs = rhs` using `eqLhs : lhs = newLhs`,
 handling both direct `lhs = rhs` and `(lhs).map f = rhs`. -/
-private def rewriteMainEqLhs (eqLhs : Expr) (newLhs : Expr) : TacticM Unit := do
+private def rewriteMainEqLhs (eqLhs : Expr) (newLhs : Expr) : TacticM Unit := withMainContext do
   let mvarId ← getMainGoal
   let tgt := (← mvarId.getType).consumeMData
   let some (_, lhs, rhs) := tgt.eq? | throwError "expected an equality goal"
@@ -522,7 +522,7 @@ private def rewriteMainEqLhs (eqLhs : Expr) (newLhs : Expr) : TacticM Unit := do
 /-- Converts a `Jvm.runJvm`, `Jvm.runJvmRes`, `Jvm.runJvmWithHandlers`, or
 `Jvm.runJvmResWithHandlers` goal (including leading `∃ st', ...` and `∃ st', ... ∧ ...`)
 into its `*Fast` form at PC 0. -/
-def jvmToFastCore : TacticM Unit := do
+def jvmToFastCore : TacticM Unit := withMainContext do
   let tgt := (← getMainTarget).consumeMData
   let mut trailingGoals : List MVarId := []
   if tgt.isAppOfArity ``Exists 2 then
@@ -571,7 +571,7 @@ def jvmToFastCore : TacticM Unit := do
 
 /-- Steps the LHS `runJvmResFast` / `runJvmResWithHandlersFast` goal forward until `stopPc` using
 `stepFastUntil` / `stepFastWithHandlersUntil`. -/
-def jvmStepToCore (stopPcExpr : Expr) : TacticM Unit := do
+def jvmStepToCore (stopPcExpr : Expr) : TacticM Unit := withMainContext do
   let tgt := (← getMainTarget).consumeMData
   let some (_, lhs, _) := tgt.eq? | throwError "jvm_step_to: expected an equality goal"
   let (inner, _) := unwrapRunLhs lhs
@@ -630,7 +630,7 @@ def jvmStepToCore (stopPcExpr : Expr) : TacticM Unit := do
 
 /-- Steps the LHS `runJvmResFast` / `runJvmResWithHandlersFast` goal forward by exactly `n` steps
 using `stepFastN` / `stepFastWithHandlersN`. -/
-def jvmStepNCore (nExpr : Expr) : TacticM Unit := do
+def jvmStepNCore (nExpr : Expr) : TacticM Unit := withMainContext do
   let tgt := (← getMainTarget).consumeMData
   let some (_, lhs, _) := tgt.eq? | throwError "jvm_step_n: expected an equality goal"
   let (inner, _) := unwrapRunLhs lhs
@@ -675,7 +675,7 @@ def jvmStepNCore (nExpr : Expr) : TacticM Unit := do
 concrete instructions (straight-line, concrete branches, forward gotos, concrete exception dispatches)
 up to `maxSteps`, and finishes terminating `*return`/uncaught `.athrow` steps automatically when
 possible. Stops cleanly at the first symbolic branch, symbolic invoke, or backward loop edge. -/
-def jvmAutoStepCore (maxSteps : Nat := 256) : TacticM Unit := do
+def jvmAutoStepCore (maxSteps : Nat := 256) : TacticM Unit := withMainContext do
   -- Auto-convert standard `Jvm.runJvm*` goals to `*Fast` form.
   let tgt0 := (← getMainTarget).consumeMData
   let needsInit :=
