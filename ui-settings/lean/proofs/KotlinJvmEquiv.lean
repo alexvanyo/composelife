@@ -24,5 +24,7 @@ import proofs.KotlinJvmEquiv.SettingsControlsUi
 import proofs.KotlinJvmEquiv.SettingsControlsInnerUi
 import proofs.KotlinJvmEquiv.BooleanSettingsUi
 import proofs.KotlinJvmEquiv.FullscreenSettingsPaneUi
+import proofs.KotlinJvmEquiv.BijectionsAndShapeOption
+import proofs.KotlinJvmEquiv.SettingsCategory
 
 #audit_jvm_equiv_axioms UiSettings.KotlinJvmVerification UiSettings.KotlinJvmBytecode
