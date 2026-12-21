@@ -38,5 +38,7 @@ import proofs.KotlinJvmEquiv.AnimatedWindowInsets
 import proofs.KotlinJvmEquiv.PredictiveBackTypes
 import proofs.KotlinJvmEquiv.PredictiveBackRemember
 import proofs.KotlinJvmEquiv.PredictiveBackHandler
+import proofs.KotlinJvmEquiv.AnchoredDraggable2DHelpers
+import proofs.KotlinJvmEquiv.AnimatedContentSingletons
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode

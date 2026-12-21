@@ -81,6 +81,19 @@ lean {
         "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$defaultTargetRenderingComparator\$\$inlined\$compareBy\$1.class",
         "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$ConstraintsCache.class",
         "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$TargetStateLayoutId.class",
+        "com/alexvanyo/composelife/ui/util/ComposableSingletons\$AnimatedContentKt.class",
+        "com/alexvanyo/composelife/ui/util/ComposableSingletons\$AnimatedContentKt\$lambda__1055582925\$lambda\$0\$\$inlined\$animateFloat\$1.class",
+        "com/alexvanyo/composelife/ui/util/ComposableSingletons\$AnimatedContentKt\$lambda__1055582925\$lambda\$0\$\$inlined\$animateFloat\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentDefaults.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDrag2DScope.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDrag2DScope\$DefaultImpls.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDragFinishedSignal.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$Companion.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDragScope\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$draggableState\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$draggableState\$1\$dragScope\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DElement.class",
+        "com/alexvanyo/composelife/ui/util/AnimateContentSizeKt.class",
     )
 }
 
