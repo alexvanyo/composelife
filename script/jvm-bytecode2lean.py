@@ -1135,14 +1135,14 @@ def generate_lean_bytecode_file(
             by_method.items(),
             key=lambda kv: (-sum(sum(ds.values()) for ds in kv[1].values()), kv[0]),
         )
-        body_lines: list[str] = []
-        uses_desc = False
+        method_entries: list[tuple[str, bool, list[str]]] = []
         for member, owners in ordered_methods:
             ordered_owners = sorted(
                 owners.items(),
                 key=lambda kv: (-sum(kv[1].values()), kv[0]),
             )
             owner_arms: list[str] = []
+            member_uses_desc = False
             for owner, descs in ordered_owners:
                 if owner == "<invokedynamic-packed>":
                     parsed_map = {d: parse_sam_arity(d) for d in descs}
@@ -1160,7 +1160,7 @@ def generate_lean_bytecode_file(
                             f"    | {lean_str_lit(owner)} => some {next(iter(packed_vals))}"
                         )
                     else:
-                        uses_desc = True
+                        member_uses_desc = True
                         owner_arms.append(f"    | {lean_str_lit(owner)} =>")
                         owner_arms.append("      match desc with")
                         for desc, _ in sorted(
@@ -1180,32 +1180,65 @@ def generate_lean_bytecode_file(
                     # Verified against `countDescArgs` on every lifted call site by `Jvm.Audit`.
                     owner_arms.append(f"    | {lean_str_lit(owner)} => some {next(iter(arities))}")
                 elif len(arities) == 1:
-                    uses_desc = True
+                    member_uses_desc = True
                     owner_arms.append(f"    | {lean_str_lit(owner)} =>")
                     owner_arms.append("      match desc with")
                     for desc, _ in sorted(descs.items(), key=lambda kv: (len(kv[0]), -kv[1], kv[0])):
                         owner_arms.append(f"      | {lean_str_lit(desc)} => some {count_desc_args(desc)}")
                     owner_arms.append("      | _ => none")
                 else:
-                    uses_desc = True
+                    member_uses_desc = True
                     owner_arms.append(f"    | {lean_str_lit(owner)} =>")
                     owner_arms.append("      match desc with")
                     for desc, _ in sorted(descs.items(), key=lambda kv: (len(kv[0]), -kv[1], kv[0])):
                         owner_arms.append(f"      | {lean_str_lit(desc)} => some {count_desc_args(desc)}")
                     owner_arms.append("      | _ => none")
             if owner_arms:
-                body_lines.append(f"  | {lean_str_lit(member)} =>")
-                body_lines.append("    match cls with")
-                body_lines.extend(owner_arms)
-                body_lines.append("    | _ => none")
-        if body_lines:
+                arm_lines = [f"  | {lean_str_lit(member)} =>", "    match cls with"]
+                arm_lines.extend(owner_arms)
+                arm_lines.append("    | _ => none")
+                method_entries.append((member, member_uses_desc, arm_lines))
+        if not method_entries:
+            lines.append("def liftedDescArity (_ _ _ : String) : Option Nat := none")
+        elif len(method_entries) <= 20:
+            uses_desc = any(u for _, u, _ in method_entries)
             desc_param = "desc" if uses_desc else "_"
             lines.append(f"def liftedDescArity (cls method {desc_param} : String) : Option Nat :=")
             lines.append("  match method with")
-            lines.extend(body_lines)
+            for _, _, arm_lines in method_entries:
+                lines.extend(arm_lines)
             lines.append("  | _ => none")
         else:
-            lines.append("def liftedDescArity (_ _ _ : String) : Option Nat := none")
+            # Partition by UTF-8 byte size into separate helper `def`s so Lean's kernel
+            # only unfolds the small length bucket matching `method` instead of a huge flat match.
+            buckets: dict[int, list[tuple[str, bool, list[str]]]] = {}
+            bucket_weight: dict[int, int] = {}
+            for member, m_uses, arm_lines in method_entries:
+                blen = len(member.encode("utf-8"))
+                buckets.setdefault(blen, []).append((member, m_uses, arm_lines))
+                w = sum(sum(ds.values()) for ds in by_method[member].values())
+                bucket_weight[blen] = bucket_weight.get(blen, 0) + w
+            ordered_buckets = sorted(buckets.items(), key=lambda kv: (-bucket_weight[kv[0]], kv[0]))
+            any_uses_desc = False
+            for blen, entries in ordered_buckets:
+                b_uses = any(u for _, u, _ in entries)
+                if b_uses:
+                    any_uses_desc = True
+                b_desc_param = "desc" if b_uses else "_"
+                lines.append(f"private def liftedDescArity_len_{blen} (cls method {b_desc_param} : String) : Option Nat :=")
+                lines.append("  match method with")
+                for _, _, arm_lines in entries:
+                    lines.extend(arm_lines)
+                lines.append("  | _ => none")
+                lines.append("")
+            desc_param = "desc" if any_uses_desc else "_"
+            lines.append(f"def liftedDescArity (cls method {desc_param} : String) : Option Nat :=")
+            lines.append("  match method.utf8ByteSize with")
+            for blen, entries in ordered_buckets:
+                b_uses = any(u for _, u, _ in entries)
+                desc_arg = "desc" if b_uses else "\"\""
+                lines.append(f"  | {blen} => liftedDescArity_len_{blen} cls method {desc_arg}")
+            lines.append("  | _ => none")
     else:
         lines.append("def liftedDescArity (_ _ _ : String) : Option Nat := none")
 
