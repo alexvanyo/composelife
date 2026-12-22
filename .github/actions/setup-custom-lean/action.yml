@@ -97,6 +97,8 @@ runs:
         name: ${{ steps.lean-sha.outputs.cache-key }}
         path: ${{ steps.prefix.outputs.path }}
         retention-days: 1
+        # The default prefix (~/.lean-custom) is a hidden directory, which upload-artifact skips by default.
+        include-hidden-files: true
 
     - name: Configure Lean Environment
       shell: bash
