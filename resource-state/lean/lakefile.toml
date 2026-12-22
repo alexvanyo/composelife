@@ -6,6 +6,8 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "ResourceState"
 roots = [
+  "ComposeLife.ResourceState.Model",
+  "ComposeLife.ResourceState.Contract",
   "models.ResourceStateModel",
   "proofs.ResourceStateModelProofs",
   "theorems.ResourceStateModelTheorems",

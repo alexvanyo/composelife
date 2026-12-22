@@ -11,6 +11,7 @@ roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm
 [[lean_lib]]
 name = "SessionValue"
 roots = [
+  "ComposeLife.SessionValue.Model",
   "SessionValue",
   "SessionValueDefs",
   "SessionValueTheorems",

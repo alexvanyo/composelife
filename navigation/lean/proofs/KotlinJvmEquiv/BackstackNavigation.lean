@@ -16,6 +16,7 @@
 
 import Jvm.Proofs
 import Jvm.Tactics
+import ComposeLife.Navigation.Contract
 import KotlinJvmBytecode
 
 namespace Navigation.KotlinJvmVerification
@@ -2397,5 +2398,77 @@ theorem popUpTo_default_host_ok_equiv (resolveProg : String → Option (List Jvm
       endSt.heap.nextRandomId = hp.nextRandomId :=
   popUpTo_default_ok_equiv resolveProg d subFuel fuel hd hf hExt mid m m' curId resId predCid pred inclusiveArg mask
     hp jh hm (host_entryPredClosure_spec resolveProg d subFuel hpred) hsf hok
+
+private def extractNavUuid? : JvmVal → Option EntryId
+  | .ext (.uuid id) => some id
+  | _ => none
+
+/-- Cross-module contract discharge for `BackstackNavigationKt.navigate`. -/
+theorem navigate_satisfies_contract (resolveProg : String → Option (List JvmInstr))
+    (d subFuel : Nat) (hd : 1 ≤ d) :
+    ComposeLife.Navigation.Contract.NavigateCalleeContract
+      (fun (hp : NavHeap) mid => hp.maps[mid]?)
+      extractNavUuid?
+      (fun (hp : NavHeap) cid vf => IsValueFactoryClosure resolveProg d subFuel hp.closures cid vf)
+      (fun mid curId vfCid freshId jh hp =>
+        (Jvm.runJvmRes (mkNavHooks resolveProg (d + 1) subFuel) 45 BackstackNavigationKt_navigate_prog
+          (initNavJvmState
+            [(0, .ext (.mapRef mid)), (1, .ext (.uuid curId)),
+             (2, .ext (.closureRef vfCid)), (3, .ext (.uuid freshId))] hp jh)).map
+          fun (v, st') => (v, st'.jvmHeap, st'.heap)) := by
+  intro mid m m' curId freshId newId vfCid vf jh hp hm hvf hok
+  rcases navigate_ok_equiv resolveProg d subFuel 45 hd (Nat.le_refl 45)
+      mid m m' curId vfCid vf freshId newId hp jh hm hvf hok with
+    ⟨endSt, hrun, _, hmap', _, _⟩
+  exact ⟨.ext (.uuid newId), endSt.jvmHeap, endSt.heap, by simp [hrun], rfl, hmap'⟩
+
+/-- Cross-module contract discharge for `BackstackNavigationKt.popBackstack`. -/
+theorem popBackstack_satisfies_contract (resolveProg : String → Option (List JvmInstr))
+    (d subFuel : Nat) (hd : 1 ≤ d) :
+    ComposeLife.Navigation.Contract.PopBackstackCalleeContract
+      (fun (hp : NavHeap) mid => hp.maps[mid]?)
+      extractNavUuid?
+      (fun mid curId jh hp =>
+        (Jvm.runJvmRes (mkNavHooks resolveProg d subFuel) 40 BackstackNavigationKt_popBackstack_prog
+          (initNavJvmState [(0, .ext (.mapRef mid)), (1, .ext (.uuid curId))] hp jh)).map
+          fun (v, st') => (v, st'.jvmHeap, st'.heap)) := by
+  intro mid m m' curId nextId jh hp hm hok
+  rcases popBackstack_ok_equiv resolveProg d subFuel 40 hd (Nat.le_refl 40)
+      mid m m' curId nextId hp jh hm hok with
+    ⟨endSt, hrun, _, hmap', _, _⟩
+  exact ⟨.ext (.uuid nextId), endSt.jvmHeap, endSt.heap, by simp [hrun], rfl, hmap'⟩
+
+/-- Cross-module contract discharge for `BackstackNavigationKt.popUpTo`. -/
+theorem popUpTo_satisfies_contract (resolveProg : String → Option (List JvmInstr))
+    (d subFuel : Nat) (hd : 1 ≤ d) :
+    ComposeLife.Navigation.Contract.PopUpToCalleeContract
+      (fun (hp : NavHeap) mid => hp.maps[mid]?)
+      extractNavUuid?
+      (fun (hp : NavHeap) cid pred => IsEntryPredClosure resolveProg d subFuel hp.closures cid pred)
+      (fun mid curId predCid inclusive jh hp =>
+        let fuel :=
+          match hp.maps[mid]? with
+          | some m =>
+            match mapLookup m curId with
+            | some head => 26 * head.depth + 20
+            | none => 20
+          | none => 20
+        (Jvm.runJvmRes (mkNavHooks resolveProg (d + 1) subFuel) fuel BackstackNavigationKt_popUpTo_prog
+          (initNavJvmState
+            [(0, .ext (.mapRef mid)), (1, .ext (.uuid curId)),
+             (2, .ext (.closureRef predCid)), (3, .i32 (if inclusive then 1 else 0))] hp jh)).map
+          fun (v, st') => (v, st'.jvmHeap, st'.heap)) := by
+  intro mid m m' curId resId predCid pred inclusive jh hp hm hpred hok
+  let fuel :=
+    match mapLookup m curId with
+    | some head => 26 * head.depth + 20
+    | none => 20
+  have hf : match mapLookup m curId with | some head => 26 * head.depth + 20 ≤ fuel | none => 20 ≤ fuel := by
+    dsimp only [fuel]
+    cases mapLookup m curId <;> exact Nat.le_refl _
+  rcases popUpTo_ok_equiv resolveProg d subFuel fuel hd mid m m' curId resId predCid pred inclusive
+      hp jh hm hpred hf hok with
+    ⟨endSt, hrun, _, hmap', _, _⟩
+  exact ⟨.ext (.uuid resId), endSt.jvmHeap, endSt.heap, by simp [hm, fuel, hrun], rfl, hmap'⟩
 
 end Navigation.KotlinJvmVerification

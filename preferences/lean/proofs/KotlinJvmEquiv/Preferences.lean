@@ -17,6 +17,7 @@
 import Jvm.Semantics
 import JvmSemantics
 import KotlinJvmBytecode
+import ComposeLife.Preferences.Contract
 import models.PreferencesModel
 import theorems.PreferencesModelTheorems
 
@@ -1693,7 +1694,7 @@ theorem access_toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
 
 /-! ### `PreferencesProtoTransform` -/
 
-private def mkTransformHeap (p : PreferencesProtoModel) (lp : Option LoadedPrefsModel := none) :
+def mkTransformHeap (p : PreferencesProtoModel) (lp : Option LoadedPrefsModel := none) :
     Jvm.JvmHeap PrefExt :=
   let baseFields : List (String × PVal) := [("newPreferencesProto", .ext (.prefsProto p))]
   let fields := match lp with
@@ -2693,5 +2694,117 @@ theorem transform_setPruningPeriod_cas_mismatch_equiv
   have hNeExt : prefBeqExt (.svPeriod expSv) (.svPeriod oldSv) = false := hne
   rw [h2 29, runJvmRes_step_areEqual_ext prefHooks3 rfl 28 _ _ _ _ [] rfl rfl, hNeExt]
   exact ⟨_, rfl, rfl⟩
+
+/-- Extract `newPreferencesProto` from `PreferencesProtoTransform` at heap address `0`. -/
+def extractTransformNewProto? (jh : Jvm.JvmHeap PrefExt) : Option PreferencesProtoModel :=
+  match getField? jh 0 "newPreferencesProto" with
+  | some (.ext (.prefsProto p)) => some p
+  | _ => none
+
+/-- Cross-module contract discharge for `PreferencesProtoTransform` mutations. -/
+theorem protoTransform_satisfies_contract :
+    ComposeLife.Preferences.Contract.ProtoTransformCalleeContract
+      extractTransformNewProto?
+      (fun p a => { p with algorithm := a })
+      (fun p d => { p with darkThemeConfig := d })
+      (fun p b => { p with disableAGSL := b })
+      (fun p b => { p with disableOpenGL := b })
+      (fun p b => { p with doNotKeepProcess := b })
+      (fun p t => { p with touchToolConfig := t })
+      (fun p t => { p with stylusToolConfig := t })
+      (fun p t => { p with mouseToolConfig := t })
+      (fun p b => { p with completedClipboardWatchingOnboarding := b })
+      (fun p b => { p with enableClipboardWatching := b })
+      (fun p b => { p with synchronizePatternCollectionsOnMeteredNetwork := b })
+      (fun p b => { p with enableWindowShapeClipping := b })
+      (fun p f => { p with quickAccessSettings := f p.quickAccessSettings })
+      (fun p a => (Jvm.runJvmRes prefBaseHooks 80 PreferencesProtoTransform_setAlgorithmChoice_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .ext (.alg a))] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p d => (Jvm.runJvmRes prefBaseHooks 80 PreferencesProtoTransform_setDarkThemeConfig_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .ext (.dark d))] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p b => (Jvm.runJvmRes prefBaseHooks 60 PreferencesProtoTransform_setDisabledAGSL_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .bool b)] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p b => (Jvm.runJvmRes prefBaseHooks 60 PreferencesProtoTransform_setDisableOpenGL_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .bool b)] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p b => (Jvm.runJvmRes prefBaseHooks 60 PreferencesProtoTransform_setDoNotKeepProcess_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .bool b)] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p t => (Jvm.runJvmRes prefHooks 60 PreferencesProtoTransform_setTouchToolConfig_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .ext (.tool t))] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p t => (Jvm.runJvmRes prefHooks 60 PreferencesProtoTransform_setStylusToolConfig_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .ext (.tool t))] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p t => (Jvm.runJvmRes prefHooks 60 PreferencesProtoTransform_setMouseToolConfig_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .ext (.tool t))] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p b => (Jvm.runJvmRes prefBaseHooks 60
+        PreferencesProtoTransform_setCompletedClipboardWatchingOnboarding_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .bool b)] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p b => (Jvm.runJvmRes prefBaseHooks 60 PreferencesProtoTransform_setEnableClipboardWatching_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .bool b)] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p b => (Jvm.runJvmRes prefBaseHooks 60
+        PreferencesProtoTransform_setSynchronizePatternCollectionsOnMeteredNetwork_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .bool b)] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p b => (Jvm.runJvmRes prefBaseHooks 60 PreferencesProtoTransform_setEnableWindowShapeClipping_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .bool b)] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p q => (Jvm.runJvmRes (mkPrefHooks prefResolveProg 140) 20
+        PreferencesProtoTransform_addQuickAccessSetting_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .ext (.qa q))] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap)
+      (fun p q => (Jvm.runJvmRes (mkPrefHooks prefResolveProg 140) 20
+        PreferencesProtoTransform_removeQuickAccessSetting_prog
+        (initPrefJvmState [(0, .heapRef 0), (1, .ext (.qa q))] (mkTransformHeap p))).map fun (_, st) => st.jvmHeap) where
+  setAlgorithmChoice := by
+    intro p a
+    rcases transform_setAlgorithmChoice_equiv p a with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setDarkThemeConfig := by
+    intro p d
+    rcases transform_setDarkThemeConfig_equiv p d with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setDisabledAGSL := by
+    intro p b
+    rcases transform_setDisabledAGSL_equiv p b with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setDisableOpenGL := by
+    intro p b
+    rcases transform_setDisableOpenGL_equiv p b with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setDoNotKeepProcess := by
+    intro p b
+    rcases transform_setDoNotKeepProcess_equiv p b with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setTouchToolConfig := by
+    intro p t
+    rcases transform_setTouchToolConfig_equiv p t with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setStylusToolConfig := by
+    intro p t
+    rcases transform_setStylusToolConfig_equiv p t with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setMouseToolConfig := by
+    intro p t
+    rcases transform_setMouseToolConfig_equiv p t with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setCompletedOnboarding := by
+    intro p b
+    rcases transform_setCompletedOnboarding_equiv p b with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setEnableClipboardWatching := by
+    intro p b
+    rcases transform_setEnableClipboardWatching_equiv p b with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setSyncMetered := by
+    intro p b
+    rcases transform_setSyncMetered_equiv p b with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  setEnableWindowShapeClipping := by
+    intro p b
+    rcases transform_setEnableWindowShapeClipping_equiv p b with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  addQuickAccessSetting := by
+    intro p q
+    rcases transform_addQuickAccessSetting_equiv p q with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
+  removeQuickAccessSetting := by
+    intro p q
+    rcases transform_removeQuickAccessSetting_equiv p q with ⟨endSt, hrun, hfld⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun], by simp [extractTransformNewProto?, hfld]⟩
 
 end Preferences.KotlinJvmVerification

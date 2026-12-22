@@ -16,6 +16,7 @@
 
 import Jvm.Proofs
 import ComposeJvmSemantics
+import ComposeLife.UiSettings.Contract
 import KotlinJvmBytecode
 
 namespace UiSettings.KotlinJvmVerification
@@ -298,5 +299,20 @@ theorem fullscreenSettingsPane_recompose_equiv (showList showDetail : Bool) (cha
           .ext (.modifier []), .ext .composer, .i32 (Compose.updateChangedFlags (changed ||| 1)),
           .i32 defMask]] :=
   ⟨_, rfl, rfl, rfl⟩
+
+def fsContractInvokePane (showList isDetailPane : Bool) :
+    Option (FullscreenVal × Jvm.JvmHeap FullscreenExt × FullscreenHeap) :=
+  (Jvm.runJvmRes (fullscreenHooks fullscreenExecSlot) 300 FullscreenSettingsPaneKt_FullscreenSettingsPane_prog
+    (fsInitState showList isDetailPane)).map fun (ret, endSt) => (ret, endSt.jvmHeap, endSt.heap)
+
+/-- Discharges `FullscreenSettingsPaneCalleeContract` against compiled `FullscreenSettingsPane` bytecode. -/
+theorem fullscreenSettingsPane_satisfies_contract :
+    ComposeLife.UiSettings.Contract.FullscreenSettingsPaneCalleeContract
+      (fun (hp : FullscreenHeap) => hp.rootNodes)
+      (fun (hp : FullscreenHeap) => hp.updateScopeLambda.isSome)
+      fsContractInvokePane := by
+  intro showList isDetailPane
+  rcases fullscreenSettingsPane_endToEnd_equiv showList isDetailPane with ⟨endSt, hrun, hnodes, hupd⟩
+  exact ⟨endSt.jvmHeap, endSt.heap, by simp [fsContractInvokePane, hrun], hnodes, hupd⟩
 
 end UiSettings.KotlinJvmVerification

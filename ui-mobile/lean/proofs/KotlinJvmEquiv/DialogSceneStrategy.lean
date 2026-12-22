@@ -18,6 +18,7 @@ import Jvm.Proofs
 import ComposeJvmSemantics
 import SceneStrategiesJvmSemantics
 import KotlinJvmBytecode
+import ComposeLife.UiMobile.Contract
 import models.SceneStrategiesModel
 import theorems.SceneStrategiesModelTheorems
 
@@ -1004,5 +1005,36 @@ theorem dialogSceneStrategy_calculateScene_equiv
           DialogSceneStrategy_calculateScene_prog st0
           (fun st => readDialogScene? st.jvmHeap 2)
           (.heapRef 2) (some (ds1, ds1.entries, ds1.previousEntries, ds1.overlaidEntries)) rfl hTotMap⟩
+
+/-- Discharges `DialogSceneStrategyCalleeContract` against compiled `DialogSceneStrategy.calculateScene` bytecode. -/
+theorem dialogSceneStrategy_satisfies_contract :
+    ComposeLife.UiMobile.Contract.DialogSceneStrategyCalleeContract
+      (fun (v : SceneVal) => match v with | .ext (.user (.scene s)) => some s | _ => none)
+      readDialogScene?
+      (fun wrappedResult entries onBack =>
+        let (stratAddr, jh0) := allocDialogSceneStrategy {} wrappedResult
+        let fuel := (wrappedResult.map (fun s => s.entries.length)).getD 0 * 40 + 80
+        let st0 := initComposeState
+          [(0, .heapRef stratAddr), (1, .ext (.user (.strategyScope onBack))),
+           (2, .ext (.user (.entryList entries)))]
+          default jh0
+        (Jvm.runJvmRes dialogSceneCopyHooks fuel DialogSceneStrategy_calculateScene_prog st0).map
+          fun (ret, endSt) => (ret, endSt.jvmHeap)) := by
+  intro wrappedResult entries onBack
+  have h := dialogSceneStrategy_calculateScene_equiv wrappedResult entries onBack
+  dsimp only [dialogSceneStrategyCalculate] at *
+  cases hc : calculateDialogScene wrappedResult onBack with
+  | none =>
+    rw [hc] at h
+    rcases h with ⟨endSt, hrun⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun]⟩
+  | wrapped ws =>
+    rw [hc] at h
+    rcases h with ⟨endSt, hrun⟩
+    exact ⟨.ext (.user (.scene ws)), endSt.jvmHeap, by simp [hrun], rfl⟩
+  | dialog ds =>
+    rw [hc] at h
+    rcases h with ⟨dlgAddr, endSt, hrun, hread⟩
+    exact ⟨dlgAddr, endSt.jvmHeap, by simp [hrun], hread⟩
 
 end UiMobile.KotlinJvmVerification

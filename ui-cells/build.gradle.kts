@@ -44,6 +44,7 @@ metro {
 lean {
     target = "UiCells:static"
     packageName = "com.alexvanyo.composelife.ui.cells"
+    leanDependencies.addAll(":geometry", ":algorithm", ":session-value", ":ui-common")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/cells/GridDraggableAnchors2d.class",
         "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl.class",

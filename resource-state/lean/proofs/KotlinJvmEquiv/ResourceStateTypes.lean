@@ -18,6 +18,7 @@ import Jvm.FastExec
 import Jvm.Proofs
 import Jvm.Tactics
 import JvmSemantics
+import ComposeLife.ResourceState.Contract
 import KotlinJvmBytecode
 
 namespace ResourceState.KotlinJvmVerification
@@ -887,5 +888,52 @@ theorem asResourceState_map12_cont_invokeSuspend_equiv
   jvm_to_fast
   · dsimp only [initRsJvmState, Jvm.initJvmState]; jvm_auto_step
   · rfl
+
+/-- Cross-module contract discharge for `ResourceState.{Loading, Success, Failure}` dispatch. -/
+theorem resourceState_satisfies_contract :
+    ComposeLife.ResourceState.Contract.ResourceStateCalleeContract
+      (fun t => (.ext (.throwable t) : JvmVal))
+      (fun jh hp =>
+        (Jvm.runJvmRes (mkRsTypesHooks) 15 ResourceState_Loading_clinit_prog
+          (initRsJvmState [] hp jh)).map fun (v, st') => (v, st'.jvmHeap, st'.heap))
+      (fun selfVal jh hp =>
+        (Jvm.runJvmRes (mkRsTypesHooks) 10 ResourceState_Loading_toString_prog
+          (initRsJvmState [(0, selfVal)] hp jh)).map fun (v, st') => (v, st'.jvmHeap, st'.heap))
+      (fun selfAddr jh hp =>
+        (Jvm.runJvmRes (mkRsTypesHooks) 10 ResourceState_Success_getValue_prog
+          (initRsJvmState [(0, .heapRef selfAddr)] hp jh)).map fun (v, st') => (v, st'.jvmHeap, st'.heap))
+      (fun selfVal v jh hp =>
+        (Jvm.runJvmRes (mkRsTypesHooks) 15 ResourceState_Success_copy_prog
+          (initRsJvmState [(0, selfVal), (1, .str v)] hp jh)).map fun (v, st') => (v, st'.jvmHeap, st'.heap))
+      (fun selfAddr jh hp =>
+        (Jvm.runJvmRes (mkRsTypesHooks) 10 ResourceState_Failure_getThrowable_prog
+          (initRsJvmState [(0, .heapRef selfAddr)] hp jh)).map fun (v, st') => (v, st'.jvmHeap, st'.heap))
+      (fun selfVal t jh hp =>
+        (Jvm.runJvmRes (mkRsTypesHooks) 15 ResourceState_Failure_copy_prog
+          (initRsJvmState [(0, selfVal), (1, .ext (.throwable t))] hp jh)).map fun (v, st') => (v, st'.jvmHeap, st'.heap)) where
+  loadingClinit := by
+    intro jh hp
+    rcases resourceState_loading_clinit_equiv hp jh with ⟨endSt, hrun, hstat⟩
+    exact ⟨endSt.jvmHeap, endSt.heap, by simp [hrun], hstat⟩
+  loadingToString := by
+    intro selfVal jh hp
+    rcases resourceState_loading_toString_equiv selfVal hp jh with ⟨endSt, hrun⟩
+    exact ⟨endSt.jvmHeap, endSt.heap, by simp [hrun]⟩
+  successGetValue := by
+    intro selfAddr v jh hp hget
+    rcases resourceState_success_getValue_equiv selfAddr v hp jh hget with ⟨endSt, hrun⟩
+    exact ⟨endSt.jvmHeap, endSt.heap, by simp [hrun]⟩
+  successCopy := by
+    intro selfVal v jh hp
+    rcases resourceState_success_copy_equiv selfVal v hp jh with ⟨endSt, hrun, hget⟩
+    exact ⟨endSt.jvmHeap, endSt.heap, by simp [hrun], hget⟩
+  failureGetThrowable := by
+    intro selfAddr t jh hp hget
+    rcases resourceState_failure_getThrowable_equiv selfAddr t hp jh hget with ⟨endSt, hrun⟩
+    exact ⟨endSt.jvmHeap, endSt.heap, by simp [hrun]⟩
+  failureCopy := by
+    intro selfVal t jh hp
+    rcases resourceState_failure_copy_equiv selfVal t hp jh with ⟨endSt, hrun, hget⟩
+    exact ⟨endSt.jvmHeap, endSt.heap, by simp [hrun], hget⟩
 
 end ResourceState.KotlinJvmVerification

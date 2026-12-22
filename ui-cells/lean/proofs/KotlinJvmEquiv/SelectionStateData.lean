@@ -18,6 +18,7 @@ import Jvm.FastExec
 import Jvm.Proofs
 import Jvm.Tactics
 import JvmSemantics
+import ComposeLife.UiCells.Contract
 import KotlinJvmBytecode
 
 namespace UiCells.KotlinJvmVerification
@@ -2210,5 +2211,119 @@ theorem selectionStateHolder1_init_and_get_equiv (svId : Nat) (hp : SelDataHeap)
     Jvm.runJvm noSelHooks 10 SelectionStateKt_SelectionStateHolder_1_getSelectionSessionState_prog
       (initSelDataState [(0, .heapRef 0)] hp jh) = some (.ext (.sessionValue svId)) :=
   ⟨⟨_, rfl, rfl⟩, rfl⟩
+
+/-! ### Cross-Module Contract Discharge (`SelectionStateCalleeContract`) -/
+
+def selContractNoSelectionToString (hp : SelDataHeap) : Option SelVal :=
+  let jh : Jvm.JvmHeap SelDataExt :=
+    { objects := #[.instance clsNoSel [], .instance clsNoSel [], .instance "java/lang/Object" []] }
+  Jvm.runJvm noSelHooks 10 SelectionState_NoSelection_toString_prog
+    (initSelDataState [(0, .heapRef 0)] hp jh)
+
+def selContractTransientBoxInit (hp : SelDataHeap) (r : Nat) : Option (Jvm.JvmHeap SelDataExt) :=
+  let jhEmpty : Jvm.JvmHeap SelDataExt := { objects := #[.instance clsTransientBox []] }
+  (Jvm.runJvmRes tbHooks 15 SelectionState_SelectingBox_TransientSelectingBox_init_prog
+    (initSelDataState [(0, .heapRef 0), (1, .ext (.rect r))] hp jhEmpty)).map fun (_, st) => st.jvmHeap
+
+def selContractTransientBoxGetRect (hp : SelDataHeap) (r : Nat) : Option SelVal :=
+  Jvm.runJvm tbHooks 10 SelectionState_SelectingBox_TransientSelectingBox_getRect_prog
+    (initSelDataState [(0, .heapRef 0)] hp (mkTransientBoxHeap r))
+
+def selContractFixedBoxInit (hp : SelDataHeap) (tl : UInt64) (w h : UInt32) (r : Nat) :
+    Option (Jvm.JvmHeap SelDataExt) :=
+  let jhEmpty : Jvm.JvmHeap SelDataExt :=
+    { objects := #[
+        .instance clsFixedBox [],
+        .instance clsTransientBox [("rect", .ext (.rect r))],
+        .instance clsFixedBoxSer [],
+        .instance clsPluginDesc []]
+      statics := [(clsFixedBoxSer, "INSTANCE", .heapRef 2), (clsFixedBoxSer, "descriptor", .heapRef 3)] }
+  (Jvm.runJvmRes fbHooks 20 SelectionState_SelectingBox_FixedSelectingBox_init_prog
+    (initSelDataState [(0, .heapRef 0), (1, .i64 tl), (3, .i32 w), (4, .i32 h), (5, .heapRef 1)]
+      hp jhEmpty)).map fun (_, st) => st.jvmHeap
+
+def selContractFixedBoxGetTopLeft (hp : SelDataHeap) (tl : UInt64) (w h : UInt32) (r : Nat) : Option SelVal :=
+  let jh := mkFixedBoxHeap tl w h (.heapRef 1) #[.instance clsTransientBox [("rect", .ext (.rect r))]]
+  Jvm.runJvm fbHooks 10 SelectionState_SelectingBox_FixedSelectingBox_getTopLeft_prog
+    (initSelDataState [(0, .heapRef 0)] hp jh)
+
+def selContractFixedBoxGetWidth (hp : SelDataHeap) (tl : UInt64) (w h : UInt32) (r : Nat) : Option SelVal :=
+  let jh := mkFixedBoxHeap tl w h (.heapRef 1) #[.instance clsTransientBox [("rect", .ext (.rect r))]]
+  Jvm.runJvm fbHooks 10 SelectionState_SelectingBox_FixedSelectingBox_getWidth_prog
+    (initSelDataState [(0, .heapRef 0)] hp jh)
+
+def selContractFixedBoxGetHeight (hp : SelDataHeap) (tl : UInt64) (w h : UInt32) (r : Nat) : Option SelVal :=
+  let jh := mkFixedBoxHeap tl w h (.heapRef 1) #[.instance clsTransientBox [("rect", .ext (.rect r))]]
+  Jvm.runJvm fbHooks 10 SelectionState_SelectingBox_FixedSelectingBox_getHeight_prog
+    (initSelDataState [(0, .heapRef 0)] hp jh)
+
+def selContractSelectionInit (hp : SelDataHeap) (cs : Nat) (off : UInt64) : Option (Jvm.JvmHeap SelDataExt) :=
+  let jhEmpty : Jvm.JvmHeap SelDataExt :=
+    { objects := #[.instance clsSelection [], .instance clsSelectionSer [], .instance clsPluginDesc []]
+      statics := [(clsSelectionSer, "INSTANCE", .heapRef 1), (clsSelectionSer, "descriptor", .heapRef 2)] }
+  (Jvm.runJvmRes selHooks 20 SelectionState_Selection_init_prog
+    (initSelDataState [(0, .heapRef 0), (1, .ext (.cellState cs)), (2, .i64 off)] hp jhEmpty)).map
+    fun (_, st) => st.jvmHeap
+
+def selContractSelectionGetCellState (hp : SelDataHeap) (cs : Nat) (off : UInt64) : Option SelVal :=
+  Jvm.runJvm selHooks 10 SelectionState_Selection_getCellState_prog
+    (initSelDataState [(0, .heapRef 0)] hp (mkSelectionHeap cs off))
+
+def selContractSelectionGetOffset (hp : SelDataHeap) (cs : Nat) (off : UInt64) : Option SelVal :=
+  Jvm.runJvm selHooks 10 SelectionState_Selection_getOffset_prog
+    (initSelDataState [(0, .heapRef 0)] hp (mkSelectionHeap cs off))
+
+def selContractHolderGetSessionState (hp : SelDataHeap) (svId : Nat) : Option SelVal :=
+  let jh : Jvm.JvmHeap SelDataExt :=
+    { objects := #[.instance clsSelHolder1 [("selectionSessionState", .ext (.sessionValue svId))]] }
+  Jvm.runJvm noSelHooks 10 SelectionStateKt_SelectionStateHolder_1_getSelectionSessionState_prog
+    (initSelDataState [(0, .heapRef 0)] hp jh)
+
+/-- Discharges `SelectionStateCalleeContract` against compiled `SelectionState` bytecode. -/
+theorem selectionState_satisfies_contract (hp : SelDataHeap) :
+    ComposeLife.UiCells.Contract.SelectionStateCalleeContract
+      (fun (v : SelVal) => match v with | .ext (.rect r) => some r | _ => none)
+      (fun (v : SelVal) => match v with | .ext (.cellState cs) => some cs | _ => none)
+      (fun (v : SelVal) => match v with | .ext (.sessionValue sv) => some sv | _ => none)
+      selGetField?
+      (selContractNoSelectionToString hp)
+      (selContractTransientBoxInit hp)
+      (selContractTransientBoxGetRect hp)
+      (selContractFixedBoxInit hp)
+      (selContractFixedBoxGetTopLeft hp)
+      (selContractFixedBoxGetWidth hp)
+      (selContractFixedBoxGetHeight hp)
+      (selContractSelectionInit hp)
+      (selContractSelectionGetCellState hp)
+      (selContractSelectionGetOffset hp)
+      (selContractHolderGetSessionState hp) := by
+  refine
+    { noSelectionToString := (noSelection_init_toString_hashCode_equals_equiv hp).2.1
+      transientBoxInit := ?_
+      transientBoxGetRect := ?_
+      fixedBoxInit := ?_
+      fixedBoxGetters := ?_
+      selectionInit := ?_
+      selectionGetters := ?_
+      holderGetSessionState := ?_ }
+  · intro r
+    rcases (transientSelectingBox_init_getters_annotations_equiv r hp).1 with ⟨endSt, hrun, hrect⟩
+    exact ⟨endSt.jvmHeap, by simp [selContractTransientBoxInit, hrun], by simp [hrect]⟩
+  · intro r
+    exact ⟨.ext (.rect r), (transientSelectingBox_init_getters_annotations_equiv r hp).2.1, rfl⟩
+  · intro tl w h r
+    rcases (fixedSelectingBox_init_and_bridges_equiv tl w h r hp).1 with ⟨endSt, hrun, htl, hw, hh, _⟩
+    exact ⟨endSt.jvmHeap, by simp [selContractFixedBoxInit, hrun], htl, hw, hh⟩
+  · intro tl w h r
+    have hg := fixedSelectingBox_getters_components_annotations_clinit_equiv tl w h r hp
+    exact ⟨hg.1, hg.2.2.1, hg.2.2.2.1⟩
+  · intro cs off
+    rcases (selection_init_and_bridges_equiv cs off hp).1 with ⟨endSt, hrun, hcs, hoff⟩
+    exact ⟨endSt.jvmHeap, by simp [selContractSelectionInit, hrun], by simp [hcs], hoff⟩
+  · intro cs off
+    have hg := selection_getters_components_annotations_clinit_equiv cs off hp
+    exact ⟨⟨.ext (.cellState cs), hg.1, rfl⟩, hg.2.2.1⟩
+  · intro svId
+    exact ⟨.ext (.sessionValue svId), (selectionStateHolder1_init_and_get_equiv svId hp).2, rfl⟩
 
 end UiCells.KotlinJvmVerification

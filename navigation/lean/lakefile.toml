@@ -6,6 +6,9 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "Navigation"
 roots = [
+  "ComposeLife.Navigation.Model",
+  "ComposeLife.Navigation.Theorems",
+  "ComposeLife.Navigation.Contract",
   "models.BackstackNavigationModel",
   "models.BackstackStateModel",
   "models.SceneStrategyModel",

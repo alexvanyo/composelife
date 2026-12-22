@@ -14,6 +14,7 @@
  * limitations under the License.
  -/
 
+import ComposeLife.Navigation.Contract
 import proofs.KotlinJvmEquiv.BackstackHooks
 import proofs.KotlinJvmEquiv.BackstackController
 import proofs.KotlinJvmEquiv.BackstackControllerRemember
@@ -900,5 +901,45 @@ theorem backstackState_rememberBackstackMap_recompose_restored_equiv (idA idSave
       endSt.heap.writtenRemembered = [] ∧
       getMapEntries? endSt.jvmHeap savedMapAddr = some #[(.ext (.uuid idSaved), .heapRef e0)]) :=
   ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+private def extractBsUuidStr? : BsVal → Option String
+  | .ext (.uuid s) => some s
+  | _ => none
+
+/-- Cross-module contract discharge for `MutableBackstackNavigationControllerKt.getCanNavigateBack`
+    and `BackstackStateKt.getPreviousEntryId` (calling `NavigationStateKt.getCurrentEntry`). -/
+theorem backstackStateQueries_satisfies_contract :
+    ComposeLife.Navigation.Contract.BackstackStateQueriesContract
+      (fun idA =>
+        let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null)])
+        let (mAddr, h1) := allocMap h0 "java/util/Map" #[(.ext (.uuid idA), .heapRef e0)]
+        let (cAddr, h2) := h1.alloc (.instance ctrlCls [("entryMap", .heapRef mAddr), ("currentEntryId", .ext (.uuid idA))])
+        Jvm.runJvm bsHooks 30 MutableBackstackNavigationControllerKt_getCanNavigateBack_prog
+          (initBsSt [(0, .heapRef cAddr)] h2))
+      (fun idA idB =>
+        let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null)])
+        let (e1, h1) := h0.alloc (.instance entryCls [("id", .ext (.uuid idB)), ("previous", .heapRef e0)])
+        let (mAddr, h2) := allocMap h1 "java/util/Map" #[(.ext (.uuid idA), .heapRef e0), (.ext (.uuid idB), .heapRef e1)]
+        let (cAddr, h3) := h2.alloc (.instance ctrlCls [("entryMap", .heapRef mAddr), ("currentEntryId", .ext (.uuid idB))])
+        Jvm.runJvm bsHooks 30 MutableBackstackNavigationControllerKt_getCanNavigateBack_prog
+          (initBsSt [(0, .heapRef cAddr)] h3))
+      (fun idA =>
+        let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null)])
+        let (mAddr, h1) := allocMap h0 "java/util/Map" #[(.ext (.uuid idA), .heapRef e0)]
+        let (sAddr, h2) := h1.alloc (.instance bsStateCls [("entryMap", .heapRef mAddr), ("currentEntryId", .ext (.uuid idA))])
+        Jvm.runJvm bsHooks 30 BackstackStateKt_getPreviousEntryId_prog
+          (initBsSt [(0, .heapRef sAddr)] h2))
+      (fun idA idB =>
+        let (e0, h0) := ({} : Jvm.JvmHeap BsExt).alloc (.instance entryCls [("id", .ext (.uuid idA)), ("previous", .null)])
+        let (e1, h1) := h0.alloc (.instance entryCls [("id", .ext (.uuid idB)), ("previous", .heapRef e0)])
+        let (mAddr, h2) := allocMap h1 "java/util/Map" #[(.ext (.uuid idA), .heapRef e0), (.ext (.uuid idB), .heapRef e1)]
+        let (sAddr, h3) := h2.alloc (.instance bsStateCls [("entryMap", .heapRef mAddr), ("currentEntryId", .ext (.uuid idB))])
+        Jvm.runJvm bsHooks 30 BackstackStateKt_getPreviousEntryId_prog
+          (initBsSt [(0, .heapRef sAddr)] h3))
+      extractBsUuidStr? := by
+  intro idA idB hne
+  have hcan := controller_getCanNavigateBack_equiv idA idB hne
+  have hprev := backstackState_previous_equiv idA idB hne
+  exact ⟨hcan.1, hcan.2, hprev.1, .ext (.uuid idA), hprev.2.1, rfl⟩
 
 end Navigation.KotlinJvmVerification
