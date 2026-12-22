@@ -22,9 +22,37 @@ plugins {
     alias(libs.plugins.convention.dependencyGuard)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.ksp)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "DesktopApp:static"
+    packageName = "com.alexvanyo.composelife"
+    leanDependencies.addAll(
+        ":geometry",
+        ":session-value",
+        ":resource-state",
+        ":database",
+        ":navigation",
+        ":preferences",
+        ":algorithm",
+        ":ui-common",
+        ":ui-mobile",
+        ":ui-cells",
+        ":ui-settings",
+        ":ui-app",
+    )
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/MainKt.class",
+        "com/alexvanyo/composelife/ComposableSingletons\$MainKt.class",
+        "com/alexvanyo/composelife/ComposableSingletons\$MainKt\$lambda\$-1161379260\$1\$3\$navigationEventDispatcherOwner\$1\$1.class",
+        "com/alexvanyo/composelife/ComposableSingletons\$MainKt\$lambda\$-1161379260\$1\$currentExitApplication\$2\$1.class",
+        "com/alexvanyo/composelife/ComposableSingletons\$MainKt\$lambda\$-1161379260\$1\$3\$1\$1\$uiGraph\$1\$1.class",
+        "com/alexvanyo/composelife/ComposableSingletons\$MainKt\$lambda\$-1161379260\$1\$applicationGraph\$1\$1.class",
+    )
 }
 
 metro {
@@ -69,6 +97,12 @@ kotlin {
                 implementation(projects.dispatchersTestFixtures)
                 implementation(projects.patterns)
                 implementation(projects.preferencesTestFixtures)
+            }
+        }
+        val desktopTest = getByName("desktopTest") {
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test.junit)
             }
         }
     }

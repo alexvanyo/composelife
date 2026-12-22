@@ -21,6 +21,7 @@ import theorems.AppNavigationModelTheorems
 import theorems.InteractiveUniverseModelTheorems
 import theorems.AppSettingsE2EModelTheorems
 import theorems.AppSimulationE2EModelTheorems
+import theorems.ComposeLifeAppMasterTheorems
 
 namespace UiApp.Mutations
 open UiApp.InfoItemUiModel
@@ -383,5 +384,36 @@ theorem mutation_buggy_coldstart_empty_fallback_detectable :
   decide +kernel
 
 end AppSimulationE2EMutations
+
+/-! ### Unified Whole-App Master Non-Vacuity & Mutants -/
+
+section MasterModelMutations
+open ResourceState.Model
+open Preferences.Model
+open ComposeLife.UiApp.MasterModel
+
+/-- Non-vacuity witness: `resolveWholeAppStartup (.success {}) (some [(0, 0)])` enters
+    `loadedPreferences` with `contentKey = 1`, `drawnLoadedUi`, and `loadedCellState [(0, 0)]`. -/
+theorem nonvacuity_wholeApp_startup_loaded :
+    let t : ComposeLife.UiApp.AppSimulationE2EModel.ColdStartTemporalState :=
+      { seedCellState := [(0, 0)], isRunning := false, metadataId := none }
+    let s := resolveWholeAppStartup (.success {}) (some [(0, 0)]) (some t)
+    appPhaseContentKey s.appPhase = 1 ∧
+    s.uiBranch = .drawnLoadedUi {} ({} : LoadedPreferencesModel).enableWindowShapeClipping ∧
+    s.panePhase = .loaded t := by
+  decide +kernel
+
+/-- Mutant: buggy Crossfade `contentKey` collapsing `ErrorLoadingPreferences` and
+    `LoadingPreferences` onto key `0` breaks the `{0, 1, 2}` bijection. -/
+def buggyAppPhaseContentKey : ComposeLifeAppPhase → Nat
+  | .errorLoadingPreferences => 0
+  | .loadedPreferences _ _ => 1
+  | .loadingPreferences => 0
+
+theorem mutation_buggy_contentKey_collides :
+    buggyAppPhaseContentKey .loadingPreferences ≠ appPhaseContentKey .loadingPreferences := by
+  decide +kernel
+
+end MasterModelMutations
 
 end UiApp.Mutations
