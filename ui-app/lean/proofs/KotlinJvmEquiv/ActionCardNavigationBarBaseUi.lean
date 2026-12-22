@@ -88,10 +88,349 @@ def settingsClickCls : String :=
 def navBarLambdaInitHeap (user : NavBarUserHeap := {}) : NavBarHeap :=
   { composer := Compose.startRestartGroup {} 0, user := user }
 
+private def navBarDescArity_len_6 (cls method _ : String) : Option Nat :=
+  match method with
+  | "<init>" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$1$1" => some 1
+    | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$3$1" => some 1
+    | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$5$1" => some 1
+    | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt" => some 0
+    | "java/lang/Object" => some 0
+    | "kotlin/jvm/internal/AdaptedFunctionReference" => some 6
+    | _ => none
+  | "invoke" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$1$1" => some 0
+    | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$3$1" => some 0
+    | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$5$1" => some 0
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_7 (cls method _ : String) : Option Nat :=
+  match method with
+  | "changed" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | "getEdit" =>
+    match cls with
+    | "androidx/compose/material/icons/filled/EditKt" => some 1
+    | "androidx/compose/material/icons/outlined/EditKt" => some 1
+    | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt" => some 1
+    | _ => none
+  | "getZero" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/util/WindowInsetsExtensionsKt" => some 1
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_8 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getEmpty" =>
+    match cls with
+    | "androidx/compose/runtime/Composer$Companion" => some 0
+    | _ => none
+  | "getSpeed" =>
+    match cls with
+    | "androidx/compose/material/icons/filled/SpeedKt" => some 1
+    | "androidx/compose/material/icons/outlined/SpeedKt" => some 1
+    | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt" => some 1
+    | _ => none
+  | "getValue" =>
+    match cls with
+    | "androidx/compose/runtime/State" => some 0
+    | "com/alexvanyo/composelife/navigation/BackstackEntry" => some 0
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_10 (cls method _ : String) : Option Nat :=
+  match method with
+  | "unbox-impl" =>
+    match cls with
+    | "androidx/compose/ui/graphics/Color" => some 0
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_11 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getSettings" =>
+    match cls with
+    | "androidx/compose/material/icons/filled/SettingsKt" => some 1
+    | "androidx/compose/material/icons/outlined/SettingsKt" => some 1
+    | "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt" => some 1
+    | _ => none
+  | "updateScope" =>
+    match cls with
+    | "androidx/compose/runtime/ScopeUpdateScope" => some 1
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_12 (cls method _ : String) : Option Nat :=
+  match method with
+  | "Icon-ww6aTOc" =>
+    match cls with
+    | "androidx/compose/material3/IconKt" => some 7
+    | _ => none
+  | "Text-Nvy7gAk" =>
+    match cls with
+    | "androidx/compose/material3/TextKt" => some 22
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_13 (cls method _ : String) : Option Nat :=
+  match method with
+  | "shouldExecute" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 2
+    | _ => none
+  | "traceEventEnd" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 0
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_14 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getColorScheme" =>
+    match cls with
+    | "androidx/compose/material3/MaterialTheme" => some 2
+    | _ => none
+  | "skipToGroupEnd" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_15 (cls method _ : String) : Option Nat :=
+  match method with
+  | "changedInstance" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | "endReplaceGroup" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "endRestartGroup" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "getCurrentEntry" =>
+    match cls with
+    | "com/alexvanyo/composelife/navigation/NavigationStateKt" => some 1
+    | _ => none
+  | "rememberedValue" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "traceEventStart" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 4
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_17 (cls method desc : String) : Option Nat :=
+  match method with
+  | "LambdaMetafactory" =>
+    match cls with
+    | "<invokedynamic-packed>" =>
+      match desc with
+      | "()Lkotlin/jvm/functions/Function2;" => some 2
+      | "(Z)Lkotlin/jvm/functions/Function2;" => some 18
+      | "(Lcom/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState;)Lkotlin/jvm/functions/Function3;" => some 19
+      | "(Lcom/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState;ZLandroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 82
+      | _ => none
+    | _ => none
+  | "NavigationBarItem" =>
+    match cls with
+    | "androidx/compose/material3/NavigationBarKt" => some 13
+    | _ => none
+  | "isTraceInProgress" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 0
+    | _ => none
+  | "sourceInformation" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 2
+    | _ => none
+  | "startReplaceGroup" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | "startRestartGroup" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_18 (cls method _ : String) : Option Nat :=
+  match method with
+  | "updateChangedFlags" =>
+    match cls with
+    | "androidx/compose/runtime/RecomposeScopeImplKt" => some 1
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_21 (cls method _ : String) : Option Nat :=
+  match method with
+  | "NavigationBar-HsRjFd4" =>
+    match cls with
+    | "androidx/compose/material3/NavigationBarKt" => some 9
+    | _ => none
+  | "checkNotNullParameter" =>
+    match cls with
+    | "kotlin/jvm/internal/Intrinsics" => some 2
+    | _ => none
+  | "onEditClicked$default" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" => some 4
+    | _ => none
+  | "updateRememberedValue" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_22 (cls method _ : String) : Option Nat :=
+  match method with
+  | "onSpeedClicked$default" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" => some 4
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_23 (cls method _ : String) : Option Nat :=
+  match method with
+  | "ActionCardNavigationBar" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt" => some 6
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_24 (cls method _ : String) : Option Nat :=
+  match method with
+  | "composableLambdaInstance" =>
+    match cls with
+    | "androidx/compose/runtime/internal/ComposableLambdaKt" => some 3
+    | _ => none
+  | "getInlineNavigationState" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" => some 0
+    | _ => none
+  | "rememberComposableLambda" =>
+    match cls with
+    | "androidx/compose/runtime/internal/ComposableLambdaKt" => some 5
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_25 (cls method _ : String) : Option Nat :=
+  match method with
+  | "onSettingsClicked$default" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" => some 4
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_26 (cls method _ : String) : Option Nat :=
+  match method with
+  | "sourceInformationMarkerEnd" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 1
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_27 (cls method _ : String) : Option Nat :=
+  match method with
+  | "animateColorAsState-euL9pac" =>
+    match cls with
+    | "androidx/compose/animation/SingleValueAnimationKt" => some 7
+    | _ => none
+  | "parameterizedStringResource" =>
+    match cls with
+    | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt" => some 3
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_28 (cls method _ : String) : Option Nat :=
+  match method with
+  | "sourceInformationMarkerStart" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 3
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_30 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getSurfaceContainerLow-0d7_KjU" =>
+    match cls with
+    | "androidx/compose/material3/ColorScheme" => some 0
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_31 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getSurfaceContainerHigh-0d7_KjU" =>
+    match cls with
+    | "androidx/compose/material3/ColorScheme" => some 0
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_32 (cls method _ : String) : Option Nat :=
+  match method with
+  | "ActionCardNavigationBar$lambda$0" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt" => some 1
+    | _ => none
+  | _ => none
+
+private def navBarDescArity_len_39 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getLambda$-476556645$ComposeLife_ui_app" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt" => some 0
+    | _ => none
+  | "getLambda$1605994714$ComposeLife_ui_app" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt" => some 0
+    | _ => none
+  | "getLambda$1867934115$ComposeLife_ui_app" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt" => some 0
+    | _ => none
+  | _ => none
+
+def navBarDescArity (cls method desc : String) : Option Nat :=
+  match method.utf8ByteSize with
+  | 6 => navBarDescArity_len_6 cls method ""
+  | 7 => navBarDescArity_len_7 cls method ""
+  | 8 => navBarDescArity_len_8 cls method ""
+  | 10 => navBarDescArity_len_10 cls method ""
+  | 11 => navBarDescArity_len_11 cls method ""
+  | 12 => navBarDescArity_len_12 cls method ""
+  | 13 => navBarDescArity_len_13 cls method ""
+  | 14 => navBarDescArity_len_14 cls method ""
+  | 15 => navBarDescArity_len_15 cls method ""
+  | 17 => navBarDescArity_len_17 cls method desc
+  | 18 => navBarDescArity_len_18 cls method ""
+  | 21 => navBarDescArity_len_21 cls method ""
+  | 22 => navBarDescArity_len_22 cls method ""
+  | 23 => navBarDescArity_len_23 cls method ""
+  | 24 => navBarDescArity_len_24 cls method ""
+  | 25 => navBarDescArity_len_25 cls method ""
+  | 26 => navBarDescArity_len_26 cls method ""
+  | 27 => navBarDescArity_len_27 cls method ""
+  | 28 => navBarDescArity_len_28 cls method ""
+  | 30 => navBarDescArity_len_30 cls method ""
+  | 31 => navBarDescArity_len_31 cls method ""
+  | 32 => navBarDescArity_len_32 cls method ""
+  | 39 => navBarDescArity_len_39 cls method ""
+  | _ => none
+
 /-- Minimal non-recursive hooks for executing the 3 tab click lambda `invoke()V` bodies. -/
 private def navClickLeafHooks : Jvm.JvmHooks NavBarExt NavBarHeap :=
   mkComposeHooks
-    (descArity := liftedDescArity)
+    (descArity := navBarDescArity)
     (userCheckCast := fun cls u =>
       match u, cls with
       | .actionCardState _, "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" =>
@@ -139,7 +478,7 @@ def navBarHooks
       | .actionCardState _, "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState" =>
         some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := navBarDescArity)
     (userInstanceOf := fun u cls =>
       match u, cls with
       | .tabDest .speed, "com/alexvanyo/composelife/ui/app/action/InlineActionCardNavigation$Speed" => true
@@ -235,7 +574,7 @@ def navBarHooks
           [.ext (.user (.actionCardState _)), _, _, _] =>
         some (none, st.jvmHeap, { st.heap with user := { st.heap.user with clickedTab := some .settings } })
       | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar$lambda$0", args =>
-        evalLiftedStatic (mkComposeHooks (descArity := liftedDescArity)) 30
+        evalLiftedStatic (mkComposeHooks (descArity := navBarDescArity)) 30
           ActionCardNavigationBarKt_ActionCardNavigationBar_lambda_0_prog args st.jvmHeap st.heap
       | "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt", "ActionCardNavigationBar", _ =>
         some (none, st.jvmHeap, recordRecompose st.heap args)
