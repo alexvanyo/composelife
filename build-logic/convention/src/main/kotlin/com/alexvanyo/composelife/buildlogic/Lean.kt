@@ -1042,60 +1042,115 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                 rel.startsWith("proofs/") || rel.endsWith("Bytecode.olean")
             }
         }
+}
 
-    private fun collectOleanFiles(libLeanDir: File, excluded: (String) -> Boolean): List<File> =
-        if (!libLeanDir.isDirectory) {
-            emptyList()
-        } else {
-            libLeanDir.walkTopDown()
-                .filter {
-                    it.isFile &&
-                        it.extension == "olean" &&
-                        !excluded(it.relativeTo(libLeanDir).invariantSeparatorsPath)
-                }
-                .sortedBy { it.path }
-                .toList()
-        }
-
-    private fun computeFilesSha256(files: List<File>, salt: String = ""): String {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        if (salt.isNotEmpty()) {
-            digest.update(salt.toByteArray())
-            digest.update(0)
-        }
-        for (file in files) {
-            digest.update(file.invariantSeparatorsPath.toByteArray())
-            digest.update(0)
-            if (file.isFile) {
-                digest.update(file.readBytes())
+private fun collectOleanFiles(libLeanDir: File, excluded: (String) -> Boolean): List<File> =
+    if (!libLeanDir.isDirectory) {
+        emptyList()
+    } else {
+        libLeanDir.walkTopDown()
+            .filter {
+                it.isFile &&
+                    it.extension == "olean" &&
+                    !excluded(it.relativeTo(libLeanDir).invariantSeparatorsPath)
             }
-            digest.update(0)
-        }
-        return java.util.HexFormat.of().formatHex(digest.digest())
+            .sortedBy { it.path }
+            .toList()
     }
 
-    private fun topoSortModules(
-        names: List<String>,
-        deps: Map<String, List<String>>,
-        proofsSubdirName: String,
-    ): List<String> {
-        val state = mutableMapOf<String, Int>()
-        val result = mutableListOf<String>()
-        fun visit(name: String) {
-            when (state[name]) {
-                2 -> return
-                1 -> error("Cyclic import involving proofs.$proofsSubdirName.$name")
-            }
-            state[name] = 1
-            for (dep in deps.getValue(name).sorted()) {
-                visit(dep)
-            }
-            state[name] = 2
-            result.add(name)
+private fun computeFilesSha256(files: List<File>, salt: String = ""): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    if (salt.isNotEmpty()) {
+        digest.update(salt.toByteArray())
+        digest.update(0)
+    }
+    for (file in files) {
+        digest.update(file.invariantSeparatorsPath.toByteArray())
+        digest.update(0)
+        if (file.isFile) {
+            digest.update(file.readBytes())
         }
-        for (name in names) {
-            visit(name)
+        digest.update(0)
+    }
+    return java.util.HexFormat.of().formatHex(digest.digest())
+}
+
+private fun topoSortModules(
+    names: List<String>,
+    deps: Map<String, List<String>>,
+    proofsSubdirName: String,
+): List<String> {
+    val state = mutableMapOf<String, Int>()
+    val result = mutableListOf<String>()
+    fun visit(name: String) {
+        when (state[name]) {
+            2 -> return
+            1 -> error("Cyclic import involving proofs.$proofsSubdirName.$name")
         }
-        return result
+        state[name] = 1
+        for (dep in deps.getValue(name).sorted()) {
+            visit(dep)
+        }
+        state[name] = 2
+        result.add(name)
+    }
+    for (name in names) {
+        visit(name)
+    }
+    return result
+}
+
+@DisableCachingByDefault(because = "Audits hooked JVM methods against the committed module baseline")
+abstract class CheckLeanHookedMethodsTask @Inject constructor(private val execOperations: ExecOperations) :
+    DefaultTask() {
+    @get:Input
+    abstract val moduleId: Property<String>
+
+    @get:Internal
+    abstract val repoRootDir: DirectoryProperty
+
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:InputFile
+    abstract val auditScript: RegularFileProperty
+
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:InputFile
+    abstract val jvmSemanticsFile: RegularFileProperty
+
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:InputDirectory
+    abstract val generatedBytecodeDir: DirectoryProperty
+
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:InputFile
+    abstract val baselineFile: RegularFileProperty
+
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:InputFiles
+    abstract val moduleBuildFiles: ConfigurableFileCollection
+
+    @get:OutputFile
+    abstract val stampFile: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        execOperations.exec {
+            workingDir = repoRootDir.get().asFile
+            commandLine(
+                "python3",
+                auditScript.get().asFile.absolutePath,
+                "--repo-root",
+                repoRootDir.get().asFile.absolutePath,
+                "--check-module",
+                moduleId.get(),
+                "--bytecode-dir",
+                generatedBytecodeDir.get().asFile.absolutePath,
+                "--baseline",
+                baselineFile.get().asFile.absolutePath,
+            )
+        }
+        val stamp = stampFile.get().asFile
+        stamp.parentFile.mkdirs()
+        stamp.writeText("checked ${moduleId.get()}\n")
     }
 }
