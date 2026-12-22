@@ -131,6 +131,23 @@ lean {
         "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigationKt.class",
         "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigationKt\$toComposeLifeUiNavigation\$1\$1.class",
         "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigationKt\$toComposeLifeUiNavigation\$1\$4.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseKt\$InteractiveCellUniverse\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseKt\$InteractiveCellUniverse\$3\$1.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt\$rememberInteractiveCellUniverseStateInternal\$editingState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt\$rememberInteractiveCellUniverseStateInternal\$actionCardState\$4\$1.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt\$rememberInteractiveCellUniverseStateInternal\$infoCardState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt\$rememberInteractiveCellUniverseStateInternal\$3\$1.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt\$rememberInteractiveCellUniverseStateInternal\$3\$1\$cellWindowInteractionState\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/InfoCardNavigationEventInfo.class",
+        "com/alexvanyo/composelife/ui/app/ActionCardNavigationEventInfo.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardStateKt\$rememberCellUniverseActionCardState\$3\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardStateKt\$rememberCellUniverseActionCardState\$3\$1\$actionControlRowState\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardStateKt\$rememberCellUniverseActionCardState\$inlineNavigationState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardStateKt\$rememberCellUniverseActionCardState\$inlineBackstackMap\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardStateKt\$rememberCellUniverseActionCardState\$contentScrollStateMap\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardNavigationEventInfo.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardKt\$CellUniverseActionCard\$4\$1\$1\$sceneState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardKt\$CellUniverseActionCard\$4\$1\$1\$navEntries\$1\$1\$1\$1.class",
     )
 }
 
