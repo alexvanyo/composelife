@@ -18,6 +18,7 @@ import ComposeJvmSemantics
 import models.InfoItemUiModel
 import models.ActionCardNavigationBarUiModel
 import theorems.AppNavigationModelTheorems
+import theorems.InteractiveUniverseModelTheorems
 
 namespace UiApp.Mutations
 open UiApp.InfoItemUiModel
@@ -204,5 +205,74 @@ theorem mutation_orphaned_settings_detail_crashes_projection :
     projectCurrentUiDest compactW buggyHead = none := rfl
 
 end AppNavigationMutations
+
+/-! ### Interactive Universe & 5-Layer Back-Handler Non-Vacuity Witnesses & Mutants -/
+
+section InteractiveUniverseMutations
+open ComposeLife.UiApp.NavigationModel
+open ComposeLife.UiApp.InteractiveUniverseModel
+open ComposeLife.UiCells.Model
+open ComposeLife.Algorithm.Model
+
+/-- Non-vacuity witness: a valid `FullBackState` with `nav.depth = 2`, expanded ActionCard on `Edit`
+    has `backRank = 3`, satisfies `FullBackValid`, and exits via `stepFiveLayerBack` in 4 presses. -/
+theorem nonvacuity_fiveLayerBack_valid_and_exits :
+    ∃ s,
+      FullBackValid s ∧
+      backRank s = 3 ∧
+      pressBackUntilExit (stepFiveLayerBack ⟨false, false, false⟩) 4 s = .exitApp := by
+  let rootE : Navigation.Model.BackstackEntry AppNavDest := .root .cellUniverse 0
+  let infoE : Navigation.Model.BackstackEntry AppNavDest := .node (.deserializationInfo 0) rootE 1
+  let nav1 : AppBackstackState := {
+    entryMap := [(1, infoE), (0, rootE)]
+    currentEntryId := 1
+    nextFreshId := 2
+  }
+  have hnav : AppBackstackValid nav1 :=
+    reachable_appBackstack_valid nav1
+      (AppBackstackReachable.step (act := .onViewDeserializationInfo 0) AppBackstackReachable.init trivial rfl)
+  let c1 : InteractiveCardsState :=
+    stepCardAction (stepCardAction initialCardsState (.expandAction true)) (.selectTab .edit)
+  have hc1 : CardsValid c1 :=
+    stepCardAction_preserves_valid _ (.selectTab .edit)
+      (stepCardAction_preserves_valid _ (.expandAction true) initialCardsState_valid)
+  exact ⟨⟨nav1, c1⟩, ⟨hnav, hc1⟩, rfl, rfl⟩
+
+/-- Mutant 1 (buggy `actionCardCanNavigateBack` missing `inlineTab != .speed` guard):
+    allows calling `inlineOnBackPressed` on `.speed`, crashing (`none`) and violating
+    `inline_back_never_errors_when_enabled`. -/
+def buggyActionCardCanNavigateBack (c : InteractiveCardsState) : Bool :=
+  c.isActionCardTopCard && c.isActionCardExpanded
+
+theorem mutation_buggy_inline_back_on_speed_crashes :
+    let c := setIsActionCardExpanded initialCardsState true
+    CardsValid c ∧ buggyActionCardCanNavigateBack c = true ∧ inlineOnBackPressed c = none :=
+  ⟨stepCardAction_preserves_valid _ (.expandAction true) initialCardsState_valid, rfl, rfl⟩
+
+/-- Mutant 2 (buggy `setIsInfoCardExpanded` failing to collapse the ActionCard):
+    violates card mutual exclusion (`¬CardsValid`). -/
+def buggySetIsInfoCardExpanded (c : InteractiveCardsState) (value : Bool) : InteractiveCardsState :=
+  { c with isInfoCardExpanded := value }
+
+theorem mutation_buggy_card_expansion_breaks_mutex :
+    ¬CardsValid (buggySetIsInfoCardExpanded (setIsActionCardExpanded initialCardsState true) true) := by
+  intro hv
+  exact hv.mutex ⟨rfl, rfl⟩
+
+/-- Mutant 3 (buggy `onKeyEvent` handling `Key.C` without checking `isCtrlPressed`):
+    violates `unhandled_key_noninterference`. -/
+def buggyHandleKeyEventNoCtrlCheck (st : UniverseEditingState) (ev : KeyEventModel) :
+    Bool × UniverseEditingState :=
+  if ev.isKeyDown && ev.key == .keyC then editingOnCopy st else (false, st)
+
+theorem mutation_buggy_keyC_without_ctrl_interferes :
+    let st : UniverseEditingState :=
+      { board := [(0, 0)], selection := .fixedSelectingBox (0, 0) 1 1, isRunning := false, clipboard := none }
+    let ev : KeyEventModel := ⟨true, .keyC, false⟩
+    isUnhandledKeyEvent ev = true ∧
+    buggyHandleKeyEventNoCtrlCheck st ev ≠ handleKeyEvent st ev (0, 0) := by
+  decide +kernel
+
+end InteractiveUniverseMutations
 
 end UiApp.Mutations
