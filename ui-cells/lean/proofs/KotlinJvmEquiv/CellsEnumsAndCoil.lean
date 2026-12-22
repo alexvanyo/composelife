@@ -337,7 +337,7 @@ theorem cellsCoilModel_getters_equiv (m : CoilModelSpec) (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 10 CellsCoilModel_getShape_prog (initCeState [(0, .heapRef 0)] hp jh0) = some (.ext (.shape m.shape), s)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem cellsCoilModel_components_equiv (m : CoilModelSpec) (hp : CoilEnumHeap) :
     let jh0 := (({} : Jvm.JvmHeap CoilEnumExt).alloc (.instance clsCellsCoilModel (coilModelFields m))).2
@@ -351,7 +351,7 @@ theorem cellsCoilModel_components_equiv (m : CoilModelSpec) (hp : CoilEnumHeap) 
     (∃ s, Jvm.runJvmRes ceHooks 10 CellsCoilModel_component8_prog (initCeState [(0, .heapRef 0)] hp jh0) = some (.ext (.shape m.shape), s)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem cellsCoilModel_copy_equiv (self : CeVal) (m : CoilModelSpec) (hp : CoilEnumHeap) :
     ∃ endSt,
@@ -486,8 +486,8 @@ theorem cellsCoilModel_equals_equiv (m : CoilModelSpec) (hp : CoilEnumHeap)
     simp [Jvm.JvmVal.refEq?, ceHooks, ceBeqRefExt]
   dsimp only
   refine ⟨?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     dsimp only [initCeState, Jvm.initJvmState, List.foldl]
     jvm_auto_step; dsimp only
@@ -534,7 +534,7 @@ theorem cellsKeyer_equiv (modelAddr optsId : Nat) (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 5 CellsKeyer_clinit_prog (initCeState [] hp {}) = some (.unit, s)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem cellsKeyer_metroFactory_equiv (hp : CoilEnumHeap) :
     let jh0 := (({} : Jvm.JvmHeap CoilEnumExt).alloc (.instance clsCellsKeyerFactory [])).2
@@ -553,7 +553,7 @@ theorem cellsKeyer_metroFactory_equiv (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 15 CellsKeyer_MetroFactory_Companion_newInstance_prog (initCeState [(0, .heapRef 1)] hp jh1) = some (.heapRef 2, s)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 /-! ### `DrawState` data objects (20 methods) -/
 
@@ -567,7 +567,7 @@ theorem drawState_alive_equiv (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 20 DrawState_Alive_equals_prog (initCeState [(0, .heapRef 0), (1, .null)] hp jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes ceHooks 10 DrawState_Alive_clinit_prog (initCeState [] hp {}) = some (.unit, s)) := by
   dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem drawState_dead_equiv (hp : CoilEnumHeap) :
     let cls := "com/alexvanyo/composelife/ui/cells/DrawState$Dead"
@@ -579,7 +579,7 @@ theorem drawState_dead_equiv (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 20 DrawState_Dead_equals_prog (initCeState [(0, .heapRef 0), (1, .null)] hp jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes ceHooks 10 DrawState_Dead_clinit_prog (initCeState [] hp {}) = some (.unit, s)) := by
   dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem drawState_pendingAlive_equiv (hp : CoilEnumHeap) :
     let cls := "com/alexvanyo/composelife/ui/cells/DrawState$PendingAlive"
@@ -591,7 +591,7 @@ theorem drawState_pendingAlive_equiv (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 20 DrawState_PendingAlive_equals_prog (initCeState [(0, .heapRef 0), (1, .null)] hp jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes ceHooks 10 DrawState_PendingAlive_clinit_prog (initCeState [] hp {}) = some (.unit, s)) := by
   dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem drawState_pendingDead_equiv (hp : CoilEnumHeap) :
     let cls := "com/alexvanyo/composelife/ui/cells/DrawState$PendingDead"
@@ -603,7 +603,7 @@ theorem drawState_pendingDead_equiv (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 20 DrawState_PendingDead_equals_prog (initCeState [(0, .heapRef 0), (1, .null)] hp jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes ceHooks 10 DrawState_PendingDead_clinit_prog (initCeState [] hp {}) = some (.unit, s)) := by
   dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 /-! ### `NonInteractableCellsImplementationType` data objects (15 methods) -/
 
@@ -617,7 +617,7 @@ theorem nonInteractableCellsImplType_canvas_equiv (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 20 NonInteractableCellsImplementationType_Canvas_equals_prog (initCeState [(0, .heapRef 0), (1, .null)] hp jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes ceHooks 10 NonInteractableCellsImplementationType_Canvas_clinit_prog (initCeState [] hp {}) = some (.unit, s)) := by
   dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem nonInteractableCellsImplType_coil_equiv (hp : CoilEnumHeap) :
     let cls := "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType$Coil"
@@ -629,7 +629,7 @@ theorem nonInteractableCellsImplType_coil_equiv (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 20 NonInteractableCellsImplementationType_Coil_equals_prog (initCeState [(0, .heapRef 0), (1, .null)] hp jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes ceHooks 10 NonInteractableCellsImplementationType_Coil_clinit_prog (initCeState [] hp {}) = some (.unit, s)) := by
   dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem nonInteractableCellsImplType_sksl_equiv (hp : CoilEnumHeap) :
     let cls := "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType$SKSL"
@@ -641,6 +641,6 @@ theorem nonInteractableCellsImplType_sksl_equiv (hp : CoilEnumHeap) :
     (∃ s, Jvm.runJvmRes ceHooks 20 NonInteractableCellsImplementationType_SKSL_equals_prog (initCeState [(0, .heapRef 0), (1, .null)] hp jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes ceHooks 10 NonInteractableCellsImplementationType_SKSL_clinit_prog (initCeState [] hp {}) = some (.unit, s)) := by
   dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initCeState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 end UiCells.KotlinJvmVerification

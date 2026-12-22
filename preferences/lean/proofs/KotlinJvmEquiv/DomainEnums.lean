@@ -78,13 +78,13 @@ theorem algorithmType_flatLeanHashLife_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 AlgorithmType_FlatLeanHashLifeAlgorithm_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "FlatLeanHashLifeAlgorithm", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem algorithmType_flatLeanHashLife_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 AlgorithmType_FlatLeanHashLifeAlgorithm_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 3562266795, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem algorithmType_flatLeanHashLife_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -97,7 +97,7 @@ theorem algorithmType_flatLeanHashLife_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 AlgorithmType_FlatLeanHashLifeAlgorithm_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem algorithmType_flatLeanHashLife_clinit_equiv :
     ∃ endSt,
@@ -122,13 +122,13 @@ theorem algorithmType_hashLife_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 AlgorithmType_HashLifeAlgorithm_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "HashLifeAlgorithm", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem algorithmType_hashLife_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 AlgorithmType_HashLifeAlgorithm_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 2119054954, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem algorithmType_hashLife_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -141,7 +141,7 @@ theorem algorithmType_hashLife_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 AlgorithmType_HashLifeAlgorithm_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem algorithmType_hashLife_clinit_equiv :
     ∃ endSt,
@@ -166,13 +166,13 @@ theorem algorithmType_leanHashLife_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 AlgorithmType_LeanHashLifeAlgorithm_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "LeanHashLifeAlgorithm", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem algorithmType_leanHashLife_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 AlgorithmType_LeanHashLifeAlgorithm_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 3204990244, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem algorithmType_leanHashLife_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -185,7 +185,7 @@ theorem algorithmType_leanHashLife_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 AlgorithmType_LeanHashLifeAlgorithm_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem algorithmType_leanHashLife_clinit_equiv :
     ∃ endSt,
@@ -210,13 +210,13 @@ theorem algorithmType_naive_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 AlgorithmType_NaiveAlgorithm_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "NaiveAlgorithm", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem algorithmType_naive_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 AlgorithmType_NaiveAlgorithm_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 2340056517, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem algorithmType_naive_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -229,7 +229,7 @@ theorem algorithmType_naive_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 AlgorithmType_NaiveAlgorithm_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem algorithmType_naive_clinit_equiv :
     ∃ endSt,
@@ -256,13 +256,13 @@ theorem darkThemeConfig_dark_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 DarkThemeConfig_Dark_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "Dark", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem darkThemeConfig_dark_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 DarkThemeConfig_Dark_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 3192832133, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem darkThemeConfig_dark_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -275,7 +275,7 @@ theorem darkThemeConfig_dark_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 DarkThemeConfig_Dark_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem darkThemeConfig_dark_clinit_equiv :
     ∃ endSt,
@@ -300,13 +300,13 @@ theorem darkThemeConfig_followSystem_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 DarkThemeConfig_FollowSystem_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "FollowSystem", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem darkThemeConfig_followSystem_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 DarkThemeConfig_FollowSystem_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 800498511, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem darkThemeConfig_followSystem_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -319,7 +319,7 @@ theorem darkThemeConfig_followSystem_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 DarkThemeConfig_FollowSystem_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem darkThemeConfig_followSystem_clinit_equiv :
     ∃ endSt,
@@ -344,13 +344,13 @@ theorem darkThemeConfig_light_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 DarkThemeConfig_Light_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "Light", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem darkThemeConfig_light_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 DarkThemeConfig_Light_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 201164263, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem darkThemeConfig_light_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -363,7 +363,7 @@ theorem darkThemeConfig_light_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 DarkThemeConfig_Light_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem darkThemeConfig_light_clinit_equiv :
     ∃ endSt,
@@ -390,13 +390,13 @@ theorem toolConfig_draw_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_Draw_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "Draw", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_draw_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_Draw_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 495151714, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_draw_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -409,7 +409,7 @@ theorem toolConfig_draw_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 ToolConfig_Draw_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem toolConfig_draw_clinit_equiv :
     ∃ endSt,
@@ -434,13 +434,13 @@ theorem toolConfig_erase_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_Erase_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "Erase", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_erase_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_Erase_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 2465724744, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_erase_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -453,7 +453,7 @@ theorem toolConfig_erase_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 ToolConfig_Erase_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem toolConfig_erase_clinit_equiv :
     ∃ endSt,
@@ -478,13 +478,13 @@ theorem toolConfig_none_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_None_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "None", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_none_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_None_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 495447126, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_none_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -497,7 +497,7 @@ theorem toolConfig_none_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 ToolConfig_None_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem toolConfig_none_clinit_equiv :
     ∃ endSt,
@@ -522,13 +522,13 @@ theorem toolConfig_pan_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_Pan_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "Pan", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_pan_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_Pan_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 985814975, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_pan_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -541,7 +541,7 @@ theorem toolConfig_pan_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 ToolConfig_Pan_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem toolConfig_pan_clinit_equiv :
     ∃ endSt,
@@ -566,13 +566,13 @@ theorem toolConfig_select_toString_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_Select_toString_prog
         (initPrefJvmState [(0, self)]) = some (.str "Select", endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_select_hashCode_equiv (self : PVal) :
     ∃ endSt,
       Jvm.runJvmRes domainObjHooks 5 ToolConfig_Select_hashCode_prog
         (initPrefJvmState [(0, self)]) = some (.i32 3812139674, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem toolConfig_select_equals_equiv :
     let jh0 := (({} : Jvm.JvmHeap PrefExt).alloc
@@ -585,7 +585,7 @@ theorem toolConfig_select_equals_equiv :
       (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes domainObjHooks 20 ToolConfig_Select_equals_prog
       (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, endSt)) := by
-  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem toolConfig_select_clinit_equiv :
     ∃ endSt,

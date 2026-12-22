@@ -25,6 +25,6 @@ set_option maxRecDepth 8000
 set_option maxHeartbeats 400000
 
 theorem navBarCheckPass1_edit_false :
-    navBarCheckPass1 .edit false = some (navBarExpectedPass1 .edit false) := rfl
+    navBarCheckPass1 .edit false = some (navBarExpectedPass1 .edit false) := by jvm_rfl
 
 end UiApp.KotlinJvmVerification

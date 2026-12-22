@@ -399,22 +399,21 @@ theorem composeLifeNavigationSurrogate_clinit_equiv :
       Jvm.runJvmRes cellUnivHooks 10 ComposeLifeNavigationSurrogate_clinit_prog (initNavSt []) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? navSurrIface "Companion" = some (.ext .navSurrogateCompanion) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem cellUniverse_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes cellUnivHooks 10 ComposeLifeNavigation_CellUniverse_init_prog
         (initNavSt [(0, .heapRef 0)] { objects := #[.instance cellUnivCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_surrogate_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes cellUnivHooks 10 ComposeLifeNavigation_CellUniverse_Surrogate_init_prog
         (initNavSt [(0, .heapRef 0)] { objects := #[.instance cellUnivSurrCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_surrogate_clinit_equiv :
     ∃ endSt,
@@ -423,8 +422,7 @@ theorem cellUniverse_surrogate_clinit_equiv :
       endSt.jvmHeap.getStatic? cellUnivSurrCls "INSTANCE" = some (.heapRef 0) ∧
       endSt.jvmHeap.getStatic? cellUnivSurrCls "$cachedSerializer$delegate" =
         some (.ext (.lazyBox "PUBLICATION" .cellUnivSer)) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem cellUniverse_clinit_equiv :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -436,8 +434,7 @@ theorem cellUniverse_clinit_equiv :
       endSt.jvmHeap.getStatic? cellUnivCls "INSTANCE" = some (.heapRef 1) ∧
       endSt.jvmHeap.getStatic? cellUnivCls "surrogate" = some (.heapRef 0) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem cellUniverse_getSurrogate_equiv :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -447,7 +444,7 @@ theorem cellUniverse_getSurrogate_equiv :
       Jvm.runJvmRes cellUnivHooks 10 ComposeLifeNavigation_CellUniverse_getSurrogate_prog
         (initNavSt [(0, .heapRef 1)] jh0) = some (.heapRef 0, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_getSurrogate_bridge_equiv :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -457,19 +454,19 @@ theorem cellUniverse_getSurrogate_bridge_equiv :
       Jvm.runJvmRes cellUnivHooks 15 ComposeLifeNavigation_CellUniverse_getSurrogate_1_prog
         (initNavSt [(0, .heapRef 1)] jh0) = some (.heapRef 0, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_toString_equiv :
     ∃ endSt,
       Jvm.runJvmRes cellUnivHooks 10 ComposeLifeNavigation_CellUniverse_toString_prog
         (initNavSt [(0, .heapRef 0)]) = some (.str "CellUniverse", endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_hashCode_equiv :
     ∃ endSt,
       Jvm.runJvmRes cellUnivHooks 10 ComposeLifeNavigation_CellUniverse_hashCode_prog
         (initNavSt [(0, .heapRef 0)]) = some (.i32 3894955322, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_equals_equiv :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -478,7 +475,7 @@ theorem cellUniverse_equals_equiv :
         (initNavSt [(0, .heapRef 0), (1, .heapRef 1)] jh0) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes cellUnivHooks 20 ComposeLifeNavigation_CellUniverse_equals_prog
         (initNavSt [(0, .heapRef 0), (1, .null)] jh0) = some (.i32 0, endSt)) := by
-  refine ⟨?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  refine ⟨?_, ?_⟩ <;> jvm_prove
 
 theorem cellUniverse_surrogate_createFromSurrogate_equiv (entryId : Nat) :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -489,7 +486,7 @@ theorem cellUniverse_surrogate_createFromSurrogate_equiv (entryId : Nat) :
         (initNavSt [(0, .heapRef 0), (1, .ext (.backstackEntry entryId))] jh0) =
         some (.heapRef 1, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_surrogate_createFromSurrogate_bridge_equiv (entryId : Nat) :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -500,7 +497,7 @@ theorem cellUniverse_surrogate_createFromSurrogate_bridge_equiv (entryId : Nat) 
         (initNavSt [(0, .heapRef 0), (1, .ext (.backstackEntry entryId))] jh0) =
         some (.heapRef 1, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_surrogate_get_cachedSerializer_equiv :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -513,7 +510,7 @@ theorem cellUniverse_surrogate_get_cachedSerializer_equiv :
         some (.ext (.kSerializer "com.alexvanyo.composelife.ui.app.ComposeLifeNavigation.CellUniverse.Surrogate"),
           endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_surrogate_serializer_equiv :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -526,7 +523,7 @@ theorem cellUniverse_surrogate_serializer_equiv :
         some (.ext (.kSerializer "com.alexvanyo.composelife.ui.app.ComposeLifeNavigation.CellUniverse.Surrogate"),
           endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_surrogate_init_anonymous_equiv :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -539,20 +536,19 @@ theorem cellUniverse_surrogate_init_anonymous_equiv :
       endSt.heap.objSerInits =
         [(1, "com.alexvanyo.composelife.ui.app.ComposeLifeNavigation.CellUniverse.Surrogate")] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem cellUniverse_surrogate_toString_equiv :
     ∃ endSt,
       Jvm.runJvmRes cellUnivHooks 10 ComposeLifeNavigation_CellUniverse_Surrogate_toString_prog
         (initNavSt [(0, .heapRef 0)]) = some (.str "Surrogate", endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_surrogate_hashCode_equiv :
     ∃ endSt,
       Jvm.runJvmRes cellUnivHooks 10 ComposeLifeNavigation_CellUniverse_Surrogate_hashCode_prog
         (initNavSt [(0, .heapRef 0)]) = some (.i32 610514692, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem cellUniverse_surrogate_equals_equiv :
     let jh0 : Jvm.JvmHeap NavExt :=
@@ -561,7 +557,7 @@ theorem cellUniverse_surrogate_equals_equiv :
         (initNavSt [(0, .heapRef 0), (1, .heapRef 1)] jh0) = some (.i32 1, endSt)) ∧
     (∃ endSt, Jvm.runJvmRes cellUnivHooks 20 ComposeLifeNavigation_CellUniverse_Surrogate_equals_prog
         (initNavSt [(0, .heapRef 0), (1, .null)] jh0) = some (.i32 0, endSt)) := by
-  refine ⟨?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  refine ⟨?_, ?_⟩ <;> jvm_prove
 
 /-! ### Part 3: `ComposeLifeNavigation$DeserializationInfo` + `$Surrogate` + `$$serializer` + `$Companion` -/
 
@@ -775,7 +771,7 @@ theorem deserializationInfo_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes deserInfoHooks 10 ComposeLifeNavigation_DeserializationInfo_clinit_prog (initNavSt []) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_init_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -788,8 +784,7 @@ theorem deserializationInfo_init_equiv (id : Nat) (label : String) (h : UInt32) 
       endSt.jvmHeap.get? 1 =
         some (.instance deserInfoSurrCls [("deserializationResult", dr)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem deserializationInfo_getDeserializationResult_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -799,7 +794,7 @@ theorem deserializationInfo_getDeserializationResult_equiv (id : Nat) (label : S
           { objects := #[.instance deserInfoCls [("deserializationResult", dr)]] }) =
         some (dr, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_getSurrogate_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -810,7 +805,7 @@ theorem deserializationInfo_getSurrogate_equiv (id : Nat) (label : String) (h : 
       Jvm.runJvmRes deserInfoHooks 10 ComposeLifeNavigation_DeserializationInfo_getSurrogate_prog
         (initNavSt [(0, .heapRef 0)] jh0) = some (.heapRef 1, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_getSurrogate_bridge_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -821,7 +816,7 @@ theorem deserializationInfo_getSurrogate_bridge_equiv (id : Nat) (label : String
       Jvm.runJvmRes deserInfoHooks 15 ComposeLifeNavigation_DeserializationInfo_getSurrogate_1_prog
         (initNavSt [(0, .heapRef 0)] jh0) = some (.heapRef 1, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_surrogate_init_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -831,8 +826,7 @@ theorem deserializationInfo_surrogate_init_equiv (id : Nat) (label : String) (h 
         some (.unit, endSt) ∧
       endSt.jvmHeap.get? 0 = some (.instance deserInfoSurrCls [("deserializationResult", dr)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem deserializationInfo_surrogate_getDeserializationResult_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -842,7 +836,7 @@ theorem deserializationInfo_surrogate_getDeserializationResult_equiv (id : Nat) 
           { objects := #[.instance deserInfoSurrCls [("deserializationResult", dr)]] }) =
         some (dr, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_surrogate_component1_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -852,7 +846,7 @@ theorem deserializationInfo_surrogate_component1_equiv (id : Nat) (label : Strin
           { objects := #[.instance deserInfoSurrCls [("deserializationResult", dr)]] }) =
         some (dr, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_surrogate_createFromSurrogate_equiv
     (id entryId : Nat) (label : String) (h : UInt32) :
@@ -867,8 +861,7 @@ theorem deserializationInfo_surrogate_createFromSurrogate_equiv
       endSt.jvmHeap.get? 2 =
         some (.instance deserInfoSurrCls [("deserializationResult", dr)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem deserializationInfo_surrogate_createFromSurrogate_bridge_equiv
     (id entryId : Nat) (label : String) (h : UInt32) :
@@ -881,8 +874,7 @@ theorem deserializationInfo_surrogate_createFromSurrogate_bridge_equiv
       endSt.jvmHeap.get? 1 =
         some (.instance deserInfoCls [("surrogate", .heapRef 2), ("deserializationResult", dr)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem deserializationInfo_surrogate_copy_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
     let dr1 : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id1 l1 h1)
@@ -894,8 +886,7 @@ theorem deserializationInfo_surrogate_copy_equiv (id1 id2 : Nat) (l1 l2 : String
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.get? 1 = some (.instance deserInfoSurrCls [("deserializationResult", dr2)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem deserializationInfo_surrogate_copy_default_equiv
     (useDefault : Bool) (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
@@ -920,7 +911,7 @@ theorem deserializationInfo_surrogate_toString_equiv (id : Nat) (h : UInt32) :
           { objects := #[.instance deserInfoSurrCls [("deserializationResult", dr)]] }) =
         some (.str "Surrogate(deserializationResult=dr)", endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_surrogate_hashCode_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -930,7 +921,7 @@ theorem deserializationInfo_surrogate_hashCode_equiv (id : Nat) (label : String)
           { objects := #[.instance deserInfoSurrCls [("deserializationResult", dr)]] }) =
         some (.i32 h, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_surrogate_equals_instances
     (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
@@ -1004,8 +995,7 @@ theorem deserializationInfo_surrogate_writeSelf_equiv (id : Nat) (label : String
       endSt.heap.encElems =
         [{ elemIndex := 0, isNullable := false, strategyName := "DeserializationResult", elemVal := dr }] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem deserializationInfo_surrogate_init_1_valid_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -1016,21 +1006,20 @@ theorem deserializationInfo_surrogate_init_1_valid_equiv (id : Nat) (label : Str
         some (.unit, endSt) ∧
       endSt.jvmHeap.get? 0 = some (.instance deserInfoSurrCls [("deserializationResult", dr)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem deserializationInfo_surrogate_childSerializers_anonymous_equiv :
     ∃ endSt,
       Jvm.runJvmRes deserInfoHooks 10 ComposeLifeNavigation_DeserializationInfo_Surrogate__childSerializers__anonymous__prog
         (initNavSt []) = some (.ext (.kSerializer "DeserializationResult"), endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_surrogate_access_childSerializers_equiv :
     ∃ endSt,
       Jvm.runJvmRes deserInfoHooks 10 ComposeLifeNavigation_DeserializationInfo_Surrogate_access_get_childSerializers_cp_prog
         (initNavSt [] { deserSerInitHeap with statics := [(deserInfoSurrCls, "$childSerializers", .heapRef 2)] }) =
         some (.heapRef 2, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl, deserSerInitHeap]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_surrogate_clinit_equiv :
     ∃ endSt,
@@ -1043,15 +1032,14 @@ theorem deserializationInfo_surrogate_clinit_equiv :
       ] ∧
       endSt.jvmHeap.get? 1 =
         some (.objArray "kotlin/Lazy" #[.ext (.lazyBox "PUBLICATION" .deserChild0)]) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem deserializationInfo_serializer_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes deserInfoHooks 10 ComposeLifeNavigation_DeserializationInfo_Surrogate__serializer_init_prog
         (initNavSt [(0, .heapRef 0)] { objects := #[.instance deserInfoSerCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_serializer_clinit_equiv :
     ∃ endSt,
@@ -1064,8 +1052,7 @@ theorem deserializationInfo_serializer_clinit_equiv :
       endSt.heap.descInits =
         [(1, "com.alexvanyo.composelife.ui.app.ComposeLifeNavigation.DeserializationInfo.Surrogate", 1)] ∧
       endSt.heap.descElems = [(1, "deserializationResult", false)] := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem deserializationInfo_serializer_getDescriptor_equiv :
     ∃ endSt,
@@ -1073,7 +1060,7 @@ theorem deserializationInfo_serializer_getDescriptor_equiv :
         (initNavSt [(0, .heapRef 0)]
           { objects := #[.instance deserInfoSerCls [], .instance pluginDescCls []], statics := [(deserInfoSerCls, "descriptor", .heapRef 1)] }) =
         some (.heapRef 1, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_serializer_childSerializers_equiv :
     ∃ endSt,
@@ -1082,8 +1069,7 @@ theorem deserializationInfo_serializer_childSerializers_equiv :
           { deserSerInitHeap with statics := [(deserInfoSurrCls, "$childSerializers", .heapRef 2)] }) =
         some (.heapRef 3, endSt) ∧
       endSt.jvmHeap.get? 3 = some (.objArray kSerIface #[.ext (.kSerializer "DeserializationResult")]) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl, deserSerInitHeap]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem deserializationInfo_serializer_typeParametersSerializers_equiv :
     ∃ endSt,
@@ -1091,8 +1077,7 @@ theorem deserializationInfo_serializer_typeParametersSerializers_equiv :
         ComposeLifeNavigation_DeserializationInfo_Surrogate__serializer_typeParametersSerializers_prog
         (initNavSt [(0, .heapRef 0)] deserSerInitHeap) = some (.heapRef 3, endSt) ∧
       endSt.jvmHeap.get? 3 = some (.objArray kSerIface #[]) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem deserializationInfo_serializer_serialize_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -1108,8 +1093,7 @@ theorem deserializationInfo_serializer_serialize_equiv (id : Nat) (label : Strin
       endSt.heap.encElems =
         [{ elemIndex := 0, isNullable := false, strategyName := "DeserializationResult", elemVal := dr }] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem deserializationInfo_serializer_serialize_bridge_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -1125,8 +1109,7 @@ theorem deserializationInfo_serializer_serialize_bridge_equiv (id : Nat) (label 
       endSt.heap.encElems =
         [{ elemIndex := 0, isNullable := false, strategyName := "DeserializationResult", elemVal := dr }] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem deserializationInfo_serializer_deserialize_sequential_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -1139,8 +1122,7 @@ theorem deserializationInfo_serializer_deserialize_sequential_equiv (id : Nat) (
       endSt.heap.decEnded = true ∧
       endSt.jvmHeap.get? 3 = some (.instance deserInfoSurrCls [("deserializationResult", dr)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl, deserSerInitHeap]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem deserializationInfo_serializer_deserialize_bridge_equiv (id : Nat) (label : String) (h : UInt32) :
     let dr : NavVal := Jvm.JvmVal.ext (NavExt.deserResult id label h)
@@ -1151,22 +1133,21 @@ theorem deserializationInfo_serializer_deserialize_bridge_equiv (id : Nat) (labe
         some (.heapRef 3, endSt) ∧
       endSt.jvmHeap.get? 3 = some (.instance deserInfoSurrCls [("deserializationResult", dr)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem deserializationInfo_companion_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes deserInfoHooks 10 ComposeLifeNavigation_DeserializationInfo_Surrogate_Companion_init_prog
         (initNavSt [(0, .heapRef 0)] { objects := #[.instance deserInfoCompCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_companion_init_1_equiv :
     ∃ endSt,
       Jvm.runJvmRes deserInfoHooks 15 ComposeLifeNavigation_DeserializationInfo_Surrogate_Companion_init_1_prog
         (initNavSt [(0, .heapRef 0), (1, .null)] { objects := #[.instance deserInfoCompCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem deserializationInfo_companion_serializer_equiv :
     ∃ endSt,
@@ -1174,7 +1155,7 @@ theorem deserializationInfo_companion_serializer_equiv :
         (initNavSt [(0, .heapRef 0)]
           { objects := #[.instance deserInfoSerCls []], statics := [(deserInfoSerCls, "INSTANCE", .heapRef 0)] }) =
         some (.heapRef 0, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 /-! ### Part 4: `ComposeLifeNavigation$FullscreenSettingsDetail` + `$Surrogate` + `$$serializer` + `$Companion` -/
 
@@ -1454,7 +1435,7 @@ theorem fullscreenSettingsDetail_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes detailHooks 10 ComposeLifeNavigation_FullscreenSettingsDetail_clinit_prog (initNavSt []) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsDetail_init_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1471,8 +1452,7 @@ theorem fullscreenSettingsDetail_init_equiv
                                    ("settingsCategory", cat)]) ∧
       navLookupCell? endSt.heap 0 = some setVal := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsDetail_getSettingsCategory_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32) :
@@ -1483,7 +1463,7 @@ theorem fullscreenSettingsDetail_getSettingsCategory_equiv
           { objects := #[.instance detailCls [("settingsCategory", cat)]] }) =
         some (cat, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsDetail_getSettingToScrollTo_equiv
     (optSet : Option (Nat × String × UInt32)) :
@@ -1496,8 +1476,8 @@ theorem fullscreenSettingsDetail_getSettingToScrollTo_equiv
         (initNavSt [(0, .heapRef 0)] jh0 hp0) = some (setVal, endSt) := by
   dsimp only
   cases optSet with
-  | none => (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
-  | some s => rcases s with ⟨sid, sl, sh⟩; (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  | none => jvm_prove
+  | some s => rcases s with ⟨sid, sl, sh⟩; jvm_prove
 
 theorem fullscreenSettingsDetail_setSettingToScrollTo_equiv
     (oldSet newSet : Option (Nat × String × UInt32)) :
@@ -1510,8 +1490,7 @@ theorem fullscreenSettingsDetail_setSettingToScrollTo_equiv
         some (.unit, endSt) ∧
       navLookupCell? endSt.heap 0 = some (navValOfOptSetting newSet) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_onFinishedScrollingToSetting_equiv
     (sid : Nat) (sl : String) (sh : UInt32) :
@@ -1523,8 +1502,7 @@ theorem fullscreenSettingsDetail_onFinishedScrollingToSetting_equiv
         (initNavSt [(0, .heapRef 0)] jh0 hp0) = some (.unit, endSt) ∧
       navLookupCell? endSt.heap 0 = some .null := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_getSurrogate_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1541,8 +1519,7 @@ theorem fullscreenSettingsDetail_getSurrogate_equiv
       endSt.jvmHeap.get? 1 =
         some (.instance detailSurrCls [("settingToScrollTo", setVal), ("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_getSurrogate_bridge_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1559,8 +1536,7 @@ theorem fullscreenSettingsDetail_getSurrogate_bridge_equiv
       endSt.jvmHeap.get? 1 =
         some (.instance detailSurrCls [("settingToScrollTo", setVal), ("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_init_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1575,8 +1551,7 @@ theorem fullscreenSettingsDetail_surrogate_init_equiv
       endSt.jvmHeap.get? 0 =
         some (.instance detailSurrCls [("settingToScrollTo", setVal), ("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_getters_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1597,7 +1572,7 @@ theorem fullscreenSettingsDetail_surrogate_getters_equiv
     (∃ endSt, Jvm.runJvmRes detailHooks 10
         ComposeLifeNavigation_FullscreenSettingsDetail_Surrogate_component2_prog
         (initNavSt [(0, .heapRef 0)] jh0) = some (setVal, endSt)) := by
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_createFromSurrogate_equiv
     (catId entryId : Nat) (catLabel : String) (catH : UInt32)
@@ -1615,8 +1590,7 @@ theorem fullscreenSettingsDetail_surrogate_createFromSurrogate_equiv
                                    ("settingsCategory", cat)]) ∧
       navLookupCell? endSt.heap 0 = some setVal := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_createFromSurrogate_bridge_equiv
     (catId entryId : Nat) (catLabel : String) (catH : UInt32)
@@ -1631,8 +1605,7 @@ theorem fullscreenSettingsDetail_surrogate_createFromSurrogate_bridge_equiv
         some (.heapRef 1, endSt) ∧
       navLookupCell? endSt.heap 0 = some setVal := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_copy_equiv
     (c1 c2 : Nat) (l1 l2 : String) (h1 h2 : UInt32)
@@ -1649,8 +1622,7 @@ theorem fullscreenSettingsDetail_surrogate_copy_equiv
       endSt.jvmHeap.get? 1 =
         some (.instance detailSurrCls [("settingToScrollTo", sv2), ("settingsCategory", cat2)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_copy_default_equiv
     (useDefaults : Bool)
@@ -1683,7 +1655,7 @@ theorem fullscreenSettingsDetail_surrogate_toString_equiv
           { objects := #[.instance detailSurrCls [("settingToScrollTo", sv), ("settingsCategory", cat)]] }) =
         some (.str "Surrogate(settingsCategory=cat, settingToScrollTo=set)", endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_hashCode_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1698,8 +1670,8 @@ theorem fullscreenSettingsDetail_surrogate_hashCode_equiv
         some (.i32 expHash, endSt) := by
   dsimp only
   cases optSet with
-  | none => (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
-  | some s => rcases s with ⟨sid, sl, sh⟩; (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  | none => jvm_prove
+  | some s => rcases s with ⟨sid, sl, sh⟩; jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_equals_equal
     (c : Nat) (l : String) (h : UInt32) (sid : Nat) (sl : String) (sh : UInt32) :
@@ -1789,8 +1761,7 @@ theorem fullscreenSettingsDetail_surrogate_writeSelf_equiv
         { elemIndex := 1, isNullable := true, strategyName := "Setting", elemVal := setVal }
       ] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_init_1_valid_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1805,8 +1776,7 @@ theorem fullscreenSettingsDetail_surrogate_init_1_valid_equiv
       endSt.jvmHeap.get? 0 =
         some (.instance detailSurrCls [("settingToScrollTo", setVal), ("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_childSerializers_anonymous_equiv :
     (∃ endSt,
@@ -1817,7 +1787,7 @@ theorem fullscreenSettingsDetail_surrogate_childSerializers_anonymous_equiv :
       Jvm.runJvmRes detailHooks 10
         ComposeLifeNavigation_FullscreenSettingsDetail_Surrogate__childSerializers__anonymous__0_prog
         (initNavSt []) = some (.ext (.kSerializer "Setting"), endSt)) := by
-  constructor <;> (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  constructor <;> jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_access_childSerializers_equiv :
     ∃ endSt,
@@ -1825,7 +1795,7 @@ theorem fullscreenSettingsDetail_surrogate_access_childSerializers_equiv :
         ComposeLifeNavigation_FullscreenSettingsDetail_Surrogate_access_get_childSerializers_cp_prog
         (initNavSt [] { detailSerInitHeap with statics := [(detailSurrCls, "$childSerializers", .heapRef 2)] }) =
         some (.heapRef 2, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl, detailSerInitHeap]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsDetail_surrogate_clinit_equiv :
     ∃ endSt,
@@ -1840,15 +1810,14 @@ theorem fullscreenSettingsDetail_surrogate_clinit_equiv :
         .ext (.lazyBox "PUBLICATION" .detailChild0),
         .ext (.lazyBox "PUBLICATION" .detailChild1)
       ]) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsDetail_serializer_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes detailHooks 10 ComposeLifeNavigation_FullscreenSettingsDetail_Surrogate__serializer_init_prog
         (initNavSt [(0, .heapRef 0)] { objects := #[.instance detailSerCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsDetail_serializer_clinit_equiv :
     ∃ endSt,
@@ -1861,8 +1830,7 @@ theorem fullscreenSettingsDetail_serializer_clinit_equiv :
       endSt.heap.descInits =
         [(1, "com.alexvanyo.composelife.ui.app.ComposeLifeNavigation.FullscreenSettingsDetail.Surrogate", 2)] ∧
       endSt.heap.descElems = [(1, "settingsCategory", false), (1, "settingToScrollTo", false)] := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsDetail_serializer_getDescriptor_equiv :
     ∃ endSt,
@@ -1870,7 +1838,7 @@ theorem fullscreenSettingsDetail_serializer_getDescriptor_equiv :
         (initNavSt [(0, .heapRef 0)]
           { objects := #[.instance detailSerCls [], .instance pluginDescCls []], statics := [(detailSerCls, "descriptor", .heapRef 1)] }) =
         some (.heapRef 1, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsDetail_serializer_childSerializers_equiv :
     ∃ endSt,
@@ -1882,8 +1850,7 @@ theorem fullscreenSettingsDetail_serializer_childSerializers_equiv :
         .ext (.kSerializer "SettingsCategory"),
         .ext (.kSerializer "Nullable(Setting)")
       ]) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl, detailSerInitHeap]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_serializer_typeParametersSerializers_equiv :
     ∃ endSt,
@@ -1891,8 +1858,7 @@ theorem fullscreenSettingsDetail_serializer_typeParametersSerializers_equiv :
         ComposeLifeNavigation_FullscreenSettingsDetail_Surrogate__serializer_typeParametersSerializers_prog
         (initNavSt [(0, .heapRef 0)] detailSerInitHeap) = some (.heapRef 3, endSt) ∧
       endSt.jvmHeap.get? 3 = some (.objArray kSerIface #[]) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_serializer_serialize_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1914,8 +1880,7 @@ theorem fullscreenSettingsDetail_serializer_serialize_equiv
         { elemIndex := 1, isNullable := true, strategyName := "Setting", elemVal := setVal }
       ] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsDetail_serializer_serialize_bridge_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1937,8 +1902,7 @@ theorem fullscreenSettingsDetail_serializer_serialize_bridge_equiv
         { elemIndex := 1, isNullable := true, strategyName := "Setting", elemVal := setVal }
       ] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsDetail_serializer_deserialize_sequential_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32) :
@@ -1953,8 +1917,7 @@ theorem fullscreenSettingsDetail_serializer_deserialize_sequential_equiv
       endSt.jvmHeap.get? 3 =
         some (.instance detailSurrCls [("settingToScrollTo", .null), ("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl, detailSerInitHeap]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsDetail_serializer_deserialize_bridge_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32)
@@ -1969,22 +1932,21 @@ theorem fullscreenSettingsDetail_serializer_deserialize_bridge_equiv
       endSt.jvmHeap.get? 3 =
         some (.instance detailSurrCls [("settingToScrollTo", setVal), ("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsDetail_companion_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes detailHooks 10 ComposeLifeNavigation_FullscreenSettingsDetail_Surrogate_Companion_init_prog
         (initNavSt [(0, .heapRef 0)] { objects := #[.instance detailCompCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsDetail_companion_init_1_equiv :
     ∃ endSt,
       Jvm.runJvmRes detailHooks 15 ComposeLifeNavigation_FullscreenSettingsDetail_Surrogate_Companion_init_1_prog
         (initNavSt [(0, .heapRef 0), (1, .null)] { objects := #[.instance detailCompCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsDetail_companion_serializer_equiv :
     ∃ endSt,
@@ -1992,7 +1954,7 @@ theorem fullscreenSettingsDetail_companion_serializer_equiv :
         (initNavSt [(0, .heapRef 0)]
           { objects := #[.instance detailSerCls []], statics := [(detailSerCls, "INSTANCE", .heapRef 0)] }) =
         some (.heapRef 0, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 /-! ### Part 5: `ComposeLifeNavigation$FullscreenSettingsList` + `$Surrogate` + `$$serializer` + `$Companion` -/
 
@@ -2308,7 +2270,7 @@ theorem fullscreenSettingsList_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes listHooks 10 ComposeLifeNavigation_FullscreenSettingsList_clinit_prog (initNavSt []) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_init_equiv (catId : Nat) (catLabel : String) (catH : UInt32) :
     let cat : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory catId catLabel catH)
@@ -2323,8 +2285,7 @@ theorem fullscreenSettingsList_init_equiv (catId : Nat) (catLabel : String) (cat
       ]) ∧
       navLookupCell? endSt.heap 0 = some cat := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 private def mkFullscreenSettingsListHeap : Jvm.JvmHeap NavExt :=
   { objects := #[.instance listCls [
@@ -2340,7 +2301,7 @@ theorem fullscreenSettingsList_getSettingsCategory_equiv (catId : Nat) (catLabel
       Jvm.runJvmRes listHooks 25 ComposeLifeNavigation_FullscreenSettingsList_getSettingsCategory_prog
         (initNavSt [(0, .heapRef 0)] mkFullscreenSettingsListHeap hp0) = some (cat, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_setSettingsCategory_equiv
     (c1 c2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
@@ -2353,8 +2314,7 @@ theorem fullscreenSettingsList_setSettingsCategory_equiv
         some (.unit, endSt) ∧
       navLookupCell? endSt.heap 0 = some cat2 := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_transientDetailId_lambda_equiv
     (catId uid0 : Nat) (catLabel : String) (catH : UInt32) :
@@ -2366,8 +2326,7 @@ theorem fullscreenSettingsList_transientDetailId_lambda_equiv
         some (.ext (.uuidVal uid0), endSt) ∧
       endSt.heap.nextUuidId = uid0 + 1 := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_getTransientDetailId_equiv
     (catId uid0 : Nat) (catLabel : String) (catH : UInt32) :
@@ -2379,8 +2338,7 @@ theorem fullscreenSettingsList_getTransientDetailId_equiv
         some (.ext (.uuidVal uid0), endSt) ∧
       endSt.heap.nextUuidId = uid0 + 1 := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_transientFullscreenSettingsDetail_lambda_equiv
     (catId uid0 : Nat) (catLabel : String) (catH : UInt32) :
@@ -2397,8 +2355,7 @@ theorem fullscreenSettingsList_transientFullscreenSettingsDetail_lambda_equiv
       navLookupCell? endSt.heap 1 = some .null ∧
       endSt.heap.nextUuidId = uid0 + 1 := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsList_getTransientFullscreenSettingsDetail_equiv
     (catId uid0 : Nat) (catLabel : String) (catH : UInt32) :
@@ -2414,8 +2371,7 @@ theorem fullscreenSettingsList_getTransientFullscreenSettingsDetail_equiv
                                    ("settingsCategory", cat)]) ∧
       navLookupCell? endSt.heap 1 = some .null := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsList_getSurrogate_equiv (catId : Nat) (catLabel : String) (catH : UInt32) :
     let cat : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory catId catLabel catH)
@@ -2426,8 +2382,7 @@ theorem fullscreenSettingsList_getSurrogate_equiv (catId : Nat) (catLabel : Stri
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.get? 1 = some (.instance listSurrCls [("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_getSurrogate_bridge_equiv (catId : Nat) (catLabel : String) (catH : UInt32) :
     let cat : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory catId catLabel catH)
@@ -2438,8 +2393,7 @@ theorem fullscreenSettingsList_getSurrogate_bridge_equiv (catId : Nat) (catLabel
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.get? 1 = some (.instance listSurrCls [("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_init_equiv (catId : Nat) (catLabel : String) (catH : UInt32) :
     let cat : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory catId catLabel catH)
@@ -2449,8 +2403,7 @@ theorem fullscreenSettingsList_surrogate_init_equiv (catId : Nat) (catLabel : St
         some (.unit, endSt) ∧
       endSt.jvmHeap.get? 0 = some (.instance listSurrCls [("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_getters_equiv (catId : Nat) (catLabel : String) (catH : UInt32) :
     let cat : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory catId catLabel catH)
@@ -2461,7 +2414,7 @@ theorem fullscreenSettingsList_surrogate_getters_equiv (catId : Nat) (catLabel :
     (∃ endSt, Jvm.runJvmRes listHooks 10
         ComposeLifeNavigation_FullscreenSettingsList_Surrogate_component1_prog
         (initNavSt [(0, .heapRef 0)] jh0) = some (cat, endSt)) := by
-  constructor <;> (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  constructor <;> jvm_prove
 
 theorem fullscreenSettingsList_surrogate_createFromSurrogate_equiv
     (catId entryId : Nat) (catLabel : String) (catH : UInt32) :
@@ -2473,8 +2426,7 @@ theorem fullscreenSettingsList_surrogate_createFromSurrogate_equiv
         some (.heapRef 1, endSt) ∧
       navLookupCell? endSt.heap 0 = some cat := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_createFromSurrogate_bridge_equiv
     (catId entryId : Nat) (catLabel : String) (catH : UInt32) :
@@ -2486,8 +2438,7 @@ theorem fullscreenSettingsList_surrogate_createFromSurrogate_bridge_equiv
         some (.heapRef 1, endSt) ∧
       navLookupCell? endSt.heap 0 = some cat := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_copy_equiv (c1 c2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
     let cat1 : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory c1 l1 h1)
@@ -2499,8 +2450,7 @@ theorem fullscreenSettingsList_surrogate_copy_equiv (c1 c2 : Nat) (l1 l2 : Strin
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.get? 1 = some (.instance listSurrCls [("settingsCategory", cat2)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_copy_default_equiv
     (useDefault : Bool) (c1 c2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
@@ -2525,7 +2475,7 @@ theorem fullscreenSettingsList_surrogate_toString_equiv (catId : Nat) (catH : UI
           { objects := #[.instance listSurrCls [("settingsCategory", cat)]] }) =
         some (.str "Surrogate(settingsCategory=cat)", endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_hashCode_equiv (catId : Nat) (catLabel : String) (catH : UInt32) :
     let cat : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory catId catLabel catH)
@@ -2535,7 +2485,7 @@ theorem fullscreenSettingsList_surrogate_hashCode_equiv (catId : Nat) (catLabel 
           { objects := #[.instance listSurrCls [("settingsCategory", cat)]] }) =
         some (.i32 catH, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_equals_instances
     (c1 c2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
@@ -2600,8 +2550,7 @@ theorem fullscreenSettingsList_surrogate_writeSelf_equiv (catId : Nat) (catLabel
       endSt.heap.encElems =
         [{ elemIndex := 0, isNullable := false, strategyName := "SettingsCategory", elemVal := cat }] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_init_1_valid_equiv (catId : Nat) (catLabel : String) (catH : UInt32) :
     let cat : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory catId catLabel catH)
@@ -2612,15 +2561,14 @@ theorem fullscreenSettingsList_surrogate_init_1_valid_equiv (catId : Nat) (catLa
         some (.unit, endSt) ∧
       endSt.jvmHeap.get? 0 = some (.instance listSurrCls [("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_childSerializers_anonymous_equiv :
     ∃ endSt,
       Jvm.runJvmRes listHooks 10
         ComposeLifeNavigation_FullscreenSettingsList_Surrogate__childSerializers__anonymous__prog
         (initNavSt []) = some (.ext (.kSerializer "SettingsCategory"), endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_access_childSerializers_equiv :
     ∃ endSt,
@@ -2628,7 +2576,7 @@ theorem fullscreenSettingsList_surrogate_access_childSerializers_equiv :
         ComposeLifeNavigation_FullscreenSettingsList_Surrogate_access_get_childSerializers_cp_prog
         (initNavSt [] { listSerInitHeap with statics := [(listSurrCls, "$childSerializers", .heapRef 2)] }) =
         some (.heapRef 2, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl, listSerInitHeap]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_surrogate_clinit_equiv :
     ∃ endSt,
@@ -2640,15 +2588,14 @@ theorem fullscreenSettingsList_surrogate_clinit_equiv :
       ] ∧
       endSt.jvmHeap.get? 1 =
         some (.objArray "kotlin/Lazy" #[.ext (.lazyBox "PUBLICATION" .listChild0)]) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsList_serializer_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes listHooks 10 ComposeLifeNavigation_FullscreenSettingsList_Surrogate__serializer_init_prog
         (initNavSt [(0, .heapRef 0)] { objects := #[.instance listSerCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_serializer_clinit_equiv :
     ∃ endSt,
@@ -2661,8 +2608,7 @@ theorem fullscreenSettingsList_serializer_clinit_equiv :
       endSt.heap.descInits =
         [(1, "com.alexvanyo.composelife.ui.app.ComposeLifeNavigation.FullscreenSettingsList.Surrogate", 1)] ∧
       endSt.heap.descElems = [(1, "settingsCategory", false)] := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsList_serializer_getDescriptor_equiv :
     ∃ endSt,
@@ -2670,7 +2616,7 @@ theorem fullscreenSettingsList_serializer_getDescriptor_equiv :
         (initNavSt [(0, .heapRef 0)]
           { objects := #[.instance listSerCls [], .instance pluginDescCls []], statics := [(listSerCls, "descriptor", .heapRef 1)] }) =
         some (.heapRef 1, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_serializer_childSerializers_equiv :
     ∃ endSt,
@@ -2679,8 +2625,7 @@ theorem fullscreenSettingsList_serializer_childSerializers_equiv :
           { listSerInitHeap with statics := [(listSurrCls, "$childSerializers", .heapRef 2)] }) =
         some (.heapRef 3, endSt) ∧
       endSt.jvmHeap.get? 3 = some (.objArray kSerIface #[.ext (.kSerializer "SettingsCategory")]) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl, listSerInitHeap]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_serializer_typeParametersSerializers_equiv :
     ∃ endSt,
@@ -2688,8 +2633,7 @@ theorem fullscreenSettingsList_serializer_typeParametersSerializers_equiv :
         ComposeLifeNavigation_FullscreenSettingsList_Surrogate__serializer_typeParametersSerializers_prog
         (initNavSt [(0, .heapRef 0)] listSerInitHeap) = some (.heapRef 3, endSt) ∧
       endSt.jvmHeap.get? 3 = some (.objArray kSerIface #[]) := by
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_serializer_serialize_equiv (catId : Nat) (catLabel : String) (catH : UInt32) :
     let cat : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory catId catLabel catH)
@@ -2705,8 +2649,7 @@ theorem fullscreenSettingsList_serializer_serialize_equiv (catId : Nat) (catLabe
       endSt.heap.encElems =
         [{ elemIndex := 0, isNullable := false, strategyName := "SettingsCategory", elemVal := cat }] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsList_serializer_serialize_bridge_equiv (catId : Nat) (catLabel : String) (catH : UInt32) :
     let cat : NavVal := Jvm.JvmVal.ext (NavExt.settingsCategory catId catLabel catH)
@@ -2722,8 +2665,7 @@ theorem fullscreenSettingsList_serializer_serialize_bridge_equiv (catId : Nat) (
       endSt.heap.encElems =
         [{ elemIndex := 0, isNullable := false, strategyName := "SettingsCategory", elemVal := cat }] := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsList_serializer_deserialize_sequential_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32) :
@@ -2737,8 +2679,7 @@ theorem fullscreenSettingsList_serializer_deserialize_sequential_equiv
       endSt.heap.decEnded = true ∧
       endSt.jvmHeap.get? 3 = some (.instance listSurrCls [("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl, listSerInitHeap]; jvm_auto_step))
-  exact ⟨rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem fullscreenSettingsList_serializer_deserialize_bridge_equiv
     (catId : Nat) (catLabel : String) (catH : UInt32) :
@@ -2750,22 +2691,21 @@ theorem fullscreenSettingsList_serializer_deserialize_bridge_equiv
         some (.heapRef 3, endSt) ∧
       endSt.jvmHeap.get? 3 = some (.instance listSurrCls [("settingsCategory", cat)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem fullscreenSettingsList_companion_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes listHooks 10 ComposeLifeNavigation_FullscreenSettingsList_Surrogate_Companion_init_prog
         (initNavSt [(0, .heapRef 0)] { objects := #[.instance listCompCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_companion_init_1_equiv :
     ∃ endSt,
       Jvm.runJvmRes listHooks 15 ComposeLifeNavigation_FullscreenSettingsList_Surrogate_Companion_init_1_prog
         (initNavSt [(0, .heapRef 0), (1, .null)] { objects := #[.instance listCompCls []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem fullscreenSettingsList_companion_serializer_equiv :
     ∃ endSt,
@@ -2773,6 +2713,6 @@ theorem fullscreenSettingsList_companion_serializer_equiv :
         (initNavSt [(0, .heapRef 0)]
           { objects := #[.instance listSerCls []], statics := [(listSerCls, "INSTANCE", .heapRef 0)] }) =
         some (.heapRef 0, endSt) := by
-  (jvm_to_fast; dsimp only [initNavSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 end UiApp.KotlinJvmVerification

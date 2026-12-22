@@ -1079,19 +1079,19 @@ theorem loadingPreferences_init_equiv :
       Jvm.runJvmRes asncHooks 10 ComposeLifeAppState_LoadingPreferences_init_prog
         (initAsncSt [(0, .heapRef 0)] { objects := #[.instance asncClsLoading []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem loadingPreferences_toString_equiv :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 10 ComposeLifeAppState_LoadingPreferences_toString_prog
         (initAsncSt [(0, .heapRef 0)]) = some (.str "LoadingPreferences", endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem loadingPreferences_hashCode_equiv :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 10 ComposeLifeAppState_LoadingPreferences_hashCode_prog
         (initAsncSt [(0, .heapRef 0)]) = some (.i32 1817404723, endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem loadingPreferences_equals_equiv :
     let jh0 : Jvm.JvmHeap AsncExt :=
@@ -1106,15 +1106,14 @@ theorem loadingPreferences_equals_equiv :
         (initAsncSt [(0, .heapRef 0), (1, .heapRef 2)] jh0) = some (.i32 0, endSt)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem loadingPreferences_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 15 ComposeLifeAppState_LoadingPreferences_clinit_prog
         (initAsncSt []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? asncClsLoading "INSTANCE" = some (.heapRef 0) := by
-  (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 /-! ### Group 2: `ComposeLifeAppState$ErrorLoadingPreferences` (5 progs) -/
 
@@ -1123,19 +1122,19 @@ theorem errorLoadingPreferences_init_equiv :
       Jvm.runJvmRes asncHooks 10 ComposeLifeAppState_ErrorLoadingPreferences_init_prog
         (initAsncSt [(0, .heapRef 0)] { objects := #[.instance asncClsError []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem errorLoadingPreferences_toString_equiv :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 10 ComposeLifeAppState_ErrorLoadingPreferences_toString_prog
         (initAsncSt [(0, .heapRef 0)]) = some (.str "ErrorLoadingPreferences", endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem errorLoadingPreferences_hashCode_equiv :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 10 ComposeLifeAppState_ErrorLoadingPreferences_hashCode_prog
         (initAsncSt [(0, .heapRef 0)]) = some (.i32 3180387725, endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem errorLoadingPreferences_equals_equiv :
     let jh0 : Jvm.JvmHeap AsncExt :=
@@ -1150,15 +1149,14 @@ theorem errorLoadingPreferences_equals_equiv :
         (initAsncSt [(0, .heapRef 0), (1, .heapRef 2)] jh0) = some (.i32 0, endSt)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem errorLoadingPreferences_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 15 ComposeLifeAppState_ErrorLoadingPreferences_clinit_prog
         (initAsncSt []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? asncClsError "INSTANCE" = some (.heapRef 0) := by
-  (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 /-! ### Group 3: `ComposeLifeAppNavigationEventInfo` (8 progs) -/
 
@@ -1170,8 +1168,7 @@ theorem navEventInfo_init_equiv (id : Nat) (label : String) (h : UInt32) :
         some (.unit, endSt) ∧
       endSt.jvmHeap.get? 0 = some (.instance asncClsNavEventInfo [("sceneKey", keyVal)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem navEventInfo_getSceneKey_equiv (id : Nat) (label : String) (h : UInt32) :
     let keyVal : AsncVal := .ext (.sceneKeyPair id label h)
@@ -1181,7 +1178,7 @@ theorem navEventInfo_getSceneKey_equiv (id : Nat) (label : String) (h : UInt32) 
           { objects := #[.instance asncClsNavEventInfo [("sceneKey", keyVal)]] }) =
         some (keyVal, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem navEventInfo_component1_equiv (id : Nat) (label : String) (h : UInt32) :
     let keyVal : AsncVal := .ext (.sceneKeyPair id label h)
@@ -1191,7 +1188,7 @@ theorem navEventInfo_component1_equiv (id : Nat) (label : String) (h : UInt32) :
           { objects := #[.instance asncClsNavEventInfo [("sceneKey", keyVal)]] }) =
         some (keyVal, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem navEventInfo_copy_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
     let k1 : AsncVal := .ext (.sceneKeyPair id1 l1 h1)
@@ -1203,8 +1200,7 @@ theorem navEventInfo_copy_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.get? 1 = some (.instance asncClsNavEventInfo [("sceneKey", k2)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem navEventInfo_copy_default_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
     let k1 : AsncVal := .ext (.sceneKeyPair id1 l1 h1)
@@ -1222,10 +1218,8 @@ theorem navEventInfo_copy_default_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 
       endSt.jvmHeap.get? 1 = some (.instance asncClsNavEventInfo [("sceneKey", k2)])) := by
   dsimp only
   refine ⟨?_, ?_⟩
-  · (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-    rfl
-  · (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-    rfl
+  · jvm_prove
+  · jvm_prove
 
 theorem navEventInfo_toString_equiv (id : Nat) (label : String) (h : UInt32) :
     let keyVal : AsncVal := .ext (.sceneKeyPair id label h)
@@ -1235,7 +1229,7 @@ theorem navEventInfo_toString_equiv (id : Nat) (label : String) (h : UInt32) :
           { objects := #[.instance asncClsNavEventInfo [("sceneKey", keyVal)]] }) =
         some (.str ("ComposeLifeAppNavigationEventInfo(sceneKey=" ++ label ++ ")"), endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem navEventInfo_hashCode_equiv (id : Nat) (label : String) (h : UInt32) :
     let keyVal : AsncVal := .ext (.sceneKeyPair id label h)
@@ -1245,7 +1239,7 @@ theorem navEventInfo_hashCode_equiv (id : Nat) (label : String) (h : UInt32) :
           { objects := #[.instance asncClsNavEventInfo [("sceneKey", keyVal)]] }) =
         some (.i32 h, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem navEventInfo_equals_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
     let e1 := AsncExt.sceneKeyPair id1 l1 h1
@@ -1265,9 +1259,9 @@ theorem navEventInfo_equals_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt
         some (.i32 (if e1 == e2 then 1 else 0), endSt)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_⟩
-  · (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
-  · (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
-  · (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · have hm1 := asncExt_equalsModeled
       { objects := #[.instance asncClsNavEventInfo [("sceneKey", .ext (.sceneKeyPair id1 l1 h1))],
                      .instance asncClsNavEventInfo [("sceneKey", .ext (.sceneKeyPair id2 l2 h2))],
@@ -1311,8 +1305,7 @@ theorem preferencesHolder_init_equiv (prefs : LoadedPreferencesModel) :
         some (.unit, endSt) ∧
       endSt.jvmHeap.get? 0 =
         some (.instance asncClsPrefsHolder [("$currentLoadedPreferences$delegate", .ext (.prefsState prefs))]) := by
-  (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem preferencesHolder_getPreferences_equiv (prefs : LoadedPreferencesModel) :
     ∃ endSt,
@@ -1322,7 +1315,7 @@ theorem preferencesHolder_getPreferences_equiv (prefs : LoadedPreferencesModel) 
           { objects := #[.instance asncClsPrefsHolder
               [("$currentLoadedPreferences$delegate", .ext (.prefsState prefs))]] }) =
         some (.ext (.loadedPrefs prefs), endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 /-! ### Group 5: `ComposeLifeAppKt$rememberComposeLifeAppState$navController$1` (3 progs) -/
 
@@ -1336,8 +1329,7 @@ theorem navControllerRef_init_equiv :
          ("name", .str "surrogate"),
          ("signature", .str "getSurrogate()Lcom/alexvanyo/composelife/ui/app/ComposeLifeNavigationSurrogate;"),
          ("flags", .i32 0)]) := by
-  (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem navControllerRef_get_equiv (dest : AppNavDest) :
     ∃ endSt,
@@ -1347,21 +1339,20 @@ theorem navControllerRef_get_equiv (dest : AppNavDest) :
         some (.ext (.appNavSurrogate dest), endSt) := by
   cases dest with
   | cellUniverse =>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
   | fullscreenSettingsList cat tdId =>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
   | fullscreenSettingsDetail cat target =>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
   | deserializationInfo rid =>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem navControllerRef_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_navController_1_clinit_prog
         (initAsncSt []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? asncClsNavCtrlRef "INSTANCE" = some (.heapRef 0) := by
-  (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 /-! ### Group 6: `ComposeLifeAppKt$rememberComposeLifeAppState$1$1` — fields, getters, & actor dispatch (9 progs) -/
 
@@ -1381,8 +1372,7 @@ theorem appStateImpl_init_equiv (uiId : Nat) (uiDest : AppUiNavDest) (actorEntry
          ("$navController", .ext .navController),
          ("$navigationUiState", .ext (.uiNavState uiDest)),
          ("$uiWithLoadedPreferencesGraph", .ext (.uiGraph uiId))]) := by
-  (jvm_to_fast; · (dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem appStateImpl_getComposeLifeAppUiWithLoadedPreferences_equiv
     (uiId : Nat) (uiDest : AppUiNavDest) (actorEntryId : EntryId) :
@@ -1391,7 +1381,7 @@ theorem appStateImpl_getComposeLifeAppUiWithLoadedPreferences_equiv
         ComposeLifeAppKt_rememberComposeLifeAppState_1_1_getComposeLifeAppUiWithLoadedPreferences_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest actorEntryId)) =
         some (.ext (.loadedUi uiId), endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, mkAsncAppStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem appStateImpl_getNavigationState_equiv
     (uiId : Nat) (uiDest : AppUiNavDest) (actorEntryId : EntryId) :
@@ -1400,7 +1390,7 @@ theorem appStateImpl_getNavigationState_equiv
         ComposeLifeAppKt_rememberComposeLifeAppState_1_1_getNavigationState_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest actorEntryId)) =
         some (.ext (.uiNavState uiDest), endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, mkAsncAppStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 /-- `getCanNavigateBack` returns `1` iff `Navigation.Model.canNavigateBackModel s.entryMap s.currentEntryId = true`. -/
 theorem appStateImpl_getCanNavigateBack_equiv
@@ -1410,7 +1400,7 @@ theorem appStateImpl_getCanNavigateBack_equiv
         ComposeLifeAppKt_rememberComposeLifeAppState_1_1_getCanNavigateBack_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest actorEntryId) { navState := s }) =
         some (.i32 (if canNavigateBackModel s.entryMap s.currentEntryId then 1 else 0), endSt) := by
-  (jvm_to_fast; dsimp only [initAsncSt, mkAsncAppStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 /-- `getCanNavigateBack` returns `1` iff `canNavigateBackModel` is `true` (explicit biconditional). -/
 theorem appStateImpl_getCanNavigateBack_iff
@@ -2074,13 +2064,13 @@ theorem onSettingsCategoryClicked_lambda3_0_equiv (dest : AppNavDest) :
         some (.i32 (if asncIsFullscreenSettingsList dest then 1 else 0), endSt) := by
   cases dest with
   | cellUniverse =>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
   | fullscreenSettingsList cat tdId =>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
   | fullscreenSettingsDetail cat target =>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
   | deserializationInfo rid =>
-    (jvm_to_fast; dsimp only [initAsncSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 /-- `onSettingsCategoryClicked$lambda$3` executes `popUpToValue` (using `asncIsFullscreenSettingsList`),
     updates `currentEntryValue.settingsCategory = cat`, and navigates to `transientFullscreenSettingsDetail`

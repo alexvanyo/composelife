@@ -1530,7 +1530,7 @@ theorem onKeyEvent_spacebar_equiv
         some (.boxedBool (handleKeyEvent st ev pasteOff).1, endSt) ∧
       endSt.heap.editing = (handleKeyEvent st ev pasteOff).2 := by
   rcases st with ⟨board, sel, run, clip⟩
-  cases run <;> exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  cases run <;> jvm_prove
 
 /-- Shortcut 2 (`Ctrl+A` vs plain `A`): triggers `onSelectAll` iff `isCtrlPressed = true`. -/
 theorem onKeyEvent_keyA_equiv
@@ -1542,7 +1542,7 @@ theorem onKeyEvent_keyA_equiv
           { editing := st, pasteOffset := pasteOff }) =
         some (.boxedBool (handleKeyEvent st ev pasteOff).1, endSt) ∧
       endSt.heap.editing = (handleKeyEvent st ev pasteOff).2 := by
-  cases ctrl <;> exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  cases ctrl <;> jvm_prove
 
 /-- Shortcut 3 (`Ctrl+C` vs plain `C`): triggers `onCopy` and returns its boolean result iff `isCtrlPressed`. -/
 theorem onKeyEvent_keyC_equiv
@@ -1555,7 +1555,7 @@ theorem onKeyEvent_keyC_equiv
         some (.boxedBool (handleKeyEvent st ev pasteOff).1, endSt) ∧
       endSt.heap.editing = (handleKeyEvent st ev pasteOff).2 := by
   cases ctrl with
-  | false => exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  | false => jvm_prove
   | true =>
     let endSt : IuState :=
       ⟨106, [.boxedBool ((if (editingOnCopy st).1 then (1 : UInt32) else 0) != 0)],
@@ -1580,7 +1580,7 @@ theorem onKeyEvent_keyV_equiv
           { editing := st, pasteOffset := pasteOff }) =
         some (.boxedBool (handleKeyEvent st ev pasteOff).1, endSt) ∧
       endSt.heap.editing = (handleKeyEvent st ev pasteOff).2 := by
-  cases ctrl <;> exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  cases ctrl <;> jvm_prove
 
 /-- Shortcut 5 (`Ctrl+X` vs plain `X`): triggers `onCut` and returns its boolean result iff `isCtrlPressed`. -/
 theorem onKeyEvent_keyX_equiv
@@ -1593,7 +1593,7 @@ theorem onKeyEvent_keyX_equiv
         some (.boxedBool (handleKeyEvent st ev pasteOff).1, endSt) ∧
       endSt.heap.editing = (handleKeyEvent st ev pasteOff).2 := by
   cases ctrl with
-  | false => exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  | false => jvm_prove
   | true =>
     let endSt : IuState :=
       ⟨106, [.boxedBool ((if (editingOnCut st).1 then (1 : UInt32) else 0) != 0)],
@@ -1835,7 +1835,7 @@ theorem editingState_getSelectionState_equiv
         (initIuSt [(0, .heapRef 0)] (mkIuEditingStateHeap scopeId rwId parserId) { editing := st }) =
         some (.ext (.selState st.selection), endSt) := by
   rcases st with ⟨board, sel, run, clip⟩
-  cases sel <;> exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  cases sel <;> jvm_prove
 
 theorem editingState_onCopy_equiv
     (scopeId rwId parserId : Nat) (st : UniverseEditingState) :
@@ -2383,9 +2383,9 @@ theorem editingState_onApplyPaste_equiv
   let eqInstr : Jvm.JvmInstr := .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z"
   cases sel with
   | noSelection =>
-    exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+    jvm_prove
   | transientSelectingBox =>
-    exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+    jvm_prove
   | fixedSelectingBox topLeft w h =>
     dsimp only [editingOnApplyPaste]
     let selVal : SelectionStateModel := .fixedSelectingBox topLeft w h
@@ -2548,7 +2548,7 @@ theorem actionCardStateRef_invoke_equiv (cards : InteractiveCardsState) (value :
           { cards := cards }) =
         some (.unit, endSt) ∧
       endSt.heap.cards = setIsActionCardExpanded cards value := by
-  cases value <;> exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  cases value <;> jvm_prove
 
 theorem actionCardStateRef_invoke1_bridge_equiv (cards : InteractiveCardsState) (value : Bool) :
     ∃ endSt,
@@ -2559,7 +2559,7 @@ theorem actionCardStateRef_invoke1_bridge_equiv (cards : InteractiveCardsState) 
           { cards := cards }) =
         some (.unit, endSt) ∧
       endSt.heap.cards = setIsActionCardExpanded cards value := by
-  cases value <;> exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  cases value <;> jvm_prove
 
 theorem infoCardStateRef_init_equiv :
     ∃ endSt,
@@ -2595,7 +2595,7 @@ theorem infoCardStateRef_invoke_equiv (cards : InteractiveCardsState) (value : B
           { cards := cards }) =
         some (.unit, endSt) ∧
       endSt.heap.cards = setIsInfoCardExpanded cards value := by
-  cases value <;> exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  cases value <;> jvm_prove
 
 theorem infoCardStateRef_invoke1_bridge_equiv (cards : InteractiveCardsState) (value : Bool) :
     ∃ endSt,
@@ -2606,7 +2606,7 @@ theorem infoCardStateRef_invoke1_bridge_equiv (cards : InteractiveCardsState) (v
           { cards := cards }) =
         some (.unit, endSt) ∧
       endSt.heap.cards = setIsInfoCardExpanded cards value := by
-  cases value <;> exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  cases value <;> jvm_prove
 
 /-! ### Group 5: `rememberInteractiveCellUniverseStateInternal$3$1` & `$cellWindowInteractionState$2$1` (13 progs) -/
 

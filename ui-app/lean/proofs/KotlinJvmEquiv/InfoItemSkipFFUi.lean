@@ -177,7 +177,7 @@ def infoPass2HeapFT (s : String) : InfoHeap :=
 
 theorem infoRunThreePass_ff (s : String) :
     infoRunThreePass false false s = some (.unit, .unit, .unit, true, [], false, infoItemUi true false s) :=
-  infoRunThreePass_of_parts false false s (infoPass1HeapFF s) (infoPass2HeapFF s) {} {} rfl rfl rfl
+  infoRunThreePass_of_parts false false s (infoPass1HeapFF s) (infoPass2HeapFF s) {} {} (by jvm_rfl) (by jvm_rfl) (by jvm_rfl)
 
 def infoPass1HeapTrue (isChecked : Bool) (s : String) : InfoHeap :=
   { composer :=

@@ -40,6 +40,6 @@ def navBarExpectedPass1 (_tab : ActionCardTab) (isElevated : Bool) :
    [.ext (.user (.actionCardState 0)), .i32 (if isElevated then 1 else 0), .ext (.modifier [])])
 
 theorem navBarCheckPass1_speed_false :
-    navBarCheckPass1 .speed false = some (navBarExpectedPass1 .speed false) := rfl
+    navBarCheckPass1 .speed false = some (navBarExpectedPass1 .speed false) := by jvm_rfl
 
 end UiApp.KotlinJvmVerification

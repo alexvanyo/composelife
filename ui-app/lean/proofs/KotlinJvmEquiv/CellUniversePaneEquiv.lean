@@ -736,40 +736,40 @@ theorem cup_loadingCellState_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneState_LoadingCellState_init_prog
         (cupInit [(0, .heapRef 0)] jh0) = some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_loadingCellState_toString_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneState_LoadingCellState_toString_prog
         (cupInit [(0, .heapRef 0)]) = some (.str "LoadingCellState", endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_loadingCellState_hashCode_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneState_LoadingCellState_hashCode_prog
         (cupInit [(0, .heapRef 0)]) = some (.i32 741533894, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_loadingCellState_equals_refl_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsLoading []] }
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneState_LoadingCellState_equals_prog
         (cupInit [(0, .heapRef 0), (1, .heapRef 0)] jh0) = some (.i32 1, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_loadingCellState_equals_distinct_false_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsLoading []] }
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneState_LoadingCellState_equals_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.otherObj 9))] jh0) = some (.i32 0, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_loadingCellState_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneState_LoadingCellState_clinit_prog
         (cupInit []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? cupClsLoading "INSTANCE" = some (.heapRef 0) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 /-! ### 2. `rememberCellUniversePaneState$1$1` — Cold-Start Autosave / `gosperGliderGun` Fallback (5 methods) -/
 
@@ -785,7 +785,7 @@ theorem cup_coldStartCoro_init_equiv (repoId s1 s2 contId : Nat) :
         some (.ext (.mutState s1)) ∧
       cupReadField endSt.jvmHeap (.heapRef 0) "$retainedTemporalGameOfLifeState$delegate" =
         some (.ext (.mutState s2)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl, rfl⟩
+  jvm_prove
 
 /-- Cold-start Path A: when `cellStateRepository.getAutosavedCellState()` returns `some saved`,
     `rememberCellUniversePaneState$1$1.invokeSuspend` stores `saved` into the retained initial slot
@@ -803,7 +803,7 @@ theorem cup_coldStartCoro_invokeSuspend_loads_autosaved_equiv (saved : CupSaveab
         (cupInit [(0, .heapRef 0), (1, .ext .unitObj)] jh0 hp0) = some (.ext .unitObj, endSt) ∧
       cupGetSlot endSt.heap 1 = .ext (.saveable saved) ∧
       cupGetSlot endSt.heap 2 = .ext (.temporalState { seedCells := saved.cells, isRunning := false }) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 /-- Cold-start Path B: when `cellStateRepository.getAutosavedCellState()` returns `null`,
     `rememberCellUniversePaneState$1$1.invokeSuspend` falls back to `gosperGliderGunCells` (36 live
@@ -822,7 +822,7 @@ theorem cup_coldStartCoro_invokeSuspend_fallback_gosperGliderGun_equiv :
         (cupInit [(0, .heapRef 0), (1, .ext .unitObj)] jh0 hp0) = some (.ext .unitObj, endSt) ∧
       cupGetSlot endSt.heap 2 =
         .ext (.temporalState { seedCells := gosperGliderGunCells, isRunning := false }) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_coldStartCoro_create_equiv (contId : Nat) :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -834,7 +834,7 @@ theorem cup_coldStartCoro_create_equiv (contId : Nat) :
       Jvm.runJvmRes cupHooks 30 CellUniversePaneStateKt_rememberCellUniversePaneState_1_1_create_prog
         (cupInit [(0, .heapRef 0), (1, .null), (2, .ext (.continuation contId))] jh0) =
         some (.heapRef 1, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_coldStartCoro_invoke_equiv (scopeId contId : Nat) :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsL11 []] }
@@ -842,7 +842,7 @@ theorem cup_coldStartCoro_invoke_equiv (scopeId contId : Nat) :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_1_1_invoke_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.coroutineScope scopeId)), (2, .ext (.continuation contId))] jh0) =
         some (.ext .unitObj, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_coldStartCoro_invoke_bridge_equiv (scopeId contId : Nat) :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsL11 []] }
@@ -850,7 +850,7 @@ theorem cup_coldStartCoro_invoke_bridge_equiv (scopeId contId : Nat) :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_1_1_invoke_1_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.coroutineScope scopeId)), (2, .ext (.continuation contId))] jh0) =
         some (.ext .unitObj, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 /-! ### 3. `rememberCellUniversePaneState$2$1` — Simulation Mutator Loop Launcher (5 methods) -/
 
@@ -861,7 +861,7 @@ theorem cup_mutatorCoro_init_equiv (t : CupTemporalState) (contId : Nat) :
         (cupInit [(0, .heapRef 0), (1, .ext (.mutator t)), (2, .ext (.continuation contId))] jh0) =
         some (.unit, endSt) ∧
       cupReadField endSt.jvmHeap (.heapRef 0) "$temporalGameOfLifeStateMutator" = some (.ext (.mutator t)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_mutatorCoro_invokeSuspend_equiv (t : CupTemporalState) :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -871,7 +871,7 @@ theorem cup_mutatorCoro_invokeSuspend_equiv (t : CupTemporalState) :
       Jvm.runJvmRes cupHooks 40 CellUniversePaneStateKt_rememberCellUniversePaneState_2_1_invokeSuspend_prog
         (cupInit [(0, .heapRef 0), (1, .ext .unitObj)] jh0) = some (.ext .coroutineSuspended, endSt) ∧
       endSt.heap.mutatorUpdated = true := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_mutatorCoro_create_equiv (t : CupTemporalState) (contId : Nat) :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -880,7 +880,7 @@ theorem cup_mutatorCoro_create_equiv (t : CupTemporalState) (contId : Nat) :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_2_1_create_prog
         (cupInit [(0, .heapRef 0), (1, .null), (2, .ext (.continuation contId))] jh0) =
         some (.heapRef 1, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_mutatorCoro_invoke_equiv (scopeId contId : Nat) :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsL21 []] }
@@ -888,7 +888,7 @@ theorem cup_mutatorCoro_invoke_equiv (scopeId contId : Nat) :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_2_1_invoke_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.coroutineScope scopeId)), (2, .ext (.continuation contId))] jh0) =
         some (.ext .unitObj, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_mutatorCoro_invoke_bridge_equiv (scopeId contId : Nat) :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsL21 []] }
@@ -896,7 +896,7 @@ theorem cup_mutatorCoro_invoke_bridge_equiv (scopeId contId : Nat) :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_2_1_invoke_1_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.coroutineScope scopeId)), (2, .ext (.continuation contId))] jh0) =
         some (.ext .unitObj, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 /-! ### 4. `rememberCellUniversePaneState$3$1` & `$3$1$3` — Autosave Flow & Persistence (11 methods) -/
 
@@ -907,7 +907,7 @@ theorem cup_autosaveFlowCoro_init_equiv (t : CupTemporalState) (initS : CupSavea
         (cupInit [(0, .heapRef 0), (1, .ext (.temporalState t)), (2, .ext (.repo 0)),
                   (3, .ext (.saveable initS)), (4, .ext (.mutState 3)), (5, .ext (.continuation 0))] jh0) =
         some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_autosaveFlowCoro_invokeSuspend_equiv (t : CupTemporalState) (initS : CupSaveableCellState) :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -921,7 +921,7 @@ theorem cup_autosaveFlowCoro_invokeSuspend_equiv (t : CupTemporalState) (initS :
       Jvm.runJvmRes cupHooks 80 CellUniversePaneStateKt_rememberCellUniversePaneState_3_1_invokeSuspend_prog
         (cupInit [(0, .heapRef 0), (1, .ext .unitObj)] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.flowCollected = true := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_autosaveFlowCoro_create_equiv (t : CupTemporalState) (initS : CupSaveableCellState) :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -934,7 +934,7 @@ theorem cup_autosaveFlowCoro_create_equiv (t : CupTemporalState) (initS : CupSav
       Jvm.runJvmRes cupHooks 30 CellUniversePaneStateKt_rememberCellUniversePaneState_3_1_create_prog
         (cupInit [(0, .heapRef 0), (1, .null), (2, .ext (.continuation 0))] jh0) =
         some (.heapRef 1, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_autosaveFlowCoro_invoke_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsL31 []] }
@@ -942,13 +942,13 @@ theorem cup_autosaveFlowCoro_invoke_equiv :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_3_1_invoke_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.coroutineScope 0)), (2, .ext (.continuation 0))] jh0) =
         some (.ext .unitObj, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_autosaveFlowCoro_snapshotLambda_equiv (t : CupTemporalState) :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneStateKt_rememberCellUniversePaneState_3_1_invokeSuspend_lambda_0_prog
         (cupInit [(0, .ext (.temporalState t))]) = some (.ext (.cellState t.seedCells), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_autosaveFlowCoro_invoke_bridge_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsL31 []] }
@@ -956,7 +956,7 @@ theorem cup_autosaveFlowCoro_invoke_bridge_equiv :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_3_1_invoke_1_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.coroutineScope 0)), (2, .ext (.continuation 0))] jh0) =
         some (.ext .unitObj, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_autosaveOnEach_init_equiv (initS : CupSaveableCellState) :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsL313 []] }
@@ -965,7 +965,7 @@ theorem cup_autosaveOnEach_init_equiv (initS : CupSaveableCellState) :
         (cupInit [(0, .heapRef 0), (1, .ext (.repo 0)), (2, .ext (.saveable initS)),
                   (3, .ext (.mutState 3)), (4, .ext (.continuation 0))] jh0) =
         some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 /-- Autosave persistence step: on each emitted `cells`, constructs `SaveableCellState(cells, metadata)`
     carrying the current `cellStateMetadataId`, invokes `cellStateRepository.autosaveCellState`, and
@@ -987,7 +987,7 @@ theorem cup_autosaveOnEach_invokeSuspend_persists_equiv (cells : CellGrid) (newI
         (cupInit [(0, .heapRef 0), (1, .ext .unitObj)] jh0 hp0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.lastAutosaved = some { cells := cells, metadata := initMeta } ∧
       cupGetSlot endSt.heap 3 = .ext (.cellStateId newId) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem cup_autosaveOnEach_create_equiv (cells : CellGrid) (initS : CupSaveableCellState) :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -1000,7 +1000,7 @@ theorem cup_autosaveOnEach_create_equiv (cells : CellGrid) (initS : CupSaveableC
         (cupInit [(0, .heapRef 0), (1, .ext (.cellState cells)), (2, .ext (.continuation 0))] jh0) =
         some (.heapRef 1, endSt) ∧
       cupReadField endSt.jvmHeap (.heapRef 1) "L$0" = some (.ext (.cellState cells)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_autosaveOnEach_invoke_equiv (cells : CellGrid) :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsL313 []] }
@@ -1008,7 +1008,7 @@ theorem cup_autosaveOnEach_invoke_equiv (cells : CellGrid) :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_3_1_3_invoke_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.cellState cells)), (2, .ext (.continuation 0))] jh0) =
         some (.ext .unitObj, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_autosaveOnEach_invoke_bridge_equiv (cells : CellGrid) :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsL313 []] }
@@ -1016,7 +1016,7 @@ theorem cup_autosaveOnEach_invoke_bridge_equiv (cells : CellGrid) :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_3_1_3_invoke_1_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.cellState cells)), (2, .ext (.continuation 0))] jh0) =
         some (.ext .unitObj, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 /-! ### 5. `rememberCellUniversePaneState$4$1` — `LoadedCellState` Wrapper (2 methods) -/
 
@@ -1026,7 +1026,7 @@ theorem cup_loadedWrapper_init_equiv (t : CupTemporalState) :
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_4_1_init_prog
         (cupInit [(0, .heapRef 0), (1, .ext (.temporalState t))] jh0) = some (.unit, endSt) ∧
       cupReadField endSt.jvmHeap (.heapRef 0) "temporalGameOfLifeState" = some (.ext (.temporalState t)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_loadedWrapper_getTemporal_equiv (t : CupTemporalState) :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -1034,7 +1034,7 @@ theorem cup_loadedWrapper_getTemporal_equiv (t : CupTemporalState) :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneStateKt_rememberCellUniversePaneState_4_1_getTemporalGameOfLifeState_prog
         (cupInit [(0, .heapRef 0)] jh0) = some (.ext (.temporalState t), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 /-! ### 6. `CellUniversePaneStateKt` — `gosperGliderGun`, Delegate Helpers & `rememberCellUniversePaneState` (15 methods) -/
 
@@ -1045,7 +1045,7 @@ theorem cup_getGosperGliderGun_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneStateKt_getGosperGliderGun_prog
         (cupInit [] jh0) = some (.ext (.cellState gosperGliderGunCells), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_clinit_equiv :
     ∃ endSt,
@@ -1053,91 +1053,91 @@ theorem cup_paneStateKt_clinit_equiv :
         (cupInit []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? "com/alexvanyo/composelife/ui/app/CellUniversePaneStateKt" "gosperGliderGun" =
         some (.ext (.cellState gosperGliderGunCells)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_lambda_1_equiv (s : CupSaveableCellState) :
     let hp0 : CupHeap := { slots := [(1, .ext (.saveable s))] }
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_lambda_1_prog
         (cupInit [(0, .ext (.mutState 1))] {} hp0) = some (.ext (.saveable s), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_lambda_2_equiv (s : CupSaveableCellState) :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_lambda_2_prog
         (cupInit [(0, .ext (.mutState 1)), (1, .ext (.saveable s))]) = some (.unit, endSt) ∧
       cupGetSlot endSt.heap 1 = .ext (.saveable s) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_lambda_4_equiv (t : CupTemporalState) :
     let hp0 : CupHeap := { slots := [(2, .ext (.temporalState t))] }
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_lambda_4_prog
         (cupInit [(0, .ext (.mutState 2))] {} hp0) = some (.ext (.temporalState t), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_lambda_5_equiv (t : CupTemporalState) :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_lambda_5_prog
         (cupInit [(0, .ext (.mutState 2)), (1, .ext (.temporalState t))]) = some (.unit, endSt) ∧
       cupGetSlot endSt.heap 2 = .ext (.temporalState t) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_lambda_9_equiv (id : UInt64) :
     let hp0 : CupHeap := { slots := [(3, .ext (.cellStateId id))] }
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_lambda_9_prog
         (cupInit [(0, .ext (.mutState 3))] {} hp0) = some (.ext (.cellStateId id), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_lambda_10_equiv (id : UInt64) :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_lambda_10_prog
         (cupInit [(0, .ext (.mutState 3)), (1, .ext (.cellStateId id))]) = some (.unit, endSt) ∧
       cupGetSlot endSt.heap 3 = .ext (.cellStateId id) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_lambda_0_0_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_lambda_0_0_prog
         (cupInit []) = some (.ext (.mutState 10), endSt) ∧
       cupGetSlot endSt.heap 10 = .null := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_lambda_3_0_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePaneStateKt_rememberCellUniversePaneState_lambda_3_0_prog
         (cupInit []) = some (.ext (.mutState 10), endSt) ∧
       cupGetSlot endSt.heap 10 = .null := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_access_lambda_2_equiv (s : CupSaveableCellState) :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneStateKt_access_rememberCellUniversePaneState_lambda_2_prog
         (cupInit [(0, .ext (.mutState 1)), (1, .ext (.saveable s))]) = some (.unit, endSt) ∧
       cupGetSlot endSt.heap 1 = .ext (.saveable s) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_access_lambda_5_equiv (t : CupTemporalState) :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneStateKt_access_rememberCellUniversePaneState_lambda_5_prog
         (cupInit [(0, .ext (.mutState 2)), (1, .ext (.temporalState t))]) = some (.unit, endSt) ∧
       cupGetSlot endSt.heap 2 = .ext (.temporalState t) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_access_lambda_10_equiv (id : UInt64) :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneStateKt_access_rememberCellUniversePaneState_lambda_10_prog
         (cupInit [(0, .ext (.mutState 3)), (1, .ext (.cellStateId id))]) = some (.unit, endSt) ∧
       cupGetSlot endSt.heap 3 = .ext (.cellStateId id) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneStateKt_access_lambda_9_equiv (id : UInt64) :
     let hp0 : CupHeap := { slots := [(3, .ext (.cellStateId id))] }
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePaneStateKt_access_rememberCellUniversePaneState_lambda_9_prog
         (cupInit [(0, .ext (.mutState 3))] {} hp0) = some (.ext (.cellStateId id), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 /-- `rememberCellUniversePaneState` Phase 1 (Loading): when retained state slots are `null`,
     launches cold-start loader `$1$1` and returns `CellUniversePaneState.LoadingCellState.INSTANCE`. -/
@@ -1154,7 +1154,7 @@ theorem cup_rememberCellUniversePaneState_loading_equiv :
                   (3, .ext (.clock 0)), (4, .ext .composer), (5, .i32 0)] jh0 hp0) =
         some (.heapRef 0, endSt) ∧
       endSt.heap.uiEvents = [.launchedEffect cupClsL11] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 /-- `rememberCellUniversePaneState` Phase 2 (Loaded, fresh unsaved metadata): when both retained
     slots hold loaded state, launches mutator `$2$1` and autosave flow `$3$1`, and returns
@@ -1176,7 +1176,7 @@ theorem cup_rememberCellUniversePaneState_loaded_noId_equiv
         some (.heapRef 2, endSt) ∧
       cupReadField endSt.jvmHeap (.heapRef 2) "temporalGameOfLifeState" = some (.ext (.temporalState t)) ∧
       endSt.heap.uiEvents = [.launchedEffect cupClsL21, .launchedEffect cupClsL31] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 /-- `rememberCellUniversePaneState` Phase 2 (Loaded, persisted metadata id): launches mutator `$2$1`
     and autosave flow `$3$1`, and returns `LoadedCellState` wrapping `t`. -/
@@ -1197,35 +1197,9 @@ theorem cup_rememberCellUniversePaneState_loaded_withId_equiv
         some (.heapRef 2, endSt) ∧
       cupReadField endSt.jvmHeap (.heapRef 2) "temporalGameOfLifeState" = some (.ext (.temporalState t)) ∧
       endSt.heap.uiEvents = [.launchedEffect cupClsL21, .launchedEffect cupClsL31] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 /-! ### 7. `CellUniversePaneKt` — Loading vs Loaded UI Dispatch (2 methods) -/
-
-private def cupRunUi (fuel : Nat) (init : CupState) :
-    Option (CupVal × List CupUiEvent × Bool) :=
-  (Jvm.runJvmResFast cupHooks fuel CellUniversePaneKt_CellUniversePane_prog 0
-    CellUniversePaneKt_CellUniversePane_prog init).map fun p =>
-    (p.1, p.2.heap.uiEvents, p.2.heap.updateScopeRegistered)
-
-private theorem cupRunUi_elim {fuel : Nat} {init : CupState} {v : CupVal}
-    {evs : List CupUiEvent} {upd : Bool}
-    (hpc : init.pc = 0)
-    (h : cupRunUi fuel init = some (v, evs, upd)) :
-    ∃ endSt,
-      Jvm.runJvmRes cupHooks fuel CellUniversePaneKt_CellUniversePane_prog init = some (v, endSt) ∧
-      endSt.heap.uiEvents = evs ∧
-      endSt.heap.updateScopeRegistered = upd := by
-  unfold cupRunUi at h
-  cases hr : Jvm.runJvmResFast cupHooks fuel CellUniversePaneKt_CellUniversePane_prog 0
-      CellUniversePaneKt_CellUniversePane_prog init with
-  | none => rw [hr] at h; cases h
-  | some p =>
-    rw [hr] at h
-    injection h with hEq
-    rcases p with ⟨v', endSt⟩
-    simp only [Prod.mk.injEq] at hEq
-    rcases hEq with ⟨rfl, rfl, rfl⟩
-    exact ⟨endSt, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ hpc hr, rfl, rfl⟩
 
 /-- `CellUniversePane` Loading branch: renders `GameOfLifeProgressIndicator` inside centered `Box`. -/
 theorem cup_cellUniversePane_loading_branch_equiv :
@@ -1241,8 +1215,8 @@ theorem cup_cellUniversePane_loading_branch_equiv :
           jh0) =
         some (.unit, endSt) ∧
       endSt.heap.uiEvents = [.progressIndicator] ∧
-      endSt.heap.updateScopeRegistered = true :=
-  cupRunUi_elim rfl rfl
+      endSt.heap.updateScopeRegistered = true := by
+  jvm_prove
 
 /-- `CellUniversePane` Loaded branch: renders `InteractiveCellUniverse` with the exact
     `temporalGameOfLifeState` from `LoadedCellState`. -/
@@ -1257,8 +1231,8 @@ theorem cup_cellUniversePane_loaded_branch_equiv (t : CupTemporalState) :
                   (11, .ext (.loadedStateObj t)), (12, .ext .composer), (13, .i32 306783380), (14, .i32 36), (15, .i32 0)]) =
         some (.unit, endSt) ∧
       endSt.heap.uiEvents = [.interactiveCellUniverse t.seedCells t.isRunning] ∧
-      endSt.heap.updateScopeRegistered = true :=
-  cupRunUi_elim rfl rfl
+      endSt.heap.updateScopeRegistered = true := by
+  jvm_prove
 
 theorem cup_cellUniversePane_recompose_lambda_equiv (t : CupTemporalState) :
     ∃ endSt,
@@ -1272,7 +1246,7 @@ theorem cup_cellUniversePane_recompose_lambda_equiv (t : CupTemporalState) :
                   (15, .ext .composer), (16, .i32 0)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.uiEvents = [.cellUniversePaneDelegated true] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 /-! ### 8. `CellUniversePane` & Metro DI Factory (16 methods) -/
 
@@ -1284,7 +1258,7 @@ theorem cup_paneWrapper_init_equiv :
                   (3, .ext (.provider "disp" 3)), (4, .ext (.provider "clock" 4)),
                   (5, .ext (.provider "prog" 5)), (6, .ext (.provider "inter" 6))] jh0) =
         some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneWrapper_invoke_equiv (t : CupTemporalState) :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -1304,7 +1278,7 @@ theorem cup_paneWrapper_invoke_equiv (t : CupTemporalState) :
         some (.unit, endSt) ∧
       endSt.heap.uiEvents = [.cellUniversePaneDelegated true] ∧
       endSt.heap.updateScopeRegistered = true := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneWrapper_invoke_lambda_0_equiv (t : CupTemporalState) :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsPane []] }
@@ -1316,7 +1290,7 @@ theorem cup_paneWrapper_invoke_lambda_0_equiv (t : CupTemporalState) :
                   (7, .i32 0), (8, .i32 0), (9, .ext .composer), (10, .i32 0)] jh0) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.uiEvents = [.cellUniversePaneDelegated true] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneWrapper_init_synthetic_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsPane []] }
@@ -1326,12 +1300,12 @@ theorem cup_paneWrapper_init_synthetic_equiv :
                   (3, .ext (.provider "disp" 3)), (4, .ext (.provider "clock" 4)),
                   (5, .ext (.provider "prog" 5)), (6, .ext (.provider "inter" 6)), (7, .null)] jh0) =
         some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneWrapper_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePane_clinit_prog (cupInit []) = some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_invoke_equiv :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -1348,7 +1322,7 @@ theorem cup_paneFactory_invoke_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 30 CellUniversePane_MetroFactory_invoke_prog
         (cupInit [(0, .heapRef 1)] jh0) = some (.heapRef 2, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_init_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsFactory []] }
@@ -1358,7 +1332,7 @@ theorem cup_paneFactory_init_equiv :
                   (3, .ext (.provider "disp" 3)), (4, .ext (.provider "clock" 4)),
                   (5, .ext (.provider "prog" 5)), (6, .ext (.provider "inter" 6))] jh0) =
         some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_create_static_equiv :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -1370,7 +1344,7 @@ theorem cup_paneFactory_create_static_equiv :
                   (2, .ext (.provider "disp" 3)), (3, .ext (.provider "clock" 4)),
                   (4, .ext (.provider "prog" 5)), (5, .ext (.provider "inter" 6))] jh0) =
         some (.heapRef 1, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_newInstance_static_equiv :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -1382,7 +1356,7 @@ theorem cup_paneFactory_newInstance_static_equiv :
                   (2, .ext (.provider "disp" 3)), (3, .ext (.provider "clock" 4)),
                   (4, .ext (.provider "prog" 5)), (5, .ext (.provider "inter" 6))] jh0) =
         some (.heapRef 1, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_invoke_bridge_equiv :
     let jh0 : Jvm.JvmHeap CupExt :=
@@ -1396,7 +1370,7 @@ theorem cup_paneFactory_invoke_bridge_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePane_MetroFactory_invoke_1_prog
         (cupInit [(0, .heapRef 0)] jh0) = some (.heapRef 1, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_init_synthetic_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsFactory []] }
@@ -1406,21 +1380,21 @@ theorem cup_paneFactory_init_synthetic_equiv :
                   (3, .ext (.provider "disp" 3)), (4, .ext (.provider "clock" 4)),
                   (5, .ext (.provider "prog" 5)), (6, .ext (.provider "inter" 6)), (7, .null)] jh0) =
         some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes cupHooks 20 CellUniversePane_MetroFactory_clinit_prog
         (cupInit []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? cupClsFactory "Companion" = some (.heapRef 0) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_companion_init_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsFactoryComp []] }
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePane_MetroFactory_Companion_init_prog
         (cupInit [(0, .heapRef 0)] jh0) = some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_companion_create_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsFactoryComp []] }
@@ -1430,7 +1404,7 @@ theorem cup_paneFactory_companion_create_equiv :
                   (3, .ext (.provider "disp" 3)), (4, .ext (.provider "clock" 4)),
                   (5, .ext (.provider "prog" 5)), (6, .ext (.provider "inter" 6))] jh0) =
         some (.heapRef 1, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_companion_newInstance_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsFactoryComp []] }
@@ -1440,13 +1414,13 @@ theorem cup_paneFactory_companion_newInstance_equiv :
                   (3, .ext (.provider "disp" 3)), (4, .ext (.provider "clock" 4)),
                   (5, .ext (.provider "prog" 5)), (6, .ext (.provider "inter" 6))] jh0) =
         some (.heapRef 1, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem cup_paneFactory_companion_init_synthetic_equiv :
     let jh0 : Jvm.JvmHeap CupExt := { objects := #[.instance cupClsFactoryComp []] }
     ∃ endSt,
       Jvm.runJvmRes cupHooks 10 CellUniversePane_MetroFactory_Companion_init_1_prog
         (cupInit [(0, .heapRef 0), (1, .null)] jh0) = some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 end UiApp.KotlinJvmVerification

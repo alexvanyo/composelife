@@ -29,13 +29,13 @@ theorem infoPass1_ft (s : String) :
         CellUniverseInfoItemKt_InfoItem_prog 0
         CellUniverseInfoItemKt_InfoItem_prog (infoInitState false true s)).map
       (fun p => (p.1, beginRecomposeHeap p.2.heap, p.2.jvmHeap)) =
-      some (.unit, infoPass1HeapFT s, {}) := rfl
+      some (.unit, infoPass1HeapFT s, {}) := by jvm_rfl
 
 theorem infoPass2_ft (s : String) :
     (Jvm.runJvmResFast (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
         CellUniverseInfoItemKt_InfoItem_prog 0
         CellUniverseInfoItemKt_InfoItem_prog (infoInitState false true s (infoPass1HeapFT s) {})).map
       (fun p => (p.1, p.2.heap.skipped, p.2.heap.rootNodes, beginRecomposeHeap p.2.heap, p.2.jvmHeap)) =
-      some (.unit, true, [], infoPass2HeapFT s, {}) := rfl
+      some (.unit, true, [], infoPass2HeapFT s, {}) := by jvm_rfl
 
 end UiApp.KotlinJvmVerification

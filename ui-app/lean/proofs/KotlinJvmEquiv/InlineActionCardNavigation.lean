@@ -266,14 +266,14 @@ theorem inlineNav_speed_equiv (surVal : InVal) :
       s.jvmHeap.getStatic? clsInSpeed "entryId" = some (.ext (.uuid "00000000-0000-8000-8000-000000000000"))) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
@@ -301,7 +301,7 @@ theorem inlineNav_speed_surrogate_equiv (prevId : Nat) :
     (∃ s, Jvm.runJvmRes inHooks 25 InlineActionCardNavigation_Speed_Surrogate_clinit_prog (initInState []) = some (.unit, s)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 /-! ### `InlineActionCardNavigation$Edit` & `$Surrogate` (18 methods) -/
 
@@ -324,14 +324,14 @@ theorem inlineNav_edit_equiv (surVal : InVal) :
       s.jvmHeap.getStatic? clsInEdit "entryId" = some (.ext (.uuid "00000000-0000-8000-8000-000000000001"))) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
@@ -359,7 +359,7 @@ theorem inlineNav_edit_surrogate_equiv (prevId : Nat) :
     (∃ s, Jvm.runJvmRes inHooks 25 InlineActionCardNavigation_Edit_Surrogate_clinit_prog (initInState []) = some (.unit, s)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 /-! ### `InlineActionCardNavigation$Settings` & `$Surrogate` (18 methods) -/
 
@@ -382,14 +382,14 @@ theorem inlineNav_settings_equiv (surVal : InVal) :
       s.jvmHeap.getStatic? clsInSettings "entryId" = some (.ext (.uuid "00000000-0000-8000-8000-000000000002"))) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
@@ -417,6 +417,6 @@ theorem inlineNav_settings_surrogate_equiv (prevId : Nat) :
     (∃ s, Jvm.runJvmRes inHooks 25 InlineActionCardNavigation_Settings_Surrogate_clinit_prog (initInState []) = some (.unit, s)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [initInState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 end UiApp.KotlinJvmVerification

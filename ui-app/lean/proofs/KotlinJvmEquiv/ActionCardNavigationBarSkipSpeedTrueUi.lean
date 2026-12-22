@@ -25,6 +25,6 @@ set_option maxRecDepth 8000
 set_option maxHeartbeats 400000
 
 theorem navBarCheckPass1_speed_true :
-    navBarCheckPass1 .speed true = some (navBarExpectedPass1 .speed true) := rfl
+    navBarCheckPass1 .speed true = some (navBarExpectedPass1 .speed true) := by jvm_rfl
 
 end UiApp.KotlinJvmVerification

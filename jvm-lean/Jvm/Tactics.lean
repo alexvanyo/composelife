@@ -558,8 +558,7 @@ def jvmToFastCore : TacticM Unit := withMainContext do
   else if lhs.isAppOfArity ``Jvm.runJvmRes 6 then
     evalTactic (← `(tactic| refine Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ (by first | rfl | assumption) ?_))
   else if lhs.isAppOfArity ``Jvm.runJvm 6 then
-    evalTactic (← `(tactic| refine Jvm.runJvm_of_runJvmFast0 _ _ _ _ _ (by first | rfl | assumption) ?_))
-    evalTactic (← `(tactic| unfold Jvm.runJvmFast))
+    evalTactic (← `(tactic| refine Jvm.runJvm_of_runJvmValFast0 _ (fun _ _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ (by first | rfl | assumption) ?_))
   else if lhs.isAppOfArity ``Jvm.runJvmResWithHandlers 8 then
     evalTactic (← `(tactic| refine Jvm.runJvmResWithHandlers_of_fast0 _ _ _ _ _ _ _ (by first | rfl | assumption) ?_))
   else if lhs.isAppOfArity ``Jvm.runJvmWithHandlers 8 then
@@ -671,12 +670,25 @@ def jvmStepNCore (nExpr : Expr) : TacticM Unit := withMainContext do
     let newLhs := mkFastExecApp call rem nextPc nextInstrs nextSt
     rewriteMainEqLhs eqLhs newLhs
 
+/-- Unpacks a 4-tuple `(a, b, c, d)` from `stepFastAuto`. -/
+private def unpackQuad? (e : Expr) : MetaM (Option (Expr × Expr × Expr × Expr)) := do
+  let p1 ← whnf e
+  if !p1.isAppOfArity ``Prod.mk 4 then return none
+  let rem ← normJvmNatWith {} (p1.getArg! 2)
+  let p2 ← whnf (p1.getArg! 3)
+  if !p2.isAppOfArity ``Prod.mk 4 then return none
+  let nextPc ← normJvmNatWith {} (p2.getArg! 2)
+  let p3 ← whnf (p2.getArg! 3)
+  if !p3.isAppOfArity ``Prod.mk 4 then return none
+  let nextInstrs := p3.getArg! 2
+  let nextSt ← normStepStateShallow (p3.getArg! 3)
+  return some (rem, nextPc, nextInstrs, nextSt)
+
 /-- Automatically converts a `Jvm.runJvm*` goal to fast execution (if needed), steps through all
 concrete instructions (straight-line, concrete branches, forward gotos, concrete exception dispatches)
-up to `maxSteps`, and finishes terminating `*return`/uncaught `.athrow` steps automatically when
-possible. Stops cleanly at the first symbolic branch, symbolic invoke, or backward loop edge. -/
+up to `maxSteps` in a SINGLE pass via `stepFastAuto` (for plain runs), and finishes terminating
+`*return`/uncaught `.athrow` steps automatically when possible. -/
 def jvmAutoStepCore (maxSteps : Nat := 256) : TacticM Unit := withMainContext do
-  -- Auto-convert standard `Jvm.runJvm*` goals to `*Fast` form.
   let tgt0 := (← getMainTarget).consumeMData
   let needsInit :=
     tgt0.isAppOfArity ``Exists 2 ||
@@ -692,45 +704,81 @@ def jvmAutoStepCore (maxSteps : Nat := 256) : TacticM Unit := withMainContext do
   let (inner, _) := unwrapRunLhs lhs
   let some call := decodeFastExecCall? inner |
     throwError "jvm_auto_step: LHS must be `Jvm.runJvmResFast` or `Jvm.runJvmResWithHandlersFast`"
-  let (initFuel, initPc, initInstrs, initSt) := match call with
-    | .plain _ _ _ f _ p i s => (f, p, i, s)
-    | .withHandlers _ _ _ _ _ f _ p i s => (f, p, i, s)
-  -- MetaM lookahead: count maximum concrete non-terminating steps (stopping on return, backward goto, or symbolic halt).
-  let mut steps : Nat := 0
-  let mut curFuel := initFuel
-  let mut curPc := initPc
-  let mut curInstrs := initInstrs
-  let mut curSt := initSt
-  for _ in [:maxSteps] do
-    let instrsW ← whnf curInstrs
-    if !instrsW.isAppOfArity ``List.cons 3 then break
-    let headInstr ← whnf (instrsW.getArg! 1)
-    let headFn := headInstr.getAppFn.constName?
-    -- Stop before return instructions so we can finish them cleanly after the batch step.
-    if let some fn := headFn then
-      if isReturnInstrName fn then break
-      -- Stop before backward `goto` edges to guarantee termination on loops.
-      if fn == ``Jvm.JvmInstr.goto && headInstr.getAppNumArgs == 1 then
-        if let (some pcN, some tgtN) := (← evalNatLit? curPc, ← evalNatLit? (headInstr.getArg! 0)) then
-          if tgtN ≤ pcN then break
-    -- Probe 1 concrete step using `stepFastN` / `stepFastWithHandlersN`.
-    let oneStep := match call with
-      | .plain extTy heapTy hooks _ prog _ _ _ =>
-        mkAppN (mkConst ``Jvm.stepFastN)
+  match call with
+  | .plain extTy heapTy hooks fuel prog pc instrs st =>
+    -- Fast path: single-pass auto-step using `Jvm.stepFastAuto` (succeeds whenever no symbolic
+    -- `if`/`match` blocks `Prod.mk` reduction).
+    let stepTerm := mkAppN (mkConst ``Jvm.stepFastAuto)
+      #[extTy, heapTy, hooks, toExpr maxSteps, fuel, prog, pc, instrs, st]
+    if let some (rem, nextPc, nextInstrs, nextSt) ← unpackQuad? stepTerm then
+      let instrsTy := mkApp (mkConst ``List [Level.zero]) (mkConst ``Jvm.JvmInstr)
+      let stTy := mkApp2 (mkConst ``Jvm.JvmState) extTy heapTy
+      let p3Ty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) instrsTy stTy
+      let p2Ty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``Nat) p3Ty
+      let p3 := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero]) #[instrsTy, stTy, nextInstrs, nextSt]
+      let p2 := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero]) #[mkConst ``Nat, p3Ty, nextPc, p3]
+      let expectedQuad := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero]) #[mkConst ``Nat, p2Ty, rem, p2]
+      let hStep ← mkExpectedTypeHint (← mkEqRefl expectedQuad) (← mkEq stepTerm expectedQuad)
+      let eqLhs := mkAppN (mkConst ``Jvm.runJvmResFast_of_stepFastAuto)
+        #[extTy, heapTy, hooks, toExpr maxSteps, fuel, prog, pc, instrs, st, rem, nextPc, nextInstrs, nextSt, hStep]
+      let newLhs := mkFastExecApp call rem nextPc nextInstrs nextSt
+      rewriteMainEqLhs eqLhs newLhs
+    else
+      -- Symbolic branch encountered partway through: step up to the exact symbolic instruction.
+      let mut steps : Nat := 0
+      let mut curFuel := fuel
+      let mut curPc := pc
+      let mut curInstrs := instrs
+      let mut curSt := st
+      for _ in [:maxSteps] do
+        let instrsW ← whnf curInstrs
+        if !instrsW.isAppOfArity ``List.cons 3 then break
+        let headInstr ← whnf (instrsW.getArg! 1)
+        let headFn := headInstr.getAppFn.constName?
+        if let some fn := headFn then
+          if isReturnInstrName fn then break
+          if fn == ``Jvm.JvmInstr.goto && headInstr.getAppNumArgs == 1 then
+            if let (some pcN, some tgtN) := (← evalNatLit? curPc, ← evalNatLit? (headInstr.getArg! 0)) then
+              if tgtN ≤ pcN then break
+        let oneStep := mkAppN (mkConst ``Jvm.stepFastN)
           #[extTy, heapTy, hooks, toExpr (1 : Nat), curFuel, prog, curPc, instrsW, curSt]
-      | .withHandlers extTy heapTy hooks handlers throwHook _ prog _ _ _ =>
-        mkAppN (mkConst ``Jvm.stepFastWithHandlersN)
-          #[extTy, heapTy, hooks, handlers, throwHook, toExpr (1 : Nat), curFuel, prog, curPc, instrsW, curSt]
-    let some (rem1, nextPc1, nextInstrs1, nextSt1) ← unpackQuadSome? oneStep | break
-    let some _ ← evalNatLit? nextPc1 | break
-    steps := steps + 1
-    curFuel := rem1
-    curPc := nextPc1
-    curInstrs := nextInstrs1
-    curSt := nextSt1
-  if steps > 0 then
-    jvmStepNCore (toExpr steps)
-  -- Check if we landed on a terminating instruction (`*return` or uncaught `.athrow`): reduce the final step!
+        let some (rem1, nextPc1, nextInstrs1, nextSt1) ← unpackQuadSome? oneStep | break
+        let some _ ← evalNatLit? nextPc1 | break
+        steps := steps + 1
+        curFuel := rem1
+        curPc := nextPc1
+        curInstrs := nextInstrs1
+        curSt := nextSt1
+      if steps > 0 then
+        jvmStepNCore (toExpr steps)
+  | .withHandlers extTy heapTy hooks handlers throwHook initFuel prog initPc initInstrs initSt =>
+    let mut steps : Nat := 0
+    let mut curFuel := initFuel
+    let mut curPc := initPc
+    let mut curInstrs := initInstrs
+    let mut curSt := initSt
+    for _ in [:maxSteps] do
+      let instrsW ← whnf curInstrs
+      if !instrsW.isAppOfArity ``List.cons 3 then break
+      let headInstr ← whnf (instrsW.getArg! 1)
+      let headFn := headInstr.getAppFn.constName?
+      if let some fn := headFn then
+        if isReturnInstrName fn then break
+        if fn == ``Jvm.JvmInstr.goto && headInstr.getAppNumArgs == 1 then
+          if let (some pcN, some tgtN) := (← evalNatLit? curPc, ← evalNatLit? (headInstr.getArg! 0)) then
+            if tgtN ≤ pcN then break
+      let oneStep := mkAppN (mkConst ``Jvm.stepFastWithHandlersN)
+        #[extTy, heapTy, hooks, handlers, throwHook, toExpr (1 : Nat), curFuel, prog, curPc, instrsW, curSt]
+      let some (rem1, nextPc1, nextInstrs1, nextSt1) ← unpackQuadSome? oneStep | break
+      let some _ ← evalNatLit? nextPc1 | break
+      steps := steps + 1
+      curFuel := rem1
+      curPc := nextPc1
+      curInstrs := nextInstrs1
+      curSt := nextSt1
+    if steps > 0 then
+      jvmStepNCore (toExpr steps)
+  -- If we landed on a terminating instruction (`*return` or uncaught `.athrow`), reduce the final step!
   let tgtAfter := (← getMainTarget).consumeMData
   if let some (_, lhsAfter, rhsAfter) := tgtAfter.eq? then
     let (innerAfter, _) := unwrapRunLhs lhsAfter
@@ -751,13 +799,342 @@ def jvmAutoStepCore (maxSteps : Nat := 256) : TacticM Unit := withMainContext do
           let eqFinal ← mkExpectedTypeHint (← mkEqRefl innerW) (← mkEq innerAfter innerW)
           rewriteMainEqLhs eqFinal innerW
           rwOptionMapResult
-          -- Close immediately if LHS and RHS are now definitionally equal.
           let tgtEnd := (← getMainTarget).consumeMData
           if let some (_, lEnd, rEnd) := tgtEnd.eq? then
             if ← isDefEq lEnd rEnd then
               evalTactic (← `(tactic| rfl))
           else
             let _ := rhsAfter
+
+/-! ### High-Level Zero-Materialization Proof Tactic (`jvm_prove`) -/
+
+/-- Flattens a right-associated conjunction `P₁ ∧ (P₂ ∧ ... ∧ Pₙ)` into its conjunct list. -/
+private partial def splitAndSpine (e : Expr) : List Expr :=
+  let e := e.consumeMData
+  if e.isAppOfArity ``And 2 then
+    e.getArg! 0 :: splitAndSpine (e.getArg! 1)
+  else
+    [e]
+
+/-- Builds nested `Prod.mk` of a non-empty list of expressions (right-associated). -/
+private def mkNestedProd (es : List Expr) : MetaM Expr := do
+  match es with
+  | [] => return mkConst ``Unit.unit
+  | [e] => return e
+  | e :: rest =>
+    let tail ← mkNestedProd rest
+    mkAppM ``Prod.mk #[e, tail]
+
+/-- Unpacks `h : (a₁, (a₂, ...)) = (b₁, (b₂, ...))` into a proof of `a₁ = b₁ ∧ (a₂ = b₂ ∧ ...)`. -/
+private partial def unpackNestedProdEq (n : Nat) (h : Expr) : MetaM Expr := do
+  if n ≤ 1 then
+    return h
+  else
+    let hTy ← inferType h
+    let prodTy := hTy.getAppArgs[0]!
+    let fstFn ← withLocalDeclD `p prodTy fun p => do
+      mkLambdaFVars #[p] (← mkAppM ``Prod.fst #[p])
+    let sndFn ← withLocalDeclD `p prodTy fun p => do
+      mkLambdaFVars #[p] (← mkAppM ``Prod.snd #[p])
+    let h1 ← mkAppM ``congrArg #[fstFn, h]
+    let h2 ← mkAppM ``congrArg #[sndFn, h]
+    let tail ← unpackNestedProdEq (n - 1) h2
+    mkAppM ``And.intro #[h1, tail]
+
+/-- Proves `∃ endSt, runJvmRes* ... = some (v, endSt) [∧ P₁ ∧ ... ∧ Pₙ]` WITHOUT materializing
+    `endSt` in the proof term (via `runJvmRes_exists_of_fast` / `runJvmRes_exists_of_proj` /
+    `runJvmRes_exists_of_fast_pred`), closes direct `runJvm* ... = some ...` goals cleanly,
+    and automatically splits top-level `∧` conjunctions of JVM goals. -/
+partial def jvmProveOneGoal : TacticM Unit := withMainContext do
+  -- Peel any leading zeta-`let` wrappers on the target cleanly.
+  if (← getMainTarget).consumeMData.isLet then
+    evalTactic (← `(tactic| dsimp only))
+  let tgt := (← getMainTarget).consumeMData
+  if tgt.isAppOfArity ``And 2 then
+    evalTactic (← `(tactic| constructor))
+    let goals ← getGoals
+    let mut rem : List MVarId := []
+    for g in goals do
+      setGoals [g]
+      jvmProveOneGoal
+      rem := rem ++ (← getGoals)
+    setGoals rem
+    return ()
+  if tgt.isAppOfArity ``Exists 2 then
+    let dom := tgt.getArg! 0
+    let pred := tgt.getArg! 1
+    let mvarId ← getMainGoal
+    lambdaBoundedTelescope pred 1 fun xs body => do
+      if xs.size != 1 then
+        throwError "jvm_prove: expected `∃ endSt, ...`"
+      let endStVar := xs[0]!
+      let conjuncts := splitAndSpine body
+      match conjuncts with
+      | [] => throwError "jvm_prove: empty existential body"
+      | runEq :: postConjuncts =>
+        let some (_, runLhs, runRhs) := runEq.consumeMData.eq? |
+          throwError "jvm_prove: first conjunct must be `Jvm.runJvmRes* ... = some (v, endSt)`"
+        let runLhs := runLhs.consumeMData
+        let runRhs := runRhs.consumeMData
+        if !runRhs.isAppOfArity ``Option.some 2 then
+          throwError "jvm_prove: RHS must be `some (v, endSt)`"
+        let someArg := runRhs.getArg! 1
+        if !someArg.isAppOfArity ``Prod.mk 4 then
+          throwError "jvm_prove: RHS must be `some (v, endSt)`"
+        let retVal := someArg.getArg! 2
+        let retSt := someArg.getArg! 3
+        if retSt != endStVar then
+          throwError "jvm_prove: expected `some (v, endSt)` referencing the bound existential state"
+        let isPlain := runLhs.isAppOfArity ``Jvm.runJvmRes 6
+        let isHandlers := runLhs.isAppOfArity ``Jvm.runJvmResWithHandlers 8
+        if !isPlain && !isHandlers then
+          throwError "jvm_prove: LHS must be `Jvm.runJvmRes` or `Jvm.runJvmResWithHandlers`"
+        let a := runLhs.getAppArgs
+        -- Build proof of `init.pc = 0` (`rfl` or `assumption`).
+        let initSt := if isPlain then a[5]! else a[7]!
+        let pcEqTy ← mkEq (← mkAppM ``Jvm.JvmState.pc #[initSt]) (toExpr (0 : Nat))
+        let pcMVar ← mkFreshExprMVar pcEqTy
+        let hpc ← do
+          if ← isDefEq (← mkAppM ``Jvm.JvmState.pc #[initSt]) (toExpr (0 : Nat)) then
+            mkEqRefl (toExpr (0 : Nat))
+          else
+            let lctx ← getLCtx
+            let mut found : Option Expr := none
+            for ldecl in lctx do
+              if !ldecl.isImplementationDetail then
+                if ← isDefEq ldecl.type pcEqTy then
+                  found := some ldecl.toExpr
+                  break
+            match found with
+            | some p => pure p
+            | none => throwError "jvm_prove: could not prove `{pcEqTy}` by `rfl` or assumption"
+        let _ := pcMVar
+        if postConjuncts.isEmpty then
+          -- Zero postconditions: use `runJvmRes_exists_of_fast` (zero `endSt` materialization!).
+          let fstProj := mkApp2 (mkConst ``Prod.fst [Level.zero, Level.zero]) (← inferType retVal) dom
+          let fastEqTerm ←
+            if isPlain then
+              let fastApp := mkAppN (mkConst ``Jvm.runJvmResFast)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, toExpr (0 : Nat), a[4]!, a[5]!]
+              mkAppM ``Option.map #[fstProj, fastApp]
+            else
+              let fastApp := mkAppN (mkConst ``Jvm.runJvmResWithHandlersFast)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, toExpr (0 : Nat), a[6]!, a[7]!]
+              mkAppM ``Option.map #[fstProj, fastApp]
+          let expectedSome ← mkAppM ``Option.some #[retVal]
+          let hFast ← mkExpectedTypeHint (← mkEqRefl expectedSome) (← mkEq fastEqTerm expectedSome)
+          let proof :=
+            if isPlain then
+              mkAppN (mkConst ``Jvm.runJvmRes_exists_of_fast)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, retVal, hpc, hFast]
+            else
+              mkAppN (mkConst ``Jvm.runJvmResWithHandlers_exists_of_fast)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, a[7]!, retVal, hpc, hFast]
+          mvarId.assign proof
+          replaceMainGoal []
+          return ()
+        -- Check whether every postcondition conjunct is an equality `lhsᵢ endSt = rhsᵢ` with `rhsᵢ` independent of `endSt`.
+        let mut allEqProj := true
+        let mut lhsList : List Expr := []
+        let mut rhsList : List Expr := []
+        for c in postConjuncts do
+          match c.consumeMData.eq? with
+          | some (_, l, r) =>
+            if r.containsFVar endStVar.fvarId! then
+              allEqProj := false
+              break
+            lhsList := lhsList ++ [l]
+            rhsList := rhsList ++ [r]
+          | none =>
+            allEqProj := false
+            break
+        if allEqProj && !lhsList.isEmpty then
+          -- Projected existential elimination: NEVER materializes `endSt` in the proof term!
+          let projBody ← mkNestedProd lhsList
+          let expectedTuple ← mkNestedProd rhsList
+          let projFn ← mkLambdaFVars #[endStVar] projBody
+          let projTy ← inferType expectedTuple
+          let fastApp :=
+            if isPlain then
+              mkAppN (mkConst ``Jvm.runJvmResFast)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, toExpr (0 : Nat), a[4]!, a[5]!]
+            else
+              mkAppN (mkConst ``Jvm.runJvmResWithHandlersFast)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, toExpr (0 : Nat), a[6]!, a[7]!]
+          let pairTy := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (← inferType retVal) dom
+          let mapFn ← withLocalDeclD `p pairTy fun p => do
+            let p1 ← mkAppM ``Prod.fst #[p]
+            let p2 ← mkAppM ``Prod.snd #[p]
+            let projP2 := projFn.beta #[p2]
+            let bodyPair ← mkAppM ``Prod.mk #[p1, projP2]
+            mkLambdaFVars #[p] bodyPair
+          let mapped ← mkAppM ``Option.map #[mapFn, fastApp]
+          let expectedPair ← mkAppM ``Prod.mk #[retVal, expectedTuple]
+          let expectedSome ← mkAppM ``Option.some #[expectedPair]
+          let hFast ← mkExpectedTypeHint (← mkEqRefl expectedSome) (← mkEq mapped expectedSome)
+          let exProjProof :=
+            if isPlain then
+              mkAppN (mkConst ``Jvm.runJvmRes_exists_of_proj)
+                #[a[0]!, a[1]!, projTy, a[2]!, a[3]!, a[4]!, a[5]!, retVal, projFn, expectedTuple, hpc, hFast]
+            else
+              mkAppN (mkConst ``Jvm.runJvmResWithHandlers_exists_of_proj)
+                #[a[0]!, a[1]!, projTy, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, a[7]!, retVal, projFn, expectedTuple, hpc, hFast]
+          if postConjuncts.length == 1 then
+            mvarId.assign exProjProof
+            replaceMainGoal []
+          else
+            -- Unpack `∃ st, run = some (v, st) ∧ (l₁, (l₂, ...)) = (r₁, (r₂, ...))` into the original target.
+            let proof ← withLocalDeclD `w dom fun w => do
+              let hRunTy := runEq.replaceFVar endStVar w
+              let hTupleTy ← mkEq (projFn.beta #[w]) expectedTuple
+              let hPairTy ← mkAppM ``And #[hRunTy, hTupleTy]
+              withLocalDeclD `hp hPairTy fun hp => do
+                let hRun ← mkAppM ``And.left #[hp]
+                let hTuple ← mkAppM ``And.right #[hp]
+                let hPosts ← unpackNestedProdEq postConjuncts.length hTuple
+                let hFull ← mkAppM ``And.intro #[hRun, hPosts]
+                let uDom ← getLevel dom
+                let exIntro := mkAppN (mkConst ``Exists.intro [uDom]) #[dom, pred, w, hFull]
+                let elimFn ← mkLambdaFVars #[w, hp] exIntro
+                mkAppM ``Exists.elim #[exProjProof, elimFn]
+            mvarId.assign proof
+            replaceMainGoal []
+          return ()
+        else
+          -- General predicate fallback: use `runJvmRes_exists_of_fast_pred`.
+          let postBody := body.getArg! 1
+          let pFn ← mkLambdaFVars #[endStVar] postBody
+          let fastApp :=
+            if isPlain then
+              mkAppN (mkConst ``Jvm.runJvmResFast)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, toExpr (0 : Nat), a[4]!, a[5]!]
+            else
+              mkAppN (mkConst ``Jvm.runJvmResWithHandlersFast)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, toExpr (0 : Nat), a[6]!, a[7]!]
+          let u := Level.zero
+          let pairTy := mkApp2 (mkConst ``Prod [u, u]) (← inferType retVal) dom
+          let someBranch ← withLocalDeclD `p pairTy fun p => do
+            let p1 ← mkAppM ``Prod.fst #[p]
+            let p2 ← mkAppM ``Prod.snd #[p]
+            let eqV ← mkEq p1 retVal
+            let p2App := pFn.beta #[p2]
+            mkLambdaFVars #[p] (← mkAppM ``And #[eqV, p2App])
+          let resTy := mkAppN (mkConst ``Option.rec [Level.succ Level.zero, u])
+            #[pairTy, mkLambda `_ .default (mkApp (mkConst ``Option [u]) pairTy) (mkSort Level.zero),
+              mkConst ``False, someBranch, fastApp]
+          let resMVar ← mkFreshExprSyntheticOpaqueMVar resTy (← mvarId.getTag)
+          let proof :=
+            if isPlain then
+              mkAppN (mkConst ``Jvm.runJvmRes_exists_of_fast_pred)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, retVal, pFn, hpc, resMVar]
+            else
+              mkAppN (mkConst ``Jvm.runJvmResWithHandlers_exists_of_fast_pred)
+                #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, a[7]!, retVal, pFn, hpc, resMVar]
+          mvarId.assign proof
+          replaceMainGoal [resMVar.mvarId!]
+          evalTactic (← `(tactic| first | (repeat constructor) | rfl))
+          return ()
+    return ()
+  -- Non-existential equality goals: `runJvm* ... = some ...`
+  -- Construct `mkExpectedTypeHint (Eq.refl rhs) (fastLhs = rhs)` directly so the elaborator
+  -- never evaluates `runJvmFast` twice (skipping slow MetaM `isDefEq`; the C++ kernel verifies 100%).
+  let some (_, lhs, rhs) := tgt.eq? |
+    throwError "jvm_prove: expected `Jvm.runJvm* ... = some ...` or `∃ endSt, Jvm.runJvmRes* ...`"
+  let lhs := lhs.consumeMData
+  let mvarId ← getMainGoal
+  let provePc0 (initSt : Expr) : TacticM Expr := do
+    let pcExpr ← mkAppM ``Jvm.JvmState.pc #[initSt]
+    if ← isDefEq pcExpr (toExpr (0 : Nat)) then
+      mkEqRefl (toExpr (0 : Nat))
+    else
+      let pcEqTy ← mkEq pcExpr (toExpr (0 : Nat))
+      let lctx ← getLCtx
+      for ldecl in lctx do
+        if !ldecl.isImplementationDetail then
+          if ← isDefEq ldecl.type pcEqTy then
+            return ldecl.toExpr
+      throwError "jvm_prove: could not prove `{pcEqTy}` by `rfl` or assumption"
+  if lhs.isAppOfArity ``Jvm.runJvm 6 && rhs.consumeMData.isAppOfArity ``Option.some 2 then
+    let a := lhs.getAppArgs
+    let v := rhs.consumeMData.getArg! 1
+    let hpc ← provePc0 a[5]!
+    let fastTerm := mkAppN (mkConst ``Jvm.runJvmValFast)
+      #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, toExpr (0 : Nat), a[4]!, a[5]!]
+    let hFast ← mkExpectedTypeHint (← mkEqRefl rhs) (← mkEq fastTerm rhs)
+    let hiteZTy ← do
+      let valTy := mkApp (mkConst ``Jvm.JvmVal) a[0]!
+      let optTy := mkApp (mkConst ``Option [Level.zero]) valTy
+      withLocalDeclD `v valTy fun vv =>
+        withLocalDeclD `t optTy fun tt =>
+          withLocalDeclD `e optTy fun ee => do
+            let lhsZ ← mkAppM ``Jvm.JvmHooks.iteZero? #[a[2]!, vv, tt, ee]
+            mkForallFVars #[vv, tt, ee] (← mkEq lhsZ lhsZ)
+    let _ := hiteZTy
+    let rfl3 ← withLocalDeclD `v (mkApp (mkConst ``Jvm.JvmVal) a[0]!) fun vv =>
+      withLocalDeclD `t (mkApp (mkConst ``Option [Level.zero]) (mkApp (mkConst ``Jvm.JvmVal) a[0]!)) fun tt =>
+        withLocalDeclD `e (mkApp (mkConst ``Option [Level.zero]) (mkApp (mkConst ``Jvm.JvmVal) a[0]!)) fun ee => do
+          let lhsZ ← mkAppM ``Jvm.JvmHooks.iteZero? #[a[2]!, vv, tt, ee]
+          mkLambdaFVars #[vv, tt, ee] (← mkEqRefl lhsZ)
+    let rfl3NZ ← withLocalDeclD `v (mkApp (mkConst ``Jvm.JvmVal) a[0]!) fun vv =>
+      withLocalDeclD `t (mkApp (mkConst ``Option [Level.zero]) (mkApp (mkConst ``Jvm.JvmVal) a[0]!)) fun tt =>
+        withLocalDeclD `e (mkApp (mkConst ``Option [Level.zero]) (mkApp (mkConst ``Jvm.JvmVal) a[0]!)) fun ee => do
+          let lhsNZ ← mkAppM ``Jvm.JvmHooks.iteNonZero? #[a[2]!, vv, tt, ee]
+          mkLambdaFVars #[vv, tt, ee] (← mkEqRefl lhsNZ)
+    let proof := mkAppN (mkConst ``Jvm.runJvm_of_runJvmValFast0)
+      #[a[0]!, a[1]!, a[2]!, rfl3, rfl3NZ, a[3]!, a[4]!, a[5]!, v, hpc, hFast]
+    mvarId.assign proof
+    replaceMainGoal []
+  else if lhs.isAppOfArity ``Jvm.runJvmRes 6 && rhs.consumeMData.isAppOfArity ``Option.some 2 then
+    let a := lhs.getAppArgs
+    let res := rhs.consumeMData.getArg! 1
+    let hpc ← provePc0 a[5]!
+    let fastTerm := mkAppN (mkConst ``Jvm.runJvmResFast)
+      #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, toExpr (0 : Nat), a[4]!, a[5]!]
+    let hFast ← mkExpectedTypeHint (← mkEqRefl rhs) (← mkEq fastTerm rhs)
+    let proof := mkAppN (mkConst ``Jvm.runJvmRes_of_runJvmResFast0)
+      #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, res, hpc, hFast]
+    mvarId.assign proof
+    replaceMainGoal []
+  else if lhs.isAppOfArity ``Jvm.runJvmWithHandlers 8 && rhs.consumeMData.isAppOfArity ``Option.some 2 then
+    let a := lhs.getAppArgs
+    let out := rhs.consumeMData.getArg! 1
+    let hpc ← provePc0 a[7]!
+    let fastApp := mkAppN (mkConst ``Jvm.runJvmResWithHandlersFast)
+      #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, toExpr (0 : Nat), a[6]!, a[7]!]
+    let stTy := mkApp2 (mkConst ``Jvm.JvmState) a[0]! a[1]!
+    let outTy := mkApp (mkConst ``Jvm.JvmExecOutcome) a[0]!
+    let fstProj := mkApp2 (mkConst ``Prod.fst [Level.zero, Level.zero]) outTy stTy
+    let mapped ← mkAppM ``Option.map #[fstProj, fastApp]
+    let hFast ← mkExpectedTypeHint (← mkEqRefl rhs) (← mkEq mapped rhs)
+    let exProof := mkAppN (mkConst ``Jvm.runJvmResWithHandlers_exists_of_fast)
+      #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, a[7]!, out, hpc, hFast]
+    let proof ← withLocalDeclD `w stTy fun w => do
+      let runRes := mkAppN (mkConst ``Jvm.runJvmResWithHandlers)
+        #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, a[7]!]
+      let pairW := mkAppN (mkConst ``Prod.mk [Level.zero, Level.zero]) #[outTy, stTy, out, w]
+      let hTy ← mkEq runRes (← mkAppM ``Option.some #[pairW])
+      withLocalDeclD `hw hTy fun hw => do
+        let mapFn ← mkAppM ``Option.map #[fstProj]
+        let step ← mkCongrArg mapFn hw
+        let elimFn ← mkLambdaFVars #[w, hw] step
+        mkAppM ``Exists.elim #[exProof, elimFn]
+    mvarId.assign proof
+    replaceMainGoal []
+  else if lhs.isAppOfArity ``Jvm.runJvmResWithHandlers 8 && rhs.consumeMData.isAppOfArity ``Option.some 2 then
+    let a := lhs.getAppArgs
+    let res := rhs.consumeMData.getArg! 1
+    let hpc ← provePc0 a[7]!
+    let fastTerm := mkAppN (mkConst ``Jvm.runJvmResWithHandlersFast)
+      #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, toExpr (0 : Nat), a[6]!, a[7]!]
+    let hFast ← mkExpectedTypeHint (← mkEqRefl rhs) (← mkEq fastTerm rhs)
+    let proof := mkAppN (mkConst ``Jvm.runJvmResWithHandlers_of_fast0)
+      #[a[0]!, a[1]!, a[2]!, a[3]!, a[4]!, a[5]!, a[6]!, a[7]!, res, hpc, hFast]
+    mvarId.assign proof
+    replaceMainGoal []
+  else
+    let hDirect ← mkExpectedTypeHint (← mkEqRefl rhs) (← mkEq lhs rhs)
+    mvarId.assign hDirect
+    replaceMainGoal []
 
 /-- Converts a `Jvm.runJvm*` goal (including leading `∃ st', ...`) into its `*Fast` form at PC 0. -/
 elab "jvm_to_fast" : tactic => jvmToFastCore
@@ -773,12 +1150,53 @@ elab "jvm_step_n " n:term : tactic => do
   jvmStepNCore e
 
 /-- Automatically steps through concrete JVM bytecode instructions (including branches, forward
-gotos, and exception-table dispatches) up to `maxSteps` (default 256), closing terminating goals
-by `rfl` when possible and stopping cleanly at symbolic branches, invokes, or backward loop edges. -/
+gotos, and exception-table dispatches) up to `maxSteps` (default 256) in a single pass, closing
+terminating goals by `rfl` when possible and stopping cleanly at symbolic branches, invokes, or
+backward loop edges. -/
 elab "jvm_auto_step" maxSteps?:(num)? : tactic => do
   let cap := match maxSteps? with
     | some n => n.getNat
     | none => 256
   jvmAutoStepCore cap
+
+/-- Closes a concrete `lhs = rhs` equality goal directly in the C++ kernel via
+    `mkExpectedTypeHint (Eq.refl rhs) (lhs = rhs)`, skipping slow MetaM `isDefEq` when `rhs`
+    contains no metavariables (falls back to `rfl` if metavariables are present). -/
+def jvmRflCore : TacticM Unit := withMainContext do
+  let tgt := (← getMainTarget).consumeMData
+  let some (_, lhs, rhs) := tgt.eq? | throwError "jvm_rfl: expected an equality goal"
+  if lhs.hasMVar || rhs.hasMVar then
+    evalTactic (← `(tactic| rfl))
+  else
+    let mvarId ← getMainGoal
+    let proof ← mkExpectedTypeHint (← mkEqRefl rhs) (← mkEq lhs rhs)
+    mvarId.assign proof
+    replaceMainGoal []
+
+/-- Closes a concrete equality goal directly in the C++ kernel without MetaM `isDefEq` overhead. -/
+elab "jvm_rfl" : tactic => jvmRflCore
+
+/-- High-level zero-materialization JVM bytecode proof tactic.
+    - `jvm_prove` discharges `Jvm.runJvm* ... = some ...` and
+      `∃ endSt, Jvm.runJvmRes* ... = some (v, endSt) [∧ lhs₁ = rhs₁ ∧ ... ∧ lhsₙ = rhsₙ]`
+      using projected existential elimination (`runJvmRes_exists_of_proj` / `runJvmRes_exists_of_fast`)
+      so `endSt` and its deep `locals` closure are NEVER materialized in the proof term.
+    - `jvm_prove [x, y, ...]` first case-splits on each listed hypothesis/parameter before discharging
+      every resulting branch automatically. -/
+elab "jvm_prove" splits?:("[" ident,* "]")? : tactic => do
+  match splits? with
+  | none => jvmProveOneGoal
+  | some stx =>
+    let idents := stx.raw.getArgs[1]!.getSepArgs
+    for id in idents do
+      let idIdent : TSyntax `ident := ⟨id⟩
+      evalTactic (← `(tactic| all_goals cases $idIdent:ident))
+    let goals ← getGoals
+    let mut rem : List MVarId := []
+    for g in goals do
+      setGoals [g]
+      jvmProveOneGoal
+      rem := rem ++ (← getGoals)
+    setGoals rem
 
 end Jvm.Tactics

@@ -298,7 +298,7 @@ theorem appUi_navEntries_onSeeMoreSettings_init_equiv (appId : Nat) :
       endSt.heap.lastFunRefMeta =
         some (0, "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences",
               "onSeeMoreSettingsClicked", "onSeeMoreSettingsClicked()V") := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_onSeeMoreSettings_invoke_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -308,7 +308,7 @@ theorem appUi_navEntries_onSeeMoreSettings_invoke_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_1_1_1_invoke_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.unit, endSt) ∧
       endSt.heap.events = [.seeMoreSettings] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_onSeeMoreSettings_invoke_bridge_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -318,7 +318,7 @@ theorem appUi_navEntries_onSeeMoreSettings_invoke_bridge_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_1_1_1_invoke_1_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.events = [.seeMoreSettings] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 -- 2. CellUniversePane -> onOpenInSettingsClicked (`navEntries$1$1$2$1`)
 theorem appUi_navEntries_onOpenInSettings_init_equiv (appId : Nat) :
@@ -331,7 +331,7 @@ theorem appUi_navEntries_onOpenInSettings_init_equiv (appId : Nat) :
       endSt.heap.lastFunRefMeta =
         some (1, "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences",
               "onOpenInSettingsClicked", "onOpenInSettingsClicked(Lcom/alexvanyo/composelife/ui/settings/Setting;)V") := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_onOpenInSettings_invoke_equiv (appId : Nat) (s : SettingModel) :
     let jh0 := spwFunRefHeap
@@ -341,7 +341,7 @@ theorem appUi_navEntries_onOpenInSettings_invoke_equiv (appId : Nat) (s : Settin
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_1_2_1_invoke_prog
         (spwInit [(0, .heapRef 0), (1, .ext (.setting s))] jh0) = some (.unit, endSt) ∧
       endSt.heap.events = [.openInSettings s] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_onOpenInSettings_invoke_bridge_equiv (appId : Nat) (s : SettingModel) :
     let jh0 := spwFunRefHeap
@@ -351,7 +351,7 @@ theorem appUi_navEntries_onOpenInSettings_invoke_bridge_equiv (appId : Nat) (s :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_1_2_1_invoke_1_prog
         (spwInit [(0, .heapRef 0), (1, .ext (.setting s))] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.events = [.openInSettings s] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 -- 3. CellUniversePane -> onViewDeserializationInfo (`navEntries$1$1$3$1`)
 theorem appUi_navEntries_onViewDeserInfo_init_equiv (appId : Nat) :
@@ -365,7 +365,7 @@ theorem appUi_navEntries_onViewDeserInfo_init_equiv (appId : Nat) :
         some (1, "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences",
               "onViewDeserializationInfo",
               "onViewDeserializationInfo(Lcom/alexvanyo/composelife/model/DeserializationResult;)V") := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_onViewDeserInfo_invoke_equiv (appId rid : Nat) :
     let jh0 := spwFunRefHeap
@@ -375,7 +375,7 @@ theorem appUi_navEntries_onViewDeserInfo_invoke_equiv (appId rid : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_1_3_1_invoke_prog
         (spwInit [(0, .heapRef 0), (1, .ext (.deserResult rid))] jh0) = some (.unit, endSt) ∧
       endSt.heap.events = [.viewDeserializationInfo rid] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_onViewDeserInfo_invoke_bridge_equiv (appId rid : Nat) :
     let jh0 := spwFunRefHeap
@@ -385,7 +385,7 @@ theorem appUi_navEntries_onViewDeserInfo_invoke_bridge_equiv (appId rid : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_1_3_1_invoke_1_prog
         (spwInit [(0, .heapRef 0), (1, .ext (.deserResult rid))] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.events = [.viewDeserializationInfo rid] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 -- 4. FullscreenSettingsListPane -> onSettingsCategoryClicked (`navEntries$1$2$1`)
 theorem appUi_navEntries_onSettingsCategoryClicked_init_equiv (appId : Nat) :
@@ -399,7 +399,7 @@ theorem appUi_navEntries_onSettingsCategoryClicked_init_equiv (appId : Nat) :
         some (1, "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences",
               "onSettingsCategoryClicked",
               "onSettingsCategoryClicked(Lcom/alexvanyo/composelife/ui/settings/SettingsCategory;)V") := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_onSettingsCategoryClicked_invoke_equiv (appId : Nat) (cat : SettingsCategoryModel) :
     let jh0 := spwFunRefHeap
@@ -409,7 +409,7 @@ theorem appUi_navEntries_onSettingsCategoryClicked_invoke_equiv (appId : Nat) (c
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_2_1_invoke_prog
         (spwInit [(0, .heapRef 0), (1, .ext (.category cat))] jh0) = some (.unit, endSt) ∧
       endSt.heap.events = [.settingsCategoryClicked cat] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_onSettingsCategoryClicked_invoke_bridge_equiv (appId : Nat) (cat : SettingsCategoryModel) :
     let jh0 := spwFunRefHeap
@@ -419,7 +419,7 @@ theorem appUi_navEntries_onSettingsCategoryClicked_invoke_bridge_equiv (appId : 
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_2_1_invoke_1_prog
         (spwInit [(0, .heapRef 0), (1, .ext (.category cat))] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.events = [.settingsCategoryClicked cat] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 -- 5. FullscreenSettingsListPane -> onBackPressed (`navEntries$1$3$1`)
 theorem appUi_navEntries_listBack_init_equiv (appId : Nat) :
@@ -432,7 +432,7 @@ theorem appUi_navEntries_listBack_init_equiv (appId : Nat) :
       endSt.heap.lastFunRefMeta =
         some (0, "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences",
               "onBackPressed", "onBackPressed()V") := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_listBack_invoke_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -442,7 +442,7 @@ theorem appUi_navEntries_listBack_invoke_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_3_1_invoke_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.unit, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_listBack_invoke_bridge_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -452,7 +452,7 @@ theorem appUi_navEntries_listBack_invoke_bridge_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_3_1_invoke_1_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 -- 6. FullscreenSettingsDetailPane -> onBackPressed (`navEntries$1$4$1`)
 theorem appUi_navEntries_detailBack_init_equiv (appId : Nat) :
@@ -465,7 +465,7 @@ theorem appUi_navEntries_detailBack_init_equiv (appId : Nat) :
       endSt.heap.lastFunRefMeta =
         some (0, "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences",
               "onBackPressed", "onBackPressed()V") := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_detailBack_invoke_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -475,7 +475,7 @@ theorem appUi_navEntries_detailBack_invoke_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_4_1_invoke_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.unit, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_detailBack_invoke_bridge_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -485,7 +485,7 @@ theorem appUi_navEntries_detailBack_invoke_bridge_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_4_1_invoke_1_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 -- 7. DeserializationInfoPane -> onBackPressed (`navEntries$1$5$1`)
 theorem appUi_navEntries_deserBack_init_equiv (appId : Nat) :
@@ -498,7 +498,7 @@ theorem appUi_navEntries_deserBack_init_equiv (appId : Nat) :
       endSt.heap.lastFunRefMeta =
         some (0, "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences",
               "onBackPressed", "onBackPressed()V") := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_deserBack_invoke_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -508,7 +508,7 @@ theorem appUi_navEntries_deserBack_invoke_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_5_1_invoke_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.unit, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navEntries_deserBack_invoke_bridge_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -518,7 +518,7 @@ theorem appUi_navEntries_deserBack_invoke_bridge_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_navEntries_1_5_1_invoke_1_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 -- 8. rememberSceneState -> onBack (`sceneState$1$1`)
 theorem appUi_sceneState_onBack_init_equiv (appId : Nat) :
@@ -531,7 +531,7 @@ theorem appUi_sceneState_onBack_init_equiv (appId : Nat) :
       endSt.heap.lastFunRefMeta =
         some (0, "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences",
               "onBackPressed", "onBackPressed()V") := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_sceneState_onBack_invoke_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -541,7 +541,7 @@ theorem appUi_sceneState_onBack_invoke_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_sceneState_1_1_invoke_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.unit, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_sceneState_onBack_invoke_bridge_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -551,7 +551,7 @@ theorem appUi_sceneState_onBack_invoke_bridge_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_sceneState_1_1_invoke_1_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 -- 9. Layer-4 NavigationBackHandler -> onBackCompleted (`$1$1$2$1`)
 theorem appUi_navBackHandler_onBack_init_equiv (appId : Nat) :
@@ -564,7 +564,7 @@ theorem appUi_navBackHandler_onBack_init_equiv (appId : Nat) :
       endSt.heap.lastFunRefMeta =
         some (0, "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences",
               "onBackPressed", "onBackPressed()V") := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navBackHandler_onBack_invoke_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -574,7 +574,7 @@ theorem appUi_navBackHandler_onBack_invoke_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_2_1_invoke_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.unit, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem appUi_navBackHandler_onBack_invoke_bridge_equiv (appId : Nat) :
     let jh0 := spwFunRefHeap
@@ -584,7 +584,7 @@ theorem appUi_navBackHandler_onBack_invoke_bridge_equiv (appId : Nat) :
         ComposeLifeAppKt_ComposeLifeAppUiWithLoadedPreferences_1_1_2_1_invoke_1_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.ext .unitObj, endSt) ∧
       endSt.heap.events = [.backPressed] := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 /-! ### `UiWithLoadedPreferencesGraphArguments` & Metro Scope Bindings (17 methods) -/
 
@@ -596,7 +596,7 @@ theorem uiWithLoadedPrefsArgs_init_equiv (prefs : LoadedPreferencesModel) :
         some (.unit, endSt) ∧
       spwReadField endSt.jvmHeap (.heapRef 0) "loadedComposeLifePreferencesHolder" =
         some (.ext (.prefsHolder prefs)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsArgs_getHolder_equiv (prefs : LoadedPreferencesModel) :
     let jh0 : Jvm.JvmHeap SpwExt :=
@@ -605,14 +605,14 @@ theorem uiWithLoadedPrefsArgs_getHolder_equiv (prefs : LoadedPreferencesModel) :
       Jvm.runJvmRes spwHooks 20
         UiWithLoadedPreferencesGraphArguments_getLoadedComposeLifePreferencesHolder_prog
         (spwInit [(0, .heapRef 0)] jh0) = some (.ext (.prefsHolder prefs), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsArgs_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes spwHooks 10
         UiWithLoadedPreferencesGraphArguments_clinit_prog
         (spwInit []) = some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsBindings_clinit_equiv :
     let jh0 : Jvm.JvmHeap SpwExt :=
@@ -625,14 +625,14 @@ theorem uiWithLoadedPrefsBindings_clinit_equiv :
       endSt.jvmHeap.getStatic?
         "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesScopeBindings"
         "Companion" = some (.heapRef 0) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsBindings_companion_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes spwHooks 10
         UiWithLoadedPreferencesScopeBindings_Companion_init_prog
         (spwInit [(0, .heapRef 0)] (spwEmptyObjHeap spwClsBindingsComp)) = some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsBindings_companion_provides_equiv (prefs : LoadedPreferencesModel) :
     let jh0 : Jvm.JvmHeap SpwExt :=
@@ -644,7 +644,7 @@ theorem uiWithLoadedPrefsBindings_companion_provides_equiv (prefs : LoadedPrefer
         UiWithLoadedPreferencesScopeBindings_Companion_providesLoadedComposeLifePreferencesHolder_ComposeLife_ui_app_prog
         (spwInit [(0, .heapRef 0), (1, .heapRef 1)] jh0) =
         some (.ext (.prefsHolder prefs), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsBindings_companion_clinit_equiv :
     ∃ endSt,
@@ -652,7 +652,7 @@ theorem uiWithLoadedPrefsBindings_companion_clinit_equiv :
         UiWithLoadedPreferencesScopeBindings_Companion_clinit_prog
         (spwInit []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? spwClsBindingsComp "$$INSTANCE" = some (.heapRef 0) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_clinit_equiv :
     ∃ endSt,
@@ -661,7 +661,7 @@ theorem uiWithLoadedPrefsFactory_clinit_equiv :
         (spwInit []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? spwClsFactory "Companion" = some (.heapRef 0) ∧
       endSt.jvmHeap.getStatic? spwClsFactory "$stable" = some (.i32 8) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_init_equiv (argsAddr : Nat) :
     ∃ endSt,
@@ -671,7 +671,7 @@ theorem uiWithLoadedPrefsFactory_init_equiv (argsAddr : Nat) :
         some (.unit, endSt) ∧
       spwReadField endSt.jvmHeap (.heapRef 0) "uiWithLoadedPreferencesGraphArguments" =
         some (.ext (.argsProvider argsAddr)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_init_synthetic_equiv (argsAddr : Nat) :
     ∃ endSt,
@@ -681,7 +681,7 @@ theorem uiWithLoadedPrefsFactory_init_synthetic_equiv (argsAddr : Nat) :
         some (.unit, endSt) ∧
       spwReadField endSt.jvmHeap (.heapRef 0) "uiWithLoadedPreferencesGraphArguments" =
         some (.ext (.argsProvider argsAddr)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_invoke_equiv (prefs : LoadedPreferencesModel) :
     let jh0 : Jvm.JvmHeap SpwExt :=
@@ -694,7 +694,7 @@ theorem uiWithLoadedPrefsFactory_invoke_equiv (prefs : LoadedPreferencesModel) :
       Jvm.runJvmRes spwHooks 20
         UiWithLoadedPreferencesScopeBindings_Companion_ProvidesLoadedComposeLifePreferencesHolderMetroFactory_invoke_prog
         (spwInit [(0, .heapRef 2)] jh0) = some (.ext (.prefsHolder prefs), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_invoke_bridge_equiv (prefs : LoadedPreferencesModel) :
     let jh0 : Jvm.JvmHeap SpwExt :=
@@ -705,7 +705,7 @@ theorem uiWithLoadedPrefsFactory_invoke_bridge_equiv (prefs : LoadedPreferencesM
       Jvm.runJvmRes spwHooks 20
         UiWithLoadedPreferencesScopeBindings_Companion_ProvidesLoadedComposeLifePreferencesHolderMetroFactory_invoke_1_prog
         (spwInit [(0, .heapRef 1)] jh0) = some (.ext (.prefsHolder prefs), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_create_static_equiv (argsAddr : Nat) :
     let jh0 : Jvm.JvmHeap SpwExt :=
@@ -717,7 +717,7 @@ theorem uiWithLoadedPrefsFactory_create_static_equiv (argsAddr : Nat) :
         (spwInit [(0, .ext (.argsProvider argsAddr))] jh0) = some (.heapRef 1, endSt) ∧
       spwReadField endSt.jvmHeap (.heapRef 1) "uiWithLoadedPreferencesGraphArguments" =
         some (.ext (.argsProvider argsAddr)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_provides_static_equiv (prefs : LoadedPreferencesModel) :
     let jh0 : Jvm.JvmHeap SpwExt :=
@@ -729,14 +729,14 @@ theorem uiWithLoadedPrefsFactory_provides_static_equiv (prefs : LoadedPreference
       Jvm.runJvmRes spwHooks 20
         UiWithLoadedPreferencesScopeBindings_Companion_ProvidesLoadedComposeLifePreferencesHolderMetroFactory_providesLoadedComposeLifePreferencesHolder_prog
         (spwInit [(0, .heapRef 1)] jh0) = some (.ext (.prefsHolder prefs), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_companion_init_equiv :
     ∃ endSt,
       Jvm.runJvmRes spwHooks 10
         UiWithLoadedPreferencesScopeBindings_Companion_ProvidesLoadedComposeLifePreferencesHolderMetroFactory_Companion_init_prog
         (spwInit [(0, .heapRef 0)] (spwEmptyObjHeap spwClsFactoryComp)) = some (.unit, endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_companion_create_equiv (argsAddr : Nat) :
     ∃ endSt,
@@ -746,7 +746,7 @@ theorem uiWithLoadedPrefsFactory_companion_create_equiv (argsAddr : Nat) :
         some (.heapRef 1, endSt) ∧
       spwReadField endSt.jvmHeap (.heapRef 1) "uiWithLoadedPreferencesGraphArguments" =
         some (.ext (.argsProvider argsAddr)) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl⟩
+  jvm_prove
 
 theorem uiWithLoadedPrefsFactory_companion_provides_equiv (prefs : LoadedPreferencesModel) :
     let jh0 : Jvm.JvmHeap SpwExt :=
@@ -760,6 +760,6 @@ theorem uiWithLoadedPrefsFactory_companion_provides_equiv (prefs : LoadedPrefere
         UiWithLoadedPreferencesScopeBindings_Companion_ProvidesLoadedComposeLifePreferencesHolderMetroFactory_Companion_providesLoadedComposeLifePreferencesHolder_prog
         (spwInit [(0, .heapRef 1), (1, .heapRef 2)] jh0) =
         some (.ext (.prefsHolder prefs), endSt) := by
-  refine ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  jvm_prove
 
 end UiApp.KotlinJvmVerification

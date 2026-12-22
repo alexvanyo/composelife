@@ -46,7 +46,7 @@ private theorem qah_pass2_skip (isFavorite hasOpen : Bool)
   dsimp only at hgrps hpath hkey hdata hdirty htrace hslots
   subst hgrps; subst hpath; subst hkey; subst hdata; subst hdirty; subst htrace; subst hslots
   cases isFavorite <;> cases hasOpen <;>
-    exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+    jvm_prove
 
 /-- UI Theorem 3: Slot-table recomposition skipping soundness across ALL `(isFavorite, hasOpen)` cases
     (including `openArg ≠ .null`!). -/

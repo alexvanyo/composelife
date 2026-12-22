@@ -228,7 +228,7 @@ theorem generationsPerStepSliderBijection_init_and_clinit_equiv
       endSt.jvmHeap.get? 0 =
         some (.instance "com/alexvanyo/composelife/ui/app/action/GenerationsPerStepSliderBijection" [])) := by
   constructor
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -329,7 +329,7 @@ theorem targetStepsPerSecondSliderBijection_init_and_clinit_equiv
       endSt.jvmHeap.get? 0 =
         some (.instance "com/alexvanyo/composelife/ui/app/action/TargetStepsPerSecondSliderBijection" [])) := by
   constructor
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -430,7 +430,7 @@ theorem editableSlider1_init_and_clinit_equiv
         "com/alexvanyo/composelife/ui/app/action/InlineSpeedPaneKt$GenerationsPerStepControl$$inlined$EditableSlider$1"
         "INSTANCE" = some (.heapRef 0)) := by
   constructor
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
@@ -680,7 +680,7 @@ theorem overlayLayoutTypes_companion_and_clinit_equiv (compVal : SbeOverlayVal) 
         "Companion" = some compVal) := by
   dsimp only
   refine ⟨?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
@@ -724,7 +724,7 @@ theorem overlayLayoutTypes_dataObjects_equiv :
     (∃ s, Jvm.runJvmRes sbeOverlayHooks 10 InteractiveCellUniverseOverlayLayoutTypes_TopInsets_clinit_prog (Jvm.initJvmState [] .null ()) = some (.unit, s)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 private theorem sbeStepOverlayStringHashCode {pc : Nat} {s : String} {h : UInt32}
     {rest : List SbeOverlayVal} {locs : Nat → SbeOverlayVal} {jh : Jvm.JvmHeap SbeOverlayExt}
@@ -794,18 +794,18 @@ theorem overlayLayoutTypesSealedEnum_core_equiv (self : SbeOverlayVal)
         "values$delegate" = some (.heapRef 2)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, overlayLayoutTypeOrdinal]; jvm_auto_step)
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, overlayLayoutTypeName]; jvm_auto_step)
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · cases x <;> jvm_prove
+  · cases x <;> jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, overlayLayoutTypeName]; jvm_auto_step)
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · cases x <;> jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -830,11 +830,11 @@ theorem overlayLayoutTypesSealedEnumKt_equiv (compAddr : Nat) (x : OverlayLayout
       some (.ext (.overlay x), endSt)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, overlayLayoutTypeName]; jvm_auto_step)
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · cases x <;> jvm_prove
 
 theorem overlayLayoutTypesSealedEnum_bijection (x : OverlayLayoutTypeModel) :
     allOverlayLayoutTypes[(overlayLayoutTypeOrdinal x).toNat]? = some x ∧
@@ -1029,25 +1029,25 @@ theorem actionCardLayoutTypes_companion_and_dataObjects_equiv (compVal : SbeActi
     (∃ s, Jvm.runJvmRes sbeActionCardHooks 10 CellUniverseActionCardLayoutTypes_NavContainer_clinit_prog (Jvm.initJvmState [] .null ()) = some (.unit, s)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
 
 theorem actionCardLayoutTypesSealedEnum_core_equiv (self : SbeActionCardVal)
     (x a b : ActionCardLayoutTypeModel) :
@@ -1096,19 +1096,19 @@ theorem actionCardLayoutTypesSealedEnum_core_equiv (self : SbeActionCardVal)
         "values$delegate" = some (.heapRef 2)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, actionCardLayoutTypeOrdinal]; jvm_auto_step)
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, actionCardLayoutTypeName]; jvm_auto_step)
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, actionCardLayoutTypeName]; jvm_auto_step)
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · cases x <;> jvm_prove
+  · cases x <;> jvm_prove
+  · cases x <;> jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, actionCardLayoutTypeName]; jvm_auto_step)
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · cases x <;> jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -1133,11 +1133,11 @@ theorem actionCardLayoutTypesSealedEnumKt_equiv (compAddr : Nat) (x : ActionCard
       some (.ext (.cardLayout x), endSt)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, actionCardLayoutTypeName]; jvm_auto_step)
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · cases x <;> jvm_prove
 
 theorem actionCardLayoutTypesSealedEnum_bijection (x : ActionCardLayoutTypeModel) :
     allActionCardLayoutTypes[(actionCardLayoutTypeOrdinal x).toNat]? = some x ∧
@@ -1430,9 +1430,9 @@ theorem toolDropdownOption_interface_and_companion_equiv (compVal : SbeToolVal) 
       s.jvmHeap.getStatic? "com/alexvanyo/composelife/ui/app/action/ToolDropdownOption" "Companion" = some compVal) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
@@ -1456,13 +1456,13 @@ theorem toolDropdownOption_draw_equiv :
       s.jvmHeap.getStatic? cls "leadingIcon" = some (.ext (.iconLambda "Draw"))) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -1483,13 +1483,13 @@ theorem toolDropdownOption_erase_equiv :
       s.jvmHeap.getStatic? cls "leadingIcon" = some (.ext (.iconLambda "Erase"))) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -1510,13 +1510,13 @@ theorem toolDropdownOption_none_equiv :
       s.jvmHeap.getStatic? cls "leadingIcon" = some (.ext (.iconLambda "None"))) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -1537,13 +1537,13 @@ theorem toolDropdownOption_pan_equiv :
       s.jvmHeap.getStatic? cls "leadingIcon" = some (.ext (.iconLambda "Pan"))) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -1564,13 +1564,13 @@ theorem toolDropdownOption_select_equiv :
       s.jvmHeap.getStatic? cls "leadingIcon" = some (.ext (.iconLambda "Select"))) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -1643,18 +1643,18 @@ theorem toolDropdownOptionSealedEnum_core_equiv (self : SbeToolVal)
         "values$delegate" = some (.heapRef 2)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, toolDropdownOptionOrdinal]; jvm_auto_step)
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, toolDropdownOptionName]; jvm_auto_step)
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · cases x <;> jvm_prove
+  · cases x <;> jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · rfl
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, toolDropdownOptionName]; jvm_auto_step)
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
+  · cases x <;> jvm_prove
+  · jvm_prove
   · jvm_to_fast
     · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
     · exact ⟨rfl, rfl⟩
@@ -1679,11 +1679,11 @@ theorem toolDropdownOptionSealedEnumKt_equiv (compAddr : Nat) (x : ToolDropdownO
       some (.ext (.tool x), endSt)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · cases x <;> (jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, toolDropdownOptionName]; jvm_auto_step)
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
+  · cases x <;> jvm_prove
 
 theorem toolDropdownOptionSealedEnum_bijection (x : ToolDropdownOptionModel) :
     allToolDropdownOptions[(toolDropdownOptionOrdinal x).toNat]? = some x ∧
@@ -1888,11 +1888,11 @@ theorem rememberCellUniverseInfoCardState_equiv
       jvm_to_fast
       · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
       · refine ⟨rfl, rfl, ?_, ?_⟩
-        · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+        · jvm_prove
         · jvm_to_fast
           · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
           · rfl)
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
 
 theorem cellUniverseInfoCardContent_basic_equiv
     (fnId : Nat) (ts : SbeTargetStateModel) (items : List Bool) (b : Bool) :
@@ -1923,14 +1923,14 @@ theorem cellUniverseInfoCardContent_basic_equiv
       (Jvm.initJvmState [] .null {}) = some (.unit, endSt)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
   · cases b <;> (
       jvm_to_fast
       · dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
       · rfl)
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
-  · jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl]; jvm_auto_step
+  · jvm_prove
+  · jvm_prove
 
 private theorem sbeUnpackRun {α β : Type} {x : Option (α × β)} {a : α}
     (h : ∃ b, x = some (a, b)) : x = some (a, h.choose) := h.choose_spec
@@ -2022,7 +2022,7 @@ theorem cellUniverseInfoCardContent_getEditingTargetState_equiv
   dsimp only
   cases items with
   | nil =>
-    jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, List.length_nil, List.all_nil]; jvm_auto_step
+    jvm_prove
   | cons b rest =>
     jvm_to_fast
     have hfuel : 14 * (b :: rest).length + 29 = (14 * (b :: rest).length + 10) + 19 := by omega
@@ -2114,7 +2114,7 @@ theorem cellUniverseInfoCardContent_getShowColumnTargetState_equiv
   dsimp only
   cases items with
   | nil =>
-    jvm_to_fast; dsimp only [Jvm.initJvmState, List.foldl, List.length_nil, List.any_nil]; jvm_auto_step
+    jvm_prove
   | cons b rest =>
     jvm_to_fast
     have hfuel : 14 * (b :: rest).length + 29 = (14 * (b :: rest).length + 10) + 19 := by omega

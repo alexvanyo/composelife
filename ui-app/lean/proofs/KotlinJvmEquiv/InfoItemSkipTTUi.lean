@@ -29,7 +29,7 @@ private theorem infoPass3_tt (s : String) :
         CellUniverseInfoItemKt_InfoItem_prog 0
         CellUniverseInfoItemKt_InfoItem_prog (infoInitState false true s (infoPass2HeapTrue true s) {})).map
       (fun p => (p.1, p.2.heap.skipped, p.2.heap.rootNodes)) =
-      some (.unit, false, infoItemUi false true s) := rfl
+      some (.unit, false, infoItemUi false true s) := by jvm_rfl
 
 theorem infoRunThreePass_tt (s : String) :
     infoRunThreePass true true s = some (.unit, .unit, .unit, true, [], false, infoItemUi false true s) :=
