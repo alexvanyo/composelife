@@ -27,6 +27,13 @@ git worktree prune 2>/dev/null || true
 
 cleanup() {
     echo "Cleaning up temporary worktree and local snapshot images..."
+    if command -v elan >/dev/null 2>&1; then
+        for lean_dir in algorithm/lean session-value/lean; do
+            if [ -d "$WORKTREE_DIR/$lean_dir" ]; then
+                (cd "$WORKTREE_DIR/$lean_dir" && elan override unset) 2>/dev/null || true
+            fi
+        done
+    fi
     git worktree remove --force "$WORKTREE_DIR" 2>/dev/null || rm -rf "$WORKTREE_DIR"
     git worktree prune 2>/dev/null || true
     find . -name "*.png" -path "*/snapshots/*" -delete 2>/dev/null || true
@@ -37,6 +44,18 @@ echo "Creating temporary git worktree at $WORKTREE_DIR for $BASE_REF..."
 git worktree add --detach "$WORKTREE_DIR" "$BASE_REF"
 if [ -f local.properties ]; then
     cp local.properties "$WORKTREE_DIR/local.properties"
+fi
+if command -v elan >/dev/null 2>&1; then
+    elan_overrides=$(elan override list)
+    for lean_dir in algorithm/lean session-value/lean; do
+        if [ -d "$lean_dir" ] && [ -d "$WORKTREE_DIR/$lean_dir" ]; then
+            src_abs=$(cd "$lean_dir" && pwd -P)
+            toolchain=$(printf '%s\n' "$elan_overrides" | awk -F'\t' -v p="$src_abs" '$1 == p { print $2 }')
+            if [ -n "$toolchain" ]; then
+                (cd "$WORKTREE_DIR/$lean_dir" && elan override set "$toolchain")
+            fi
+        fi
+    done
 fi
 
 RECORD_TASK="recordRoborazzi"
