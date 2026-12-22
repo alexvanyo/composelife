@@ -1109,7 +1109,7 @@ theorem acsCardState_getEditingState_equiv
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_3_1_getEditingState_prog
         (initAcsSt [(0, .heapRef 0)] (mkAcsCardStateHeap ts enableBackHandler scrollMapId backstackMapId)) =
         some (.ext .editingState, endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsCardState_getActionControlRowState_equiv
     (ts : AcsTargetState) (enableBackHandler : Bool) (scrollMapId backstackMapId : Nat) :
@@ -1118,7 +1118,7 @@ theorem acsCardState_getActionControlRowState_equiv
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_3_1_getActionControlRowState_prog
         (initAcsSt [(0, .heapRef 0)] (mkAcsCardStateHeap ts enableBackHandler scrollMapId backstackMapId)) =
         some (.heapRef 2, endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsCardState_getExpandedTargetState_equiv
     (ts : AcsTargetState) (enableBackHandler : Bool) (scrollMapId backstackMapId : Nat) :
@@ -1127,7 +1127,7 @@ theorem acsCardState_getExpandedTargetState_equiv
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_3_1_getExpandedTargetState_prog
         (initAcsSt [(0, .heapRef 0)] (mkAcsCardStateHeap ts enableBackHandler scrollMapId backstackMapId)) =
         some (.ext (.targetState ts), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsCardState_getInlineNavigationState_equiv
     (ts : AcsTargetState) (enableBackHandler : Bool) (scrollMapId backstackMapId : Nat) :
@@ -1136,7 +1136,7 @@ theorem acsCardState_getInlineNavigationState_equiv
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_3_1_getInlineNavigationState_prog
         (initAcsSt [(0, .heapRef 0)] (mkAcsCardStateHeap ts enableBackHandler scrollMapId backstackMapId)) =
         some (.heapRef 1, endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 /-- Exact equivalence of `CellUniverseActionCardState.getCanNavigateBack` with
     `ComposeLife.UiApp.InteractiveUniverseModel.actionCardCanNavigateBack` across all
@@ -1162,14 +1162,14 @@ theorem acsCardState_getCanNavigateBack_equiv
       cases topCard <;> cases cur <;> cases tab <;>
         (dsimp only [InlineTab.entryId] at htab;
          cases hp; dsimp only at htab; subst htab;
-         jvm_to_fast; dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+         jvm_prove)
     | inProgress cur tgt =>
       dsimp only [AcsTargetState.current] at hts
       subst hts
       cases topCard <;> cases cur <;> cases tab <;>
         (dsimp only [InlineTab.entryId] at htab;
          cases hp; dsimp only at htab; subst htab;
-         jvm_to_fast; dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+         jvm_prove)
 
 theorem acsCardState_getContentScrollStateMap_equiv
     (ts : AcsTargetState) (enableBackHandler : Bool) (scrollMapId backstackMapId : Nat) :
@@ -1178,7 +1178,7 @@ theorem acsCardState_getContentScrollStateMap_equiv
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_3_1_getContentScrollStateMap_prog
         (initAcsSt [(0, .heapRef 0)] (mkAcsCardStateHeap ts enableBackHandler scrollMapId backstackMapId)) =
         some (.ext (.scrollStateMap scrollMapId), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsCardState_onSpeedClicked_equiv
     (ts : AcsTargetState) (enableBackHandler : Bool) (scrollMapId backstackMapId : Nat)
@@ -1341,18 +1341,14 @@ theorem acsCardState_inlineOnBackPressed_equiv
         dsimp only [InlineTab.entryId] at htab ⊢
         cases hp; dsimp only at htab; subst htab
         refine ⟨?_, ?_⟩
-        · (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-          rfl
-        · (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-          rfl
+        · jvm_prove
+        · jvm_prove
       | settings =>
         dsimp only [InlineTab.entryId] at htab ⊢
         cases hp; dsimp only at htab; subst htab
         refine ⟨?_, ?_⟩
-        · (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-          rfl
-        · (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-          rfl
+        · jvm_prove
+        · jvm_prove
   · jvm_to_fast
     · dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]
       jvm_step_n 3
@@ -1376,8 +1372,7 @@ theorem acsCardState_onSpeedClicked_lambda_0_equiv
           hp) =
         some (.unit, endSt) ∧
       endSt.heap.currentEntryId = (setInlineTab c .speed).inlineTab.entryId := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsCardState_onEditClicked_lambda_1_equiv
     (c : InteractiveCardsState) (entryId : EntryId) (entryTab : InlineTab)
@@ -1393,8 +1388,7 @@ theorem acsCardState_onEditClicked_lambda_1_equiv
           hp) =
         some (.unit, endSt) ∧
       endSt.heap.currentEntryId = (setInlineTab c .edit).inlineTab.entryId := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsCardState_onSettingsClicked_lambda_2_equiv
     (c : InteractiveCardsState) (entryId : EntryId) (entryTab : InlineTab)
@@ -1410,8 +1404,7 @@ theorem acsCardState_onSettingsClicked_lambda_2_equiv
           hp) =
         some (.unit, endSt) ∧
       endSt.heap.currentEntryId = (setInlineTab c .settings).inlineTab.entryId := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsCardState_getInlineNavigationState_bridge_equiv
     (ts : AcsTargetState) (enableBackHandler : Bool) (scrollMapId backstackMapId : Nat) :
@@ -1420,7 +1413,7 @@ theorem acsCardState_getInlineNavigationState_bridge_equiv
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_3_1_getInlineNavigationState_1_prog
         (initAcsSt [(0, .heapRef 0)] (mkAcsCardStateHeap ts enableBackHandler scrollMapId backstackMapId)) =
         some (.heapRef 1, endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsCardState_getContentScrollStateMap_bridge_equiv
     (ts : AcsTargetState) (enableBackHandler : Bool) (scrollMapId backstackMapId : Nat) :
@@ -1429,7 +1422,7 @@ theorem acsCardState_getContentScrollStateMap_bridge_equiv
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_3_1_getContentScrollStateMap_1_prog
         (initAcsSt [(0, .heapRef 0)] (mkAcsCardStateHeap ts enableBackHandler scrollMapId backstackMapId)) =
         some (.ext (.scrollStateMap scrollMapId), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsCardStateHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 /-! ### Group 2: `CellUniverseActionCardStateKt$rememberCellUniverseActionCardState$3$1$actionControlRowState$1` (21 progs) -/
 
@@ -1482,10 +1475,10 @@ theorem acsControlRow_isElevated_equiv
   cases ts with
   | single cur =>
     cases cur <;> cases canScrollForward <;>
-      (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+      jvm_prove
   | inProgress cur tgt =>
     cases cur <;> cases canScrollForward <;>
-      (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+      jvm_prove
 
 /-- `ActionControlRowState.isRunning`:
     - `EvolutionStatus.Paused` → `false` (`0`)
@@ -1512,7 +1505,7 @@ theorem acsControlRow_isRunning_equiv
       (initAcsSt [(0, .heapRef 0)] jh0 { hp with evolutionStatus := .unknown badTag }) = none) := by
   dsimp only
   refine ⟨?_, ?_, ?_⟩
-  · (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  · jvm_prove
   · jvm_to_fast
     dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]
     jvm_step_n 6
@@ -1570,7 +1563,7 @@ theorem acsControlRow_isExpanded_equiv
           (mkAcsControlRowHeap ts scrollPos canScrollForward stateId scopeId
             isExp isVt showImm isImm showFull isFull)) =
         some (.i32 (if isExp then 1 else 0), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsControlRow_setExpanded_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1598,7 +1591,7 @@ theorem acsControlRow_isViewportTracking_equiv
           (mkAcsControlRowHeap ts scrollPos canScrollForward stateId scopeId
             isExp isVt showImm isImm showFull isFull)) =
         some (.i32 (if isVt then 1 else 0), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsControlRow_setViewportTracking_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1626,7 +1619,7 @@ theorem acsControlRow_getShowImmersiveModeControl_equiv
           (mkAcsControlRowHeap ts scrollPos canScrollForward stateId scopeId
             isExp isVt showImm isImm showFull isFull)) =
         some (.i32 (if showImm then 1 else 0), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsControlRow_isImmersiveMode_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1638,7 +1631,7 @@ theorem acsControlRow_isImmersiveMode_equiv
           (mkAcsControlRowHeap ts scrollPos canScrollForward stateId scopeId
             isExp isVt showImm isImm showFull isFull)) =
         some (.i32 (if isImm then 1 else 0), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsControlRow_setImmersiveMode_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1666,7 +1659,7 @@ theorem acsControlRow_getShowFullSpaceModeControl_equiv
           (mkAcsControlRowHeap ts scrollPos canScrollForward stateId scopeId
             isExp isVt showImm isImm showFull isFull)) =
         some (.i32 (if showFull then 1 else 0), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsControlRow_isFullSpaceMode_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1678,7 +1671,7 @@ theorem acsControlRow_isFullSpaceMode_equiv
           (mkAcsControlRowHeap ts scrollPos canScrollForward stateId scopeId
             isExp isVt showImm isImm showFull isFull)) =
         some (.i32 (if isFull then 1 else 0), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsControlRow_setFullSpaceMode_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1707,7 +1700,7 @@ theorem acsControlRow_getSelectionState_equiv
           (mkAcsControlRowHeap ts scrollPos canScrollForward stateId scopeId
             isExp isVt showImm isImm showFull isFull) hp) =
         some (.ext (.selectionState hp.editing.selection), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsControlRow_onStep_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1722,8 +1715,7 @@ theorem acsControlRow_onStep_equiv
         some (.unit, endSt) ∧
       endSt.heap.stepLaunchCount = hp.stepLaunchCount + 1 ∧
       endSt.heap.lastStepTarget = some (scopeId, stateId) := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem acsControlRow_onClearSelection_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1737,8 +1729,7 @@ theorem acsControlRow_onClearSelection_equiv
             isExp isVt showImm isImm showFull isFull) hp) =
         some (.unit, endSt) ∧
       endSt.heap.editing = editingOnClearSelection hp.editing := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsControlRow_onCopy_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1752,8 +1743,7 @@ theorem acsControlRow_onCopy_equiv
             isExp isVt showImm isImm showFull isFull) hp) =
         some (.unit, endSt) ∧
       endSt.heap.editing = (editingOnCopy hp.editing).2 := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsControlRow_onCut_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1767,8 +1757,7 @@ theorem acsControlRow_onCut_equiv
             isExp isVt showImm isImm showFull isFull) hp) =
         some (.unit, endSt) ∧
       endSt.heap.editing = (editingOnCut hp.editing).2 := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsControlRow_onPaste_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1782,8 +1771,7 @@ theorem acsControlRow_onPaste_equiv
             isExp isVt showImm isImm showFull isFull) hp) =
         some (.unit, endSt) ∧
       endSt.heap.editing = editingOnPaste hp.editing hp.pasteOffset := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsControlRow_onApplyPaste_equiv
     (ts : AcsTargetState) (scrollPos : UInt32) (canScrollForward : Bool)
@@ -1797,8 +1785,7 @@ theorem acsControlRow_onApplyPaste_equiv
             isExp isVt showImm isImm showFull isFull) hp) =
         some (.unit, endSt) ∧
       endSt.heap.editing = (editingOnApplyPaste hp.editing).2 := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, mkAcsControlRowHeap, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 /-! ### Group 3: `...$inlineNavigationState$1$1` (4 progs) -/
 
@@ -1813,8 +1800,7 @@ theorem acsInlineNavState_init_equiv (mapId : Nat) :
       endSt.jvmHeap.get? 0 = some (.instance acsClsInlineNavStateImpl
         [("$currentBackstackEntryId$delegate", .ext .mutableEntryIdState),
          ("$inlineBackstackMap", .ext (.backstackMap mapId))]) := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsInlineNavState_getEntryMap_equiv (mapId : Nat) :
     ∃ endSt,
@@ -1825,7 +1811,7 @@ theorem acsInlineNavState_getEntryMap_equiv (mapId : Nat) :
               [("$currentBackstackEntryId$delegate", .ext .mutableEntryIdState),
                ("$inlineBackstackMap", .ext (.backstackMap mapId))]] }) =
         some (.ext (.backstackMap mapId), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsInlineNavState_getCurrentEntryId_equiv (mapId : Nat) (hp : AcsHeap) :
     ∃ endSt,
@@ -1837,7 +1823,7 @@ theorem acsInlineNavState_getCurrentEntryId_equiv (mapId : Nat) (hp : AcsHeap) :
                ("$inlineBackstackMap", .ext (.backstackMap mapId))]] }
           hp) =
         some (.ext (.uuid hp.currentEntryId), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsInlineNavState_setCurrentEntryId_equiv (mapId : Nat) (newId : EntryId) (hp : AcsHeap) :
     ∃ endSt,
@@ -1850,8 +1836,7 @@ theorem acsInlineNavState_setCurrentEntryId_equiv (mapId : Nat) (newId : EntryId
           hp) =
         some (.unit, endSt) ∧
       endSt.heap.currentEntryId = newId := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 /-- Write-then-read round-trip on `inlineNavigationState$1$1`:
     calling `setCurrentEntryId(newId)` followed by `getCurrentEntryId()` returns `newId`. -/
@@ -1884,8 +1869,7 @@ theorem acsInlineNavState_set_then_get_roundtrip (mapId : Nat) (newId : EntryId)
             [("$currentBackstackEntryId$delegate", .ext .mutableEntryIdState),
              ("$inlineBackstackMap", .ext (.backstackMap mapId))]] } ∧
       endSt1.heap = { hp with currentEntryId := newId } := by
-    (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-    exact ⟨rfl, rfl⟩
+    jvm_prove
   obtain ⟨endSt1, h1run, h1jh, h1hp⟩ := h1
   obtain ⟨endSt2, h2run⟩ := acsInlineNavState_getCurrentEntryId_equiv mapId { hp with currentEntryId := newId }
   refine ⟨endSt1, endSt2, h1run, ?_⟩
@@ -1905,8 +1889,7 @@ theorem acsInlineBackstackMapRef_init_equiv :
          ("name", .str "surrogate"),
          ("signature", .str "getSurrogate()Lcom/alexvanyo/composelife/ui/app/action/InlineActionCardNavigationSurrogate;"),
          ("flags", .i32 0)]) := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsInlineBackstackMapRef_get_equiv (tab : InlineTab) :
     ∃ endSt,
@@ -1916,7 +1899,7 @@ theorem acsInlineBackstackMapRef_get_equiv (tab : InlineTab) :
           { objects := #[.instance acsClsInlineBackstackMapRef []] }) =
         some (.ext (.inlineNavSurrogate tab), endSt) := by
   cases tab <;>
-    (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+    jvm_prove
 
 theorem acsInlineBackstackMapRef_clinit_equiv :
     ∃ endSt,
@@ -1924,8 +1907,7 @@ theorem acsInlineBackstackMapRef_clinit_equiv :
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_inlineBackstackMap_1_clinit_prog
         (initAcsSt []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? acsClsInlineBackstackMapRef "INSTANCE" = some (.heapRef 0) := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 /-! ### Group 5: `...$contentScrollStateMap$1` — `ScrollState` `KSerializer` (6 progs) -/
 
@@ -1935,7 +1917,7 @@ theorem acsScrollSerializer_init_equiv :
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_contentScrollStateMap_1_init_prog
         (initAcsSt [(0, .heapRef 0)] { objects := #[.instance acsClsScrollStateSerializer []] }) =
         some (.unit, endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsScrollSerializer_getDescriptor_equiv :
     ∃ endSt,
@@ -1943,7 +1925,7 @@ theorem acsScrollSerializer_getDescriptor_equiv :
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_contentScrollStateMap_1_getDescriptor_prog
         (initAcsSt [(0, .heapRef 0)] { objects := #[.instance acsClsScrollStateSerializer []] }) =
         some (.ext (.serialDescriptor "androidx.compose.foundation.ScrollState" "kotlin.Int"), endSt) := by
-  (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsScrollSerializer_serialize_equiv (v : UInt32) (canScroll : Bool) (hp : AcsHeap) :
     ∃ endSt,
@@ -1953,8 +1935,7 @@ theorem acsScrollSerializer_serialize_equiv (v : UInt32) (canScroll : Bool) (hp 
           { objects := #[.instance acsClsScrollStateSerializer []] } hp) =
         some (.unit, endSt) ∧
       endSt.heap.encodedInts = hp.encodedInts ++ [v] := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsScrollSerializer_deserialize_equiv (v : UInt32) (tailInts : List UInt32) (hp : AcsHeap) :
     ∃ endSt,
@@ -1966,8 +1947,7 @@ theorem acsScrollSerializer_deserialize_equiv (v : UInt32) (tailInts : List UInt
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.get? 1 = some (.instance acsClsScrollState [("value", .i32 v)]) ∧
       endSt.heap.encodedInts = tailInts := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 theorem acsScrollSerializer_serialize_bridge_equiv (v : UInt32) (canScroll : Bool) (hp : AcsHeap) :
     ∃ endSt,
@@ -1977,8 +1957,7 @@ theorem acsScrollSerializer_serialize_bridge_equiv (v : UInt32) (canScroll : Boo
           { objects := #[.instance acsClsScrollStateSerializer []] } hp) =
         some (.unit, endSt) ∧
       endSt.heap.encodedInts = hp.encodedInts ++ [v] := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsScrollSerializer_deserialize_bridge_equiv (v : UInt32) (tailInts : List UInt32) (hp : AcsHeap) :
     ∃ endSt,
@@ -1990,8 +1969,7 @@ theorem acsScrollSerializer_deserialize_bridge_equiv (v : UInt32) (tailInts : Li
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.get? 1 = some (.instance acsClsScrollState [("value", .i32 v)]) ∧
       endSt.heap.encodedInts = tailInts := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  exact ⟨rfl, rfl⟩
+  jvm_prove
 
 /-- `ScrollState` serializer round-trip (`deserialize(serialize(v)) = v`):
     serializing `ScrollState(v)` via `serialize_prog` and deserializing via `deserialize_prog`
@@ -2024,8 +2002,7 @@ theorem acsScrollSerializer_roundtrip (v : UInt32) (canScroll : Bool) (hp : AcsH
         some (.unit, endSt1) ∧
       endSt1.jvmHeap = { objects := #[.instance acsClsScrollStateSerializer []] } ∧
       endSt1.heap = { hp with encodedInts := [v] } := by
-    (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-    exact ⟨rfl, rfl⟩
+    jvm_prove
   have h2 : ∃ endSt2,
       Jvm.runJvmRes acsHooks 15
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_contentScrollStateMap_1_deserialize_prog
@@ -2035,8 +2012,7 @@ theorem acsScrollSerializer_roundtrip (v : UInt32) (canScroll : Bool) (hp : AcsH
       endSt2.jvmHeap =
         { objects := #[.instance acsClsScrollStateSerializer [], .instance acsClsScrollState [("value", .i32 v)]] } ∧
       endSt2.heap = { hp with encodedInts := [] } := by
-    (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-    exact ⟨rfl, rfl⟩
+    jvm_prove
   have h3 : ∃ endSt3,
       Jvm.runJvmRes acsHooks 15
         CellUniverseActionCardStateKt_rememberCellUniverseActionCardState_contentScrollStateMap_1_serialize_prog
@@ -2045,8 +2021,7 @@ theorem acsScrollSerializer_roundtrip (v : UInt32) (canScroll : Bool) (hp : AcsH
           { hp with encodedInts := [] }) =
         some (.unit, endSt3) ∧
       endSt3.heap.encodedInts = [v] := by
-    (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-    rfl
+    jvm_prove
   obtain ⟨endSt1, h1run, h1jh, h1hp⟩ := h1
   obtain ⟨endSt2, h2run, h2jh, h2hp⟩ := h2
   obtain ⟨endSt3, h3run, h3enc⟩ := h3
@@ -2066,8 +2041,7 @@ theorem acsNavEventInfo_init_equiv (id : Nat) (label : String) (h : UInt32) :
         some (.unit, endSt) ∧
       endSt.jvmHeap.get? 0 = some (.instance acsClsCardNavEventInfo [("sceneKey", keyVal)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsNavEventInfo_getSceneKey_equiv (id : Nat) (label : String) (h : UInt32) :
     let keyVal : AcsVal := .ext (.sceneKeyPair id label h)
@@ -2077,7 +2051,7 @@ theorem acsNavEventInfo_getSceneKey_equiv (id : Nat) (label : String) (h : UInt3
           { objects := #[.instance acsClsCardNavEventInfo [("sceneKey", keyVal)]] }) =
         some (keyVal, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsNavEventInfo_component1_equiv (id : Nat) (label : String) (h : UInt32) :
     let keyVal : AcsVal := .ext (.sceneKeyPair id label h)
@@ -2087,7 +2061,7 @@ theorem acsNavEventInfo_component1_equiv (id : Nat) (label : String) (h : UInt32
           { objects := #[.instance acsClsCardNavEventInfo [("sceneKey", keyVal)]] }) =
         some (keyVal, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsNavEventInfo_copy_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
     let k1 : AcsVal := .ext (.sceneKeyPair id1 l1 h1)
@@ -2099,8 +2073,7 @@ theorem acsNavEventInfo_copy_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UIn
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.get? 1 = some (.instance acsClsCardNavEventInfo [("sceneKey", k2)]) := by
   dsimp only
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsNavEventInfo_copy_default_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
     let k1 : AcsVal := .ext (.sceneKeyPair id1 l1 h1)
@@ -2118,10 +2091,8 @@ theorem acsNavEventInfo_copy_default_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 
       endSt.jvmHeap.get? 1 = some (.instance acsClsCardNavEventInfo [("sceneKey", k2)])) := by
   dsimp only
   refine ⟨?_, ?_⟩
-  · (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-    rfl
-  · (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-    rfl
+  · jvm_prove
+  · jvm_prove
 
 theorem acsNavEventInfo_toString_equiv (id : Nat) (label : String) (h : UInt32) :
     let keyVal : AcsVal := .ext (.sceneKeyPair id label h)
@@ -2131,7 +2102,7 @@ theorem acsNavEventInfo_toString_equiv (id : Nat) (label : String) (h : UInt32) 
           { objects := #[.instance acsClsCardNavEventInfo [("sceneKey", keyVal)]] }) =
         some (.str ("CellUniverseActionCardNavigationEventInfo(sceneKey=" ++ label ++ ")"), endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsNavEventInfo_hashCode_equiv (id : Nat) (label : String) (h : UInt32) :
     let keyVal : AcsVal := .ext (.sceneKeyPair id label h)
@@ -2141,7 +2112,7 @@ theorem acsNavEventInfo_hashCode_equiv (id : Nat) (label : String) (h : UInt32) 
           { objects := #[.instance acsClsCardNavEventInfo [("sceneKey", keyVal)]] }) =
         some (.i32 h, endSt) := by
   dsimp only
-  (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  jvm_prove
 
 theorem acsNavEventInfo_equals_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : UInt32) :
     let e1 := AcsExt.sceneKeyPair id1 l1 h1
@@ -2161,9 +2132,9 @@ theorem acsNavEventInfo_equals_equiv (id1 id2 : Nat) (l1 l2 : String) (h1 h2 : U
         some (.i32 (if e1 == e2 then 1 else 0), endSt)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_⟩
-  · (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
-  · (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
-  · (jvm_to_fast; dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  · jvm_prove
+  · jvm_prove
+  · jvm_prove
   · have hm1 := acsExt_equalsModeled
       { objects := #[.instance acsClsCardNavEventInfo [("sceneKey", .ext (.sceneKeyPair id1 l1 h1))],
                      .instance acsClsCardNavEventInfo [("sceneKey", .ext (.sceneKeyPair id2 l2 h2))],
@@ -2213,8 +2184,7 @@ theorem acsSceneStateBackRef_init_equiv :
          ("name", .str "inlineOnBackPressed"),
          ("signature", .str "inlineOnBackPressed(Lkotlin/uuid/Uuid;)V"),
          ("flags", .i32 0)]) := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsSceneStateBackRef_invoke_equiv
     (c : InteractiveCardsState) (hp : AcsHeap) (htab : hp.currentEntryId = c.inlineTab.entryId) :
@@ -2245,13 +2215,11 @@ theorem acsSceneStateBackRef_invoke_equiv
     | edit =>
       dsimp only [InlineTab.entryId] at htab ⊢
       cases hp; dsimp only at htab; subst htab
-      (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-      rfl
+      jvm_prove
     | settings =>
       dsimp only [InlineTab.entryId] at htab ⊢
       cases hp; dsimp only at htab; subst htab
-      (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-      rfl
+      jvm_prove
 
 theorem acsSceneStateBackRef_invoke_bridge_equiv
     (c : InteractiveCardsState) (hp : AcsHeap) (htab : hp.currentEntryId = c.inlineTab.entryId) :
@@ -2282,13 +2250,11 @@ theorem acsSceneStateBackRef_invoke_bridge_equiv
     | edit =>
       dsimp only [InlineTab.entryId] at htab ⊢
       cases hp; dsimp only at htab; subst htab
-      (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-      rfl
+      jvm_prove
     | settings =>
       dsimp only [InlineTab.entryId] at htab ⊢
       cases hp; dsimp only at htab; subst htab
-      (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-      rfl
+      jvm_prove
 
 theorem acsSceneStateBackRef_invoke_from_nonSpeed_equiv
     (c : InteractiveCardsState) (hp : AcsHeap)
@@ -2348,8 +2314,7 @@ theorem acsNavEntriesSelectRef_init_equiv :
          ("name", .str "setSelectionToCellState"),
          ("signature", .str "setSelectionToCellState(Lcom/alexvanyo/composelife/model/CellState;)V"),
          ("flags", .i32 0)]) := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsNavEntriesSelectRef_invoke_equiv
     (cells : List ComposeLife.Algorithm.Model.Coord) (hp : AcsHeap) :
@@ -2361,8 +2326,7 @@ theorem acsNavEntriesSelectRef_invoke_equiv
           hp) =
         some (.unit, endSt) ∧
       endSt.heap.editing = editingSetSelectionToCellState hp.editing cells hp.pasteOffset := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 theorem acsNavEntriesSelectRef_invoke_bridge_equiv
     (cells : List ComposeLife.Algorithm.Model.Coord) (hp : AcsHeap) :
@@ -2374,7 +2338,6 @@ theorem acsNavEntriesSelectRef_invoke_bridge_equiv
           hp) =
         some (.unit, endSt) ∧
       endSt.heap.editing = editingSetSelectionToCellState hp.editing cells hp.pasteOffset := by
-  (jvm_to_fast; · (dsimp only [initAcsSt, Jvm.initJvmState, List.foldl]; jvm_auto_step))
-  rfl
+  jvm_prove
 
 end UiApp.KotlinJvmVerification

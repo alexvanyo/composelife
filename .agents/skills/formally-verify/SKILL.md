@@ -232,5 +232,13 @@ cd <project-root>
 | `split_ifs with h` | Splitting conditional expressions while retaining the condition hypothesis $h$. |
 | `aesop` | Automated proof search for propositional logic, set memberships, and basic structural goals. |
 | `grind` / `simp_all` / `decide` | Core-Lean closers for mixed equalities, rewriting, and small decidable goals. |
+| `jvm_prove` / `jvm_prove [x, y]` | One-line zero-materialization JVM bytecode proof tactic: closes `Jvm.runJvm*`, `∃ endSt, Jvm.runJvmRes* ... [∧ e₁ = r₁ ∧ ...]`, and top-level conjunctions directly in the C++ kernel (`trustLevel := 0`) without elaborator `isDefEq` double-evaluation or `endSt` materialization. |
+| `jvm_rfl` | Closes concrete `runJvmResFast` / projected `Option.map` equalities directly in the C++ kernel, avoiding slow elaborator `isDefEq` on large Compose/bytecode terms. |
+| `jvm_auto_step` / `jvm_step_to` / `jvm_step_n` | Single-pass concrete stepper (`stepFastAuto`) for symbolic proofs that stop at a branch/lemma rewrite before continuing. |
+
+### Fast JVM Hook Authoring Rules
+- Use `Jvm.JvmHeap.readField?` / `Jvm.JvmHeap.writeField` (list-backed, proof-free) instead of dependent `Array.set`.
+- Use `Jvm.composeStdStaticStep` and `Jvm.kotlinCoroStdStaticStep` for standard Compose/Coroutine runtime bookkeeping, and `Jvm.stepInvokeDynamicPopN` (dispatching on stack arity rather than comparing 200–700 byte `LambdaMetafactory` descriptor strings in kernel `String.decEq`).
+- Avoid `deriving DecidableEq` on large `Ext` inductives (write a tiny sentinel-only `beqRefExt` instead) and dispatch custom hooks on short `method` names before long class names.
 
 See the Proof Tactics Guide in `docs/lean.md` for when to use `aesop` and the other tactics.

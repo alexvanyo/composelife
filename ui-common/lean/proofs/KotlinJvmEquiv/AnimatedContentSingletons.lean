@@ -675,7 +675,7 @@ theorem animatedContent_transitionSpec_equiv (initSt tgtSt : ContentStatusVal) (
       endSt.jvmHeap = jh ∧
       endSt.heap = { hp with replaceGroupDepth := hp.replaceGroupDepth + 1 - 1 } := by
   cases initSt <;> cases tgtSt <;>
-    exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl, rfl, rfl⟩
+    jvm_prove
 
 /-! ### `ComposableSingletons$AnimatedContentKt.lambda__1055582925$lambda$0` (836 instrs + `try/finally` exception table!) -/
 

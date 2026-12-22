@@ -775,7 +775,7 @@ theorem settingsCategory_sealedEnum_ordinal_name_equiv (c : SettingsCategoryKind
       (Jvm.initJvmState [(0, .heapRef c.heapAddr)] .null {} settingsCatInitHeap) =
       some (.str c.sealedName, st)) := by
   cases c <;> refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  all_goals jvm_prove
 
 theorem settingsCategory_sealedEnum_valueOf_equiv (c : SettingsCategoryKind) :
     (∃ st, Jvm.runJvmRes settingsCatHooks 50 SettingsCategorySealedEnum_valueOf_prog
@@ -788,7 +788,7 @@ theorem settingsCategory_sealedEnum_valueOf_equiv (c : SettingsCategoryKind) :
       (Jvm.initJvmState [(0, .heapRef 0), (1, .str c.sealedName)] .null {} settingsCatInitHeap) =
       some (.heapRef c.heapAddr, st)) := by
   cases c <;> refine ⟨?_, ?_, ?_⟩ <;>
-    exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+    jvm_prove
 
 theorem settingsCategory_sealedEnum_compare_equiv (c1 c2 : SettingsCategoryKind) :
     (∃ st, Jvm.runJvmRes settingsCatHooks 40 SettingsCategorySealedEnum_compare_prog
@@ -798,7 +798,7 @@ theorem settingsCategory_sealedEnum_compare_equiv (c1 c2 : SettingsCategoryKind)
       (Jvm.initJvmState [(0, .heapRef 5), (1, .heapRef c1.heapAddr), (2, .heapRef c2.heapAddr)] .null {} settingsCatInitHeap) =
       some (.i32 (c1.ordinal - c2.ordinal), st)) := by
   cases c1 <;> cases c2 <;> refine ⟨?_, ?_⟩
-  all_goals exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl rfl⟩
+  all_goals jvm_prove
 
 private def valueOfLocs (name : String) : Nat → SettingsCatVal :=
   Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (fun _ => .null) 0 (.heapRef 5)) 1 (.str name)) 2 (.str name)

@@ -15,6 +15,7 @@
  -/
 
 import Jvm.Proofs
+import Jvm.Tactics
 import ComposeJvmSemantics
 import KotlinJvmBytecode
 import models.ActionCardNavigationBarUiModel
@@ -677,7 +678,7 @@ theorem navBar_singSpeed_equiv :
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.text "Speed" []] :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 theorem navBar_singEdit_equiv :
     ∃ endSt,
@@ -685,7 +686,7 @@ theorem navBar_singEdit_equiv :
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.text "Edit" []] :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 theorem navBar_singSettings_equiv :
     ∃ endSt,
@@ -693,7 +694,7 @@ theorem navBar_singSettings_equiv :
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.text "Settings" []] :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 theorem navBar_lam11_equiv (sel : Bool) :
     ∃ endSt,
@@ -702,7 +703,7 @@ theorem navBar_lam11_equiv (sel : Bool) :
           (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.icon (if sel then "Icons.Filled.Speed" else "Icons.Outlined.Speed") (some "") []] := by
-  cases sel <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  cases sel <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 theorem navBar_lam13_equiv (sel : Bool) :
     ∃ endSt,
@@ -711,7 +712,7 @@ theorem navBar_lam13_equiv (sel : Bool) :
           (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.icon (if sel then "Icons.Filled.Edit" else "Icons.Outlined.Edit") (some "") []] := by
-  cases sel <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  cases sel <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 theorem navBar_lam15_equiv (sel : Bool) :
     ∃ endSt,
@@ -720,7 +721,7 @@ theorem navBar_lam15_equiv (sel : Bool) :
           (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.icon (if sel then "Icons.Filled.Settings" else "Icons.Outlined.Settings") (some "") []] := by
-  cases sel <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  cases sel <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 private theorem navBar_lam1_speed_equiv :
     ∃ endSt,
@@ -733,7 +734,7 @@ private theorem navBar_lam1_speed_equiv :
         [ .navigationBarItem true speedClickCls [.icon "Icons.Filled.Speed" (some "") []] [.text "Speed" []] [],
           .navigationBarItem false editClickCls [.icon "Icons.Outlined.Edit" (some "") []] [.text "Edit" []] [],
           .navigationBarItem false settingsClickCls [.icon "Icons.Outlined.Settings" (some "") []] [.text "Settings" []] [] ] :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 private theorem navBar_lam1_edit_equiv :
     ∃ endSt,
@@ -746,7 +747,7 @@ private theorem navBar_lam1_edit_equiv :
         [ .navigationBarItem false speedClickCls [.icon "Icons.Outlined.Speed" (some "") []] [.text "Speed" []] [],
           .navigationBarItem true editClickCls [.icon "Icons.Filled.Edit" (some "") []] [.text "Edit" []] [],
           .navigationBarItem false settingsClickCls [.icon "Icons.Outlined.Settings" (some "") []] [.text "Settings" []] [] ] :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 private theorem navBar_lam1_settings_equiv :
     ∃ endSt,
@@ -759,7 +760,7 @@ private theorem navBar_lam1_settings_equiv :
         [ .navigationBarItem false speedClickCls [.icon "Icons.Outlined.Speed" (some "") []] [.text "Speed" []] [],
           .navigationBarItem false editClickCls [.icon "Icons.Outlined.Edit" (some "") []] [.text "Edit" []] [],
           .navigationBarItem true settingsClickCls [.icon "Icons.Filled.Settings" (some "") []] [.text "Settings" []] [] ] :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 theorem navBar_lam1_equiv (tab : ActionCardTab) :
     let speedSel := tab == .speed

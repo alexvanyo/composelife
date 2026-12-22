@@ -2671,4 +2671,330 @@ theorem runJvmResWithHandlersFast_of_stepN {Ext Heap : Type} (hooks : JvmHooks E
                   · simp only [hpc1, ↓reduceIte]; exact ih f1 st1.pc (prog.drop st1.pc) st1 hstep
               | inr _ => simp [hs] at hstep
 
+/-! ### Projected Existential Elimination (Zero `endSt` Materialization) -/
+
+/-- Proves `∃ endSt, runJvmRes hooks fuel prog st = some (v, endSt)` by reducing only
+    `(runJvmResFast ...).map Prod.fst`, avoiding materializing `endSt` in the proof term. -/
+theorem runJvmRes_exists_of_fast {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap) (v : JvmVal Ext)
+    (hpc : st.pc = 0)
+    (h : (runJvmResFast hooks fuel prog 0 prog st).map Prod.fst = some v) :
+    ∃ endSt, runJvmRes hooks fuel prog st = some (v, endSt) := by
+  cases hr : runJvmResFast hooks fuel prog 0 prog st with
+  | none => rw [hr] at h; cases h
+  | some p =>
+    rcases p with ⟨v', endSt⟩
+    rw [hr] at h
+    injection h with hv
+    subst hv
+    exact ⟨endSt, runJvmRes_of_runJvmResFast0 hooks fuel prog st (v', endSt) hpc hr⟩
+
+/-- Proves `∃ endSt, runJvmRes hooks fuel prog st = some (v, endSt) ∧ proj endSt = expected`
+    by projecting `proj` before kernel equality, avoiding materializing `endSt` (and its deep
+    `locals` closure) in the proof term. -/
+theorem runJvmRes_exists_of_proj {Ext Heap α : Type} (hooks : JvmHooks Ext Heap)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap)
+    (v : JvmVal Ext) (proj : JvmState Ext Heap → α) (expected : α)
+    (hpc : st.pc = 0)
+    (h : (runJvmResFast hooks fuel prog 0 prog st).map (fun p => (p.1, proj p.2)) = some (v, expected)) :
+    ∃ endSt, runJvmRes hooks fuel prog st = some (v, endSt) ∧ proj endSt = expected := by
+  cases hr : runJvmResFast hooks fuel prog 0 prog st with
+  | none => rw [hr] at h; cases h
+  | some p =>
+    rcases p with ⟨v', endSt⟩
+    rw [hr] at h
+    injection h with hEq
+    simp only [Prod.mk.injEq] at hEq
+    rcases hEq with ⟨rfl, rfl⟩
+    exact ⟨endSt, runJvmRes_of_runJvmResFast0 hooks fuel prog st (v', endSt) hpc hr, rfl⟩
+
+/-- Proves `∃ endSt, runJvmRes hooks fuel prog st = some (v, endSt) ∧ P endSt` via `runJvmResFast`
+    without exposing `endSt` before reduction. -/
+theorem runJvmRes_exists_of_fast_pred {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap)
+    (v : JvmVal Ext) (P : JvmState Ext Heap → Prop)
+    (hpc : st.pc = 0)
+    (h : match runJvmResFast hooks fuel prog 0 prog st with
+         | some (v', endSt) => v' = v ∧ P endSt
+         | none => False) :
+    ∃ endSt, runJvmRes hooks fuel prog st = some (v, endSt) ∧ P endSt := by
+  cases hr : runJvmResFast hooks fuel prog 0 prog st with
+  | none => rw [hr] at h; exact h.elim
+  | some p =>
+    rcases p with ⟨v', endSt⟩
+    rw [hr] at h
+    rcases h with ⟨rfl, hp⟩
+    exact ⟨endSt, runJvmRes_of_runJvmResFast0 hooks fuel prog st (v', endSt) hpc hr, hp⟩
+
+/-- `WithHandlers` variant of `runJvmRes_exists_of_fast`. -/
+theorem runJvmResWithHandlers_exists_of_fast {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler) (throwHook : JvmThrowHook Ext Heap := fun _ _ => none)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap) (out : JvmExecOutcome Ext)
+    (hpc : st.pc = 0)
+    (h : (runJvmResWithHandlersFast hooks handlers throwHook fuel prog 0 prog st).map Prod.fst = some out) :
+    ∃ endSt, runJvmResWithHandlers hooks handlers throwHook fuel prog st = some (out, endSt) := by
+  cases hr : runJvmResWithHandlersFast hooks handlers throwHook fuel prog 0 prog st with
+  | none => rw [hr] at h; cases h
+  | some p =>
+    rcases p with ⟨out', endSt⟩
+    rw [hr] at h
+    injection h with ho
+    subst ho
+    exact ⟨endSt, runJvmResWithHandlers_of_fast0 hooks handlers throwHook fuel prog st (out', endSt) hpc hr⟩
+
+/-- `WithHandlers` variant of `runJvmRes_exists_of_proj`. -/
+theorem runJvmResWithHandlers_exists_of_proj {Ext Heap α : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler) (throwHook : JvmThrowHook Ext Heap := fun _ _ => none)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap)
+    (out : JvmExecOutcome Ext) (proj : JvmState Ext Heap → α) (expected : α)
+    (hpc : st.pc = 0)
+    (h : (runJvmResWithHandlersFast hooks handlers throwHook fuel prog 0 prog st).map
+          (fun p => (p.1, proj p.2)) = some (out, expected)) :
+    ∃ endSt,
+      runJvmResWithHandlers hooks handlers throwHook fuel prog st = some (out, endSt) ∧
+      proj endSt = expected := by
+  cases hr : runJvmResWithHandlersFast hooks handlers throwHook fuel prog 0 prog st with
+  | none => rw [hr] at h; cases h
+  | some p =>
+    rcases p with ⟨out', endSt⟩
+    rw [hr] at h
+    injection h with hEq
+    simp only [Prod.mk.injEq] at hEq
+    rcases hEq with ⟨rfl, rfl⟩
+    exact ⟨endSt, runJvmResWithHandlers_of_fast0 hooks handlers throwHook fuel prog st (out', endSt) hpc hr, rfl⟩
+
+/-- `WithHandlers` variant of `runJvmRes_exists_of_fast_pred`. -/
+theorem runJvmResWithHandlers_exists_of_fast_pred {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (handlers : List JvmExceptionHandler) (throwHook : JvmThrowHook Ext Heap := fun _ _ => none)
+    (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap)
+    (out : JvmExecOutcome Ext) (P : JvmState Ext Heap → Prop)
+    (hpc : st.pc = 0)
+    (h : match runJvmResWithHandlersFast hooks handlers throwHook fuel prog 0 prog st with
+         | some (out', endSt) => out' = out ∧ P endSt
+         | none => False) :
+    ∃ endSt,
+      runJvmResWithHandlers hooks handlers throwHook fuel prog st = some (out, endSt) ∧
+      P endSt := by
+  cases hr : runJvmResWithHandlersFast hooks handlers throwHook fuel prog 0 prog st with
+  | none => rw [hr] at h; exact h.elim
+  | some p =>
+    rcases p with ⟨out', endSt⟩
+    rw [hr] at h
+    rcases h with ⟨rfl, hp⟩
+    exact ⟨endSt, runJvmResWithHandlers_of_fast0 hooks handlers throwHook fuel prog st (out', endSt) hpc hr, hp⟩
+
+/-! ### Single-Pass Auto-Stepper (`stepFastAuto`) -/
+
+/-- Whether an instruction terminates the current frame (`*return` or `.athrow`). -/
+def isTermInstr : JvmInstr → Bool
+  | .ireturn | .lreturn | .freturn | .dreturn | .areturn | .vreturn | .athrow => true
+  | _ => false
+
+/-- Single-pass auto-stepper: executes up to `maxSteps` concrete instructions of `runJvmResFast`,
+    stopping cleanly before any terminating instruction (`*return`/`.athrow`), backward `goto`,
+    or exhausted fuel. Returns `(remFuel, nextPc, nextInstrs, nextSt)` so `jvm_auto_step` reduces
+    straight-line and forward-branch segments in a single pass instead of 1-step-at-a-time probing. -/
+def stepFastAuto {Ext Heap : Type} (hooks : JvmHooks Ext Heap) :
+    Nat → Nat → List JvmInstr → Nat → List JvmInstr → JvmState Ext Heap →
+      Nat × Nat × List JvmInstr × JvmState Ext Heap
+  | 0, fuel, _, pc, instrs, st => (fuel, pc, instrs, st)
+  | _ + 1, 0, _, pc, instrs, st => (0, pc, instrs, st)
+  | n + 1, f1 + 1, prog, pc, instrs, st =>
+    match instrs with
+    | [] => (f1 + 1, pc, [], st)
+    | instr :: rest =>
+      if isTermInstr instr then
+        (f1 + 1, pc, instr :: rest, st)
+      else match instr with
+      | .goto target =>
+        if target ≤ pc then
+          (f1 + 1, pc, instr :: rest, st)
+        else
+          stepFastAuto hooks n f1 prog target (prog.drop target) { st with pc := target }
+      | .i2l =>
+        match rest with
+        | .lconst 4294967295 :: .land :: rest' =>
+          match f1 with
+          | 0 => (1, pc, instr :: rest, st)
+          | f2 + 1 =>
+            match f2 with
+            | 0 => (2, pc, instr :: rest, st)
+            | f3 + 1 =>
+              match st.stack with
+              | v :: s =>
+                match v.asI32? with
+                | some x =>
+                  stepFastAuto hooks n f3 prog (pc + 3) rest'
+                    { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s }
+                | none => (f3 + 3, pc, instr :: rest, st)
+              | [] => (f3 + 3, pc, instr :: rest, st)
+        | _ =>
+          match stepInstr hooks instr { st with pc := pc } with
+          | .inl (some st') =>
+            if st'.pc = pc + 1 then stepFastAuto hooks n f1 prog (pc + 1) rest st'
+            else stepFastAuto hooks n f1 prog st'.pc (prog.drop st'.pc) st'
+          | _ => (f1 + 1, pc, instr :: rest, st)
+      | _ =>
+        if isBranchInstr instr then
+          match evalBranchTarget hooks pc instr st.stack with
+          | some (true, target, s) =>
+            stepFastAuto hooks n f1 prog target (prog.drop target) { st with pc := target, stack := s }
+          | some (false, _, s) =>
+            stepFastAuto hooks n f1 prog (pc + 1) rest { st with pc := pc + 1, stack := s }
+          | none => (f1 + 1, pc, instr :: rest, st)
+        else
+          match stepInstr hooks instr { st with pc := pc } with
+          | .inl (some st') =>
+            if st'.pc = pc + 1 then stepFastAuto hooks n f1 prog (pc + 1) rest st'
+            else stepFastAuto hooks n f1 prog st'.pc (prog.drop st'.pc) st'
+          | _ => (f1 + 1, pc, instr :: rest, st)
+
+theorem runJvmResFast_of_stepFastAuto {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (n fuel : Nat) (prog : List JvmInstr) (pc : Nat) (instrs : List JvmInstr)
+    (st : JvmState Ext Heap) (rem nextPc : Nat) (nextInstrs : List JvmInstr)
+    (nextSt : JvmState Ext Heap)
+    (h : stepFastAuto hooks n fuel prog pc instrs st = (rem, nextPc, nextInstrs, nextSt)) :
+    runJvmResFast hooks fuel prog pc instrs st =
+      runJvmResFast hooks rem prog nextPc nextInstrs nextSt := by
+  induction n generalizing fuel pc instrs st with
+  | zero =>
+    simp only [stepFastAuto, Prod.mk.injEq] at h
+    rcases h with ⟨rfl, rfl, rfl, rfl⟩
+    rfl
+  | succ n ih =>
+    cases fuel with
+    | zero =>
+      simp only [stepFastAuto, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl, rfl, rfl⟩
+      rfl
+    | succ f1 =>
+      rcases instrs with _ | ⟨instr, rest⟩
+      · simp only [stepFastAuto, Prod.mk.injEq] at h
+        rcases h with ⟨rfl, rfl, rfl, rfl⟩
+        rfl
+      · by_cases hterm : isTermInstr instr
+        · simp only [stepFastAuto, hterm, ↓reduceIte, Prod.mk.injEq] at h
+          rcases h with ⟨rfl, rfl, rfl, rfl⟩
+          rfl
+        · have htermf : isTermInstr instr = false := Bool.eq_false_iff.mpr hterm
+          have step_normal
+              (hf : (match stepInstr hooks instr { st with pc := pc } with
+                | .inl (some st1) =>
+                  if st1.pc = pc + 1 then stepFastAuto hooks n f1 prog (pc + 1) rest st1
+                  else stepFastAuto hooks n f1 prog st1.pc (prog.drop st1.pc) st1
+                | _ => (f1 + 1, pc, instr :: rest, st)) = (rem, nextPc, nextInstrs, nextSt))
+              (hr : runJvmResFast hooks (f1 + 1) prog pc (instr :: rest) st =
+                match stepInstr hooks instr { st with pc := pc } with
+                | .inl (some st1) =>
+                  if st1.pc = pc + 1 then runJvmResFast hooks f1 prog (pc + 1) rest st1
+                  else runJvmResFast hooks f1 prog st1.pc (prog.drop st1.pc) st1
+                | .inl none => none
+                | .inr (some v) => some (v, { st with pc := pc })
+                | .inr none => none) :
+              runJvmResFast hooks (f1 + 1) prog pc (instr :: rest) st =
+                runJvmResFast hooks rem prog nextPc nextInstrs nextSt := by
+            cases hs : stepInstr hooks instr { st with pc := pc } with
+            | inl opt =>
+              cases opt with
+              | none =>
+                simp only [hs, Prod.mk.injEq] at hf
+                rcases hf with ⟨rfl, rfl, rfl, rfl⟩; rfl
+              | some st1 =>
+                rw [hr]; simp only [hs] at hf ⊢
+                split at hf <;> rename_i hpc1
+                · simp only [hpc1, ↓reduceIte]; exact ih f1 (pc + 1) rest st1 hf
+                · simp only [hpc1, ↓reduceIte]; exact ih f1 st1.pc (prog.drop st1.pc) st1 hf
+            | inr _ =>
+              simp only [hs, Prod.mk.injEq] at hf
+              rcases hf with ⟨rfl, rfl, rfl, rfl⟩; rfl
+          by_cases hgoto : ∃ tgt, instr = .goto tgt
+          · rcases hgoto with ⟨tgt, rfl⟩
+            simp only [stepFastAuto, isTermInstr, Bool.false_eq_true, ↓reduceIte] at h
+            by_cases hle : tgt ≤ pc
+            · simp only [hle, ↓reduceIte, Prod.mk.injEq] at h
+              rcases h with ⟨rfl, rfl, rfl, rfl⟩; rfl
+            · simp only [hle, ↓reduceIte] at h
+              have hrunGoto : runJvmResFast hooks (f1 + 1) prog pc (.goto tgt :: rest) st =
+                  runJvmResFast hooks f1 prog tgt (prog.drop tgt) { st with pc := tgt } := rfl
+              rw [hrunGoto]
+              exact ih f1 tgt (prog.drop tgt) { st with pc := tgt } h
+          · by_cases hi2l : instr = .i2l
+            · subst hi2l
+              rcases rest with _ | ⟨i1, rest1⟩
+              · exact step_normal (by simpa [stepFastAuto, htermf] using h) rfl
+              · cases i1 with
+                | lconst v =>
+                  by_cases hv : v = 4294967295
+                  · subst hv
+                    rcases rest1 with _ | ⟨i2, rest2⟩
+                    · exact step_normal (by simpa [stepFastAuto, htermf] using h) rfl
+                    · cases i2 with
+                      | land =>
+                        cases f1 with
+                        | zero =>
+                          simp only [stepFastAuto, isTermInstr, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq] at h
+                          rcases h with ⟨rfl, rfl, rfl, rfl⟩; rfl
+                        | succ f2 =>
+                          cases f2 with
+                          | zero =>
+                            simp only [stepFastAuto, isTermInstr, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq] at h
+                            rcases h with ⟨rfl, rfl, rfl, rfl⟩; rfl
+                          | succ f3 =>
+                            rcases hstk : st.stack with _ | ⟨hd, s⟩
+                            · simp only [stepFastAuto, isTermInstr, Bool.false_eq_true, ↓reduceIte, hstk, Prod.mk.injEq] at h
+                              rcases h with ⟨rfl, rfl, rfl, rfl⟩; rfl
+                            · cases has : hd.asI32? with
+                              | none =>
+                                simp only [stepFastAuto, isTermInstr, Bool.false_eq_true, ↓reduceIte, hstk, has, Prod.mk.injEq] at h
+                                rcases h with ⟨rfl, rfl, rfl, rfl⟩; rfl
+                              | some x =>
+                                simp only [stepFastAuto, isTermInstr, Bool.false_eq_true, ↓reduceIte, hstk, has] at h
+                                simp only [runJvmResFast, hstk, has]
+                                exact ih f3 (pc + 3) rest2
+                                  { st with pc := pc + 3, stack := .i64 x.toUInt64 :: s } h
+                      | _ => exact step_normal (by simpa [stepFastAuto, htermf] using h) rfl
+                  · exact step_normal (by cases rest1 <;> simp [stepFastAuto, htermf, hv] at h <;> exact h)
+                      (by cases rest1 <;> simp [runJvmResFast, hv])
+                | _ => exact step_normal (by simpa [stepFastAuto, htermf] using h) rfl
+            · by_cases hbr : isBranchInstr instr
+              · have hbrStep :
+                    (match evalBranchTarget hooks pc instr st.stack with
+                    | some (true, target, s) =>
+                      stepFastAuto hooks n f1 prog target (prog.drop target) { st with pc := target, stack := s }
+                    | some (false, _, s) =>
+                      stepFastAuto hooks n f1 prog (pc + 1) rest { st with pc := pc + 1, stack := s }
+                    | none => (f1 + 1, pc, instr :: rest, st)) = (rem, nextPc, nextInstrs, nextSt) := by
+                  cases instr <;> simp [isBranchInstr] at hbr
+                  all_goals first
+                    | exact absurd ⟨_, rfl⟩ hgoto
+                    | simpa [stepFastAuto, htermf, isBranchInstr] using h
+                have hbrRun :
+                    runJvmResFast hooks (f1 + 1) prog pc (instr :: rest) st =
+                      match evalBranchTarget hooks pc instr st.stack with
+                      | some (true, target, s) =>
+                        runJvmResFast hooks f1 prog target (prog.drop target) { st with pc := target, stack := s }
+                      | some (false, _, s) =>
+                        runJvmResFast hooks f1 prog (pc + 1) rest { st with pc := pc + 1, stack := s }
+                      | none => none := by
+                  rw [← dispatchBranch_eq_evalBranchTarget]
+                  cases instr <;> simp [isBranchInstr] at hbr <;> simp [runJvmResFast, isBranchInstr]
+                cases hev : evalBranchTarget hooks pc instr st.stack with
+                | none =>
+                  simp only [hev, Prod.mk.injEq] at hbrStep
+                  rcases hbrStep with ⟨rfl, rfl, rfl, rfl⟩; rfl
+                | some x =>
+                  rcases x with ⟨taken, targetPc, s'⟩
+                  rw [hbrRun]; simp only [hev] at hbrStep ⊢
+                  cases taken with
+                  | true => exact ih f1 targetPc (prog.drop targetPc) { st with pc := targetPc, stack := s' } hbrStep
+                  | false => exact ih f1 (pc + 1) rest { st with pc := pc + 1, stack := s' } hbrStep
+              · have hbrf : isBranchInstr instr = false := Bool.eq_false_iff.mpr hbr
+                exact step_normal
+                  (by cases instr <;> try contradiction
+                      all_goals first
+                        | exact absurd ⟨_, rfl⟩ hgoto
+                        | simpa [stepFastAuto, htermf, hbrf] using h)
+                  (by cases instr <;> try contradiction
+                      all_goals simp [runJvmResFast, hbrf])
+
 end Jvm

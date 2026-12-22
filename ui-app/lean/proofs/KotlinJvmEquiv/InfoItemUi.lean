@@ -15,6 +15,7 @@
  -/
 
 import Jvm.Proofs
+import Jvm.Tactics
 import ComposeJvmSemantics
 import KotlinJvmBytecode
 import models.InfoItemUiModel
@@ -710,7 +711,7 @@ theorem info_singleton_spacer_equiv (isEditing : Bool) :
           (infoLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = (if isEditing then [.spacer [.sizeDp (Jvm.i32ToFloat32 48).toBits]] else []) := by
-  cases isEditing <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  cases isEditing <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 theorem info_lam021_equiv (isEditing isChecked : Bool) :
     ∃ endSt,
@@ -721,7 +722,7 @@ theorem info_lam021_equiv (isEditing isChecked : Bool) :
           (infoLambdaInitHeap { isChecked := isChecked })) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = infoItemTrailingUi isEditing isChecked := by
-  cases isEditing <;> cases isChecked <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  cases isEditing <;> cases isChecked <;> exact runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 def infoInitState (isEditing isChecked : Bool) (labelText : String)
     (hp : InfoHeap := { user := { isChecked := isChecked, labelText := labelText } })
@@ -742,7 +743,7 @@ private theorem info_lam0_ff (labelText : String) :
           (infoLambdaInitHeap { isChecked := false, labelText := labelText })) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = infoItemBoxUi false false labelText :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 private theorem info_lam0_ft (labelText : String) :
     ∃ endSt,
@@ -754,7 +755,7 @@ private theorem info_lam0_ft (labelText : String) :
           (infoLambdaInitHeap { isChecked := true, labelText := labelText })) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = infoItemBoxUi false true labelText :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 private theorem info_lam0_tf (labelText : String) :
     ∃ endSt,
@@ -766,7 +767,7 @@ private theorem info_lam0_tf (labelText : String) :
           (infoLambdaInitHeap { isChecked := false, labelText := labelText })) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = infoItemBoxUi true false labelText :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 private theorem info_lam0_tt (labelText : String) :
     ∃ endSt,
@@ -778,7 +779,7 @@ private theorem info_lam0_tt (labelText : String) :
           (infoLambdaInitHeap { isChecked := true, labelText := labelText })) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = infoItemBoxUi true true labelText :=
-  runComposeUi_ui (sk := false) (hasUpd := false) rfl rfl
+  runComposeUi_ui (sk := false) (hasUpd := false) rfl (by jvm_rfl)
 
 theorem info_lam0_equiv (isEditing isChecked : Bool) (labelText : String) :
     ∃ endSt,
@@ -826,19 +827,19 @@ private theorem infoItem_ui_tree_case (isEditing isChecked : Bool) (labelText : 
 
 private theorem infoItem_ui_ff (s : String) :
     runInfoItemUi 300 CellUniverseInfoItemKt_InfoItem_prog (infoInitState false false s) =
-      some (.unit, infoItemUi false false s, none, false, true) := rfl
+      some (.unit, infoItemUi false false s, none, false, true) := by jvm_rfl
 
 private theorem infoItem_ui_ft (s : String) :
     runInfoItemUi 300 CellUniverseInfoItemKt_InfoItem_prog (infoInitState false true s) =
-      some (.unit, infoItemUi false true s, some false, false, true) := rfl
+      some (.unit, infoItemUi false true s, some false, false, true) := by jvm_rfl
 
 private theorem infoItem_ui_tf (s : String) :
     runInfoItemUi 300 CellUniverseInfoItemKt_InfoItem_prog (infoInitState true false s) =
-      some (.unit, infoItemUi true false s, some true, false, true) := rfl
+      some (.unit, infoItemUi true false s, some true, false, true) := by jvm_rfl
 
 private theorem infoItem_ui_tt (s : String) :
     runInfoItemUi 300 CellUniverseInfoItemKt_InfoItem_prog (infoInitState true true s) =
-      some (.unit, infoItemUi true true s, some true, false, true) := rfl
+      some (.unit, infoItemUi true true s, some true, false, true) := by jvm_rfl
 
 /-- UI Theorem 1: End-to-end `InfoItem` bytecode composes all lifted child lambdas (threading JVM/Compose heaps),
     guards `AnimatedVisibility` child emission on `isEditing || isChecked`, passes the exact `isEditing` boolean
@@ -902,25 +903,25 @@ private theorem infoItem_trace_ff (s : String) :
     runComposeUi (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
       CellUniverseInfoItemKt_InfoItem_prog
       (infoInitState false false s { composer := { traceEnabled := true }, user := { isChecked := false, labelText := s } }) =
-      some (.unit, infoItemUi false false s, false, true) := rfl
+      some (.unit, infoItemUi false false s, false, true) := by jvm_rfl
 
 private theorem infoItem_trace_ft (s : String) :
     runComposeUi (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
       CellUniverseInfoItemKt_InfoItem_prog
       (infoInitState false true s { composer := { traceEnabled := true }, user := { isChecked := true, labelText := s } }) =
-      some (.unit, infoItemUi false true s, false, true) := rfl
+      some (.unit, infoItemUi false true s, false, true) := by jvm_rfl
 
 private theorem infoItem_trace_tf (s : String) :
     runComposeUi (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
       CellUniverseInfoItemKt_InfoItem_prog
       (infoInitState true false s { composer := { traceEnabled := true }, user := { isChecked := false, labelText := s } }) =
-      some (.unit, infoItemUi true false s, false, true) := rfl
+      some (.unit, infoItemUi true false s, false, true) := by jvm_rfl
 
 private theorem infoItem_trace_tt (s : String) :
     runComposeUi (infoHooks (fun _ _ _ _ _ => none) infoExecMid) 300
       CellUniverseInfoItemKt_InfoItem_prog
       (infoInitState true true s { composer := { traceEnabled := true }, user := { isChecked := true, labelText := s } }) =
-      some (.unit, infoItemUi true true s, false, true) := rfl
+      some (.unit, infoItemUi true true s, false, true) := by jvm_rfl
 
 /-- UI Theorem 3: End-to-end `InfoItem` executes identically with `traceEnabled = true`,
     exercising `traceEventStart`/`traceEventEnd`. -/

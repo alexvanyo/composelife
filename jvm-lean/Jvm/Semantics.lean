@@ -308,6 +308,32 @@ def JvmHeap.get? {Ext : Type} (h : JvmHeap Ext) (addr : Nat) : Option (HeapObj E
 def JvmHeap.set {Ext : Type} (h : JvmHeap Ext) (addr : Nat) (obj : HeapObj Ext) : JvmHeap Ext :=
   if lt : addr < h.objects.size then { h with objects := h.objects.set addr obj lt } else h
 
+/-- Proof-free `List`-backed heap allocation for symbolic-heap hooks (avoids `Array.push` proof overhead). -/
+def JvmHeap.allocFast {Ext : Type} (h : JvmHeap Ext) (obj : HeapObj Ext) : Nat × JvmHeap Ext :=
+  (h.objects.toList.length, { h with objects := Array.mk (h.objects.toList ++ [obj]) })
+
+/-- Proof-free `List`-backed heap update for symbolic-heap hooks (avoids dependent `Array.set` `lt` proofs). -/
+def JvmHeap.setFast {Ext : Type} (h : JvmHeap Ext) (addr : Nat) (obj : HeapObj Ext) : JvmHeap Ext :=
+  { h with objects := Array.mk (h.objects.toList.set addr obj) }
+
+/-- Fast instance-field reader on a `.heapRef` value (avoids dependent `Array` proof reduction). -/
+def JvmHeap.readField? {Ext : Type} (h : JvmHeap Ext) (v : JvmVal Ext) (fname : String) :
+    Option (JvmVal Ext) :=
+  match v with
+  | .heapRef addr =>
+    match h.objects.toList[addr]? with
+    | some (.instance _ fields) => (fields.find? (fun (f, _) => f == fname)).map Prod.snd
+    | _ => none
+  | _ => none
+
+/-- Fast instance-field writer at `addr` (overwrites existing field binding if present, proof-free). -/
+def JvmHeap.writeField {Ext : Type} (h : JvmHeap Ext) (addr : Nat) (fname : String)
+    (v : JvmVal Ext) : JvmHeap Ext :=
+  match h.objects.toList[addr]? with
+  | some (.instance c fields) =>
+    h.setFast addr (.instance c ((fname, v) :: fields.filter (fun (f, _) => f != fname)))
+  | _ => h
+
 def JvmHeap.getStatic? {Ext : Type} (h : JvmHeap Ext) (cls field : String) : Option (JvmVal Ext) :=
   (h.statics.find? (fun (c, f, _) => c == cls && f == field)).map (fun (_, _, v) => v)
 
@@ -1393,6 +1419,7 @@ def stepInvokeInterfaceGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
       | _ => hooks.stepInvokeInterface st cls method desc
     | _ => hooks.stepInvokeInterface st cls method desc
   | _, _, _, _ => hooks.stepInvokeInterface st cls method desc
+
 
 private def stepNewArray {Ext Heap : Type} (st : JvmState Ext Heap) (elemType : String) :
     Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
@@ -3033,5 +3060,66 @@ def runJvmWithHandlers {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     (throwHook : JvmThrowHook Ext Heap := fun _ _ => none)
     (fuel : Nat) (prog : List JvmInstr) (st : JvmState Ext Heap) : Option (JvmExecOutcome Ext) :=
   (runJvmResWithHandlers hooks handlers throwHook fuel prog st).map Prod.fst
+
+/-- Reusable no-op static step for standard Jetpack Compose runtime bookkeeping calls
+    (`ComposerKt.sourceInformation*`, `isTraceInProgress`, `traceEventStart/End`, `updateChangedFlags`,
+    `Updater.constructor-impl/set-impl/reconcile-impl`, `ComposablesKt.getCurrentCompositeKeyHashCode/invalidApplier`,
+    `ComposedModifierKt.materializeModifier`). Returns `none` when `method` is not handled so module
+    hooks can chain cleanly via `<|>`. -/
+def composeStdStaticStep {Ext Heap : Type} (st : JvmState Ext Heap) (method : String) :
+    Option (Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext)) :=
+  match method, st.stack with
+  | "sourceInformationMarkerStart", _ :: _ :: _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := rest }))
+  | "sourceInformationMarkerEnd", _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := rest }))
+  | "sourceInformation", _ :: _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := rest }))
+  | "isTraceInProgress", rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := .i32 0 :: rest }))
+  | "traceEventStart", _ :: _ :: _ :: _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := rest }))
+  | "traceEventEnd", rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := rest }))
+  | "updateChangedFlags", .i32 v :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := .i32 v :: rest }))
+  | "getCurrentCompositeKeyHashCode", _ :: _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := .i64 0 :: rest }))
+  | "invalidApplier", rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := rest }))
+  | "materializeModifier", m :: _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := m :: rest }))
+  | "constructor-impl", c :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := c :: rest }))
+  | "set-impl", _ :: _ :: _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := rest }))
+  | "reconcile-impl", _ :: _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := rest }))
+  | _, _ => none
+
+/-- Reusable static step for Kotlin coroutine state-machine helpers
+    (`IntrinsicsKt.getCOROUTINE_SUSPENDED`, `ResultKt.throwOnFailure`, `SpillingKt.nullOutSpilledVariable`). -/
+def kotlinCoroStdStaticStep {Ext Heap : Type} (st : JvmState Ext Heap) (method : String)
+    (suspendedVal : JvmVal Ext) :
+    Option (Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext)) :=
+  match method, st.stack with
+  | "getCOROUTINE_SUSPENDED", rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := suspendedVal :: rest }))
+  | "throwOnFailure", _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := rest }))
+  | "nullOutSpilledVariable", _ :: rest =>
+    some (.inl (some { st with pc := st.pc + 1, stack := .null :: rest }))
+  | _, _ => none
+
+/-- Pops `arity` captured arguments from `st.stack` and pushes `mkLambda captured` without
+    comparing long `LambdaMetafactory` descriptor strings in kernel `String.decEq`. -/
+def stepInvokeDynamicPopN {Ext Heap : Type} (st : JvmState Ext Heap) (arity : Nat)
+    (mkLambda : List (JvmVal Ext) → JvmVal Ext) : Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
+  if st.stack.length < arity then
+    .inl none
+  else
+    let captured := st.stack.take arity
+    let rest := st.stack.drop arity
+    .inl (some { st with pc := st.pc + 1, stack := mkLambda captured :: rest })
 
 end Jvm

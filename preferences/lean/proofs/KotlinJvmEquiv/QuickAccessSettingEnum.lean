@@ -301,7 +301,7 @@ theorem qa_algorithmImplementation_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_AlgorithmImplementation_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_AlgorithmImplementation_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_AlgorithmImplementation_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_cellShapeConfig_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$CellShapeConfig"
@@ -312,7 +312,7 @@ theorem qa_cellShapeConfig_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_CellShapeConfig_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_CellShapeConfig_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_CellShapeConfig_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_cellStatePruningPeriod_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$CellStatePruningPeriod"
@@ -323,7 +323,7 @@ theorem qa_cellStatePruningPeriod_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_CellStatePruningPeriod_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_CellStatePruningPeriod_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_CellStatePruningPeriod_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_clipboardWatchingOnboardingCompleted_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$ClipboardWatchingOnboardingCompleted"
@@ -334,7 +334,7 @@ theorem qa_clipboardWatchingOnboardingCompleted_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_ClipboardWatchingOnboardingCompleted_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_ClipboardWatchingOnboardingCompleted_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_ClipboardWatchingOnboardingCompleted_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_darkThemeConfig_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$DarkThemeConfig"
@@ -345,7 +345,7 @@ theorem qa_darkThemeConfig_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_DarkThemeConfig_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_DarkThemeConfig_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_DarkThemeConfig_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_disableAGSL_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$DisableAGSL"
@@ -356,7 +356,7 @@ theorem qa_disableAGSL_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_DisableAGSL_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_DisableAGSL_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_DisableAGSL_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_disableOpenGL_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$DisableOpenGL"
@@ -367,7 +367,7 @@ theorem qa_disableOpenGL_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_DisableOpenGL_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_DisableOpenGL_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_DisableOpenGL_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_doNotKeepProcess_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$DoNotKeepProcess"
@@ -378,7 +378,7 @@ theorem qa_doNotKeepProcess_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_DoNotKeepProcess_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_DoNotKeepProcess_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_DoNotKeepProcess_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_enableClipboardWatching_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$EnableClipboardWatching"
@@ -389,7 +389,7 @@ theorem qa_enableClipboardWatching_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_EnableClipboardWatching_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_EnableClipboardWatching_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_EnableClipboardWatching_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_enableWindowShapeClipping_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$EnableWindowShapeClipping"
@@ -400,7 +400,7 @@ theorem qa_enableWindowShapeClipping_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_EnableWindowShapeClipping_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_EnableWindowShapeClipping_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_EnableWindowShapeClipping_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_patternCollectionsSynchronizationPeriod_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$PatternCollectionsSynchronizationPeriod"
@@ -411,7 +411,7 @@ theorem qa_patternCollectionsSynchronizationPeriod_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_PatternCollectionsSynchronizationPeriod_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_PatternCollectionsSynchronizationPeriod_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_PatternCollectionsSynchronizationPeriod_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 theorem qa_synchronizePatternCollectionsOnMeteredNetwork_equiv :
     let cls := "com/alexvanyo/composelife/preferences/QuickAccessSetting$SynchronizePatternCollectionsOnMeteredNetwork"
@@ -422,7 +422,7 @@ theorem qa_synchronizePatternCollectionsOnMeteredNetwork_equiv :
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_SynchronizePatternCollectionsOnMeteredNetwork_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 1)] jh1) = some (.i32 1, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 20 QuickAccessSetting_SynchronizePatternCollectionsOnMeteredNetwork_equals_prog (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh1) = some (.i32 0, s)) ∧
     (∃ s, Jvm.runJvmRes qaEnumHooks 10 QuickAccessSetting_SynchronizePatternCollectionsOnMeteredNetwork_clinit_prog (initPrefJvmState []) = some (.unit, s)) := by
-  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step)
+  dsimp only; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> jvm_prove
 
 /-! ### `QuickAccessSettingSealedEnum` (12 methods) -/
 
@@ -451,14 +451,14 @@ theorem qaSealedEnum_ordinalOf_equiv (self : PVal) (q : QuickAccessSettingModel)
       Jvm.runJvmRes qaEnumHooks 100 QuickAccessSettingSealedEnum_ordinalOf_prog
         (initPrefJvmState [(0, self), (1, .ext (.qa q))]) =
         some (.i32 (qaSealedEnumOrdinal q), endSt) := by
-  cases q <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl, qaSealedEnumOrdinal]; jvm_auto_step)
+  cases q <;> jvm_prove
 
 theorem qaSealedEnum_nameOf_equiv (self : PVal) (q : QuickAccessSettingModel) :
     ∃ endSt,
       Jvm.runJvmRes qaEnumHooks 100 QuickAccessSettingSealedEnum_nameOf_prog
         (initPrefJvmState [(0, self), (1, .ext (.qa q))]) =
         some (.str (qaSealedEnumName q), endSt) := by
-  cases q <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl, qaSealedEnumName]; jvm_auto_step)
+  cases q <;> jvm_prove
 
 private def qaSealedEnumNameHash : QuickAccessSettingModel → UInt32
   | .algorithmImplementation => 407024929
@@ -504,7 +504,7 @@ theorem qaSealedEnum_compare_equiv (self : PVal) (a b : QuickAccessSettingModel)
       Jvm.runJvmRes qaEnumHooks 15 QuickAccessSettingSealedEnum_compare_prog
         (initPrefJvmState [(0, self), (1, .ext (.qa a)), (2, .ext (.qa b))]) =
         some (.i32 (qaSealedEnumOrdinal a - qaSealedEnumOrdinal b), endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem qaSealedEnum_values_delegate_lambda_0_equiv :
     ∃ endSt,
@@ -521,28 +521,28 @@ theorem qaSealedEnum_ordinalOf_1_equiv (self : PVal) (q : QuickAccessSettingMode
       Jvm.runJvmRes qaEnumHooks 15 QuickAccessSettingSealedEnum_ordinalOf_1_prog
         (initPrefJvmState [(0, self), (1, .ext (.qa q))]) =
         some (.i32 (qaSealedEnumOrdinal q), endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem qaSealedEnum_nameOf_1_equiv (self : PVal) (q : QuickAccessSettingModel) :
     ∃ endSt,
       Jvm.runJvmRes qaEnumHooks 15 QuickAccessSettingSealedEnum_nameOf_1_prog
         (initPrefJvmState [(0, self), (1, .ext (.qa q))]) =
         some (.str (qaSealedEnumName q), endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem qaSealedEnum_valueOf_1_equiv (self : PVal) (q : QuickAccessSettingModel) :
     ∃ endSt,
       Jvm.runJvmRes qaEnumHooks 15 QuickAccessSettingSealedEnum_valueOf_1_prog
         (initPrefJvmState [(0, self), (1, .str (qaSealedEnumName q))]) =
         some (.ext (.qa q), endSt) := by
-  cases q <;> (jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl, qaSealedEnumName]; jvm_auto_step)
+  cases q <;> jvm_prove
 
 theorem qaSealedEnum_compare_1_equiv (self : PVal) (a b : QuickAccessSettingModel) :
     ∃ endSt,
       Jvm.runJvmRes qaEnumHooks 15 QuickAccessSettingSealedEnum_compare_1_prog
         (initPrefJvmState [(0, self), (1, .ext (.qa a)), (2, .ext (.qa b))]) =
         some (.i32 (qaSealedEnumOrdinal a - qaSealedEnumOrdinal b), endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem qaSealedEnum_clinit_equiv :
     ∃ endSt,
@@ -604,19 +604,19 @@ theorem qaSealedEnumKt_valueOf_equiv (compAddr : Nat) (q : QuickAccessSettingMod
       Jvm.runJvmRes qaEnumHooks 15 QuickAccessSetting_SealedEnumKt_valueOf_prog
         (initPrefJvmState [(0, .heapRef compAddr), (1, .str (qaSealedEnumName q))] jh0) =
         some (.ext (.qa q), endSt) := by
-  cases q <;> (dsimp only; jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl, qaSealedEnumName]; jvm_auto_step)
+  cases q <;> (dsimp only; jvm_prove)
 
 theorem qaDesktopKt_get_ordinal_equiv (q : QuickAccessSettingModel) :
     ∃ endSt,
       Jvm.runJvmRes qaEnumHooks 15 QuickAccessSetting_desktopKt_get_ordinal_prog
         (initPrefJvmState [(0, .ext (.qa q))]) = some (.i32 (qaSealedEnumOrdinal q), endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 theorem qaDesktopKt_get_ordinal_annotations_equiv :
     ∃ endSt,
       Jvm.runJvmRes qaEnumHooks 5 QuickAccessSetting_desktopKt_get_ordinal_annotations_prog
         (initPrefJvmState []) = some (.unit, endSt) := by
-  jvm_to_fast; dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+  jvm_prove
 
 /-- Bijection between `QuickAccessSettingModel` and `QuickAccessSettingSealedEnum` ordinals/names/values. -/
 theorem qaSealedEnum_bijection (q : QuickAccessSettingModel) :
