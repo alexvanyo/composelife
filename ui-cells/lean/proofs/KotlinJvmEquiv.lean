@@ -21,6 +21,9 @@ import proofs.KotlinJvmEquiv.SelectionAndDrop
 import proofs.KotlinJvmEquiv.InteractableCellUi
 import proofs.KotlinJvmEquiv.CellsOverlaysAndRendererUi
 import proofs.KotlinJvmEquiv.SelectionHandleUi
+import proofs.KotlinJvmEquiv.CellsEnumsAndCoil
+import proofs.KotlinJvmEquiv.SelectionStateData
+import proofs.KotlinJvmEquiv.SelectionStateHolderAndHandles
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiCells.KotlinJvmVerification UiCells.KotlinJvmBytecode
