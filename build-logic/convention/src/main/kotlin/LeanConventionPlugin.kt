@@ -18,6 +18,7 @@ import com.alexvanyo.composelife.buildlogic.CacheLeanTask
 import com.alexvanyo.composelife.buildlogic.CheckLeanBuildScriptHygieneTask
 import com.alexvanyo.composelife.buildlogic.CheckLeanBvCheckTask
 import com.alexvanyo.composelife.buildlogic.CheckLeanGeneratedKotlinTask
+import com.alexvanyo.composelife.buildlogic.CheckLeanHookedMethodsTask
 import com.alexvanyo.composelife.buildlogic.ConventionPlugin
 import com.alexvanyo.composelife.buildlogic.GenerateLeanKotlinTask
 import com.alexvanyo.composelife.buildlogic.LeanEntrySpec
@@ -287,6 +288,35 @@ class LeanConventionPlugin :
             usesService(leanTaskLimitingBuildService)
         }
 
+        val auditLeanHooksScript = isolated.rootProject.projectDirectory.file("script/audit-lean-hooks.py")
+        val jvmSemanticsLeanFile = isolated.rootProject.projectDirectory.file("jvm-lean/Jvm/Semantics.lean")
+        val moduleBuildFilesTree = fileTree(isolated.rootProject.projectDirectory) {
+            include("*/build.gradle.kts")
+            include("*/*/build.gradle.kts")
+            exclude(".*")
+            exclude(".*/**")
+            exclude("build-logic/**")
+            exclude("**/build/**")
+        }
+
+        val projectModuleId = path.removePrefix(":").replace(':', '/')
+        val checkLeanHookedMethods = tasks.register(
+            "checkLeanHookedMethods",
+            CheckLeanHookedMethodsTask::class.java,
+        ) {
+            description = "Checks lifted JVM bytecode hooked methods against lean/hooked-methods.txt"
+            group = LifecycleBasePlugin.VERIFICATION_GROUP
+            dependsOn(verifyLeanJvmBytecode)
+            moduleId.set(projectModuleId)
+            repoRootDir.set(isolated.rootProject.projectDirectory)
+            auditScript.set(auditLeanHooksScript)
+            jvmSemanticsFile.set(jvmSemanticsLeanFile)
+            generatedBytecodeDir.set(verifyLeanJvmBytecode.flatMap { task -> task.generatedBytecodeDir })
+            baselineFile.set(leanExtension.leanDirectory.file("hooked-methods.txt"))
+            moduleBuildFiles.from(moduleBuildFilesTree)
+            stampFile.set(layout.buildDirectory.file("lean/check-hooked-methods.stamp"))
+        }
+
         pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
             verifyLeanJvmBytecode.configure {
                 dependsOn("compileKotlinDesktop")
@@ -347,7 +377,7 @@ class LeanConventionPlugin :
                         if (leanExtension.entries.isNotEmpty() ||
                             leanExtension.kotlinBytecodeClassPaths.getOrElse(emptyList()).isNotEmpty()
                         ) {
-                            listOf(verifyLeanJvmBytecode)
+                            listOf(verifyLeanJvmBytecode, checkLeanHookedMethods)
                         } else {
                             emptyList()
                         }
