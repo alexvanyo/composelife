@@ -47,6 +47,7 @@ composeCompiler {
 lean {
     target = "Algorithm:static"
     packageName = "com.alexvanyo.composelife.algorithm"
+    leanDependencies.add(":geometry")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/algorithm/BitComputationKt.class",
         "com/alexvanyo/composelife/algorithm/HashLifeComputationKt.class",
@@ -89,13 +90,6 @@ lean {
         "com/alexvanyo/composelife/model/GameOfLifeStateKt.class",
         "com/alexvanyo/composelife/model/ImmutableGameOfLifeState.class",
         "com/alexvanyo/composelife/model/MutableGameOfLifeStateImpl.class",
-    )
-    // Function-reference constructors (`::computeNextGenerationPureKotlin`) load `BitComputationKt::class` with an
-    // `ldc` class constant, which the lifted instruction subset does not model. They are not verified; the
-    // `<clinit>` that creates each singleton instance is, with `mkAlgKotlinHooks` modelling the constructed object.
-    kotlinBytecodeUnliftedMethods.addAll(
-        "com/alexvanyo/composelife/algorithm/HashLifeComputationKt\$computeLevel4NextGeneration\$1.<init>",
-        "com/alexvanyo/composelife/algorithm/HashLifeComputationKt\$computeLevel4NextGeneration\$2.<init>",
     )
     entries {
         register("algorithm") {

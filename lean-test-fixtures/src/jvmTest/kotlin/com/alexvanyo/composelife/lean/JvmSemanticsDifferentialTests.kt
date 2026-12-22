@@ -818,6 +818,14 @@ private fun addExtendedJvmCases(cases: MutableList<DiffCase>) {
             expected = ExpectedOutcome.I32(diffRefEqAndAreEqual(same, a, b)),
         )
     }
+    for (same in listOf(true, false)) {
+        cases += DiffCase(
+            label = "classLiteralAndInstanceOf($same)",
+            progName = "JvmDifferentialFixturesKt_diffClassLiteralAndInstanceOf_prog",
+            args = listOf(LeanVal.I32(if (same) 1 else 0)),
+            expected = ExpectedOutcome.I32(diffClassLiteralAndInstanceOf(same)),
+        )
+    }
     for (d in listOf(-0.5, -1.9, 2147483647.9, -2147483648.0, 9223372036854775808.0)) {
         cases += DiffCase(
             label = "f64ToIntBoundary($d)",

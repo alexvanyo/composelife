@@ -31,6 +31,7 @@ inductive JvmVal (Ext : Type) where
   | unit
   | uninit
   | str (s : String)
+  | classRef (cls : String)
   | allocRef (cls : String)
   | heapRef (addr : Nat)
   | boxedByte (v : UInt32)
@@ -57,7 +58,7 @@ def JvmVal.isCat2 {Ext : Type} : JvmVal Ext → Bool
   | _ => false
 
 def JvmVal.isRef {Ext : Type} : JvmVal Ext → Bool
-  | .null | .str _ | .strArr _ | .allocRef _ | .heapRef _
+  | .null | .str _ | .classRef _ | .strArr _ | .allocRef _ | .heapRef _
   | .boxedBool _ | .boxedByte _ | .boxedUByte _
   | .boxedInt _ | .boxedUInt _ | .boxedLong _ | .boxedULong _
   | .pair _ _ | .ext _ => true
@@ -112,6 +113,7 @@ def JvmVal.beqVal {Ext : Type} (beqExt : Ext → Ext → Bool) : JvmVal Ext → 
   | .f32 a, .f32 b => (a.isNaN && b.isNaN) || a.toBits == b.toBits
   | .f64 a, .f64 b => (a.isNaN && b.isNaN) || a.toBits == b.toBits
   | .str a, .str b => a == b
+  | .classRef a, .classRef b => a == b
   | .pair a1 a2, .pair b1 b2 => beqVal beqExt a1 b1 && beqVal beqExt a2 b2
   | .heapRef a, .heapRef b => a == b
   | .ext a, .ext b => beqExt a b
@@ -128,9 +130,13 @@ def JvmVal.refEq? {Ext : Type} (beqRefExt : Ext → Ext → Option Bool)
   | v, .null => if v.isRef then some false else none
   | .unit, .unit => some true
   | .heapRef a, .heapRef b => some (a == b)
+  | .classRef a, .classRef b => some (a == b)
   | .heapRef _, .str _ | .str _, .heapRef _
+  | .heapRef _, .classRef _ | .classRef _, .heapRef _
   | .heapRef _, .strArr _ | .strArr _, .heapRef _
-  | .str _, .strArr _ | .strArr _, .str _ => some false
+  | .str _, .classRef _ | .classRef _, .str _
+  | .str _, .strArr _ | .strArr _, .str _
+  | .classRef _, .strArr _ | .strArr _, .classRef _ => some false
   | .heapRef _, .ext e | .ext e, .heapRef _ => if extDisjointFromHeap e then some false else none
   | .ext a, .ext b => beqRefExt a b
   | _, _ => none
@@ -326,7 +332,7 @@ def JvmVal.equalsModeled {Ext : Type} (h : JvmHeap Ext)
     (extModeled : Ext → Bool := fun _ => false) : JvmVal Ext → Bool
   | .null | .unit | .bool _ | .boxedBool _ | .boxedByte _ | .boxedUByte _
   | .i32 _ | .boxedInt _ | .boxedUInt _ | .i64 _ | .boxedLong _ | .boxedULong _
-  | .f32 _ | .f64 _ | .str _ => true
+  | .f32 _ | .f64 _ | .str _ | .classRef _ => true
   | .strArr _ | .allocRef _ | .uninit => false
   | .heapRef addr =>
     match h.get? addr with
@@ -537,6 +543,13 @@ def lookupswitchTarget (key : UInt32) (cases : List (Int32 × Nat)) (defaultTarg
   | "java/lang/Long", "java/lang/constant/Constable" => true
   | "java/lang/Long", "java/lang/constant/ConstantDesc" => true
   | "java/lang/Number", "java/io/Serializable" => true
+  | "java/lang/Class", "java/io/Serializable" => true
+  | "java/lang/Class", "java/lang/reflect/GenericDeclaration" => true
+  | "java/lang/Class", "java/lang/reflect/Type" => true
+  | "java/lang/Class", "java/lang/reflect/AnnotatedElement" => true
+  | "java/lang/Class", "java/lang/invoke/TypeDescriptor" => true
+  | "java/lang/Class", "java/lang/invoke/TypeDescriptor$OfField" => true
+  | "java/lang/Class", "java/lang/constant/Constable" => true
   | _, _ => false
 
 def defaultIsSubtypeOf (subCls supCls : String) : Bool :=
@@ -558,6 +571,7 @@ def defaultCheckInstanceOf {Ext : Type} (extFn : String → Ext → Bool) (cls :
   | .boxedULong _ => cls == "kotlin/ULong" || cls == "java/lang/Object" || cls == "java/lang/Comparable"
   | .pair _ _ => cls == "kotlin/Pair" || cls == "java/lang/Object" || cls == "java/io/Serializable"
   | .str _ => defaultIsSubtypeOf "java/lang/String" cls
+  | .classRef _ => defaultIsSubtypeOf "java/lang/Class" cls
   | .strArr _ => defaultIsSubtypeOf "[Ljava/lang/String;" cls
   | .ext e => extFn cls e
 
@@ -1592,6 +1606,7 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
   | .dconst0 => .inl (some { st with pc := st.pc + 1, stack := .f64 0.0 :: st.stack })
   | .dconst1 => .inl (some { st with pc := st.pc + 1, stack := .f64 1.0 :: st.stack })
   | .ldcStr s => .inl (some { st with pc := st.pc + 1, stack := .str s :: st.stack })
+  | .ldcClass cls => .inl (some { st with pc := st.pc + 1, stack := .classRef cls :: st.stack })
   | .iload idx | .lload idx | .aload idx | .fload idx | .dload idx =>
     .inl (some { st with pc := st.pc + 1, stack := st.locals idx :: st.stack })
   | .istore idx | .lstore idx | .astore idx | .fstore idx | .dstore idx =>

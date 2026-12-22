@@ -1416,4 +1416,29 @@ theorem clinit_HashLifeComputationKt_computeLevel4NextGeneration_2_equiv
     rw [runFast_vreturn]
     rfl
 
+/-- Minimal hooks for `FunctionReferenceImpl.<init>(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V`
+    used by the stateless `HashLifeComputationKt$computeLevel4NextGeneration${1,2}.<init>` constructors. -/
+private def fnRefInitHooks : Jvm.JvmHooks AlgExt AlgHeap :=
+  { stepInvokeSpecial := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "kotlin/jvm/internal/FunctionReferenceImpl", "<init>",
+          "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+          _flags :: _sig :: _name :: _owner :: _arity :: _thisVal :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _, _, _, _ => .inr none }
+
+/-- Equivalence theorems for the lifted `FunctionReferenceImpl` constructors of
+    `HashLifeComputationKt$computeLevel4NextGeneration$1` and `$2`. -/
+theorem init_HashLifeComputationKt_computeLevel4NextGeneration_fnRefs_equiv
+    (jh : Jvm.JvmHeap AlgExt) (hp : AlgHeap) :
+    (∃ endSt,
+      Jvm.runJvmRes fnRefInitHooks 15 HashLifeComputationKt_computeLevel4NextGeneration_1_init_prog
+          (Jvm.initJvmState [(0, .allocRef lambdaClass1)] (.i32 0) hp jh) =
+        some (.unit, endSt) ∧ endSt.jvmHeap = jh ∧ endSt.heap = hp) ∧
+    (∃ endSt,
+      Jvm.runJvmRes fnRefInitHooks 15 HashLifeComputationKt_computeLevel4NextGeneration_2_init_prog
+          (Jvm.initJvmState [(0, .allocRef lambdaClass2)] (.i32 0) hp jh) =
+        some (.unit, endSt) ∧ endSt.jvmHeap = jh ∧ endSt.heap = hp) :=
+  ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
 end Algorithm.KotlinJvmVerification

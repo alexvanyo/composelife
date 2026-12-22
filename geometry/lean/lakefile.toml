@@ -20,6 +20,8 @@ rev = "v4.34.0"
 [[lean_lib]]
 name = "Geometry"
 roots = [
+  "ComposeLife.Geometry.Extensions",
+  "ComposeLife.Geometry.Contract",
   "Geometry",
   "GeometryDefs",
   "GeometryTheorems",

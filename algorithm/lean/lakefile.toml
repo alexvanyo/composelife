@@ -3,6 +3,11 @@ version = "0.1.0"
 defaultTargets = ["Algorithm"]
 
 [[lean_lib]]
+name = "ComposeLifeGeometry"
+srcDir = "../../geometry/lean"
+roots = ["ComposeLife.Geometry.Extensions", "ComposeLife.Geometry.Contract"]
+
+[[lean_lib]]
 name = "Algorithm"
 roots = [
   "Algorithm",

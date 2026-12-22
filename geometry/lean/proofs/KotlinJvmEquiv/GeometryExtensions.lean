@@ -19,6 +19,7 @@ import Jvm.Proofs
 import Jvm.Tactics
 import JvmSemantics
 import KotlinJvmBytecode
+import ComposeLife.Geometry.Contract
 import models.GeometryExtensionsModel
 import theorems.GeometryExtensionsModelTheorems
 
@@ -1346,5 +1347,20 @@ theorem getVonNeumannNeighbors_bytecode_unit_sphere_subset (o : UInt64) :
     getVonNeumannNeighborsModel_subset_moore o⟩
   intro n hn
   rw [manhattanDistance_equiv, getVonNeumannNeighborsModel_manhattan_one o n hn]
+
+/-- Cross-module contract discharge: the compiled JVM bytecode of
+    `GeometryExtensionsKt.getMooreNeighbors--gyyYBs:(J)Ljava/util/Set;` satisfies
+    `ComposeLife.Geometry.Contract.MooreNeighborsCalleeContract` on any heap with initialized
+    `GeometryExtensionsKt` static LUTs (established by `clinit_GeometryExtensionsKt_equiv`). -/
+theorem getMooreNeighbors_satisfies_contract :
+    ComposeLife.Geometry.Contract.MooreNeighborsCalleeContract
+      HasGeometryNeighborLuts
+      extractPackedSet?
+      (fun o jh _ =>
+        (runJvmRes 214 GeometryExtensionsKt_getMooreNeighbors_prog (initJvmState [(0, .i64 o)] jh)).map
+          fun (v, st') => (v, st'.jvmHeap, ())) := by
+  intro o jh _ hlut
+  rcases getMooreNeighbors_equiv o hlut with ⟨setAddr, st', hrun, hextract⟩
+  exact ⟨.heapRef setAddr, st'.jvmHeap, (), by simp [hrun], hextract⟩
 
 end Geometry.KotlinJvmVerification

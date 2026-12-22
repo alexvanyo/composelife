@@ -494,6 +494,10 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
             m_ref = re.match(r"#(\d+)", rest)
             if m_ref:
                 const_pool[idx] = ("String", utf8_pool.get(int(m_ref.group(1)), ""))
+        elif tag == "Class":
+            m_ref = re.match(r"#(\d+)", rest)
+            if m_ref:
+                const_pool[idx] = ("Class", utf8_pool.get(int(m_ref.group(1)), ""))
         elif tag == "Integer":
             const_pool[idx] = ("Integer", rest.split()[0])
         elif tag == "Long":
@@ -801,12 +805,17 @@ def lift_method(
                     if tag == "String":
                         lifted.append(f".ldcStr {lean_str_lit(val)}")
                         continue
+                    if tag == "Class":
+                        lifted.append(f".ldcClass {lean_str_lit(val)}")
+                        continue
             int_m = re.search(r"// int (-?\d+)", arg)
             str_m = re.search(r"// String(?: (.*))?$", arg)
             if int_m:
                 lifted.append(f".iconst {to_u32_lit(int_m.group(1))}")
             elif str_m:
                 lifted.append(f".ldcStr {lean_str_lit(str_m.group(1) or '')}")
+            elif re.search(r"//\s*class\s+", arg):
+                lifted.append(f".ldcClass {lean_str_lit(parse_class_ref(arg))}")
             else:
                 raise ValueError(f"Unsupported constant pool entry for {op}: {arg}")
         elif op.startswith("lconst_"):

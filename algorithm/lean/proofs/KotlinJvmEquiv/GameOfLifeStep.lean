@@ -315,12 +315,14 @@ theorem dedup_enc_of_nodup : ∀ (acc l : List (Int32 × Int32)), (acc ++ l).Nod
 
 theorem geomAdd_pk (c : Int32 × Int32) (dx dy : Int32) :
     geomAddPackedOffset (geomPackOffset dx dy) (pk c) = pk (c.1 + dx, c.2 + dy) := by
-  simp only [geomAddPackedOffset, pk, geomOffsetX_pack, geomOffsetY_pack, Int32.add_comm]
+  simp only [geomAddPackedOffset, Geometry.KotlinModel.addPackedOffset, pk, geomOffsetX_pack,
+    geomOffsetY_pack, Int32.add_comm]
 
 theorem moore_pk (c : Int32 × Int32) :
     geomGetMooreNeighborsModel (pk c) = (mooreNeighbors32 c).map pk := by
-  simp only [geomGetMooreNeighborsModel, geomMooreNeighborOffsets, mooreNeighbors32, mooreDeltas32, addOffset32,
-    List.map_cons, List.map_nil, geomAdd_pk]
+  simp only [geomGetMooreNeighborsModel, Geometry.KotlinModel.getMooreNeighborsModel,
+    Geometry.KotlinModel.mooreNeighborOffsetsModel, mooreNeighbors32,
+    mooreDeltas32, addOffset32, List.map_cons, List.map_nil, geomAdd_pk]
 
 theorem moore_nodup (c : Int32 × Int32) : (mooreNeighbors32 c).Nodup := by
   have hinj : ∀ a b : Int32 × Int32, addOffset32 c a = addOffset32 c b → a = b := by

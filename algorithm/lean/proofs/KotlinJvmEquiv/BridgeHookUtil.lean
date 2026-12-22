@@ -98,6 +98,7 @@ def mkSimpleHooks {Ext Heap : Type}
     | .boxedULong _ => cls == "kotlin/ULong" || cls == "java/lang/Object" || cls == "java/lang/Comparable"
     | .pair _ _ => cls == "kotlin/Pair" || cls == "java/lang/Object" || cls == "java/io/Serializable"
     | .str _ => bridgeStdIsSubtypeOf "java/lang/String" cls
+    | .classRef _ => Jvm.defaultIsSubtypeOf "java/lang/Class" cls
     | .strArr _ => bridgeStdIsSubtypeOf "[Ljava/lang/String;" cls
   checkCast cls v :=
     match v with
@@ -112,6 +113,7 @@ def mkSimpleHooks {Ext Heap : Type}
     | .boxedULong _ => if cls == "kotlin/ULong" || cls == "java/lang/Object" || cls == "java/lang/Comparable" then some v else none
     | .pair _ _ => if cls == "kotlin/Pair" || cls == "java/lang/Object" || cls == "java/io/Serializable" then some v else none
     | .str _ => if bridgeStdIsSubtypeOf "java/lang/String" cls then some v else none
+    | .classRef _ => if Jvm.defaultIsSubtypeOf "java/lang/Class" cls then some v else none
     | .strArr _ => if bridgeStdIsSubtypeOf "[Ljava/lang/String;" cls then some v else none
     | _ => none
   stepNewClass st cls :=
