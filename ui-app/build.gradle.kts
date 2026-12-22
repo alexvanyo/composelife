@@ -164,6 +164,19 @@ lean {
         "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesScopeBindings\$Companion\$ProvidesLoadedComposeLifePreferencesHolderMetroFactory\$Companion.class",
         "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesGraph.class",
         "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesGraph\$Factory.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneState.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneState\$LoadingCellState.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneState\$LoadedCellState.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneStateKt\$rememberCellUniversePaneState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneStateKt\$rememberCellUniversePaneState\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneStateKt\$rememberCellUniversePaneState\$3\$1.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneStateKt\$rememberCellUniversePaneState\$3\$1\$3.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneStateKt\$rememberCellUniversePaneState\$4\$1.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneStateKt.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePaneKt.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePane.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePane\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/CellUniversePane\$MetroFactory\$Companion.class",
     )
 }
 
