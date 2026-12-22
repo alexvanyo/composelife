@@ -86,16 +86,6 @@ lean {
         "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption_SealedEnumKt.class",
         "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption_desktopKt.class",
     )
-    kotlinBytecodeUnliftedMethods.addAll(
-        "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt\$AlgorithmImplementationUi\$1\$1.<init>",
-        "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt\$ClipboardWatchingOnboardingCompletedUi\$1\$1.<init>",
-        "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt\$DarkThemeConfigUi\$1\$1.<init>",
-        "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt\$DisableAGSLUi\$1\$1.<init>",
-        "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt\$DisableOpenGLUi\$1\$1.<init>",
-        "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt\$DoNotKeepProcessUi\$1\$1.<init>",
-        "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt\$EnableClipboardWatchingUi\$1\$1.<init>",
-        "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt\$EnableWindowShapeClippingUi\$1\$1.<init>",
-    )
 }
 
 metro {

@@ -393,4 +393,36 @@ theorem settingsControls_invokeSuspend_state_machines_equiv
   · cases darkChoice <;> exact ⟨⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   · cases clip <;> exact ⟨⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
+private def ctrlFnRefInitHooks : Jvm.JvmHooks SettingsCtrlExt SettingsCtrlHeap :=
+  { stepInvokeSpecial := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "kotlin/jvm/internal/FunctionReferenceImpl", "<init>",
+          "(ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+          _flags :: _sig :: _name :: _owner :: recv :: _arity :: .heapRef addr :: rest =>
+        match st.jvmHeap.get? addr with
+        | some (.instance c fs) =>
+          let jh' := st.jvmHeap.set addr (.instance c (("receiver", recv) :: fs))
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+        | _ => .inr none
+      | _, _, _, _ => .inr none }
+
+/-- Bound `FunctionReferenceImpl` constructors for `AlgorithmImplementationUi`, `DarkThemeConfigUi`,
+    and `EnableClipboardWatchingUi` bind `ComposeLifePreferences` as `receiver`. -/
+theorem settingsControls_fnRef_init_equiv :
+    let recv : SettingsCtrlVal := .ext (.user .composeLifePrefs)
+    let mkH (cls : String) := (({} : Jvm.JvmHeap SettingsCtrlExt).alloc (.instance cls [])).2
+    (∃ st, Jvm.runJvmRes ctrlFnRefInitHooks 20 AlgorithmImplementationUiKt_AlgorithmImplementationUi_1_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default
+          (mkH "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1")) = some (.unit, st) ∧
+      st.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1" [("receiver", recv)])) ∧
+    (∃ st, Jvm.runJvmRes ctrlFnRefInitHooks 20 DarkThemeConfigUiKt_DarkThemeConfigUi_1_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default
+          (mkH "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$1$1")) = some (.unit, st) ∧
+      st.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$1$1" [("receiver", recv)])) ∧
+    (∃ st, Jvm.runJvmRes ctrlFnRefInitHooks 20 EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_1_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default
+          (mkH "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$1$1")) = some (.unit, st) ∧
+      st.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$1$1" [("receiver", recv)])) :=
+  ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+
 end UiSettings.KotlinJvmVerification

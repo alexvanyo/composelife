@@ -95,6 +95,32 @@ class LeanConventionPlugin :
             exclude(".lake/**")
         }
 
+        val dependentLeanInputFiles = files(
+            leanExtension.leanDependencies.map { depProjects ->
+                depProjects.map { depPath ->
+                    val depDir = depPath.removePrefix(":").replace(':', '/')
+                    fileTree(isolated.rootProject.projectDirectory.dir("$depDir/lean")) {
+                        include("**/*.lean")
+                        include("lakefile.toml")
+                        include("lakefile.lean")
+                        include("lake-manifest.json")
+                        include("lean-toolchain")
+                        exclude(".lake/**")
+                    }
+                }
+            },
+        )
+
+        val dependencyLeanDirPaths = leanExtension.leanDependencies.map { depProjects ->
+            listOf(
+                isolated.rootProject.projectDirectory.dir("jvm-lean").asFile.absolutePath,
+                isolated.rootProject.projectDirectory.dir("compose-jvm-lean").asFile.absolutePath,
+            ) + depProjects.map { depPath ->
+                val depDir = depPath.removePrefix(":").replace(':', '/')
+                isolated.rootProject.projectDirectory.dir("$depDir/lean").asFile.absolutePath
+            }
+        }
+
         val moduleLeanInputFiles = leanExtension.leanDirectory.asFileTree.matching {
             include("**/*.lean")
             include("**/lrat/*.lrat")
@@ -133,9 +159,18 @@ class LeanConventionPlugin :
         val verifyLean = tasks.register("verifyLean", VerifyLeanTask::class.java) {
             description = "Formally verifies Lean logic using Lean 4 with warnings as errors (--wfail)"
             group = LifecycleBasePlugin.VERIFICATION_GROUP
-            dependsOn(cacheLean, checkLeanBvCheck)
+            dependsOn(
+                cacheLean,
+                checkLeanBvCheck,
+                leanExtension.leanDependencies.map { deps -> deps.map { "$it:verifyLean" } },
+            )
             workingDir.set(leanExtension.leanDirectory)
-            leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles, sharedComposeJvmLeanFiles)
+            leanFiles.from(
+                moduleLeanInputFiles,
+                sharedJvmLeanFiles,
+                sharedComposeJvmLeanFiles,
+                dependentLeanInputFiles,
+            )
             target.set(leanExtension.target)
             moduleNamespace.set(leanExtension.target.map { leanTarget -> leanTarget.substringBefore(':') })
             auditLeanFile.set(jvmAuditLeanFile)
@@ -200,9 +235,20 @@ class LeanConventionPlugin :
         ) {
             description = "Lifts compiled JVM .class bytecode into Lean and verifies equivalence proofs"
             group = LifecycleBasePlugin.VERIFICATION_GROUP
-            dependsOn(verifyLean, checkLeanBvCheck, generateLeanKotlin)
+            dependsOn(
+                verifyLean,
+                checkLeanBvCheck,
+                generateLeanKotlin,
+                leanExtension.leanDependencies.map { deps -> deps.map { "$it:verifyLeanJvmBytecode" } },
+            )
             workingDir.set(leanExtension.leanDirectory)
-            leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles, sharedComposeJvmLeanFiles)
+            leanFiles.from(
+                moduleLeanInputFiles,
+                sharedJvmLeanFiles,
+                sharedComposeJvmLeanFiles,
+                dependentLeanInputFiles,
+            )
+            dependencyLeanDirs.set(dependencyLeanDirPaths)
             scriptFile.set(jvmBytecodeLiftScript)
             moduleNamespace.set(leanExtension.target.map { leanTarget -> leanTarget.substringBefore(':') })
             auditLeanFile.set(jvmAuditLeanFile)
@@ -257,6 +303,9 @@ class LeanConventionPlugin :
                     .withPathSensitivity(PathSensitivity.RELATIVE)
                 inputs.files(sharedComposeJvmLeanFiles)
                     .withPropertyName("sharedComposeJvmLeanSources")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                inputs.files(dependentLeanInputFiles)
+                    .withPropertyName("dependentLeanSources")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
                 inputs.file(jvmBytecodeLiftScript)
                     .withPropertyName("jvmBytecodeLiftScript")

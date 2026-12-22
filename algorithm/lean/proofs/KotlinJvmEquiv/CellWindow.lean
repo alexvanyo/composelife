@@ -1603,7 +1603,7 @@ private theorem cw_points_eq (rows cols : List Int32) :
     (rows.map Int32.toUInt32).flatMap (fun y => cwRow (cols.map Int32.toUInt32) y) =
       ((rows.flatMap fun y => cols.map fun x => (x, y)).map fun (x, y) => geomPackOffset x y).map
         fun p => JvmVal.ext (.intOffset p) := by
-  simp [List.flatMap_map, List.map_flatMap, cwRow, cwPt, geomPackOffset, packIntOffset, Function.comp_def]
+  simp [List.flatMap_map, List.map_flatMap, cwRow, cwPt, geomPackOffset, Geometry.KotlinModel.packOffset, packIntOffset, Function.comp_def]
 
 /--
 `containedPoints-impl` returns a fresh `ArrayList` (at `jh.objects.size + 1`, backed by the object array at

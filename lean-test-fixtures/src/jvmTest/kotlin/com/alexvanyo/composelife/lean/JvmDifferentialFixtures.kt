@@ -341,3 +341,15 @@ internal fun diffRefEqAndAreEqual(same: Boolean, a: String, b: String): Int {
     if (a == b) mask = mask or 4
     return mask
 }
+
+internal fun diffClassLiteralAndInstanceOf(same: Boolean): Int {
+    val c1: Any = String::class.java
+    val c2: Any = if (same) String::class.java else StringBuilder::class.java
+    var mask = 0
+    if (c1 === c2) mask = mask or 1
+    if (c1 !== c2) mask = mask or 2
+    if (c1 == c2) mask = mask or 4
+    if (c1 is Class<*>) mask = mask or 8
+    if (c1 is java.io.Serializable) mask = mask or 16
+    return mask
+}

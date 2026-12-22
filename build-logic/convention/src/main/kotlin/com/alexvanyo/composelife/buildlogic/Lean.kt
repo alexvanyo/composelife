@@ -61,6 +61,13 @@ abstract class LeanExtension @Inject constructor(objects: ObjectFactory) {
      */
     abstract val kotlinBytecodeUnliftedMethods: ListProperty<String>
 
+    /**
+     * Sibling Gradle project paths (e.g., `":geometry"`, `":navigation"`) whose `lean/` packages
+     * this module's Lean package depends on. Wires `verifyLean`, `verifyLeanJvmBytecode`, and
+     * `desktopTest` task dependencies and input files so upstream changes trigger re-verification.
+     */
+    abstract val leanDependencies: ListProperty<String>
+
     val entries: NamedDomainObjectContainer<LeanCodegenEntry> =
         objects.domainObjectContainer(LeanCodegenEntry::class.java)
 
@@ -139,6 +146,9 @@ abstract class VerifyLeanTask @Inject constructor(private val execOperations: Ex
 
     @get:Internal
     abstract val replayCacheDir: DirectoryProperty
+
+    @get:Internal
+    abstract val dependencyLeanDirs: ListProperty<String>
 
     @get:OutputFile
     abstract val stampFile: RegularFileProperty
@@ -668,6 +678,9 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
     @get:Internal
     abstract val replayCacheDir: DirectoryProperty
 
+    @get:Internal
+    abstract val dependencyLeanDirs: ListProperty<String>
+
     @get:OutputDirectory
     abstract val generatedBytecodeDir: DirectoryProperty
 
@@ -881,8 +894,10 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         val oleanFile = File(target.workDir, target.oleanRelativePath)
         oleanFile.parentFile.mkdirs()
         val hashFile = File(oleanFile.parentFile, "${oleanFile.name}.sha256")
+        val externalDepOleans = collectExternalDepOleans()
         val depFiles = listOf(bytecodeLeanFile) +
-            collectOleanFiles(libLeanDir) { rel -> rel.startsWith("proofs/") || rel.endsWith("Bytecode.olean") }
+            collectOleanFiles(libLeanDir) { rel -> rel.startsWith("proofs/") || rel.endsWith("Bytecode.olean") } +
+            externalDepOleans
         val inputHash = computeFilesSha256(depFiles)
         if (!oleanFile.isFile || !hashFile.isFile || hashFile.readText() != inputHash) {
             execOperations.exec {
@@ -930,7 +945,7 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         val excludedRoots = BYTECODE_PROOF_SUBDIRS.map { "proofs/$it.olean" }.toSet()
         val otherOleans = collectOleanFiles(libLeanDir) { rel ->
             rel in excludedRoots || excludedPrefixes.any { rel.startsWith(it) }
-        }
+        } + collectExternalDepOleans()
         return computeFilesSha256(listOf(bytecodeOlean) + lratFiles + otherOleans)
     }
 
@@ -1019,6 +1034,14 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         val BYTECODE_PROOF_SUBDIRS = setOf("JvmEquiv", "KotlinJvmEquiv")
         val proofsImportRegex = Regex("""^\s*import\s+proofs\.([A-Za-z0-9_]+)\.""")
     }
+
+    private fun collectExternalDepOleans(): List<File> =
+        dependencyLeanDirs.getOrElse(emptyList()).flatMap { depDirPath ->
+            val depLibLeanDir = File(depDirPath, ".lake/build/lib/lean")
+            collectOleanFiles(depLibLeanDir) { rel ->
+                rel.startsWith("proofs/") || rel.endsWith("Bytecode.olean")
+            }
+        }
 
     private fun collectOleanFiles(libLeanDir: File, excluded: (String) -> Boolean): List<File> =
         if (!libLeanDir.isDirectory) {

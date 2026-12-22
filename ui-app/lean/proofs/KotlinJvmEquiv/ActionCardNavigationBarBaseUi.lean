@@ -483,6 +483,40 @@ theorem actionCardNavBar_clickLambdas_dispatch_equiv (tab : ActionCardTab) :
       endSt.heap.user.clickedTab = some .settings) := by
   cases tab <;> exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
+private def navClickInitHooks : Jvm.JvmHooks NavBarExt NavBarHeap :=
+  { stepInvokeSpecial := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "kotlin/jvm/internal/AdaptedFunctionReference", "<init>",
+          "(ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+          _flags :: _sig :: _name :: _owner :: recv :: _arity :: .heapRef addr :: rest =>
+        match st.jvmHeap.get? addr with
+        | some (.instance c fs) =>
+          let jh' := st.jvmHeap.set addr (.instance c (("receiver", recv) :: fs))
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+        | _ => .inr none
+      | _, _, _, _ => .inr none }
+
+/-- UI Theorem 3b: `AdaptedFunctionReference` constructors for the 3 tab click lambdas store the
+    captured `CellUniverseActionCardState` receiver onto the newly allocated function-reference instance. -/
+theorem actionCardNavBar_clickLambdas_init_equiv (stateId : Nat) :
+    let hS := (({} : Jvm.JvmHeap NavBarExt).alloc (.instance speedClickCls [])).2
+    let hE := (({} : Jvm.JvmHeap NavBarExt).alloc (.instance editClickCls [])).2
+    let hT := (({} : Jvm.JvmHeap NavBarExt).alloc (.instance settingsClickCls [])).2
+    let recv : NavBarVal := .ext (.user (.actionCardState stateId))
+    (∃ endSt,
+      Jvm.runJvmRes navClickInitHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_1_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default hS) = some (.unit, endSt) ∧
+      endSt.jvmHeap.get? 0 = some (.instance speedClickCls [("receiver", recv)])) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navClickInitHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_3_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default hE) = some (.unit, endSt) ∧
+      endSt.jvmHeap.get? 0 = some (.instance editClickCls [("receiver", recv)])) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navClickInitHooks 20 ActionCardNavigationBarKt_ActionCardNavigationBar_1_5_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default hT) = some (.unit, endSt) ∧
+      endSt.jvmHeap.get? 0 = some (.instance settingsClickCls [("receiver", recv)])) :=
+  ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+
 /-- UI Theorem 5: `State` delegate (`lambda$0`), `updateScope` (`lambda$2`) forwarding exact arguments +
     `updateChangedFlags (changed ||| 1)` + `defMask`, and `ComposableSingletons` `<init>`, `<clinit>`, and getters. -/
 theorem actionCardNavBar_helpers_equiv (c : UInt64) (tab : ActionCardTab)

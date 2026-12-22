@@ -103,11 +103,6 @@ lean {
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardStateKt.class",
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardStateKt\$rememberCellUniverseInfoCardState\$1.class",
     )
-    kotlinBytecodeUnliftedMethods.addAll(
-        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$1\$1.<init>",
-        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$3\$1.<init>",
-        "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt\$ActionCardNavigationBar\$1\$5\$1.<init>",
-    )
 }
 
 metro {

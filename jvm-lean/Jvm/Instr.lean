@@ -25,6 +25,7 @@ inductive JvmInstr where
   | dconst (bits : UInt64)
   | dconst0 | dconst1
   | ldcStr (s : String)
+  | ldcClass (cls : String)
   | iload (idx : Nat)
   | lload (idx : Nat)
   | aload (idx : Nat)

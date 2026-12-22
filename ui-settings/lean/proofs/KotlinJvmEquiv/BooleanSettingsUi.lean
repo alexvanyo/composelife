@@ -1208,4 +1208,44 @@ theorem boolSettings_invokeSuspend_state_machines_equiv (v : Bool) :
     refine ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, ?_⟩
     rfl
 
+private def boolFnRefInitHooks : Jvm.JvmHooks BoolSettingExt BoolSettingHeap :=
+  { stepInvokeSpecial := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "kotlin/jvm/internal/FunctionReferenceImpl", "<init>",
+          "(ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+          _flags :: _sig :: _name :: _owner :: recv :: _arity :: .heapRef addr :: rest =>
+        match st.jvmHeap.get? addr with
+        | some (.instance c fs) =>
+          let jh' := st.jvmHeap.set addr (.instance c (("receiver", recv) :: fs))
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+        | _ => .inr none
+      | _, _, _, _ => .inr none }
+
+/-- Bound `FunctionReferenceImpl` constructors for all 5 boolean settings bind `ComposeLifePreferences`
+    as `receiver`. -/
+theorem boolSettings_fnRef_init_equiv :
+    let recv : BoolSettingVal := .ext (.user .composeLifePrefs)
+    let mkH (cls : String) := (({} : Jvm.JvmHeap BoolSettingExt).alloc (.instance cls [])).2
+    (∃ st, Jvm.runJvmRes boolFnRefInitHooks 20 DisableAGSLUiKt_DisableAGSLUi_1_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default
+          (mkH "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1")) = some (.unit, st) ∧
+      st.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1" [("receiver", recv)])) ∧
+    (∃ st, Jvm.runJvmRes boolFnRefInitHooks 20 DisableOpenGLUiKt_DisableOpenGLUi_1_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default
+          (mkH "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1")) = some (.unit, st) ∧
+      st.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1" [("receiver", recv)])) ∧
+    (∃ st, Jvm.runJvmRes boolFnRefInitHooks 20 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default
+          (mkH "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1")) = some (.unit, st) ∧
+      st.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1" [("receiver", recv)])) ∧
+    (∃ st, Jvm.runJvmRes boolFnRefInitHooks 20 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default
+          (mkH "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1")) = some (.unit, st) ∧
+      st.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1" [("receiver", recv)])) ∧
+    (∃ st, Jvm.runJvmRes boolFnRefInitHooks 20 ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_1_init_prog
+        (initComposeState [(0, .heapRef 0), (1, recv)] default
+          (mkH "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1")) = some (.unit, st) ∧
+      st.jvmHeap.get? 0 = some (.instance "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1" [("receiver", recv)])) :=
+  ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+
 end UiSettings.KotlinJvmVerification

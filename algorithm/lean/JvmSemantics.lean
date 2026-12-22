@@ -16,6 +16,8 @@
 
 import Init.Data.UInt
 import Jvm
+import ComposeLife.Geometry.Extensions
+import ComposeLife.Geometry.Contract
 import Algorithm.Basic
 import Algorithm.BitComputation
 import Algorithm.MacroCell
@@ -417,6 +419,7 @@ def checkInstanceOf (cls : String) (v : JvmVal) : Bool :=
   | .boxedULong _ => cls == "kotlin/ULong" || cls == "java/lang/Object" || cls == "java/lang/Comparable"
   | .pair _ _ => cls == "kotlin/Pair" || cls == "java/lang/Object" || cls == "java/io/Serializable"
   | .str _ => algStdIsSubtypeOf "java/lang/String" cls
+  | .classRef _ => Jvm.defaultIsSubtypeOf "java/lang/Class" cls
   | .strArr _ => algStdIsSubtypeOf "[Ljava/lang/String;" cls
   | .ext ext =>
     match cls, ext with
@@ -446,6 +449,7 @@ def checkCast (cls : String) (v : JvmVal) : Option JvmVal :=
   | .boxedULong _ => if cls == "kotlin/ULong" || cls == "java/lang/Object" || cls == "java/lang/Comparable" then some v else none
   | .pair _ _ => if cls == "kotlin/Pair" || cls == "java/lang/Object" || cls == "java/io/Serializable" then some v else none
   | .str _ => if algStdIsSubtypeOf "java/lang/String" cls then some v else none
+  | .classRef _ => if Jvm.defaultIsSubtypeOf "java/lang/Class" cls then some v else none
   | .strArr _ => if algStdIsSubtypeOf "[Ljava/lang/String;" cls then some v else none
   | .ext ext =>
     match cls, ext with
@@ -3178,35 +3182,35 @@ def intRectHashCode (l t r b : UInt32) : UInt32 :=
 def intRectCenter (l t r b : UInt32) : UInt64 :=
   packIntOffset (l + jvmIdiv2 (r - l)) (t + jvmIdiv2 (b - t))
 
-/-! ### `IntOffset.getMooreNeighbors()` (trusted: `:geometry`'s verified model) -/
+/-! ### `IntOffset.getMooreNeighbors()` (imported directly from `:geometry` via `ComposeLife.Geometry`) -/
 
-/-- Copy of `Geometry.KotlinModel.mooreNeighborOffsetsModel` (`geometry/lean/models/GeometryExtensionsModel.lean`). -/
-def geomMooreNeighborOffsets : List (Int32 × Int32) :=
-  [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
+/-- Re-export of `Geometry.KotlinModel.mooreNeighborOffsetsModel` from `:geometry`. -/
+abbrev geomMooreNeighborOffsets : List (Int32 × Int32) :=
+  Geometry.KotlinModel.mooreNeighborOffsetsModel
 
-/-- `IntOffset` packing over `Int32` delegating directly to `packIntOffset`. -/
-def geomPackOffset (x y : Int32) : UInt64 :=
-  packIntOffset x.toUInt32 y.toUInt32
+/-- Re-export of `Geometry.KotlinModel.packOffset` from `:geometry`. -/
+abbrev geomPackOffset (x y : Int32) : UInt64 :=
+  Geometry.KotlinModel.packOffset x y
 
-/-- `IntOffset` x-unpacking over `Int32` delegating directly to `intOffsetX`. -/
-def geomOffsetX (packed : UInt64) : Int32 :=
-  (intOffsetX packed).toInt32
+/-- Re-export of `Geometry.KotlinModel.offsetX` from `:geometry`. -/
+abbrev geomOffsetX (packed : UInt64) : Int32 :=
+  Geometry.KotlinModel.offsetX packed
 
-/-- `IntOffset` y-unpacking over `Int32` delegating directly to `intOffsetY`. -/
-def geomOffsetY (packed : UInt64) : Int32 :=
-  (intOffsetY packed).toInt32
+/-- Re-export of `Geometry.KotlinModel.offsetY` from `:geometry`. -/
+abbrev geomOffsetY (packed : UInt64) : Int32 :=
+  Geometry.KotlinModel.offsetY packed
 
-/-- Copy of `Geometry.KotlinModel.addPackedOffset`. -/
-def geomAddPackedOffset (a b : UInt64) : UInt64 :=
-  geomPackOffset (geomOffsetX a + geomOffsetX b) (geomOffsetY a + geomOffsetY b)
+/-- Re-export of `Geometry.KotlinModel.addPackedOffset` from `:geometry`. -/
+abbrev geomAddPackedOffset (a b : UInt64) : UInt64 :=
+  Geometry.KotlinModel.addPackedOffset a b
 
 /--
-Copy of `Geometry.KotlinModel.getMooreNeighborsModel`. `geometry`'s `getMooreNeighbors_equiv` proves that the
-bytecode of `IntOffset.getMooreNeighbors()` (`mooreNeighborOffsets.map { it + this }.toSet()`) returns a set
-holding exactly these offsets, in this order.
+Direct alias of `Geometry.KotlinModel.getMooreNeighborsModel` from `:geometry`.
+`geometry`'s `getMooreNeighbors_satisfies_contract` proves that the compiled `:geometry` bytecode
+of `IntOffset.getMooreNeighbors()` satisfies `ComposeLife.Geometry.Contract.MooreNeighborsCalleeContract`.
 -/
-def geomGetMooreNeighborsModel (packed : UInt64) : List UInt64 :=
-  geomMooreNeighborOffsets.map fun (dx, dy) => geomAddPackedOffset (geomPackOffset dx dy) packed
+abbrev geomGetMooreNeighborsModel (packed : UInt64) : List UInt64 :=
+  Geometry.KotlinModel.getMooreNeighborsModel packed
 
 /-! ### Collections -/
 

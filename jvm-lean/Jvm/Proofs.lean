@@ -145,8 +145,8 @@ theorem jvmVal_equalsModeled_set_instance {Ext : Type} {h : JvmHeap Ext} {addr :
     simp [JvmVal.equalsModeled, jvmVal_equalsModeled_set_instance hget a,
       jvmVal_equalsModeled_set_instance hget b]
   | .i32 _ | .i64 _ | .f32 _ | .f64 _ | .bool _ | .boxedBool _ | .null | .unit | .uninit | .str _
-  | .allocRef _ | .boxedByte _ | .boxedUByte _ | .boxedInt _ | .boxedUInt _ | .boxedLong _
-  | .boxedULong _ | .strArr _ | .ext _ => rfl
+  | .classRef _ | .allocRef _ | .boxedByte _ | .boxedUByte _ | .boxedInt _ | .boxedUInt _
+  | .boxedLong _ | .boxedULong _ | .strArr _ | .ext _ => rfl
 
 /-- Allocating a new object keeps every modeled value modeled (its references are all in bounds). -/
 theorem jvmVal_equalsModeled_alloc {Ext : Type} {h : JvmHeap Ext} {extModeled : Ext → Bool}
@@ -165,7 +165,8 @@ theorem jvmVal_equalsModeled_alloc {Ext : Type} {h : JvmHeap Ext} {extModeled : 
     simp only [JvmVal.equalsModeled, Bool.and_eq_true] at hv ⊢
     exact ⟨jvmVal_equalsModeled_alloc obj a hv.1, jvmVal_equalsModeled_alloc obj b hv.2⟩
   | .i32 _, hv | .i64 _, hv | .f32 _, hv | .f64 _, hv | .bool _, hv | .boxedBool _, hv
-  | .null, hv | .unit, hv | .uninit, hv | .str _, hv | .allocRef _, hv | .boxedByte _, hv
+  | .null, hv | .unit, hv | .uninit, hv | .str _, hv | .classRef _, hv | .allocRef _, hv
+  | .boxedByte _, hv
   | .boxedUByte _, hv | .boxedInt _, hv | .boxedUInt _, hv | .boxedLong _, hv
   | .boxedULong _, hv | .strArr _, hv | .ext _, hv => hv
 
@@ -178,7 +179,8 @@ theorem jvmVal_equalsModeled_mono {Ext : Type} {h : JvmHeap Ext} {f g : Ext → 
     exact ⟨jvmVal_equalsModeled_mono hfg a hv.1, jvmVal_equalsModeled_mono hfg b hv.2⟩
   | .ext e, hv => hfg e hv
   | .heapRef _, hv | .i32 _, hv | .i64 _, hv | .f32 _, hv | .f64 _, hv | .bool _, hv | .boxedBool _, hv
-  | .null, hv | .unit, hv | .uninit, hv | .str _, hv | .allocRef _, hv | .boxedByte _, hv
+  | .null, hv | .unit, hv | .uninit, hv | .str _, hv | .classRef _, hv | .allocRef _, hv
+  | .boxedByte _, hv
   | .boxedUByte _, hv | .boxedInt _, hv | .boxedUInt _, hv | .boxedLong _, hv | .boxedULong _, hv
   | .strArr _, hv => hv
 
