@@ -30,6 +30,7 @@ import proofs.KotlinJvmEquiv.InteractiveUniverseEquiv
 import proofs.KotlinJvmEquiv.ActionCardStateEquiv
 import proofs.KotlinJvmEquiv.SettingsAndPreferencesWiringEquiv
 import proofs.KotlinJvmEquiv.CellUniversePaneEquiv
+import proofs.KotlinJvmEquiv.ComposeLifeAppEntryEquiv
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

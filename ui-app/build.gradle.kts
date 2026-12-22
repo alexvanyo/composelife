@@ -177,6 +177,13 @@ lean {
         "com/alexvanyo/composelife/ui/app/CellUniversePane.class",
         "com/alexvanyo/composelife/ui/app/CellUniversePane\$MetroFactory.class",
         "com/alexvanyo/composelife/ui/app/CellUniversePane\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppUi.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppUi\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppUi\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppUiWithLoadedPreferences.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppUiWithLoadedPreferences\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppUiWithLoadedPreferences\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt.class",
     )
 }
 

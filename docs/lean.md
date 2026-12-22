@@ -541,6 +541,9 @@ Tactics are used only in implementation proof files (`*Proofs.lean`, `proofs/*.l
 | Branching on `if`/`match` | `split_ifs`, `split` |
 | Destructuring hypotheses, induction | `rcases`/`obtain`, `cases`, `induction` |
 | Propositional/structural leaves after the above | `aesop` |
+| JVM bytecode equivalence (`runJvm*`, `∃ endSt, runJvmRes* ...`) | `jvm_prove` / `jvm_prove [x, y]` |
+| Concrete fast-exec / projected `Option.map` equalities | `jvm_rfl` |
+| Multi-step symbolic JVM bytecode proofs | `jvm_to_fast`, `jvm_auto_step`, `jvm_step_to`, `jvm_step_n` |
 
 ### When to use `aesop`
 
@@ -591,3 +594,15 @@ Do not leave `bv_decide` or `bv_decide?` in committed proofs. They add the same 
 audit cannot catch them; `checkLeanBvCheck` (run by `verifyLean`) fails the build instead. For a fact needed at
 many goals of one tactic block, prove a general lemma once (with `bv_check` or plain `simp`) and apply it at each
 goal.
+
+---
+
+## Cross-Module Lean Dependencies & Whole-App Top-Level Verification
+
+To minimize the Trusted Computing Base (TCB), upper modules never re-stub lower-module types or contracts:
+
+- **Cross-Module Export Libraries (`ComposeLife.<Module>.*`)**: Every lower Lean module (`:geometry`, `:session-value`, `:resource-state`, `:database`, `:navigation`, `:preferences`, `:algorithm`, `:ui-common`, `:ui-mobile`, `:ui-cells`, `:ui-settings`, `:ui-app`) exports collision-free Lean model, theorem, and JVM callee-contract libraries under `ComposeLife.<Module>.{Model,Theorems,Contract}`.
+- **Project-Isolation-Safe Gradle Wiring (`leanDependencies`)**: Upper modules declare `lean { leanDependencies.addAll(":ui-app", ...) }` in `build.gradle.kts`, which wires task ordering (`verifyLean`, `verifyLeanJvmBytecode`) and content-hash invalidation cleanly across Lake workspaces.
+- **Whole-App Master Theorems (`:ui-app` & `:desktop-app`)**:
+  - `ui-app/lean/theorems/ComposeLifeAppMasterTheorems.lean` unites the end-to-end app guarantees across startup phase safety (`ComposeLifeAppState` × `CellUniversePaneState`), all-14 setting reachability/persistence/isolation (Paths A/B/C), universal finite pattern entry (toggles & RLE paste) + exact Conway `conwayIterate (k * g)` evolution + algorithm hot-swap observational equivalence, copy/cut/paste round-trip + translation invariance, cold-start `:database` autosave round-trip + 36-cell `gosperGliderGun` fallback, non-empty backstack safety & 5-layer bounded exit (`≤ nav.depth + 2`), window-resize pane continuity, and process-death serialization.
+  - `desktop-app/lean/theorems/DesktopMainModelTheorems.lean` + `proofs/KotlinJvmEquiv/DesktopMainEquiv.lean` import `ComposeLife.UiApp.Contract` directly (zero stubs) and close Layer 5 (`NavigationEventDispatcher(onBackCompletedFallback = { currentExitApplication() })`), proving that repeated Back presses from any reachable state always exit the desktop application.
