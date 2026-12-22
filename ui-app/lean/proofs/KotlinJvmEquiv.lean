@@ -28,6 +28,7 @@ import proofs.KotlinJvmEquiv.AppStateAndNavController
 import proofs.KotlinJvmEquiv.ComposeLifeUiNavigationEquiv
 import proofs.KotlinJvmEquiv.InteractiveUniverseEquiv
 import proofs.KotlinJvmEquiv.ActionCardStateEquiv
+import proofs.KotlinJvmEquiv.SettingsAndPreferencesWiringEquiv
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

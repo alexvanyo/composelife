@@ -148,6 +148,22 @@ lean {
         "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardNavigationEventInfo.class",
         "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardKt\$CellUniverseActionCard\$4\$1\$1\$sceneState\$1\$1.class",
         "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardKt\$CellUniverseActionCard\$4\$1\$1\$navEntries\$1\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$ComposeLifeAppUiWithLoadedPreferences\$1\$1\$navEntries\$1\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$ComposeLifeAppUiWithLoadedPreferences\$1\$1\$navEntries\$1\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$ComposeLifeAppUiWithLoadedPreferences\$1\$1\$navEntries\$1\$1\$3\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$ComposeLifeAppUiWithLoadedPreferences\$1\$1\$navEntries\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$ComposeLifeAppUiWithLoadedPreferences\$1\$1\$navEntries\$1\$3\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$ComposeLifeAppUiWithLoadedPreferences\$1\$1\$navEntries\$1\$4\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$ComposeLifeAppUiWithLoadedPreferences\$1\$1\$navEntries\$1\$5\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$ComposeLifeAppUiWithLoadedPreferences\$1\$1\$sceneState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$ComposeLifeAppUiWithLoadedPreferences\$1\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesGraphArguments.class",
+        "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesScopeBindings.class",
+        "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesScopeBindings\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesScopeBindings\$Companion\$ProvidesLoadedComposeLifePreferencesHolderMetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesScopeBindings\$Companion\$ProvidesLoadedComposeLifePreferencesHolderMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesGraph.class",
+        "com/alexvanyo/composelife/ui/app/UiWithLoadedPreferencesGraph\$Factory.class",
     )
 }
 
