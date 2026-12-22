@@ -20,6 +20,7 @@ import models.ActionCardNavigationBarUiModel
 import theorems.AppNavigationModelTheorems
 import theorems.InteractiveUniverseModelTheorems
 import theorems.AppSettingsE2EModelTheorems
+import theorems.AppSimulationE2EModelTheorems
 
 namespace UiApp.Mutations
 open UiApp.InfoItemUiModel
@@ -337,5 +338,50 @@ theorem mutation_buggy_setting_clears_board_detectable :
   decide +kernel
 
 end AppSettingsE2EMutations
+
+/-! ### Whole-App Simulation, Pattern Entry & Cold-Start Autosave Non-Vacuity & Mutants -/
+
+section AppSimulationE2EMutations
+open ComposeLife.Algorithm.Model
+open Preferences.Model
+open Database.Model
+open ComposeLife.UiApp.AppSimulationE2EModel
+
+/-- Non-vacuity witness: a blinker pattern `[(0, 1), (1, 1), (2, 1)]` entered via toggles onto an
+    empty board evolves in 1 Conway generation to the vertical blinker `[(1, 0), (1, 1), (1, 2)]`,
+    and cold-start on an empty database yields the 36-cell `gosperGliderGunCells`. -/
+theorem nonvacuity_blinker_toggle_and_coldstart_gun :
+    let blinkerH : CellGrid := [(0, 1), (1, 1), (2, 1)]
+    let entered := enterPatternByToggles [] blinkerH
+    gridOfCells entered (1, 1) = true ∧
+    conwayIterate 1 (gridOfCells entered) (1, 0) = true ∧
+    conwayIterate 1 (gridOfCells entered) (0, 1) = false ∧
+    (coldStartTemporalState (fun _ => none) {}).seedCellState.length = 36 := by
+  decide +kernel
+
+/-- Mutant 1 (buggy stepper that ignores `generationsPerStep` and leaves the board unchanged):
+    violates `AlgorithmStepperSound` on a blinker after 1 generation. -/
+def buggyIdentityStepper (_alg : AlgorithmTypeModel) (board : CellGrid) (_g : Nat) : CellGrid :=
+  board
+
+theorem mutation_buggy_identity_stepper_detectable :
+    ¬AlgorithmStepperSound buggyIdentityStepper := by
+  intro h
+  have h1 := congrFun (h .hashLife [(0, 1), (1, 1), (2, 1)] 1) (1, 0)
+  exact absurd h1 (by decide)
+
+/-- Mutant 2 (buggy cold-start that returns empty `[]` instead of `gosperGliderGunCells` when the
+    database has no autosave): violates `coldStart_empty_db_uses_gosperGliderGun`. -/
+def buggyColdStartEmptyFallback (db : DatabaseState) : ColdStartTemporalState :=
+  match (getAutosavedCellStates db).reverse with
+  | _ :: _ => { seedCellState := gosperGliderGunCells, isRunning := false, metadataId := none }
+  | [] => { seedCellState := [], isRunning := false, metadataId := none }
+
+theorem mutation_buggy_coldstart_empty_fallback_detectable :
+    (buggyColdStartEmptyFallback {}).seedCellState ≠
+      (coldStartTemporalState (fun _ => none) {}).seedCellState := by
+  decide +kernel
+
+end AppSimulationE2EMutations
 
 end UiApp.Mutations
