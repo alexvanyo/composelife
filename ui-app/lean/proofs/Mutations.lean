@@ -19,6 +19,7 @@ import models.InfoItemUiModel
 import models.ActionCardNavigationBarUiModel
 import theorems.AppNavigationModelTheorems
 import theorems.InteractiveUniverseModelTheorems
+import theorems.AppSettingsE2EModelTheorems
 
 namespace UiApp.Mutations
 open UiApp.InfoItemUiModel
@@ -274,5 +275,67 @@ theorem mutation_buggy_keyC_without_ctrl_interferes :
   decide +kernel
 
 end InteractiveUniverseMutations
+
+/-! ### Whole-App Settings Reachability & Isolation Non-Vacuity Witnesses & Mutants -/
+
+section AppSettingsE2EMutations
+open Preferences.Model
+open ComposeLife.UiSettings.Model
+open ComposeLife.UiApp.NavigationModel
+open ComposeLife.UiApp.InteractiveUniverseModel
+open ComposeLife.UiApp.AppSettingsE2EModel
+
+/-- Non-vacuity witness: starting from root `[CellUniverse]` with a non-empty cell board,
+    opening `.darkThemeConfig` via Path A (`runSeeMoreSettingsPath`) updates `darkThemeConfig` to
+    `.dark`, leaves `algorithmChoice` and `board` untouched, and satisfies `WholeAppSettingsValid`. -/
+theorem nonvacuity_appSettingsE2E_seeMore_persists :
+    let initEditing : UniverseEditingState :=
+      { board := [(0, 0), (1, 0)], selection := .noSelection, isRunning := false, clipboard := none }
+    let initPrefs : LoadedPreferencesModel := {}
+    let st0 := initialWholeAppSettingsState initPrefs initEditing
+    ∃ st',
+      runSeeMoreSettingsPath st0 .darkThemeConfig (.darkThemeConfig .dark) = some st' ∧
+      WholeAppSettingsValid st' ∧
+      st'.prefs.darkThemeConfig = .dark ∧
+      st'.prefs.algorithmChoice = initPrefs.algorithmChoice ∧
+      st'.editing.board = [(0, 0), (1, 0)] := by
+  let initEditing : UniverseEditingState :=
+    { board := [(0, 0), (1, 0)], selection := .noSelection, isRunning := false, clipboard := none }
+  let initPrefs : LoadedPreferencesModel := {}
+  rcases all_14_settings_reachable_via_seeMore_and_persist
+      .darkThemeConfig ⟨false, false, false⟩ initPrefs initEditing (.darkThemeConfig .dark) with
+    ⟨st', _, hrun, hval, _, hrb, hed, _, _, _⟩
+  refine ⟨st', hrun, hval, hrb.1, ?_, by rw [hed]⟩
+  rw [hrb.2]
+
+/-- Mutant 1 (buggy `applySettingUpdate` that drops the update and returns `p` unchanged):
+    violates `settingUpdateReadsBack` on `.darkThemeConfig .dark`. -/
+def buggyNoOpSettingUpdate (p : LoadedPreferencesModel) (_ : SettingUpdate) :
+    LoadedPreferencesModel :=
+  p
+
+theorem mutation_buggy_noop_setting_update_detectable :
+    let p : LoadedPreferencesModel := {}
+    ¬settingUpdateReadsBack p (buggyNoOpSettingUpdate p (.darkThemeConfig .dark))
+      (.darkThemeConfig .dark) := by
+  dsimp only [buggyNoOpSettingUpdate, settingUpdateReadsBack]
+  rintro ⟨hdark, _⟩
+  exact absurd hdark (by decide)
+
+/-- Mutant 2 (buggy `stepWholeAppSettings` that clears `editing.board` when updating a setting):
+    violates `settingUpdate_isolates_board_and_navigation`. -/
+def buggySettingUpdateClearsBoard (st : WholeAppSettingsState) (u : SettingUpdate) :
+    WholeAppSettingsState :=
+  { st with
+    prefs := applySettingUpdate st.prefs u
+    editing := { st.editing with board := [] } }
+
+theorem mutation_buggy_setting_clears_board_detectable :
+    let st := initialWholeAppSettingsState {}
+      { board := [(0, 0)], selection := .noSelection, isRunning := false, clipboard := none }
+    (buggySettingUpdateClearsBoard st (.disableAGSL true)).editing ≠ st.editing := by
+  decide +kernel
+
+end AppSettingsE2EMutations
 
 end UiApp.Mutations
