@@ -33,6 +33,7 @@ plugins {
 lean {
     target = "UiMobile:static"
     packageName = "com.alexvanyo.composelife.ui.mobile.component"
+    leanDependencies.addAll(":navigation", ":ui-common")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons\$EditableSliderKt.class",
         "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons\$LabeledSliderKt.class",

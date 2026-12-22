@@ -38,6 +38,7 @@ plugins {
 lean {
     target = "UiSettings:static"
     packageName = "com.alexvanyo.composelife.ui.settings"
+    leanDependencies.addAll(":preferences", ":ui-mobile", ":ui-common")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt.class",
         "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$QuickAccessSettingHeaderKt.class",

@@ -14,6 +14,7 @@
  * limitations under the License.
  -/
 
+import ComposeLife.UiCells.Contract
 import proofs.KotlinJvmEquiv.InteractableCellUiBase
 import proofs.KotlinJvmEquiv.InteractableCellUiAlive
 import proofs.KotlinJvmEquiv.InteractableCellUiPendingAlive
@@ -67,5 +68,24 @@ theorem interactableCell_skipping_soundness (drawState : CellDrawState) :
   · exact interactableCell_skipping_case .pendingAlive cellRunTwoPass_pendingAlive
   · exact interactableCell_skipping_case .dead cellRunTwoPass_dead
   · exact interactableCell_skipping_case .pendingDead cellRunTwoPass_pendingDead
+
+/-- Discharges `InteractableCellCalleeContract` against compiled `InteractableCellKt` click-toggle bytecode. -/
+theorem interactableCell_satisfies_contract :
+    ComposeLife.UiCells.Contract.InteractableCellCalleeContract
+      (fun (hp : CellUiHeap) => hp.user.toggledTo)
+      (fun isAlive =>
+        (Jvm.runJvmRes cellUiHooks 25 InteractableCellKt_InteractableCell_lambda_0_0_prog
+          (initComposeState [(0, .ext (.user .onValueChangeFn)), (1, .i32 (if isAlive then 1 else 0))])).map
+          fun (ret, endSt) => (ret, endSt.jvmHeap, endSt.heap)) := by
+  intro isAlive
+  cases isAlive with
+  | false =>
+    rcases interactableCell_onClick_flips_alive .dead with ⟨endSt, hrun, htog⟩
+    simp only [CellDrawState.isAliveValue, Bool.false_eq_true, ↓reduceIte] at hrun htog
+    exact ⟨.ext .unitObj, endSt.jvmHeap, endSt.heap, by simp [hrun], htog⟩
+  | true =>
+    rcases interactableCell_onClick_flips_alive .alive with ⟨endSt, hrun, htog⟩
+    simp only [CellDrawState.isAliveValue, ↓reduceIte] at hrun htog
+    exact ⟨.ext .unitObj, endSt.jvmHeap, endSt.heap, by simp [hrun], htog⟩
 
 end UiCells.KotlinJvmVerification

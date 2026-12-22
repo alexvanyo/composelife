@@ -6,6 +6,8 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "UiCells"
 roots = [
+  "ComposeLife.UiCells.Model",
+  "ComposeLife.UiCells.Contract",
   "models.ViewportMathModel",
   "models.SelectionAndDropModel",
   "models.InteractableCellUiModel",
@@ -30,3 +32,23 @@ roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm
 name = "ComposeJvm"
 srcDir = "../../compose-jvm-lean"
 roots = ["ComposerRuntime", "ComposeJvmSemantics"]
+
+[[lean_lib]]
+name = "ComposeLifeGeometry"
+srcDir = "../../geometry/lean"
+roots = ["ComposeLife.Geometry.Extensions", "ComposeLife.Geometry.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeAlgorithm"
+srcDir = "../../algorithm/lean"
+roots = ["ComposeLife.Algorithm.Model", "ComposeLife.Algorithm.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeSessionValue"
+srcDir = "../../session-value/lean"
+roots = ["ComposeLife.SessionValue.Model"]
+
+[[lean_lib]]
+name = "ComposeLifeUiCommon"
+srcDir = "../../ui-common/lean"
+roots = ["ComposeLife.UiCommon.Model"]

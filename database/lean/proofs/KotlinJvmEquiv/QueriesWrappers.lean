@@ -18,6 +18,7 @@ import Jvm.FastExec
 import Jvm.Proofs
 import Jvm.Tactics
 import JvmSemantics
+import ComposeLife.Database.Contract
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.IdsAndAdapters
 
@@ -740,5 +741,74 @@ theorem patternCollectionQueriesWrapper_insertPatternCollection_equiv
   dsimp only
   jvm_to_fast
   dsimp only [initDbJvmState, Jvm.initJvmState, List.foldl]; jvm_auto_step
+
+/-- Cross-module contract discharge for `CellStateIdAdapter` and
+    `CellStateQueriesWrapper.upsertCellState`. -/
+theorem database_satisfies_contract :
+    ComposeLife.Database.Contract.DatabaseCalleeContract
+      (fun (hp : DbHeap) (rowId : UInt64) =>
+        hp.insertReturnsSuspended = false ∧
+        hp.awaitAsOneReturnsSuspended = false ∧
+        hp.lastInsertedRowId = rowId)
+      (fun (hp : DbHeap) => hp.updateReturnsSuspended = false)
+      (fun (hp : DbHeap) (rv : DbVal) => hp.txResult = some rv)
+      (fun selfVal raw jh hp =>
+        (Jvm.runJvmRes dbBaseHooks 15 CellStateIdAdapter_decode_prog
+          (initDbJvmState [(0, selfVal), (1, .i64 raw)] hp jh)).map fun (v, st') => (v, st'.jvmHeap, st'.heap))
+      (fun selfVal id jh hp =>
+        (Jvm.runJvmRes dbBaseHooks 15 CellStateIdAdapter_encode_prog
+          (initDbJvmState [(0, selfVal), (1, .i64 id.value)] hp jh)).map fun (v, st') => (v, st'.jvmHeap, st'.heap))
+      (fun qId name desc ext ser serFile gen hp =>
+        let jh0 := (({} : Jvm.JvmHeap DbExt).alloc
+          (.instance clsCellStateQueriesWrapper [("queries", .ext (.cellStateQueries qId))])).2
+        let jh1 := (jh0.alloc (.instance clsUpsertLambda
+          [("label", .i32 0), ("$id", .null), ("this$0", .heapRef 0),
+           ("$name", .str name), ("$description", .str desc), ("$formatExtension", .str ext),
+           ("$serializedCellState", .str ser), ("$serializedCellStateFile", .str serFile),
+           ("$generation", .i64 gen), ("$wasAutosaved", .i32 1), ("$patternCollectionId", .null)])).2
+        (Jvm.runJvmRes dbQueryHooks 120 CellStateQueriesWrapper_upsertCellState_2_invokeSuspend_prog
+          (initDbJvmState [(0, .heapRef 1), (1, .ext .unit)] hp jh1)).map fun (v, st') => (v, st'.jvmHeap, st'.heap))
+      (fun qId existingId name desc ext ser serFile gen hp =>
+        let jh0 := (({} : Jvm.JvmHeap DbExt).alloc
+          (.instance clsCellStateQueriesWrapper [("queries", .ext (.cellStateQueries qId))])).2
+        let jh1 := (jh0.alloc (.instance clsCellStateId [("value", .i64 existingId)])).2
+        let jh2 := (jh1.alloc (.instance clsUpsertLambda
+          [("label", .i32 0), ("$id", .heapRef 1), ("this$0", .heapRef 0),
+           ("$name", .str name), ("$description", .str desc), ("$formatExtension", .str ext),
+           ("$serializedCellState", .str ser), ("$serializedCellStateFile", .str serFile),
+           ("$generation", .i64 gen), ("$wasAutosaved", .i32 0), ("$patternCollectionId", .null)])).2
+        (Jvm.runJvmRes dbQueryHooks 120 CellStateQueriesWrapper_upsertCellState_2_invokeSuspend_prog
+          (initDbJvmState [(0, .heapRef 2), (1, .ext .unit)] hp jh2)).map fun (v, st') => (v, st'.jvmHeap, st'.heap))
+      (fun qId contId idVal nameVal descVal extVal serVal serFileVal pcVal gen auto hp =>
+        let jh0 := (({} : Jvm.JvmHeap DbExt).alloc
+          (.instance clsCellStateQueriesWrapper [("queries", .ext (.cellStateQueries qId))])).2
+        (Jvm.runJvmRes dbQueryHooks 40 CellStateQueriesWrapper_upsertCellState_prog
+          (initDbJvmState
+            [(0, .heapRef 0), (1, idVal), (2, nameVal), (3, descVal), (4, extVal),
+             (5, serVal), (6, serFileVal), (7, .i64 gen), (9, .i32 auto),
+             (10, pcVal), (11, .ext (.continuation contId))] hp jh0)).map fun (v, st') => (v, st'.jvmHeap, st'.heap)) where
+  adapterDecode := by
+    intro selfVal raw jh hp
+    rcases cellStateIdAdapter_decode_equiv selfVal raw hp jh with ⟨endSt, hrun⟩
+    exact ⟨endSt.jvmHeap, endSt.heap, by simp [hrun]⟩
+  adapterEncode := by
+    intro selfVal id jh hp
+    rcases cellStateIdAdapter_encode_equiv selfVal id hp jh with ⟨endSt, hrun⟩
+    exact ⟨endSt.jvmHeap, endSt.heap, by simp [hrun]⟩
+  upsertInsert := by
+    intro qId name desc ext ser serFile gen rowId hp ⟨hins, haw, hrow⟩
+    rcases upsertCellState_2_invokeSuspend_insert_equiv qId name desc ext ser serFile gen rowId hp hins haw hrow with
+      ⟨endSt, hrun, hget, _⟩
+    exact ⟨2, endSt.jvmHeap, endSt.heap, by simp [hrun], hget⟩
+  upsertUpdate := by
+    intro qId existingId name desc ext ser serFile gen hp hupd
+    rcases upsertCellState_2_invokeSuspend_update_equiv qId existingId name desc ext ser serFile gen hp hupd with
+      ⟨endSt, hrun, hget, _⟩
+    exact ⟨3, endSt.jvmHeap, endSt.heap, by simp [hrun], hget⟩
+  upsertDispatch := by
+    intro qId contId idVal nameVal descVal extVal serVal serFileVal pcVal rv gen auto hp hrv
+    rcases cellStateQueriesWrapper_upsertCellState_equiv qId contId idVal nameVal descVal extVal serVal serFileVal pcVal
+      rv gen auto hp hrv with ⟨endSt, hrun⟩
+    exact ⟨endSt.jvmHeap, endSt.heap, by simp [hrun]⟩
 
 end Database.KotlinJvmVerification

@@ -6,6 +6,8 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "Preferences"
 roots = [
+  "ComposeLife.Preferences.Model",
+  "ComposeLife.Preferences.Contract",
   "models.PreferencesModel",
   "proofs.PreferencesModelProofs",
   "theorems.PreferencesModelTheorems",

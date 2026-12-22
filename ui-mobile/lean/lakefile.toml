@@ -6,6 +6,8 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "UiMobile"
 roots = [
+  "ComposeLife.UiMobile.Model",
+  "ComposeLife.UiMobile.Contract",
   "models.LabeledSwitchUiModel",
   "models.SliderAndAnchorsModel",
   "models.SceneStrategiesModel",
@@ -35,3 +37,13 @@ roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm
 name = "ComposeJvm"
 srcDir = "../../compose-jvm-lean"
 roots = ["ComposerRuntime", "ComposeJvmSemantics"]
+
+[[lean_lib]]
+name = "ComposeLifeNavigation"
+srcDir = "../../navigation/lean"
+roots = ["ComposeLife.Navigation.Model", "ComposeLife.Navigation.Theorems", "ComposeLife.Navigation.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeUiCommon"
+srcDir = "../../ui-common/lean"
+roots = ["ComposeLife.UiCommon.Model"]

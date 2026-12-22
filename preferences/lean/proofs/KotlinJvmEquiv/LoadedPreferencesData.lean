@@ -19,6 +19,7 @@ import Jvm.Proofs
 import Jvm.Tactics
 import JvmSemantics
 import KotlinJvmBytecode
+import ComposeLife.Preferences.Contract
 import models.PreferencesModel
 
 namespace Preferences.KotlinJvmVerification
@@ -3058,5 +3059,141 @@ theorem loadedComposeLifePreferences_companion_getDefaults_equiv
       "()Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences;")
     rfl rfl hs0]
   exact runJvmRes_step_inr (fuel := 8) (instr := .areturn) rfl rfl rfl
+
+/-- Project `LoadedPrefsModel` (which also carries session-value metadata) to the exported
+    `Preferences.Model.LoadedPreferencesModel`. -/
+def toLoadedPreferencesModel (lp : LoadedPrefsModel) : LoadedPreferencesModel where
+  algorithmChoice := lp.algorithmChoice
+  darkThemeConfig := lp.darkThemeConfig
+  disableAGSL := lp.disableAGSL
+  disableOpenGL := lp.disableOpenGL
+  doNotKeepProcess := lp.doNotKeepProcess
+  enableClipboardWatching := lp.enableClipboardWatching
+  completedClipboardWatchingOnboarding := lp.completedClipboardWatchingOnboarding
+  enableWindowShapeClipping := lp.enableWindowShapeClipping
+  synchronizePatternCollectionsOnMeteredNetwork := lp.synchronizePatternCollectionsOnMeteredNetwork
+  touchToolConfig := lp.touchToolConfig
+  stylusToolConfig := lp.stylusToolConfig
+  mouseToolConfig := lp.mouseToolConfig
+  currentShapeType := lp.currentShapeType
+  roundRectangleConfig := lp.roundRectangleSessionValue.value
+  quickAccessSettings := lp.quickAccessSettings
+
+/-- Heap predicate: `addr` holds a `LoadedComposeLifePreferences` instance projecting to `lp`. -/
+def IsLoadedPreferencesAt (jh : Jvm.JvmHeap PrefExt) (addr : Nat) (lp : LoadedPreferencesModel) : Prop :=
+  ∃ full : LoadedPrefsModel,
+    toLoadedPreferencesModel full = lp ∧
+    jh.get? addr = some (.instance clsLoadedPrefs (loadedPrefsFields full))
+
+/-- Cross-module contract discharge for `LoadedComposeLifePreferences` getters. -/
+theorem loadedPreferences_satisfies_contract :
+    ComposeLife.Preferences.Contract.LoadedPreferencesCalleeContract
+      IsLoadedPreferencesAt
+      (fun v => match v with | .ext (.alg a) => some a | _ => none)
+      (fun v => match v with | .ext (.dark d) => some d | _ => none)
+      (fun v => match v with | .ext (.tool t) => some t | _ => none)
+      (fun v => match v with | .ext (.shapeType c) => some c | _ => none)
+      (fun v => match v with | .ext (.qaModelSet xs) => some xs | _ => none)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getAlgorithmChoice_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getDarkThemeConfig_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getDisableAGSL_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getDisableOpenGL_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getDoNotKeepProcess_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getTouchToolConfig_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getStylusToolConfig_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getMouseToolConfig_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getEnableClipboardWatching_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10
+        LoadedComposeLifePreferences_getCompletedClipboardWatchingOnboarding_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10
+        LoadedComposeLifePreferences_getSynchronizePatternCollectionsOnMeteredNetwork_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getEnableWindowShapeClipping_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getCurrentShapeType_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst)
+      (fun addr jh => (Jvm.runJvmRes prefBaseHooks 10 LoadedComposeLifePreferences_getQuickAccessSettings_prog
+        (initPrefJvmState [(0, .heapRef addr)] jh)).map Prod.fst) where
+  getAlgorithmChoice := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getAlgorithmChoice_equiv addr full jh hget with ⟨_, hrun⟩
+    exact ⟨.ext (.alg full.algorithmChoice), by simp [hrun], rfl⟩
+  getDarkThemeConfig := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getDarkThemeConfig_equiv addr full jh hget with ⟨_, hrun⟩
+    exact ⟨.ext (.dark full.darkThemeConfig), by simp [hrun], rfl⟩
+  getDisableAGSL := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getDisableAGSL_equiv addr full jh hget with ⟨_, hrun⟩
+    cases h : full.disableAGSL <;> simp [hrun, boolToI32, toLoadedPreferencesModel, h]
+  getDisableOpenGL := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getDisableOpenGL_equiv addr full jh hget with ⟨_, hrun⟩
+    cases h : full.disableOpenGL <;> simp [hrun, boolToI32, toLoadedPreferencesModel, h]
+  getDoNotKeepProcess := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getDoNotKeepProcess_equiv addr full jh hget with ⟨_, hrun⟩
+    cases h : full.doNotKeepProcess <;> simp [hrun, boolToI32, toLoadedPreferencesModel, h]
+  getTouchToolConfig := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getTouchToolConfig_equiv addr full jh hget with ⟨_, hrun⟩
+    exact ⟨.ext (.tool full.touchToolConfig), by simp [hrun], rfl⟩
+  getStylusToolConfig := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getStylusToolConfig_equiv addr full jh hget with ⟨_, hrun⟩
+    exact ⟨.ext (.tool full.stylusToolConfig), by simp [hrun], rfl⟩
+  getMouseToolConfig := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getMouseToolConfig_equiv addr full jh hget with ⟨_, hrun⟩
+    exact ⟨.ext (.tool full.mouseToolConfig), by simp [hrun], rfl⟩
+  getEnableClipboardWatching := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getEnableClipboardWatching_equiv addr full jh hget with ⟨_, hrun⟩
+    cases h : full.enableClipboardWatching <;> simp [hrun, boolToI32, toLoadedPreferencesModel, h]
+  getCompletedOnboarding := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getCompletedClipboardWatchingOnboarding_equiv addr full jh hget with ⟨_, hrun⟩
+    cases h : full.completedClipboardWatchingOnboarding <;> simp [hrun, boolToI32, toLoadedPreferencesModel, h]
+  getSyncMetered := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getSynchronizePatternCollectionsOnMeteredNetwork_equiv addr full jh hget with
+      ⟨_, hrun⟩
+    cases h : full.synchronizePatternCollectionsOnMeteredNetwork <;> simp [hrun, boolToI32, toLoadedPreferencesModel, h]
+  getEnableWindowShapeClipping := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getEnableWindowShapeClipping_equiv addr full jh hget with ⟨_, hrun⟩
+    cases h : full.enableWindowShapeClipping <;> simp [hrun, boolToI32, toLoadedPreferencesModel, h]
+  getCurrentShapeType := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getCurrentShapeType_equiv addr full jh hget with ⟨_, hrun⟩
+    exact ⟨.ext (.shapeType full.currentShapeType), by simp [hrun], rfl⟩
+  getQuickAccessSettings := by
+    intro addr lp jh ⟨full, hproj, hget⟩
+    subst hproj
+    rcases loadedComposeLifePreferences_getQuickAccessSettings_equiv addr full jh hget with ⟨_, hrun⟩
+    exact ⟨.ext (.qaModelSet full.quickAccessSettings), by simp [hrun], rfl⟩
 
 end Preferences.KotlinJvmVerification

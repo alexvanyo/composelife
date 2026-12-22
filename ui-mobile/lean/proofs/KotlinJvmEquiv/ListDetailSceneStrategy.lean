@@ -18,6 +18,7 @@ import Jvm.Proofs
 import ComposeJvmSemantics
 import SceneStrategiesJvmSemantics
 import KotlinJvmBytecode
+import ComposeLife.UiMobile.Contract
 import models.SceneStrategiesModel
 import theorems.SceneStrategiesModelTheorems
 import proofs.KotlinJvmEquiv.DialogSceneStrategy
@@ -1152,5 +1153,30 @@ theorem listDetailSceneStrategy_calculateScene_equiv
               funext k; match k with | 0 => rfl | 1 => exact hL1 | _ + 2 => rfl
             rw [hLocs98]
             rfl
+
+/-- Discharges `ListDetailSceneStrategyCalleeContract` against compiled `ListDetailSceneStrategy.calculateScene` bytecode. -/
+theorem listDetailSceneStrategy_satisfies_contract :
+    ComposeLife.UiMobile.Contract.ListDetailSceneStrategyCalleeContract
+      readListDetailPaneScene?
+      (fun entries onBack =>
+        let (stratAddr, jh0) := allocListDetailSceneStrategy {}
+        let st0 := initComposeState
+          [(0, .heapRef stratAddr), (1, .ext (.user (.strategyScope onBack))),
+           (2, .ext (.user (.entryList entries)))]
+          default jh0
+        (Jvm.runJvmRes listDetailCopyHooks 150 ListDetailSceneStrategy_calculateScene_prog st0).map
+          fun (ret, endSt) => (ret, endSt.jvmHeap)) := by
+  intro entries onBack hBound
+  have h := listDetailSceneStrategy_calculateScene_equiv entries onBack hBound
+  dsimp only [listDetailSceneStrategyCalculate] at *
+  cases hc : calculateListDetailScene entries onBack with
+  | none =>
+    rw [hc] at h
+    rcases h with ⟨endSt, hrun⟩
+    exact ⟨endSt.jvmHeap, by simp [hrun]⟩
+  | some expected =>
+    rw [hc] at h
+    rcases h with ⟨sceneAddr, endSt, hrun, hread⟩
+    exact ⟨sceneAddr, endSt.jvmHeap, by simp [hrun], hread⟩
 
 end UiMobile.KotlinJvmVerification

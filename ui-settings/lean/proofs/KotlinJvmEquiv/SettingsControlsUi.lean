@@ -693,11 +693,11 @@ theorem algorithmImplementationUi_skipping_soundness (choice : AlgorithmChoice) 
       Jvm.runJvmRes settingsCtrlHooks 350 AlgorithmImplementationUiKt_AlgorithmImplementationUi_1_prog
         (algInitState choice (beginRecomposeHeap st1.heap) st1.jvmHeap) = some (.unit, st2) ∧
       st2.heap.skipped = true ∧ st2.heap.rootNodes = [] := by
-  cases choice
-  · exact settingsCtrlSkip_of_eval _ _ _ (fun _ _ => rfl) algSkip_flat
-  · exact settingsCtrlSkip_of_eval _ _ _ (fun _ _ => rfl) algSkip_hash
-  · exact settingsCtrlSkip_of_eval _ _ _ (fun _ _ => rfl) algSkip_lean
-  · exact settingsCtrlSkip_of_eval _ _ _ (fun _ _ => rfl) algSkip_naive
+  cases choice with
+  | flatLeanHashLife => exact settingsCtrlSkip_of_eval _ _ _ (fun _ _ => rfl) algSkip_flat
+  | hashLife => exact settingsCtrlSkip_of_eval _ _ _ (fun _ _ => rfl) algSkip_hash
+  | leanHashLife => exact settingsCtrlSkip_of_eval _ _ _ (fun _ _ => rfl) algSkip_lean
+  | naive => exact settingsCtrlSkip_of_eval _ _ _ (fun _ _ => rfl) algSkip_naive
 
 private def darkInitState (choice : DarkThemeChoice) (hp : SettingsCtrlHeap) (jh : Jvm.JvmHeap SettingsCtrlExt) :
     Jvm.JvmState SettingsCtrlExt SettingsCtrlHeap :=

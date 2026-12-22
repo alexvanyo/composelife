@@ -6,6 +6,8 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "Database"
 roots = [
+  "ComposeLife.Database.Model",
+  "ComposeLife.Database.Contract",
   "models.DatabaseModel",
   "proofs.DatabaseModelProofs",
   "theorems.DatabaseModelTheorems",

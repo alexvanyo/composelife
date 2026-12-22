@@ -31,5 +31,6 @@ import proofs.KotlinJvmEquiv.FlatHashLifePastBounds
 import proofs.KotlinJvmEquiv.HashLifeBridge
 import proofs.KotlinJvmEquiv.HashLifeBridgeInductive
 import proofs.KotlinJvmEquiv.NaiveAlgorithm
+import proofs.KotlinJvmEquiv.AlgorithmContracts
 
 #audit_jvm_equiv_axioms Algorithm.KotlinJvmVerification Algorithm.KotlinJvmBytecode
