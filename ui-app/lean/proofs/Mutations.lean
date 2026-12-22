@@ -17,6 +17,7 @@
 import ComposeJvmSemantics
 import models.InfoItemUiModel
 import models.ActionCardNavigationBarUiModel
+import theorems.AppNavigationModelTheorems
 
 namespace UiApp.Mutations
 open UiApp.InfoItemUiModel
@@ -113,5 +114,95 @@ theorem mutation_child_lambda_fail_closed_detectable :
     (Jvm.runJvmRes failClosedHooks 10 prog init).isSome ≠
       (Jvm.runJvmRes silentDropHooks 10 prog init).isSome := by
   decide
+
+/-! ### Top-Level App Navigation Non-Vacuity Witnesses & Mutants -/
+
+section AppNavigationMutations
+open Navigation.Model
+open ComposeLife.UiApp.NavigationModel
+open ComposeLife.UiSettings.Model
+
+/-- Non-vacuity witness: `initialAppBackstack` satisfies `AppBackstackValid` and `AppBackstackReachable`,
+    and stepping via `onSeeMoreSettings` reaches a valid state where both `canNavigateBack = true`
+    and `actionEnabled _ (.onSettingsCategoryClicked .visual)` hold simultaneously. -/
+theorem nonvacuity_appNav_hypotheses_satisfiable :
+    ∃ s head,
+      AppBackstackReachable s ∧
+      AppBackstackValid s ∧
+      s.canNavigateBack = true ∧
+      mapLookup s.entryMap s.currentEntryId = some head ∧
+      actionEnabled s (.onSettingsCategoryClicked .visual) := by
+  let rootE : BackstackEntry AppNavDest := .root .cellUniverse 0
+  let listE : BackstackEntry AppNavDest := .node (.fullscreenSettingsList .algorithm 2) rootE 1
+  let s1 : AppBackstackState := {
+    entryMap := [(1, listE), (0, rootE)]
+    currentEntryId := 1
+    nextFreshId := 3
+  }
+  have hstep : stepAppNav initialAppBackstack .onSeeMoreSettings = some s1 := rfl
+  have hreach : AppBackstackReachable s1 :=
+    AppBackstackReachable.step (act := .onSeeMoreSettings) AppBackstackReachable.init trivial hstep
+  have hvalid : AppBackstackValid s1 := reachable_appBackstack_valid s1 hreach
+  have hen : actionEnabled s1 (.onSettingsCategoryClicked .visual) :=
+    ⟨listE, rfl, listE, mem_toChain_self listE, .algorithm, 2, rfl⟩
+  exact ⟨s1, listE, hreach, hvalid, rfl, rfl, hen⟩
+
+/-- Mutant 1 (buggy unconditional double-pop on back press): a buggy `onBackPressed` that pops twice
+    whenever `canNavigateBack = true` crashes (`none`) on a valid depth-2 backstack (hitting
+    `popLastEntry` on the root), violating `onBackPressed_strictly_decreases_depth`. -/
+def buggyDoublePopOnBack (s : AppBackstackState) : Option AppBackstackState :=
+  if s.canNavigateBack then
+    match popBackstackModel s.entryMap s.currentEntryId with
+    | .error _ => none
+    | .ok m1 cur1 =>
+      match popBackstackModel m1 cur1 with
+      | .error _ => none
+      | .ok m2 cur2 => some { entryMap := m2, currentEntryId := cur2, nextFreshId := s.nextFreshId }
+  else
+    some s
+
+theorem mutation_buggy_double_pop_on_root_detectable :
+    ∃ s, AppBackstackValid s ∧ s.canNavigateBack = true ∧ buggyDoublePopOnBack s = none := by
+  let rootE : BackstackEntry AppNavDest := .root .cellUniverse 0
+  let infoE : BackstackEntry AppNavDest := .node (.deserializationInfo 0) rootE 1
+  let s1 : AppBackstackState := {
+    entryMap := [(1, infoE), (0, rootE)]
+    currentEntryId := 1
+    nextFreshId := 2
+  }
+  have hstep : stepAppNav initialAppBackstack (.onViewDeserializationInfo 0) = some s1 := rfl
+  have hreach : AppBackstackReachable s1 :=
+    AppBackstackReachable.step (act := .onViewDeserializationInfo 0) AppBackstackReachable.init trivial hstep
+  exact ⟨s1, reachable_appBackstack_valid s1 hreach, rfl, rfl⟩
+
+/-- Mutant 2 (buggy `isListVisible` using `&&` instead of `||`): on a compact screen with no detail
+    present, both list and detail panes become hidden (`hasVisiblePane = false`), violating
+    `settings_visibility_breakpoints` and `toUiNav_never_crashes_and_pane_visible`. -/
+def buggySettingsIsListVisible (w : WindowMetrics) (isDetailPresent : Bool) : Bool :=
+  !isDetailPresent && w.widthAtLeastMedium
+
+theorem mutation_buggy_isListVisible_hides_both_panes_detectable :
+    let compactW : WindowMetrics :=
+      { widthAtLeastMedium := false, heightAtLeastMedium := false, widthAtLeast1200 := false }
+    let buggyUi : AppUiNavDest :=
+      .fullscreenSettingsList .algorithm
+        (buggySettingsIsListVisible compactW false)
+        (settingsIsDetailVisible compactW false)
+        (settingsIsDialog compactW)
+    (buggySettingsIsListVisible compactW false || settingsIsDetailVisible compactW false) = false ∧
+    buggyUi.hasVisiblePane = false := by
+  decide +kernel
+
+/-- Mutant 3 (buggy orphaned `FullscreenSettingsDetail` pushed directly onto `CellUniverse` without a
+    `FullscreenSettingsList` predecessor): `projectCurrentUiDest` crashes (`none`), violating
+    `toUiNav_never_crashes_and_pane_visible`. -/
+theorem mutation_orphaned_settings_detail_crashes_projection :
+    let compactW : WindowMetrics :=
+      { widthAtLeastMedium := false, heightAtLeastMedium := false, widthAtLeast1200 := false }
+    let buggyHead : BackstackEntry AppNavDest :=
+      .node (.fullscreenSettingsDetail .algorithm none) (.root .cellUniverse 0) 1
+    projectCurrentUiDest compactW buggyHead = none := rfl
+
+end AppNavigationMutations
 
 end UiApp.Mutations

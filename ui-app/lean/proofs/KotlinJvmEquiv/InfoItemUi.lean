@@ -66,6 +66,464 @@ private def infoLam021Sig : String :=
 private def infoSingletonLamSig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt.lambda_1574566822$lambda$0:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
+private def infoItemDescArity_len_2 (cls method _ : String) : Option Nat :=
+  match method with
+  | "or" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/util/TargetStateKt" => some 2
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_5 (cls method _ : String) : Option Nat :=
+  match method with
+  | "align" =>
+    match cls with
+    | "androidx/compose/foundation/layout/BoxScope" => some 2
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_6 (cls method _ : String) : Option Nat :=
+  match method with
+  | "<init>" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt" => some 0
+    | "java/lang/Object" => some 0
+    | _ => none
+  | "Spacer" =>
+    match cls with
+    | "androidx/compose/foundation/layout/SpacerKt" => some 3
+    | _ => none
+  | "invoke" =>
+    match cls with
+    | "kotlin/jvm/functions/Function3" => some 3
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_7 (cls method _ : String) : Option Nat :=
+  match method with
+  | "changed" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | "endNode" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "getText" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent" => some 0
+    | _ => none
+  | "useNode" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "valueOf" =>
+    match cls with
+    | "java/lang/Integer" => some 1
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_8 (cls method _ : String) : Option Nat :=
+  match method with
+  | "Checkbox" =>
+    match cls with
+    | "androidx/compose/material3/CheckboxKt" => some 9
+    | _ => none
+  | "InfoItem" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt" => some 7
+    | _ => none
+  | "box-impl" =>
+    match cls with
+    | "androidx/compose/ui/semantics/Role" => some 1
+    | _ => none
+  | "getEmpty" =>
+    match cls with
+    | "androidx/compose/runtime/Composer$Companion" => some 0
+    | _ => none
+  | "getStart" =>
+    match cls with
+    | "androidx/compose/foundation/layout/Arrangement" => some 0
+    | _ => none
+  | "hashCode" =>
+    match cls with
+    | "java/lang/Long" => some 1
+    | _ => none
+  | "set-impl" =>
+    match cls with
+    | "androidx/compose/runtime/Updater" => some 3
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_9 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getCenter" =>
+    match cls with
+    | "androidx/compose/ui/Alignment$Companion" => some 0
+    | _ => none
+  | "isChecked" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent" => some 0
+    | _ => none
+  | "semantics" =>
+    match cls with
+    | "androidx/compose/ui/semantics/SemanticsModifierKt" => some 3
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_10 (cls method _ : String) : Option Nat :=
+  match method with
+  | "createNode" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | "getApplier" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "getCurrent" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/util/TargetState" => some 0
+    | _ => none
+  | "setChecked" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent" => some 1
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_11 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getTopStart" =>
+    match cls with
+    | "androidx/compose/ui/Alignment$Companion" => some 0
+    | _ => none
+  | "updateScope" =>
+    match cls with
+    | "androidx/compose/runtime/ScopeUpdateScope" => some 1
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_12 (cls method _ : String) : Option Nat :=
+  match method with
+  | "Text-Nvy7gAk" =>
+    match cls with
+    | "androidx/compose/material3/TextKt" => some 22
+    | _ => none
+  | "booleanValue" =>
+    match cls with
+    | "java/lang/Boolean" => some 0
+    | _ => none
+  | "getCenterEnd" =>
+    match cls with
+    | "androidx/compose/ui/Alignment$Companion" => some 0
+    | _ => none
+  | "getInserting" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "size-3ABfNKs" =>
+    match cls with
+    | "androidx/compose/foundation/layout/SizeKt" => some 2
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_13 (cls method _ : String) : Option Nat :=
+  match method with
+  | "shouldExecute" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 2
+    | _ => none
+  | "traceEventEnd" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 0
+    | _ => none
+  | "width-3ABfNKs" =>
+    match cls with
+    | "androidx/compose/foundation/layout/SizeKt" => some 2
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_14 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getConstructor" =>
+    match cls with
+    | "androidx/compose/ui/node/ComposeUiNode$Companion" => some 0
+    | _ => none
+  | "getSetModifier" =>
+    match cls with
+    | "androidx/compose/ui/node/ComposeUiNode$Companion" => some 0
+    | _ => none
+  | "invalidApplier" =>
+    match cls with
+    | "androidx/compose/runtime/ComposablesKt" => some 0
+    | _ => none
+  | "reconcile-impl" =>
+    match cls with
+    | "androidx/compose/runtime/Updater" => some 2
+    | _ => none
+  | "skipToGroupEnd" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "weight$default" =>
+    match cls with
+    | "androidx/compose/foundation/layout/RowScope" => some 6
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_15 (cls method _ : String) : Option Nat :=
+  match method with
+  | "AnimatedContent" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/util/AnimatedContentKt" => some 13
+    | _ => none
+  | "ToggleableState" =>
+    match cls with
+    | "androidx/compose/ui/state/ToggleableStateKt" => some 1
+    | _ => none
+  | "changedInstance" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | "endReplaceGroup" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "endRestartGroup" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "rememberedValue" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | "traceEventStart" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 4
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_16 (cls method _ : String) : Option Nat :=
+  match method with
+  | "constructor-impl" =>
+    match cls with
+    | "androidx/compose/runtime/Updater" => some 1
+    | "androidx/compose/ui/unit/Dp" => some 1
+    | _ => none
+  | "rowMeasurePolicy" =>
+    match cls with
+    | "androidx/compose/foundation/layout/RowKt" => some 4
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_17 (cls method desc : String) : Option Nat :=
+  match method with
+  | "LambdaMetafactory" =>
+    match cls with
+    | "<invokedynamic-packed>" =>
+      match desc with
+      | "()Lkotlin/jvm/functions/Function1;" => some 1
+      | "()Lkotlin/jvm/functions/Function3;" => some 3
+      | "(Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;)Lkotlin/jvm/functions/Function0;" => some 16
+      | "(Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;)Lkotlin/jvm/functions/Function3;" => some 19
+      | "(Lcom/alexvanyo/composelife/ui/util/TargetState;Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;)Lkotlin/jvm/functions/Function2;" => some 34
+      | "(Landroidx/compose/foundation/layout/ColumnScope;Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 98
+      | _ => none
+    | _ => none
+  | "isTraceInProgress" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 0
+    | _ => none
+  | "sourceInformation" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 2
+    | _ => none
+  | "startReplaceGroup" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | "startRestartGroup" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | "startReusableNode" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_18 (cls method _ : String) : Option Nat :=
+  match method with
+  | "AnimatedVisibility" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt" => some 9
+    | _ => none
+  | "updateChangedFlags" =>
+    match cls with
+    | "androidx/compose/runtime/RecomposeScopeImplKt" => some 1
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_19 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getCenterVertically" =>
+    match cls with
+    | "androidx/compose/ui/Alignment$Companion" => some 0
+    | _ => none
+  | "getCheckbox-o7Vup1c" =>
+    match cls with
+    | "androidx/compose/ui/semantics/Role$Companion" => some 0
+    | _ => none
+  | "getSetMeasurePolicy" =>
+    match cls with
+    | "androidx/compose/ui/node/ComposeUiNode$Companion" => some 0
+    | _ => none
+  | "materializeModifier" =>
+    match cls with
+    | "androidx/compose/ui/ComposedModifierKt" => some 2
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_21 (cls method _ : String) : Option Nat :=
+  match method with
+  | "checkNotNullParameter" =>
+    match cls with
+    | "kotlin/jvm/internal/Intrinsics" => some 2
+    | _ => none
+  | "updateRememberedValue" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 1
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_22 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getSetCompositeKeyHash" =>
+    match cls with
+    | "androidx/compose/ui/node/ComposeUiNode$Companion" => some 0
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_23 (cls method _ : String) : Option Nat :=
+  match method with
+  | "padding-VpY3zN4$default" =>
+    match cls with
+    | "androidx/compose/foundation/layout/PaddingKt" => some 5
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_24 (cls method _ : String) : Option Nat :=
+  match method with
+  | "composableLambdaInstance" =>
+    match cls with
+    | "androidx/compose/runtime/internal/ComposableLambdaKt" => some 3
+    | _ => none
+  | "rememberComposableLambda" =>
+    match cls with
+    | "androidx/compose/runtime/internal/ComposableLambdaKt" => some 5
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_26 (cls method _ : String) : Option Nat :=
+  match method with
+  | "sourceInformationMarkerEnd" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 1
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_27 (cls method _ : String) : Option Nat :=
+  match method with
+  | "maybeCachedBoxMeasurePolicy" =>
+    match cls with
+    | "androidx/compose/foundation/layout/BoxKt" => some 2
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_28 (cls method _ : String) : Option Nat :=
+  match method with
+  | "sourceInformationMarkerStart" =>
+    match cls with
+    | "androidx/compose/runtime/ComposerKt" => some 3
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_29 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getCurrentCompositionLocalMap" =>
+    match cls with
+    | "androidx/compose/runtime/Composer" => some 0
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_30 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getCurrentCompositeKeyHashCode" =>
+    match cls with
+    | "androidx/compose/runtime/ComposablesKt" => some 2
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_31 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getSetResolvedCompositionLocals" =>
+    match cls with
+    | "androidx/compose/ui/node/ComposeUiNode$Companion" => some 0
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_34 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getApplyOnDeactivatedNodeAssertion" =>
+    match cls with
+    | "androidx/compose/ui/node/ComposeUiNode$Companion" => some 0
+    | _ => none
+  | "triStateToggleable-oSLSa3U$default" =>
+    match cls with
+    | "androidx/compose/foundation/selection/ToggleableKt" => some 8
+    | _ => none
+  | _ => none
+
+private def infoItemDescArity_len_39 (cls method _ : String) : Option Nat :=
+  match method with
+  | "getLambda$1574566822$ComposeLife_ui_app" =>
+    match cls with
+    | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt" => some 0
+    | _ => none
+  | _ => none
+
+def infoItemDescArity (cls method desc : String) : Option Nat :=
+  match method.utf8ByteSize with
+  | 2 => infoItemDescArity_len_2 cls method ""
+  | 5 => infoItemDescArity_len_5 cls method ""
+  | 6 => infoItemDescArity_len_6 cls method ""
+  | 7 => infoItemDescArity_len_7 cls method ""
+  | 8 => infoItemDescArity_len_8 cls method ""
+  | 9 => infoItemDescArity_len_9 cls method ""
+  | 10 => infoItemDescArity_len_10 cls method ""
+  | 11 => infoItemDescArity_len_11 cls method ""
+  | 12 => infoItemDescArity_len_12 cls method ""
+  | 13 => infoItemDescArity_len_13 cls method ""
+  | 14 => infoItemDescArity_len_14 cls method ""
+  | 15 => infoItemDescArity_len_15 cls method ""
+  | 16 => infoItemDescArity_len_16 cls method ""
+  | 17 => infoItemDescArity_len_17 cls method desc
+  | 18 => infoItemDescArity_len_18 cls method ""
+  | 19 => infoItemDescArity_len_19 cls method ""
+  | 21 => infoItemDescArity_len_21 cls method ""
+  | 22 => infoItemDescArity_len_22 cls method ""
+  | 23 => infoItemDescArity_len_23 cls method ""
+  | 24 => infoItemDescArity_len_24 cls method ""
+  | 26 => infoItemDescArity_len_26 cls method ""
+  | 27 => infoItemDescArity_len_27 cls method ""
+  | 28 => infoItemDescArity_len_28 cls method ""
+  | 29 => infoItemDescArity_len_29 cls method ""
+  | 30 => infoItemDescArity_len_30 cls method ""
+  | 31 => infoItemDescArity_len_31 cls method ""
+  | 34 => infoItemDescArity_len_34 cls method ""
+  | 39 => infoItemDescArity_len_39 cls method ""
+  | _ => none
+
 /-- Active composer heap for standalone composable lambda invocation (inside an active parent group). -/
 def infoLambdaInitHeap (user : InfoUserHeap := {}) : InfoHeap :=
   { composer := Compose.startRestartGroup {} 0, user := user }
@@ -89,7 +547,7 @@ def infoHooks
       | .contentObj i1, .contentObj i2 => some (i1 == i2)
       | .singletonsObj, .contentObj _ | .contentObj _, .singletonsObj => some false
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := infoItemDescArity)
     (userGetStatic := fun st cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "INSTANCE" =>

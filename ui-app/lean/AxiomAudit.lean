@@ -17,19 +17,26 @@
 import Jvm.Audit
 import theorems.InfoItemUiModelTheorems
 import theorems.ActionCardNavigationBarUiModelTheorems
+import theorems.AppNavigationModelTheorems
 import proofs.Mutations
 
 open Lean Elab Command in
 elab "#audit_master_theorem_axioms" : command =>
   Jvm.checkMasterTheoremAxioms
-    (fun m => m == `theorems.InfoItemUiModelTheorems || m == `theorems.ActionCardNavigationBarUiModelTheorems)
+    (fun m =>
+      m == `theorems.InfoItemUiModelTheorems ||
+      m == `theorems.ActionCardNavigationBarUiModelTheorems ||
+      m == `theorems.AppNavigationModelTheorems)
 
 #audit_master_theorem_axioms
 
 open Lean Elab Command in
 elab "#audit_master_theorem_names" : command =>
   Jvm.checkMasterTheoremNames
-    (fun m => m == `theorems.InfoItemUiModelTheorems || m == `theorems.ActionCardNavigationBarUiModelTheorems)
+    (fun m =>
+      m == `theorems.InfoItemUiModelTheorems ||
+      m == `theorems.ActionCardNavigationBarUiModelTheorems ||
+      m == `theorems.AppNavigationModelTheorems)
     (fun mod => mod.getRoot == `proofs)
 
 #audit_master_theorem_names

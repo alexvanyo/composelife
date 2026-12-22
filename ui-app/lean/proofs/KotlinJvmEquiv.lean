@@ -24,6 +24,8 @@ import proofs.KotlinJvmEquiv.ActionCardNavigationBarLifecycleUi
 import proofs.KotlinJvmEquiv.InlineActionCardNavigation
 import proofs.KotlinJvmEquiv.ComposeLifeNavigationData
 import proofs.KotlinJvmEquiv.SpeedBijectionsAndEnums
+import proofs.KotlinJvmEquiv.AppStateAndNavController
+import proofs.KotlinJvmEquiv.ComposeLifeUiNavigationEquiv
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

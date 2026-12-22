@@ -38,6 +38,19 @@ plugins {
 lean {
     target = "UiApp:static"
     packageName = "com.alexvanyo.composelife.ui.app.info"
+    leanDependencies.addAll(
+        ":geometry",
+        ":session-value",
+        ":resource-state",
+        ":database",
+        ":navigation",
+        ":preferences",
+        ":algorithm",
+        ":ui-common",
+        ":ui-mobile",
+        ":ui-cells",
+        ":ui-settings",
+    )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.class",
         "com/alexvanyo/composelife/ui/app/info/ComposableSingletons\$CellUniverseInfoItemKt.class",
@@ -102,6 +115,22 @@ lean {
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardState.class",
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardStateKt.class",
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardStateKt\$rememberCellUniverseInfoCardState\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppState.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppState\$LoadingPreferences.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppState\$ErrorLoadingPreferences.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppState\$LoadedPreferences.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppNavigationEventInfo.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$rememberComposeLifeAppState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$rememberComposeLifeAppState\$navController\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt\$rememberComposeLifeAppState\$preferencesHolder\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation\$CellUniverse.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation\$FullscreenSettingsList.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation\$FullscreenSettingsDetail.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation\$DeserializationInfo.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigationKt.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigationKt\$toComposeLifeUiNavigation\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigationKt\$toComposeLifeUiNavigation\$1\$4.class",
     )
 }
 

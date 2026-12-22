@@ -6,12 +6,16 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "UiApp"
 roots = [
+  "ComposeLife.UiApp.NavigationModel",
   "models.InfoItemUiModel",
   "models.ActionCardNavigationBarUiModel",
+  "models.AppNavigationModel",
   "proofs.InfoItemUiModelProofs",
   "proofs.ActionCardNavigationBarUiModelProofs",
+  "proofs.AppNavigationModelProofs",
   "theorems.InfoItemUiModelTheorems",
   "theorems.ActionCardNavigationBarUiModelTheorems",
+  "theorems.AppNavigationModelTheorems",
   "proofs.Mutations",
   "JvmSemantics",
   "AxiomAudit",
@@ -26,3 +30,58 @@ roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm
 name = "ComposeJvm"
 srcDir = "../../compose-jvm-lean"
 roots = ["ComposerRuntime", "ComposeJvmSemantics"]
+
+[[lean_lib]]
+name = "ComposeLifeGeometry"
+srcDir = "../../geometry/lean"
+roots = ["ComposeLife.Geometry.Extensions", "ComposeLife.Geometry.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeSessionValue"
+srcDir = "../../session-value/lean"
+roots = ["ComposeLife.SessionValue.Model"]
+
+[[lean_lib]]
+name = "ComposeLifeResourceState"
+srcDir = "../../resource-state/lean"
+roots = ["ComposeLife.ResourceState.Model", "ComposeLife.ResourceState.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeDatabase"
+srcDir = "../../database/lean"
+roots = ["ComposeLife.Database.Model", "ComposeLife.Database.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeNavigation"
+srcDir = "../../navigation/lean"
+roots = ["ComposeLife.Navigation.Model", "ComposeLife.Navigation.Theorems", "ComposeLife.Navigation.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifePreferences"
+srcDir = "../../preferences/lean"
+roots = ["ComposeLife.Preferences.Model", "ComposeLife.Preferences.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeAlgorithm"
+srcDir = "../../algorithm/lean"
+roots = ["ComposeLife.Algorithm.Model", "ComposeLife.Algorithm.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeUiCommon"
+srcDir = "../../ui-common/lean"
+roots = ["ComposeLife.UiCommon.Model"]
+
+[[lean_lib]]
+name = "ComposeLifeUiMobile"
+srcDir = "../../ui-mobile/lean"
+roots = ["ComposeLife.UiMobile.Model", "ComposeLife.UiMobile.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeUiCells"
+srcDir = "../../ui-cells/lean"
+roots = ["ComposeLife.UiCells.Model", "ComposeLife.UiCells.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeUiSettings"
+srcDir = "../../ui-settings/lean"
+roots = ["ComposeLife.UiSettings.Model", "ComposeLife.UiSettings.Contract"]
