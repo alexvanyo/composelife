@@ -6,6 +6,7 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "ParameterizedString"
 roots = [
+  "ComposeLife.ParameterizedString.Contract",
   "models.ParameterizedStringModel",
   "proofs.ParameterizedStringModelProofs",
   "theorems.ParameterizedStringModelTheorems",

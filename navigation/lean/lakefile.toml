@@ -32,3 +32,13 @@ roots = [
 name = "Jvm"
 srcDir = "../../jvm-lean"
 roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]
+
+[[lean_lib]]
+name = "ComposeLifeSerialization"
+srcDir = "../../serialization/lean"
+roots = ["ComposeLife.Serialization.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeUiCommon"
+srcDir = "../../ui-common/lean"
+roots = ["ComposeLife.UiCommon.Model"]

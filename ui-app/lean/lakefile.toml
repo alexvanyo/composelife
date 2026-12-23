@@ -74,6 +74,11 @@ srcDir = "../../navigation/lean"
 roots = ["ComposeLife.Navigation.Model", "ComposeLife.Navigation.Theorems", "ComposeLife.Navigation.Contract"]
 
 [[lean_lib]]
+name = "ComposeLifeParameterizedString"
+srcDir = "../../parameterized-string/lean"
+roots = ["ComposeLife.ParameterizedString.Contract"]
+
+[[lean_lib]]
 name = "ComposeLifePreferences"
 srcDir = "../../preferences/lean"
 roots = ["ComposeLife.Preferences.Model", "ComposeLife.Preferences.Contract"]
