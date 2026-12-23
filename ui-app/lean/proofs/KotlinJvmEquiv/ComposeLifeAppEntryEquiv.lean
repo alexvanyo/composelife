@@ -617,10 +617,10 @@ private def caeStepInvokeVirtual (st : CaeState) (cls method _desc : String) :
       match stk with
       | selfRef :: rest =>
         match st.jvmHeap.readField? selfRef "composeLifePreferences",
-              st.jvmHeap.readField? selfRef "uiGraph" with
+              st.jvmHeap.readField? selfRef "uiWithLoadedPreferencesGraphFactory" with
         | some p1, some p2 =>
           let (addr, jh1) := st.jvmHeap.allocFast (.instance caeClsAppUi
-            [("composeLifePreferences", p1), ("uiGraph", p2)])
+            [("composeLifePreferences", p1), ("uiWithLoadedPreferencesGraphFactory", p2)])
           .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := jh1 })
         | _, _ => .inl none
       | _ => .inl none
@@ -643,7 +643,7 @@ private def caeStepInvokeVirtual (st : CaeState) (cls method _desc : String) :
       match stk with
       | p2 :: p1 :: _ :: rest =>
         let (addr, jh1) := st.jvmHeap.allocFast (.instance caeClsAppUiFactory
-          [("composeLifePreferences", p1), ("uiGraph", p2)])
+          [("composeLifePreferences", p1), ("uiWithLoadedPreferencesGraphFactory", p2)])
         .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := jh1 })
       | _ => .inl none
     else if cls == caeClsAppUiLoadedFactoryComp then
@@ -660,7 +660,7 @@ private def caeStepInvokeVirtual (st : CaeState) (cls method _desc : String) :
       match stk with
       | p2 :: p1 :: _ :: rest =>
         let (addr, jh1) := st.jvmHeap.allocFast (.instance caeClsAppUi
-          [("composeLifePreferences", p1), ("uiGraph", p2)])
+          [("composeLifePreferences", p1), ("uiWithLoadedPreferencesGraphFactory", p2)])
         .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := jh1 })
       | _ => .inl none
     else if cls == caeClsAppUiLoadedFactoryComp then
@@ -835,14 +835,14 @@ private def caeStepInvokeSpecial (st : CaeState) (cls _method desc : String) :
       match stk with
       | p2 :: p1 :: .heapRef addr :: rest =>
         let jh1 := st.jvmHeap.setFast addr (.instance caeClsAppUi
-          [("composeLifePreferences", p1), ("uiGraph", p2)])
+          [("composeLifePreferences", p1), ("uiWithLoadedPreferencesGraphFactory", p2)])
         .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh1 })
       | _ => .inl none
     else
       match stk with
       | _ :: p2 :: p1 :: .heapRef addr :: rest =>
         let jh1 := st.jvmHeap.setFast addr (.instance caeClsAppUi
-          [("composeLifePreferences", p1), ("uiGraph", p2)])
+          [("composeLifePreferences", p1), ("uiWithLoadedPreferencesGraphFactory", p2)])
         .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh1 })
       | _ => .inl none
   | "com/alexvanyo/composelife/ui/app/ComposeLifeAppUi$MetroFactory", stk =>
@@ -850,14 +850,14 @@ private def caeStepInvokeSpecial (st : CaeState) (cls _method desc : String) :
       match stk with
       | p2 :: p1 :: .heapRef addr :: rest =>
         let jh1 := st.jvmHeap.setFast addr (.instance caeClsAppUiFactory
-          [("composeLifePreferences", p1), ("uiGraph", p2)])
+          [("composeLifePreferences", p1), ("uiWithLoadedPreferencesGraphFactory", p2)])
         .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh1 })
       | _ => .inl none
     else
       match stk with
       | _ :: p2 :: p1 :: .heapRef addr :: rest =>
         let jh1 := st.jvmHeap.setFast addr (.instance caeClsAppUiFactory
-          [("composeLifePreferences", p1), ("uiGraph", p2)])
+          [("composeLifePreferences", p1), ("uiWithLoadedPreferencesGraphFactory", p2)])
         .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh1 })
       | _ => .inl none
   | "com/alexvanyo/composelife/ui/app/ComposeLifeAppUi$MetroFactory$Companion", stk =>
@@ -931,14 +931,14 @@ private def caeStepInvokeDynamic (st : CaeState) (_bootstrap _name _desc : Strin
   | [] =>
     Jvm.stepInvokeDynamicPopN st 0 (fun _ => .ext (.fn1 "contentKey"))
   -- ComposeLifeAppUi_V48LIbA$lambda$0$0$1 (Crossfade body, 1 captured arg)
-  | .ext (.windowSizeClass _) :: .i32 1 :: .i32 2867227684 :: _ =>
+  | .ext (.windowSizeClass _) :: .i32 1 :: .i32 1784795188 :: _ =>
     Jvm.stepInvokeDynamicPopN st 1 (fun _ => .ext (.fn3 "crossfadeBody"))
   -- ComposeLifeAppUi_V48LIbA$lambda$0 (Surface body, 2 captured args; record resolved appState)
-  | .ext (.windowSizeClass _) :: appSt :: .i32 1 :: .i32 3791442907 :: _ =>
+  | .ext (.windowSizeClass _) :: appSt :: .i32 1 :: .i32 2709010411 :: _ =>
     let st' := { st with heap := { st.heap with lastSurfaceAppState := some appSt } }
     Jvm.stepInvokeDynamicPopN st' 2 (fun _ => .ext (.fn2 "surfaceBody"))
   -- ComposeLifeAppUi_V48LIbA$lambda$0$0 (LookaheadScope body, 2 captured args)
-  | .ext (.windowSizeClass _) :: _ :: .i32 1 :: .i32 2883704602 :: _ =>
+  | .ext (.windowSizeClass _) :: _ :: .i32 1 :: .i32 1801272106 :: _ =>
     Jvm.stepInvokeDynamicPopN st 2 (fun _ => .ext (.fn3 "lookaheadBody"))
   -- ComposeLifeAppUiWithLoadedPreferences$lambda$1$0$0$0 (CellUniverse Surface body, 3 captured args)
   | _ :: .ext (.windowSizeClass _) :: .ext (.cellUniversePane _) :: .i32 1 :: .i32 3638291178 :: _ =>
@@ -1023,14 +1023,14 @@ theorem cae_appUi_init_equiv :
                   (2, .ext (.provider "uiGraph" 2))] jh0) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "composeLifePreferences" = some (.ext (.provider "prefs" 1)) ∧
-      endSt.jvmHeap.readField? (.heapRef 0) "uiGraph" = some (.ext (.provider "uiGraph" 2)) := by
+      endSt.jvmHeap.readField? (.heapRef 0) "uiWithLoadedPreferencesGraphFactory" = some (.ext (.provider "uiGraph" 2)) := by
   jvm_prove
 
 theorem cae_appUi_invoke_explicit_equiv (winSize : UInt64) :
     let jh0 : Jvm.JvmHeap CaeExt :=
       { objects := #[.instance caeClsAppUi
           [("composeLifePreferences", .ext (.provider "prefs" 1)),
-           ("uiGraph", .ext (.provider "uiGraph" 2))]] }
+           ("uiWithLoadedPreferencesGraphFactory", .ext (.provider "uiGraph" 2))]] }
     ∃ endSt,
       Jvm.runJvmRes caeHooks 160 ComposeLifeAppUi_invoke_prog
         (caeInit [(0, .heapRef 0), (1, .ext (.windowSizeClass 1)), (2, .i64 winSize),
@@ -1045,7 +1045,7 @@ theorem cae_appUi_invoke_defaults_equiv (winSize : UInt64) :
     let jh0 : Jvm.JvmHeap CaeExt :=
       { objects := #[.instance caeClsAppUi
           [("composeLifePreferences", .ext (.provider "prefs" 1)),
-           ("uiGraph", .ext (.provider "uiGraph" 2))]] }
+           ("uiWithLoadedPreferencesGraphFactory", .ext (.provider "uiGraph" 2))]] }
     ∃ endSt,
       Jvm.runJvmRes caeHooks 160 ComposeLifeAppUi_invoke_prog
         (caeInit [(0, .heapRef 0), (1, .ext (.windowSizeClass 1)), (2, .i64 winSize),
@@ -1075,7 +1075,7 @@ theorem cae_appUi_init_synthetic_equiv :
                   (2, .ext (.provider "uiGraph" 2)), (3, .null)] jh0) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "composeLifePreferences" = some (.ext (.provider "prefs" 1)) ∧
-      endSt.jvmHeap.readField? (.heapRef 0) "uiGraph" = some (.ext (.provider "uiGraph" 2)) := by
+      endSt.jvmHeap.readField? (.heapRef 0) "uiWithLoadedPreferencesGraphFactory" = some (.ext (.provider "uiGraph" 2)) := by
   jvm_prove
 
 theorem cae_appUi_clinit_equiv :
@@ -1091,13 +1091,13 @@ theorem cae_appUiFactory_invoke_equiv :
           .instance caeClsAppUiFactoryComp [],
           .instance caeClsAppUiFactory
             [("composeLifePreferences", .ext (.provider "prefs" 1)),
-             ("uiGraph", .ext (.provider "uiGraph" 2))]]
+             ("uiWithLoadedPreferencesGraphFactory", .ext (.provider "uiGraph" 2))]]
         statics := [(caeClsAppUiFactory, "Companion", .heapRef 0)] }
     ∃ endSt,
       Jvm.runJvmRes caeHooks 20 ComposeLifeAppUi_MetroFactory_invoke_prog
         (caeInit [(0, .heapRef 1)] jh0) = some (.heapRef 2, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 2) "composeLifePreferences" = some (.ext (.provider "prefs" 1)) ∧
-      endSt.jvmHeap.readField? (.heapRef 2) "uiGraph" = some (.ext (.provider "uiGraph" 2)) := by
+      endSt.jvmHeap.readField? (.heapRef 2) "uiWithLoadedPreferencesGraphFactory" = some (.ext (.provider "uiGraph" 2)) := by
   jvm_prove
 
 theorem cae_appUiFactory_init_equiv :
@@ -1108,7 +1108,7 @@ theorem cae_appUiFactory_init_equiv :
                   (2, .ext (.provider "uiGraph" 2))] jh0) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "composeLifePreferences" = some (.ext (.provider "prefs" 1)) ∧
-      endSt.jvmHeap.readField? (.heapRef 0) "uiGraph" = some (.ext (.provider "uiGraph" 2)) := by
+      endSt.jvmHeap.readField? (.heapRef 0) "uiWithLoadedPreferencesGraphFactory" = some (.ext (.provider "uiGraph" 2)) := by
   jvm_prove
 
 theorem cae_appUiFactory_create_static_equiv :
@@ -1120,7 +1120,7 @@ theorem cae_appUiFactory_create_static_equiv :
         (caeInit [(0, .ext (.provider "prefs" 1)), (1, .ext (.provider "uiGraph" 2))] jh0) =
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 1) "composeLifePreferences" = some (.ext (.provider "prefs" 1)) ∧
-      endSt.jvmHeap.readField? (.heapRef 1) "uiGraph" = some (.ext (.provider "uiGraph" 2)) := by
+      endSt.jvmHeap.readField? (.heapRef 1) "uiWithLoadedPreferencesGraphFactory" = some (.ext (.provider "uiGraph" 2)) := by
   jvm_prove
 
 theorem cae_appUiFactory_newInstance_static_equiv :
@@ -1132,19 +1132,19 @@ theorem cae_appUiFactory_newInstance_static_equiv :
         (caeInit [(0, .ext (.provider "prefs" 1)), (1, .ext (.provider "uiGraph" 2))] jh0) =
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 1) "composeLifePreferences" = some (.ext (.provider "prefs" 1)) ∧
-      endSt.jvmHeap.readField? (.heapRef 1) "uiGraph" = some (.ext (.provider "uiGraph" 2)) := by
+      endSt.jvmHeap.readField? (.heapRef 1) "uiWithLoadedPreferencesGraphFactory" = some (.ext (.provider "uiGraph" 2)) := by
   jvm_prove
 
 theorem cae_appUiFactory_invoke_bridge_equiv :
     let jh0 : Jvm.JvmHeap CaeExt :=
       { objects := #[.instance caeClsAppUiFactory
           [("composeLifePreferences", .ext (.provider "prefs" 1)),
-           ("uiGraph", .ext (.provider "uiGraph" 2))]] }
+           ("uiWithLoadedPreferencesGraphFactory", .ext (.provider "uiGraph" 2))]] }
     ∃ endSt,
       Jvm.runJvmRes caeHooks 20 ComposeLifeAppUi_MetroFactory_invoke_1_prog
         (caeInit [(0, .heapRef 0)] jh0) = some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 1) "composeLifePreferences" = some (.ext (.provider "prefs" 1)) ∧
-      endSt.jvmHeap.readField? (.heapRef 1) "uiGraph" = some (.ext (.provider "uiGraph" 2)) := by
+      endSt.jvmHeap.readField? (.heapRef 1) "uiWithLoadedPreferencesGraphFactory" = some (.ext (.provider "uiGraph" 2)) := by
   jvm_prove
 
 theorem cae_appUiFactory_init_synthetic_equiv :
@@ -1181,7 +1181,7 @@ theorem cae_appUiFactoryComp_create_equiv :
                   (2, .ext (.provider "uiGraph" 2))] jh0) =
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 1) "composeLifePreferences" = some (.ext (.provider "prefs" 1)) ∧
-      endSt.jvmHeap.readField? (.heapRef 1) "uiGraph" = some (.ext (.provider "uiGraph" 2)) := by
+      endSt.jvmHeap.readField? (.heapRef 1) "uiWithLoadedPreferencesGraphFactory" = some (.ext (.provider "uiGraph" 2)) := by
   jvm_prove
 
 theorem cae_appUiFactoryComp_newInstance_equiv :
@@ -1192,7 +1192,7 @@ theorem cae_appUiFactoryComp_newInstance_equiv :
                   (2, .ext (.provider "uiGraph" 2))] jh0) =
         some (.heapRef 1, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 1) "composeLifePreferences" = some (.ext (.provider "prefs" 1)) ∧
-      endSt.jvmHeap.readField? (.heapRef 1) "uiGraph" = some (.ext (.provider "uiGraph" 2)) := by
+      endSt.jvmHeap.readField? (.heapRef 1) "uiWithLoadedPreferencesGraphFactory" = some (.ext (.provider "uiGraph" 2)) := by
   jvm_prove
 
 theorem cae_appUiFactoryComp_init_synthetic_equiv :

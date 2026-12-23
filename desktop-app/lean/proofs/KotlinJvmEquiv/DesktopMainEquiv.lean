@@ -37,10 +37,10 @@ private def dmClsSingletons : String :=
   "com/alexvanyo/composelife/ComposableSingletons$MainKt"
 
 private def dmClsAppGraphDispose : String :=
-  "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161379260$lambda$0$2$0$$inlined$onDispose$1"
+  "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161379260$lambda$0$1$0$$inlined$onDispose$1"
 
 private def dmClsUiGraphDispose : String :=
-  "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161379260$lambda$0$6$1$0$1$0$$inlined$onDispose$1"
+  "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161379260$lambda$0$5$1$0$1$0$$inlined$onDispose$1"
 
 private def dmClsUiGraphArgs : String :=
   "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda$-1161379260$1$3$1$1$uiGraph$1$1"
@@ -80,7 +80,7 @@ inductive DmExt where
   | localClipboard
   | localNavEventDispatcherOwner
   | emptyCloseable
-  | globalGraphCompanion
+  | desktopAppGraphCompanion
   | traceDriver
   | tracer
   | eventMetadataCloseable (category name : String)
@@ -88,7 +88,6 @@ inductive DmExt where
   | traceCloseable (name : String)
   | applicationScope (id : Nat)
   | frameWindowScope (id : Nat)
-  | globalGraph (id : Nat)
   | applicationGraph (id : Nat)
   | uiGraph (id : Nat)
   | composeLifeAppUi (id : Nat)
@@ -119,14 +118,13 @@ structure DmHeap where
   composerChanged : Bool := true
   clipboardId : Nat := 7
   windowSizeClassId : Nat := 11
-  initialGlobalGraphId : Nat := 1
+  initialAppGraphId : Nat := 1
   initialWindowStateId : Nat := 3
   initialWindowSize : UInt64 := 0x0320000002580000
   initialRetainedStoreId : Nat := 5
   mainCalled : Bool := false
   applicationLaunched : Option (UInt32 × DmVal × UInt32) := none
   lastFunRefMeta : Option (UInt32 × String × String × String) := none
-  globalGraphCreated : Bool := false
   appGraphCreated : Option DmVal := none
   uiGraphCreated : Option DmVal := none
   appGraphDisposeRegistered : Option Nat := none
@@ -182,13 +180,10 @@ private def dmIsSubtypeOf (sub sup : String) : Bool :=
 private def dmExtCheckCast (cls : String) (ext : DmExt) : Option DmVal :=
   match cls, ext with
   | "java/lang/Object", _ => some (.ext ext)
-  | "com/alexvanyo/composelife/ComposeLifeApplicationCtx", .applicationGraph _ => some (.ext ext)
-  | "com/alexvanyo/composelife/MainInjectCtx", .uiGraph _ => some (.ext ext)
   | "com/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider", .uiGraph _ => some (.ext ext)
-  | "com/alexvanyo/composelife/scopes/UiGraph$Factory", .applicationGraph _ => some (.ext ext)
-  | "com/alexvanyo/composelife/scopes/UiGraph", .uiGraph _ => some (.ext ext)
-  | "com/alexvanyo/composelife/scopes/ApplicationGraph$Factory", .globalGraph _ => some (.ext ext)
-  | "com/alexvanyo/composelife/GlobalGraph$Factory", .globalGraphCompanion => some (.ext ext)
+  | "com/alexvanyo/composelife/DesktopUiGraph", .uiGraph _ => some (.ext ext)
+  | "com/alexvanyo/composelife/DesktopUiGraph$Factory", .applicationGraph _ => some (.ext ext)
+  | "com/alexvanyo/composelife/DesktopApplicationGraph$Factory", .desktopAppGraphCompanion => some (.ext ext)
   | "androidx/compose/runtime/CompositionLocal", .localClipboard => some (.ext ext)
   | "androidx/compose/ui/platform/Clipboard", .clipboard _ => some (.ext ext)
   | "androidx/compose/runtime/retain/RetainedValuesStore", .retainedValuesStore _ => some (.ext ext)
@@ -223,7 +218,7 @@ private def dmResolveStatic (_st : DmState) (cls field _desc : String) : Option 
   | "Companion" =>
     match cls with
     | "androidx/compose/runtime/Composer" => some (.ext .composerCompanion)
-    | "com/alexvanyo/composelife/GlobalGraph" => some (.ext .globalGraphCompanion)
+    | "com/alexvanyo/composelife/DesktopApplicationGraph" => some (.ext .desktopAppGraphCompanion)
     | _ => none
   | "$stable" => some (.i32 8)
   | "lambda$-1161379260" =>
@@ -261,7 +256,7 @@ private def dmStepInvokeDynamic (st : DmState) (bsmKind _bsmArg desc : String) :
       match caps with
       | [.ext (.applicationGraph id)] => .ext (.lambdaFn (.appGraphDispose id))
       | _ => .ext (.lambdaFn (.appGraphDispose 0))
-    | 115 => Jvm.stepInvokeDynamicPopN st 2 fun caps =>
+    | 116 => Jvm.stepInvokeDynamicPopN st 2 fun caps =>
       match caps with
       | [.ext (.windowState wsId _), .ext (.uiGraph uiId)] =>
         .ext (.lambdaFn (.themeContent uiId wsId))
@@ -402,10 +397,6 @@ private def dmStepInvokeStatic (st : DmState) (cls method _desc : String) :
           stack := rest
           heap := { st.heap with renderedAppUi := some (appUiId, wscId, winSz) } })
       else .inr none
-    | "getComposeLifeApplicationCtx", .ext (.applicationGraph id) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.applicationGraph id) :: rest })
-    | "getMainInjectCtx", .ext (.uiGraph id) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.uiGraph id) :: rest })
     | "DisposableEffect", _ :: _ :: effect :: key :: rest =>
       .inl (some { st with
         pc := st.pc + 1
@@ -461,8 +452,8 @@ private def dmStepInvokeStatic (st : DmState) (cls method _desc : String) :
         stack := .ext (.retainedValuesStore st.heap.initialRetainedStoreId) :: rest })
     | "rememberUpdatedState", _ :: _ :: .heapRef addr :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.stateOfRef addr) :: rest })
-    | "lambda__1161379260$lambda$0$5", .ext (.stateOfRef addr) :: rest
-    | "access$lambda__1161379260$lambda$0$5", .ext (.stateOfRef addr) :: rest =>
+    | "lambda__1161379260$lambda$0$4", .ext (.stateOfRef addr) :: rest
+    | "access$lambda__1161379260$lambda$0$4", .ext (.stateOfRef addr) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest })
     | "Window",
       _ :: _ :: _ :: _ :: content :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: .str title :: _ ::
@@ -545,15 +536,10 @@ private def dmStepInvokeInterface (st : DmState) (_cls method _desc : String) :
     .inl (some { st with pc := st.pc + 1, stack := .ext (.uiUpdatables id) :: rest })
   | "getAppUpdatables", .ext (.applicationGraph id) :: rest =>
     .inl (some { st with pc := st.pc + 1, stack := .ext (.appUpdatables id) :: rest })
-  | "create", .ext .tracer :: .ext .globalGraphCompanion :: rest =>
+  | "create", argsVal :: .ext .tracer :: .ext .desktopAppGraphCompanion :: rest =>
     .inl (some { st with
       pc := st.pc + 1
-      stack := .ext (.globalGraph st.heap.initialGlobalGraphId) :: rest
-      heap := { st.heap with globalGraphCreated := true } })
-  | "create", argsVal :: .ext (.globalGraph id) :: rest =>
-    .inl (some { st with
-      pc := st.pc + 1
-      stack := .ext (.applicationGraph id) :: rest
+      stack := .ext (.applicationGraph st.heap.initialAppGraphId) :: rest
       heap := { st.heap with appGraphCreated := some argsVal } })
   | "create", argsVal :: .ext (.applicationGraph id) :: rest =>
     .inl (some { st with
@@ -690,7 +676,7 @@ theorem navigationEventDispatcherOwner_1_1_fallback_lambda_equiv
       endSt.heap.host.exited = true := by
   jvm_prove
 
-/-! ### 2. `MainKt` Entry Points & Graph Contribution Casts (4 methods) -/
+/-! ### 2. `MainKt` Entry Points (2 methods) -/
 
 /-- `MainKt.main()` fetches `ComposableSingletons$MainKt.getLambda$-1161379260$ComposeLife_desktop_app()`
     and launches Desktop Compose `application$default(exitProcessOnExit = false, content, mask = 1)`. -/
@@ -706,22 +692,6 @@ theorem mainKt_main_1_equiv :
     ∃ endSt,
       Jvm.runJvmRes dmHooks 15 MainKt_main_1_prog (dmInit []) = some (.unit, endSt) ∧
       endSt.heap.mainCalled = true := by
-  jvm_prove
-
-/-- `ApplicationGraph.composeLifeApplicationCtx` checks non-null and casts to `ComposeLifeApplicationCtx`. -/
-theorem mainKt_getComposeLifeApplicationCtx_equiv (appGraphId : Nat) :
-    ∃ endSt,
-      Jvm.runJvmRes dmHooks 15 MainKt_getComposeLifeApplicationCtx_prog
-        (dmInit [(0, .ext (.applicationGraph appGraphId))]) =
-        some (.ext (.applicationGraph appGraphId), endSt) := by
-  jvm_prove
-
-/-- `UiGraph.mainInjectCtx` checks non-null and casts to `MainInjectCtx`. -/
-theorem mainKt_getMainInjectCtx_equiv (uiGraphId : Nat) :
-    ∃ endSt,
-      Jvm.runJvmRes dmHooks 15 MainKt_getMainInjectCtx_prog
-        (dmInit [(0, .ext (.uiGraph uiGraphId))]) =
-        some (.ext (.uiGraph uiGraphId), endSt) := by
   jvm_prove
 
 /-! ### 3. Graph Argument Anonymous Objects (`uiGraph$1$1` & `applicationGraph$1$1`) -/
@@ -801,36 +771,36 @@ theorem composableSingletons_getLambda_equiv :
         some (.ext (.composableLambda 3133588036 false .appEntry), endSt) := by
   jvm_prove
 
-/-- `lambda_0$5` unwraps `val currentExitApplication by rememberUpdatedState(::exitApplication)`
+/-- `lambda_0$4` unwraps `val currentExitApplication by rememberUpdatedState(::exitApplication)`
     via `State.getValue()` and checks cast to `KFunction`. -/
-theorem composableSingletons_lambda_0_5_equiv (scopeId : Nat) :
+theorem composableSingletons_lambda_0_4_equiv (scopeId : Nat) :
     let jh0 := (({} : Jvm.JvmHeap DmExt).allocFast
       (.instance dmClsExitAppRef [("receiver", .ext (.applicationScope scopeId))])).2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 25
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_prog
+        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_4_prog
         (dmInit [(0, .ext (.stateOfRef 0))] jh0) =
         some (.heapRef 0, endSt) := by
   jvm_prove
 
-/-- Synthetic accessor `access$lambda__1161379260$lambda$0$5` delegates to `lambda_0$5`,
+/-- Synthetic accessor `access$lambda__1161379260$lambda$0$4` delegates to `lambda_0$4`,
     returning the captured `::exitApplication` `KFunction`. -/
-theorem composableSingletons_access_lambda_0_5_equiv (scopeId : Nat) :
+theorem composableSingletons_access_lambda_0_4_equiv (scopeId : Nat) :
     let jh0 := (({} : Jvm.JvmHeap DmExt).allocFast
       (.instance dmClsExitAppRef [("receiver", .ext (.applicationScope scopeId))])).2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 15
-        ComposableSingletons_MainKt_access_lambda__1161379260_lambda_0_5_prog
+        ComposableSingletons_MainKt_access_lambda__1161379260_lambda_0_4_prog
         (dmInit [(0, .ext (.stateOfRef 0))] jh0) =
         some (.heapRef 0, endSt) := by
   jvm_prove
 
 /-- `DisposableEffect(applicationGraph)` body registers `onDispose { applicationGraph.close() }`,
     returning a `DisposableEffectResult` capturing `applicationGraph`. -/
-theorem composableSingletons_lambda_0_2_0_onDispose_equiv (appGraphId scopeId : Nat) :
+theorem composableSingletons_lambda_0_1_0_onDispose_equiv (appGraphId scopeId : Nat) :
     ∃ endSt,
       Jvm.runJvmRes dmHooks 25
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_2_0_prog
+        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_1_0_prog
         (dmInit [(0, .ext (.applicationGraph appGraphId)), (1, .ext (.disposableEffectScope scopeId))]) =
         some (.heapRef 0, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$applicationGraph$inlined" =
@@ -840,10 +810,10 @@ theorem composableSingletons_lambda_0_2_0_onDispose_equiv (appGraphId scopeId : 
 
 /-- `DisposableEffect(uiGraph)` body registers `onDispose { uiGraph.close() }`,
     returning a `DisposableEffectResult` capturing `uiGraph`. -/
-theorem composableSingletons_lambda_0_6_1_0_1_0_onDispose_equiv (uiGraphId scopeId : Nat) :
+theorem composableSingletons_lambda_0_5_1_0_1_0_onDispose_equiv (uiGraphId scopeId : Nat) :
     ∃ endSt,
       Jvm.runJvmRes dmHooks 25
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_6_1_0_1_0_prog
+        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_0_1_0_prog
         (dmInit [(0, .ext (.uiGraph uiGraphId)), (1, .ext (.disposableEffectScope scopeId))]) =
         some (.heapRef 0, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$uiGraph$inlined" =
@@ -853,16 +823,16 @@ theorem composableSingletons_lambda_0_6_1_0_1_0_onDispose_equiv (uiGraphId scope
 
 /-! ### 5. Window, CompositionLocal, RetainedValuesStore, Theme & `ComposeLifeAppUi` Wiring -/
 
-/-- Innermost `ComposeLifeTheme` content (`lambda_0$6$1$0$3$0`) delegates directly to
+/-- Innermost `ComposeLifeTheme` content (`lambda_0$5$1$0$3$0`) delegates directly to
     `ComposeLifeAppUi(windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass, windowSize = windowState.size)`
     on execute (`changed = 0`), and calls `skipToGroupEnd()` on skip (`changed = 2`). -/
-theorem composableSingletons_lambda_0_6_1_0_3_0_equiv
+theorem composableSingletons_lambda_0_5_1_0_3_0_equiv
     (uiId wsId wscId : Nat) (winSz : UInt64) (exec : Bool) :
     let hp0 : DmHeap := { windowSizeClassId := wscId }
     let changed : UInt32 := if exec then 0 else 2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 80
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_6_1_0_3_0_prog
+        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_0_3_0_prog
         (dmInit [(0, .ext (.uiGraph uiId)), (1, .ext (.windowState wsId winSz)),
           (2, .ext .composer), (3, .i32 changed)] {} hp0) =
         some (.unit, endSt) ∧
@@ -870,18 +840,18 @@ theorem composableSingletons_lambda_0_6_1_0_3_0_equiv
       endSt.heap.skippedToGroupEnd = !exec := by
   cases exec <;> jvm_prove
 
-/-- `LocalRetainedValuesStoreProvider` content (`lambda_0$6$1$0`) consumes `LocalClipboard`,
-    creates `UiGraph` with `(windowState, clipboard)`, registers `DisposableEffect(uiGraph)`,
+/-- `LocalRetainedValuesStoreProvider` content (`lambda_0$5$1$0`) consumes `LocalClipboard`,
+    creates `DesktopUiGraph` with `(windowState, clipboard)`, registers `DisposableEffect(uiGraph)`,
     launches `uiUpdatables`, and renders `ComposeLifeTheme(desktopThemeDark prefsRes systemDark)`
-    wrapping `lambda_0$6$1$0$3$0` (`ComposeLifeAppUi`). -/
-theorem composableSingletons_lambda_0_6_1_0_equiv
+    wrapping `lambda_0$5$1$0$3$0` (`ComposeLifeAppUi`). -/
+theorem composableSingletons_lambda_0_5_1_0_equiv
     (appId wsId cbId : Nat) (winSz : UInt64)
     (prefsRes : ResourceState LoadedPreferencesModel) (systemDark exec : Bool) :
     let hp0 : DmHeap := { prefsRes := prefsRes, systemDark := systemDark, clipboardId := cbId }
     let changed : UInt32 := if exec then 0 else 2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 300
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_6_1_0_prog
+        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_0_prog
         (dmInit [(0, .ext (.applicationGraph appId)), (1, .ext (.windowState wsId winSz)),
           (2, .ext .composer), (3, .i32 changed)] {} hp0) =
         some (.unit, endSt) ∧
@@ -892,19 +862,19 @@ theorem composableSingletons_lambda_0_6_1_0_equiv
       endSt.heap.themeRendered =
         (if exec then
           some (desktopThemeDark prefsRes systemDark,
-            .ext (.composableLambda 148998552 true (.themeContent appId wsId)))
+            .ext (.composableLambda 2835513341 true (.themeContent appId wsId)))
         else none) ∧
       endSt.heap.skippedToGroupEnd = !exec := by
   cases exec <;> jvm_prove
 
-/-- `CompositionLocalProvider` content (`lambda_0$6$1`) provides `retainedValuesStore` via
-    `LocalRetainedValuesStoreProvider` wrapping `lambda_0$6$1$0`. -/
-theorem composableSingletons_lambda_0_6_1_equiv
+/-- `CompositionLocalProvider` content (`lambda_0$5$1`) provides `retainedValuesStore` via
+    `LocalRetainedValuesStoreProvider` wrapping `lambda_0$5$1$0`. -/
+theorem composableSingletons_lambda_0_5_1_equiv
     (storeId appId wsId : Nat) (winSz : UInt64) (exec : Bool) :
     let changed : UInt32 := if exec then 0 else 2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 80
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_6_1_prog
+        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_prog
         (dmInit [(0, .ext (.retainedValuesStore storeId)),
           (1, .ext (.applicationGraph appId)),
           (2, .ext (.windowState wsId winSz)),
@@ -918,15 +888,15 @@ theorem composableSingletons_lambda_0_6_1_equiv
       endSt.heap.skippedToGroupEnd = !exec := by
   cases exec <;> jvm_prove
 
-/-- `Window` content (`lambda_0$6`) remembers `navigationEventDispatcherOwner` with the
+/-- `Window` content (`lambda_0$5`) remembers `navigationEventDispatcherOwner` with the
     Layer-5 `onBackCompletedFallback` lambda and provides `LocalNavigationEventDispatcherOwner`
-    wrapping `lambda_0$6$1`. -/
-theorem composableSingletons_lambda_0_6_equiv
+    wrapping `lambda_0$5$1`. -/
+theorem composableSingletons_lambda_0_5_equiv
     (refAddr storeId appId wsId fwsId : Nat) (winSz : UInt64) (exec : Bool) :
     let changed : UInt32 := if exec then 0 else 16
     ∃ endSt,
       Jvm.runJvmRes dmHooks 150
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_6_prog
+        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_prog
         (dmInit [(0, .ext (.stateOfRef refAddr)),
           (1, .ext (.retainedValuesStore storeId)),
           (2, .ext (.applicationGraph appId)),
@@ -947,7 +917,7 @@ theorem composableSingletons_lambda_0_6_equiv
   cases exec <;> jvm_prove
 
 /-- Top-level `application { ... }` body (`lambda_0`, executed with its full exception-handler table):
-    traces `createGlobalGraph` + `createApplicationGraph` (both enabled and disabled tracing paths),
+    traces `createApplicationGraph` (both enabled and disabled tracing paths),
     registers `DisposableEffect(applicationGraph)`, launches `appUpdatables`, captures
     `rememberUpdatedState(::exitApplication)`, and opens
     `Window(onCloseRequest = currentExitApplication, title = "ComposeLife", state = windowState)`. -/
@@ -955,7 +925,7 @@ theorem composableSingletons_lambda_0_equiv
     (scopeId graphId wsId storeId : Nat) (winSz : UInt64) (traceEnabled : Bool) :
     let hp0 : DmHeap := {
       traceEnabled := traceEnabled
-      initialGlobalGraphId := graphId
+      initialAppGraphId := graphId
       initialWindowStateId := wsId
       initialWindowSize := winSz
       initialRetainedStoreId := storeId }
@@ -966,15 +936,14 @@ theorem composableSingletons_lambda_0_equiv
         ComposableSingletons_MainKt_lambda__1161379260_lambda_0_prog
         (dmInit [(0, .ext (.applicationScope scopeId)), (1, .ext .composer), (2, .i32 0)] {} hp0) =
         some (.returned .unit, endSt) ∧
-      endSt.heap.globalGraphCreated = true ∧
       endSt.heap.appGraphCreated = some (.heapRef 0) ∧
       endSt.heap.traceSectionsBegun =
-        (if traceEnabled then [("startup", "createGlobalGraph"), ("startup", "createApplicationGraph")] else []) ∧
+        (if traceEnabled then [("startup", "createApplicationGraph")] else []) ∧
       endSt.heap.traceSectionsDispatched =
-        (if traceEnabled then [("startup", "createGlobalGraph"), ("startup", "createApplicationGraph")] else []) ∧
+        (if traceEnabled then [("startup", "createApplicationGraph")] else []) ∧
       endSt.heap.traceSectionsClosed =
-        (if traceEnabled then ["createGlobalGraph", "createApplicationGraph"] else []) ∧
-      endSt.heap.emptyCloseablesClosed = (if traceEnabled then 0 else 2) ∧
+        (if traceEnabled then ["createApplicationGraph"] else []) ∧
+      endSt.heap.emptyCloseablesClosed = (if traceEnabled then 0 else 1) ∧
       endSt.heap.disposableEffects =
         [(.ext (.applicationGraph graphId), .ext (.lambdaFn (.appGraphDispose graphId)))] ∧
       endSt.heap.host.appUpdatablesLaunched = true ∧

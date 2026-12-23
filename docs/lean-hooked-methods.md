@@ -18,12 +18,12 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 
 | Metric | Sum Across Modules | Unique Signatures Repo-Wide |
 |---|---:|---:|
-| **Project unverified (burndown target)** | 499 | 477 (180 classes) |
+| **Project unverified (burndown target)** | 498 | 476 (179 classes) |
 | **Project cross-module (verified upstream)** | 101 | 91 |
 | **External runtime hooks** | 1469 | 744 |
-| **Total hooked call sites** | 2069 | 1312 |
-| Self-lifted (verified in-module) | 1629 | — |
-| `jvm-lean` generic semantics | 252 | — |
+| **Total hooked call sites** | 2068 | 1311 |
+| Self-lifted (verified in-module) | 1627 | — |
+| `jvm-lean` generic semantics | 251 | — |
 
 ## Per-Module Breakdown
 
@@ -31,7 +31,7 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | `:algorithm` | [`hooked-methods.txt`](../algorithm/lean/hooked-methods.txt) | 44 | 384 | 57 | **183** | 3 | 112 | 298 |
 | `:database` | [`hooked-methods.txt`](../database/lean/hooked-methods.txt) | 13 | 32 | 4 | **13** | 0 | 15 | 28 |
-| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 6 | 20 | 2 | **12** | 2 | 43 | 57 |
+| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 6 | 18 | 1 | **11** | 2 | 43 | 56 |
 | `:geometry` | [`hooked-methods.txt`](../geometry/lean/hooked-methods.txt) | 11 | 12 | 29 | **0** | 0 | 46 | 46 |
 | `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 23 | 76 | 15 | **14** | 2 | 115 | 131 |
 | `:parameterized-string` | [`hooked-methods.txt`](../parameterized-string/lean/hooked-methods.txt) | 26 | 87 | 11 | **7** | 0 | 55 | 62 |
@@ -45,7 +45,7 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 | `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 56 | 116 | 22 | **27** | 12 | 263 | 302 |
 | `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 16 | 91 | 15 | **24** | 13 | 154 | 191 |
 | `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 46 | 138 | 13 | **33** | 12 | 101 | 146 |
-| **Total** | 16 modules | **510** | 1629 | 252 | **499** | 101 | 1469 | **2069** |
+| **Total** | 16 modules | **510** | 1627 | 251 | **498** | 101 | 1469 | **2068** |
 
 ## Top Unverified First-Party Classes (Burndown Queue)
 
@@ -94,7 +94,7 @@ First-party classes with hooked calls from verified bytecode, ranked by unique h
 | 39 | `com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput` | 4 | `:algorithm` |
 | 40 | `com/alexvanyo/composelife/model/TemporalGameOfLifeState` | 4 | `:ui-app` |
 
-_Showing top 40 of 180 unverified first-party classes. See individual `<module>/lean/hooked-methods.txt` files for the complete list._
+_Showing top 40 of 179 unverified first-party classes. See individual `<module>/lean/hooked-methods.txt` files for the complete list._
 
 ## Cross-Module `leanDependencies` Coverage
 
