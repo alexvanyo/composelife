@@ -25,17 +25,29 @@ lean {
     target = "ExternalDeps:static"
     packageName = "com.alexvanyo.composelife.externaldeps"
     dependencyBytecodeClassPaths.addAll(
+        "androidx/compose/runtime/Composer\$Companion.class",
+        "androidx/compose/runtime/RecomposeScopeImplKt.class",
+        "androidx/compose/runtime/Updater.class",
+        "androidx/compose/ui/Alignment\$Companion.class",
+        "androidx/compose/ui/geometry/OffsetKt.class",
+        "androidx/compose/ui/geometry/Rect.class",
+        "androidx/compose/ui/geometry/RectKt.class",
+        "androidx/compose/ui/node/ComposeUiNode\$Companion.class",
+        "androidx/compose/ui/unit/Dp.class",
+        "androidx/compose/ui/unit/DpOffset.class",
         "androidx/compose/ui/unit/IntOffset.class",
         "androidx/compose/ui/unit/IntOffset\$Companion.class",
+        "androidx/compose/ui/unit/IntRect.class",
         "androidx/compose/ui/unit/IntSize.class",
         "androidx/compose/ui/unit/IntSize\$Companion.class",
         "androidx/compose/ui/unit/LayoutDirection.class",
-        "androidx/compose/ui/unit/Dp.class",
-        "androidx/compose/ui/unit/DpOffset.class",
-        "androidx/compose/ui/geometry/OffsetKt.class",
-        "androidx/compose/ui/geometry/RectKt.class",
         "androidx/compose/ui/util/MathHelpersKt.class",
+        "kotlin/Pair.class",
+        "kotlin/ResultKt.class",
+        "kotlin/Triple.class",
         "kotlin/TuplesKt.class",
+        "kotlin/coroutines/intrinsics/IntrinsicsKt.class",
+        "kotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsKt.class",
     )
 }
 
@@ -45,6 +57,7 @@ kotlin {
     sourceSets {
         val desktopMain = getByName("desktopMain") {
             dependencies {
+                implementation(libs.jetbrains.compose.ui)
                 implementation(libs.jetbrains.compose.uiGeometry)
                 implementation(libs.jetbrains.compose.uiUnit)
                 implementation(libs.jetbrains.compose.uiUtil)

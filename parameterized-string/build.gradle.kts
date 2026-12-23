@@ -34,6 +34,9 @@ plugins {
 lean {
     target = "ParameterizedString:static"
     packageName = "com.alexvanyo.composelife.parameterizedstring"
+    leanDependencies.addAll(
+        ":lean-external-deps",
+    )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_jbKt.class",

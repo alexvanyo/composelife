@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   0
 #   project-cross-module: 0
-#   dependency-verified:  17
-#   external-runtime:     29
+#   dependency-verified:  29
+#   external-runtime:     17
 #   total-hooked:         46
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -30,8 +30,20 @@ invokestatic androidx/compose/ui/unit/IntSize constructor-impl (J)J [verified-in
 invokestatic androidx/compose/ui/unit/LayoutDirection values ()[Landroidx/compose/ui/unit/LayoutDirection; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/util/MathHelpersKt lerp (IIF)I [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/geometry/Rect getBottomLeft-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/geometry/Rect getBottomRight-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/geometry/Rect getCenterLeft-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/geometry/Rect getCenterRight-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/geometry/Rect getTopLeft-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/geometry/Rect getTopRight-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/unit/IntOffset$Companion getZero-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getBottomLeft-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getBottomRight-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getCenterLeft-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getCenterRight-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getTopLeft-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getTopRight-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/unit/LayoutDirection ordinal ()I [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
@@ -51,16 +63,4 @@ invokestatic kotlin/collections/CollectionsKt toSet (Ljava/lang/Iterable;)Ljava/
 invokestatic kotlin/collections/SetsKt build (Ljava/util/Set;)Ljava/util/Set;
 invokestatic kotlin/collections/SetsKt createSetBuilder ()Ljava/util/Set;
 invokevirtual androidx/compose/ui/geometry/Offset unbox-impl ()J
-invokevirtual androidx/compose/ui/geometry/Rect getBottomLeft-F1C5BW0 ()J
-invokevirtual androidx/compose/ui/geometry/Rect getBottomRight-F1C5BW0 ()J
-invokevirtual androidx/compose/ui/geometry/Rect getCenterLeft-F1C5BW0 ()J
-invokevirtual androidx/compose/ui/geometry/Rect getCenterRight-F1C5BW0 ()J
-invokevirtual androidx/compose/ui/geometry/Rect getTopLeft-F1C5BW0 ()J
-invokevirtual androidx/compose/ui/geometry/Rect getTopRight-F1C5BW0 ()J
-invokevirtual androidx/compose/ui/unit/IntRect getBottomLeft-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getBottomRight-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getCenterLeft-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getCenterRight-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getTopLeft-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getTopRight-nOcc-ac ()J
 invokevirtual java/lang/Object hashCode ()I

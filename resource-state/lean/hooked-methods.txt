@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   0
 #   project-cross-module: 0
-#   dependency-verified:  0
-#   external-runtime:     29
+#   dependency-verified:  2
+#   external-runtime:     27
 #   total-hooked:         29
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -16,6 +16,8 @@
 [project-cross-module]
 
 [dependency-verified]
+invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface java/util/Collection isEmpty ()Z
@@ -36,11 +38,9 @@ invokestatic androidx/compose/runtime/ComposerKt sourceInformationMarkerStart (L
 invokestatic androidx/compose/runtime/ComposerKt traceEventEnd ()V
 invokestatic androidx/compose/runtime/ComposerKt traceEventStart (IIILjava/lang/String;)V
 invokestatic androidx/compose/runtime/SnapshotStateKt collectAsState (Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;
-invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
 invokestatic kotlin/collections/ArraysKt toList ([Ljava/lang/Object;)Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt first (Ljava/util/List;)Ljava/lang/Object;
-invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object;
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object;
 invokestatic kotlinx/coroutines/flow/FlowKt catch (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function3;)Lkotlinx/coroutines/flow/Flow;
 invokestatic kotlinx/coroutines/flow/FlowKt first (Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
