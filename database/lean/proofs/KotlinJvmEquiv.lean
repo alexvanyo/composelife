@@ -18,12 +18,14 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.IdsAndAdapters
 import proofs.KotlinJvmEquiv.QueriesWrappers
+import proofs.KotlinJvmEquiv.CellStateQueries
+import proofs.KotlinJvmEquiv.PatternCollectionQueries
 
 /-!
 # Root JVM Bytecode Equivalence Audit for `:database`
 
-Aggregates all JVM bytecode formal verification theorems across the 13 core
-`:database` classes (80 methods) and verifies zero custom axioms and 100%
+Aggregates all JVM bytecode formal verification theorems across the 24 core
+`:database` classes (167 methods) and verifies zero custom axioms and 100%
 lifted-program coverage via `#audit_jvm_equiv_axioms`.
 -/
 

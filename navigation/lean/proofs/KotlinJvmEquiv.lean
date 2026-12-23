@@ -25,6 +25,7 @@ import proofs.KotlinJvmEquiv.SceneStrategy
 import proofs.KotlinJvmEquiv.SceneSetupDecorator
 import proofs.KotlinJvmEquiv.NavEntryDecorators
 import proofs.KotlinJvmEquiv.DecoratedNavEntries
+import proofs.KotlinJvmEquiv.SurrogatesAndNavState
 
 namespace Navigation.KotlinJvmVerification
 

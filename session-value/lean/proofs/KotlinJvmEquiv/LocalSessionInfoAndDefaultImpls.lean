@@ -1162,4 +1162,53 @@ theorem sessionValueHolder_DefaultImpls_setValue_default_superCall_traps
          (3, .i32 mask), (4, .str superTag)] hp {}) = none := by
   rfl
 
+/-! ### `SessionValueHolder` (1 method: `setValue$default`) -/
+
+theorem sessionValueHolder_setValue_default_equiv
+    (hid v : Nat) (vid : Uuid) (mask : UInt32) (hp : HolderHeap) :
+    ∃ endSt,
+      Jvm.runJvmRes localSessionInfoBaseHooks 25 SessionValueHolder_setValue_default_prog
+        (initHolderJvmState
+          [(0, .ext (.holderRef hid)), (1, .ext (.obj v)), (2, .ext (.uuid vid)),
+           (3, .i32 mask), (4, .null)] hp {}) =
+        some (.unit, endSt) ∧
+      endSt.heap.lastHolderSetValue =
+        some (hid, v, if (mask &&& 2) == 0 then vid else hp.nextRandomUuid) ∧
+      endSt.heap.nextRandomUuid =
+        if (mask &&& 2) == 0 then hp.nextRandomUuid else advanceUuid hp.nextRandomUuid := by
+  let st0 : HState := initHolderJvmState
+    [(0, .ext (.holderRef hid)), (1, .ext (.obj v)), (2, .ext (.uuid vid)),
+     (3, .i32 mask), (4, .null)] hp {}
+  have h0to10 :
+      Jvm.runJvmRes localSessionInfoBaseHooks 25 SessionValueHolder_setValue_default_prog st0 =
+      Jvm.runJvmRes localSessionInfoBaseHooks 20 SessionValueHolder_setValue_default_prog
+        ⟨10, [.i32 (mask &&& 2)], st0.locals, st0.jvmHeap, st0.heap⟩ := rfl
+  rw [h0to10, runJvmRes_step_ifeq localSessionInfoBaseHooks 19 _ 10 14 (mask &&& 2) [] st0.locals st0.jvmHeap st0.heap rfl rfl]
+  cases hbit : (mask &&& 2 == 0) with
+  | true =>
+    simp only [↓reduceIte]
+    exact ⟨_, rfl, rfl, rfl⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨_, rfl, rfl, rfl⟩
+
+theorem sessionValueHolder_setValue_default_randomDefault_equiv
+    (hid v : Nat) (hp : HolderHeap) :
+    ∃ endSt,
+      Jvm.runJvmRes localSessionInfoBaseHooks 25 SessionValueHolder_setValue_default_prog
+        (initHolderJvmState
+          [(0, .ext (.holderRef hid)), (1, .ext (.obj v)), (2, .null), (3, .i32 2), (4, .null)] hp {}) =
+        some (.unit, endSt) ∧
+      endSt.heap.lastHolderSetValue = some (hid, v, hp.nextRandomUuid) ∧
+      endSt.heap.nextRandomUuid = advanceUuid hp.nextRandomUuid := by
+  exact ⟨_, rfl, rfl, rfl⟩
+
+theorem sessionValueHolder_setValue_default_superCall_traps
+    (hid v : Nat) (vid : Uuid) (mask : UInt32) (superTag : String) (hp : HolderHeap) :
+    Jvm.runJvmRes localSessionInfoBaseHooks 25 SessionValueHolder_setValue_default_prog
+      (initHolderJvmState
+        [(0, .ext (.holderRef hid)), (1, .ext (.obj v)), (2, .ext (.uuid vid)),
+         (3, .i32 mask), (4, .str superTag)] hp {}) = none := by
+  rfl
+
 end SessionValue.KotlinJvmVerification

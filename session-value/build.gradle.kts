@@ -64,6 +64,7 @@ lean {
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl\$Surrogate.class",
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl\$Surrogate\$Companion.class",
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl\$Surrogate\$\$serializer.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolder.class",
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolder\$DefaultImpls.class",
     )
     entries {

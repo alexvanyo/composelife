@@ -55,6 +55,17 @@ lean {
         "com/alexvanyo/composelife/database/CellStateQueriesWrapper\$upsertCellState\$2.class",
         "com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper.class",
         "com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper\$insertPatternCollection\$2.class",
+        "com/alexvanyo/composelife/database/CellStateQueries.class",
+        "com/alexvanyo/composelife/database/CellStateQueries\$GetCellStateByIdQuery.class",
+        "com/alexvanyo/composelife/database/CellStateQueries\$GetCellStatesByPatternCollectionIdQuery.class",
+        "com/alexvanyo/composelife/database/CellStateQueries\$deleteCellState\$1.class",
+        "com/alexvanyo/composelife/database/CellStateQueries\$insertCellState\$1.class",
+        "com/alexvanyo/composelife/database/CellStateQueries\$updateCellState\$1.class",
+        "com/alexvanyo/composelife/database/PatternCollectionQueries.class",
+        "com/alexvanyo/composelife/database/PatternCollectionQueries\$GetPatternCollectionByIdQuery.class",
+        "com/alexvanyo/composelife/database/PatternCollectionQueries\$deletePatternCollection\$1.class",
+        "com/alexvanyo/composelife/database/PatternCollectionQueries\$insertPatternCollection\$1.class",
+        "com/alexvanyo/composelife/database/PatternCollectionQueries\$updatePatternCollection\$1.class",
     )
 }
 

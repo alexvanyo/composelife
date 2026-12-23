@@ -59,6 +59,13 @@ lean {
         "com/alexvanyo/composelife/navigation/DecoratedNavEntriesKt.class",
         "com/alexvanyo/composelife/navigation/RetainedValuesStoreNavEntryDecorator.class",
         "com/alexvanyo/composelife/navigation/RetainedValuesStoreNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation/BackstackEntrySurrogate.class",
+        "com/alexvanyo/composelife/navigation/BackstackEntrySurrogate\$Companion.class",
+        "com/alexvanyo/composelife/navigation/BackstackEntrySurrogate\$\$serializer.class",
+        "com/alexvanyo/composelife/navigation/ValueAsSurrogate.class",
+        "com/alexvanyo/composelife/navigation/ValueAsSurrogate\$Companion.class",
+        "com/alexvanyo/composelife/navigation/ValueAsSurrogate\$\$serializer.class",
+        "com/alexvanyo/composelife/navigation/NavigationStateKt.class",
     )
 }
 
