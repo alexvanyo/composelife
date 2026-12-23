@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   90
 #   project-cross-module: 46
+#   dependency-verified:  0
 #   external-runtime:     207
 #   total-hooked:         343
 #
@@ -149,6 +150,8 @@ invokevirtual com/alexvanyo/composelife/ui/cells/SelectionState$Selection getCel
 invokevirtual com/alexvanyo/composelife/ui/cells/SelectionState$Selection getOffset-nOcc-ac ()J [verified-in:ui-cells, lean-dep]
 invokevirtual com/alexvanyo/composelife/ui/mobile/component/ListDetailSceneStrategy then (Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy;)Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy; [verified-in:ui-mobile, lean-dep]
 invokevirtual com/alexvanyo/composelife/ui/util/TargetState$Single getCurrent ()Ljava/lang/Object; [verified-in:ui-common, lean-dep]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/foundation/layout/BoxScope align (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/Alignment;)Landroidx/compose/ui/Modifier;

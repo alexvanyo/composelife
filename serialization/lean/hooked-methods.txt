@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   1
 #   project-cross-module: 0
+#   dependency-verified:  0
 #   external-runtime:     38
 #   total-hooked:         39
 #
@@ -14,6 +15,8 @@
 invokespecial com/alexvanyo/composelife/serialization/UuidSaverKt$uuidSaver$2 <init> (Ljava/lang/Object;)V
 
 [project-cross-module]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface com/livefront/sealedenum/SealedEnum getValues ()Ljava/util/List;

@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   183
 #   project-cross-module: 3
+#   dependency-verified:  0
 #   external-runtime:     112
 #   total-hooked:         298
 #
@@ -199,6 +200,8 @@ invokevirtual com/alexvanyo/composelife/model/StepPreparation getOffsetDelta ()I
 invokestatic com/alexvanyo/composelife/geometry/GeometryExtensionsKt getMooreNeighbors--gyyYBs (J)Ljava/util/Set; [verified-in:geometry, lean-dep]
 invokestatic com/alexvanyo/composelife/geometry/IntOffset_jbKt IntOffset (II)J [verified-in:geometry, lean-dep]
 invokestatic com/alexvanyo/composelife/geometry/OffsetExtensionsKt toIntOffset (Lkotlin/Pair;)J [verified-in:geometry, lean-dep]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/MutableState setValue (Ljava/lang/Object;)V

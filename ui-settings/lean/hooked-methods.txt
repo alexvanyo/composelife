@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   33
 #   project-cross-module: 12
+#   dependency-verified:  0
 #   external-runtime:     101
 #   total-hooked:         146
 #
@@ -58,6 +59,8 @@ invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getDoNotKeepProcess ()Z [verified-in:preferences, lean-dep]
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getEnableClipboardWatching ()Z [verified-in:preferences, lean-dep]
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getEnableWindowShapeClipping ()Z [verified-in:preferences, lean-dep]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z

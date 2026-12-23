@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   14
 #   project-cross-module: 2
+#   dependency-verified:  0
 #   external-runtime:     115
 #   total-hooked:         131
 #
@@ -29,6 +30,8 @@ invokevirtual com/alexvanyo/composelife/navigation/ValueAsSurrogate$Companion se
 [project-cross-module]
 invokestatic com/alexvanyo/composelife/serialization/UuidSaverKt getUuidSaver ()Landroidx/compose/runtime/saveable/Saver; [verified-in:serialization, lean-dep]
 invokestatic com/alexvanyo/composelife/ui/util/CompositionLocalSharedTransitionScopeKt trySharedElement (Landroidx/compose/ui/Modifier;Ljava/lang/Object;Landroidx/compose/animation/BoundsTransform;Landroidx/compose/animation/SharedTransitionScope$PlaceholderSize;ZFLandroidx/compose/animation/SharedTransitionScope$OverlayClip;Landroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier; [verified-in:ui-common, lean-dep]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z

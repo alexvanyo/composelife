@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   27
 #   project-cross-module: 12
+#   dependency-verified:  0
 #   external-runtime:     263
 #   total-hooked:         302
 #
@@ -52,6 +53,8 @@ invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topEnd (Landroi
 invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topEnd (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
 invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
 invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/animation/SharedTransitionScope rememberSharedContentState (Ljava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/animation/SharedTransitionScope$SharedContentState;
