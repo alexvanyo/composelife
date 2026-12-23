@@ -44,6 +44,7 @@ lean {
         ":resource-state",
         ":database",
         ":navigation",
+        ":parameterized-string",
         ":preferences",
         ":algorithm",
         ":ui-common",

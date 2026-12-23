@@ -98,20 +98,7 @@ _Showing top 40 of 179 unverified first-party classes. See individual `<module>/
 
 ## Cross-Module `leanDependencies` Coverage
 
-Cross-module calls where the callee is verified in another module that is **not yet listed** in the caller's `leanDependencies`:
-
-| Caller Module | Verified Callee Module | Cross-Module Call Count |
-|---|---|---:|
-| `:ui-common` | `:geometry` | 12 |
-| `:ui-cells` | `:preferences` | 5 |
-| `:ui-mobile` | `:session-value` | 2 |
-| `:navigation` | `:serialization` | 1 |
-| `:navigation` | `:ui-common` | 1 |
-| `:session-value` | `:serialization` | 1 |
-| `:ui-app` | `:parameterized-string` | 1 |
-| `:ui-mobile` | `:parameterized-string` | 1 |
-| `:ui-mobile` | `:resource-state` | 1 |
-| `:ui-settings` | `:parameterized-string` | 1 |
+All cross-module verified project calls have their owning module declared in `leanDependencies`.
 
 ## External Runtime Hooks by Package
 

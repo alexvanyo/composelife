@@ -41,7 +41,7 @@ invokevirtual com/alexvanyo/composelife/sessionvalue/SessionValueState getUpstre
 invokevirtual com/alexvanyo/composelife/sessionvalue/SessionValueState getUpstreamSessionValue ()Lcom/alexvanyo/composelife/sessionvalue/SessionValue;
 
 [project-cross-module]
-invokestatic com/alexvanyo/composelife/serialization/KSerializerSaverKt saver$default (Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;ILjava/lang/Object;)Landroidx/compose/runtime/saveable/Saver; [verified-in:serialization, missing-lean-dep]
+invokestatic com/alexvanyo/composelife/serialization/KSerializerSaverKt saver$default (Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;ILjava/lang/Object;)Landroidx/compose/runtime/saveable/Saver; [verified-in:serialization, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z

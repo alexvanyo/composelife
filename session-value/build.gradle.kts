@@ -44,6 +44,7 @@ composeCompiler {
 lean {
     target = "SessionValue:static"
     packageName = "com.alexvanyo.composelife.sessionvalue"
+    leanDependencies.addAll(":serialization")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt.class",
         "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt\$rememberAsyncSessionValueHolder\$1\$1.class",

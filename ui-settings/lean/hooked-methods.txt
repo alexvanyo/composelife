@@ -47,7 +47,7 @@ invokestatic com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidK
 
 [project-cross-module]
 invokeinterface com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder getPreferences ()Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences; [verified-in:preferences, lean-dep]
-invokestatic com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt parameterizedStringResource (Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;Landroidx/compose/runtime/Composer;I)Ljava/lang/String; [verified-in:parameterized-string, missing-lean-dep]
+invokestatic com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt parameterizedStringResource (Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;Landroidx/compose/runtime/Composer;I)Ljava/lang/String; [verified-in:parameterized-string, lean-dep]
 invokestatic com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt LabeledSwitch (Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLandroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/runtime/Composer;II)V [verified-in:ui-mobile, lean-dep]
 invokestatic com/alexvanyo/composelife/ui/mobile/component/TextFieldDropdownKt TextFieldDropdown (Ljava/lang/String;Lcom/alexvanyo/composelife/ui/mobile/component/DropdownOption;Lkotlinx/collections/immutable/ImmutableList;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V [verified-in:ui-mobile, lean-dep]
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getAlgorithmChoice ()Lcom/alexvanyo/composelife/preferences/AlgorithmType; [verified-in:preferences, lean-dep]

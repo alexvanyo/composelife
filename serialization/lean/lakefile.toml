@@ -6,6 +6,7 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "Serialization"
 roots = [
+  "ComposeLife.Serialization.Contract",
   "models.SerializersModel",
   "proofs.SerializersModelProofs",
   "theorems.SerializersModelTheorems",

@@ -38,16 +38,16 @@ invokevirtual com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState getTarg
 invokevirtual com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState requireOffset-F1C5BW0 ()J
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder getPreferences ()Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences; [verified-in:preferences, missing-lean-dep]
+invokeinterface com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder getPreferences ()Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences; [verified-in:preferences, lean-dep]
 invokestatic com/alexvanyo/composelife/model/CellWindow equals-impl0 (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/IntRect;)Z [verified-in:algorithm, lean-dep]
 invokestatic com/alexvanyo/composelife/model/CellWindow getTopLeft-nOcc-ac (Landroidx/compose/ui/unit/IntRect;)J [verified-in:algorithm, lean-dep]
 invokestatic com/alexvanyo/composelife/model/CellWindow hashCode-impl (Landroidx/compose/ui/unit/IntRect;)I [verified-in:algorithm, lean-dep]
 invokestatic com/alexvanyo/composelife/model/CellWindow toString-impl (Landroidx/compose/ui/unit/IntRect;)Ljava/lang/String; [verified-in:algorithm, lean-dep]
-invokestatic com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesKt getCurrentShape (Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences;)Lcom/alexvanyo/composelife/preferences/CurrentShape; [verified-in:preferences, missing-lean-dep]
+invokestatic com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesKt getCurrentShape (Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences;)Lcom/alexvanyo/composelife/preferences/CurrentShape; [verified-in:preferences, lean-dep]
 invokevirtual com/alexvanyo/composelife/model/CellState hashCode ()I [verified-in:algorithm, lean-dep]
-invokevirtual com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle getCornerFraction ()F [verified-in:preferences, missing-lean-dep]
-invokevirtual com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle getSizeFraction ()F [verified-in:preferences, missing-lean-dep]
-invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getDisableAGSL ()Z [verified-in:preferences, missing-lean-dep]
+invokevirtual com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle getCornerFraction ()F [verified-in:preferences, lean-dep]
+invokevirtual com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle getSizeFraction ()F [verified-in:preferences, lean-dep]
+invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getDisableAGSL ()Z [verified-in:preferences, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (F)Z
