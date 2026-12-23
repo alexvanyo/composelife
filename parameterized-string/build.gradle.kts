@@ -38,11 +38,13 @@ lean {
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_jbKt.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString_jbNonAndroidKt.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedString.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString\$BasicString.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString\$BasicString\$\$serializer.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString\$BasicString\$Companion.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedString\$Companion.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument.class",
+        "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$Companion.class",
         "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument\$ParameterizedStringArg.class",
         "com/alexvanyo/composelife/parameterizedstring/" +
             "ParameterizedStringArgument\$ParameterizedStringArg\$\$serializer.class",

@@ -19,5 +19,6 @@ import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.Serializers
 import proofs.KotlinJvmEquiv.Savers
 import proofs.KotlinJvmEquiv.SurrogatingSerializerFactory
+import proofs.KotlinJvmEquiv.UuidSaverCallableRef
 
 #audit_jvm_equiv_axioms Serialization.KotlinJvmVerification Serialization.KotlinJvmBytecode
