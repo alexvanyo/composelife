@@ -22,6 +22,7 @@ import org.jetbrains.kotlin.descriptors.EffectiveVisibility
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.descriptors.Visibilities
 import org.jetbrains.kotlin.descriptors.annotations.AnnotationUseSiteTarget
+import org.jetbrains.kotlin.fir.FirImplementationDetail
 import org.jetbrains.kotlin.fir.FirSession
 import org.jetbrains.kotlin.fir.declarations.FirDeclarationOrigin
 import org.jetbrains.kotlin.fir.declarations.FirResolvePhase
@@ -376,6 +377,9 @@ class DelegatingAnnotationCall(private val delegate: FirAnnotationCall) : FirAnn
 
     override val source: KtSourceElement?
         get() = null
+
+    @FirImplementationDetail
+    override fun replaceSource(newSource: KtSourceElement?) = Unit
 
     override val typeArguments: List<FirTypeProjection>
         get() = delegate.typeArguments
