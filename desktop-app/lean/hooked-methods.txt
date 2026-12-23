@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   11
 #   project-cross-module: 2
+#   dependency-verified:  0
 #   external-runtime:     43
 #   total-hooked:         56
 #
@@ -26,6 +27,8 @@ invokestatic com/alexvanyo/composelife/ui/app/__GENERATED__CALLABLES__Kt Compose
 [project-cross-module]
 invokestatic com/alexvanyo/composelife/ui/mobile/ThemeKt ComposeLifeTheme (ZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V [verified-in:ui-mobile, lean-dep]
 invokestatic com/alexvanyo/composelife/ui/mobile/ThemeKt shouldUseDarkTheme (Lcom/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider;Landroidx/compose/runtime/Composer;I)Z [verified-in:ui-mobile, lean-dep]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z

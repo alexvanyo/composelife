@@ -84,8 +84,12 @@ class ModuleLeanConfig:
     build_file: pathlib.Path
     lean_dir: pathlib.Path
     lifted_classes: frozenset[str]
+    lifted_dependency_classes: frozenset[str]
     unlifted_methods: frozenset[str]
     lean_deps: frozenset[str]
+
+    def all_lifted_classes(self) -> frozenset[str]:
+        return self.lifted_classes | self.lifted_dependency_classes
 
 
 @dataclasses.dataclass(frozen=True)
@@ -109,6 +113,7 @@ class ModuleAuditResult:
     jvm_lean_generic: set[CallSite]
     project_unverified: set[CallSite]
     project_cross_module: dict[CallSite, tuple[tuple[str, ...], bool]]
+    dependency_verified: dict[CallSite, tuple[tuple[str, ...], bool]]
     external_runtime: set[CallSite]
     callers_by_site: dict[CallSite, set[str]]
 
@@ -116,6 +121,7 @@ class ModuleAuditResult:
         return (
             len(self.project_unverified)
             + len(self.project_cross_module)
+            + len(self.dependency_verified)
             + len(self.external_runtime)
         )
 
@@ -196,6 +202,11 @@ def parse_module_lean_config(repo_root: pathlib.Path, build_file: pathlib.Path) 
             pkg_path = epkg.replace(".", "/")
             lifted.add(f"{pkg_path}/{cap_name}LeanKt")
 
+    lifted_deps: set[str] = {
+        spec.removesuffix(".class")
+        for spec in parse_string_list_calls(joined, "dependencyBytecodeClassPaths")
+    }
+
     unlifted = frozenset(parse_string_list_calls(joined, "kotlinBytecodeUnliftedMethods"))
     lean_deps = frozenset(
         dep.lstrip(":").replace(":", "/")
@@ -208,6 +219,7 @@ def parse_module_lean_config(repo_root: pathlib.Path, build_file: pathlib.Path) 
         build_file=build_file,
         lean_dir=lean_dir,
         lifted_classes=frozenset(lifted),
+        lifted_dependency_classes=frozenset(lifted_deps),
         unlifted_methods=unlifted,
         lean_deps=lean_deps,
     )
@@ -374,18 +386,22 @@ def audit_module(
     sites, callers = parse_bytecode_invokes(bytecode_dir)
 
     class_to_modules: dict[str, list[ModuleLeanConfig]] = collections.defaultdict(list)
+    dep_class_to_modules: dict[str, list[ModuleLeanConfig]] = collections.defaultdict(list)
     for other in all_modules.values():
         for cls in other.lifted_classes:
             class_to_modules[cls].append(other)
+        for cls in other.lifted_dependency_classes:
+            dep_class_to_modules[cls].append(other)
 
     self_lifted: set[CallSite] = set()
     jvm_lean_generic: set[CallSite] = set()
     project_unverified: set[CallSite] = set()
     project_cross_module: dict[CallSite, tuple[tuple[str, ...], bool]] = {}
+    dependency_verified: dict[CallSite, tuple[tuple[str, ...], bool]] = {}
     external_runtime: set[CallSite] = set()
 
     for site in sites:
-        if site.cls in cfg.lifted_classes and not is_unlifted(
+        if site.cls in cfg.all_lifted_classes() and not is_unlifted(
             cfg.unlifted_methods, site.cls, site.method, site.desc
         ):
             self_lifted.add(site)
@@ -413,7 +429,17 @@ def audit_module(
             else:
                 project_unverified.add(site)
         else:
-            external_runtime.add(site)
+            dep_owners = sorted(
+                other.module_id
+                for other in dep_class_to_modules.get(site.cls, [])
+                if other.module_id != cfg.module_id
+                and not is_unlifted(other.unlifted_methods, site.cls, site.method, site.desc)
+            )
+            if dep_owners:
+                has_dep = any(owner in cfg.lean_deps for owner in dep_owners)
+                dependency_verified[site] = (tuple(dep_owners), has_dep)
+            else:
+                external_runtime.add(site)
 
     return ModuleAuditResult(
         config=cfg,
@@ -421,6 +447,7 @@ def audit_module(
         jvm_lean_generic=jvm_lean_generic,
         project_unverified=project_unverified,
         project_cross_module=project_cross_module,
+        dependency_verified=dependency_verified,
         external_runtime=external_runtime,
         callers_by_site=callers,
     )
@@ -434,6 +461,7 @@ def render_module_baseline(result: ModuleAuditResult) -> str:
         "# Summary:",
         f"#   project-unverified:   {len(result.project_unverified)}",
         f"#   project-cross-module: {len(result.project_cross_module)}",
+        f"#   dependency-verified:  {len(result.dependency_verified)}",
         f"#   external-runtime:     {len(result.external_runtime)}",
         f"#   total-hooked:         {result.total_hooked()}",
         "#",
@@ -452,6 +480,13 @@ def render_module_baseline(result: ModuleAuditResult) -> str:
         dep_tag = "lean-dep" if has_dep else "missing-lean-dep"
         lines.append(f"{site.format_base()} [verified-in:{owner_str}, {dep_tag}]")
 
+    lines.extend(["", "[dependency-verified]"])
+    for site in sorted(result.dependency_verified.keys(), key=lambda s: s.key()):
+        owners, has_dep = result.dependency_verified[site]
+        owner_str = ",".join(owners)
+        dep_tag = "lean-dep" if has_dep else "missing-lean-dep"
+        lines.append(f"{site.format_base()} [verified-in:{owner_str}, {dep_tag}]")
+
     lines.extend(["", "[external-runtime]"])
     for site in sorted(result.external_runtime, key=lambda s: s.key()):
         lines.append(site.format_base())
@@ -464,6 +499,7 @@ def parse_baseline_sections(text: str) -> dict[str, set[str]]:
     sections: dict[str, set[str]] = {
         "project-unverified": set(),
         "project-cross-module": set(),
+        "dependency-verified": set(),
         "external-runtime": set(),
     }
     current: str | None = None
@@ -487,7 +523,7 @@ def format_diff_message(module_id: str, baseline_path: pathlib.Path, expected_te
         f"Hooked-methods inventory mismatch for :{module_id} ({baseline_path}):",
     ]
     any_entry_diff = False
-    for sec in ("project-unverified", "project-cross-module", "external-runtime"):
+    for sec in ("project-unverified", "project-cross-module", "dependency-verified", "external-runtime"):
         added = sorted(new_sections.get(sec, set()) - old_sections.get(sec, set()))
         removed = sorted(old_sections.get(sec, set()) - new_sections.get(sec, set()))
         if added or removed:
@@ -533,11 +569,13 @@ def render_dashboard_markdown(results: list[ModuleAuditResult]) -> str:
     total_generic = sum(len(r.jvm_lean_generic) for r in results)
     total_unverified = sum(len(r.project_unverified) for r in results)
     total_cross = sum(len(r.project_cross_module) for r in results)
+    total_dep_ver = sum(len(r.dependency_verified) for r in results)
     total_external = sum(len(r.external_runtime) for r in results)
-    total_hooked = total_unverified + total_cross + total_external
+    total_hooked = total_unverified + total_cross + total_dep_ver + total_external
 
     unique_unverified: set[CallSite] = set()
     unique_cross: set[CallSite] = set()
+    unique_dep_ver: set[CallSite] = set()
     unique_external: set[CallSite] = set()
     unique_unverified_classes: dict[str, set[CallSite]] = collections.defaultdict(set)
     unverified_class_modules: dict[str, set[str]] = collections.defaultdict(set)
@@ -551,6 +589,10 @@ def render_dashboard_markdown(results: list[ModuleAuditResult]) -> str:
             unverified_class_modules[site.cls].add(r.config.gradle_path)
         for site, (owners, has_dep) in r.project_cross_module.items():
             unique_cross.add(site)
+            if not has_dep:
+                missing_lean_dep_entries.append((r.config.gradle_path, site, owners))
+        for site, (owners, has_dep) in r.dependency_verified.items():
+            unique_dep_ver.add(site)
             if not has_dep:
                 missing_lean_dep_entries.append((r.config.gradle_path, site, owners))
         for site in r.external_runtime:
@@ -568,11 +610,12 @@ def render_dashboard_markdown(results: list[ModuleAuditResult]) -> str:
         "",
         "| Category | Meaning | Burndown Goal |",
         "|---|---|---|",
-        "| **Self-lifted** | Callee class is lifted & verified inside the same module. | Already verified in-module. |",
+        "| **Self-lifted** | Callee class (first-party or lifted dependency JAR) is lifted & verified inside the same module. | Already verified in-module. |",
         "| **`jvm-lean` generic** | Handled centrally by `jvm-lean/Jvm/Semantics.lean` (tested by `JvmSemanticsDifferentialTests`). | Shared JVM operational semantics. |",
         "| **Project unverified** | First-party `com/alexvanyo/composelife/...` method whose class is **not yet lifted in any module**. | **Primary burndown target**: lift & verify the class and export its `ComposeLife.<Mod>.Contract`. |",
         "| **Project cross-module** | First-party `com/alexvanyo/composelife/...` method **lifted & verified in another module**. | Wire `leanDependencies` and consume `ComposeLife.<Mod>.Contract` (no duplicate stubs). |",
-        "| **External runtime** | Third-party / stdlib / Compose runtime method not handled generically by `jvm-lean`. | Audit in `<module>/lean/hooked-methods.txt`; promote pure JDK/Kotlin helpers into `jvm-lean`. |",
+        "| **Dependency verified** | Third-party dependency JAR class **lifted & verified in another module** via `dependencyBytecodeClassPaths`. | Wire `leanDependencies` and consume the verified dependency model. |",
+        "| **External runtime** | Third-party / stdlib / Compose runtime method not yet lifted or handled generically by `jvm-lean`. | Lift directly via `dependencyBytecodeClassPaths` or promote pure JDK/Kotlin helpers into `jvm-lean`. |",
         "",
         "## Repo-Wide Totals",
         "",
@@ -580,26 +623,28 @@ def render_dashboard_markdown(results: list[ModuleAuditResult]) -> str:
         "|---|---:|---:|",
         f"| **Project unverified (burndown target)** | {total_unverified} | {len(unique_unverified)} ({len(unique_unverified_classes)} classes) |",
         f"| **Project cross-module (verified upstream)** | {total_cross} | {len(unique_cross)} |",
+        f"| **Dependency verified (lifted JAR upstream)** | {total_dep_ver} | {len(unique_dep_ver)} |",
         f"| **External runtime hooks** | {total_external} | {len(unique_external)} |",
-        f"| **Total hooked call sites** | {total_hooked} | {len(unique_unverified | unique_cross | unique_external)} |",
+        f"| **Total hooked call sites** | {total_hooked} | {len(unique_unverified | unique_cross | unique_dep_ver | unique_external)} |",
         f"| Self-lifted (verified in-module) | {total_self} | — |",
         f"| `jvm-lean` generic semantics | {total_generic} | — |",
         "",
         "## Per-Module Breakdown",
         "",
-        "| Module | Baseline | Lifted Classes | Self-Lifted | `jvm-lean` Generic | Project Unverified | Project Cross-Module | External Runtime | Total Hooked |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Module | Baseline | Lifted Classes | Self-Lifted | `jvm-lean` Generic | Project Unverified | Project Cross-Module | Dep Verified | External Runtime | Total Hooked |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
 
     for r in results:
         baseline_rel = f"../{r.config.module_id}/lean/hooked-methods.txt"
         lines.append(
             f"| `{r.config.gradle_path}` | [`hooked-methods.txt`]({baseline_rel}) "
-            f"| {len(r.config.lifted_classes)} "
+            f"| {len(r.config.all_lifted_classes())} "
             f"| {len(r.self_lifted)} "
             f"| {len(r.jvm_lean_generic)} "
             f"| **{len(r.project_unverified)}** "
             f"| {len(r.project_cross_module)} "
+            f"| {len(r.dependency_verified)} "
             f"| {len(r.external_runtime)} "
             f"| {r.total_hooked()} |"
         )
@@ -607,11 +652,12 @@ def render_dashboard_markdown(results: list[ModuleAuditResult]) -> str:
     lines.extend(
         [
             f"| **Total** | {len(results)} modules "
-            f"| **{sum(len(r.config.lifted_classes) for r in results)}** "
+            f"| **{sum(len(r.config.all_lifted_classes()) for r in results)}** "
             f"| {total_self} "
             f"| {total_generic} "
             f"| **{total_unverified}** "
             f"| {total_cross} "
+            f"| {total_dep_ver} "
             f"| {total_external} "
             f"| **{total_hooked}** |",
             "",
@@ -760,6 +806,7 @@ def main() -> int:
         print(
             f"OK {cfg.gradle_path}: {len(result.project_unverified)} project-unverified, "
             f"{len(result.project_cross_module)} project-cross-module, "
+            f"{len(result.dependency_verified)} dependency-verified, "
             f"{len(result.external_runtime)} external-runtime "
             f"({len(result.self_lifted)} self-lifted, {len(result.jvm_lean_generic)} jvm-lean-generic)"
         )
@@ -781,11 +828,13 @@ def main() -> int:
         dashboard_path.write_text(dashboard_md, encoding="utf-8")
         total_unv = sum(len(r.project_unverified) for r in results)
         total_cross = sum(len(r.project_cross_module) for r in results)
+        total_dep = sum(len(r.dependency_verified) for r in results)
         total_ext = sum(len(r.external_runtime) for r in results)
         print(
             f"Updated {len(results)} module baselines and {dashboard_path.relative_to(repo_root)} "
             f"(project-unverified={total_unv}, project-cross-module={total_cross}, "
-            f"external-runtime={total_ext}, generic-handlers-parsed={len(generic_handlers)})."
+            f"dependency-verified={total_dep}, external-runtime={total_ext}, "
+            f"generic-handlers-parsed={len(generic_handlers)})."
         )
         return 0
 

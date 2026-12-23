@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   24
 #   project-cross-module: 13
+#   dependency-verified:  0
 #   external-runtime:     154
 #   total-hooked:         191
 #
@@ -50,6 +51,8 @@ invokestatic com/alexvanyo/composelife/ui/util/NonNegativeDoubleKt nonNegativeDo
 invokevirtual com/alexvanyo/composelife/navigation/BackstackEntry getValue ()Ljava/lang/Object; [verified-in:navigation, lean-dep]
 invokevirtual com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope getOnBack ()Lkotlin/jvm/functions/Function0; [verified-in:navigation, lean-dep]
 invokevirtual com/alexvanyo/composelife/resourcestate/ResourceState$Success getValue ()Ljava/lang/Object; [verified-in:resource-state, lean-dep]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/foundation/text/input/TextFieldDecorator Decoration (Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V

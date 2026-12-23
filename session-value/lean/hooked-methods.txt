@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   28
 #   project-cross-module: 1
+#   dependency-verified:  0
 #   external-runtime:     48
 #   total-hooked:         77
 #
@@ -42,6 +43,8 @@ invokevirtual com/alexvanyo/composelife/sessionvalue/SessionValueState getUpstre
 
 [project-cross-module]
 invokestatic com/alexvanyo/composelife/serialization/KSerializerSaverKt saver$default (Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;ILjava/lang/Object;)Landroidx/compose/runtime/saveable/Saver; [verified-in:serialization, lean-dep]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z

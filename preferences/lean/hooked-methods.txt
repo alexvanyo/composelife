@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   42
 #   project-cross-module: 0
+#   dependency-verified:  0
 #   external-runtime:     38
 #   total-hooked:         80
 #
@@ -55,6 +56,8 @@ invokevirtual com/alexvanyo/composelife/sessionvalue/SessionValue getValueId ()L
 invokevirtual com/alexvanyo/composelife/sessionvalue/SessionValue hashCode ()I
 
 [project-cross-module]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface kotlin/Lazy getValue ()Ljava/lang/Object;

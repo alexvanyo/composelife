@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   13
 #   project-cross-module: 0
+#   dependency-verified:  0
 #   external-runtime:     15
 #   total-hooked:         28
 #
@@ -26,6 +27,8 @@ invokevirtual com/alexvanyo/composelife/database/PatternCollectionQueries lastIn
 invokevirtual com/alexvanyo/composelife/database/PatternCollectionQueries updatePatternCollection-pDrpMUY (Ljava/lang/String;Lkotlin/time/Instant;Lkotlin/time/Instant;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 
 [project-cross-module]
+
+[dependency-verified]
 
 [external-runtime]
 invokespecial java/lang/Object <init> ()V

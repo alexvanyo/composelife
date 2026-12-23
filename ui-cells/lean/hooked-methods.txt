@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   25
 #   project-cross-module: 10
+#   dependency-verified:  0
 #   external-runtime:     150
 #   total-hooked:         185
 #
@@ -48,6 +49,8 @@ invokevirtual com/alexvanyo/composelife/model/CellState hashCode ()I [verified-i
 invokevirtual com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle getCornerFraction ()F [verified-in:preferences, lean-dep]
 invokevirtual com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle getSizeFraction ()F [verified-in:preferences, lean-dep]
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getDisableAGSL ()Z [verified-in:preferences, lean-dep]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (F)Z

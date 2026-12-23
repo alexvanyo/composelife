@@ -278,6 +278,7 @@ class LeanConventionPlugin :
             kotlinClassPathSpecs.set(leanExtension.kotlinBytecodeClassPaths)
             this.desktopClassesDir.set(desktopClassesDir)
             kotlinUnliftedMethods.set(leanExtension.kotlinBytecodeUnliftedMethods)
+            dependencyClassPathSpecs.set(leanExtension.dependencyBytecodeClassPaths)
             kotlinClassFiles.from(
                 provider {
                     leanExtension.kotlinBytecodeClassPaths.getOrElse(emptyList()).map { classPath ->
@@ -325,8 +326,21 @@ class LeanConventionPlugin :
         }
 
         pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+            val emptyClasspath = files()
             verifyLeanJvmBytecode.configure {
                 dependsOn("compileKotlinDesktop")
+            }
+            configurations.configureEach {
+                if (name == "desktopCompileClasspath") {
+                    val desktopCompileClasspath = this
+                    verifyLeanJvmBytecode.configure {
+                        dependencyClasspath.from(
+                            leanExtension.dependencyBytecodeClassPaths.map { specs ->
+                                if (specs.isEmpty()) emptyClasspath else desktopCompileClasspath
+                            },
+                        )
+                    }
+                }
             }
             tasks.withType(Task::class.java).named { taskName -> taskName == "desktopTest" }.configureEach {
                 // The `*VerificationTests` suites elaborate theorems against this module's Lean sources and lift
@@ -356,7 +370,8 @@ class LeanConventionPlugin :
                 dependsOn(
                     provider {
                         if (leanExtension.entries.isNotEmpty() ||
-                            leanExtension.kotlinBytecodeClassPaths.getOrElse(emptyList()).isNotEmpty()
+                            leanExtension.kotlinBytecodeClassPaths.getOrElse(emptyList()).isNotEmpty() ||
+                            leanExtension.dependencyBytecodeClassPaths.getOrElse(emptyList()).isNotEmpty()
                         ) {
                             listOf(verifyLeanJvmBytecode)
                         } else {
@@ -382,7 +397,8 @@ class LeanConventionPlugin :
                     checkLeanBuildScriptHygiene,
                     provider {
                         if (leanExtension.entries.isNotEmpty() ||
-                            leanExtension.kotlinBytecodeClassPaths.getOrElse(emptyList()).isNotEmpty()
+                            leanExtension.kotlinBytecodeClassPaths.getOrElse(emptyList()).isNotEmpty() ||
+                            leanExtension.dependencyBytecodeClassPaths.getOrElse(emptyList()).isNotEmpty()
                         ) {
                             listOf(verifyLeanJvmBytecode, checkLeanHookedMethods)
                         } else {

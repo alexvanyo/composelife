@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   0
 #   project-cross-module: 0
+#   dependency-verified:  0
 #   external-runtime:     46
 #   total-hooked:         46
 #
@@ -13,6 +14,8 @@
 [project-unverified]
 
 [project-cross-module]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/ui/unit/Density toPx-0680j_4 (F)F

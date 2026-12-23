@@ -4,6 +4,7 @@
 # Summary:
 #   project-unverified:   7
 #   project-cross-module: 0
+#   dependency-verified:  0
 #   external-runtime:     55
 #   total-hooked:         62
 #
@@ -20,6 +21,8 @@ invokevirtual com/alexvanyo/composelife/parameterizedstring/ParameterizedString 
 invokevirtual com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument$Companion serializer ()Lkotlinx/serialization/KSerializer;
 
 [project-cross-module]
+
+[dependency-verified]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z
