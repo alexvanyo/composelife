@@ -33,6 +33,9 @@ plugins {
 lean {
     target = "ResourceState:static"
     packageName = "com.alexvanyo.composelife.resourcestate"
+    leanDependencies.addAll(
+        ":lean-external-deps",
+    )
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState.class")
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState\$Loading.class")
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState\$Success.class")

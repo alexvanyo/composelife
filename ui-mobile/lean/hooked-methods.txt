@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   22
 #   project-cross-module: 15
-#   dependency-verified:  2
-#   external-runtime:     152
+#   dependency-verified:  17
+#   external-runtime:     137
 #   total-hooked:         191
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -53,8 +53,23 @@ invokevirtual com/alexvanyo/composelife/resourcestate/ResourceState$Success getV
 invokevirtual com/alexvanyo/composelife/sessionvalue/SessionValue getValue ()Ljava/lang/Object; [verified-in:session-value, lean-dep]
 
 [dependency-verified]
+invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/util/MathHelpersKt lerp (FFF)F [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/Alignment$Companion getCenterVertically ()Landroidx/compose/ui/Alignment$Vertical; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/Alignment$Companion getStart ()Landroidx/compose/ui/Alignment$Horizontal; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/Alignment$Companion getTopStart ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getApplyOnDeactivatedNodeAssertion ()Lkotlin/jvm/functions/Function1; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getConstructor ()Lkotlin/jvm/functions/Function0; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetCompositeKeyHash ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetMeasurePolicy ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetModifier ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetResolvedCompositionLocals ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/foundation/text/input/TextFieldDecorator Decoration (Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
@@ -148,12 +163,8 @@ invokestatic androidx/compose/runtime/ComposerKt traceEventStart (IIILjava/lang/
 invokestatic androidx/compose/runtime/CompositionLocalKt CompositionLocalProvider (Landroidx/compose/runtime/ProvidedValue;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
 invokestatic androidx/compose/runtime/CompositionLocalKt compositionLocalOf$default (Landroidx/compose/runtime/SnapshotMutationPolicy;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Landroidx/compose/runtime/ProvidableCompositionLocal;
 invokestatic androidx/compose/runtime/EffectsKt LaunchedEffect (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
-invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I
 invokestatic androidx/compose/runtime/SnapshotStateKt mutableStateOf$default (Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;
 invokestatic androidx/compose/runtime/SnapshotStateKt rememberUpdatedState (Ljava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;
-invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer;
-invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V
-invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V
 invokestatic androidx/compose/runtime/internal/ComposableLambdaKt composableLambdaInstance (IZLjava/lang/Object;)Landroidx/compose/runtime/internal/ComposableLambda;
 invokestatic androidx/compose/runtime/internal/ComposableLambdaKt rememberComposableLambda (IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;
 invokestatic androidx/compose/ui/ComposedModifierKt materializeModifier (Landroidx/compose/runtime/Composer;Landroidx/compose/ui/Modifier;)Landroidx/compose/ui/Modifier;
@@ -187,18 +198,7 @@ invokevirtual androidx/compose/material3/OutlinedTextFieldDefaults Container-4EF
 invokevirtual androidx/compose/material3/OutlinedTextFieldDefaults decorator (Landroidx/compose/foundation/text/input/TextFieldState;ZLandroidx/compose/foundation/text/input/TextFieldLineLimits;Landroidx/compose/foundation/text/input/OutputTransformation;Landroidx/compose/foundation/interaction/InteractionSource;Landroidx/compose/material3/TextFieldLabelPosition;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/material3/TextFieldColors;Landroidx/compose/foundation/layout/PaddingValues;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;III)Landroidx/compose/foundation/text/input/TextFieldDecorator;
 invokevirtual androidx/compose/material3/SliderDefaults colors (Landroidx/compose/runtime/Composer;I)Landroidx/compose/material3/SliderColors;
 invokevirtual androidx/compose/material3/SliderState setValue (F)V
-invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object;
 invokevirtual androidx/compose/runtime/ProvidableCompositionLocal provides (Ljava/lang/Object;)Landroidx/compose/runtime/ProvidedValue;
-invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment;
-invokevirtual androidx/compose/ui/Alignment$Companion getCenterVertically ()Landroidx/compose/ui/Alignment$Vertical;
-invokevirtual androidx/compose/ui/Alignment$Companion getStart ()Landroidx/compose/ui/Alignment$Horizontal;
-invokevirtual androidx/compose/ui/Alignment$Companion getTopStart ()Landroidx/compose/ui/Alignment;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getApplyOnDeactivatedNodeAssertion ()Lkotlin/jvm/functions/Function1;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getConstructor ()Lkotlin/jvm/functions/Function0;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetCompositeKeyHash ()Lkotlin/jvm/functions/Function2;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetMeasurePolicy ()Lkotlin/jvm/functions/Function2;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetModifier ()Lkotlin/jvm/functions/Function2;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetResolvedCompositionLocals ()Lkotlin/jvm/functions/Function2;
 invokevirtual androidx/compose/ui/semantics/Role$Companion getSwitch-o7Vup1c ()I
 invokevirtual androidx/compose/ui/text/input/ImeAction$Companion getDone-eUduSuo ()I
 invokevirtual androidx/navigation3/runtime/NavEntry Content (Landroidx/compose/runtime/Composer;I)V

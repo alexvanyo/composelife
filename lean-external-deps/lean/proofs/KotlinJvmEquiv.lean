@@ -19,5 +19,9 @@ import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.ComposeUnitIntEquiv
 import proofs.KotlinJvmEquiv.ComposeDpEquiv
 import proofs.KotlinJvmEquiv.ComposeGeomAndMathEquiv
+import proofs.KotlinJvmEquiv.KotlinStdlibEquiv
+import proofs.KotlinJvmEquiv.ComposeUiRuntimeEquiv
+import proofs.KotlinJvmEquiv.ComposeIntRectEquiv
+import proofs.KotlinJvmEquiv.ComposeRectEquiv
 
 #audit_jvm_equiv_axioms ExternalDeps.KotlinJvmVerification ExternalDeps.KotlinJvmBytecode

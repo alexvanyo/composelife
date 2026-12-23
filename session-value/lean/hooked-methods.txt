@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   4
 #   project-cross-module: 1
-#   dependency-verified:  1
-#   external-runtime:     65
+#   dependency-verified:  6
+#   external-runtime:     60
 #   total-hooked:         71
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -21,7 +21,12 @@ invokestatic com/alexvanyo/composelife/sessionvalue/SessionValueHolder setValue$
 invokestatic com/alexvanyo/composelife/serialization/KSerializerSaverKt saver$default (Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;ILjava/lang/Object;)Landroidx/compose/runtime/saveable/Saver; [verified-in:serialization, lean-dep]
 
 [dependency-verified]
+invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual kotlin/Pair component1 ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual kotlin/Pair component2 ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z
@@ -63,12 +68,10 @@ invokestatic androidx/compose/runtime/SnapshotStateKt mutableStateOf$default (Lj
 invokestatic androidx/compose/runtime/SnapshotStateKt snapshotFlow (Lkotlin/jvm/functions/Function0;)Lkotlinx/coroutines/flow/Flow;
 invokestatic androidx/compose/runtime/saveable/RememberSerializableKt rememberSerializable ([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;
 invokestatic java/lang/Boolean hashCode (Z)I
-invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
 invokestatic kotlin/collections/CollectionsKt first (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt firstOrNull (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt lastOrNull (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt removeFirst (Ljava/util/List;)Ljava/lang/Object;
-invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object;
 invokestatic kotlin/coroutines/jvm/internal/Boxing boxBoolean (Z)Ljava/lang/Boolean;
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object;
 invokestatic kotlin/jvm/internal/Intrinsics reifiedOperationMarker (ILjava/lang/String;)V
@@ -79,13 +82,10 @@ invokestatic kotlinx/serialization/builtins/BuiltinSerializersKt PairSerializer 
 invokestatic kotlinx/serialization/builtins/BuiltinSerializersKt getNullable (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
 invokestatic kotlinx/serialization/descriptors/SerialDescriptorsKt SerialDescriptor (Ljava/lang/String;Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/descriptors/SerialDescriptor;
 invokestatic kotlinx/serialization/internal/PluginExceptionsKt throwMissingFieldException (IILkotlinx/serialization/descriptors/SerialDescriptor;)V
-invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object;
 invokevirtual androidx/compose/runtime/snapshots/SnapshotStateList add (Ljava/lang/Object;)Z
 invokevirtual androidx/compose/runtime/snapshots/SnapshotStateList clear ()V
 invokevirtual androidx/compose/runtime/snapshots/SnapshotStateList size ()I
 invokevirtual java/lang/Object hashCode ()I
-invokevirtual kotlin/Pair component1 ()Ljava/lang/Object;
-invokevirtual kotlin/Pair component2 ()Ljava/lang/Object;
 invokevirtual kotlin/uuid/Uuid hashCode ()I
 invokevirtual kotlin/uuid/Uuid$Companion random ()Lkotlin/uuid/Uuid;
 invokevirtual kotlinx/serialization/internal/PluginGeneratedSerialDescriptor addElement (Ljava/lang/String;Z)V

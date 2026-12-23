@@ -21,34 +21,34 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 |---|---:|---:|
 | **Project unverified (burndown target)** | 455 | 443 (169 classes) |
 | **Project cross-module (verified upstream)** | 112 | 97 |
-| **Dependency verified (lifted JAR upstream)** | 61 | 27 |
-| **External runtime hooks** | 1458 | 734 |
-| **Total hooked call sites** | 2086 | 1301 |
-| Self-lifted (verified in-module) | 1728 | — |
-| `jvm-lean` generic semantics | 261 | — |
+| **Dependency verified (lifted JAR upstream)** | 204 | 77 |
+| **External runtime hooks** | 1348 | 714 |
+| **Total hooked call sites** | 2119 | 1331 |
+| Self-lifted (verified in-module) | 1771 | — |
+| `jvm-lean` generic semantics | 264 | — |
 
 ## Per-Module Breakdown
 
 | Module | Baseline | Lifted Classes | Self-Lifted | `jvm-lean` Generic | Project Unverified | Project Cross-Module | Dep Verified | External Runtime | Total Hooked |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `:algorithm` | [`hooked-methods.txt`](../algorithm/lean/hooked-methods.txt) | 44 | 384 | 57 | **183** | 3 | 9 | 103 | 298 |
-| `:database` | [`hooked-methods.txt`](../database/lean/hooked-methods.txt) | 13 | 32 | 4 | **13** | 0 | 0 | 15 | 28 |
-| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 6 | 18 | 1 | **11** | 2 | 0 | 43 | 56 |
-| `:geometry` | [`hooked-methods.txt`](../geometry/lean/hooked-methods.txt) | 11 | 12 | 29 | **0** | 0 | 17 | 29 | 46 |
-| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 11 | 39 | 9 | **0** | 0 | 0 | 28 | 28 |
-| `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 23 | 76 | 15 | **14** | 2 | 1 | 114 | 131 |
-| `:parameterized-string` | [`hooked-methods.txt`](../parameterized-string/lean/hooked-methods.txt) | 28 | 98 | 11 | **0** | 0 | 0 | 57 | 57 |
+| `:algorithm` | [`hooked-methods.txt`](../algorithm/lean/hooked-methods.txt) | 44 | 384 | 57 | **183** | 3 | 28 | 84 | 298 |
+| `:database` | [`hooked-methods.txt`](../database/lean/hooked-methods.txt) | 13 | 32 | 4 | **13** | 0 | 2 | 13 | 28 |
+| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 6 | 18 | 1 | **11** | 2 | 1 | 42 | 56 |
+| `:geometry` | [`hooked-methods.txt`](../geometry/lean/hooked-methods.txt) | 11 | 12 | 29 | **0** | 0 | 29 | 17 | 46 |
+| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 23 | 82 | 12 | **0** | 0 | 0 | 61 | 61 |
+| `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 23 | 76 | 15 | **14** | 2 | 14 | 101 | 131 |
+| `:parameterized-string` | [`hooked-methods.txt`](../parameterized-string/lean/hooked-methods.txt) | 28 | 98 | 11 | **0** | 0 | 1 | 56 | 57 |
 | `:preferences` | [`hooked-methods.txt`](../preferences/lean/hooked-methods.txt) | 48 | 80 | 12 | **37** | 5 | 0 | 38 | 80 |
-| `:resource-state` | [`hooked-methods.txt`](../resource-state/lean/hooked-methods.txt) | 13 | 24 | 13 | **0** | 0 | 0 | 29 | 29 |
-| `:serialization` | [`hooked-methods.txt`](../serialization/lean/hooked-methods.txt) | 10 | 21 | 5 | **0** | 0 | 5 | 35 | 40 |
-| `:session-value` | [`hooked-methods.txt`](../session-value/lean/hooked-methods.txt) | 20 | 86 | 12 | **4** | 1 | 1 | 65 | 71 |
-| `:time-util` | [`hooked-methods.txt`](../time-util/lean/hooked-methods.txt) | 5 | 26 | 12 | **0** | 0 | 1 | 54 | 55 |
-| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 132 | 340 | 19 | **88** | 48 | 6 | 201 | 343 |
-| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 52 | 147 | 12 | **23** | 12 | 12 | 138 | 185 |
-| `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 56 | 116 | 22 | **27** | 12 | 6 | 257 | 302 |
-| `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 16 | 91 | 15 | **22** | 15 | 2 | 152 | 191 |
-| `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 46 | 138 | 13 | **33** | 12 | 1 | 100 | 146 |
-| **Total** | 17 modules | **534** | 1728 | 261 | **455** | 112 | 61 | 1458 | **2086** |
+| `:resource-state` | [`hooked-methods.txt`](../resource-state/lean/hooked-methods.txt) | 13 | 24 | 13 | **0** | 0 | 2 | 27 | 29 |
+| `:serialization` | [`hooked-methods.txt`](../serialization/lean/hooked-methods.txt) | 10 | 21 | 5 | **0** | 0 | 10 | 30 | 40 |
+| `:session-value` | [`hooked-methods.txt`](../session-value/lean/hooked-methods.txt) | 20 | 86 | 12 | **4** | 1 | 6 | 60 | 71 |
+| `:time-util` | [`hooked-methods.txt`](../time-util/lean/hooked-methods.txt) | 5 | 26 | 12 | **0** | 0 | 6 | 49 | 55 |
+| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 132 | 340 | 19 | **88** | 48 | 24 | 183 | 343 |
+| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 52 | 147 | 12 | **23** | 12 | 27 | 123 | 185 |
+| `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 56 | 116 | 22 | **27** | 12 | 21 | 242 | 302 |
+| `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 16 | 91 | 15 | **22** | 15 | 17 | 137 | 191 |
+| `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 46 | 138 | 13 | **33** | 12 | 16 | 85 | 146 |
+| **Total** | 17 modules | **546** | 1771 | 264 | **455** | 112 | 204 | 1348 | **2119** |
 
 ## Top Unverified First-Party Classes (Burndown Queue)
 
@@ -107,10 +107,10 @@ All cross-module verified project calls have their owning module declared in `le
 
 | Package Prefix | Unique Hooked Methods |
 |---|---:|
-| `androidx/compose/ui` | 162 |
-| `androidx/compose/runtime` | 86 |
+| `androidx/compose/ui` | 140 |
+| `androidx/compose/runtime` | 87 |
 | `androidx/compose/foundation` | 56 |
-| `java/lang` | 48 |
+| `java/lang` | 50 |
 | `kotlinx/serialization` | 44 |
 | `kotlin/collections` | 41 |
 | `java/util` | 40 |
@@ -129,13 +129,12 @@ All cross-module verified project calls have their owning module declared in `le
 | `kotlin/sequences` | 6 |
 | `androidx/tracing` | 5 |
 | `kotlin/text` | 5 |
+| `kotlin/Result` | 4 |
 | `kotlin/ULongArray` | 4 |
 | `kotlin/math` | 4 |
 | `kotlin/uuid` | 4 |
 | `androidx/savedstate` | 3 |
 | `com/livefront` | 3 |
-| `kotlin/Pair` | 3 |
-| `kotlin/Triple` | 3 |
 | `kotlin/UIntArray` | 3 |
 | `androidx/lifecycle` | 2 |
 | `androidx/window` | 2 |
@@ -144,7 +143,8 @@ All cross-module verified project calls have their owning module declared in `le
 | `dev/zacsweers/metro` | 1 |
 | `kotlin/KotlinNothingValueException` | 1 |
 | `kotlin/Lazy` | 1 |
-| `kotlin/ResultKt` | 1 |
+| `kotlin/NotImplementedError` | 1 |
+| `kotlin/Result$Failure` | 1 |
 | `kotlin/UInt` | 1 |
 | `kotlin/ULong` | 1 |
 | `kotlin/comparisons` | 1 |
