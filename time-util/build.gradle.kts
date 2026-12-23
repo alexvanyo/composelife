@@ -31,6 +31,7 @@ plugins {
 lean {
     target = "TimeUtil:static"
     packageName = "com.alexvanyo.composelife.timeutil"
+    leanDependencies.add(":lean-external-deps")
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/timeutil/PeriodUntilKt.class")
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/timeutil/PeriodUntilKt\$periodUntil\$2\$1.class")
     kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/timeutil/PeriodUntilKt\$periodUntil\$4\$1.class")

@@ -34,6 +34,7 @@ plugins {
 lean {
     target = "Serialization:static"
     packageName = "com.alexvanyo.composelife.serialization"
+    leanDependencies.add(":lean-external-deps")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/serialization/ClosedFloatRangeSerializer.class",
         "com/alexvanyo/composelife/serialization/IntOffsetSerializer.class",

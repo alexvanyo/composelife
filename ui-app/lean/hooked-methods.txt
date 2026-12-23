@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   90
 #   project-cross-module: 46
-#   dependency-verified:  0
-#   external-runtime:     207
+#   dependency-verified:  6
+#   external-runtime:     201
 #   total-hooked:         343
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -152,6 +152,12 @@ invokevirtual com/alexvanyo/composelife/ui/mobile/component/ListDetailSceneStrat
 invokevirtual com/alexvanyo/composelife/ui/util/TargetState$Single getCurrent ()Ljava/lang/Object; [verified-in:ui-common, lean-dep]
 
 [dependency-verified]
+invokestatic androidx/compose/ui/unit/Dp compareTo-0680j_4 (FF)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset minus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/foundation/layout/BoxScope align (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/Alignment;)Landroidx/compose/ui/Modifier;
@@ -282,11 +288,7 @@ invokestatic androidx/compose/ui/layout/LookaheadScopeKt LookaheadScope (Lkotlin
 invokestatic androidx/compose/ui/semantics/Role box-impl (I)Landroidx/compose/ui/semantics/Role;
 invokestatic androidx/compose/ui/semantics/SemanticsModifierKt semantics (Landroidx/compose/ui/Modifier;ZLkotlin/jvm/functions/Function1;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/state/ToggleableStateKt ToggleableState (Z)Landroidx/compose/ui/state/ToggleableState;
-invokestatic androidx/compose/ui/unit/Dp compareTo-0680j_4 (FF)I
-invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F
 invokestatic androidx/compose/ui/unit/DpSize getWidth-D9Ej5fM (J)F
-invokestatic androidx/compose/ui/unit/IntOffset minus-qkQi6aY (JJ)J
-invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J
 invokestatic androidx/compose/ui/unit/IntOffsetKt round-k-4lQ0M (J)J
 invokestatic androidx/navigationevent/compose/NavigationEventHandlerKt NavigationBackHandler (Landroidx/navigationevent/compose/NavigationEventState;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rememberNavigationEventState (Landroidx/navigationevent/NavigationEventInfo;Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Landroidx/navigationevent/compose/NavigationEventState;
@@ -294,7 +296,6 @@ invokestatic java/lang/Double valueOf (D)Ljava/lang/Double;
 invokestatic java/lang/Math pow (DD)D
 invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
-invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;
 invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt getOrNull (Ljava/util/List;I)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt listOf (Ljava/lang/Object;)Ljava/util/List;
@@ -343,7 +344,6 @@ invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetMeasurePoli
 invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetModifier ()Lkotlin/jvm/functions/Function2;
 invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetResolvedCompositionLocals ()Lkotlin/jvm/functions/Function2;
 invokevirtual androidx/compose/ui/semantics/Role$Companion getCheckbox-o7Vup1c ()I
-invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J
 invokevirtual androidx/navigationevent/NavigationEventDispatcher getHistory ()Lkotlinx/coroutines/flow/StateFlow;
 invokevirtual androidx/navigationevent/NavigationEventDispatcher getTransitionState ()Lkotlinx/coroutines/flow/StateFlow;
 invokevirtual androidx/navigationevent/NavigationEventHistory getCurrentIndex ()I

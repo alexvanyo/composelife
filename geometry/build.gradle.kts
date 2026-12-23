@@ -44,6 +44,7 @@ composeCompiler {
 lean {
     target = "Geometry:static"
     packageName = "com.alexvanyo.composelife.geometry"
+    leanDependencies.add(":lean-external-deps")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/geometry/GeometryExtensionsKt.class",
         "com/alexvanyo/composelife/geometry/IntOffset_jbKt.class",

@@ -53,3 +53,8 @@ roots = ["ComposerRuntime", "ComposeJvmSemantics"]
 name = "ComposeLifeGeometry"
 srcDir = "../../geometry/lean"
 roots = ["ComposeLife.Geometry.Extensions", "ComposeLife.Geometry.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

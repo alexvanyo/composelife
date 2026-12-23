@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   28
 #   project-cross-module: 1
-#   dependency-verified:  0
-#   external-runtime:     48
+#   dependency-verified:  1
+#   external-runtime:     47
 #   total-hooked:         77
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -45,6 +45,7 @@ invokevirtual com/alexvanyo/composelife/sessionvalue/SessionValueState getUpstre
 invokestatic com/alexvanyo/composelife/serialization/KSerializerSaverKt saver$default (Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;ILjava/lang/Object;)Landroidx/compose/runtime/saveable/Saver; [verified-in:serialization, lean-dep]
 
 [dependency-verified]
+invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z
@@ -74,7 +75,6 @@ invokestatic androidx/compose/runtime/SnapshotStateKt mutableStateOf$default (Lj
 invokestatic androidx/compose/runtime/SnapshotStateKt snapshotFlow (Lkotlin/jvm/functions/Function0;)Lkotlinx/coroutines/flow/Flow;
 invokestatic androidx/compose/runtime/saveable/RememberSerializableKt rememberSerializable ([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
-invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;
 invokestatic kotlin/collections/CollectionsKt first (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt firstOrNull (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt lastOrNull (Ljava/util/List;)Ljava/lang/Object;

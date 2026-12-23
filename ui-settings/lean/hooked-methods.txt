@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   33
 #   project-cross-module: 12
-#   dependency-verified:  0
-#   external-runtime:     101
+#   dependency-verified:  1
+#   external-runtime:     100
 #   total-hooked:         146
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -61,6 +61,7 @@ invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getEnableWindowShapeClipping ()Z [verified-in:preferences, lean-dep]
 
 [dependency-verified]
+invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z
@@ -133,7 +134,6 @@ invokestatic androidx/compose/runtime/internal/ComposableLambdaKt composableLamb
 invokestatic androidx/compose/runtime/internal/ComposableLambdaKt rememberComposableLambda (IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;
 invokestatic androidx/compose/ui/ComposedModifierKt materializeModifier (Landroidx/compose/runtime/Composer;Landroidx/compose/ui/Modifier;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/graphics/Color copy-wmQWz5c$default (JFFFFILjava/lang/Object;)J
-invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F
 invokestatic java/lang/Double valueOf (D)Ljava/lang/Double;
 invokestatic java/lang/Math pow (DD)D
 invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;

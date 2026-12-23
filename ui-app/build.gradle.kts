@@ -43,6 +43,7 @@ lean {
         ":session-value",
         ":resource-state",
         ":database",
+        ":lean-external-deps",
         ":navigation",
         ":parameterized-string",
         ":preferences",

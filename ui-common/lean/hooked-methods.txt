@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   27
 #   project-cross-module: 12
-#   dependency-verified:  0
-#   external-runtime:     263
+#   dependency-verified:  6
+#   external-runtime:     257
 #   total-hooked:         302
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -55,6 +55,12 @@ invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landr
 invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
 
 [dependency-verified]
+invokestatic androidx/compose/ui/geometry/RectKt Rect-tz77jQw (JJ)Landroidx/compose/ui/geometry/Rect; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntSize constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntSize equals-impl0 (JJ)Z [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/util/MathHelpersKt lerp (IIF)I [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/animation/SharedTransitionScope rememberSharedContentState (Ljava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/animation/SharedTransitionScope$SharedContentState;
@@ -204,7 +210,6 @@ invokestatic androidx/compose/ui/geometry/Offset getDistanceSquared-impl (J)F
 invokestatic androidx/compose/ui/geometry/Offset minus-MK-Hz9U (JJ)J
 invokestatic androidx/compose/ui/geometry/Offset plus-MK-Hz9U (JJ)J
 invokestatic androidx/compose/ui/geometry/Offset times-tuRUvjQ (JF)J
-invokestatic androidx/compose/ui/geometry/RectKt Rect-tz77jQw (JJ)Landroidx/compose/ui/geometry/Rect;
 invokestatic androidx/compose/ui/graphics/ColorKt Color (IIII)J
 invokestatic androidx/compose/ui/graphics/ColorKt toArgb-8_81llA (J)I
 invokestatic androidx/compose/ui/graphics/GraphicsLayerModifierKt graphicsLayer (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;)Landroidx/compose/ui/Modifier;
@@ -220,11 +225,7 @@ invokestatic androidx/compose/ui/text/TextRange getCollapsed-impl (J)Z
 invokestatic androidx/compose/ui/text/TextRange getMax-impl (J)I
 invokestatic androidx/compose/ui/text/TextRange getMin-impl (J)I
 invokestatic androidx/compose/ui/text/TextRangeKt substring-FDrldGo (Ljava/lang/CharSequence;J)Ljava/lang/String;
-invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F
-invokestatic androidx/compose/ui/unit/IntSize constructor-impl (J)J
-invokestatic androidx/compose/ui/unit/IntSize equals-impl0 (JJ)Z
 invokestatic androidx/compose/ui/unit/IntSizeKt toSize-ozmzZPI (J)J
-invokestatic androidx/compose/ui/util/MathHelpersKt lerp (IIF)I
 invokestatic androidx/compose/ui/window/Dialog_skikoKt Dialog (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/NavigationEventHandlerKt NavigationBackHandler (Landroidx/navigationevent/compose/NavigationEventState;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rememberNavigationEventState (Landroidx/navigationevent/NavigationEventInfo;Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Landroidx/navigationevent/compose/NavigationEventState;
@@ -236,7 +237,6 @@ invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
 invokestatic java/lang/Math abs (F)F
 invokestatic java/lang/Math atan2 (DD)D
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
-invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;
 invokestatic kotlin/collections/ArraysKt sortedWith ([Ljava/lang/Object;Ljava/util/Comparator;)Ljava/util/List;
 invokestatic kotlin/collections/ArraysKt toList ([Ljava/lang/Object;)Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I

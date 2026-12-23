@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   183
 #   project-cross-module: 3
-#   dependency-verified:  0
-#   external-runtime:     112
+#   dependency-verified:  9
+#   external-runtime:     103
 #   total-hooked:         298
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -202,6 +202,15 @@ invokestatic com/alexvanyo/composelife/geometry/IntOffset_jbKt IntOffset (II)J [
 invokestatic com/alexvanyo/composelife/geometry/OffsetExtensionsKt toIntOffset (Lkotlin/Pair;)J [verified-in:geometry, lean-dep]
 
 [dependency-verified]
+invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset minus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntOffset$Companion getZero-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/MutableState setValue (Ljava/lang/Object;)V
@@ -241,16 +250,9 @@ invokespecial java/util/NoSuchElementException <init> ()V
 invokespecial kotlin/jvm/internal/FunctionReferenceImpl <init> (ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 invokespecial kotlin/ranges/IntRange <init> (II)V
 invokestatic androidx/compose/runtime/SnapshotStateKt mutableStateOf$default (Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;
-invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset;
-invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J
-invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I
-invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I
-invokestatic androidx/compose/ui/unit/IntOffset minus-qkQi6aY (JJ)J
-invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J
 invokestatic java/lang/Long numberOfTrailingZeros (J)I
 invokestatic java/util/Arrays copyOf ([II)[I
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
-invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;
 invokestatic kotlin/UByteArray getSize-impl ([B)I
 invokestatic kotlin/UByteArray set-VurrAj0 ([BIB)V
 invokestatic kotlin/UInt toString-impl (I)Ljava/lang/String;
@@ -288,8 +290,6 @@ invokestatic kotlin/sequences/SequencesKt toList (Lkotlin/sequences/Sequence;)Lj
 invokestatic kotlin/text/StringsKt decodeToString ([B)Ljava/lang/String;
 invokestatic kotlin/text/StringsKt encodeToByteArray (Ljava/lang/String;)[B
 invokestatic kotlinx/coroutines/BuildersKt withContext (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J
-invokevirtual androidx/compose/ui/unit/IntOffset$Companion getZero-nOcc-ac ()J
 invokevirtual androidx/compose/ui/unit/IntRect getBottom ()I
 invokevirtual androidx/compose/ui/unit/IntRect getBottomLeft-nOcc-ac ()J
 invokevirtual androidx/compose/ui/unit/IntRect getBottomRight-nOcc-ac ()J

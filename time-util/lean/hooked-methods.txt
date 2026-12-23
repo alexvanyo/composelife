@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   0
 #   project-cross-module: 0
-#   dependency-verified:  0
-#   external-runtime:     55
+#   dependency-verified:  1
+#   external-runtime:     54
 #   total-hooked:         55
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -16,6 +16,7 @@
 [project-cross-module]
 
 [dependency-verified]
+invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changedInstance (Ljava/lang/Object;)Z
@@ -41,7 +42,6 @@ invokestatic androidx/compose/runtime/ComposerKt traceEventEnd ()V
 invokestatic androidx/compose/runtime/ComposerKt traceEventStart (IIILjava/lang/String;)V
 invokestatic androidx/compose/runtime/SnapshotStateKt produceState (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
-invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;
 invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt last (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object;

@@ -57,3 +57,8 @@ roots = ["ComposeLife.Preferences.Model", "ComposeLife.Preferences.Contract"]
 name = "ComposeLifeUiCommon"
 srcDir = "../../ui-common/lean"
 roots = ["ComposeLife.UiCommon.Model"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

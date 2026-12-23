@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   25
 #   project-cross-module: 10
-#   dependency-verified:  0
-#   external-runtime:     150
+#   dependency-verified:  12
+#   external-runtime:     138
 #   total-hooked:         185
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -51,6 +51,18 @@ invokevirtual com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle 
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getDisableAGSL ()Z [verified-in:preferences, lean-dep]
 
 [dependency-verified]
+invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset equals-impl0 (JJ)Z [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset hashCode-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset toString-impl (J)Ljava/lang/String; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/Dp unbox-impl ()F [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/LayoutDirection hashCode ()I [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (F)Z
@@ -155,15 +167,6 @@ invokestatic androidx/compose/ui/semantics/SemanticsModifierKt semantics$default
 invokestatic androidx/compose/ui/semantics/SemanticsPropertiesKt setContentDescription (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Ljava/lang/String;)V
 invokestatic androidx/compose/ui/semantics/SemanticsPropertiesKt setToggleableState (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Landroidx/compose/ui/state/ToggleableState;)V
 invokestatic androidx/compose/ui/state/ToggleableStateKt ToggleableState (Z)Landroidx/compose/ui/state/ToggleableState;
-invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F
-invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset;
-invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J
-invokestatic androidx/compose/ui/unit/IntOffset equals-impl0 (JJ)Z
-invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I
-invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I
-invokestatic androidx/compose/ui/unit/IntOffset hashCode-impl (J)I
-invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J
-invokestatic androidx/compose/ui/unit/IntOffset toString-impl (J)Ljava/lang/String;
 invokestatic androidx/compose/ui/unit/IntOffsetKt round-k-4lQ0M (J)J
 invokestatic java/lang/Float compare (FF)I
 invokestatic java/lang/Float hashCode (F)I
@@ -196,9 +199,6 @@ invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetMeasurePoli
 invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetModifier ()Lkotlin/jvm/functions/Function2;
 invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetResolvedCompositionLocals ()Lkotlin/jvm/functions/Function2;
 invokevirtual androidx/compose/ui/semantics/Role$Companion getSwitch-o7Vup1c ()I
-invokevirtual androidx/compose/ui/unit/Dp unbox-impl ()F
-invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J
-invokevirtual androidx/compose/ui/unit/LayoutDirection hashCode ()I
 invokevirtual java/lang/Enum ordinal ()I
 invokevirtual java/lang/Number floatValue ()F
 invokevirtual java/lang/Object hashCode ()I
