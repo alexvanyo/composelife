@@ -26,7 +26,9 @@ import com.alexvanyo.composelife.buildlogic.LeanExtension
 import com.alexvanyo.composelife.buildlogic.VerifyLeanJvmBytecodeTask
 import com.alexvanyo.composelife.buildlogic.VerifyLeanTask
 import com.alexvanyo.composelife.buildlogic.heavyTaskLimitingBuildService
+import com.alexvanyo.composelife.buildlogic.leanMaxMemoryMbProvider
 import com.alexvanyo.composelife.buildlogic.leanTaskLimitingBuildService
+import com.alexvanyo.composelife.buildlogic.leanThreadsProvider
 import org.gradle.api.Task
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.language.base.plugins.LifecycleBasePlugin
@@ -177,6 +179,7 @@ class LeanConventionPlugin :
             auditLeanFile.set(jvmAuditLeanFile)
             replayAuditScript.set(leanReplayAuditScript)
             replayCacheDir.set(leanReplayCacheDir)
+            leanThreads.set(leanThreadsProvider)
             stampFile.set(layout.buildDirectory.file("lean/verify-lean.stamp"))
             usesService(heavyTaskLimitingBuildService)
             usesService(leanTaskLimitingBuildService)
@@ -190,6 +193,8 @@ class LeanConventionPlugin :
             leanFiles.from(moduleLeanInputFiles, sharedJvmLeanFiles, sharedComposeJvmLeanFiles)
             leanBinary.set(leanExtension.leanBinary)
             workingDir.set(leanExtension.leanDirectory)
+            leanThreads.set(leanThreadsProvider)
+            leanMaxMemoryMb.set(leanMaxMemoryMbProvider)
             packageName.set(leanExtension.packageName)
             this.generatedSourcesDir.set(generatedSourcesDir)
             entries.set(
@@ -255,6 +260,8 @@ class LeanConventionPlugin :
             auditLeanFile.set(jvmAuditLeanFile)
             replayAuditScript.set(leanReplayAuditScript)
             replayCacheDir.set(leanReplayCacheDir)
+            leanThreads.set(leanThreadsProvider)
+            leanMaxMemoryMb.set(leanMaxMemoryMbProvider)
             generatedBytecodeDir.set(layout.buildDirectory.dir("generated/lean/jvm"))
             stampFile.set(layout.buildDirectory.file("lean/verify-jvm-bytecode.stamp"))
             classFiles.from(

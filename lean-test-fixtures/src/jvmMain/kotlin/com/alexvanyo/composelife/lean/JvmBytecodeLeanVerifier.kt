@@ -280,6 +280,15 @@ object JvmBytecodeLeanVerifier {
         return mapOf("LEAN_PATH" to combinedLeanPath)
     }
 
+    private fun resolveLeanThreads(): String = (
+            System.getProperty("com.alexvanyo.composelife.leanThreads")?.toIntOrNull()
+                ?: System.getenv("LEAN_NUM_THREADS")?.toIntOrNull()
+                ?: 2
+            ).toString()
+
+    private fun resolveLeanMaxMemoryMb(): String =
+        (System.getProperty("com.alexvanyo.composelife.leanMaxMemoryMb")?.toIntOrNull() ?: 4096).toString()
+
     private fun compileRealBytecodeOlean(
         leanDir: Path,
         leanEnv: Map<String, String>,
@@ -296,9 +305,9 @@ object JvmBytecodeLeanVerifier {
                 "lean",
                 "-DwarningAsError=true",
                 "-j",
-                "2",
+                resolveLeanThreads(),
                 "-M",
-                "4096",
+                resolveLeanMaxMemoryMb(),
                 "--root=$rootDir",
                 "-o",
                 libDir.resolve("RealJvmBytecode.olean").toString(),
@@ -362,9 +371,9 @@ object JvmBytecodeLeanVerifier {
                 "lean",
                 "-DwarningAsError=true",
                 "-j",
-                "2",
+                resolveLeanThreads(),
                 "-M",
-                "4096",
+                resolveLeanMaxMemoryMb(),
                 "--root=$bodyDir",
                 "-o",
                 bodyLibDir.resolve("TheoremBody.olean").toString(),

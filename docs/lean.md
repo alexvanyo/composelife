@@ -304,9 +304,9 @@ The Gradle convention plugin `com.alexvanyo.composelife.lean` (configured in `bu
 - `checkLeanHookedMethods`: Runs `script/audit-lean-hooks.py --check-module` after `verifyLeanJvmBytecode` to verify that every invoked JVM callee in the module's lifted bytecode matches the committed `<module>/lean/hooked-methods.txt` baseline (categorized into `[project-unverified]`, `[project-cross-module]`, and `[external-runtime]`). Hooked into `./gradlew check` whenever `entries` or `kotlinBytecodeClassPaths` is non-empty.
 
 ### Resource & Memory Caps
-Lean elaboration and symbolic JVM stepping can allocate significant memory if unbounded:
-- All Gradle Lean invocations (`generateLeanKotlin` and `verifyLeanJvmBytecode`) and `:lean-test-fixtures` desktop test runs pass `-j 2 -M 4096` (capping each `lean` process to 4 GiB and 2 threads).
-- `verifyLean`, `generateLeanKotlin`, `verifyLeanJvmBytecode`, and the `desktopTest` task (whose `*VerificationTests` start `lake env lean`) acquire `leanTaskLimitingBuildService` (default `maxParallelUsages = 1`, configurable via `-Pcom.alexvanyo.composelife.maxConcurrentLeanTasks=...`) so multiple modules do not run concurrent Lean builds under Gradle `--parallel`.
+Lean elaboration and symbolic JVM stepping can allocate significant memory if unbounded, while larger local workstations benefit from parallel module verification:
+- All Gradle Lean invocations (`verifyLean`, `generateLeanKotlin`, `verifyLeanJvmBytecode`) and `:lean-test-fixtures` desktop test runs pass `-j <leanThreads> -M <leanMaxMemoryMb>`. By default, `leanThreads` is `2` (overridable via `-Pcom.alexvanyo.composelife.leanThreads=...` or `LEAN_NUM_THREADS`) and `leanMaxMemoryMb` is `4096` MiB (overridable via `-Pcom.alexvanyo.composelife.leanMaxMemoryMb=...`), keeping every individual Lean process comfortably inside 4 GiB.
+- `verifyLean`, `generateLeanKotlin`, `verifyLeanJvmBytecode`, and the `desktopTest` task (whose `*VerificationTests` start `lake env lean`) acquire `leanTaskLimitingBuildService`. By default, `maxParallelUsages` scales with host physical RAM (`totalRamGiB / 8`, clamped to `1..6`, overridable via `-Pcom.alexvanyo.composelife.maxConcurrentLeanTasks=...`), while `.github/ci-gradle.properties` pins CI runners to `maxConcurrentLeanTasks=1`, `leanThreads=2`, and `leanMaxMemoryMb=4096`.
 
 ### Verification Commands
 ```bash

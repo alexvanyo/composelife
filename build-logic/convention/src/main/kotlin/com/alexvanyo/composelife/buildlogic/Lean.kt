@@ -150,6 +150,9 @@ abstract class VerifyLeanTask @Inject constructor(private val execOperations: Ex
     @get:Internal
     abstract val dependencyLeanDirs: ListProperty<String>
 
+    @get:Internal
+    abstract val leanThreads: Property<Int>
+
     @get:OutputFile
     abstract val stampFile: RegularFileProperty
 
@@ -174,6 +177,7 @@ abstract class VerifyLeanTask @Inject constructor(private val execOperations: Ex
         execOperations.exec {
             workingDir = workDir
             environment("ELAN_NO_OVERRIDE_NOTICE", "1")
+            environment("LEAN_NUM_THREADS", leanThreads.get().toString())
             commandLine("lake", "build", "--wfail", target.get())
         }
         val replayBinary = LeanReplayAuditor.ensureBinary(
@@ -219,6 +223,12 @@ abstract class GenerateLeanKotlinTask @Inject constructor(private val execOperat
     @get:Internal
     abstract val workingDir: DirectoryProperty
 
+    @get:Internal
+    abstract val leanThreads: Property<Int>
+
+    @get:Internal
+    abstract val leanMaxMemoryMb: Property<Int>
+
     @get:Input
     abstract val packageName: Property<String>
 
@@ -260,9 +270,9 @@ abstract class GenerateLeanKotlinTask @Inject constructor(private val execOperat
                 commandLine(
                     leanBinary.get(),
                     "-j",
-                    "2",
+                    leanThreads.get().toString(),
                     "-M",
-                    "4096",
+                    leanMaxMemoryMb.get().toString(),
                     "-DwarningAsError=true",
                     "-Dcompiler.kotlin.pruneUnreachable=true",
                     "-Dcompiler.kotlin.package=${spec.packageName}",
@@ -681,6 +691,12 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
     @get:Internal
     abstract val dependencyLeanDirs: ListProperty<String>
 
+    @get:Internal
+    abstract val leanThreads: Property<Int>
+
+    @get:Internal
+    abstract val leanMaxMemoryMb: Property<Int>
+
     @get:OutputDirectory
     abstract val generatedBytecodeDir: DirectoryProperty
 
@@ -815,9 +831,9 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                 "lean",
                 "-DwarningAsError=true",
                 "-j",
-                "2",
+                leanThreads.get().toString(),
                 "-M",
-                "4096",
+                leanMaxMemoryMb.get().toString(),
                 "--root=${target.workDir.absolutePath}",
                 "-o",
                 rootOlean.absolutePath,
@@ -908,9 +924,9 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                     "lean",
                     "-DwarningAsError=true",
                     "-j",
-                    "2",
+                    leanThreads.get().toString(),
                     "-M",
-                    "4096",
+                    leanMaxMemoryMb.get().toString(),
                     "--root=${target.bytecodeOutDir.absolutePath}",
                     "-o",
                     oleanFile.absolutePath,
@@ -1016,9 +1032,9 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                         "lean",
                         "-DwarningAsError=true",
                         "-j",
-                        "2",
+                        leanThreads.get().toString(),
                         "-M",
-                        "4096",
+                        leanMaxMemoryMb.get().toString(),
                         "--root=${workDir.absolutePath}",
                         "-o",
                         subOlean.absolutePath,
