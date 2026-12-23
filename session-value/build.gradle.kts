@@ -55,6 +55,16 @@ lean {
             "SessionValueHolderImpl\$Companion\$serializer\$\$inlined\$SurrogatingSerializer\$1.class",
         "com/alexvanyo/composelife/sessionvalue/MappedSessionValueHolder.class",
         "com/alexvanyo/composelife/sessionvalue/SessionValueSaverKt.class",
+        "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo\$Active.class",
+        "com/alexvanyo/composelife/sessionvalue/LocalSessionInfo\$Inactive.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValue.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValue\$Companion.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValue\$\$serializer.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueState.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl\$Surrogate.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl\$Surrogate\$Companion.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolderImpl\$Surrogate\$\$serializer.class",
+        "com/alexvanyo/composelife/sessionvalue/SessionValueHolder\$DefaultImpls.class",
     )
     entries {
         register("sessionValue") {

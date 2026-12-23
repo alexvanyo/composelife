@@ -45,6 +45,7 @@ lean {
         "com/alexvanyo/composelife/serialization/SealedEnumSaverKt.class",
         "com/alexvanyo/composelife/serialization/KSerializerSaverKt.class",
         "com/alexvanyo/composelife/serialization/UuidSaverKt.class",
+        "com/alexvanyo/composelife/serialization/UuidSaverKt\$uuidSaver\$2.class",
     )
 }
 
