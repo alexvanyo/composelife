@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   14
 #   project-cross-module: 2
-#   dependency-verified:  0
-#   external-runtime:     115
+#   dependency-verified:  1
+#   external-runtime:     114
 #   total-hooked:         131
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -32,6 +32,7 @@ invokestatic com/alexvanyo/composelife/serialization/UuidSaverKt getUuidSaver ()
 invokestatic com/alexvanyo/composelife/ui/util/CompositionLocalSharedTransitionScopeKt trySharedElement (Landroidx/compose/ui/Modifier;Ljava/lang/Object;Landroidx/compose/animation/BoundsTransform;Landroidx/compose/animation/SharedTransitionScope$PlaceholderSize;ZFLandroidx/compose/animation/SharedTransitionScope$OverlayClip;Landroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier; [verified-in:ui-common, lean-dep]
 
 [dependency-verified]
+invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z
@@ -106,7 +107,6 @@ invokestatic androidx/lifecycle/compose/RememberLifecycleOwnerKt rememberLifecyc
 invokestatic androidx/navigation3/runtime/DecoratedNavEntriesKt rememberDecoratedNavEntries (Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Ljava/util/List;
 invokestatic androidx/navigation3/runtime/SaveableStateHolderNavEntryDecoratorKt rememberSaveableStateHolderNavEntryDecorator (Landroidx/compose/runtime/saveable/SaveableStateHolder;Landroidx/compose/runtime/Composer;II)Landroidx/navigation3/runtime/SaveableStateHolderNavEntryDecorator;
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
-invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;
 invokestatic kotlin/collections/CollectionsKt build (Ljava/util/List;)Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt createListBuilder ()Ljava/util/List;

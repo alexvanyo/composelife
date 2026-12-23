@@ -29,3 +29,8 @@ roots = [
   "KotlinJvmSemantics",
   "AxiomAudit",
 ]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

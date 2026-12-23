@@ -37,7 +37,7 @@ plugins {
 lean {
     target = "UiCommon:static"
     packageName = "com.alexvanyo.composelife.ui.util"
-    leanDependencies.addAll(":geometry")
+    leanDependencies.addAll(":geometry", ":lean-external-deps")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/util/TargetStateKt.class",
         "com/alexvanyo/composelife/ui/util/TargetStateKt\$not\$1.class",

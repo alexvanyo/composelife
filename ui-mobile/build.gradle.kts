@@ -34,6 +34,7 @@ lean {
     target = "UiMobile:static"
     packageName = "com.alexvanyo.composelife.ui.mobile.component"
     leanDependencies.addAll(
+        ":lean-external-deps",
         ":navigation",
         ":parameterized-string",
         ":resource-state",

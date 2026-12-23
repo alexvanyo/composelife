@@ -62,3 +62,8 @@ roots = ["ComposeLife.ResourceState.Model", "ComposeLife.ResourceState.Contract"
 name = "ComposeLifeSessionValue"
 srcDir = "../../session-value/lean"
 roots = ["ComposeLife.SessionValue.Model"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

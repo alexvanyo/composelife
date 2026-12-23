@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   0
 #   project-cross-module: 0
-#   dependency-verified:  0
-#   external-runtime:     46
+#   dependency-verified:  17
+#   external-runtime:     29
 #   total-hooked:         46
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -16,6 +16,23 @@
 [project-cross-module]
 
 [dependency-verified]
+invokestatic androidx/compose/ui/geometry/OffsetKt lerp-Wko1d7g (JJF)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/RectKt Rect-0a9Yr6o (JJ)Landroidx/compose/ui/geometry/Rect; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/DpOffset getX-D9Ej5fM (J)F [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/DpOffset getY-D9Ej5fM (J)F [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset equals-impl0 (JJ)Z [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntSize constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/LayoutDirection values ()[Landroidx/compose/ui/unit/LayoutDirection; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/util/MathHelpersKt lerp (IIF)I [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntOffset$Companion getZero-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/LayoutDirection ordinal ()I [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/ui/unit/Density toPx-0680j_4 (F)F
@@ -28,20 +45,6 @@ invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J
 invokestatic androidx/compose/ui/geometry/Offset div-tuRUvjQ (JF)J
 invokestatic androidx/compose/ui/geometry/Offset getDistance-impl (J)F
 invokestatic androidx/compose/ui/geometry/Offset times-tuRUvjQ (JF)J
-invokestatic androidx/compose/ui/geometry/OffsetKt lerp-Wko1d7g (JJF)J
-invokestatic androidx/compose/ui/geometry/RectKt Rect-0a9Yr6o (JJ)Landroidx/compose/ui/geometry/Rect;
-invokestatic androidx/compose/ui/unit/DpOffset getX-D9Ej5fM (J)F
-invokestatic androidx/compose/ui/unit/DpOffset getY-D9Ej5fM (J)F
-invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset;
-invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J
-invokestatic androidx/compose/ui/unit/IntOffset equals-impl0 (JJ)Z
-invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I
-invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I
-invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J
-invokestatic androidx/compose/ui/unit/IntSize constructor-impl (J)J
-invokestatic androidx/compose/ui/unit/LayoutDirection values ()[Landroidx/compose/ui/unit/LayoutDirection;
-invokestatic androidx/compose/ui/util/MathHelpersKt lerp (IIF)I
-invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;
 invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt first (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt toSet (Ljava/lang/Iterable;)Ljava/util/Set;
@@ -54,13 +57,10 @@ invokevirtual androidx/compose/ui/geometry/Rect getCenterLeft-F1C5BW0 ()J
 invokevirtual androidx/compose/ui/geometry/Rect getCenterRight-F1C5BW0 ()J
 invokevirtual androidx/compose/ui/geometry/Rect getTopLeft-F1C5BW0 ()J
 invokevirtual androidx/compose/ui/geometry/Rect getTopRight-F1C5BW0 ()J
-invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J
-invokevirtual androidx/compose/ui/unit/IntOffset$Companion getZero-nOcc-ac ()J
 invokevirtual androidx/compose/ui/unit/IntRect getBottomLeft-nOcc-ac ()J
 invokevirtual androidx/compose/ui/unit/IntRect getBottomRight-nOcc-ac ()J
 invokevirtual androidx/compose/ui/unit/IntRect getCenterLeft-nOcc-ac ()J
 invokevirtual androidx/compose/ui/unit/IntRect getCenterRight-nOcc-ac ()J
 invokevirtual androidx/compose/ui/unit/IntRect getTopLeft-nOcc-ac ()J
 invokevirtual androidx/compose/ui/unit/IntRect getTopRight-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/LayoutDirection ordinal ()I
 invokevirtual java/lang/Object hashCode ()I

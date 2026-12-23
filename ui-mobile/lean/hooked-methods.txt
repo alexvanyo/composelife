@@ -4,8 +4,8 @@
 # Summary:
 #   project-unverified:   24
 #   project-cross-module: 13
-#   dependency-verified:  0
-#   external-runtime:     154
+#   dependency-verified:  2
+#   external-runtime:     152
 #   total-hooked:         191
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -53,6 +53,8 @@ invokevirtual com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope get
 invokevirtual com/alexvanyo/composelife/resourcestate/ResourceState$Success getValue ()Ljava/lang/Object; [verified-in:resource-state, lean-dep]
 
 [dependency-verified]
+invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/util/MathHelpersKt lerp (FFF)F [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/foundation/text/input/TextFieldDecorator Decoration (Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
@@ -162,8 +164,6 @@ invokestatic androidx/compose/ui/semantics/Role box-impl (I)Landroidx/compose/ui
 invokestatic androidx/compose/ui/semantics/SemanticsModifierKt clearAndSetSemantics (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/semantics/SemanticsPropertiesKt setContentDescription (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Ljava/lang/String;)V
 invokestatic androidx/compose/ui/semantics/SemanticsPropertiesKt setProgress (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
-invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F
-invokestatic androidx/compose/ui/util/MathHelpersKt lerp (FFF)F
 invokestatic java/lang/Float compare (FF)I
 invokestatic java/lang/Float hashCode (F)I
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
