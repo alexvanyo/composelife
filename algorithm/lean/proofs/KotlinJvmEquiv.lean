@@ -32,5 +32,12 @@ import proofs.KotlinJvmEquiv.HashLifeBridge
 import proofs.KotlinJvmEquiv.HashLifeBridgeInductive
 import proofs.KotlinJvmEquiv.NaiveAlgorithm
 import proofs.KotlinJvmEquiv.AlgorithmContracts
+import proofs.KotlinJvmEquiv.LifeAndPlaintextResults
+import proofs.KotlinJvmEquiv.RleAndMacrocellResults
+import proofs.KotlinJvmEquiv.DeserializationResultData
+import proofs.KotlinJvmEquiv.MacroCellAndFrames
+import proofs.KotlinJvmEquiv.CellStateIteratorsAndAlgs
+import proofs.KotlinJvmEquiv.FlatHashLifeArenaFields
+import proofs.KotlinJvmEquiv.FlatHashLifeArenaOps
 
 #audit_jvm_equiv_axioms Algorithm.KotlinJvmVerification Algorithm.KotlinJvmBytecode
