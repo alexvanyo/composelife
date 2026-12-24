@@ -37,6 +37,7 @@ lean {
         ":lean-external-deps",
         ":navigation",
         ":parameterized-string",
+        ":preferences",
         ":resource-state",
         ":session-value",
         ":ui-common",

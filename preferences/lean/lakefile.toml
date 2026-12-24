@@ -25,3 +25,13 @@ roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm
 name = "ComposeLifeSessionValue"
 srcDir = "../../session-value/lean"
 roots = ["ComposeLife.SessionValue.Model"]
+
+[[lean_lib]]
+name = "ComposeLifeResourceState"
+srcDir = "../../resource-state/lean"
+roots = ["ComposeLife.ResourceState.Model", "ComposeLife.ResourceState.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

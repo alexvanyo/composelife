@@ -23,6 +23,10 @@ import proofs.KotlinJvmEquiv.DomainEnums
 import proofs.KotlinJvmEquiv.QuickAccessSettingEnum
 import proofs.KotlinJvmEquiv.CurrentShapeAndSerializer
 import proofs.KotlinJvmEquiv.LoadedPreferencesData
+import proofs.KotlinJvmEquiv.ComposeLifePreferencesExt
+import proofs.KotlinJvmEquiv.ProtoEnums
+import proofs.KotlinJvmEquiv.ProtoValueMessages
+import proofs.KotlinJvmEquiv.PreferencesProtoMessage
 
 namespace Preferences.KotlinJvmVerification
 
