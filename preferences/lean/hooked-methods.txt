@@ -3,6 +3,7 @@
 #
 # Summary:
 #   project-unverified:   20
+#   project-closed-world: 0
 #   project-cross-module: 9
 #   dependency-verified:  1
 #   external-runtime:     78
@@ -32,6 +33,8 @@ invokeinterface com/alexvanyo/composelife/preferences/ComposeLifePreferencesTran
 invokeinterface com/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform setStylusToolConfig (Lcom/alexvanyo/composelife/preferences/ToolConfig;)V
 invokeinterface com/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform setSynchronizePatternCollectionsOnMeteredNetwork (Z)V
 invokeinterface com/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform setTouchToolConfig (Lcom/alexvanyo/composelife/preferences/ToolConfig;)V
+
+[project-closed-world]
 
 [project-cross-module]
 invokespecial com/alexvanyo/composelife/resourcestate/ResourceState$Failure <init> (Ljava/lang/Throwable;)V [verified-in:resource-state, lean-dep]

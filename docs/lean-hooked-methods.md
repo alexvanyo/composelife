@@ -10,7 +10,8 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 |---|---|---|
 | **Self-lifted** | Callee class (first-party or lifted dependency JAR) is lifted & verified inside the same module. | Already verified in-module. |
 | **`jvm-lean` generic** | Handled centrally by `jvm-lean/Jvm/Semantics.lean` (tested by `JvmSemanticsDifferentialTests`). | Shared JVM operational semantics. |
-| **Project unverified** | First-party `com/alexvanyo/composelife/...` method whose class is **not yet lifted in any module**. | **Primary burndown target**: lift & verify the class and export its `ComposeLife.<Mod>.Contract`. |
+| **Project unverified** | First-party `com/alexvanyo/composelife/...` method whose class is **not yet lifted in any module** (and not closed-world guarded). | **Primary burndown target**: lift & verify the class (or all concrete runtime subtypes for interfaces/abstract classes). |
+| **Project closed-world** | First-party interface or abstract-class dispatch whose complete finite set of concrete runtime implementations/subclasses on `:desktop-app`'s classpath is **lifted & verified in Lean** and enforced by `JvmClosedWorldInterfaceAuditor` (`ClosedWorld.lean`). | Verified across the final application classpath. |
 | **Project cross-module** | First-party `com/alexvanyo/composelife/...` method **lifted & verified in another module**. | Wire `leanDependencies` and consume `ComposeLife.<Mod>.Contract` (no duplicate stubs). |
 | **Dependency verified** | Third-party dependency JAR class **lifted & verified in another module** via `dependencyBytecodeClassPaths`. | Wire `leanDependencies` and consume the verified dependency model. |
 | **External runtime** | Third-party / stdlib / Compose runtime method not yet lifted or handled generically by `jvm-lean`. | Lift directly via `dependencyBytecodeClassPaths` or promote pure JDK/Kotlin helpers into `jvm-lean`. |
@@ -19,7 +20,8 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 
 | Metric | Sum Across Modules | Unique Signatures Repo-Wide |
 |---|---:|---:|
-| **Project unverified (burndown target)** | 402 | 392 (152 classes) |
+| **Project unverified (burndown target)** | 364 | 356 (135 classes) |
+| **Project closed-world (interfaces/abstract classes guarded in `:desktop-app`)** | 38 | 36 (32 manifested types) |
 | **Project cross-module (verified upstream)** | 128 | 112 |
 | **Dependency verified (lifted JAR upstream)** | 205 | 77 |
 | **External runtime hooks** | 1429 | 766 |
@@ -29,26 +31,26 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 
 ## Per-Module Breakdown
 
-| Module | Baseline | Lifted Classes | Self-Lifted | `jvm-lean` Generic | Project Unverified | Project Cross-Module | Dep Verified | External Runtime | Total Hooked |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `:algorithm` | [`hooked-methods.txt`](../algorithm/lean/hooked-methods.txt) | 44 | 384 | 57 | **183** | 3 | 28 | 84 | 298 |
-| `:database` | [`hooked-methods.txt`](../database/lean/hooked-methods.txt) | 24 | 101 | 7 | **0** | 0 | 2 | 37 | 39 |
-| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 6 | 18 | 1 | **11** | 2 | 1 | 42 | 56 |
-| `:geometry` | [`hooked-methods.txt`](../geometry/lean/hooked-methods.txt) | 11 | 12 | 29 | **0** | 0 | 29 | 17 | 46 |
-| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 23 | 82 | 12 | **0** | 0 | 0 | 61 | 61 |
-| `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 30 | 102 | 15 | **7** | 2 | 14 | 117 | 140 |
-| `:parameterized-string` | [`hooked-methods.txt`](../parameterized-string/lean/hooked-methods.txt) | 28 | 98 | 11 | **0** | 0 | 1 | 56 | 57 |
-| `:preferences` | [`hooked-methods.txt`](../preferences/lean/hooked-methods.txt) | 77 | 246 | 14 | **20** | 9 | 1 | 78 | 108 |
-| `:resource-state` | [`hooked-methods.txt`](../resource-state/lean/hooked-methods.txt) | 13 | 24 | 13 | **0** | 0 | 2 | 27 | 29 |
-| `:serialization` | [`hooked-methods.txt`](../serialization/lean/hooked-methods.txt) | 10 | 21 | 5 | **0** | 0 | 10 | 30 | 40 |
-| `:session-value` | [`hooked-methods.txt`](../session-value/lean/hooked-methods.txt) | 21 | 90 | 12 | **0** | 1 | 6 | 61 | 68 |
-| `:time-util` | [`hooked-methods.txt`](../time-util/lean/hooked-methods.txt) | 5 | 26 | 12 | **0** | 0 | 6 | 49 | 55 |
-| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 132 | 340 | 19 | **87** | 49 | 24 | 183 | 343 |
-| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 52 | 147 | 12 | **23** | 12 | 27 | 123 | 185 |
-| `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 56 | 116 | 22 | **27** | 12 | 21 | 242 | 302 |
-| `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 16 | 91 | 15 | **19** | 18 | 17 | 137 | 191 |
-| `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 46 | 138 | 13 | **25** | 20 | 16 | 85 | 146 |
-| **Total** | 17 modules | **594** | 2036 | 269 | **402** | 128 | 205 | 1429 | **2164** |
+| Module | Baseline | Lifted Classes | Self-Lifted | `jvm-lean` Generic | Project Unverified | Closed-World | Project Cross-Module | Dep Verified | External Runtime | Total Hooked |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `:algorithm` | [`hooked-methods.txt`](../algorithm/lean/hooked-methods.txt) | 44 | 384 | 57 | **183** | 0 | 3 | 28 | 84 | 298 |
+| `:database` | [`hooked-methods.txt`](../database/lean/hooked-methods.txt) | 24 | 101 | 7 | **0** | 0 | 0 | 2 | 37 | 39 |
+| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 6 | 18 | 1 | **11** | 0 | 2 | 1 | 42 | 56 |
+| `:geometry` | [`hooked-methods.txt`](../geometry/lean/hooked-methods.txt) | 11 | 12 | 29 | **0** | 0 | 0 | 29 | 17 | 46 |
+| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 23 | 82 | 12 | **0** | 0 | 0 | 0 | 61 | 61 |
+| `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 30 | 102 | 15 | **0** | 7 | 2 | 14 | 117 | 140 |
+| `:parameterized-string` | [`hooked-methods.txt`](../parameterized-string/lean/hooked-methods.txt) | 28 | 98 | 11 | **0** | 0 | 0 | 1 | 56 | 57 |
+| `:preferences` | [`hooked-methods.txt`](../preferences/lean/hooked-methods.txt) | 77 | 246 | 14 | **20** | 0 | 9 | 1 | 78 | 108 |
+| `:resource-state` | [`hooked-methods.txt`](../resource-state/lean/hooked-methods.txt) | 13 | 24 | 13 | **0** | 0 | 0 | 2 | 27 | 29 |
+| `:serialization` | [`hooked-methods.txt`](../serialization/lean/hooked-methods.txt) | 10 | 21 | 5 | **0** | 0 | 0 | 10 | 30 | 40 |
+| `:session-value` | [`hooked-methods.txt`](../session-value/lean/hooked-methods.txt) | 21 | 90 | 12 | **0** | 0 | 1 | 6 | 61 | 68 |
+| `:time-util` | [`hooked-methods.txt`](../time-util/lean/hooked-methods.txt) | 5 | 26 | 12 | **0** | 0 | 0 | 6 | 49 | 55 |
+| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 132 | 340 | 19 | **66** | 21 | 49 | 24 | 183 | 343 |
+| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 52 | 147 | 12 | **23** | 0 | 12 | 27 | 123 | 185 |
+| `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 56 | 116 | 22 | **24** | 3 | 12 | 21 | 242 | 302 |
+| `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 16 | 91 | 15 | **14** | 5 | 18 | 17 | 137 | 191 |
+| `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 46 | 138 | 13 | **23** | 2 | 20 | 16 | 85 | 146 |
+| **Total** | 17 modules | **594** | 2036 | 269 | **364** | 38 | 128 | 205 | 1429 | **2164** |
 
 ## Top Unverified First-Party Classes (Burndown Queue)
 
@@ -61,43 +63,43 @@ First-party classes with hooked calls from verified bytecode, ranked by unique h
 | 3 | `com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt` | 16 | `:ui-settings` |
 | 4 | `com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState` | 11 | `:ui-cells`, `:ui-common` |
 | 5 | `com/alexvanyo/composelife/model/SerializationMessages_jbNonAndroidMainKt` | 9 | `:algorithm` |
-| 6 | `com/alexvanyo/composelife/ui/app/InteractiveCellUniverseEditingState` | 8 | `:ui-app` |
-| 7 | `com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt` | 8 | `:ui-app` |
-| 8 | `com/alexvanyo/composelife/data/model/CellStateMetadata` | 7 | `:ui-app` |
-| 9 | `com/alexvanyo/composelife/model/MacroCell$CellNode` | 6 | `:algorithm` |
-| 10 | `com/alexvanyo/composelife/model/MacroCell$Level4Node` | 6 | `:algorithm` |
-| 11 | `com/alexvanyo/composelife/algorithm/CellFrame$Node` | 5 | `:algorithm` |
-| 12 | `com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState` | 5 | `:ui-app` |
-| 13 | `com/alexvanyo/composelife/ui/app/action/ComposableSingletons$InlineEditPaneKt` | 5 | `:ui-app` |
-| 14 | `com/alexvanyo/composelife/ui/mobile/component/EditableSliderState` | 5 | `:ui-mobile` |
-| 15 | `com/alexvanyo/composelife/ui/app/__GENERATED__CALLABLES__Kt` | 4 | `:desktop-app`, `:ui-app` |
-| 16 | `com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme` | 4 | `:ui-cells`, `:ui-mobile` |
-| 17 | `com/alexvanyo/composelife/algorithm/CellFrame$L4` | 4 | `:algorithm` |
-| 18 | `com/alexvanyo/composelife/algorithm/CellFrame$Leaf` | 4 | `:algorithm` |
-| 19 | `com/alexvanyo/composelife/model/HashLifeStepState` | 4 | `:algorithm` |
-| 20 | `com/alexvanyo/composelife/model/Life105Result` | 4 | `:algorithm` |
-| 21 | `com/alexvanyo/composelife/model/Life105Status$UnexpectedInput` | 4 | `:algorithm` |
-| 22 | `com/alexvanyo/composelife/model/Life105Warning$UnexpectedInput` | 4 | `:algorithm` |
-| 23 | `com/alexvanyo/composelife/model/MacroCell` | 4 | `:algorithm` |
-| 24 | `com/alexvanyo/composelife/model/MacrocellResult` | 4 | `:algorithm` |
-| 25 | `com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedNodeId` | 4 | `:algorithm` |
-| 26 | `com/alexvanyo/composelife/model/MacrocellWarning$UnexpectedInput` | 4 | `:algorithm` |
-| 27 | `com/alexvanyo/composelife/model/PlaintextWarning$UnexpectedChar` | 4 | `:algorithm` |
-| 28 | `com/alexvanyo/composelife/model/RLEResult` | 4 | `:algorithm` |
-| 29 | `com/alexvanyo/composelife/model/RLEStatus$UnexpectedInput` | 4 | `:algorithm` |
-| 30 | `com/alexvanyo/composelife/model/RLEWarning$CharAfterEnd` | 4 | `:algorithm` |
-| 31 | `com/alexvanyo/composelife/model/RLEWarning$UnexpectedChar` | 4 | `:algorithm` |
-| 32 | `com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput` | 4 | `:algorithm` |
-| 33 | `com/alexvanyo/composelife/model/TemporalGameOfLifeState` | 4 | `:ui-app` |
-| 34 | `com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt` | 4 | `:ui-app` |
-| 35 | `com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl$Surrogate` | 4 | `:ui-cells` |
-| 36 | `com/alexvanyo/composelife/navigation/MutableBackstackNavigationController` | 3 | `:navigation`, `:ui-app` |
-| 37 | `com/alexvanyo/composelife/data/model/SaveableCellState` | 3 | `:ui-app` |
-| 38 | `com/alexvanyo/composelife/model/Life106Result` | 3 | `:algorithm` |
-| 39 | `com/alexvanyo/composelife/model/Life106Status$InvalidLine` | 3 | `:algorithm` |
-| 40 | `com/alexvanyo/composelife/model/MacroCellKt` | 3 | `:algorithm` |
+| 6 | `com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt` | 8 | `:ui-app` |
+| 7 | `com/alexvanyo/composelife/data/model/CellStateMetadata` | 7 | `:ui-app` |
+| 8 | `com/alexvanyo/composelife/model/MacroCell$CellNode` | 6 | `:algorithm` |
+| 9 | `com/alexvanyo/composelife/model/MacroCell$Level4Node` | 6 | `:algorithm` |
+| 10 | `com/alexvanyo/composelife/algorithm/CellFrame$Node` | 5 | `:algorithm` |
+| 11 | `com/alexvanyo/composelife/ui/app/action/ComposableSingletons$InlineEditPaneKt` | 5 | `:ui-app` |
+| 12 | `com/alexvanyo/composelife/ui/mobile/component/EditableSliderState` | 5 | `:ui-mobile` |
+| 13 | `com/alexvanyo/composelife/ui/app/__GENERATED__CALLABLES__Kt` | 4 | `:desktop-app`, `:ui-app` |
+| 14 | `com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme` | 4 | `:ui-cells`, `:ui-mobile` |
+| 15 | `com/alexvanyo/composelife/algorithm/CellFrame$L4` | 4 | `:algorithm` |
+| 16 | `com/alexvanyo/composelife/algorithm/CellFrame$Leaf` | 4 | `:algorithm` |
+| 17 | `com/alexvanyo/composelife/model/HashLifeStepState` | 4 | `:algorithm` |
+| 18 | `com/alexvanyo/composelife/model/Life105Result` | 4 | `:algorithm` |
+| 19 | `com/alexvanyo/composelife/model/Life105Status$UnexpectedInput` | 4 | `:algorithm` |
+| 20 | `com/alexvanyo/composelife/model/Life105Warning$UnexpectedInput` | 4 | `:algorithm` |
+| 21 | `com/alexvanyo/composelife/model/MacroCell` | 4 | `:algorithm` |
+| 22 | `com/alexvanyo/composelife/model/MacrocellResult` | 4 | `:algorithm` |
+| 23 | `com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedNodeId` | 4 | `:algorithm` |
+| 24 | `com/alexvanyo/composelife/model/MacrocellWarning$UnexpectedInput` | 4 | `:algorithm` |
+| 25 | `com/alexvanyo/composelife/model/PlaintextWarning$UnexpectedChar` | 4 | `:algorithm` |
+| 26 | `com/alexvanyo/composelife/model/RLEResult` | 4 | `:algorithm` |
+| 27 | `com/alexvanyo/composelife/model/RLEStatus$UnexpectedInput` | 4 | `:algorithm` |
+| 28 | `com/alexvanyo/composelife/model/RLEWarning$CharAfterEnd` | 4 | `:algorithm` |
+| 29 | `com/alexvanyo/composelife/model/RLEWarning$UnexpectedChar` | 4 | `:algorithm` |
+| 30 | `com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput` | 4 | `:algorithm` |
+| 31 | `com/alexvanyo/composelife/model/TemporalGameOfLifeState` | 4 | `:ui-app` |
+| 32 | `com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt` | 4 | `:ui-app` |
+| 33 | `com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl$Surrogate` | 4 | `:ui-cells` |
+| 34 | `com/alexvanyo/composelife/data/model/SaveableCellState` | 3 | `:ui-app` |
+| 35 | `com/alexvanyo/composelife/model/Life106Result` | 3 | `:algorithm` |
+| 36 | `com/alexvanyo/composelife/model/Life106Status$InvalidLine` | 3 | `:algorithm` |
+| 37 | `com/alexvanyo/composelife/model/MacroCellKt` | 3 | `:algorithm` |
+| 38 | `com/alexvanyo/composelife/model/MacrocellStatus$UnexpectedInput` | 3 | `:algorithm` |
+| 39 | `com/alexvanyo/composelife/model/PlaintextResult` | 3 | `:algorithm` |
+| 40 | `com/alexvanyo/composelife/model/RLEWarning$DuplicateOffset` | 3 | `:algorithm` |
 
-_Showing top 40 of 152 unverified first-party classes. See individual `<module>/lean/hooked-methods.txt` files for the complete list._
+_Showing top 40 of 135 unverified first-party classes. See individual `<module>/lean/hooked-methods.txt` files for the complete list._
 
 ## Cross-Module `leanDependencies` Coverage
 

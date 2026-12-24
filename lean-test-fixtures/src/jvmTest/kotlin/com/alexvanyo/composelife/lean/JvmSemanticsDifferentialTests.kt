@@ -299,6 +299,14 @@ private fun addIntegerCases(cases: MutableList<DiffCase>) {
             expected = ExpectedOutcome.I32(diffI64Cmp(a, b)),
         )
     }
+    for (a in listOf(0L, 1L, -1L, 42L, -42L, Long.MAX_VALUE, Long.MIN_VALUE)) {
+        cases += DiffCase(
+            label = "i64Neg($a)",
+            progName = "JvmDifferentialFixturesKt_diffI64Neg_prog",
+            args = listOf(LeanVal.I64(a)),
+            expected = ExpectedOutcome.I64(diffI64Neg(a)),
+        )
+    }
     for ((x, s) in listOf(
         Long.MIN_VALUE to 1,
         -1L to 63,

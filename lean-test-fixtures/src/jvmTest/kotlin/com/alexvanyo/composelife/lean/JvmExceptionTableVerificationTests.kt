@@ -581,6 +581,10 @@ private fun buildAdversarialExceptionProofLean(badTheorem: String): String = bui
 }
 
 private fun leanEnvWith(jvmLeanDir: Path, libDir: Path, sysroot: String): Map<String, String> {
+    runExcCommand(
+        workingDir = jvmLeanDir,
+        command = listOf("lake", "build"),
+    )
     val baseLeanPath = runExcCommand(
         workingDir = jvmLeanDir,
         command = listOf("lake", "env", "printenv", "LEAN_PATH"),

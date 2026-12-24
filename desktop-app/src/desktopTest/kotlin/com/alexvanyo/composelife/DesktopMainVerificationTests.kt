@@ -17,7 +17,9 @@
 package com.alexvanyo.composelife
 
 import com.alexvanyo.composelife.lean.JvmBytecodeVerificationSpec
+import com.alexvanyo.composelife.lean.JvmClosedWorldInterfaceAuditor
 import com.alexvanyo.composelife.lean.verifyTheorem
+import java.io.File
 import kotlin.test.Test
 
 /**
@@ -65,6 +67,17 @@ class DesktopMainVerificationTests {
                 |  exact ⟨currentExitApplication_2_1_invoke_equiv scopeId h,
                 |    navigationEventDispatcherOwner_1_1_fallback_lambda_equiv scopeId h⟩
             """.trimMargin(),
+        )
+    }
+
+    @Test
+    fun desktopApp_closedWorldInterfaces_matchRuntimeClasspath() {
+        val cwd = File(System.getProperty("user.dir"))
+        val repoRoot = if (File(cwd, "desktop-app/lean").isDirectory) cwd else cwd.parentFile
+        val manifestFile = File(repoRoot, "desktop-app/lean/ComposeLife/DesktopApp/ClosedWorld.lean")
+        JvmClosedWorldInterfaceAuditor.auditClosedWorldInterfaces(
+            manifestFile = manifestFile,
+            repoRoot = repoRoot,
         )
     }
 

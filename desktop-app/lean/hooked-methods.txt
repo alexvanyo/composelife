@@ -3,6 +3,7 @@
 #
 # Summary:
 #   project-unverified:   11
+#   project-closed-world: 0
 #   project-cross-module: 2
 #   dependency-verified:  1
 #   external-runtime:     42
@@ -23,6 +24,8 @@ invokespecial com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161
 invokespecial com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161379260$lambda$0$5$1$0$1$0$$inlined$onDispose$1 <init> (Lcom/alexvanyo/composelife/DesktopUiGraph;)V
 invokestatic com/alexvanyo/composelife/tracing/CreateTraceDriver_desktopKt createTraceDriver$default (Ljava/io/File;Lkotlin/coroutines/CoroutineContext;ILjava/lang/Object;)Landroidx/tracing/AbstractTraceDriver;
 invokestatic com/alexvanyo/composelife/ui/app/__GENERATED__CALLABLES__Kt ComposeLifeAppUi-FVca1V4 (Lcom/alexvanyo/composelife/ui/app/ComposeLifeAppUi;Landroidx/window/core/layout/WindowSizeClass;JLandroidx/compose/runtime/Composer;I)V
+
+[project-closed-world]
 
 [project-cross-module]
 invokestatic com/alexvanyo/composelife/ui/mobile/ThemeKt ComposeLifeTheme (ZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V [verified-in:ui-mobile, lean-dep]

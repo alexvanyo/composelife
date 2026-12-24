@@ -44,7 +44,7 @@ import sys
 SIMPLE_OPCODES = frozenset({
     "nop", "dup", "pop", "pop2", "swap", "athrow",
     "iadd", "isub", "imul", "idiv", "irem", "ineg", "iand", "ior", "ixor", "ishl", "ishr", "iushr",
-    "ladd", "lsub", "lmul", "ldiv", "lrem", "land", "lor", "lxor", "lshl", "lshr", "lushr",
+    "ladd", "lsub", "lmul", "ldiv", "lrem", "lneg", "land", "lor", "lxor", "lshl", "lshr", "lushr",
     "fadd", "fsub", "fmul", "fdiv", "fneg", "fcmpg", "fcmpl",
     "dadd", "dsub", "dmul", "ddiv", "dneg", "dcmpg", "dcmpl",
     "i2l", "l2i", "i2b", "i2c", "i2s", "i2f", "l2f", "f2i", "f2l", "i2d", "l2d", "d2i", "d2l", "f2d", "d2f", "lcmp",

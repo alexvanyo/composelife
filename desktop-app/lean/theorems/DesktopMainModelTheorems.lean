@@ -14,6 +14,7 @@
  * limitations under the License.
  -/
 
+import ComposeLife.DesktopApp.ClosedWorld
 import models.DesktopMainModel
 import proofs.DesktopMainModelProofs
 
@@ -68,5 +69,29 @@ theorem desktop_theme_and_startup_integration
       resolveAppUiBranch (resolveComposeLifeAppPhase prefsRes) =
         .drawnLoadedUi prefs prefs.enableWindowShapeClipping) :=
   desktop_theme_and_startup_integration_Impl contract prefsRes systemDark
+
+/-- Desktop Master Theorem 4 (Closed-World Application Interface & Abstract-Class Discharge):
+    Under `ClosedWorldRuntimeAssumptions` (enforced against `:desktop-app`'s final runtime
+    classpath by `JvmClosedWorldInterfaceAuditor`), every runtime receiver of every manifested
+    non-sealed interface or abstract class satisfies its Lean-verified contract AND the 5-layer
+    back-button exit invariant holds for the running desktop application. -/
+theorem desktop_closedWorld_fiveLayer_back_always_exits
+    {runtimeImplements satisfies : String → String → Prop}
+    (hcw : ComposeLife.DesktopApp.ClosedWorld.ClosedWorldRuntimeAssumptions
+      runtimeImplements satisfies)
+    (contract : UiAppEntryContract)
+    (ds : DesktopFullState) (w : WindowMetrics)
+    (hreach : AppBackstackReachable ds.app.nav)
+    (hcards : CardsValid ds.app.cards) :
+    (∀ iface cls impls,
+      ComposeLife.DesktopApp.ClosedWorld.closedWorldImplsOf iface = some impls →
+      runtimeImplements cls iface →
+      satisfies cls iface) ∧
+    AppBackstackValid ds.app.nav ∧
+    ds.app.nav.depth ≥ 1 ∧
+    ∃ k ≤ ds.app.nav.depth + 2,
+      (pressDesktopBackN w k ds).host.exited = true ∧
+      ∀ extra, (pressDesktopBackN w (k + extra) ds).host.exited = true :=
+  desktop_closedWorld_fiveLayer_back_always_exits_Impl hcw contract ds w hreach hcards
 
 end ComposeLife.DesktopApp.Model

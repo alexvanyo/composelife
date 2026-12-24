@@ -14,6 +14,7 @@
  * limitations under the License.
  -/
 
+import ComposeLife.DesktopApp.ClosedWorld
 import models.DesktopMainModel
 
 namespace ComposeLife.DesktopApp.Model
@@ -129,5 +130,27 @@ theorem desktop_theme_and_startup_integration_Impl
   · intro prefs hp hf; subst hp; simp [desktopThemeDark, hf]
   · intro hl; subst hl; rfl
   · intro t ht; subst ht; rfl
+
+/-- Proof of Master Theorem 4 (Closed-World Application Interface & Abstract-Class Discharge). -/
+theorem desktop_closedWorld_fiveLayer_back_always_exits_Impl
+    {runtimeImplements satisfies : String → String → Prop}
+    (hcw : ComposeLife.DesktopApp.ClosedWorld.ClosedWorldRuntimeAssumptions
+      runtimeImplements satisfies)
+    (contract : UiAppEntryContract)
+    (ds : DesktopFullState) (w : WindowMetrics)
+    (hreach : AppBackstackReachable ds.app.nav)
+    (hcards : CardsValid ds.app.cards) :
+    (∀ iface cls impls,
+      ComposeLife.DesktopApp.ClosedWorld.closedWorldImplsOf iface = some impls →
+      runtimeImplements cls iface →
+      satisfies cls iface) ∧
+    AppBackstackValid ds.app.nav ∧
+    ds.app.nav.depth ≥ 1 ∧
+    ∃ k ≤ ds.app.nav.depth + 2,
+      (pressDesktopBackN w k ds).host.exited = true ∧
+      ∀ extra, (pressDesktopBackN w (k + extra) ds).host.exited = true :=
+  ⟨fun _ _ _ hmanifest himpl =>
+      ComposeLife.DesktopApp.ClosedWorld.closedWorld_dispatch_sound hcw hmanifest himpl,
+   desktop_fiveLayer_back_always_exits_Impl contract ds w hreach hcards⟩
 
 end ComposeLife.DesktopApp.Model

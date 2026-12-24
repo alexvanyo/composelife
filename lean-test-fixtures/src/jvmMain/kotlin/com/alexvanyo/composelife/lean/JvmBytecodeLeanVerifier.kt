@@ -281,10 +281,10 @@ object JvmBytecodeLeanVerifier {
     }
 
     private fun resolveLeanThreads(): String = (
-            System.getProperty("com.alexvanyo.composelife.leanThreads")?.toIntOrNull()
-                ?: System.getenv("LEAN_NUM_THREADS")?.toIntOrNull()
-                ?: 2
-            ).toString()
+        System.getProperty("com.alexvanyo.composelife.leanThreads")?.toIntOrNull()
+            ?: System.getenv("LEAN_NUM_THREADS")?.toIntOrNull()
+            ?: 2
+        ).toString()
 
     private fun resolveLeanMaxMemoryMb(): String =
         (System.getProperty("com.alexvanyo.composelife.leanMaxMemoryMb")?.toIntOrNull() ?: 4096).toString()

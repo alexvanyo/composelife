@@ -32,12 +32,15 @@ internal data class ParsedClassSignatures(
     val thisInternalName: String,
     val superInternalName: String?,
     val interfaceInternalNames: List<String>,
+    val isInterfaceOrAbstract: Boolean,
     val fields: List<JvmFieldSignature>,
     val methods: List<JvmMethodSignature>,
 )
 
 private const val CLASS_MAGIC = 0xCAFEBABE.toInt()
 private const val ACC_STATIC = 0x0008
+private const val ACC_INTERFACE = 0x0200
+private const val ACC_ABSTRACT = 0x0400
 
 internal fun countJvmDescParams(descriptor: String): Int {
     if (!descriptor.startsWith("(")) return 0
@@ -137,7 +140,7 @@ internal fun parseClassMethodSignatures(classBytes: ByteArray): ParsedClassSigna
         return if (nameIdx in utf8.indices) utf8[nameIdx] else null
     }
 
-    input.readUnsignedShort() // access_flags
+    val accessFlags = input.readUnsignedShort()
     val thisName = resolveClass(input.readUnsignedShort()).orEmpty()
     val superName = resolveClass(input.readUnsignedShort())
 
@@ -152,6 +155,7 @@ internal fun parseClassMethodSignatures(classBytes: ByteArray): ParsedClassSigna
         thisInternalName = thisName,
         superInternalName = superName,
         interfaceInternalNames = interfaces,
+        isInterfaceOrAbstract = (accessFlags and (ACC_INTERFACE or ACC_ABSTRACT)) != 0,
         fields = fields,
         methods = methods,
     )

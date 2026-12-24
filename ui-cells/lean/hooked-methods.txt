@@ -3,6 +3,7 @@
 #
 # Summary:
 #   project-unverified:   23
+#   project-closed-world: 0
 #   project-cross-module: 12
 #   dependency-verified:  27
 #   external-runtime:     123
@@ -35,6 +36,8 @@ invokevirtual com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme getPendingAli
 invokevirtual com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme getPendingDeadCellColor (Landroidx/compose/runtime/Composer;I)J
 invokevirtual com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState getTargetValue ()Ljava/lang/Object;
 invokevirtual com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState requireOffset-F1C5BW0 ()J
+
+[project-closed-world]
 
 [project-cross-module]
 invokeinterface com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder getPreferences ()Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences; [verified-in:preferences, lean-dep]

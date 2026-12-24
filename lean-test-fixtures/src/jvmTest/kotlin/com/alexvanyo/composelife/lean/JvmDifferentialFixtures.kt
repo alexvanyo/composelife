@@ -44,6 +44,8 @@ internal fun diffI64Arith(a: Long, b: Long): Long {
     return (prod and (b or 0x0F0F0F0F0F0F0F0FL)) + (a xor b)
 }
 
+internal fun diffI64Neg(a: Long): Long = -a
+
 internal fun diffI64Shifts(x: Long, s: Int): Long {
     val shl = x shl s
     val shr = x shr s

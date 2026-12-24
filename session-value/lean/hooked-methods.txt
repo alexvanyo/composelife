@@ -3,6 +3,7 @@
 #
 # Summary:
 #   project-unverified:   0
+#   project-closed-world: 0
 #   project-cross-module: 1
 #   dependency-verified:  6
 #   external-runtime:     61
@@ -12,6 +13,8 @@
 #   python3 script/audit-lean-hooks.py --update
 
 [project-unverified]
+
+[project-closed-world]
 
 [project-cross-module]
 invokestatic com/alexvanyo/composelife/serialization/KSerializerSaverKt saver$default (Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;ILjava/lang/Object;)Landroidx/compose/runtime/saveable/Saver; [verified-in:serialization, lean-dep]

@@ -1778,6 +1778,13 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
         | none => .inr none
       | _, _ => .inr none
     | _ => .inr none
+  | .lneg =>
+    match st.stack with
+    | a :: rest =>
+      match a.asI64? with
+      | some va => .inl (some { st with pc := st.pc + 1, stack := .i64 (-va) :: rest })
+      | none => .inr none
+    | _ => .inr none
   | .land =>
     match st.stack with
     | b :: a :: rest =>

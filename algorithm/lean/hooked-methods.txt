@@ -3,6 +3,7 @@
 #
 # Summary:
 #   project-unverified:   183
+#   project-closed-world: 0
 #   project-cross-module: 3
 #   dependency-verified:  28
 #   external-runtime:     84
@@ -195,6 +196,8 @@ invokevirtual com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput getInpu
 invokevirtual com/alexvanyo/composelife/model/RLEWarning$UnexpectedInput getLineIndex-pVg5ArA ()I
 invokevirtual com/alexvanyo/composelife/model/StepPreparation getMacroCell ()Lcom/alexvanyo/composelife/model/MacroCell;
 invokevirtual com/alexvanyo/composelife/model/StepPreparation getOffsetDelta ()I
+
+[project-closed-world]
 
 [project-cross-module]
 invokestatic com/alexvanyo/composelife/geometry/GeometryExtensionsKt getMooreNeighbors--gyyYBs (J)Ljava/util/Set; [verified-in:geometry, lean-dep]
