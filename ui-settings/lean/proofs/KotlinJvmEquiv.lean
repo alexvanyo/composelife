@@ -29,6 +29,10 @@ import proofs.KotlinJvmEquiv.BijectionsAndShapeOption
 import proofs.KotlinJvmEquiv.SettingsCategory
 import proofs.KotlinJvmEquiv.SettingsStringsAndCompanions
 import proofs.KotlinJvmEquiv.FullscreenSettingsListPaneUi
+import proofs.KotlinJvmEquiv.AlgorithmDropdownOption
+import proofs.KotlinJvmEquiv.DarkThemeDropdownOption
+import proofs.KotlinJvmEquiv.SettingsObjectsPart1
+import proofs.KotlinJvmEquiv.SettingsObjectsPart2
 
 namespace UiSettings.KotlinJvmVerification
 

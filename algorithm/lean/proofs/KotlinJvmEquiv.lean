@@ -39,5 +39,7 @@ import proofs.KotlinJvmEquiv.MacroCellAndFrames
 import proofs.KotlinJvmEquiv.CellStateIteratorsAndAlgs
 import proofs.KotlinJvmEquiv.FlatHashLifeArenaFields
 import proofs.KotlinJvmEquiv.FlatHashLifeArenaOps
+import proofs.KotlinJvmEquiv.TemporalGameOfLifeStateCore
+import proofs.KotlinJvmEquiv.TemporalGameOfLifeStateImpl
 
 #audit_jvm_equiv_axioms Algorithm.KotlinJvmVerification Algorithm.KotlinJvmBytecode

@@ -48,6 +48,9 @@ lean {
     target = "Algorithm:static"
     packageName = "com.alexvanyo.composelife.algorithm"
     leanDependencies.addAll(":geometry", ":lean-external-deps", ":parameterized-string", ":serialization")
+    dependencyBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers.class",
+    )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/algorithm/BitComputationKt.class",
         "com/alexvanyo/composelife/algorithm/HashLifeComputationKt.class",
@@ -164,6 +167,29 @@ lean {
         "com/alexvanyo/composelife/model/StepBatchResult.class",
         "com/alexvanyo/composelife/model/StepPreparation.class",
         "com/alexvanyo/composelife/model/StepQuadrants.class",
+        // Wave 4C: TemporalGameOfLifeStateImpl & helpers (closes GameOfLifeState / Mutable / Temporal)
+        "com/alexvanyo/composelife/model/ComputationRecord.class",
+        "com/alexvanyo/composelife/model/GameOfLifeGenealogy.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeState\$Companion.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeState\$EvolutionStatus\$Running.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$Companion.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$Surrogate.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$Surrogate\$\$serializer.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$Surrogate\$Companion.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolve\$1.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolve\$2\$1.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolveImpl\$\$inlined\$flatMapLatest\$1.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolveImpl\$1.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolveImpl\$2.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolveImpl\$2\$1.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolveImpl\$2\$1\$1.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolveImpl\$2\$1\$1\$2.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolveImpl\$2\$1\$1\$3.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl\$evolveImpl\$stepTimeTicker\$2\$1.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateKt.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateMutator.class",
+        "com/alexvanyo/composelife/model/TemporalGameOfLifeStateMutator\$update\$1.class",
     )
     entries {
         register("algorithm") {

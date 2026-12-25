@@ -118,6 +118,9 @@ lean {
         "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl\$Surrogate\$Companion.class",
         "com/alexvanyo/composelife/ui/cells/SKSLNonInteractableCellsKt.class",
         "com/alexvanyo/composelife/ui/cells/SelectionState\$Companion.class",
+        // Wave 4C: close CellWindowViewportState interface
+        "com/alexvanyo/composelife/ui/cells/CellWindowViewportStateKt.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowViewportStateKt\$CellWindowViewportState\$1.class",
     )
 }
 

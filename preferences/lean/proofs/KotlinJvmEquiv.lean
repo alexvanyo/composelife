@@ -28,6 +28,8 @@ import proofs.KotlinJvmEquiv.ProtoEnums
 import proofs.KotlinJvmEquiv.ProtoValueMessages
 import proofs.KotlinJvmEquiv.PreferencesProtoMessage
 import proofs.KotlinJvmEquiv.TestPreferences
+import proofs.KotlinJvmEquiv.DefaultPreferencesAndLogger
+import proofs.KotlinJvmEquiv.OkioPreferencesDataStore
 
 namespace Preferences.KotlinJvmVerification
 

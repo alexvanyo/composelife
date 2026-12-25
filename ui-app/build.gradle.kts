@@ -204,6 +204,19 @@ lean {
         "com/alexvanyo/composelife/ui/app/action/InlineActionCardNavigationSurrogate\$Companion.class",
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent.class",
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemState.class",
+        // Wave 4C: close SealedEnumMeasurePolicy + CellUniverseInfoItemState$Companion
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseOverlayKt.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "InteractiveCellUniverseOverlayKt\$InteractiveCellUniverseOverlay\$\$inlined\$Layout\$1.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "InteractiveCellUniverseOverlayKt\$InteractiveCellUniverseOverlay\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "InteractiveCellUniverseOverlayKt\$InteractiveCellUniverseOverlay\$1\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "InteractiveCellUniverseOverlayKt\$InteractiveCellUniverseOverlay\$1\$1\$1\$2.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseOverlay_desktopKt.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardKt\$CellUniverseActionCard\$4\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemState\$Companion.class",
     )
 }
 

@@ -71,6 +71,8 @@ lean {
         "com/alexvanyo/composelife/preferences/proto/UUIDProto.class",
         "com/alexvanyo/composelife/preferences/proto/UUIDProto\$Companion.class",
         "com/alexvanyo/composelife/preferences/proto/UUIDProto\$Companion\$ADAPTER\$1.class",
+        // Wave 4C: SystemLogger from :logging to close Logger interface
+        "com/alexvanyo/composelife/logging/SystemLogger.class",
     )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/preferences/AlgorithmType.class",
@@ -125,6 +127,30 @@ lean {
         "com/alexvanyo/composelife/preferences/ToolConfig\$Select.class",
         "com/alexvanyo/composelife/preferences/ToolConfigKt.class",
         "com/alexvanyo/composelife/preferences/UUIDExtensionsKt.class",
+        // Wave 4C: DefaultComposeLifePreferences & OkioDiskPreferencesDataStore
+        "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferences.class",
+        "com/alexvanyo/composelife/preferences/" +
+            "DefaultComposeLifePreferences\$update\$\$inlined\$map\$1.class",
+        "com/alexvanyo/composelife/preferences/" +
+            "DefaultComposeLifePreferences\$update\$\$inlined\$map\$1\$1.class",
+        "com/alexvanyo/composelife/preferences/" +
+            "DefaultComposeLifePreferences\$update\$\$inlined\$map\$1\$2.class",
+        "com/alexvanyo/composelife/preferences/" +
+            "DefaultComposeLifePreferences\$update\$\$inlined\$map\$1\$2\$1.class",
+        "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferences\$update\$1.class",
+        "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferences\$update\$3.class",
+        "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferences\$update\$4.class",
+        "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferences\$update\$5.class",
+        "com/alexvanyo/composelife/preferences/OkioDiskPreferencesDataStore.class",
+        "com/alexvanyo/composelife/preferences/OkioDiskPreferencesDataStore\$createDataStore\$1.class",
+        "com/alexvanyo/composelife/preferences/OkioDiskPreferencesDataStore\$update\$1.class",
+        "com/alexvanyo/composelife/preferences/OkioDiskPreferencesDataStore\$update\$2\$1.class",
+        "com/alexvanyo/composelife/preferences/OkioDiskPreferencesDataStore\$update\$2\$1\$1.class",
+        "com/alexvanyo/composelife/preferences/PreferencesDataStoreKt.class",
+        "com/alexvanyo/composelife/preferences/PreferencesDataStoreKt\$migrations\$1.class",
+        "com/alexvanyo/composelife/preferences/PreferencesDataStoreKt\$migrations\$2.class",
+        "com/alexvanyo/composelife/preferences/PreferencesDataStoreKt\$migrations\$3.class",
+        "com/alexvanyo/composelife/preferences/PreferencesDataStoreKt\$serializer\$1.class",
     )
 }
 

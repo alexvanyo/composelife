@@ -117,6 +117,9 @@ lean {
         "com/alexvanyo/composelife/ui/util/ReportDrawn_nonAndroidKt.class",
         "com/alexvanyo/composelife/ui/util/TargetState\$InProgress\$Companion.class",
         "com/alexvanyo/composelife/ui/util/WindowInsetsExtensionsKt.class",
+        // Wave 4C: AnchoredDraggable2DState inner suspend lambdas
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDrag\$2\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDrag\$4\$2.class",
     )
 }
 

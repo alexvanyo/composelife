@@ -67,6 +67,8 @@ lean {
         "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme.class",
         "com/alexvanyo/composelife/ui/mobile/ThemeKt.class",
         "com/alexvanyo/composelife/ui/mobile/Theme_nonAndroidKt.class",
+        // Wave 4C: SealedEnumMeasurePolicy impl
+        "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScaffoldKt\$ListDetailPaneScaffold\$1\$2\$1.class",
     )
 }
 

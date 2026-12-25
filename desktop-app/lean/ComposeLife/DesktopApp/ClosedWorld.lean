@@ -61,12 +61,30 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/parameterizedstring/ParameterizedString$BasicString",
   ]),
   -- Interfaces
+  ("com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers", [
+    "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers",
+  ]),
+  ("com/alexvanyo/composelife/logging/Logger", [
+    "com/alexvanyo/composelife/logging/SystemLogger",
+  ]),
   ("com/alexvanyo/composelife/model/FixedFormatCellStateSerializer", [
     "com/alexvanyo/composelife/model/Life105CellStateSerializer",
     "com/alexvanyo/composelife/model/Life106CellStateSerializer",
     "com/alexvanyo/composelife/model/MacrocellCellStateSerializer",
     "com/alexvanyo/composelife/model/PlaintextCellStateSerializer",
     "com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer",
+  ]),
+  ("com/alexvanyo/composelife/model/GameOfLifeState", [
+    "com/alexvanyo/composelife/model/ImmutableGameOfLifeState",
+    "com/alexvanyo/composelife/model/MutableGameOfLifeStateImpl",
+    "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl",
+  ]),
+  ("com/alexvanyo/composelife/model/MutableGameOfLifeState", [
+    "com/alexvanyo/composelife/model/MutableGameOfLifeStateImpl",
+    "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl",
+  ]),
+  ("com/alexvanyo/composelife/model/TemporalGameOfLifeState", [
+    "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl",
   ]),
   ("com/alexvanyo/composelife/navigation/BackstackState", [
     "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
@@ -98,9 +116,16 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/mobile/component/DialogSceneStrategy",
     "com/alexvanyo/composelife/ui/mobile/component/ListDetailSceneStrategy",
   ]),
+  ("com/alexvanyo/composelife/preferences/ComposeLifePreferences", [
+    "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferences",
+    "com/alexvanyo/composelife/preferences/TestComposeLifePreferences",
+  ]),
   ("com/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform", [
     "com/alexvanyo/composelife/preferences/PreferencesProtoTransform",
     "com/alexvanyo/composelife/preferences/TestComposeLifePreferences$update$2$1",
+  ]),
+  ("com/alexvanyo/composelife/preferences/PreferencesDataStore", [
+    "com/alexvanyo/composelife/preferences/OkioDiskPreferencesDataStore",
   ]),
   ("com/alexvanyo/composelife/scopes/ApplicationGraphArguments", [
     "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda$-1161379260$1$applicationGraph$1$1",
@@ -124,6 +149,10 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardState", [
     "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardStateKt$rememberCellUniverseInfoCardState$1",
   ]),
+  ("com/alexvanyo/composelife/ui/cells/CellWindowViewportState", [
+    "com/alexvanyo/composelife/ui/cells/CellWindowViewportStateKt$CellWindowViewportState$1",
+    "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl",
+  ]),
   ("com/alexvanyo/composelife/ui/cells/MutableCellWindowInteractionState", [
     "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt$rememberInteractiveCellUniverseStateInternal$3$1$cellWindowInteractionState$2$1",
   ]),
@@ -141,6 +170,21 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$DeserializationInfo",
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$FullscreenSettingsDetail",
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$FullscreenSettingsList",
+  ]),
+  ("com/alexvanyo/composelife/ui/mobile/component/DropdownOption", [
+    "com/alexvanyo/composelife/ui/app/action/ToolDropdownOption$Draw",
+    "com/alexvanyo/composelife/ui/app/action/ToolDropdownOption$Erase",
+    "com/alexvanyo/composelife/ui/app/action/ToolDropdownOption$None",
+    "com/alexvanyo/composelife/ui/app/action/ToolDropdownOption$Pan",
+    "com/alexvanyo/composelife/ui/app/action/ToolDropdownOption$Select",
+    "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationDropdownOption$FlatLeanHashLifeAlgorithm",
+    "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationDropdownOption$HashLifeAlgorithm",
+    "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationDropdownOption$LeanHashLifeAlgorithm",
+    "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationDropdownOption$NaiveAlgorithm",
+    "com/alexvanyo/composelife/ui/settings/DarkThemeConfigDropdownOption$Dark",
+    "com/alexvanyo/composelife/ui/settings/DarkThemeConfigDropdownOption$FollowSystem",
+    "com/alexvanyo/composelife/ui/settings/DarkThemeConfigDropdownOption$Light",
+    "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption$RoundRectangle",
   ]),
   ("com/alexvanyo/composelife/ui/mobile/component/EditableSliderState", [
     "com/alexvanyo/composelife/ui/mobile/component/EditableSliderKt$rememberEditableSliderState$editableSliderState$1$1",
@@ -165,6 +209,22 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState", [
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$FullscreenSettingsList",
   ]),
+  ("com/alexvanyo/composelife/ui/settings/Setting", [
+    "com/alexvanyo/composelife/ui/settings/Setting$AlgorithmImplementation",
+    "com/alexvanyo/composelife/ui/settings/Setting$CellShapeConfig",
+    "com/alexvanyo/composelife/ui/settings/Setting$CellStatePreview",
+    "com/alexvanyo/composelife/ui/settings/Setting$CellStatePruningPeriod",
+    "com/alexvanyo/composelife/ui/settings/Setting$ClipboardWatchingOnboardingCompleted",
+    "com/alexvanyo/composelife/ui/settings/Setting$DarkThemeConfig",
+    "com/alexvanyo/composelife/ui/settings/Setting$DisableAGSL",
+    "com/alexvanyo/composelife/ui/settings/Setting$DisableOpenGL",
+    "com/alexvanyo/composelife/ui/settings/Setting$DoNotKeepProcess",
+    "com/alexvanyo/composelife/ui/settings/Setting$EnableClipboardWatching",
+    "com/alexvanyo/composelife/ui/settings/Setting$EnableWindowShapeClipping",
+    "com/alexvanyo/composelife/ui/settings/Setting$PatternCollectionSources",
+    "com/alexvanyo/composelife/ui/settings/Setting$PatternCollectionsSynchronizationPeriod",
+    "com/alexvanyo/composelife/ui/settings/Setting$SynchronizePatternCollectionsOnMeteredNetwork",
+  ]),
   ("com/alexvanyo/composelife/ui/util/AnchoredDrag2DScope", [
     "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState$anchoredDragScope$1",
   ]),
@@ -181,6 +241,11 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScope", [
     "com/alexvanyo/composelife/ui/util/AnimatePlacementKt$animatePlacement$layoutDirectionAwareScope$1$1",
     "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeKt$asLayoutDirectionAwareScope$1",
+  ]),
+  ("com/alexvanyo/composelife/ui/util/SealedEnumMeasurePolicy", [
+    "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseOverlayKt$InteractiveCellUniverseOverlay$1$1",
+    "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardKt$CellUniverseActionCard$4$1$2$1",
+    "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScaffoldKt$ListDetailPaneScaffold$1$2$1",
   ]),
   ("com/alexvanyo/composelife/ui/util/TargetState", [
     "com/alexvanyo/composelife/ui/util/TargetState$InProgress",
