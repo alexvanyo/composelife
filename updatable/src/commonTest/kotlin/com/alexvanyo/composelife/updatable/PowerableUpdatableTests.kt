@@ -33,11 +33,11 @@ class PowerableUpdatableTests {
         val runningEvents = Channel<Boolean>(capacity = Channel.UNLIMITED)
 
         val powerableUpdatable = PowerableUpdatable {
-            runningEvents.trySend(true)
+            val _ = runningEvents.trySend(true)
             try {
                 awaitCancellation()
             } finally {
-                runningEvents.trySend(false)
+                val _ = runningEvents.trySend(false)
             }
         }
 
@@ -59,11 +59,11 @@ class PowerableUpdatableTests {
         val runningEvents = Channel<Boolean>(capacity = Channel.UNLIMITED)
 
         val powerableUpdatable = PowerableUpdatable {
-            runningEvents.trySend(true)
+            val _ = runningEvents.trySend(true)
             try {
                 awaitCancellation()
             } finally {
-                runningEvents.trySend(false)
+                val _ = runningEvents.trySend(false)
             }
         }
 
@@ -95,11 +95,11 @@ class PowerableUpdatableTests {
         val runningEvents = Channel<Boolean>(capacity = Channel.UNLIMITED)
 
         val powerableUpdatable = PowerableUpdatable {
-            runningEvents.trySend(true)
+            val _ = runningEvents.trySend(true)
             try {
                 awaitCancellation()
             } finally {
-                runningEvents.trySend(false)
+                val _ = runningEvents.trySend(false)
             }
         }
 
@@ -142,11 +142,11 @@ class PowerableUpdatableTests {
         val runningEvents = Channel<Boolean>(capacity = Channel.UNLIMITED)
 
         val powerableUpdatable = PowerableUpdatable {
-            runningEvents.trySend(true)
+            val _ = runningEvents.trySend(true)
             try {
                 awaitCancellation()
             } finally {
-                runningEvents.trySend(false)
+                val _ = runningEvents.trySend(false)
             }
         }
 
@@ -189,11 +189,11 @@ class PowerableUpdatableTests {
         val runningEvents = Channel<Boolean>(capacity = Channel.UNLIMITED)
 
         val powerableUpdatable = PowerableUpdatable {
-            runningEvents.trySend(true)
+            val _ = runningEvents.trySend(true)
             try {
                 awaitCancellation()
             } finally {
-                runningEvents.trySend(false)
+                val _ = runningEvents.trySend(false)
             }
         }
 

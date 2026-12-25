@@ -2,9 +2,9 @@
 #androidDesugarJdkLibs
 androidDesugarJdkLibs = "2.1.5"
 #androidGradlePlugin
-androidGradlePlugin = "9.5.1"
+androidGradlePlugin = "9.6.0-alpha08"
 #androidTools
-androidTools = "32.5.1"
+androidTools = "32.6.0-alpha08"
 #androidxActivity
 androidxActivity = "1.14.0-alpha03"
 #androidxAnnotation
@@ -12,33 +12,33 @@ androidxAnnotation = "1.11.0"
 #androidxAppcompat
 androidxAppcompat = "1.8.0"
 #androidxBenchmark
-androidxBenchmark = "1.6.0-alpha03"
+androidxBenchmark = "1.6.0-alpha04"
 #androidxComposeBomAlpha
-androidxComposeBomAlpha = "2026.11.01"
+androidxComposeBomAlpha = "2026.12.00"
 #androidxCollection
 androidxCollection = "1.7.0"
 #androidxCore
-androidxCore = "1.20.0-rc01"
+androidxCore = "1.20.0"
 #androidxCoreSplashscreen
 androidxCoreSplashscreen = "1.2.0"
 #androidxDataStore
-androidxDataStore = "1.3.0"
+androidxDataStore = "1.4.0-alpha01"
 #androidxLifecycle
-androidxLifecycle = "2.12.0-alpha06"
+androidxLifecycle = "2.12.0-alpha07"
 #androidxLintGradle
 androidxLintGradle = "1.0.0"
 #androidxNavigationEvent
 androidxNavigationEvent = "1.2.0"
 #androidxNavigation3
-androidxNavigation3 = "1.3.0-alpha06"
+androidxNavigation3 = "1.3.0-alpha07"
 #androidxPoolingContainer
 androidxPoolingContainer = "1.1.0"
 #androidxProfileInstaller
 androidxProfileInstaller = "1.4.1"
 #androidxSavedState
-androidxSavedState = "1.6.0-alpha06"
+androidxSavedState = "1.6.0-alpha07"
 #androidxSqlite
-androidxSqlite = "2.8.0-alpha04"
+androidxSqlite = "2.8.0-rc01"
 #androidxTestCore
 androidxTestCore = "1.8.0-alpha04"
 #androidxTestEspresso
@@ -50,21 +50,21 @@ androidxTestRunner = "1.8.0-alpha04"
 #androidxTestUiAutomator
 androidxTestUiAutomator = "2.4.1"
 #androidxTracing
-androidxTracing = "2.1.0-alpha01"
+androidxTracing = "2.1.0-alpha02"
 #androidxWearCompose
-androidxWearCompose = "1.8.0-alpha05"
+androidxWearCompose = "1.8.0-beta01"
 #androidxWearComposeMaterial3
-androidxWearComposeMaterial3 = "1.8.0-alpha05"
+androidxWearComposeMaterial3 = "1.8.0-beta01"
 #androidxWearWatchface
 androidxWearWatchface = "1.3.0-alpha07"
 #androidxWearWatchfaceComplications
 androidxWearWatchfaceComplications = "1.3.0"
 #androidxWindow
-androidxWindow = "1.6.0-alpha05"
+androidxWindow = "1.6.0-alpha06"
 #androidxWork
 androidxWork = "2.12.0"
 #androidxXrCompose
-androidxXrCompose = "1.0.0-rc01"
+androidxXrCompose = "1.1.0-alpha01"
 #apiGuardian
 apiGuardian = "1.1.2"
 #autoService
@@ -72,7 +72,7 @@ autoService = "1.1.1"
 #autoServiceKsp
 autoServiceKsp = "1.2.0"
 #coil
-coil = "3.6.3"
+coil = "3.7.0"
 #dependencyGuard
 dependencyGuard = "0.5.0"
 #detekt
@@ -88,7 +88,7 @@ keeper = "0.16.1"
 #kermit
 kermit = "2.2.1"
 #kotlin
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 #kotlinPoet
 kotlinPoet = "2.4.0"
 #kotlinxBrowser
@@ -96,7 +96,7 @@ kotlinxBrowser = "0.6.1"
 #kotlinxCollectionsImmutable
 kotlinxCollectionsImmutable = "0.5.2"
 #kotlinxCoroutines
-kotlinxCoroutines = "1.11.0"
+kotlinxCoroutines = "1.12.0-rc01"
 #kotlinxDatetime
 kotlinxDatetime = "0.8.0-0.6.x-compat"
 #kotlinxIo
@@ -106,15 +106,15 @@ kotlinxSerialization = "1.13.0"
 #ksp
 ksp = "2.3.12"
 #ktor
-ktor = "3.6.2"
+ktor = "3.6.3"
 #jacoco
 jacoco = "0.8.15"
 #jetbrainsNavigationEvent
 jetbrainsNavigationEvent = "1.1.0"
 #jetbrainsCompose
-jetbrainsCompose = "1.13.0"
+jetbrainsCompose = "1.14.0-alpha01"
 #jetbrainsCompose
-jetbrainsComposeGradlePlugin = "1.13.0"
+jetbrainsComposeGradlePlugin = "1.14.0-alpha01"
 #jetbrainsComposeMaterialIconsExtended
 jetbrainsComposeMaterialIconsExtended = "1.7.3"
 #jetbrainsComposeMaterial3
@@ -140,7 +140,7 @@ proguard = "7.8.0"
 #robolectric
 robolectric = "4.19-beta-1"
 #roborazzi
-roborazzi = "1.81.0"
+roborazzi = "1.82.0"
 #slf4j
 slf4j = "2.1.0-alpha1"
 #showkase
@@ -158,7 +158,7 @@ testParameterInjector = "1.25"
 #turbine
 turbine = "1.2.1"
 #wire
-wire = "8.0.0-alpha03"
+wire = "8.0.0-alpha04"
 
 [libraries]
 android-desugarJdkLibs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "androidDesugarJdkLibs" }
