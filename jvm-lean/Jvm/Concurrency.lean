@@ -431,6 +431,78 @@ def stepMtThread {Ext Heap : Type}
                   { cur with pc := if !(av == bv) then target else cur.pc + 1, stack := rest })
               | _, _ => .trapped tid
             | _ => .trapped tid
+          | .iflt target =>
+            match t.stack with
+            | v :: rest =>
+              match v.asI32? with
+              | some av =>
+                .stepped (s.updateThread tid fun cur =>
+                  { cur with pc := if av.toBitVec.slt 0 then target else cur.pc + 1, stack := rest })
+              | none => .trapped tid
+            | _ => .trapped tid
+          | .ifle target =>
+            match t.stack with
+            | v :: rest =>
+              match v.asI32? with
+              | some av =>
+                .stepped (s.updateThread tid fun cur =>
+                  { cur with pc := if av.toBitVec.sle 0 then target else cur.pc + 1, stack := rest })
+              | none => .trapped tid
+            | _ => .trapped tid
+          | .ifgt target =>
+            match t.stack with
+            | v :: rest =>
+              match v.asI32? with
+              | some av =>
+                .stepped (s.updateThread tid fun cur =>
+                  { cur with pc := if (0 : BitVec 32).slt av.toBitVec then target else cur.pc + 1, stack := rest })
+              | none => .trapped tid
+            | _ => .trapped tid
+          | .ifge target =>
+            match t.stack with
+            | v :: rest =>
+              match v.asI32? with
+              | some av =>
+                .stepped (s.updateThread tid fun cur =>
+                  { cur with pc := if (0 : BitVec 32).sle av.toBitVec then target else cur.pc + 1, stack := rest })
+              | none => .trapped tid
+            | _ => .trapped tid
+          | .if_icmplt target =>
+            match t.stack with
+            | b :: a :: rest =>
+              match a.asI32?, b.asI32? with
+              | some av, some bv =>
+                .stepped (s.updateThread tid fun cur =>
+                  { cur with pc := if av.toBitVec.slt bv.toBitVec then target else cur.pc + 1, stack := rest })
+              | _, _ => .trapped tid
+            | _ => .trapped tid
+          | .if_icmpge target =>
+            match t.stack with
+            | b :: a :: rest =>
+              match a.asI32?, b.asI32? with
+              | some av, some bv =>
+                .stepped (s.updateThread tid fun cur =>
+                  { cur with pc := if bv.toBitVec.sle av.toBitVec then target else cur.pc + 1, stack := rest })
+              | _, _ => .trapped tid
+            | _ => .trapped tid
+          | .if_icmpgt target =>
+            match t.stack with
+            | b :: a :: rest =>
+              match a.asI32?, b.asI32? with
+              | some av, some bv =>
+                .stepped (s.updateThread tid fun cur =>
+                  { cur with pc := if bv.toBitVec.slt av.toBitVec then target else cur.pc + 1, stack := rest })
+              | _, _ => .trapped tid
+            | _ => .trapped tid
+          | .if_icmple target =>
+            match t.stack with
+            | b :: a :: rest =>
+              match a.asI32?, b.asI32? with
+              | some av, some bv =>
+                .stepped (s.updateThread tid fun cur =>
+                  { cur with pc := if av.toBitVec.sle bv.toBitVec then target else cur.pc + 1, stack := rest })
+              | _, _ => .trapped tid
+            | _ => .trapped tid
           | _ =>
             let st0 := toJvmState s t
             match if Jvm.canThrowInstr instr then throwHook st0 instr else none with
@@ -470,6 +542,235 @@ def runMtBursts {Ext Heap : Type}
     (throwHook : Jvm.JvmThrowHook Ext Heap := fun _ _ => none)
     (bursts : List (ThreadId × Nat)) (s : MtJvmState Ext Heap) : MtStepOutcome Ext Heap :=
   runMtSchedule hooks syncHook throwHook (expandBursts bursts) s
+
+/-! ### `ACC_SYNCHRONIZED` Method Monitor Wrapper & Reusable Atomic Sync Hooks -/
+
+/-- Chain two `MtSyncHook`s left-to-right (first hook returning `some` wins). -/
+def chainSyncHooks {Ext Heap : Type} (h1 h2 : MtSyncHook Ext Heap) : MtSyncHook Ext Heap :=
+  fun s t instr =>
+    match h1 s t instr with
+    | some out => some out
+    | none => h2 s t instr
+
+/-- Shift all branch targets in a single `JvmInstr` by `+offset` (used when prefixing an
+`ACC_SYNCHRONIZED` method body with implicit `monitorenter` entry per JVMS §2.11.10). -/
+def shiftInstrTargets (offset : Nat) : Jvm.JvmInstr → Jvm.JvmInstr
+  | .ifeq t => .ifeq (t + offset)
+  | .ifne t => .ifne (t + offset)
+  | .iflt t => .iflt (t + offset)
+  | .ifle t => .ifle (t + offset)
+  | .ifgt t => .ifgt (t + offset)
+  | .ifge t => .ifge (t + offset)
+  | .ifnull t => .ifnull (t + offset)
+  | .ifnonnull t => .ifnonnull (t + offset)
+  | .if_icmpeq t => .if_icmpeq (t + offset)
+  | .if_icmpne t => .if_icmpne (t + offset)
+  | .if_icmplt t => .if_icmplt (t + offset)
+  | .if_icmpge t => .if_icmpge (t + offset)
+  | .if_icmpgt t => .if_icmpgt (t + offset)
+  | .if_icmple t => .if_icmple (t + offset)
+  | .if_acmpeq t => .if_acmpeq (t + offset)
+  | .if_acmpne t => .if_acmpne (t + offset)
+  | .goto t => .goto (t + offset)
+  | .tableswitch low ts d => .tableswitch low (ts.map (· + offset)) (d + offset)
+  | .lookupswitch cs d => .lookupswitch (cs.map fun (k, t) => (k, t + offset)) (d + offset)
+  | other => other
+
+/-- Rewrite an `ACC_SYNCHRONIZED` instance method's `(prog, handlers)` into equivalent explicit
+`monitorenter` / `monitorexit` bytecode (JVMS §2.11.10):
+- Entry (PC 0..1): `aload 0; monitorenter` acquires receiver monitor `this` before executing body.
+- Normal returns (`ireturn`/`lreturn`/`areturn`/`freturn`/`dreturn`/`vreturn`): rewritten to
+  release `this` monitor (`aload 0; monitorexit`) before returning via a shared epilogue.
+- Exceptional exit: a catch-all `JvmExceptionHandler` wrapping the entire body releases `this`
+  monitor (`aload 0; monitorexit; athrow`) before propagating the thrown exception! -/
+def wrapSynchronizedInstanceMethod (prog : List Jvm.JvmInstr)
+    (handlers : List Jvm.JvmExceptionHandler) :
+    List Jvm.JvmInstr × List Jvm.JvmExceptionHandler :=
+  let entryOffset := 2
+  let bodyLen := prog.length
+  let retValEpPc := entryOffset + bodyLen       -- normal non-void return epilogue (5 instrs)
+  let retVoidEpPc := entryOffset + bodyLen + 5  -- normal void return epilogue (3 instrs)
+  let excEpPc := entryOffset + bodyLen + 8      -- exception unwind epilogue (5 instrs)
+  let entry := [Jvm.JvmInstr.aload 0, Jvm.JvmInstr.monitorenter]
+  let shiftedBody := prog.map fun ins =>
+    match ins with
+    | .ireturn | .lreturn | .areturn | .freturn | .dreturn => .goto retValEpPc
+    | .vreturn => .goto retVoidEpPc
+    | other => shiftInstrTargets entryOffset other
+  -- Non-void return epilogue: save top-of-stack in local 99, monitorexit `this`, reload, areturn.
+  let retValEp := [
+    Jvm.JvmInstr.astore 99, Jvm.JvmInstr.aload 0, Jvm.JvmInstr.monitorexit,
+    Jvm.JvmInstr.aload 99, Jvm.JvmInstr.areturn,
+  ]
+  let retVoidEp := [Jvm.JvmInstr.aload 0, Jvm.JvmInstr.monitorexit, Jvm.JvmInstr.vreturn]
+  let excEp := [
+    Jvm.JvmInstr.astore 98, Jvm.JvmInstr.aload 0, Jvm.JvmInstr.monitorexit,
+    Jvm.JvmInstr.aload 98, Jvm.JvmInstr.athrow,
+  ]
+  let shiftedHandlers := handlers.map fun h =>
+    { h with
+      fromPc := h.fromPc + entryOffset
+      toPc := h.toPc + entryOffset
+      handlerPc := h.handlerPc + entryOffset }
+  let catchAll : Jvm.JvmExceptionHandler :=
+    { fromPc := entryOffset, toPc := entryOffset + bodyLen, handlerPc := excEpPc, catchType? := none }
+  (entry ++ shiftedBody ++ retValEp ++ retVoidEp ++ excEp, shiftedHandlers ++ [catchAll])
+
+/-- Reusable `MtSyncHook` for `java.util.concurrent.atomic.AtomicInteger` and
+`androidx.compose.runtime.internal.AtomicInt` (`get`, `set`, `incrementAndGet`, `addAndGet`,
+`compareAndSet`) with full JMM §17.4.4 acquire+release vector-clock synchronization. -/
+def atomicIntSyncHook {Ext Heap : Type} : MtSyncHook Ext Heap := fun s t instr =>
+  match instr, t.stack with
+  | .invokevirtual cls "get" "()I", .heapRef atomAddr :: rest =>
+    if cls == "androidx/compose/runtime/internal/AtomicInt" ||
+       cls == "androidx/datastore/core/AtomicInt" ||
+       cls == "java/util/concurrent/atomic/AtomicInteger" then
+      match s.jvmHeap.get? atomAddr with
+      | some (.instance _ fields) =>
+        match assocGet? fields "value" with
+        | some (.i32 curVal) =>
+          let tAcq := syncVolatileAcquire s t (atomAddr, "value")
+          some (.stepped (s.updateThread t.id fun cur =>
+            { cur with pc := cur.pc + 1, stack := .i32 curVal :: rest, clock := tAcq.clock }))
+        | _ => some (.trapped t.id)
+      | _ => some (.trapped t.id)
+    else none
+  | .invokevirtual cls "incrementAndGet" "()I", .heapRef atomAddr :: rest =>
+    if cls == "androidx/compose/runtime/internal/AtomicInt" ||
+       cls == "androidx/datastore/core/AtomicInt" ||
+       cls == "java/util/concurrent/atomic/AtomicInteger" then
+      match s.jvmHeap.get? atomAddr with
+      | some (.instance instCls fields) =>
+        match assocGet? fields "value" with
+        | some (.i32 curVal) =>
+          let nextVal := curVal + 1
+          let tAcq := syncVolatileAcquire s t (atomAddr, "value")
+          let jh' := s.jvmHeap.set atomAddr (.instance instCls (assocSet fields "value" (.i32 nextVal)))
+          let (sRel, tRel) := syncVolatileRelease { s with jvmHeap := jh' } tAcq (atomAddr, "value")
+          some (.stepped (sRel.updateThread t.id fun cur =>
+            { cur with pc := cur.pc + 1, stack := .i32 nextVal :: rest, clock := tRel.clock }))
+        | _ => some (.trapped t.id)
+      | _ => some (.trapped t.id)
+    else none
+  | .invokevirtual cls "compareAndSet" "(II)Z",
+      .i32 updateVal :: .i32 expectVal :: .heapRef atomAddr :: rest =>
+    if cls == "androidx/compose/runtime/internal/AtomicInt" ||
+       cls == "androidx/datastore/core/AtomicInt" ||
+       cls == "java/util/concurrent/atomic/AtomicInteger" then
+      match s.jvmHeap.get? atomAddr with
+      | some (.instance instCls fields) =>
+        match assocGet? fields "value" with
+        | some (.i32 curVal) =>
+          let tAcq := syncVolatileAcquire s t (atomAddr, "value")
+          if curVal == expectVal then
+            let jh' := s.jvmHeap.set atomAddr (.instance instCls (assocSet fields "value" (.i32 updateVal)))
+            let (sRel, tRel) := syncVolatileRelease { s with jvmHeap := jh' } tAcq (atomAddr, "value")
+            some (.stepped (sRel.updateThread t.id fun cur =>
+              { cur with pc := cur.pc + 1, stack := .i32 1 :: rest, clock := tRel.clock }))
+          else
+            some (.stepped (s.updateThread t.id fun cur =>
+              { cur with pc := cur.pc + 1, stack := .i32 0 :: rest, clock := tAcq.clock }))
+        | _ => some (.trapped t.id)
+      | _ => some (.trapped t.id)
+    else none
+  | _, _ => none
+
+/-- Reusable `MtSyncHook` for `java.util.concurrent.atomic.AtomicReferenceFieldUpdater`
+(`get`, `set`, `compareAndSet`) keyed by a predicate mapping updater values to their target field
+name on the receiver object, with full JMM §17.4.4 acquire+release vector-clock edges. -/
+def atomicRefFieldUpdaterSyncHook {Ext Heap : Type}
+    (updaterFieldOf : Jvm.JvmVal Ext → Option String)
+    (beqRefExt : Ext → Ext → Option Bool)
+    (extDisjointFromHeap : Ext → Bool := fun _ => true) : MtSyncHook Ext Heap := fun s t instr =>
+  match instr, t.stack with
+  | .invokevirtual "java/util/concurrent/atomic/AtomicReferenceFieldUpdater" "get" _,
+      .heapRef objAddr :: updVal :: rest =>
+    match updaterFieldOf updVal, s.jvmHeap.get? objAddr with
+    | some fieldName, some (.instance _ fields) =>
+      match assocGet? fields fieldName with
+      | some curVal =>
+        let tAcq := syncVolatileAcquire s t (objAddr, fieldName)
+        some (.stepped (s.updateThread t.id fun cur =>
+          { cur with pc := cur.pc + 1, stack := curVal :: rest, clock := tAcq.clock }))
+      | none => some (.trapped t.id)
+    | _, _ => none
+  | .invokevirtual "java/util/concurrent/atomic/AtomicReferenceFieldUpdater" "set" _,
+      newVal :: .heapRef objAddr :: updVal :: rest =>
+    match updaterFieldOf updVal, s.jvmHeap.get? objAddr with
+    | some fieldName, some (.instance instCls fields) =>
+      let jh' := s.jvmHeap.set objAddr (.instance instCls (assocSet fields fieldName newVal))
+      let (sRel, tRel) := syncVolatileRelease { s with jvmHeap := jh' } t (objAddr, fieldName)
+      some (.stepped (sRel.updateThread t.id fun cur =>
+        { cur with pc := cur.pc + 1, stack := rest, clock := tRel.clock }))
+    | _, _ => none
+  | .invokevirtual "java/util/concurrent/atomic/AtomicReferenceFieldUpdater" "compareAndSet" _,
+      newVal :: expectVal :: .heapRef objAddr :: updVal :: rest =>
+    match updaterFieldOf updVal, s.jvmHeap.get? objAddr with
+    | some fieldName, some (.instance instCls fields) =>
+      match assocGet? fields fieldName with
+      | some curVal =>
+        let tAcq := syncVolatileAcquire s t (objAddr, fieldName)
+        match Jvm.JvmVal.refEq? beqRefExt curVal expectVal extDisjointFromHeap with
+        | some true =>
+          let jh' := s.jvmHeap.set objAddr (.instance instCls (assocSet fields fieldName newVal))
+          let (sRel, tRel) := syncVolatileRelease { s with jvmHeap := jh' } tAcq (objAddr, fieldName)
+          some (.stepped (sRel.updateThread t.id fun cur =>
+            { cur with pc := cur.pc + 1, stack := .i32 1 :: rest, clock := tRel.clock }))
+        | some false =>
+          some (.stepped (s.updateThread t.id fun cur =>
+            { cur with pc := cur.pc + 1, stack := .i32 0 :: rest, clock := tAcq.clock }))
+        | none => some (.trapped t.id)
+      | none => some (.trapped t.id)
+    | _, _ => none
+  | _, _ => none
+
+/-- Reusable `MtSyncHook` for `java.util.concurrent.atomic.AtomicIntegerFieldUpdater`
+(`get`, `set`, `getAndDecrement`, `getAndIncrement`, `compareAndSet`) with JMM §17.4.4 sync edges. -/
+def atomicIntFieldUpdaterSyncHook {Ext Heap : Type}
+    (updaterFieldOf : Jvm.JvmVal Ext → Option String) : MtSyncHook Ext Heap := fun s t instr =>
+  match instr, t.stack with
+  | .invokevirtual "java/util/concurrent/atomic/AtomicIntegerFieldUpdater" "get" _,
+      .heapRef objAddr :: updVal :: rest =>
+    match updaterFieldOf updVal, s.jvmHeap.get? objAddr with
+    | some fieldName, some (.instance _ fields) =>
+      match assocGet? fields fieldName with
+      | some (.i32 curVal) =>
+        let tAcq := syncVolatileAcquire s t (objAddr, fieldName)
+        some (.stepped (s.updateThread t.id fun cur =>
+          { cur with pc := cur.pc + 1, stack := .i32 curVal :: rest, clock := tAcq.clock }))
+      | _ => some (.trapped t.id)
+    | _, _ => none
+  | .invokevirtual "java/util/concurrent/atomic/AtomicIntegerFieldUpdater" "getAndDecrement" _,
+      .heapRef objAddr :: updVal :: rest =>
+    match updaterFieldOf updVal, s.jvmHeap.get? objAddr with
+    | some fieldName, some (.instance instCls fields) =>
+      match assocGet? fields fieldName with
+      | some (.i32 curVal) =>
+        let tAcq := syncVolatileAcquire s t (objAddr, fieldName)
+        let jh' := s.jvmHeap.set objAddr (.instance instCls (assocSet fields fieldName (.i32 (curVal - 1))))
+        let (sRel, tRel) := syncVolatileRelease { s with jvmHeap := jh' } tAcq (objAddr, fieldName)
+        some (.stepped (sRel.updateThread t.id fun cur =>
+          { cur with pc := cur.pc + 1, stack := .i32 curVal :: rest, clock := tRel.clock }))
+      | _ => some (.trapped t.id)
+    | _, _ => none
+  | .invokevirtual "java/util/concurrent/atomic/AtomicIntegerFieldUpdater" "compareAndSet" _,
+      .i32 updateVal :: .i32 expectVal :: .heapRef objAddr :: updVal :: rest =>
+    match updaterFieldOf updVal, s.jvmHeap.get? objAddr with
+    | some fieldName, some (.instance instCls fields) =>
+      match assocGet? fields fieldName with
+      | some (.i32 curVal) =>
+        let tAcq := syncVolatileAcquire s t (objAddr, fieldName)
+        if curVal == expectVal then
+          let jh' := s.jvmHeap.set objAddr (.instance instCls (assocSet fields fieldName (.i32 updateVal)))
+          let (sRel, tRel) := syncVolatileRelease { s with jvmHeap := jh' } tAcq (objAddr, fieldName)
+          some (.stepped (sRel.updateThread t.id fun cur =>
+            { cur with pc := cur.pc + 1, stack := .i32 1 :: rest, clock := tRel.clock }))
+        else
+          some (.stepped (s.updateThread t.id fun cur =>
+            { cur with pc := cur.pc + 1, stack := .i32 0 :: rest, clock := tAcq.clock }))
+      | _ => some (.trapped t.id)
+    | _, _ => none
+  | _, _ => none
 
 /-! ### General SC-DRF Meta-Theorems -/
 

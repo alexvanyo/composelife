@@ -15,8 +15,8 @@
  */
 
 plugins {
-    alias(libs.plugins.convention.kotlinMultiplatform)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.kotlinMultiplatform)
     alias(libs.plugins.gradleDependenciesSorter)
 }
 
@@ -33,6 +33,10 @@ kotlin {
             dependencies {
                 implementation(project.dependencies.platform(libs.androidx.compose.bom))
                 implementation(libs.androidx.compose.runtime)
+                implementation(libs.androidx.dataStore.core)
+                implementation(libs.jetbrains.compose.foundation)
+                implementation(libs.jetbrains.compose.ui)
+                implementation(libs.kotlinx.coroutines.core)
             }
         }
     }
