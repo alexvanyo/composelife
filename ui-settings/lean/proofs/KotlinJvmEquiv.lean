@@ -27,6 +27,8 @@ import proofs.KotlinJvmEquiv.BooleanSettingsUi
 import proofs.KotlinJvmEquiv.FullscreenSettingsPaneUi
 import proofs.KotlinJvmEquiv.BijectionsAndShapeOption
 import proofs.KotlinJvmEquiv.SettingsCategory
+import proofs.KotlinJvmEquiv.SettingsStringsAndCompanions
+import proofs.KotlinJvmEquiv.FullscreenSettingsListPaneUi
 
 namespace UiSettings.KotlinJvmVerification
 

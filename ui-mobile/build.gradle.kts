@@ -59,7 +59,9 @@ lean {
         "com/alexvanyo/composelife/ui/mobile/component/ListDetailSceneStrategy.class",
         "com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt.class",
         "com/alexvanyo/composelife/ui/mobile/component/TextFieldDropdownKt.class",
+        "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme.class",
         "com/alexvanyo/composelife/ui/mobile/ThemeKt.class",
+        "com/alexvanyo/composelife/ui/mobile/Theme_nonAndroidKt.class",
     )
 }
 

@@ -61,6 +61,8 @@ object JvmClosedWorldInterfaceAuditor {
 
     private val gradleClassPathPattern = Regex(""""(com/alexvanyo/composelife/[^"]+)\.class"""")
 
+    private val kotlinStringConcatPattern = Regex(""""\s*\+\s*"""")
+
     /**
      * Parses `("interface/Name", ["impl/One", "impl/Two"])` entries from a Lean closed-world
      * manifest file after stripping Lean comments.
@@ -165,7 +167,7 @@ object JvmClosedWorldInterfaceAuditor {
         val lifted = LinkedHashSet<String>()
         val children = repoRoot.listFiles().orEmpty()
         for (child in children.filter(::isLeanModuleDir)) {
-            val text = File(child, "build.gradle.kts").readText()
+            val text = File(child, "build.gradle.kts").readText().replace(kotlinStringConcatPattern, "")
             for (match in gradleClassPathPattern.findAll(text)) {
                 lifted.add(match.groupValues[1].replace("\\$", "$"))
             }

@@ -98,6 +98,10 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/mobile/component/DialogSceneStrategy",
     "com/alexvanyo/composelife/ui/mobile/component/ListDetailSceneStrategy",
   ]),
+  ("com/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform", [
+    "com/alexvanyo/composelife/preferences/PreferencesProtoTransform",
+    "com/alexvanyo/composelife/preferences/TestComposeLifePreferences$update$2$1",
+  ]),
   ("com/alexvanyo/composelife/scopes/ApplicationGraphArguments", [
     "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda$-1161379260$1$applicationGraph$1$1",
   ]),
@@ -137,6 +141,9 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$DeserializationInfo",
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$FullscreenSettingsDetail",
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$FullscreenSettingsList",
+  ]),
+  ("com/alexvanyo/composelife/ui/mobile/component/EditableSliderState", [
+    "com/alexvanyo/composelife/ui/mobile/component/EditableSliderKt$rememberEditableSliderState$editableSliderState$1$1",
   ]),
   ("com/alexvanyo/composelife/ui/mobile/component/ListDetailInfo", [
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$FullscreenSettingsDetail",

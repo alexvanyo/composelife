@@ -31,6 +31,7 @@ import proofs.KotlinJvmEquiv.TextFieldDropdownUi
 import proofs.KotlinJvmEquiv.EditableSliderState
 import proofs.KotlinJvmEquiv.EditableSliderHelpers
 import proofs.KotlinJvmEquiv.EditableSliderUi
+import proofs.KotlinJvmEquiv.ComposeLifeTheme
 
 namespace UiMobile.KotlinJvmVerification
 

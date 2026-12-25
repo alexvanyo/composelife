@@ -27,6 +27,7 @@ import proofs.KotlinJvmEquiv.ComposeLifePreferencesExt
 import proofs.KotlinJvmEquiv.ProtoEnums
 import proofs.KotlinJvmEquiv.ProtoValueMessages
 import proofs.KotlinJvmEquiv.PreferencesProtoMessage
+import proofs.KotlinJvmEquiv.TestPreferences
 
 namespace Preferences.KotlinJvmVerification
 

@@ -53,6 +53,10 @@ lean {
         ":ui-cells",
         ":ui-settings",
     )
+    dependencyBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/data/model/CellStateMetadata.class",
+        "com/alexvanyo/composelife/data/model/SaveableCellState.class",
+    )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.class",
         "com/alexvanyo/composelife/ui/app/info/ComposableSingletons\$CellUniverseInfoItemKt.class",
@@ -186,6 +190,7 @@ lean {
         "com/alexvanyo/composelife/ui/app/ComposeLifeAppUiWithLoadedPreferences\$MetroFactory.class",
         "com/alexvanyo/composelife/ui/app/ComposeLifeAppUiWithLoadedPreferences\$MetroFactory\$Companion.class",
         "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt.class",
+        "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt.class",
     )
 }
 

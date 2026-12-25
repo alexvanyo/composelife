@@ -92,6 +92,11 @@ lean {
         "com/alexvanyo/composelife/ui/settings/ShapeDropdownOptionSealedEnum.class",
         "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption_SealedEnumKt.class",
         "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption_desktopKt.class",
+        "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$FullscreenSettingsListPaneKt.class",
+        "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneKt.class",
+        "com/alexvanyo/composelife/ui/settings/Setting\$Companion.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategory\$Companion.class",
+        "com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidKt.class",
     )
 }
 

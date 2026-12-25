@@ -51,6 +51,7 @@ lean {
         ":session-value",
         ":preferences",
         ":ui-common",
+        ":ui-mobile",
     )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/cells/GridDraggableAnchors2d.class",

@@ -115,6 +115,8 @@ lean {
         "com/alexvanyo/composelife/preferences/QuickAccessSettingSealedEnum.class",
         "com/alexvanyo/composelife/preferences/QuickAccessSetting_SealedEnumKt.class",
         "com/alexvanyo/composelife/preferences/QuickAccessSetting_desktopKt.class",
+        "com/alexvanyo/composelife/preferences/TestComposeLifePreferences.class",
+        "com/alexvanyo/composelife/preferences/TestComposeLifePreferences\$update\$2\$1.class",
         "com/alexvanyo/composelife/preferences/ToolConfig.class",
         "com/alexvanyo/composelife/preferences/ToolConfig\$Draw.class",
         "com/alexvanyo/composelife/preferences/ToolConfig\$Erase.class",

@@ -31,6 +31,8 @@ import proofs.KotlinJvmEquiv.ActionCardStateEquiv
 import proofs.KotlinJvmEquiv.SettingsAndPreferencesWiringEquiv
 import proofs.KotlinJvmEquiv.CellUniversePaneEquiv
 import proofs.KotlinJvmEquiv.ComposeLifeAppEntryEquiv
+import proofs.KotlinJvmEquiv.AppStrings
+import proofs.KotlinJvmEquiv.DataModels
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode
