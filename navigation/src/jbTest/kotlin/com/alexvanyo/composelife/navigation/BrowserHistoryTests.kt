@@ -17,6 +17,9 @@
 package com.alexvanyo.composelife.navigation
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import com.alexvanyo.composelife.kmpandroidrunner.BaseKmpTest
 import com.alexvanyo.composelife.test.runComposeUiTest
@@ -314,19 +317,35 @@ class BrowserHistoryTests : BaseKmpTest() {
     @Test
     fun state_restores_across_page_reload_and_supports_back() = runComposeUiTest {
         val browserHistory = FakeBrowserHistory()
+        var reloaded by mutableStateOf(false)
         lateinit var navController1: MutableBackstackNavigationController<String>
+        lateinit var navController2: MutableBackstackNavigationController<String>
 
         setContent {
-            navController1 = rememberMutableBackstackNavigationController(
-                initialBackstackEntries = listOf(
-                    BackstackEntry(value = "home", previous = null, id = id1),
-                ),
-            )
-            LaunchedEffect(navController1) {
-                navController1.bindToBrowserHistory(
-                    browserHistory = browserHistory,
-                    getBackstackFragment = { if (it.value == "home") "" else it.value },
+            if (!reloaded) {
+                navController1 = rememberMutableBackstackNavigationController(
+                    initialBackstackEntries = listOf(
+                        BackstackEntry(value = "home", previous = null, id = id1),
+                    ),
                 )
+                LaunchedEffect(navController1) {
+                    navController1.bindToBrowserHistory(
+                        browserHistory = browserHistory,
+                        getBackstackFragment = { if (it.value == "home") "" else it.value },
+                    )
+                }
+            } else {
+                navController2 = rememberMutableBackstackNavigationController(
+                    initialBackstackEntries = listOf(
+                        BackstackEntry(value = "home", previous = null, id = Uuid.random()),
+                    ),
+                )
+                LaunchedEffect(navController2) {
+                    navController2.bindToBrowserHistory(
+                        browserHistory = browserHistory,
+                        getBackstackFragment = { if (it.value == "home") "" else it.value },
+                    )
+                }
             }
         }
 
@@ -336,20 +355,7 @@ class BrowserHistoryTests : BaseKmpTest() {
         assertEquals(1, browserHistory.currentIndex)
 
         // Simulate page reload with a fresh navController bound to the same browserHistory
-        lateinit var navController2: MutableBackstackNavigationController<String>
-        setContent {
-            navController2 = rememberMutableBackstackNavigationController(
-                initialBackstackEntries = listOf(
-                    BackstackEntry(value = "home", previous = null, id = Uuid.random()),
-                ),
-            )
-            LaunchedEffect(navController2) {
-                navController2.bindToBrowserHistory(
-                    browserHistory = browserHistory,
-                    getBackstackFragment = { if (it.value == "home") "" else it.value },
-                )
-            }
-        }
+        reloaded = true
 
         waitForIdle()
         assertEquals(id2, navController2.currentEntryId)
@@ -365,19 +371,35 @@ class BrowserHistoryTests : BaseKmpTest() {
     @Test
     fun in_app_back_after_page_reload_moves_browser_history_back() = runComposeUiTest {
         val browserHistory = FakeBrowserHistory()
+        var reloaded by mutableStateOf(false)
         lateinit var navController1: MutableBackstackNavigationController<String>
+        lateinit var navController2: MutableBackstackNavigationController<String>
 
         setContent {
-            navController1 = rememberMutableBackstackNavigationController(
-                initialBackstackEntries = listOf(
-                    BackstackEntry(value = "home", previous = null, id = id1),
-                ),
-            )
-            LaunchedEffect(navController1) {
-                navController1.bindToBrowserHistory(
-                    browserHistory = browserHistory,
-                    getBackstackFragment = { if (it.value == "home") "" else it.value },
+            if (!reloaded) {
+                navController1 = rememberMutableBackstackNavigationController(
+                    initialBackstackEntries = listOf(
+                        BackstackEntry(value = "home", previous = null, id = id1),
+                    ),
                 )
+                LaunchedEffect(navController1) {
+                    navController1.bindToBrowserHistory(
+                        browserHistory = browserHistory,
+                        getBackstackFragment = { if (it.value == "home") "" else it.value },
+                    )
+                }
+            } else {
+                navController2 = rememberMutableBackstackNavigationController(
+                    initialBackstackEntries = listOf(
+                        BackstackEntry(value = "home", previous = null, id = Uuid.random()),
+                    ),
+                )
+                LaunchedEffect(navController2) {
+                    navController2.bindToBrowserHistory(
+                        browserHistory = browserHistory,
+                        getBackstackFragment = { if (it.value == "home") "" else it.value },
+                    )
+                }
             }
         }
 
@@ -387,20 +409,7 @@ class BrowserHistoryTests : BaseKmpTest() {
         assertEquals(1, browserHistory.currentIndex)
 
         // Simulate page reload on "settings"
-        lateinit var navController2: MutableBackstackNavigationController<String>
-        setContent {
-            navController2 = rememberMutableBackstackNavigationController(
-                initialBackstackEntries = listOf(
-                    BackstackEntry(value = "home", previous = null, id = Uuid.random()),
-                ),
-            )
-            LaunchedEffect(navController2) {
-                navController2.bindToBrowserHistory(
-                    browserHistory = browserHistory,
-                    getBackstackFragment = { if (it.value == "home") "" else it.value },
-                )
-            }
-        }
+        reloaded = true
 
         waitForIdle()
         assertEquals(id2, navController2.currentEntryId)
