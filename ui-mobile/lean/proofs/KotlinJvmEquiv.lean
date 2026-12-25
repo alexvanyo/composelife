@@ -34,6 +34,8 @@ import proofs.KotlinJvmEquiv.EditableSliderUi
 import proofs.KotlinJvmEquiv.ComposeLifeTheme
 import proofs.KotlinJvmEquiv.EditableSliderLambdas
 import proofs.KotlinJvmEquiv.ListDetailMeasurePolicy
+import proofs.KotlinJvmEquiv.ListDetailLayoutBounds
+import proofs.KotlinJvmEquiv.ThemeContrastDisplay
 
 namespace UiMobile.KotlinJvmVerification
 

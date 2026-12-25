@@ -31,7 +31,7 @@ roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm
 [[lean_lib]]
 name = "ComposeJvm"
 srcDir = "../../compose-jvm-lean"
-roots = ["ComposerRuntime", "ComposeJvmSemantics"]
+roots = ["ComposerRuntime", "ComposeJvmSemantics", "ComposeLayout", "LeanDisplay"]
 
 [[lean_lib]]
 name = "ComposeLifeGeometry"

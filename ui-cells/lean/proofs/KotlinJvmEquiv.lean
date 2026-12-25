@@ -28,6 +28,7 @@ import proofs.KotlinJvmEquiv.SelectionStateHolderAndHandles
 import proofs.KotlinJvmEquiv.ViewportSurrogateAndCompanions
 import proofs.KotlinJvmEquiv.NonInteractableCellsRenderers
 import proofs.KotlinJvmEquiv.CellWindowViewportState
+import proofs.KotlinJvmEquiv.CellsRendererDisplayProofs
 
 namespace UiCells.KotlinJvmVerification
 
