@@ -50,6 +50,11 @@ lean {
         "com/alexvanyo/composelife/ui/mobile/component/DialogScene.class",
         "com/alexvanyo/composelife/ui/mobile/component/DialogSceneStrategy.class",
         "com/alexvanyo/composelife/ui/mobile/component/EditableSliderKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/EditableSliderKt\$EditableSlider\$2\$1.class",
+        "com/alexvanyo/composelife/ui/mobile/component/EditableSliderKt\$EditableSlider\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/mobile/component/EditableSliderKt\$rememberEditableSliderState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "EditableSliderKt\$rememberEditableSliderState\$1\$1\$2.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
             "EditableSliderKt\$rememberEditableSliderState\$editableSliderState\$1\$1.class",
         "com/alexvanyo/composelife/ui/mobile/component/LabeledSliderKt.class",

@@ -33,6 +33,7 @@ import proofs.KotlinJvmEquiv.CellUniversePaneEquiv
 import proofs.KotlinJvmEquiv.ComposeLifeAppEntryEquiv
 import proofs.KotlinJvmEquiv.AppStrings
 import proofs.KotlinJvmEquiv.DataModels
+import proofs.KotlinJvmEquiv.AppHelpersAndInfoItem
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

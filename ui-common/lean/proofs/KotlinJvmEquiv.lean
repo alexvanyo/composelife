@@ -40,5 +40,7 @@ import proofs.KotlinJvmEquiv.PredictiveBackRemember
 import proofs.KotlinJvmEquiv.PredictiveBackHandler
 import proofs.KotlinJvmEquiv.AnchoredDraggable2DHelpers
 import proofs.KotlinJvmEquiv.AnimatedContentSingletons
+import proofs.KotlinJvmEquiv.AnchoredDraggable2DState
+import proofs.KotlinJvmEquiv.UiCommonRemainingHelpers
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode

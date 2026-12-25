@@ -95,6 +95,28 @@ lean {
         "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$draggableState\$1\$dragScope\$1.class",
         "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DElement.class",
         "com/alexvanyo/composelife/ui/util/AnimateContentSizeKt.class",
+        // Wave 4B: AnchoredDraggable2DState + remaining concrete ui-common helpers
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDrag\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDrag\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDrag\$3.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDrag\$4.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$draggableState\$1\$drag\$2.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "AnimatePlacementKt\$animatePlacement\$layoutDirectionAwareScope\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "AnimatedWindowInsetsPaddingKt\$animatedWindowInsetsPadding\$1\$animatedInsets\$1\$1" +
+            "\$animateTo\$animatable\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/ContentStatus\$Appearing.class",
+        "com/alexvanyo/composelife/ui/util/ContentStatus\$Disappearing.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "CustomDragGestureDetectorKt\$awaitPointerSlopOrCancellation\$1.class",
+        "com/alexvanyo/composelife/ui/util/CustomDragGestureDetectorKt\$detectDragGestures\$5.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "CustomTransformGestureDetectorKt\$detectTransformGestures\$4.class",
+        "com/alexvanyo/composelife/ui/util/ReportDrawn_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/util/TargetState\$InProgress\$Companion.class",
+        "com/alexvanyo/composelife/ui/util/WindowInsetsExtensionsKt.class",
     )
 }
 

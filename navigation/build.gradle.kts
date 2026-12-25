@@ -49,6 +49,7 @@ lean {
         "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy.class",
         "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneKt.class",
         "com/alexvanyo/composelife/navigation3/scene/SceneState.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneStateKt.class",
         "com/alexvanyo/composelife/navigation3/scene/BackStackAwareLifecycleNavEntryDecoratorKt.class",
         "com/alexvanyo/composelife/navigation3/scene/ComposableSingletons\$SceneSetupNavEntryDecoratorKt.class",
         "com/alexvanyo/composelife/navigation3/scene/ComposableSingletons\$SharedEntryInSceneNavEntryDecoratorKt.class",

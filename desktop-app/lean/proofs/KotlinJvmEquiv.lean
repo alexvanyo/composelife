@@ -17,6 +17,7 @@
 import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.DesktopMainEquiv
+import proofs.KotlinJvmEquiv.DesktopMainHelpers
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms DesktopApp.KotlinJvmVerification DesktopApp.KotlinJvmBytecode

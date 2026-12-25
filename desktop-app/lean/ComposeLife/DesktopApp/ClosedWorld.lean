@@ -178,6 +178,10 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/cells/GridDraggableAnchors2d",
     "com/alexvanyo/composelife/ui/util/MapDraggableAnchors2D",
   ]),
+  ("com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScope", [
+    "com/alexvanyo/composelife/ui/util/AnimatePlacementKt$animatePlacement$layoutDirectionAwareScope$1$1",
+    "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeKt$asLayoutDirectionAwareScope$1",
+  ]),
   ("com/alexvanyo/composelife/ui/util/TargetState", [
     "com/alexvanyo/composelife/ui/util/TargetState$InProgress",
     "com/alexvanyo/composelife/ui/util/TargetState$Single",

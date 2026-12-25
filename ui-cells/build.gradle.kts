@@ -106,6 +106,18 @@ lean {
         "com/alexvanyo/composelife/ui/cells/SelectionState\$Selection\$Companion.class",
         "com/alexvanyo/composelife/ui/cells/SelectionStateHolder.class",
         "com/alexvanyo/composelife/ui/cells/SelectionStateKt\$SelectionStateHolder\$1.class",
+        // Wave 4B: remaining low-fanout concrete ui-cells helpers
+        "com/alexvanyo/composelife/ui/cells/CanvasNonInteractableCellsKt.class",
+        "com/alexvanyo/composelife/ui/cells/CoilNonInteractableCellsKt.class",
+        "com/alexvanyo/composelife/ui/cells/DashedDrawingKt.class",
+        "com/alexvanyo/composelife/ui/cells/DashedDrawing_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/cells/HandleState.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl\$Surrogate.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl\$Surrogate\$\$serializer.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl\$Surrogate\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/SKSLNonInteractableCellsKt.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$Companion.class",
     )
 }
 

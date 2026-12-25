@@ -191,6 +191,19 @@ lean {
         "com/alexvanyo/composelife/ui/app/ComposeLifeAppUiWithLoadedPreferences\$MetroFactory\$Companion.class",
         "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt.class",
         "com/alexvanyo/composelife/ui/app/resources/Strings_nonAndroidKt.class",
+        // Wave 4B: remaining low-fanout concrete ui-app helpers
+        "com/alexvanyo/composelife/ui/app/ComposeLifeNavigationSurrogate\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardStateKt.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "CellUniverseActionCardStateKt\$rememberCellUniverseActionCardState\$3\$1" +
+            "\$actionControlRowState\$1\$onStep\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "CellUniverseActionCardStateKt\$rememberCellUniverseActionCardState" +
+            "\$lambda\$7\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/ComposableSingletons\$InlineEditPaneKt.class",
+        "com/alexvanyo/composelife/ui/app/action/InlineActionCardNavigationSurrogate\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent.class",
+        "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemState.class",
     )
 }
 

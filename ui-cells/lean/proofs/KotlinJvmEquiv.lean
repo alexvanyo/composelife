@@ -25,6 +25,8 @@ import proofs.KotlinJvmEquiv.SelectionHandleUi
 import proofs.KotlinJvmEquiv.CellsEnumsAndCoil
 import proofs.KotlinJvmEquiv.SelectionStateData
 import proofs.KotlinJvmEquiv.SelectionStateHolderAndHandles
+import proofs.KotlinJvmEquiv.ViewportSurrogateAndCompanions
+import proofs.KotlinJvmEquiv.NonInteractableCellsRenderers
 
 namespace UiCells.KotlinJvmVerification
 
