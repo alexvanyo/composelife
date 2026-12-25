@@ -52,8 +52,10 @@ abstract class BaseUiInjectTest<G, U>(
     applicationGraphCreator: (ApplicationGraphArguments) -> G,
     internal val uiGraphCreator: G.(UiGraphArguments) -> U,
 ) : BaseInjectTest<G>(applicationGraphCreator)
-    where G : ApplicationGraph, G : BaseInjectTestCtx,
-          U : UiGraph, U : BaseUiInjectTestCtx {
+    where G : ApplicationGraph,
+          G : BaseInjectTestCtx,
+          U : UiGraph,
+          U : BaseUiInjectTestCtx {
     @Deprecated("Testing with BaseUiInjectTest should call runUiTest instead of runAppTest")
     override fun runAppTest(
         context: CoroutineContext,
@@ -67,8 +69,11 @@ fun <G, U> BaseUiInjectTest<G, U>.runUiTest(
     appTestContext: CoroutineContext = EmptyCoroutineContext,
     timeout: Duration = 60.seconds,
     testBody: suspend ComposeUiTest.(uiGraph: U) -> Unit,
-): TestResult where G : ApplicationGraph, G : BaseInjectTestCtx,
-                    U : UiGraph, U : BaseUiInjectTestCtx =
+): TestResult
+    where G : ApplicationGraph,
+          G : BaseInjectTestCtx,
+          U : UiGraph,
+          U : BaseUiInjectTestCtx =
     runPlatformUiTest(
         runTestContext = generalTestDispatcher + appTestContext,
         timeout = timeout,
