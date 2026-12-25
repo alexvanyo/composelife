@@ -117,7 +117,7 @@ class AppCompatSyncTests {
         val configurationChanges = Channel<Configuration>(capacity = Channel.UNLIMITED)
         scenario.onActivity { activity ->
             activity.addOnConfigurationChangedListener {
-                configurationChanges.trySend(it)
+                val _ = configurationChanges.trySend(it)
             }
         }
 
@@ -152,7 +152,7 @@ class AppCompatSyncTests {
         val configurationChanges = Channel<Configuration>(capacity = Channel.UNLIMITED)
         scenario.onActivity { activity ->
             activity.addOnConfigurationChangedListener {
-                configurationChanges.trySend(it)
+                val _ = configurationChanges.trySend(it)
             }
         }
 
@@ -175,7 +175,7 @@ class AppCompatSyncTests {
         val configurationChanges = Channel<Configuration>(capacity = Channel.UNLIMITED)
         scenario.onActivity { activity ->
             activity.addOnConfigurationChangedListener {
-                configurationChanges.trySend(it)
+                val _ = configurationChanges.trySend(it)
             }
         }
 

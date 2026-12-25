@@ -116,7 +116,7 @@ class PowerableUpdatable(private val block: suspend () -> Nothing) : Updatable {
                 // We do this on both sides to avoid leaking if pressing and unpressing the button
                 // repeatedly without being powered
                 activePushes.removeAll { it.isCompleted }
-                activePushes.add(push)
+                activePushes += push
             }
             awaitCancellation()
         } finally {
