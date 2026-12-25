@@ -26,8 +26,39 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "Navigation:static"
+    packageName = "com.alexvanyo.composelife.navigation"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/navigation/BackstackNavigationKt.class",
+        "com/alexvanyo/composelife/navigation/BackstackEntry.class",
+        "com/alexvanyo/composelife/navigation/BackstackEntry\$iterator\$1.class",
+        "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt.class",
+        "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt\$rememberMutableBackstackNavigationController\$2\$1.class",
+        "com/alexvanyo/composelife/navigation/BackstackStateKt.class",
+        "com/alexvanyo/composelife/navigation/BackstackStateKt\$BackstackMapSerializer\$\$inlined\$SurrogatingSerializer\$1.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneStrategy.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneStrategyScope.class",
+        "com/alexvanyo/composelife/navigation3/scene/SinglePaneScene.class",
+        "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy.class",
+        "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneState.class",
+        "com/alexvanyo/composelife/navigation3/scene/BackStackAwareLifecycleNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/ComposableSingletons\$SceneSetupNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/ComposableSingletons\$SharedEntryInSceneNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneSetupNavEntryDecorator.class",
+        "com/alexvanyo/composelife/navigation3/scene/SceneSetupNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation3/scene/SharedEntryInSceneNavEntryDecorator.class",
+        "com/alexvanyo/composelife/navigation3/scene/SharedEntryInSceneNavEntryDecoratorKt.class",
+        "com/alexvanyo/composelife/navigation/DecoratedNavEntriesKt.class",
+        "com/alexvanyo/composelife/navigation/RetainedValuesStoreNavEntryDecorator.class",
+        "com/alexvanyo/composelife/navigation/RetainedValuesStoreNavEntryDecoratorKt.class",
+    )
 }
 
 kotlin {
@@ -111,6 +142,10 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jbTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jbTest)

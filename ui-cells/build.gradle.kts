@@ -29,6 +29,7 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
@@ -38,6 +39,66 @@ metro {
     @OptIn(dev.zacsweers.metro.gradle.DelicateMetroGradleApi::class, dev.zacsweers.metro.gradle.RequiresIdeSupport::class)
     enableTopLevelFunctionInjection = true
     unusedGraphInputsSeverity = DiagnosticSeverity.NONE
+}
+
+lean {
+    target = "UiCells:static"
+    packageName = "com.alexvanyo.composelife.ui.cells"
+    leanDependencies.addAll(":geometry", ":algorithm", ":session-value", ":ui-common")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/cells/GridDraggableAnchors2d.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl.class",
+        "com/alexvanyo/composelife/ui/cells/TrackingCellWindowViewportState.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowViewport.class",
+        "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Fixed.class",
+        "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Navigable.class",
+        "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig\$Tracking.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionStateKt.class",
+        "com/alexvanyo/composelife/ui/cells/CellStateDropState\$DropPreview.class",
+        "com/alexvanyo/composelife/ui/cells/InteractableCellKt.class",
+        "com/alexvanyo/composelife/ui/cells/SelectingBoxKt.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCells_skikoKt.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionHandleKt.class",
+        "com/alexvanyo/composelife/ui/cells/ComposableSingletons\$SelectionHandleKt.class",
+        "com/alexvanyo/composelife/ui/cells/CellsCoilModel.class",
+        "com/alexvanyo/composelife/ui/cells/CellsKeyer.class",
+        "com/alexvanyo/composelife/ui/cells/CellsKeyer\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/CellsKeyer\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/DrawState.class",
+        "com/alexvanyo/composelife/ui/cells/DrawState\$Alive.class",
+        "com/alexvanyo/composelife/ui/cells/DrawState\$Dead.class",
+        "com/alexvanyo/composelife/ui/cells/DrawState\$PendingAlive.class",
+        "com/alexvanyo/composelife/ui/cells/DrawState\$PendingDead.class",
+        "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolder.class",
+        "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl.class",
+        "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl\$Serializer.class",
+        "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl\$Serializer\$special\$\$inlined\$SurrogatingSerializer\$default\$1.class",
+        "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl\$Surrogate.class",
+        "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl\$Surrogate\$\$serializer.class",
+        "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl\$Surrogate\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType\$Canvas.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType\$Coil.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType\$SKSL.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionDraggableHandleState.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionDraggableHandleState\$confirmValueChange\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionDraggableHandleState\$confirmValueChange\$1\$2.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$NoSelection.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$SelectingBox.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$SelectingBox\$FixedSelectingBox.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$SelectingBox\$FixedSelectingBox\$\$serializer.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$SelectingBox\$FixedSelectingBox\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$SelectingBox\$TransientSelectingBox.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$SelectingBox\$TransientSelectingBox\$\$serializer.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$SelectingBox\$TransientSelectingBox\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$Selection.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$Selection\$\$serializer.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$Selection\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionStateHolder.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionStateKt\$SelectionStateHolder\$1.class",
+    )
 }
 
 kotlin {
@@ -183,6 +244,8 @@ kotlin {
         val desktopTest = getByName("desktopTest") {
             dependsOn(jvmTest)
             dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
                 implementation(libs.kotlinx.coroutines.swing)
             }
         }

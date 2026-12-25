@@ -29,9 +29,64 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "UiSettings:static"
+    packageName = "com.alexvanyo.composelife.ui.settings"
+    leanDependencies.addAll(":preferences", ":ui-mobile", ":ui-common")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt.class",
+        "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$QuickAccessSettingHeaderKt.class",
+        "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt\$AlgorithmImplementationUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt\$AlgorithmImplementationUi\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt\$DarkThemeConfigUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt\$DarkThemeConfigUi\$3\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt\$EnableClipboardWatchingUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt\$EnableClipboardWatchingUi\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt\$DisableAGSLUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt\$DisableAGSLUi\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt\$DisableOpenGLUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt\$DisableOpenGLUi\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt\$DoNotKeepProcessUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt\$DoNotKeepProcessUi\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt\$EnableWindowShapeClippingUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt\$EnableWindowShapeClippingUi\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt\$ClipboardWatchingOnboardingCompletedUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt\$ClipboardWatchingOnboardingCompletedUi\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/FullscreenSettingsPaneKt.class",
+        "com/alexvanyo/composelife/ui/settings/CellStatePruningPeriodBijection.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsSynchronizationPeriodBijection.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategory.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategory\$Algorithm.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategory\$Visual.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategory\$FeatureFlags.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategory\$PatternCollections.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategoryKt.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategorySealedEnum.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategory_SealedEnumKt.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategory_desktopKt.class",
+        "com/alexvanyo/composelife/ui/settings/SettingsCategory_jbKt.class",
+        "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption.class",
+        "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption\$Companion.class",
+        "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption\$DefaultImpls.class",
+        "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption\$RoundRectangle.class",
+        "com/alexvanyo/composelife/ui/settings/ShapeDropdownOptionSealedEnum.class",
+        "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption_SealedEnumKt.class",
+        "com/alexvanyo/composelife/ui/settings/ShapeDropdownOption_desktopKt.class",
+    )
 }
 
 metro {
@@ -185,6 +240,7 @@ kotlin {
         val desktopTest = getByName("desktopTest") {
             dependsOn(jvmTest)
             dependencies {
+                implementation(projects.leanTestFixtures)
                 implementation(libs.kotlinx.coroutines.swing)
             }
         }

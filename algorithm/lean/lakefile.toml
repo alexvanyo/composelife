@@ -3,8 +3,15 @@ version = "0.1.0"
 defaultTargets = ["Algorithm"]
 
 [[lean_lib]]
+name = "ComposeLifeGeometry"
+srcDir = "../../geometry/lean"
+roots = ["ComposeLife.Geometry.Extensions", "ComposeLife.Geometry.Contract"]
+
+[[lean_lib]]
 name = "Algorithm"
 roots = [
+  "ComposeLife.Algorithm.Model",
+  "ComposeLife.Algorithm.Contract",
   "Algorithm",
   "AlgorithmDefs",
   "AlgorithmTheorems",
@@ -73,6 +80,48 @@ roots = [
   "proofs.MacrocellProofs",
   "proofs.MacrocellDagProofs",
   "theorems.MacrocellTheorems",
+  "models.BitComputationModel",
+  "proofs.BitComputationModelProofs",
+  "theorems.BitComputationModelTheorems",
+  "models.HashLifeComputationModel",
+  "proofs.HashLifeComputationModelProofs",
+  "theorems.HashLifeComputationModelTheorems",
+  "models.MacroCellCoordinatesModel",
+  "proofs.MacroCellCoordinatesModelProofs",
+  "theorems.MacroCellCoordinatesModelTheorems",
+  "models.GameOfLifeStepModel",
+  "proofs.GameOfLifeStepModelProofs",
+  "theorems.GameOfLifeStepModelTheorems",
+  "models.CellWindowModel",
+  "proofs.CellWindowModelProofs",
+  "theorems.CellWindowModelTheorems",
+  "models.DeserializationResultModel",
+  "proofs.DeserializationResultModelProofs",
+  "theorems.DeserializationResultModelTheorems",
+  "models.CellStateModel",
+  "proofs.CellStateModelProofs",
+  "theorems.CellStateModelTheorems",
+  "models.HashLifeCacheModel",
+  "proofs.HashLifeCacheModelProofs",
+  "theorems.HashLifeCacheModelTheorems",
+  "models.HashLifeBridgeModel",
+  "proofs.HashLifeBridgeModelProofs",
+  "theorems.HashLifeBridgeModelTheorems",
+  "models.FlatHashLifeBridgeModel",
+  "proofs.FlatHashLifeBridgeModelProofs",
+  "theorems.FlatHashLifeBridgeModelTheorems",
+  "models.SerializerBridgeModel",
+  "proofs.SerializerBridgeModelProofs",
+  "theorems.SerializerBridgeModelTheorems",
+  "models.NaiveAlgorithmModel",
+  "proofs.NaiveAlgorithmModelProofs",
+  "theorems.NaiveAlgorithmModelTheorems",
+  "JvmSemantics",
   "AxiomAudit",
 ]
+
+[[lean_lib]]
+name = "Jvm"
+srcDir = "../../jvm-lean"
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]
 

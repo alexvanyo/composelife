@@ -29,9 +29,65 @@ plugins {
     alias(libs.plugins.convention.androidLibraryKsp)
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "Preferences:static"
+    packageName = "com.alexvanyo.composelife.preferences"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/preferences/AlgorithmType.class",
+        "com/alexvanyo/composelife/preferences/AlgorithmType\$FlatLeanHashLifeAlgorithm.class",
+        "com/alexvanyo/composelife/preferences/AlgorithmType\$HashLifeAlgorithm.class",
+        "com/alexvanyo/composelife/preferences/AlgorithmType\$LeanHashLifeAlgorithm.class",
+        "com/alexvanyo/composelife/preferences/AlgorithmType\$NaiveAlgorithm.class",
+        "com/alexvanyo/composelife/preferences/CurrentShape.class",
+        "com/alexvanyo/composelife/preferences/CurrentShape\$RoundRectangle.class",
+        "com/alexvanyo/composelife/preferences/CurrentShape\$RoundRectangle\$\$serializer.class",
+        "com/alexvanyo/composelife/preferences/CurrentShape\$RoundRectangle\$Companion.class",
+        "com/alexvanyo/composelife/preferences/CurrentShapeKt.class",
+        "com/alexvanyo/composelife/preferences/CurrentShapeType.class",
+        "com/alexvanyo/composelife/preferences/CurrentShapeType\$RoundRectangle.class",
+        "com/alexvanyo/composelife/preferences/DarkThemeConfig.class",
+        "com/alexvanyo/composelife/preferences/DarkThemeConfig\$Dark.class",
+        "com/alexvanyo/composelife/preferences/DarkThemeConfig\$FollowSystem.class",
+        "com/alexvanyo/composelife/preferences/DarkThemeConfig\$Light.class",
+        "com/alexvanyo/composelife/preferences/DateTimePeriodExtensionsKt.class",
+        "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferencesKt.class",
+        "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences.class",
+        "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences\$Companion.class",
+        "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder.class",
+        "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesKt.class",
+        "com/alexvanyo/composelife/preferences/PreferencesProtoTransform.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$AlgorithmImplementation.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$CellShapeConfig.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$CellStatePruningPeriod.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$ClipboardWatchingOnboardingCompleted.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$Companion.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$DarkThemeConfig.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$DisableAGSL.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$DisableOpenGL.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$DoNotKeepProcess.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$EnableClipboardWatching.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$EnableWindowShapeClipping.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$PatternCollectionsSynchronizationPeriod.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting\$SynchronizePatternCollectionsOnMeteredNetwork.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSettingSealedEnum.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting_SealedEnumKt.class",
+        "com/alexvanyo/composelife/preferences/QuickAccessSetting_desktopKt.class",
+        "com/alexvanyo/composelife/preferences/ToolConfig.class",
+        "com/alexvanyo/composelife/preferences/ToolConfig\$Draw.class",
+        "com/alexvanyo/composelife/preferences/ToolConfig\$Erase.class",
+        "com/alexvanyo/composelife/preferences/ToolConfig\$None.class",
+        "com/alexvanyo/composelife/preferences/ToolConfig\$Pan.class",
+        "com/alexvanyo/composelife/preferences/ToolConfig\$Select.class",
+        "com/alexvanyo/composelife/preferences/ToolConfigKt.class",
+        "com/alexvanyo/composelife/preferences/UUIDExtensionsKt.class",
+    )
 }
 
 kotlin {
@@ -130,6 +186,10 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jvmTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jvmTest)

@@ -26,7 +26,40 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "ResourceState:static"
+    packageName = "com.alexvanyo.composelife.resourcestate"
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState\$Loading.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState\$Success.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceState\$Failure.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/ResourceStateKt.class")
+    kotlinBytecodeClassPaths.add("com/alexvanyo/composelife/resourcestate/CompositeException.class")
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$successes\$\$inlined\$transform\$1.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$successes\$\$inlined\$transform\$1\$1.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1\$1.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1\$2.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$\$inlined\$map\$1\$2\$1.class",
+    )
+    kotlinBytecodeClassPaths.add(
+        "com/alexvanyo/composelife/resourcestate/ResourceStateKt\$asResourceState\$2.class",
+    )
 }
 
 kotlin {
@@ -83,6 +116,10 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jbTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jbTest)

@@ -29,9 +29,30 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.sqldelight)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "Database:static"
+    packageName = "com.alexvanyo.composelife.database"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/database/CellStateId.class",
+        "com/alexvanyo/composelife/database/CellStateIdAdapter.class",
+        "com/alexvanyo/composelife/database/PatternCollectionId.class",
+        "com/alexvanyo/composelife/database/PatternCollectionIdAdapter.class",
+        "com/alexvanyo/composelife/database/InstantAdapter.class",
+        "com/alexvanyo/composelife/database/CellState\$Adapter.class",
+        "com/alexvanyo/composelife/database/PatternCollection\$Adapter.class",
+        "com/alexvanyo/composelife/database/CellStateQueriesExtensionsKt.class",
+        "com/alexvanyo/composelife/database/CellStateQueriesExtensionsKt\$awaitLastInsertedId\$1.class",
+        "com/alexvanyo/composelife/database/CellStateQueriesWrapper.class",
+        "com/alexvanyo/composelife/database/CellStateQueriesWrapper\$upsertCellState\$2.class",
+        "com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper.class",
+        "com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper\$insertPatternCollection\$2.class",
+    )
 }
 
 metro {
@@ -110,6 +131,10 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jvmTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jvmTest)

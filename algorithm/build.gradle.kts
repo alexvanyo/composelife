@@ -47,6 +47,50 @@ composeCompiler {
 lean {
     target = "Algorithm:static"
     packageName = "com.alexvanyo.composelife.algorithm"
+    leanDependencies.add(":geometry")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/algorithm/BitComputationKt.class",
+        "com/alexvanyo/composelife/algorithm/HashLifeComputationKt.class",
+        "com/alexvanyo/composelife/algorithm/HashLifeComputationKt\$computeLevel4NextGeneration\$1.class",
+        "com/alexvanyo/composelife/algorithm/HashLifeComputationKt\$computeLevel4NextGeneration\$2.class",
+        "com/alexvanyo/composelife/algorithm/MacroCellCoordinatesKt.class",
+        "com/alexvanyo/composelife/algorithm/GameOfLifeStepKt.class",
+        "com/alexvanyo/composelife/model/CellWindow.class",
+        "com/alexvanyo/composelife/model/DeserializationResultKt.class",
+        "com/alexvanyo/composelife/model/CellStateFormatKt.class",
+        "com/alexvanyo/composelife/model/CellState.class",
+        "com/alexvanyo/composelife/model/CellStateKt.class",
+        "com/alexvanyo/composelife/model/CellStateImpl.class",
+        "com/alexvanyo/composelife/algorithm/Cache.class",
+        "com/alexvanyo/composelife/algorithm/Equivalence\$Wrapper.class",
+        "com/alexvanyo/composelife/algorithm/Equivalence\$FixedWrapper.class",
+        "com/alexvanyo/composelife/algorithm/Equivalence\$ReusableWrapper.class",
+        // Area 21: Fixed-Format Cell State Serializer Bridges
+        "com/alexvanyo/composelife/model/FixedFormatCellStateSerializerKt.class",
+        "com/alexvanyo/composelife/model/PlaintextCellStateSerializer.class",
+        "com/alexvanyo/composelife/model/Life106CellStateSerializer.class",
+        "com/alexvanyo/composelife/model/Life105CellStateSerializer.class",
+        "com/alexvanyo/composelife/model/RunLengthEncodedCellStateSerializer.class",
+        "com/alexvanyo/composelife/model/MacrocellCellStateSerializer.class",
+        "com/alexvanyo/composelife/model/MacrocellDag.class",
+        "com/alexvanyo/composelife/model/MacrocellDag\$IdentityKey.class",
+        // Area 22: FlatHashLifeCellState Bridge
+        "com/alexvanyo/composelife/model/FlatHashLifeCellStateKt.class",
+        "com/alexvanyo/composelife/model/FlatHashLifeCellState.class",
+        "com/alexvanyo/composelife/model/CellCursorIterator.class",
+        "com/alexvanyo/composelife/model/AllCellsIterator.class",
+        "com/alexvanyo/composelife/model/WindowCellsIterator.class",
+        "com/alexvanyo/composelife/model/IdentityKey.class",
+        // Area 23: HashLifeCellState & MacroCell.jb
+        "com/alexvanyo/composelife/model/MacroCell_jbKt.class",
+        "com/alexvanyo/composelife/model/HashLifeCellStateKt.class",
+        "com/alexvanyo/composelife/model/HashLifeCellState.class",
+        // Area 24: NaiveGameOfLifeAlgorithm & GameOfLifeState
+        "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm.class",
+        "com/alexvanyo/composelife/model/GameOfLifeStateKt.class",
+        "com/alexvanyo/composelife/model/ImmutableGameOfLifeState.class",
+        "com/alexvanyo/composelife/model/MutableGameOfLifeStateImpl.class",
+    )
     entries {
         register("algorithm") {
             leanFile = "Algorithm/HashLife.lean"
@@ -194,6 +238,7 @@ kotlin {
         val desktopTest = getByName("desktopTest") {
             dependsOn(jvmTest)
             dependencies {
+                implementation(projects.leanTestFixtures)
                 implementation(compose.desktop.currentOs)
             }
         }

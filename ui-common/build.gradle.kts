@@ -28,9 +28,73 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     kotlin("plugin.serialization") version libs.versions.kotlin
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "UiCommon:static"
+    packageName = "com.alexvanyo.composelife.ui.util"
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/util/TargetStateKt.class",
+        "com/alexvanyo/composelife/ui/util/TargetStateKt\$not\$1.class",
+        "com/alexvanyo/composelife/ui/util/TargetState\$Single.class",
+        "com/alexvanyo/composelife/ui/util/TargetState\$InProgress.class",
+        "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt.class",
+        "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt\$Easing\$\$inlined\$sortedBy\$1.class",
+        "com/alexvanyo/composelife/ui/util/ColorComponentKt.class",
+        "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt.class",
+        "com/alexvanyo/composelife/ui/util/WindowInsetsLerpKt\$lerp\$1.class",
+        "com/alexvanyo/composelife/ui/util/PaddingValuesExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/PaddingValuesExtensionsKt\$plus\$1.class",
+        "com/alexvanyo/composelife/ui/util/NonNegativeLong.class",
+        "com/alexvanyo/composelife/ui/util/NonNegativeLongKt.class",
+        "com/alexvanyo/composelife/ui/util/NonNegativeDouble.class",
+        "com/alexvanyo/composelife/ui/util/NonNegativeDoubleKt.class",
+        "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/PlaceableExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/LayoutCoordinatesExtensionsKt.class",
+        "com/alexvanyo/composelife/ui/util/DraggableAnchors2DConfig.class",
+        "com/alexvanyo/composelife/ui/util/MapDraggableAnchors2D.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedVisibilityKt.class",
+        "com/alexvanyo/composelife/ui/util/CrossfadeKt.class",
+        "com/alexvanyo/composelife/ui/util/EdgeToEdgeDialog_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/util/TouchSlopDetector.class",
+        "com/alexvanyo/composelife/ui/util/CustomDragGestureDetectorKt.class",
+        "com/alexvanyo/composelife/ui/util/CustomTransformGestureDetectorKt.class",
+        "com/alexvanyo/composelife/ui/util/TrimWhitespace.class",
+        "com/alexvanyo/composelife/ui/util/TrimWhitespaceKt.class",
+        "com/alexvanyo/composelife/ui/util/CompositionLocalSharedTransitionScopeKt.class",
+        "com/alexvanyo/composelife/ui/util/CompositionLocalSharedTransitionScopeKt\$ParentClip\$1.class",
+        "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeKt.class",
+        "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeKt\$asLayoutDirectionAwareScope\$1.class",
+        "com/alexvanyo/composelife/ui/util/PredictiveBackHandlerKt.class",
+        "com/alexvanyo/composelife/ui/util/PredictiveBackHandlerKt\$rememberCompletablePredictiveBackStateHolder\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/CompletablePredictiveBackState\$Running.class",
+        "com/alexvanyo/composelife/ui/util/CompletablePredictiveBackStateInfo.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedWindowInsetsPaddingKt.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedWindowInsetsPaddingKt\$animatedWindowInsetsPadding\$1\$animatedInsets\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/SealedEnumLayoutKt.class",
+        "com/alexvanyo/composelife/ui/util/SealedEnumLayoutKt\$Layout\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$defaultTargetRenderingComparator\$\$inlined\$compareBy\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$ConstraintsCache.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$TargetStateLayoutId.class",
+        "com/alexvanyo/composelife/ui/util/ComposableSingletons\$AnimatedContentKt.class",
+        "com/alexvanyo/composelife/ui/util/ComposableSingletons\$AnimatedContentKt\$lambda__1055582925\$lambda\$0\$\$inlined\$animateFloat\$1.class",
+        "com/alexvanyo/composelife/ui/util/ComposableSingletons\$AnimatedContentKt\$lambda__1055582925\$lambda\$0\$\$inlined\$animateFloat\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentDefaults.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDrag2DScope.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDrag2DScope\$DefaultImpls.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDragFinishedSignal.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$Companion.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDragScope\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$draggableState\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$draggableState\$1\$dragScope\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DElement.class",
+        "com/alexvanyo/composelife/ui/util/AnimateContentSizeKt.class",
+    )
 }
 
 metro {
@@ -140,6 +204,10 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jbTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jbTest)

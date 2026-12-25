@@ -1,0 +1,34 @@
+name = "Navigation"
+version = "0.1.0"
+defaultTargets = ["Navigation"]
+moreLeanArgs = ["-M4096", "-j2"]
+
+[[lean_lib]]
+name = "Navigation"
+roots = [
+  "ComposeLife.Navigation.Model",
+  "ComposeLife.Navigation.Theorems",
+  "ComposeLife.Navigation.Contract",
+  "models.BackstackNavigationModel",
+  "models.BackstackStateModel",
+  "models.SceneStrategyModel",
+  "models.NavEntryDecoratorsModel",
+  "proofs.BackstackNavigationModelProofs",
+  "proofs.BackstackStateModelProofs",
+  "proofs.SceneStrategyModelProofs",
+  "proofs.NavEntryDecoratorsModelProofs",
+  "theorems.BackstackNavigationModelTheorems",
+  "theorems.BackstackStateModelTheorems",
+  "theorems.SceneStrategyModelTheorems",
+  "theorems.NavEntryDecoratorsModelTheorems",
+  "proofs.Mutations",
+  "JvmSemantics",
+  "SceneJvmSemantics",
+  "DecoratorsJvmSemantics",
+  "AxiomAudit",
+]
+
+[[lean_lib]]
+name = "Jvm"
+srcDir = "../../jvm-lean"
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]

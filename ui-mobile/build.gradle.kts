@@ -26,7 +26,33 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "UiMobile:static"
+    packageName = "com.alexvanyo.composelife.ui.mobile.component"
+    leanDependencies.addAll(":navigation", ":ui-common")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons\$EditableSliderKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons\$LabeledSliderKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons\$ListDetailSceneStrategyKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ContinuousDraggableAnchors.class",
+        "com/alexvanyo/composelife/ui/mobile/component/DialogScene.class",
+        "com/alexvanyo/composelife/ui/mobile/component/DialogSceneStrategy.class",
+        "com/alexvanyo/composelife/ui/mobile/component/EditableSliderKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "EditableSliderKt\$rememberEditableSliderState\$editableSliderState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/mobile/component/LabeledSliderKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/LabeledSliderKt\$IdentitySliderBijection\$1.class",
+        "com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScene.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListDetailSceneStrategy.class",
+        "com/alexvanyo/composelife/ui/mobile/component/PlatformSlider_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/TextFieldDropdownKt.class",
+        "com/alexvanyo/composelife/ui/mobile/ThemeKt.class",
+    )
 }
 
 kotlin {
@@ -116,6 +142,9 @@ kotlin {
         }
         val desktopTest = getByName("desktopTest") {
             dependsOn(jbTest)
+            dependencies {
+                implementation(projects.leanTestFixtures)
+            }
         }
         val androidSharedTest = getByName("androidSharedTest") {
             dependsOn(jbTest)
