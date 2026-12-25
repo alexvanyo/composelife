@@ -4,7 +4,8 @@
 # Summary:
 #   project-unverified:   11
 #   project-cross-module: 2
-#   external-runtime:     43
+#   dependency-verified:  1
+#   external-runtime:     42
 #   total-hooked:         56
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -26,6 +27,9 @@ invokestatic com/alexvanyo/composelife/ui/app/__GENERATED__CALLABLES__Kt Compose
 [project-cross-module]
 invokestatic com/alexvanyo/composelife/ui/mobile/ThemeKt ComposeLifeTheme (ZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V [verified-in:ui-mobile, lean-dep]
 invokestatic com/alexvanyo/composelife/ui/mobile/ThemeKt shouldUseDarkTheme (Lcom/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider;Landroidx/compose/runtime/Composer;I)Z [verified-in:ui-mobile, lean-dep]
+
+[dependency-verified]
+invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z
@@ -65,7 +69,6 @@ invokestatic androidx/compose/ui/window/WindowState_desktopKt rememberWindowStat
 invokestatic androidx/compose/ui/window/Window_desktopKt Window (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/WindowState;ZLjava/lang/String;Landroidx/compose/ui/graphics/painter/Painter;ZZZZZZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
 invokestatic androidx/tracing/Throwables recordExceptionAndThrow (Landroidx/tracing/Tracer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)Ljava/lang/Void;
 invokevirtual androidx/compose/material3/adaptive/WindowAdaptiveInfo getWindowSizeClass ()Landroidx/window/core/layout/WindowSizeClass;
-invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object;
 invokevirtual androidx/navigationevent/compose/LocalNavigationEventDispatcherOwner provides (Landroidx/navigationevent/NavigationEventDispatcherOwner;)Landroidx/compose/runtime/ProvidedValue;
 invokevirtual androidx/tracing/AbstractTraceDriver getTracer ()Landroidx/tracing/Tracer;
 invokevirtual androidx/tracing/EventMetadata dispatchToTraceSink ()V

@@ -1,0 +1,73 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+plugins {
+    alias(libs.plugins.convention.kotlinMultiplatform)
+    alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
+    alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "ExternalDeps:static"
+    packageName = "com.alexvanyo.composelife.externaldeps"
+    dependencyBytecodeClassPaths.addAll(
+        "androidx/compose/runtime/Composer\$Companion.class",
+        "androidx/compose/runtime/RecomposeScopeImplKt.class",
+        "androidx/compose/runtime/Updater.class",
+        "androidx/compose/ui/Alignment\$Companion.class",
+        "androidx/compose/ui/geometry/OffsetKt.class",
+        "androidx/compose/ui/geometry/Rect.class",
+        "androidx/compose/ui/geometry/RectKt.class",
+        "androidx/compose/ui/node/ComposeUiNode\$Companion.class",
+        "androidx/compose/ui/unit/Dp.class",
+        "androidx/compose/ui/unit/DpOffset.class",
+        "androidx/compose/ui/unit/IntOffset.class",
+        "androidx/compose/ui/unit/IntOffset\$Companion.class",
+        "androidx/compose/ui/unit/IntRect.class",
+        "androidx/compose/ui/unit/IntSize.class",
+        "androidx/compose/ui/unit/IntSize\$Companion.class",
+        "androidx/compose/ui/unit/LayoutDirection.class",
+        "androidx/compose/ui/util/MathHelpersKt.class",
+        "kotlin/Pair.class",
+        "kotlin/ResultKt.class",
+        "kotlin/Triple.class",
+        "kotlin/TuplesKt.class",
+        "kotlin/coroutines/intrinsics/IntrinsicsKt.class",
+        "kotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsKt.class",
+    )
+}
+
+kotlin {
+    jvm("desktop")
+
+    sourceSets {
+        val desktopMain = getByName("desktopMain") {
+            dependencies {
+                implementation(libs.jetbrains.compose.ui)
+                implementation(libs.jetbrains.compose.uiGeometry)
+                implementation(libs.jetbrains.compose.uiUnit)
+                implementation(libs.jetbrains.compose.uiUtil)
+            }
+        }
+        val desktopTest = getByName("desktopTest") {
+            dependencies {
+                implementation(projects.leanTestFixtures)
+                implementation(libs.kotlin.test.junit)
+            }
+        }
+    }
+}

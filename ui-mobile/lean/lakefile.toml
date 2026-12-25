@@ -47,3 +47,23 @@ roots = ["ComposeLife.Navigation.Model", "ComposeLife.Navigation.Theorems", "Com
 name = "ComposeLifeUiCommon"
 srcDir = "../../ui-common/lean"
 roots = ["ComposeLife.UiCommon.Model"]
+
+[[lean_lib]]
+name = "ComposeLifeParameterizedString"
+srcDir = "../../parameterized-string/lean"
+roots = ["ComposeLife.ParameterizedString.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeResourceState"
+srcDir = "../../resource-state/lean"
+roots = ["ComposeLife.ResourceState.Model", "ComposeLife.ResourceState.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeSessionValue"
+srcDir = "../../session-value/lean"
+roots = ["ComposeLife.SessionValue.Model"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

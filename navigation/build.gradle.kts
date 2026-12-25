@@ -34,6 +34,7 @@ plugins {
 lean {
     target = "Navigation:static"
     packageName = "com.alexvanyo.composelife.navigation"
+    leanDependencies.addAll(":lean-external-deps", ":serialization", ":ui-common")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/navigation/BackstackNavigationKt.class",
         "com/alexvanyo/composelife/navigation/BackstackEntry.class",

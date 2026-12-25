@@ -26,12 +26,14 @@ import proofs.KotlinJvmEquiv.SerializersCompanions
 import proofs.KotlinJvmEquiv.SerializersBasicAndPsArg
 import proofs.KotlinJvmEquiv.SerializersStrIntFloat
 import proofs.KotlinJvmEquiv.SerializersDoubleChar
+import proofs.KotlinJvmEquiv.SealedBaseClasses
 
 /-!
 # Root JVM Bytecode Equivalence Audit for `:parameterized-string`
 
-Aggregates all JVM bytecode formal verification theorems across all 26 lifted
-`:parameterized-string` classes (183 methods) including all 7 `$$serializer`
+Aggregates all JVM bytecode formal verification theorems across all 28 lifted
+`:parameterized-string` classes (193 methods) including `ParameterizedString`,
+`ParameterizedStringArgument$Companion`, and all 7 `$$serializer`
 and `$Companion` classes, and verifies zero custom axioms and 100%
 lifted-program coverage via `#audit_jvm_equiv_axioms`.
 -/

@@ -6,6 +6,7 @@ moreLeanArgs = ["-M4096", "-j2"]
 [[lean_lib]]
 name = "Serialization"
 roots = [
+  "ComposeLife.Serialization.Contract",
   "models.SerializersModel",
   "proofs.SerializersModelProofs",
   "theorems.SerializersModelTheorems",
@@ -21,3 +22,8 @@ roots = [
 name = "Jvm"
 srcDir = "../../jvm-lean"
 roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

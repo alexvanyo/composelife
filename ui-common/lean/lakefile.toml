@@ -48,3 +48,13 @@ roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm
 name = "ComposeJvm"
 srcDir = "../../compose-jvm-lean"
 roots = ["ComposerRuntime", "ComposeJvmSemantics"]
+
+[[lean_lib]]
+name = "ComposeLifeGeometry"
+srcDir = "../../geometry/lean"
+roots = ["ComposeLife.Geometry.Extensions", "ComposeLife.Geometry.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

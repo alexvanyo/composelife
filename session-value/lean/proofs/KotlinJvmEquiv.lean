@@ -18,5 +18,8 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.SessionValueHolder
 import proofs.KotlinJvmEquiv.AsyncSessionValueHolder
+import proofs.KotlinJvmEquiv.LocalSessionInfoAndDefaultImpls
+import proofs.KotlinJvmEquiv.SessionValueDataAndSerializer
+import proofs.KotlinJvmEquiv.SessionValueStateAndSurrogate
 
 #audit_jvm_equiv_axioms SessionValue.KotlinJvmVerification SessionValue.KotlinJvmBytecode

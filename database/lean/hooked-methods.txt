@@ -4,7 +4,8 @@
 # Summary:
 #   project-unverified:   13
 #   project-cross-module: 0
-#   external-runtime:     15
+#   dependency-verified:  2
+#   external-runtime:     13
 #   total-hooked:         28
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -27,6 +28,10 @@ invokevirtual com/alexvanyo/composelife/database/PatternCollectionQueries update
 
 [project-cross-module]
 
+[dependency-verified]
+invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+
 [external-runtime]
 invokespecial java/lang/Object <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/ContinuationImpl <init> (Lkotlin/coroutines/Continuation;)V
@@ -38,8 +43,6 @@ invokestatic app/cash/sqldelight/async/coroutines/QueryExtensionsKt awaitAsOneOr
 invokestatic app/cash/sqldelight/coroutines/FlowQuery mapToList (Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/CoroutineContext;)Lkotlinx/coroutines/flow/Flow;
 invokestatic app/cash/sqldelight/coroutines/FlowQuery toFlow (Lapp/cash/sqldelight/Query;)Lkotlinx/coroutines/flow/Flow;
 invokestatic java/lang/Long valueOf (J)Ljava/lang/Long;
-invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
-invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object;
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object;
 invokevirtual kotlin/time/Instant toString ()Ljava/lang/String;
 invokevirtual kotlin/time/Instant$Companion parse (Ljava/lang/CharSequence;)Lkotlin/time/Instant;

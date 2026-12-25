@@ -38,6 +38,9 @@ plugins {
 lean {
     target = "Database:static"
     packageName = "com.alexvanyo.composelife.database"
+    leanDependencies.addAll(
+        ":lean-external-deps",
+    )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/database/CellStateId.class",
         "com/alexvanyo/composelife/database/CellStateIdAdapter.class",

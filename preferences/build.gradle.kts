@@ -38,6 +38,9 @@ plugins {
 lean {
     target = "Preferences:static"
     packageName = "com.alexvanyo.composelife.preferences"
+    leanDependencies.addAll(
+        ":session-value",
+    )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/preferences/AlgorithmType.class",
         "com/alexvanyo/composelife/preferences/AlgorithmType\$FlatLeanHashLifeAlgorithm.class",

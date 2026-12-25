@@ -74,6 +74,11 @@ srcDir = "../../navigation/lean"
 roots = ["ComposeLife.Navigation.Model", "ComposeLife.Navigation.Theorems", "ComposeLife.Navigation.Contract"]
 
 [[lean_lib]]
+name = "ComposeLifeParameterizedString"
+srcDir = "../../parameterized-string/lean"
+roots = ["ComposeLife.ParameterizedString.Contract"]
+
+[[lean_lib]]
 name = "ComposeLifePreferences"
 srcDir = "../../preferences/lean"
 roots = ["ComposeLife.Preferences.Model", "ComposeLife.Preferences.Contract"]
@@ -102,3 +107,8 @@ roots = ["ComposeLife.UiCells.Model", "ComposeLife.UiCells.Contract"]
 name = "ComposeLifeUiSettings"
 srcDir = "../../ui-settings/lean"
 roots = ["ComposeLife.UiSettings.Model", "ComposeLife.UiSettings.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

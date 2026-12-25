@@ -27,6 +27,7 @@ import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
@@ -41,6 +42,7 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
+import java.util.zip.ZipFile
 import javax.inject.Inject
 
 abstract class LeanExtension @Inject constructor(objects: ObjectFactory) {
@@ -53,6 +55,13 @@ abstract class LeanExtension @Inject constructor(objects: ObjectFactory) {
     abstract val leanBinary: Property<String>
 
     abstract val kotlinBytecodeClassPaths: ListProperty<String>
+
+    /**
+     * Extra-project dependency JVM `.class` paths (e.g., `"androidx/compose/ui/unit/IntOffset.class"`)
+     * extracted directly from the desktop compile classpath JARs and lifted alongside
+     * [kotlinBytecodeClassPaths] into `KotlinJvmBytecode.lean`.
+     */
+    abstract val dependencyBytecodeClassPaths: ListProperty<String>
 
     /**
      * Hand-written Kotlin methods (`<internal class name>.<method>`) that are known not to lift into the verified
@@ -674,6 +683,14 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
     @get:Input
     abstract val kotlinUnliftedMethods: ListProperty<String>
 
+    /** Extra-project dependency `.class` paths extracted from [dependencyClasspath] JARs. */
+    @get:Input
+    abstract val dependencyClassPathSpecs: ListProperty<String>
+
+    @get:Optional
+    @get:Classpath
+    abstract val dependencyClasspath: ConfigurableFileCollection
+
     @get:Input
     abstract val moduleNamespace: Property<String>
 
@@ -744,15 +761,17 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         checkConfiguredClassesExist()
         val existingClassFiles = classFiles.files.sortedBy { it.path }
         val existingKotlinClassFiles = kotlinClassFiles.files.filter { it.isFile }.sortedBy { it.path }
-        check(existingClassFiles.isNotEmpty() || existingKotlinClassFiles.isNotEmpty()) {
-            "Expected compiled JVM .class files in either classFiles (${classFiles.files}) " +
-                "or kotlinClassFiles (${kotlinClassFiles.files}), but found none."
-        }
-
         val workDir = workingDir.get().asFile
-        val bytecodeOutDir = generatedBytecodeDir.get().asFile
-        bytecodeOutDir.mkdirs()
+        val bytecodeOutDir = generatedBytecodeDir.get().asFile.apply { mkdirs() }
         val ns = moduleNamespace.get()
+        val allKotlinClassFiles = existingKotlinClassFiles + extractDependencyClassFiles(
+            specs = dependencyClassPathSpecs.get(),
+            classpathFiles = dependencyClasspath.files,
+            outDir = File(bytecodeOutDir, "dep-classes"),
+        )
+        check(existingClassFiles.isNotEmpty() || allKotlinClassFiles.isNotEmpty()) {
+            "Expected compiled JVM .class files in classFiles, kotlinClassFiles, or dependencyBytecodeClassPaths."
+        }
 
         if (existingClassFiles.isNotEmpty()) {
             verifyBytecodeTarget(
@@ -774,10 +793,10 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
             )
         }
 
-        if (existingKotlinClassFiles.isNotEmpty()) {
+        if (allKotlinClassFiles.isNotEmpty()) {
             verifyBytecodeTarget(
                 BytecodeTargetSpec(
-                    classFilesToLift = existingKotlinClassFiles,
+                    classFilesToLift = allKotlinClassFiles,
                     bytecodeOutDir = bytecodeOutDir,
                     leanFileName = "KotlinJvmBytecode.lean",
                     oleanRelativePath = ".lake/build/lib/lean/KotlinJvmBytecode.olean",
@@ -1115,6 +1134,41 @@ private fun topoSortModules(
     }
     return result
 }
+
+private fun extractDependencyClassFiles(specs: List<String>, classpathFiles: Set<File>, outDir: File): List<File> {
+    if (specs.isEmpty()) return emptyList()
+    val sortedClasspath = classpathFiles.sortedBy { it.path }
+    return specs.map { rawSpec ->
+        val spec = rawSpec.replace('\\', '/')
+        check(spec.endsWith(".class")) {
+            "dependencyBytecodeClassPaths entry must end with '.class': $spec"
+        }
+        val bytes = findClassBytesOnClasspath(spec, sortedClasspath)
+        checkNotNull(bytes) {
+            "dependencyBytecodeClassPaths entry '$spec' not found on desktop compile classpath."
+        }
+        val destFile = File(outDir, spec)
+        destFile.parentFile.mkdirs()
+        if (!destFile.isFile || !destFile.readBytes().contentEquals(bytes)) {
+            destFile.writeBytes(bytes)
+        }
+        destFile
+    }
+}
+
+private fun findClassBytesOnClasspath(spec: String, classpathFiles: List<File>): ByteArray? =
+    classpathFiles.firstNotNullOfOrNull { entry ->
+        when {
+            entry.isDirectory -> File(entry, spec).takeIf { it.isFile }?.readBytes()
+
+            entry.isFile && (entry.extension == "jar" || entry.extension == "zip") ->
+                ZipFile(entry).use { zip ->
+                    zip.getEntry(spec)?.let { zipEntry -> zip.getInputStream(zipEntry).readBytes() }
+                }
+
+            else -> null
+        }
+    }
 
 @DisableCachingByDefault(because = "Audits hooked JVM methods against the committed module baseline")
 abstract class CheckLeanHookedMethodsTask @Inject constructor(private val execOperations: ExecOperations) :

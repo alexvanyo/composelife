@@ -47,7 +47,7 @@ composeCompiler {
 lean {
     target = "Algorithm:static"
     packageName = "com.alexvanyo.composelife.algorithm"
-    leanDependencies.add(":geometry")
+    leanDependencies.addAll(":geometry", ":lean-external-deps")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/algorithm/BitComputationKt.class",
         "com/alexvanyo/composelife/algorithm/HashLifeComputationKt.class",

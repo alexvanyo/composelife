@@ -4,7 +4,8 @@
 # Summary:
 #   project-unverified:   27
 #   project-cross-module: 12
-#   external-runtime:     263
+#   dependency-verified:  21
+#   external-runtime:     242
 #   total-hooked:         302
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -40,18 +41,41 @@ invokevirtual com/alexvanyo/composelife/ui/util/ContentStatus$Appearing getProgr
 invokevirtual com/alexvanyo/composelife/ui/util/ContentStatus$Disappearing getProgressToNotVisible ()F
 
 [project-cross-module]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt bottomEnd (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt bottomEnd (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt bottomStart (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt bottomStart (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt centerEnd (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt centerEnd (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt centerStart (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt centerStart (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topEnd (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topEnd (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
-invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, missing-lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt bottomEnd (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt bottomEnd (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt bottomStart (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt bottomStart (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt centerEnd (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt centerEnd (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt centerStart (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt centerStart (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topEnd (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topEnd (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landroidx/compose/ui/geometry/Rect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
+
+[dependency-verified]
+invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/RectKt Rect-tz77jQw (JJ)Landroidx/compose/ui/geometry/Rect; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntSize constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntSize equals-impl0 (JJ)Z [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/util/MathHelpersKt lerp (IIF)I [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/Alignment$Companion getTopStart ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getApplyOnDeactivatedNodeAssertion ()Lkotlin/jvm/functions/Function1; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getConstructor ()Lkotlin/jvm/functions/Function0; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetCompositeKeyHash ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetMeasurePolicy ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetModifier ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetResolvedCompositionLocals ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/animation/SharedTransitionScope rememberSharedContentState (Ljava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/animation/SharedTransitionScope$SharedContentState;
@@ -175,15 +199,11 @@ invokestatic androidx/compose/runtime/ComposerKt traceEventEnd ()V
 invokestatic androidx/compose/runtime/ComposerKt traceEventStart (IIILjava/lang/String;)V
 invokestatic androidx/compose/runtime/CompositionLocalKt compositionLocalOf$default (Landroidx/compose/runtime/SnapshotMutationPolicy;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Landroidx/compose/runtime/ProvidableCompositionLocal;
 invokestatic androidx/compose/runtime/EffectsKt createCompositionCoroutineScope (Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/Composer;)Lkotlinx/coroutines/CoroutineScope;
-invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I
 invokestatic androidx/compose/runtime/SnapshotStateKt collectAsState (Lkotlinx/coroutines/flow/StateFlow;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;
 invokestatic androidx/compose/runtime/SnapshotStateKt derivedStateOf (Lkotlin/jvm/functions/Function0;)Landroidx/compose/runtime/State;
 invokestatic androidx/compose/runtime/SnapshotStateKt mutableStateMapOf ()Landroidx/compose/runtime/snapshots/SnapshotStateMap;
 invokestatic androidx/compose/runtime/SnapshotStateKt mutableStateOf$default (Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;
 invokestatic androidx/compose/runtime/SnapshotStateKt rememberUpdatedState (Ljava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;
-invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer;
-invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V
-invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V
 invokestatic androidx/compose/runtime/internal/ComposableLambdaKt composableLambdaInstance (IZLjava/lang/Object;)Landroidx/compose/runtime/internal/ComposableLambda;
 invokestatic androidx/compose/runtime/internal/ComposableLambdaKt rememberComposableLambda (IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;
 invokestatic androidx/compose/runtime/saveable/RememberSaveableKt rememberSaveable ([Ljava/lang/Object;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Ljava/lang/Object;
@@ -201,7 +221,6 @@ invokestatic androidx/compose/ui/geometry/Offset getDistanceSquared-impl (J)F
 invokestatic androidx/compose/ui/geometry/Offset minus-MK-Hz9U (JJ)J
 invokestatic androidx/compose/ui/geometry/Offset plus-MK-Hz9U (JJ)J
 invokestatic androidx/compose/ui/geometry/Offset times-tuRUvjQ (JF)J
-invokestatic androidx/compose/ui/geometry/RectKt Rect-tz77jQw (JJ)Landroidx/compose/ui/geometry/Rect;
 invokestatic androidx/compose/ui/graphics/ColorKt Color (IIII)J
 invokestatic androidx/compose/ui/graphics/ColorKt toArgb-8_81llA (J)I
 invokestatic androidx/compose/ui/graphics/GraphicsLayerModifierKt graphicsLayer (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;)Landroidx/compose/ui/Modifier;
@@ -217,11 +236,7 @@ invokestatic androidx/compose/ui/text/TextRange getCollapsed-impl (J)Z
 invokestatic androidx/compose/ui/text/TextRange getMax-impl (J)I
 invokestatic androidx/compose/ui/text/TextRange getMin-impl (J)I
 invokestatic androidx/compose/ui/text/TextRangeKt substring-FDrldGo (Ljava/lang/CharSequence;J)Ljava/lang/String;
-invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F
-invokestatic androidx/compose/ui/unit/IntSize constructor-impl (J)J
-invokestatic androidx/compose/ui/unit/IntSize equals-impl0 (JJ)Z
 invokestatic androidx/compose/ui/unit/IntSizeKt toSize-ozmzZPI (J)J
-invokestatic androidx/compose/ui/util/MathHelpersKt lerp (IIF)I
 invokestatic androidx/compose/ui/window/Dialog_skikoKt Dialog (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/NavigationEventHandlerKt NavigationBackHandler (Landroidx/navigationevent/compose/NavigationEventState;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rememberNavigationEventState (Landroidx/navigationevent/NavigationEventInfo;Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Landroidx/navigationevent/compose/NavigationEventState;
@@ -232,8 +247,6 @@ invokestatic java/lang/Float hashCode (F)I
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
 invokestatic java/lang/Math abs (F)F
 invokestatic java/lang/Math atan2 (DD)D
-invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
-invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;
 invokestatic kotlin/collections/ArraysKt sortedWith ([Ljava/lang/Object;Ljava/util/Comparator;)Ljava/util/List;
 invokestatic kotlin/collections/ArraysKt toList ([Ljava/lang/Object;)Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
@@ -245,7 +258,6 @@ invokestatic kotlin/collections/MapsKt mapCapacity (I)I
 invokestatic kotlin/collections/MapsKt putAll (Ljava/util/Map;[Lkotlin/Pair;)V
 invokestatic kotlin/collections/SetsKt emptySet ()Ljava/util/Set;
 invokestatic kotlin/comparisons/ComparisonsKt compareValues (Ljava/lang/Comparable;Ljava/lang/Comparable;)I
-invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object;
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object;
 invokestatic kotlin/jvm/internal/InlineMarker mark (I)V
 invokestatic kotlin/ranges/RangesKt coerceAtLeast (II)I
@@ -267,13 +279,10 @@ invokevirtual androidx/compose/foundation/text/input/TextFieldBuffer asCharSeque
 invokevirtual androidx/compose/foundation/text/input/TextFieldBuffer getChanges ()Landroidx/compose/foundation/text/input/TextFieldBuffer$ChangeList;
 invokevirtual androidx/compose/foundation/text/input/TextFieldBuffer replace (IILjava/lang/CharSequence;)V
 invokevirtual androidx/compose/foundation/text/input/TextFieldBuffer revertAllChanges ()V
-invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object;
 invokevirtual androidx/compose/runtime/snapshots/Snapshot getReadObserver ()Lkotlin/jvm/functions/Function1;
 invokevirtual androidx/compose/runtime/snapshots/Snapshot$Companion getCurrentThreadSnapshot ()Landroidx/compose/runtime/snapshots/Snapshot;
 invokevirtual androidx/compose/runtime/snapshots/Snapshot$Companion makeCurrentNonObservable (Landroidx/compose/runtime/snapshots/Snapshot;)Landroidx/compose/runtime/snapshots/Snapshot;
 invokevirtual androidx/compose/runtime/snapshots/Snapshot$Companion restoreNonObservable (Landroidx/compose/runtime/snapshots/Snapshot;Landroidx/compose/runtime/snapshots/Snapshot;Lkotlin/jvm/functions/Function1;)V
-invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment;
-invokevirtual androidx/compose/ui/Alignment$Companion getTopStart ()Landroidx/compose/ui/Alignment;
 invokevirtual androidx/compose/ui/geometry/Offset unbox-impl ()J
 invokevirtual androidx/compose/ui/geometry/Offset$Companion getUnspecified-F1C5BW0 ()J
 invokevirtual androidx/compose/ui/geometry/Offset$Companion getZero-F1C5BW0 ()J
@@ -289,12 +298,6 @@ invokevirtual androidx/compose/ui/input/pointer/PointerType$Companion getMouse-T
 invokevirtual androidx/compose/ui/layout/ContentScale$Companion getFillWidth ()Landroidx/compose/ui/layout/ContentScale;
 invokevirtual androidx/compose/ui/layout/Placeable getHeight ()I
 invokevirtual androidx/compose/ui/layout/Placeable getWidth ()I
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getApplyOnDeactivatedNodeAssertion ()Lkotlin/jvm/functions/Function1;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getConstructor ()Lkotlin/jvm/functions/Function0;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetCompositeKeyHash ()Lkotlin/jvm/functions/Function2;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetMeasurePolicy ()Lkotlin/jvm/functions/Function2;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetModifier ()Lkotlin/jvm/functions/Function2;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetResolvedCompositionLocals ()Lkotlin/jvm/functions/Function2;
 invokevirtual androidx/compose/ui/platform/InspectorInfo getProperties ()Landroidx/compose/ui/platform/ValueElementSequence;
 invokevirtual androidx/compose/ui/platform/InspectorInfo setName (Ljava/lang/String;)V
 invokevirtual androidx/compose/ui/platform/ValueElementSequence set (Ljava/lang/String;Ljava/lang/Object;)V

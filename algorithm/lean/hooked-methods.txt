@@ -4,7 +4,8 @@
 # Summary:
 #   project-unverified:   183
 #   project-cross-module: 3
-#   external-runtime:     112
+#   dependency-verified:  28
+#   external-runtime:     84
 #   total-hooked:         298
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -200,6 +201,36 @@ invokestatic com/alexvanyo/composelife/geometry/GeometryExtensionsKt getMooreNei
 invokestatic com/alexvanyo/composelife/geometry/IntOffset_jbKt IntOffset (II)J [verified-in:geometry, lean-dep]
 invokestatic com/alexvanyo/composelife/geometry/OffsetExtensionsKt toIntOffset (Lkotlin/Pair;)J [verified-in:geometry, lean-dep]
 
+[dependency-verified]
+invokespecial androidx/compose/ui/unit/IntRect <init> (IIII)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset minus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntOffset$Companion getZero-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getBottom ()I [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getBottomLeft-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getBottomRight-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getCenter-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getHeight ()I [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getLeft ()I [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getRight ()I [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getSize-YbymL2g ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getTop ()I [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getTopLeft-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getTopRight-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect getWidth ()I [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect hashCode ()I [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/unit/IntRect translate--gyyYBs (J)Landroidx/compose/ui/unit/IntRect; [verified-in:lean-external-deps, lean-dep]
+invokevirtual kotlin/Pair component1 ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual kotlin/Pair component2 ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+
 [external-runtime]
 invokeinterface androidx/compose/runtime/MutableState setValue (Ljava/lang/Object;)V
 invokeinterface androidx/compose/runtime/State getValue ()Ljava/lang/Object;
@@ -227,7 +258,6 @@ invokeinterface java/util/Set iterator ()Ljava/util/Iterator;
 invokeinterface java/util/Set size ()I
 invokeinterface kotlin/jvm/functions/Function0 invoke ()Ljava/lang/Object;
 invokeinterface kotlin/jvm/functions/Function1 invoke (Ljava/lang/Object;)Ljava/lang/Object;
-invokespecial androidx/compose/ui/unit/IntRect <init> (IIII)V
 invokespecial java/lang/Object <init> ()V
 invokespecial java/lang/UnsupportedOperationException <init> (Ljava/lang/String;)V
 invokespecial java/util/HashSet <init> ()V
@@ -238,16 +268,8 @@ invokespecial java/util/NoSuchElementException <init> ()V
 invokespecial kotlin/jvm/internal/FunctionReferenceImpl <init> (ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 invokespecial kotlin/ranges/IntRange <init> (II)V
 invokestatic androidx/compose/runtime/SnapshotStateKt mutableStateOf$default (Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;
-invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset;
-invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J
-invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I
-invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I
-invokestatic androidx/compose/ui/unit/IntOffset minus-qkQi6aY (JJ)J
-invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J
 invokestatic java/lang/Long numberOfTrailingZeros (J)I
 invokestatic java/util/Arrays copyOf ([II)[I
-invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
-invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair;
 invokestatic kotlin/UByteArray getSize-impl ([B)I
 invokestatic kotlin/UByteArray set-VurrAj0 ([BIB)V
 invokestatic kotlin/UInt toString-impl (I)Ljava/lang/String;
@@ -276,7 +298,6 @@ invokestatic kotlin/collections/CollectionsKt union (Ljava/lang/Iterable;Ljava/l
 invokestatic kotlin/collections/SetsKt emptySet ()Ljava/util/Set;
 invokestatic kotlin/collections/SetsKt minus (Ljava/util/Set;Ljava/lang/Object;)Ljava/util/Set;
 invokestatic kotlin/collections/SetsKt plus (Ljava/util/Set;Ljava/lang/Object;)Ljava/util/Set;
-invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object;
 invokestatic kotlin/jvm/internal/InlineMarker mark (I)V
 invokestatic kotlin/ranges/RangesKt until (II)Lkotlin/ranges/IntRange;
 invokestatic kotlin/sequences/SequencesKt iterator (Lkotlin/jvm/functions/Function2;)Ljava/util/Iterator;
@@ -285,22 +306,6 @@ invokestatic kotlin/sequences/SequencesKt toList (Lkotlin/sequences/Sequence;)Lj
 invokestatic kotlin/text/StringsKt decodeToString ([B)Ljava/lang/String;
 invokestatic kotlin/text/StringsKt encodeToByteArray (Ljava/lang/String;)[B
 invokestatic kotlinx/coroutines/BuildersKt withContext (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J
-invokevirtual androidx/compose/ui/unit/IntOffset$Companion getZero-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getBottom ()I
-invokevirtual androidx/compose/ui/unit/IntRect getBottomLeft-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getBottomRight-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getCenter-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getHeight ()I
-invokevirtual androidx/compose/ui/unit/IntRect getLeft ()I
-invokevirtual androidx/compose/ui/unit/IntRect getRight ()I
-invokevirtual androidx/compose/ui/unit/IntRect getSize-YbymL2g ()J
-invokevirtual androidx/compose/ui/unit/IntRect getTop ()I
-invokevirtual androidx/compose/ui/unit/IntRect getTopLeft-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getTopRight-nOcc-ac ()J
-invokevirtual androidx/compose/ui/unit/IntRect getWidth ()I
-invokevirtual androidx/compose/ui/unit/IntRect hashCode ()I
-invokevirtual androidx/compose/ui/unit/IntRect translate--gyyYBs (J)Landroidx/compose/ui/unit/IntRect;
 invokevirtual androidx/compose/ui/unit/IntRect$Companion getZero ()Landroidx/compose/ui/unit/IntRect;
 invokevirtual java/lang/Object hashCode ()I
 invokevirtual java/lang/String equals (Ljava/lang/Object;)Z
@@ -309,7 +314,5 @@ invokevirtual java/lang/StringBuilder append (I)Ljava/lang/StringBuilder;
 invokevirtual java/lang/StringBuilder toString ()Ljava/lang/String;
 invokevirtual java/util/ArrayList add (Ljava/lang/Object;)Z
 invokevirtual java/util/HashSet add (Ljava/lang/Object;)Z
-invokevirtual kotlin/Pair component1 ()Ljava/lang/Object;
-invokevirtual kotlin/Pair component2 ()Ljava/lang/Object;
 invokevirtual kotlin/collections/IntIterator nextInt ()I
 invokevirtual kotlin/sequences/SequenceScope yield (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

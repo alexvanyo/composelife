@@ -4,7 +4,8 @@
 # Summary:
 #   project-unverified:   33
 #   project-cross-module: 12
-#   external-runtime:     101
+#   dependency-verified:  16
+#   external-runtime:     85
 #   total-hooked:         146
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -47,7 +48,7 @@ invokestatic com/alexvanyo/composelife/ui/settings/resources/Strings_nonAndroidK
 
 [project-cross-module]
 invokeinterface com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder getPreferences ()Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences; [verified-in:preferences, lean-dep]
-invokestatic com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt parameterizedStringResource (Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;Landroidx/compose/runtime/Composer;I)Ljava/lang/String; [verified-in:parameterized-string, missing-lean-dep]
+invokestatic com/alexvanyo/composelife/parameterizedstring/ParameterizedString_desktopKt parameterizedStringResource (Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;Landroidx/compose/runtime/Composer;I)Ljava/lang/String; [verified-in:parameterized-string, lean-dep]
 invokestatic com/alexvanyo/composelife/ui/mobile/component/LabeledSwitchKt LabeledSwitch (Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLandroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/runtime/Composer;II)V [verified-in:ui-mobile, lean-dep]
 invokestatic com/alexvanyo/composelife/ui/mobile/component/TextFieldDropdownKt TextFieldDropdown (Ljava/lang/String;Lcom/alexvanyo/composelife/ui/mobile/component/DropdownOption;Lkotlinx/collections/immutable/ImmutableList;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V [verified-in:ui-mobile, lean-dep]
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getAlgorithmChoice ()Lcom/alexvanyo/composelife/preferences/AlgorithmType; [verified-in:preferences, lean-dep]
@@ -58,6 +59,24 @@ invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getDoNotKeepProcess ()Z [verified-in:preferences, lean-dep]
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getEnableClipboardWatching ()Z [verified-in:preferences, lean-dep]
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getEnableWindowShapeClipping ()Z [verified-in:preferences, lean-dep]
+
+[dependency-verified]
+invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/Alignment$Companion getCenterVertically ()Landroidx/compose/ui/Alignment$Vertical; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/Alignment$Companion getTopStart ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getApplyOnDeactivatedNodeAssertion ()Lkotlin/jvm/functions/Function1; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getConstructor ()Lkotlin/jvm/functions/Function0; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetCompositeKeyHash ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetMeasurePolicy ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetModifier ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetResolvedCompositionLocals ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z
@@ -122,23 +141,16 @@ invokestatic androidx/compose/runtime/ComposerKt sourceInformationMarkerStart (L
 invokestatic androidx/compose/runtime/ComposerKt traceEventEnd ()V
 invokestatic androidx/compose/runtime/ComposerKt traceEventStart (IIILjava/lang/String;)V
 invokestatic androidx/compose/runtime/EffectsKt createCompositionCoroutineScope (Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/Composer;)Lkotlinx/coroutines/CoroutineScope;
-invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I
-invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer;
-invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V
-invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V
 invokestatic androidx/compose/runtime/internal/ComposableLambdaKt composableLambdaInstance (IZLjava/lang/Object;)Landroidx/compose/runtime/internal/ComposableLambda;
 invokestatic androidx/compose/runtime/internal/ComposableLambdaKt rememberComposableLambda (IZLjava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/internal/ComposableLambda;
 invokestatic androidx/compose/ui/ComposedModifierKt materializeModifier (Landroidx/compose/runtime/Composer;Landroidx/compose/ui/Modifier;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/graphics/Color copy-wmQWz5c$default (JFFFFILjava/lang/Object;)J
-invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F
 invokestatic java/lang/Double valueOf (D)Ljava/lang/Double;
 invokestatic java/lang/Math pow (DD)D
 invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
 invokestatic kotlin/LazyKt lazy (Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
-invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V
 invokestatic kotlin/collections/CollectionsKt emptyList ()Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt listOf (Ljava/lang/Object;)Ljava/util/List;
-invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object;
 invokestatic kotlin/coroutines/jvm/internal/Boxing boxBoolean (Z)Ljava/lang/Boolean;
 invokestatic kotlin/math/MathKt log2 (D)D
 invokestatic kotlinx/collections/immutable/ExtensionsKt toImmutableList (Ljava/lang/Iterable;)Lkotlinx/collections/immutable/ImmutableList;
@@ -149,15 +161,6 @@ invokevirtual androidx/compose/material3/ColorScheme getOutline-0d7_KjU ()J
 invokevirtual androidx/compose/material3/MaterialTheme getColorScheme (Landroidx/compose/runtime/Composer;I)Landroidx/compose/material3/ColorScheme;
 invokevirtual androidx/compose/material3/TooltipAnchorPosition$Companion getAbove-lOKsHw4 ()I
 invokevirtual androidx/compose/material3/TooltipDefaults rememberTooltipPositionProvider-Hu5FAss (IFLandroidx/compose/runtime/Composer;II)Landroidx/compose/ui/window/PopupPositionProvider;
-invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object;
-invokevirtual androidx/compose/ui/Alignment$Companion getCenterVertically ()Landroidx/compose/ui/Alignment$Vertical;
-invokevirtual androidx/compose/ui/Alignment$Companion getTopStart ()Landroidx/compose/ui/Alignment;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getApplyOnDeactivatedNodeAssertion ()Lkotlin/jvm/functions/Function1;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getConstructor ()Lkotlin/jvm/functions/Function0;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetCompositeKeyHash ()Lkotlin/jvm/functions/Function2;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetMeasurePolicy ()Lkotlin/jvm/functions/Function2;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetModifier ()Lkotlin/jvm/functions/Function2;
-invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetResolvedCompositionLocals ()Lkotlin/jvm/functions/Function2;
 invokevirtual java/lang/Number doubleValue ()D
 invokevirtual java/lang/String equals (Ljava/lang/Object;)Z
 invokevirtual java/lang/String hashCode ()I

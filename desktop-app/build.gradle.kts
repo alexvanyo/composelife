@@ -32,6 +32,7 @@ lean {
     target = "DesktopApp:static"
     packageName = "com.alexvanyo.composelife"
     leanDependencies.addAll(
+        ":lean-external-deps",
         ":geometry",
         ":session-value",
         ":resource-state",
