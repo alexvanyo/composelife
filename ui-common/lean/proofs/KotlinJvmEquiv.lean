@@ -43,5 +43,6 @@ import proofs.KotlinJvmEquiv.AnimatedContentSingletons
 import proofs.KotlinJvmEquiv.AnchoredDraggable2DState
 import proofs.KotlinJvmEquiv.UiCommonRemainingHelpers
 import proofs.KotlinJvmEquiv.AnchoredDraggable2DLambdas
+import proofs.KotlinJvmEquiv.AnchoredDragCoroutineCancellation
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode
