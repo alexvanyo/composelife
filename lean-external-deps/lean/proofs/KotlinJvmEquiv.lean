@@ -23,5 +23,10 @@ import proofs.KotlinJvmEquiv.KotlinStdlibEquiv
 import proofs.KotlinJvmEquiv.ComposeUiRuntimeEquiv
 import proofs.KotlinJvmEquiv.ComposeIntRectEquiv
 import proofs.KotlinJvmEquiv.ComposeRectEquiv
+import proofs.KotlinJvmEquiv.CoroutineAbiEquiv
+import proofs.KotlinJvmEquiv.ComposeColorEquiv
+import proofs.KotlinJvmEquiv.ComposeConstraintsAndUnitsEquiv
 
+set_option maxHeartbeats 800000 in
+set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms ExternalDeps.KotlinJvmVerification ExternalDeps.KotlinJvmBytecode

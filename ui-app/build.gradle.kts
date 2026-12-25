@@ -217,6 +217,15 @@ lean {
         "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseOverlay_desktopKt.class",
         "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardKt\$CellUniverseActionCard\$4\$1\$2\$1.class",
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemState\$Companion.class",
+        // Wave 5: CellUniversePaneStateKt transform Flow coroutine closure
+        "com/alexvanyo/composelife/ui/app/" +
+            "CellUniversePaneStateKt\$rememberCellUniversePaneState\$3\$1\$invokeSuspend\$\$inlined\$transform\$1.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "CellUniversePaneStateKt\$rememberCellUniversePaneState\$3\$1\$invokeSuspend" +
+            "\$\$inlined\$transform\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "CellUniversePaneStateKt\$rememberCellUniversePaneState\$3\$1\$invokeSuspend" +
+            "\$\$inlined\$transform\$1\$1\$1.class",
     )
 }
 

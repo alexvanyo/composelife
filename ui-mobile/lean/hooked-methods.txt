@@ -5,8 +5,8 @@
 #   project-unverified:   3
 #   project-closed-world: 14
 #   project-cross-module: 19
-#   dependency-verified:  19
-#   external-runtime:     165
+#   dependency-verified:  23
+#   external-runtime:     161
 #   total-hooked:         220
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -59,6 +59,10 @@ invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/graphics/Color copy-wmQWz5c$default (JFFFFILjava/lang/Object;)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/Constraints copy-Zbe2FdA$default (JIIIIILjava/lang/Object;)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/Constraints getMaxHeight-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/unit/Constraints getMaxWidth-impl (J)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/util/MathHelpersKt lerp (FFF)F [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
@@ -184,16 +188,12 @@ invokestatic androidx/compose/ui/ComposedModifierKt materializeModifier (Landroi
 invokestatic androidx/compose/ui/focus/FocusChangedModifierKt onFocusChanged (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/focus/FocusRequester requestFocus-3ESFkO8$default (Landroidx/compose/ui/focus/FocusRequester;IILjava/lang/Object;)Z
 invokestatic androidx/compose/ui/focus/FocusRequesterModifierKt focusRequester (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/focus/FocusRequester;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/ui/graphics/Color copy-wmQWz5c$default (JFFFFILjava/lang/Object;)J
 invokestatic androidx/compose/ui/layout/MeasureScope layout$default (Landroidx/compose/ui/layout/MeasureScope;IILjava/util/Map;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Landroidx/compose/ui/layout/MeasureResult;
 invokestatic androidx/compose/ui/layout/Placeable$PlacementScope placeRelative$default (Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;IIFILjava/lang/Object;)V
 invokestatic androidx/compose/ui/semantics/Role box-impl (I)Landroidx/compose/ui/semantics/Role;
 invokestatic androidx/compose/ui/semantics/SemanticsModifierKt clearAndSetSemantics (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/semantics/SemanticsPropertiesKt setContentDescription (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Ljava/lang/String;)V
 invokestatic androidx/compose/ui/semantics/SemanticsPropertiesKt setProgress (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
-invokestatic androidx/compose/ui/unit/Constraints copy-Zbe2FdA$default (JIIIIILjava/lang/Object;)J
-invokestatic androidx/compose/ui/unit/Constraints getMaxHeight-impl (J)I
-invokestatic androidx/compose/ui/unit/Constraints getMaxWidth-impl (J)I
 invokestatic java/lang/Float compare (FF)I
 invokestatic java/lang/Float hashCode (F)I
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;

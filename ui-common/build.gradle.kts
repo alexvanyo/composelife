@@ -120,6 +120,18 @@ lean {
         // Wave 4C: AnchoredDraggable2DState inner suspend lambdas
         "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDrag\$2\$2.class",
         "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState\$anchoredDrag\$4\$2.class",
+        // Wave 5: AnchoredDraggable2DKt coroutine & drag closure
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$snapTo\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$animateTo\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$restartable\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$restartable\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$restartable\$2\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$restartable\$2\$1\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$restartable\$2\$1\$emit\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$drag\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$drag\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt\$detectDragGestures\$2.class",
     )
 }
 

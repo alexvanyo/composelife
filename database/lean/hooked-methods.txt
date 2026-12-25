@@ -5,8 +5,8 @@
 #   project-unverified:   0
 #   project-closed-world: 0
 #   project-cross-module: 0
-#   dependency-verified:  2
-#   external-runtime:     37
+#   dependency-verified:  5
+#   external-runtime:     34
 #   total-hooked:         39
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -21,6 +21,9 @@
 [dependency-verified]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/coroutines/jvm/internal/Boxing boxInt (I)Ljava/lang/Integer; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/coroutines/jvm/internal/Boxing boxLong (J)Ljava/lang/Long; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface app/cash/sqldelight/ColumnAdapter decode (Ljava/lang/Object;)Ljava/lang/Object;
@@ -53,9 +56,6 @@ invokestatic app/cash/sqldelight/async/coroutines/QueryExtensionsKt awaitAsOneOr
 invokestatic app/cash/sqldelight/coroutines/FlowQuery mapToList (Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/CoroutineContext;)Lkotlinx/coroutines/flow/Flow;
 invokestatic app/cash/sqldelight/coroutines/FlowQuery toFlow (Lapp/cash/sqldelight/Query;)Lkotlinx/coroutines/flow/Flow;
 invokestatic java/lang/Long valueOf (J)Ljava/lang/Long;
-invokestatic kotlin/coroutines/jvm/internal/Boxing boxInt (I)Ljava/lang/Integer;
-invokestatic kotlin/coroutines/jvm/internal/Boxing boxLong (J)Ljava/lang/Long;
-invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object;
 invokestatic kotlin/jvm/internal/Intrinsics checkNotNull (Ljava/lang/Object;)V
 invokestatic kotlin/text/StringsKt trimMargin$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
 invokevirtual kotlin/time/Instant toString ()Ljava/lang/String;

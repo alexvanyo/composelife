@@ -44,5 +44,6 @@ import proofs.KotlinJvmEquiv.AnchoredDraggable2DState
 import proofs.KotlinJvmEquiv.UiCommonRemainingHelpers
 import proofs.KotlinJvmEquiv.AnchoredDraggable2DLambdas
 import proofs.KotlinJvmEquiv.AnchoredDragCoroutineCancellation
+import proofs.KotlinJvmEquiv.AnchoredDraggable2DKt
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode

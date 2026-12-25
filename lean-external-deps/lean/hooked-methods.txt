@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  0
-#   external-runtime:     61
-#   total-hooked:         61
+#   external-runtime:     94
+#   total-hooked:         94
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -25,6 +25,7 @@ invokeinterface androidx/compose/runtime/Composer apply (Ljava/lang/Object;Lkotl
 invokeinterface androidx/compose/runtime/Composer getInserting ()Z
 invokeinterface androidx/compose/runtime/Composer rememberedValue ()Ljava/lang/Object;
 invokeinterface androidx/compose/runtime/Composer updateRememberedValue (Ljava/lang/Object;)V
+invokeinterface androidx/compose/ui/graphics/colorspace/DoubleFunction invoke (D)D
 invokeinterface androidx/compose/ui/node/ComposeUiNode setCompositeKeyHash (I)V
 invokeinterface androidx/compose/ui/node/ComposeUiNode setCompositionLocalMap (Landroidx/compose/runtime/CompositionLocalMap;)V
 invokeinterface androidx/compose/ui/node/ComposeUiNode setDensity (Landroidx/compose/ui/unit/Density;)V
@@ -35,16 +36,24 @@ invokeinterface androidx/compose/ui/node/ComposeUiNode setViewConfiguration (Lan
 invokeinterface kotlin/jvm/functions/Function0 invoke ()Ljava/lang/Object;
 invokeinterface kotlin/jvm/functions/Function1 invoke (Ljava/lang/Object;)Ljava/lang/Object;
 invokespecial androidx/compose/runtime/Composer$Companion$Empty$1 <init> ()V
-invokespecial androidx/compose/ui/BiasAlignment <init> (FF)V
 invokespecial androidx/compose/ui/BiasAlignment$Horizontal <init> (F)V
 invokespecial androidx/compose/ui/BiasAlignment$Vertical <init> (F)V
 invokespecial androidx/compose/ui/geometry/Rect$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial androidx/compose/ui/graphics/Color$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/ui/node/LayoutNode <init> (ZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial androidx/compose/ui/unit/Constraints$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/ui/unit/Dp$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/ui/unit/DpOffset$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/ui/unit/IntRect$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial java/lang/Character <init> (C)V
+invokespecial java/lang/Double <init> (D)V
 invokespecial java/lang/Enum <init> (Ljava/lang/String;I)V
+invokespecial java/lang/Float <init> (F)V
+invokespecial java/lang/Integer <init> (I)V
+invokespecial java/lang/Long <init> (J)V
 invokespecial java/lang/Object <init> ()V
+invokespecial java/lang/Short <init> (S)V
+invokespecial kotlin/KotlinNothingValueException <init> ()V
 invokespecial kotlin/NotImplementedError <init> (Ljava/lang/String;)V
 invokespecial kotlin/Result$Failure <init> (Ljava/lang/Throwable;)V
 invokespecial kotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsJvmKt <init> ()V
@@ -53,7 +62,14 @@ invokestatic androidx/compose/runtime/ComposerKt setComposeStackTraceMode-76WK1J
 invokestatic androidx/compose/ui/geometry/GeometryUtilsKt toStringAsFixed (FI)Ljava/lang/String;
 invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J
 invokestatic androidx/compose/ui/geometry/Size constructor-impl (J)J
+invokestatic androidx/compose/ui/graphics/Float16Kt access$getFp32DenormalFloat$p ()F
+invokestatic androidx/compose/ui/graphics/InlineClassHelperKt throwIllegalArgumentException (Ljava/lang/String;)V
+invokestatic androidx/compose/ui/graphics/colorspace/ColorModel equals-impl0 (JJ)Z
+invokestatic androidx/compose/ui/graphics/colorspace/ColorModel toString-impl (J)Ljava/lang/String;
+invokestatic androidx/compose/ui/graphics/colorspace/ColorSpaceKt connect-YBCOT_4$default (Landroidx/compose/ui/graphics/colorspace/ColorSpace;Landroidx/compose/ui/graphics/colorspace/ColorSpace;IILjava/lang/Object;)Landroidx/compose/ui/graphics/colorspace/Connector;
 invokestatic androidx/compose/ui/internal/InlineClassHelperKt throwIllegalStateException (Ljava/lang/String;)V
+invokestatic androidx/compose/ui/unit/InlineClassHelperKt throwIllegalArgumentException (Ljava/lang/String;)V
+invokestatic java/lang/Byte valueOf (B)Ljava/lang/Byte;
 invokestatic java/lang/Double doubleToRawLongBits (D)J
 invokestatic java/lang/Enum valueOf (Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
 invokestatic java/lang/Float compare (FF)I
@@ -70,11 +86,28 @@ invokestatic kotlin/Result constructor-impl (Ljava/lang/Object;)Ljava/lang/Objec
 invokestatic kotlin/Result exceptionOrNull-impl (Ljava/lang/Object;)Ljava/lang/Throwable;
 invokestatic kotlin/Result isFailure-impl (Ljava/lang/Object;)Z
 invokestatic kotlin/Result isSuccess-impl (Ljava/lang/Object;)Z
+invokestatic kotlin/ULong equals-impl0 (JJ)Z
+invokestatic kotlin/ULong hashCode-impl (J)I
+invokestatic kotlin/UnsignedKt ulongToDouble (J)D
 invokestatic kotlin/enums/EnumEntriesKt enumEntries ([Ljava/lang/Enum;)Lkotlin/enums/EnumEntries;
 invokestatic kotlin/math/MathKt roundToLong (D)J
+invokestatic kotlin/text/StringsKt trimIndent (Ljava/lang/String;)Ljava/lang/String;
 invokevirtual androidx/compose/runtime/tooling/ComposeStackTraceMode$Companion getNone-MD5MrJc ()I
 invokevirtual androidx/compose/runtime/tooling/ComposeStackTraceMode$Companion getSourceInformation-MD5MrJc ()I
 invokevirtual androidx/compose/ui/geometry/Offset unbox-impl ()J
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorModel$Companion getRgb-xdoWZVw ()J
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpace getComponentCount ()I
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpace getId$org_jetbrains_compose_ui_ui_graphics ()I
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpace getMaxValue (I)F
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpace getMinValue (I)F
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpace getModel-xdoWZVw ()J
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpace getName ()Ljava/lang/String;
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpace isSrgb ()Z
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpaces getColorSpacesArray$org_jetbrains_compose_ui_ui_graphics ()[Landroidx/compose/ui/graphics/colorspace/ColorSpace;
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpaces getOklab ()Landroidx/compose/ui/graphics/colorspace/ColorSpace;
+invokevirtual androidx/compose/ui/graphics/colorspace/ColorSpaces getSrgb ()Landroidx/compose/ui/graphics/colorspace/Rgb;
+invokevirtual androidx/compose/ui/graphics/colorspace/Connector transformToColor-l2rxGTc$org_jetbrains_compose_ui_ui_graphics (J)J
+invokevirtual androidx/compose/ui/graphics/colorspace/Rgb getEotfFunc$org_jetbrains_compose_ui_ui_graphics ()Landroidx/compose/ui/graphics/colorspace/DoubleFunction;
 invokevirtual androidx/compose/ui/node/LayoutNode isDeactivated ()Z
 invokevirtual androidx/compose/ui/node/LayoutNode$Companion getConstructor$org_jetbrains_compose_ui_ui ()Lkotlin/jvm/functions/Function0;
 invokevirtual java/lang/Object clone ()Ljava/lang/Object;

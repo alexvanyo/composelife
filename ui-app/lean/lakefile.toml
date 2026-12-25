@@ -41,7 +41,7 @@ roots = [
 [[lean_lib]]
 name = "Jvm"
 srcDir = "../../jvm-lean"
-roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit"]
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit", "Jvm.Coroutines"]
 
 [[lean_lib]]
 name = "ComposeJvm"
