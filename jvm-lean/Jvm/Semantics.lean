@@ -1626,6 +1626,7 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
       else .inl (some { st with pc := st.pc + 1, stack := b :: a :: rest })
     | _ => .inr none
   | .athrow => .inr none
+  | .monitorenter | .monitorexit => .inr none
   | .iconst v => .inl (some { st with pc := st.pc + 1, stack := .i32 v :: st.stack })
   | .lconst v => .inl (some { st with pc := st.pc + 1, stack := .i64 v :: st.stack })
   | .fconst bits => .inl (some { st with pc := st.pc + 1, stack := .f32 (Float32.ofBits bits) :: st.stack })
@@ -2809,7 +2810,7 @@ def canThrowInstr : JvmInstr → Bool
   | .aaload | .aastore | .baload | .bastore | .caload | .castore
   | .saload | .sastore | .iaload | .iastore | .laload | .lastore
   | .faload | .fastore | .daload | .dastore
-  | .checkcast _ => true
+  | .checkcast _ | .monitorenter | .monitorexit => true
   | _ => false
 
 /-- Checks that `exVal` is a valid non-null reference value that can be thrown by `athrow` or a

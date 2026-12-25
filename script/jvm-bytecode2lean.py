@@ -42,7 +42,7 @@ import sys
 
 
 SIMPLE_OPCODES = frozenset({
-    "nop", "dup", "pop", "pop2", "swap", "athrow",
+    "nop", "dup", "pop", "pop2", "swap", "athrow", "monitorenter", "monitorexit",
     "iadd", "isub", "imul", "idiv", "irem", "ineg", "iand", "ior", "ixor", "ishl", "ishr", "iushr",
     "ladd", "lsub", "lmul", "ldiv", "lrem", "lneg", "land", "lor", "lxor", "lshl", "lshr", "lushr",
     "fadd", "fsub", "fmul", "fdiv", "fneg", "fcmpg", "fcmpl",
@@ -213,20 +213,31 @@ def read_class_const_pool(
             idx += 1
         else:
             raise ValueError(f"Unsupported constant pool tag {tag} in {class_file} at {pos - 1}")
-    # Skip access_flags(2), this_class(2), super_class(2), interfaces
+    # Parse access_flags(2), this_class(2), super_class(2), interfaces
+    this_class_idx = struct.unpack_from(">H", data, pos + 2)[0]
+    this_class_name = utf8_pool.get(class_pool.get(this_class_idx, -1), "")
     pos += 6
     iface_count = struct.unpack_from(">H", data, pos)[0]
     pos += 2 + iface_count * 2
-    # Skip fields
+    # Parse fields (recording ACC_VOLATILE=0x0040 and ACC_FINAL=0x0010 metadata)
     fields_count = struct.unpack_from(">H", data, pos)[0]
     pos += 2
+    binary_fields: list[tuple[str, str, str, bool, bool]] = []
     for _ in range(fields_count):
-        pos += 6  # access_flags, name_index, descriptor_index
-        attr_count = struct.unpack_from(">H", data, pos)[0]
-        pos += 2
+        f_acc, f_name_idx, f_desc_idx, attr_count = struct.unpack_from(">HHHH", data, pos)
+        pos += 8
         for _ in range(attr_count):
             attr_len = struct.unpack_from(">I", data, pos + 2)[0]
             pos += 6 + attr_len
+        binary_fields.append(
+            (
+                this_class_name,
+                utf8_pool[f_name_idx],
+                utf8_pool[f_desc_idx],
+                (f_acc & 0x0040) != 0,
+                (f_acc & 0x0010) != 0,
+            )
+        )
     # Parse methods table
     methods_count = struct.unpack_from(">H", data, pos)[0]
     pos += 2
@@ -283,7 +294,7 @@ def read_class_const_pool(
                     tuple(exc_entries),
                 )
             )
-    return utf8_pool, float_bits_pool, double_bits_pool, binary_methods
+    return utf8_pool, float_bits_pool, double_bits_pool, binary_methods, binary_fields
 
 
 def unescape_javap_utf8(raw: str) -> str:
@@ -483,7 +494,9 @@ def disassemble_class_file(class_file: Path) -> list[DisassembledMethod]:
                     bsm_arg_pos += 1
 
     # Overlay exact `CONSTANT_Utf8`, `CONSTANT_Float`, and `CONSTANT_Double` bits + binary methods table.
-    utf8_exact, float_bits_exact, double_bits_exact, binary_methods = read_class_const_pool(class_file)
+    utf8_exact, float_bits_exact, double_bits_exact, binary_methods, _binary_fields = read_class_const_pool(
+        class_file
+    )
     utf8_pool.update(utf8_exact)
 
     const_pool: dict[int, tuple[str, str]] = {}
@@ -746,14 +759,15 @@ def count_desc_args(desc: str) -> int:
 def lift_method(
     method: DisassembledMethod,
     collected_arities: dict[tuple[str, str], dict[str, int]] | None = None,
+    allow_concurrency: bool = False,
 ) -> list[str]:
     """Translates raw `(offset, opcode, arg)` tuples into generic Lean `JvmInstr` strings."""
     if method.is_native:
         raise ValueError(f"Method {method.jvm_name} is native (no JVM bytecode)")
-    if method.is_synchronized:
+    if method.is_synchronized and not allow_concurrency:
         raise ValueError(
             f"Method {method.jvm_name} is ACC_SYNCHRONIZED "
-            "(monitor semantics are outside supported JVM subset)",
+            "(monitor semantics are outside supported JVM subset; pass --allow-concurrency for SC-DRF lifting)",
         )
     offset_to_idx = {off: idx for idx, (off, _, _) in enumerate(method.raw_instrs)}
     lifted: list[str] = []
@@ -768,6 +782,11 @@ def lift_method(
 
     for _, op, arg in method.raw_instrs:
         if op in SIMPLE_OPCODES:
+            if op in ("monitorenter", "monitorexit") and not allow_concurrency:
+                raise ValueError(
+                    f"Unsupported JVM opcode {op!r} at offset {off} "
+                    "(pass --allow-concurrency for SC-DRF monitor lifting)"
+                )
             lifted.append(f".{op}")
         elif op == "return":
             lifted.append(".vreturn")
@@ -1034,11 +1053,16 @@ def generate_lean_bytecode_file(
     strict: bool = False,
     allowed_unlifted: list[str] | None = None,
     qualify_names: bool = False,
+    allow_concurrency: bool = False,
 ) -> tuple[str, int, int]:
     """Lifts bytecode from `class_files` into pure Lean data definitions."""
     all_methods: list[DisassembledMethod] = []
+    all_binary_fields: list[tuple[str, str, str, bool, bool]] = []
     for cf in class_files:
         all_methods.extend(disassemble_class_file(cf))
+        if allow_concurrency:
+            _, _, _, _, b_fields = read_class_const_pool(cf)
+            all_binary_fields.extend(b_fields)
 
     overload_counts: dict[str, int] = {}
     for m in all_methods:
@@ -1054,7 +1078,7 @@ def generate_lean_bytecode_file(
         matches_required = m.jvm_name in required_set or strip_kotlin_mangle(m.jvm_name) in required_set
         method_arities: dict[tuple[str, str], dict[str, int]] = {}
         try:
-            instrs = lift_method(m, method_arities)
+            instrs = lift_method(m, method_arities, allow_concurrency=allow_concurrency)
             handlers = lift_exception_table(m)
         except ValueError as exc:
             if matches_required:
@@ -1126,6 +1150,27 @@ def generate_lean_bytecode_file(
         if handlers:
             handlers_name = f"{lean_name.removesuffix('_prog')}_handlers"
             lines.append(f"def {handlers_name} : List Jvm.JvmExceptionHandler := [{', '.join(handlers)}]")
+
+    if allow_concurrency:
+        vol_entries = [
+            f"({lean_str_lit(cls)}, {lean_str_lit(fname)})"
+            for cls, fname, _desc, is_vol, _is_fin in all_binary_fields
+            if is_vol
+        ]
+        fin_entries = [
+            f"({lean_str_lit(cls)}, {lean_str_lit(fname)})"
+            for cls, fname, _desc, _is_vol, is_fin in all_binary_fields
+            if is_fin
+        ]
+        sync_entries = [
+            lean_str_lit(lean_name)
+            for m, lean_name in assigned
+            if m.is_synchronized
+        ]
+        lines.append("")
+        lines.append(f"def volatileFields : List (String × String) := [{', '.join(vol_entries)}]")
+        lines.append(f"def finalFields : List (String × String) := [{', '.join(fin_entries)}]")
+        lines.append(f"def synchronizedMethods : List String := [{', '.join(sync_entries)}]")
 
     lines.append("")
     if collected_arities:
@@ -1326,6 +1371,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Prefix every lifted definition name with its class's simple name.",
     )
     parser.add_argument(
+        "--allow-concurrency",
+        action="store_true",
+        help="Lift monitorenter/monitorexit and ACC_SYNCHRONIZED methods and emit volatile/final/sync metadata.",
+    )
+    parser.add_argument(
         "-o",
         "--output",
         type=Path,
@@ -1356,6 +1406,7 @@ def main(argv: list[str] | None = None) -> int:
         strict=args.strict,
         allowed_unlifted=args.allow_unlifted,
         qualify_names=args.qualify_names,
+        allow_concurrency=args.allow_concurrency,
     )
 
     if args.output is not None:
