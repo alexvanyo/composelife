@@ -104,7 +104,7 @@ theorem progressivePeriodUntil_2_1_create_equiv (listAddr : Nat) (clk : Nat) (st
       coroGetField? endSt.jvmHeap 1 "$timeZone" = some (.ext (.timeZone tz)) := by
   exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Symbolic `when (unit)` reduction for the first element (`u1`, PC 56 -> PC 129) in `progressivePeriodUntil$2$1`. -/
+/-- Symbolic `when (unit)` reduction for the first element (`u1`, PC 56 -> PC 132) in `progressivePeriodUntil$2$1`. -/
 private theorem prog_2_1_when1 {d subFuel : Nat}
     {u1 : DateTimeUnit} {uCur : CoroVal} {pInit : DateTimePeriodModel}
     {locs : Nat → CoroVal} {jh : Jvm.JvmHeap TimeCoroExt} {hp : TimeCoroHeap}
@@ -118,9 +118,9 @@ private theorem prog_2_1_when1 {d subFuel : Nat}
       PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 56 tail
       { pc := 56, stack := [], locals := locs, jvmHeap := jh, heap := hp } =
     Jvm.runJvmResFast (mkTimeCoroHooks (d + 1) subFuel) (whenUnitRem u1 + k)
-      PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 129
-      (PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog.drop 129)
-      { pc := 129, stack := [.ext (.period (nextTargetPeriod pInit u1))],
+      PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 132
+      (PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog.drop 132)
+      { pc := 132, stack := [.ext (.period (nextTargetPeriod pInit u1))],
         locals := locs, jvmHeap := jh, heap := hp } := by
   subst htail
   cases hp with
@@ -139,7 +139,7 @@ private theorem prog_2_1_when1 {d subFuel : Nat}
         conv => lhs; coro_drop; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL11) rfl]; coro_wchunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_drop; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL11) rfl]; coro_wchunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_drop; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL11) rfl]; coro_wchunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_wchunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL2) rfl]; coro_wchunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL9) rfl]; coro_wchunk; rw [coro_goto_step]
         dsimp only [nextTargetPeriod, whenUnitRem]; rw [Nat.add_comm 1 k, u32_add_toInt32]
 
-/-- Symbolic `when (unit)` reduction for the second element (`u2`, PC 147 -> PC 220) in `progressivePeriodUntil$2$1`. -/
+/-- Symbolic `when (unit)` reduction for the second element (`u2`, PC 150 -> PC 226) in `progressivePeriodUntil$2$1`. -/
 private theorem prog_2_1_when2 {d subFuel : Nat}
     {u2 : DateTimeUnit} {uCur : CoroVal} {pInit : DateTimePeriodModel}
     {locs : Nat → CoroVal} {jh : Jvm.JvmHeap TimeCoroExt} {hp : TimeCoroHeap}
@@ -148,14 +148,14 @@ private theorem prog_2_1_when2 {d subFuel : Nat}
     (hL10 : locs 10 = .ext (.timeUnit u2))
     (hL12 : locs 12 = .ext (.timeUnit u2))
     (hSv : hp.stateVal = .pair uCur (.ext (.period pInit)))
-    (htail : PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog.drop 147 = tail) :
+    (htail : PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog.drop 150 = tail) :
     Jvm.runJvmResFast (mkTimeCoroHooks (d + 1) subFuel) (k + 30)
-      PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 147 tail
-      { pc := 147, stack := [], locals := locs, jvmHeap := jh, heap := hp } =
+      PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 150 tail
+      { pc := 150, stack := [], locals := locs, jvmHeap := jh, heap := hp } =
     Jvm.runJvmResFast (mkTimeCoroHooks (d + 1) subFuel) (whenUnitRem u2 + k)
-      PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 220
-      (PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog.drop 220)
-      { pc := 220, stack := [.ext (.period (nextTargetPeriod pInit u2))],
+      PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 226
+      (PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog.drop 226)
+      { pc := 226, stack := [.ext (.period (nextTargetPeriod pInit u2))],
         locals := locs, jvmHeap := jh, heap := hp } := by
   subst htail
   cases hp with
@@ -174,7 +174,7 @@ private theorem prog_2_1_when2 {d subFuel : Nat}
         conv => lhs; coro_drop; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL12) rfl]; coro_wchunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_drop; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL12) rfl]; coro_wchunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_drop; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL12) rfl]; coro_wchunk; rw [Jvm.runJvmResFast_ifeq_fallthrough _ rfl]; coro_wchunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL2) rfl]; coro_wchunk; rw [coro_step_nonbranch rfl (by simp) (step_coro_aload hL10) rfl]; coro_wchunk; rw [coro_goto_step]
         dsimp only [nextTargetPeriod, whenUnitRem]; rw [Nat.add_comm 1 k, u32_add_toInt32]
 
-/-- Shared tail from PC 284 (`periodUntilWithProgressiveUnits`) to `Unit` return when `activeSteps = 0`. -/
+/-- Shared tail from PC 288 (`periodUntilWithProgressiveUnits`) to `Unit` return when `activeSteps = 0`. -/
 private theorem prog_2_1_from284
     (u1 u2 uRes : DateTimeUnit) (pRes : DateTimePeriodModel)
     (start now1 : Int64) (tz : String) (listAddr : Nat)
@@ -204,9 +204,9 @@ private theorem prog_2_1_from284
        .invokespecial "java/lang/IllegalStateException" "<init>" "(Ljava/lang/String;)V",
        .athrow]) :
     ∃ endSt,
-      Jvm.runJvmResFast (mkTimeCoroHooks 2 350) f PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 284
+      Jvm.runJvmResFast (mkTimeCoroHooks 2 350) f PeriodUntilKt_progressivePeriodUntil_2_1_invokeSuspend_prog 288
         tail
-        { pc := 284
+        { pc := 288
           stack := [.ext (.timeZone tz), .heapRef listAddr, .ext (.instant now1),
                     .ext (.instant start), .ext .produceStateScope]
           locals := locs, jvmHeap := jh, heap := hp } = some (.ext .unit, endSt) ∧
@@ -217,7 +217,7 @@ private theorem prog_2_1_from284
   cases hp with
   | mk sv act sd ld cr cn pt ut utt =>
     dsimp only at hAct hUntil; subst hAct; subst hUntil
-    have hstep := step_coro_progressive_tz2 (d := 1) (subFuel := 350) (pc := 284)
+    have hstep := step_coro_progressive_tz2 (d := 1) (subFuel := 350) (pc := 288)
       (locs := locs) (rest := [.ext .produceStateScope])
       (hp := ⟨sv, 0, sd, ld, cr, cn, pt, ut, utt⟩) hList hu1Nz hu2Nz hOk1 hOk2 hProg
     conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) hstep rfl]
@@ -228,8 +228,8 @@ private theorem prog_2_1_from284
           ⟨.pair (.ext (.timeUnit uRes)) (.ext (.period pRes)), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩) := by
       dsimp only [Jvm.stepInstr]; rw [hL2]
     have hgs : Jvm.stepInstr (mkTimeCoroHooks 2 350) (.getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;")
-        ⟨287, [], locs, jh, ⟨.pair (.ext (.timeUnit uRes)) (.ext (.period pRes)), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩ =
-        .inl (some ⟨288, [.ext .unit], locs, jh,
+        ⟨291, [], locs, jh, ⟨.pair (.ext (.timeUnit uRes)) (.ext (.period pRes)), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩ =
+        .inl (some ⟨292, [.ext .unit], locs, jh,
           ⟨.pair (.ext (.timeUnit uRes)) (.ext (.period pRes)), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩) := by
       dsimp only [Jvm.stepInstr]; rw [hUnit]; rfl
     conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) hl rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_drop; rw [coro_step_nonbranch rfl (by simp) hgs rfl]; coro_done
@@ -832,9 +832,9 @@ private theorem prog_4_1_from143
        .invokespecial "java/lang/IllegalStateException" "<init>" "(Ljava/lang/String;)V",
        .athrow]) :
     ∃ endSt,
-      Jvm.runJvmResFast (mkTimeCoroHooks 2 350) f PeriodUntilKt_progressivePeriodUntil_4_1_invokeSuspend_prog 143
+      Jvm.runJvmResFast (mkTimeCoroHooks 2 350) f PeriodUntilKt_progressivePeriodUntil_4_1_invokeSuspend_prog 141
         tail
-        { pc := 143
+        { pc := 141
           stack := [.heapRef listAddr, .ext (.instant now1), .ext (.instant start), .ext .produceStateScope]
           locals := locs, jvmHeap := jh, heap := hp } = some (.ext .unit, endSt) ∧
       endSt.heap.lastDelayDur = hp.lastDelayDur ∧
@@ -844,7 +844,7 @@ private theorem prog_4_1_from143
   cases hp with
   | mk sv act sd ld cr cn pt ut utt =>
     dsimp only at hAct hUntil; subst hAct; subst hUntil
-    have hstep := step_coro_progressive_time2 (d := 1) (subFuel := 350) (pc := 143)
+    have hstep := step_coro_progressive_time2 (d := 1) (subFuel := 350) (pc := 141)
       (locs := locs) (rest := [.ext .produceStateScope])
       (hp := ⟨sv, 0, sd, ld, cr, cn, pt, ut, utt⟩) hList hNz1 hNz2 hOk1 hOk2 hProg
     conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) hstep rfl]
@@ -855,8 +855,8 @@ private theorem prog_4_1_from143
           ⟨.pair (.ext (.timeUnit (.timeBased tuRes))) (.ext (.period pRes)), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩) := by
       dsimp only [Jvm.stepInstr]; rw [hL2]
     have hgs : Jvm.stepInstr (mkTimeCoroHooks 2 350) (.getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;")
-        ⟨146, [], locs, jh, ⟨.pair (.ext (.timeUnit (.timeBased tuRes))) (.ext (.period pRes)), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩ =
-        .inl (some ⟨147, [.ext .unit], locs, jh,
+        ⟨144, [], locs, jh, ⟨.pair (.ext (.timeUnit (.timeBased tuRes))) (.ext (.period pRes)), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩ =
+        .inl (some ⟨145, [.ext .unit], locs, jh,
           ⟨.pair (.ext (.timeUnit (.timeBased tuRes))) (.ext (.period pRes)), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩) := by
       dsimp only [Jvm.stepInstr]; rw [hUnit]; rfl
     conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) hl rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_drop; rw [coro_step_nonbranch rfl (by simp) hgs rfl]; coro_done

@@ -893,11 +893,15 @@ theorem okioDiskPreferencesDataStore_getDataStore_equiv :
     let jh0 : Jvm.JvmHeap PrefExt :=
       { objects := #[.instance odsClsStore [("dataStoreCompletable", .heapRef 1)],
           .instance odsClsDeferred [("completed", .bool true), ("value", .heapRef 2)],
-          .instance odsClsDataStore []]
+          .instance odsClsDataStore [],
+          .instance odsClsCont []]
       , statics := [] }
-    ∃ endSt, Jvm.runJvmRes (odsLeafHooks) 15 OkioDiskPreferencesDataStore_getDataStore_prog
-      (initPrefJvmState [(0, .heapRef 0), (1, .null)] jh0) = some (.heapRef 2, endSt) ∧ endSt.jvmHeap = jh0 :=
-  ⟨_, rfl, rfl⟩
+    ∃ endSt, Jvm.runJvmRes (odsLeafHooks) 25 OkioDiskPreferencesDataStore_getDataStore_prog
+      (initPrefJvmState [(0, .heapRef 0), (1, .heapRef 3)] jh0) = some (.heapRef 2, endSt) ∧
+      endSt.jvmHeap.get? 0 = jh0.get? 0 ∧
+      endSt.jvmHeap.get? 1 = jh0.get? 1 ∧
+      endSt.jvmHeap.get? 2 = jh0.get? 2 :=
+  ⟨_, rfl, rfl, rfl, rfl⟩
 
 theorem okioDiskPreferencesDataStore_access_getDataStoreCompletable_p_equiv :
     let jh0 : Jvm.JvmHeap PrefExt :=

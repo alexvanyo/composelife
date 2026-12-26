@@ -5,9 +5,9 @@
 #   project-unverified:   0
 #   project-closed-world: 0
 #   project-cross-module: 0
-#   dependency-verified:  2
+#   dependency-verified:  3
 #   external-runtime:     46
-#   total-hooked:         48
+#   total-hooked:         49
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -19,6 +19,7 @@
 [project-cross-module]
 
 [dependency-verified]
+invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 

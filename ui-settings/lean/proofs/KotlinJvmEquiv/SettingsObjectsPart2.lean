@@ -143,9 +143,18 @@ def SettingObjPart2Kind.dupHeapAddr : SettingObjPart2Kind → Nat
   | .patternCollectionsSynchronizationPeriod => 20
   | .synchronizePatternCollectionsOnMeteredNetwork => 21
 
+def SettingObjPart2Kind.serialName (k : SettingObjPart2Kind) : String :=
+  "com.alexvanyo.composelife.ui.settings.Setting." ++ k.toString
+
+def SettingObjPart2Kind.serializerLam (k : SettingObjPart2Kind) : String :=
+  "REF_invokeStatic " ++ k.className ++ "._init_$_anonymous_:()Lkotlinx/serialization/KSerializer;"
+
 /-! ### Domain extension, heap, and hooks for Part 2 `Setting` objects -/
 
 inductive SettingObjPart2Ext where
+  | lazyThreadSafetyMode (mode : String)
+  | fn0 (target : String)
+  | lazy (target : String)
   | otherObj (tag : Nat)
   deriving DecidableEq, Repr, Inhabited
 
@@ -195,7 +204,8 @@ private def sop2IsSubtypeOf (a b : String) : Bool :=
     a == sop2QaEnableWindowShapeClippingCls ||
     a == sop2QaPatternCollectionsSyncPeriodCls ||
     a == sop2QaSyncPatternCollectionsOnMeteredCls) &&
-    b == sop2QuickAccessCls)
+    b == sop2QuickAccessCls) ||
+  (a == "kotlinx/serialization/internal/ObjectSerializer" && b == "kotlinx/serialization/KSerializer")
 
 private def settingObjPart2BaseHooks : Jvm.JvmHooks SettingObjPart2Ext SettingObjPart2Heap where
   isSubtypeOf := sop2IsSubtypeOf
@@ -205,11 +215,48 @@ private def settingObjPart2BaseHooks : Jvm.JvmHooks SettingObjPart2Ext SettingOb
   stepNewClass := fun st cls =>
     let (addr, jh1) := st.jvmHeap.alloc (.instance cls [])
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh1 })
+  resolveStatic := fun _ cls field _ =>
+    match cls, field with
+    | "kotlin/LazyThreadSafetyMode", "PUBLICATION" =>
+      some (.ext (.lazyThreadSafetyMode "PUBLICATION"))
+    | _, _ => none
   stepInvokeSpecial := fun st cls method desc =>
     match cls, method, desc, st.stack with
     | "java/lang/Object", "<init>", "()V", .heapRef _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "kotlinx/serialization/internal/ObjectSerializer", "<init>",
+        "(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/annotation/Annotation;)V",
+        .heapRef annAddr :: objVal :: .str serialName :: .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr, st.jvmHeap.get? annAddr with
+      | some (.instance "kotlinx/serialization/internal/ObjectSerializer" _),
+        some (.objArray "java/lang/annotation/Annotation" annElems) =>
+        let jh' := st.jvmHeap.set addr
+          (.instance "kotlinx/serialization/internal/ObjectSerializer"
+            [("serialName", .str serialName), ("objectInstance", objVal),
+             ("annotationCount", .i32 annElems.size.toUInt32)])
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+      | _, _ => .inr none
     | _, _, _, _ => .inr none
+  stepInvokeStatic := fun st cls method desc =>
+    match cls, method, desc, st.stack with
+    | "kotlin/LazyKt", "lazy", "(Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;",
+        .ext (.fn0 target) :: .ext (.lazyThreadSafetyMode _) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.lazy target) :: rest })
+    | _, _, _, _ => .inr none
+  stepInvokeDynamic := fun st bsmKind bsmArg desc =>
+    if bsmKind == "LambdaMetafactory" && desc == "()Lkotlin/jvm/functions/Function0;" then
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.fn0 bsmArg) :: st.stack })
+    else .inr none
+
+private def runSop2Call (hooks : Jvm.JvmHooks SettingObjPart2Ext SettingObjPart2Heap) (fuel : Nat)
+    (prog : List Jvm.JvmInstr) (slots : List (Nat × SettingObjPart2Val))
+    (st : Jvm.JvmState SettingObjPart2Ext SettingObjPart2Heap) (rest : List SettingObjPart2Val) :
+    Option (Jvm.JvmState SettingObjPart2Ext SettingObjPart2Heap) ⊕ Option SettingObjPart2Val :=
+  match Jvm.runJvmResFast hooks fuel prog 0 prog
+      (Jvm.initJvmState slots .null st.heap st.jvmHeap) with
+  | some (v, endSt) =>
+    .inl (some { st with pc := st.pc + 1, stack := v :: rest, jvmHeap := endSt.jvmHeap })
+  | none => .inr none
 
 private def runSop2BaseInit (prog : List Jvm.JvmInstr) (addr : Nat)
     (st : Jvm.JvmState SettingObjPart2Ext SettingObjPart2Heap) (rest : List SettingObjPart2Val) :
@@ -223,16 +270,34 @@ private def runSop2BaseInit (prog : List Jvm.JvmInstr) (addr : Nat)
 private def runSop2BaseCall (prog : List Jvm.JvmInstr) (self : SettingObjPart2Val)
     (st : Jvm.JvmState SettingObjPart2Ext SettingObjPart2Heap) (rest : List SettingObjPart2Val) :
     Option (Jvm.JvmState SettingObjPart2Ext SettingObjPart2Heap) ⊕ Option SettingObjPart2Val :=
-  match Jvm.runJvmResFast settingObjPart2BaseHooks 10 prog 0 prog
-      (Jvm.initJvmState [(0, self)] .null st.heap st.jvmHeap) with
-  | some (v, endSt) =>
-    .inl (some { st with pc := st.pc + 1, stack := v :: rest, jvmHeap := endSt.jvmHeap })
-  | none => .inr none
+  runSop2Call settingObjPart2BaseHooks 10 prog [(0, self)] st rest
+
+private def settingObjPart2MidHooks : Jvm.JvmHooks SettingObjPart2Ext SettingObjPart2Heap :=
+  { settingObjPart2BaseHooks with
+    stepInvokeInterface := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "kotlin/Lazy", "getValue", "()Ljava/lang/Object;", .ext (.lazy target) :: rest =>
+        if target == SettingObjPart2Kind.disableOpenGL.serializerLam then
+          runSop2Call settingObjPart2BaseHooks 15 Setting_DisableOpenGL__init___anonymous__prog [] st rest
+        else if target == SettingObjPart2Kind.doNotKeepProcess.serializerLam then
+          runSop2Call settingObjPart2BaseHooks 15 Setting_DoNotKeepProcess__init___anonymous__prog [] st rest
+        else if target == SettingObjPart2Kind.enableClipboardWatching.serializerLam then
+          runSop2Call settingObjPart2BaseHooks 15 Setting_EnableClipboardWatching__init___anonymous__prog [] st rest
+        else if target == SettingObjPart2Kind.enableWindowShapeClipping.serializerLam then
+          runSop2Call settingObjPart2BaseHooks 15 Setting_EnableWindowShapeClipping__init___anonymous__prog [] st rest
+        else if target == SettingObjPart2Kind.patternCollectionSources.serializerLam then
+          runSop2Call settingObjPart2BaseHooks 15 Setting_PatternCollectionSources__init___anonymous__prog [] st rest
+        else if target == SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.serializerLam then
+          runSop2Call settingObjPart2BaseHooks 15 Setting_PatternCollectionsSynchronizationPeriod__init___anonymous__prog [] st rest
+        else if target == SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.serializerLam then
+          runSop2Call settingObjPart2BaseHooks 15 Setting_SynchronizePatternCollectionsOnMeteredNetwork__init___anonymous__prog [] st rest
+        else .inr none
+      | _, _, _, _ => settingObjPart2BaseHooks.stepInvokeInterface st cls method desc }
 
 /-- Hooks for Part 2 `Setting` singleton objects, dispatching `<init>`, `getCategory`,
-    and `getQuickAccessSetting` calls to their real lifted bytecode programs. -/
+    `getQuickAccessSetting`, `get$cachedSerializer`, and `Lazy.getValue` to their real lifted bytecode programs. -/
 def settingObjPart2Hooks : Jvm.JvmHooks SettingObjPart2Ext SettingObjPart2Heap :=
-  { settingObjPart2BaseHooks with
+  { settingObjPart2MidHooks with
     stepInvokeSpecial := fun st cls method desc =>
       match cls, method, desc, st.stack with
       | "com/alexvanyo/composelife/ui/settings/Setting$DisableOpenGL", "<init>", "()V", .heapRef addr :: rest =>
@@ -249,7 +314,28 @@ def settingObjPart2Hooks : Jvm.JvmHooks SettingObjPart2Ext SettingObjPart2Heap :
         runSop2BaseInit Setting_PatternCollectionsSynchronizationPeriod_init_prog addr st rest
       | "com/alexvanyo/composelife/ui/settings/Setting$SynchronizePatternCollectionsOnMeteredNetwork", "<init>", "()V", .heapRef addr :: rest =>
         runSop2BaseInit Setting_SynchronizePatternCollectionsOnMeteredNetwork_init_prog addr st rest
-      | _, _, _, _ => settingObjPart2BaseHooks.stepInvokeSpecial st cls method desc
+      | "com/alexvanyo/composelife/ui/settings/Setting$DisableOpenGL", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        runSop2Call settingObjPart2MidHooks 10 Setting_DisableOpenGL_get_cachedSerializer_prog [(0, self)] st rest
+      | "com/alexvanyo/composelife/ui/settings/Setting$DoNotKeepProcess", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        runSop2Call settingObjPart2MidHooks 10 Setting_DoNotKeepProcess_get_cachedSerializer_prog [(0, self)] st rest
+      | "com/alexvanyo/composelife/ui/settings/Setting$EnableClipboardWatching", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        runSop2Call settingObjPart2MidHooks 10 Setting_EnableClipboardWatching_get_cachedSerializer_prog [(0, self)] st rest
+      | "com/alexvanyo/composelife/ui/settings/Setting$EnableWindowShapeClipping", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        runSop2Call settingObjPart2MidHooks 10 Setting_EnableWindowShapeClipping_get_cachedSerializer_prog [(0, self)] st rest
+      | "com/alexvanyo/composelife/ui/settings/Setting$PatternCollectionSources", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        runSop2Call settingObjPart2MidHooks 10 Setting_PatternCollectionSources_get_cachedSerializer_prog [(0, self)] st rest
+      | "com/alexvanyo/composelife/ui/settings/Setting$PatternCollectionsSynchronizationPeriod", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        runSop2Call settingObjPart2MidHooks 10 Setting_PatternCollectionsSynchronizationPeriod_get_cachedSerializer_prog [(0, self)] st rest
+      | "com/alexvanyo/composelife/ui/settings/Setting$SynchronizePatternCollectionsOnMeteredNetwork", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        runSop2Call settingObjPart2MidHooks 10 Setting_SynchronizePatternCollectionsOnMeteredNetwork_get_cachedSerializer_prog [(0, self)] st rest
+      | _, _, _, _ => settingObjPart2MidHooks.stepInvokeSpecial st cls method desc
     stepInvokeVirtual := fun st cls method desc =>
       match cls, method, desc, st.stack with
       | "com/alexvanyo/composelife/ui/settings/Setting$DisableOpenGL", "getCategory",
@@ -351,24 +437,31 @@ def settingObjPart2InitHeap : Jvm.JvmHeap SettingObjPart2Ext :=
       (SettingObjPart2Kind.disableOpenGL.className, "INSTANCE", .heapRef 0),
       (SettingObjPart2Kind.disableOpenGL.className, "category", .heapRef 7),
       (SettingObjPart2Kind.disableOpenGL.className, "quickAccessSetting", .heapRef 9),
+      (SettingObjPart2Kind.disableOpenGL.className, "$cachedSerializer$delegate", .ext (.lazy SettingObjPart2Kind.disableOpenGL.serializerLam)),
       (SettingObjPart2Kind.doNotKeepProcess.className, "INSTANCE", .heapRef 1),
       (SettingObjPart2Kind.doNotKeepProcess.className, "category", .heapRef 7),
       (SettingObjPart2Kind.doNotKeepProcess.className, "quickAccessSetting", .heapRef 10),
+      (SettingObjPart2Kind.doNotKeepProcess.className, "$cachedSerializer$delegate", .ext (.lazy SettingObjPart2Kind.doNotKeepProcess.serializerLam)),
       (SettingObjPart2Kind.enableClipboardWatching.className, "INSTANCE", .heapRef 2),
       (SettingObjPart2Kind.enableClipboardWatching.className, "category", .heapRef 7),
       (SettingObjPart2Kind.enableClipboardWatching.className, "quickAccessSetting", .heapRef 11),
+      (SettingObjPart2Kind.enableClipboardWatching.className, "$cachedSerializer$delegate", .ext (.lazy SettingObjPart2Kind.enableClipboardWatching.serializerLam)),
       (SettingObjPart2Kind.enableWindowShapeClipping.className, "INSTANCE", .heapRef 3),
       (SettingObjPart2Kind.enableWindowShapeClipping.className, "category", .heapRef 7),
       (SettingObjPart2Kind.enableWindowShapeClipping.className, "quickAccessSetting", .heapRef 12),
+      (SettingObjPart2Kind.enableWindowShapeClipping.className, "$cachedSerializer$delegate", .ext (.lazy SettingObjPart2Kind.enableWindowShapeClipping.serializerLam)),
       (SettingObjPart2Kind.patternCollectionSources.className, "INSTANCE", .heapRef 4),
       (SettingObjPart2Kind.patternCollectionSources.className, "category", .heapRef 8),
       (SettingObjPart2Kind.patternCollectionSources.className, "quickAccessSetting", .null),
+      (SettingObjPart2Kind.patternCollectionSources.className, "$cachedSerializer$delegate", .ext (.lazy SettingObjPart2Kind.patternCollectionSources.serializerLam)),
       (SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.className, "INSTANCE", .heapRef 5),
       (SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.className, "category", .heapRef 8),
       (SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.className, "quickAccessSetting", .heapRef 13),
+      (SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.className, "$cachedSerializer$delegate", .ext (.lazy SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.serializerLam)),
       (SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.className, "INSTANCE", .heapRef 6),
       (SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.className, "category", .heapRef 8),
       (SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.className, "quickAccessSetting", .heapRef 14),
+      (SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.className, "$cachedSerializer$delegate", .ext (.lazy SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.serializerLam)),
       (sop2CatFeatureFlagsCls, "INSTANCE", .heapRef 7),
       (sop2CatPatternCollectionsCls, "INSTANCE", .heapRef 8),
       (sop2QaDisableOpenGLCls, "INSTANCE", .heapRef 9),
@@ -386,37 +479,51 @@ theorem settingObjectsPart2_clinits_and_inits_equiv :
       (Jvm.initJvmState [] .null {} settingObjPart2PreClinitHeap) = some (.unit, st) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.disableOpenGL.className "INSTANCE" = some (.heapRef 8) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.disableOpenGL.className "category" = some (.heapRef 0) ∧
-      st.jvmHeap.getStatic? SettingObjPart2Kind.disableOpenGL.className "quickAccessSetting" = some (.heapRef 2)) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.disableOpenGL.className "quickAccessSetting" = some (.heapRef 2) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.disableOpenGL.className "$cachedSerializer$delegate" =
+        some (.ext (.lazy SettingObjPart2Kind.disableOpenGL.serializerLam))) ∧
     (∃ st, Jvm.runJvmRes settingObjPart2Hooks 25 Setting_DoNotKeepProcess_clinit_prog
       (Jvm.initJvmState [] .null {} settingObjPart2PreClinitHeap) = some (.unit, st) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.doNotKeepProcess.className "INSTANCE" = some (.heapRef 8) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.doNotKeepProcess.className "category" = some (.heapRef 0) ∧
-      st.jvmHeap.getStatic? SettingObjPart2Kind.doNotKeepProcess.className "quickAccessSetting" = some (.heapRef 3)) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.doNotKeepProcess.className "quickAccessSetting" = some (.heapRef 3) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.doNotKeepProcess.className "$cachedSerializer$delegate" =
+        some (.ext (.lazy SettingObjPart2Kind.doNotKeepProcess.serializerLam))) ∧
     (∃ st, Jvm.runJvmRes settingObjPart2Hooks 25 Setting_EnableClipboardWatching_clinit_prog
       (Jvm.initJvmState [] .null {} settingObjPart2PreClinitHeap) = some (.unit, st) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.enableClipboardWatching.className "INSTANCE" = some (.heapRef 8) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.enableClipboardWatching.className "category" = some (.heapRef 0) ∧
-      st.jvmHeap.getStatic? SettingObjPart2Kind.enableClipboardWatching.className "quickAccessSetting" = some (.heapRef 4)) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.enableClipboardWatching.className "quickAccessSetting" = some (.heapRef 4) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.enableClipboardWatching.className "$cachedSerializer$delegate" =
+        some (.ext (.lazy SettingObjPart2Kind.enableClipboardWatching.serializerLam))) ∧
     (∃ st, Jvm.runJvmRes settingObjPart2Hooks 25 Setting_EnableWindowShapeClipping_clinit_prog
       (Jvm.initJvmState [] .null {} settingObjPart2PreClinitHeap) = some (.unit, st) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.enableWindowShapeClipping.className "INSTANCE" = some (.heapRef 8) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.enableWindowShapeClipping.className "category" = some (.heapRef 0) ∧
-      st.jvmHeap.getStatic? SettingObjPart2Kind.enableWindowShapeClipping.className "quickAccessSetting" = some (.heapRef 5)) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.enableWindowShapeClipping.className "quickAccessSetting" = some (.heapRef 5) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.enableWindowShapeClipping.className "$cachedSerializer$delegate" =
+        some (.ext (.lazy SettingObjPart2Kind.enableWindowShapeClipping.serializerLam))) ∧
     (∃ st, Jvm.runJvmRes settingObjPart2Hooks 25 Setting_PatternCollectionSources_clinit_prog
       (Jvm.initJvmState [] .null {} settingObjPart2PreClinitHeap) = some (.unit, st) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionSources.className "INSTANCE" = some (.heapRef 8) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionSources.className "category" = some (.heapRef 1) ∧
-      st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionSources.className "quickAccessSetting" = none) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionSources.className "quickAccessSetting" = none ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionSources.className "$cachedSerializer$delegate" =
+        some (.ext (.lazy SettingObjPart2Kind.patternCollectionSources.serializerLam))) ∧
     (∃ st, Jvm.runJvmRes settingObjPart2Hooks 25 Setting_PatternCollectionsSynchronizationPeriod_clinit_prog
       (Jvm.initJvmState [] .null {} settingObjPart2PreClinitHeap) = some (.unit, st) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.className "INSTANCE" = some (.heapRef 8) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.className "category" = some (.heapRef 1) ∧
-      st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.className "quickAccessSetting" = some (.heapRef 6)) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.className "quickAccessSetting" = some (.heapRef 6) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.className "$cachedSerializer$delegate" =
+        some (.ext (.lazy SettingObjPart2Kind.patternCollectionsSynchronizationPeriod.serializerLam))) ∧
     (∃ st, Jvm.runJvmRes settingObjPart2Hooks 25 Setting_SynchronizePatternCollectionsOnMeteredNetwork_clinit_prog
       (Jvm.initJvmState [] .null {} settingObjPart2PreClinitHeap) = some (.unit, st) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.className "INSTANCE" = some (.heapRef 8) ∧
       st.jvmHeap.getStatic? SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.className "category" = some (.heapRef 1) ∧
-      st.jvmHeap.getStatic? SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.className "quickAccessSetting" = some (.heapRef 7)) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.className "quickAccessSetting" = some (.heapRef 7) ∧
+      st.jvmHeap.getStatic? SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.className "$cachedSerializer$delegate" =
+        some (.ext (.lazy SettingObjPart2Kind.synchronizePatternCollectionsOnMeteredNetwork.serializerLam))) ∧
     (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_DisableOpenGL_init_prog
       (Jvm.initJvmState [(0, .heapRef 0)] .null {} settingObjPart2InitHeap) = some (.unit, st)) ∧
     (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_DoNotKeepProcess_init_prog
@@ -432,13 +539,13 @@ theorem settingObjectsPart2_clinits_and_inits_equiv :
     (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_SynchronizePatternCollectionsOnMeteredNetwork_init_prog
       (Jvm.initJvmState [(0, .heapRef 6)] .null {} settingObjPart2InitHeap) = some (.unit, st)) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · jvm_auto_step; exact ⟨rfl, rfl, rfl⟩
-  · jvm_auto_step; exact ⟨rfl, rfl, rfl⟩
-  · jvm_auto_step; exact ⟨rfl, rfl, rfl⟩
-  · jvm_auto_step; exact ⟨rfl, rfl, rfl⟩
-  · jvm_auto_step; exact ⟨rfl, rfl, rfl⟩
-  · jvm_auto_step; exact ⟨rfl, rfl, rfl⟩
-  · jvm_auto_step; exact ⟨rfl, rfl, rfl⟩
+  · jvm_auto_step; exact ⟨rfl, rfl, rfl, rfl⟩
+  · jvm_auto_step; exact ⟨rfl, rfl, rfl, rfl⟩
+  · jvm_auto_step; exact ⟨rfl, rfl, rfl, rfl⟩
+  · jvm_auto_step; exact ⟨rfl, rfl, rfl, rfl⟩
+  · jvm_auto_step; exact ⟨rfl, rfl, rfl, rfl⟩
+  · jvm_auto_step; exact ⟨rfl, rfl, rfl, rfl⟩
+  · jvm_auto_step; exact ⟨rfl, rfl, rfl, rfl⟩
   · jvm_auto_step
   · jvm_auto_step
   · jvm_auto_step
@@ -698,5 +805,84 @@ theorem settingObjectsPart2_equals_equiv (k : SettingObjPart2Kind) (otherTag : N
   · jvm_auto_step
   · jvm_auto_step
   · jvm_auto_step
+
+/-! ### 5. `@Serializable` `ObjectSerializer` (`_init_$_anonymous_`, `get$cachedSerializer`, `serializer`) -/
+
+private def expectedSop2ObjSerializer (k : SettingObjPart2Kind) : Jvm.HeapObj SettingObjPart2Ext :=
+  .instance "kotlinx/serialization/internal/ObjectSerializer"
+    [("serialName", .str k.serialName),
+     ("objectInstance", .heapRef k.heapAddr),
+     ("annotationCount", .i32 0)]
+
+/-- Verifies all 3 generated `kotlinx.serialization` methods (`_init_$_anonymous_`,
+    `get$cachedSerializer`, and `serializer`) for every Part 2 `Setting` data object,
+    confirming the full `serializer -> get$cachedSerializer -> Lazy.getValue -> ObjectSerializer` chain
+    produces an `ObjectSerializer` with the exact serial name, singleton `INSTANCE`, and empty annotations. -/
+theorem settingObjectsPart2_serializers_equiv :
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 15 Setting_DisableOpenGL__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .disableOpenGL)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_DisableOpenGL_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 0)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .disableOpenGL)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_DisableOpenGL_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 0)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .disableOpenGL)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 15 Setting_DoNotKeepProcess__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .doNotKeepProcess)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_DoNotKeepProcess_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 1)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .doNotKeepProcess)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_DoNotKeepProcess_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 1)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .doNotKeepProcess)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 15 Setting_EnableClipboardWatching__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .enableClipboardWatching)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_EnableClipboardWatching_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 2)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .enableClipboardWatching)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_EnableClipboardWatching_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 2)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .enableClipboardWatching)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 15 Setting_EnableWindowShapeClipping__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .enableWindowShapeClipping)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_EnableWindowShapeClipping_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 3)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .enableWindowShapeClipping)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_EnableWindowShapeClipping_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 3)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .enableWindowShapeClipping)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 15 Setting_PatternCollectionSources__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .patternCollectionSources)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_PatternCollectionSources_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 4)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .patternCollectionSources)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_PatternCollectionSources_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 4)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .patternCollectionSources)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 15 Setting_PatternCollectionsSynchronizationPeriod__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .patternCollectionsSynchronizationPeriod)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_PatternCollectionsSynchronizationPeriod_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 5)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .patternCollectionsSynchronizationPeriod)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_PatternCollectionsSynchronizationPeriod_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 5)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .patternCollectionsSynchronizationPeriod)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 15 Setting_SynchronizePatternCollectionsOnMeteredNetwork__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .synchronizePatternCollectionsOnMeteredNetwork)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_SynchronizePatternCollectionsOnMeteredNetwork_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 6)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .synchronizePatternCollectionsOnMeteredNetwork)) ∧
+    (∃ st, Jvm.runJvmRes settingObjPart2Hooks 10 Setting_SynchronizePatternCollectionsOnMeteredNetwork_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 6)] .null {} settingObjPart2InitHeap) = some (.heapRef 22, st) ∧
+      st.jvmHeap.get? 22 = some (expectedSop2ObjSerializer .synchronizePatternCollectionsOnMeteredNetwork)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals (jvm_auto_step; rfl)
 
 end UiSettings.KotlinJvmVerification

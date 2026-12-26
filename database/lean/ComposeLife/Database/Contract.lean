@@ -90,6 +90,8 @@ structure DatabaseCalleeContract {Ext Heap : Type}
   upsertDispatch :
     ∀ (qId contId : Nat) (idVal nameVal descVal extVal serVal serFileVal pcVal rv : Jvm.JvmVal Ext)
       (gen : UInt64) (auto : UInt32) (hp : Heap),
+      [idVal, nameVal, descVal, extVal, serVal, serFileVal, pcVal].all
+        (fun v => match v with | .heapRef _ => false | _ => v.isRef) = true →
       hasTxResult hp rv →
       ∃ jh' hp',
         invokeUpsertWrapper qId contId idVal nameVal descVal extVal serVal serFileVal pcVal gen auto hp =

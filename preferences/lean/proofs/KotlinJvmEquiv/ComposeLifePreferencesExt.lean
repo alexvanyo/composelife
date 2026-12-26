@@ -842,6 +842,45 @@ private theorem clpe_step_aastore_inst0 (env : ClpeEnv) {pc elemAddr arrAddr : N
     exact hsub
   exact stepInstr_aastore (clpeBaseHooks env) (idx := 0) hcompat hArr (by decide) Nat.zero_lt_one
 
+private theorem clpe_step_aastore_obj {hooks : JvmHooks PrefExt Unit} {prog : List JvmInstr}
+    {fuel pc pc' arrAddr : Nat} {idx : UInt32} {v : PVal} {elems elems' : Array PVal}
+    {stk : List PVal} {locs : Nat → PVal} {jh : JvmHeap PrefExt}
+    (hf : prog[pc]? = some .aastore)
+    (hcompat : isArrayElemCompat hooks jh "java/lang/Object" v = true)
+    (hArr : jh.get? arrAddr = some (.objArray "java/lang/Object" elems))
+    (hNonNeg : idx.toBitVec.slt 0#32 = false := by decide)
+    (hLt : idx.toNat < elems.size := by simp)
+    (hSet : elems.set idx.toNat v hLt = elems' := by rfl)
+    (hpc : pc + 1 = pc' := by rfl) :
+    runJvmRes hooks (fuel + 1) prog ⟨pc, v :: .i32 idx :: .heapRef arrAddr :: stk, locs, jh, ()⟩ =
+    runJvmRes hooks fuel prog
+      ⟨pc', stk, locs, jh.set arrAddr (.objArray "java/lang/Object" elems'), ()⟩ := by
+  subst hpc; subst hSet
+  exact clpe_runJvmRes_step_inl hf rfl (stepInstr_aastore hooks hcompat hArr hNonNeg hLt)
+
+private theorem clpe_step_wrapContinuation {hooks : JvmHooks PrefExt Unit} {prog : List JvmInstr}
+    {fuel pc pc' arrAddr : Nat} {declCls mName fName : String} {line : UInt32} {contVal : PVal}
+    {stk : List PVal} {locs : Nat → PVal} {jh : JvmHeap PrefExt}
+    (hf : prog[pc]? = some (.invokestatic "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt" "wrapContinuation"
+      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;"))
+    (hCont : contVal.isNull = false)
+    (hpc : pc + 1 = pc' := by rfl) :
+    runJvmRes hooks (fuel + 1) prog
+      ⟨pc, contVal :: .heapRef arrAddr :: .i32 line :: .str fName :: .str mName :: .str declCls :: stk, locs, jh, ()⟩ =
+    runJvmRes hooks fuel prog ⟨pc', contVal :: stk, locs, jh, ()⟩ := by
+  subst hpc
+  have hs : stepInstr hooks
+      (.invokestatic "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt" "wrapContinuation"
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;")
+      ⟨pc, contVal :: .heapRef arrAddr :: .i32 line :: .str fName :: .str mName :: .str declCls :: stk, locs, jh, ()⟩ =
+      .inl (some ⟨pc + 1, contVal :: stk, locs, jh, ()⟩) := by
+    change (if ((JvmVal.str declCls).isNull || (JvmVal.str mName).isNull || (JvmVal.str fName).isNull ||
+        (JvmVal.i32 line).asI32?.isNone || (JvmVal.heapRef arrAddr).isNull || contVal.isNull) = true then
+      Sum.inr none else Sum.inl (some (JvmState.mk (pc + 1) (contVal :: stk) locs jh ()))) = _
+    rw [hCont]
+    rfl
+  exact clpe_runJvmRes_step_inl hf rfl hs
+
 private theorem clpe_step_getOrCreateKClass (env : ClpeEnv) {pc a : Nat} {targetCls : String}
     {stk : List PVal} {locs : Nat → PVal} {jh : JvmHeap PrefExt}
     (hsize : jh.objects.size = a) :
@@ -1276,7 +1315,7 @@ private def clpeRefStateGetterProg (extractInstr : JvmInstr) : List JvmInstr :=
     .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z",
     .ifeq 17,
     .getstatic clpeClsResourceStateLoading "INSTANCE" "Lcom/alexvanyo/composelife/resourcestate/ResourceState$Loading;",
-    .checkcast clpeClsResourceState, .goto 51,
+    .checkcast clpeClsResourceState, .goto 54,
     .aload 3, .instanceof clpeClsResourceStateSuccess, .ifeq 36,
     .aload 1, .checkcast clpeClsResourceStateSuccess,
     .invokevirtual clpeClsResourceStateSuccess "getValue" "()Ljava/lang/Object;",
@@ -1286,15 +1325,19 @@ private def clpeRefStateGetterProg (extractInstr : JvmInstr) : List JvmInstr :=
     .astore 6,
     .newClass clpeClsResourceStateSuccess, .dup, .aload 6,
     .invokespecial clpeClsResourceStateSuccess "<init>" "(Ljava/lang/Object;)V",
-    .checkcast clpeClsResourceState, .goto 51,
+    .checkcast clpeClsResourceState, .goto 54,
     .aload 3, .instanceof clpeClsResourceStateFailure, .ifeq 47,
     .newClass clpeClsResourceStateFailure, .dup, .aload 1,
     .checkcast clpeClsResourceStateFailure,
     .invokevirtual clpeClsResourceStateFailure "getThrowable" "()Ljava/lang/Throwable;",
     .invokespecial clpeClsResourceStateFailure "<init>" "(Ljava/lang/Throwable;)V",
-    .checkcast clpeClsResourceState, .goto 51,
-    .newClass "kotlin/NoWhenBranchMatchedException", .dup,
-    .invokespecial "kotlin/NoWhenBranchMatchedException" "<init>" "()V",
+    .checkcast clpeClsResourceState, .goto 54,
+    .aload 3,
+    .invokestatic "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt" "throwNoWhenBranchMatchedException"
+      "(Ljava/lang/Object;)Ljava/lang/Void;",
+    .pop,
+    .newClass "kotlin/KotlinNothingValueException", .dup,
+    .invokespecial "kotlin/KotlinNothingValueException" "<init>" "()V",
     .athrow, .nop, .areturn ]
 
 private def clpeBoolStateGetterProg (extractInstr : JvmInstr) : List JvmInstr :=
@@ -1308,7 +1351,7 @@ private def clpeBoolStateGetterProg (extractInstr : JvmInstr) : List JvmInstr :=
     .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z",
     .ifeq 17,
     .getstatic clpeClsResourceStateLoading "INSTANCE" "Lcom/alexvanyo/composelife/resourcestate/ResourceState$Loading;",
-    .checkcast clpeClsResourceState, .goto 52,
+    .checkcast clpeClsResourceState, .goto 55,
     .aload 3, .instanceof clpeClsResourceStateSuccess, .ifeq 37,
     .aload 1, .checkcast clpeClsResourceStateSuccess,
     .invokevirtual clpeClsResourceStateSuccess "getValue" "()Ljava/lang/Object;",
@@ -1319,15 +1362,19 @@ private def clpeBoolStateGetterProg (extractInstr : JvmInstr) : List JvmInstr :=
     .astore 6,
     .newClass clpeClsResourceStateSuccess, .dup, .aload 6,
     .invokespecial clpeClsResourceStateSuccess "<init>" "(Ljava/lang/Object;)V",
-    .checkcast clpeClsResourceState, .goto 52,
+    .checkcast clpeClsResourceState, .goto 55,
     .aload 3, .instanceof clpeClsResourceStateFailure, .ifeq 48,
     .newClass clpeClsResourceStateFailure, .dup, .aload 1,
     .checkcast clpeClsResourceStateFailure,
     .invokevirtual clpeClsResourceStateFailure "getThrowable" "()Ljava/lang/Throwable;",
     .invokespecial clpeClsResourceStateFailure "<init>" "(Ljava/lang/Throwable;)V",
-    .checkcast clpeClsResourceState, .goto 52,
-    .newClass "kotlin/NoWhenBranchMatchedException", .dup,
-    .invokespecial "kotlin/NoWhenBranchMatchedException" "<init>" "()V",
+    .checkcast clpeClsResourceState, .goto 55,
+    .aload 3,
+    .invokestatic "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt" "throwNoWhenBranchMatchedException"
+      "(Ljava/lang/Object;)Ljava/lang/Void;",
+    .pop,
+    .newClass "kotlin/KotlinNothingValueException", .dup,
+    .invokespecial "kotlin/KotlinNothingValueException" "<init>" "()V",
     .athrow, .nop, .areturn ]
 
 private theorem clpe_step_areEqual_loading (env : ClpeEnv) {pc aAddr : Nat} {clsA : String}
@@ -1474,7 +1521,7 @@ private theorem clpe_step_ref_state_getter
   | loading =>
     dsimp only [clpeResourceStateMatches] at hRs
     have hEq := clpe_step_areEqual_loading env (pc := 12) (rest := []) (locs := locs3) hLoad hLoad
-    refine ⟨.heapRef env.loadingAddr, ⟨52, [.heapRef env.loadingAddr], locs3, jh, ()⟩, hPrefix _ ?_, rfl⟩
+    refine ⟨.heapRef env.loadingAddr, ⟨55, [.heapRef env.loadingAddr], locs3, jh, ()⟩, hPrefix _ ?_, rfl⟩
     rw [hRs]
     rw [clpe_runJvmRes_step_inl (fuel := 47)
       (instr := .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
@@ -1483,8 +1530,8 @@ private theorem clpe_step_ref_state_getter
     rw [clpe_step_getstatic_none (fuel := 45) (pc' := 15) (v := .heapRef env.loadingAddr) rfl hStatLoad rfl]
     rw [clpe_runJvmRes_step_inl (fuel := 44) (instr := .checkcast clpeClsResourceState) rfl rfl
       (clpe_step_checkcast_heap env hLoad)]
-    rw [clpe_runJvmRes_step_goto (fuel := 43) (target := 51) rfl]
-    rw [clpe_step_nop (fuel := 42) (pc' := 52) rfl]
+    rw [clpe_runJvmRes_step_goto (fuel := 43) (target := 54) rfl]
+    rw [clpe_step_nop (fuel := 42) (pc' := 55) rfl]
     exact clpe_step_areturn (fuel := 41) rfl
   | success lp =>
     rcases hRs with ⟨rsAddr, hVal, hGetRs⟩
@@ -1503,7 +1550,7 @@ private theorem clpe_step_ref_state_getter
       dsimp only [locs3, locs2, locs1, setLocal]; exact hVal
     have hLoc3_3 : locs3 3 = .heapRef rsAddr := by
       dsimp only [locs3, setLocal]; exact hVal
-    refine ⟨.heapRef outAddr, ⟨52, [.heapRef outAddr], locs6, jh2, ()⟩, hPrefix _ ?_, ⟨outAddr, rfl, hGetOut2⟩⟩
+    refine ⟨.heapRef outAddr, ⟨55, [.heapRef outAddr], locs6, jh2, ()⟩, hPrefix _ ?_, ⟨outAddr, rfl, hGetOut2⟩⟩
     rw [hVal]
     rw [clpe_runJvmRes_step_inl (fuel := 47)
       (instr := .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
@@ -1534,8 +1581,8 @@ private theorem clpe_step_ref_state_getter
       (clpe_step_rs_success_init env)]
     rw [clpe_runJvmRes_step_inl (fuel := 28) (instr := .checkcast clpeClsResourceState) rfl rfl
       (clpe_step_checkcast_heap env hGetOut2)]
-    rw [clpe_runJvmRes_step_goto (fuel := 27) (target := 51) rfl]
-    rw [clpe_step_nop (fuel := 26) (pc' := 52) rfl]
+    rw [clpe_runJvmRes_step_goto (fuel := 27) (target := 54) rfl]
+    rw [clpe_step_nop (fuel := 26) (pc' := 55) rfl]
     exact clpe_step_areturn (fuel := 25) rfl
   | failure t =>
     rcases hRs with ⟨rsAddr, hVal, hGetRs⟩
@@ -1551,7 +1598,7 @@ private theorem clpe_step_ref_state_getter
       dsimp only [locs3, locs2, locs1, setLocal]; exact hVal
     have hLoc3_3 : locs3 3 = .heapRef rsAddr := by
       dsimp only [locs3, setLocal]; exact hVal
-    refine ⟨.heapRef outAddr, ⟨52, [.heapRef outAddr], locs3, jh2, ()⟩, hPrefix _ ?_, ⟨outAddr, rfl, hGetOut2⟩⟩
+    refine ⟨.heapRef outAddr, ⟨55, [.heapRef outAddr], locs3, jh2, ()⟩, hPrefix _ ?_, ⟨outAddr, rfl, hGetOut2⟩⟩
     rw [hVal]
     rw [clpe_runJvmRes_step_inl (fuel := 47)
       (instr := .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
@@ -1578,8 +1625,8 @@ private theorem clpe_step_ref_state_getter
       (clpe_step_rs_failure_init env)]
     rw [clpe_runJvmRes_step_inl (fuel := 33) (instr := .checkcast clpeClsResourceState) rfl rfl
       (clpe_step_checkcast_heap env hGetOut2)]
-    rw [clpe_runJvmRes_step_goto (fuel := 32) (target := 51) rfl]
-    rw [clpe_step_nop (fuel := 31) (pc' := 52) rfl]
+    rw [clpe_runJvmRes_step_goto (fuel := 32) (target := 54) rfl]
+    rw [clpe_step_nop (fuel := 31) (pc' := 55) rfl]
     exact clpe_step_areturn (fuel := 30) rfl
 
 private theorem clpe_step_bool_state_getter
@@ -1633,7 +1680,7 @@ private theorem clpe_step_bool_state_getter
   | loading =>
     dsimp only [clpeResourceStateMatches] at hRs
     have hEq := clpe_step_areEqual_loading env (pc := 12) (rest := []) (locs := locs3) hLoad hLoad
-    refine ⟨.heapRef env.loadingAddr, ⟨53, [.heapRef env.loadingAddr], locs3, jh, ()⟩, hPrefix _ ?_, rfl⟩
+    refine ⟨.heapRef env.loadingAddr, ⟨56, [.heapRef env.loadingAddr], locs3, jh, ()⟩, hPrefix _ ?_, rfl⟩
     rw [hRs]
     rw [clpe_runJvmRes_step_inl (fuel := 47)
       (instr := .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
@@ -1642,8 +1689,8 @@ private theorem clpe_step_bool_state_getter
     rw [clpe_step_getstatic_none (fuel := 45) (pc' := 15) (v := .heapRef env.loadingAddr) rfl hStatLoad rfl]
     rw [clpe_runJvmRes_step_inl (fuel := 44) (instr := .checkcast clpeClsResourceState) rfl rfl
       (clpe_step_checkcast_heap env hLoad)]
-    rw [clpe_runJvmRes_step_goto (fuel := 43) (target := 52) rfl]
-    rw [clpe_step_nop (fuel := 42) (pc' := 53) rfl]
+    rw [clpe_runJvmRes_step_goto (fuel := 43) (target := 55) rfl]
+    rw [clpe_step_nop (fuel := 42) (pc' := 56) rfl]
     exact clpe_step_areturn (fuel := 41) rfl
   | success lp =>
     rcases hRs with ⟨rsAddr, hVal, hGetRs⟩
@@ -1667,7 +1714,7 @@ private theorem clpe_step_bool_state_getter
       dsimp only [locs3, locs2, locs1, setLocal]; exact hVal
     have hLoc3_3 : locs3 3 = .heapRef rsAddr := by
       dsimp only [locs3, setLocal]; exact hVal
-    refine ⟨.heapRef outAddr, ⟨53, [.heapRef outAddr], locs6, jh2, ()⟩, hPrefix _ ?_, ⟨outAddr, rfl, hGetOut2⟩⟩
+    refine ⟨.heapRef outAddr, ⟨56, [.heapRef outAddr], locs6, jh2, ()⟩, hPrefix _ ?_, ⟨outAddr, rfl, hGetOut2⟩⟩
     rw [hVal]
     rw [clpe_runJvmRes_step_inl (fuel := 47)
       (instr := .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
@@ -1700,8 +1747,8 @@ private theorem clpe_step_bool_state_getter
       (clpe_step_rs_success_init env)]
     rw [clpe_runJvmRes_step_inl (fuel := 27) (instr := .checkcast clpeClsResourceState) rfl rfl
       (clpe_step_checkcast_heap env hGetOut2)]
-    rw [clpe_runJvmRes_step_goto (fuel := 26) (target := 52) rfl]
-    rw [clpe_step_nop (fuel := 25) (pc' := 53) rfl]
+    rw [clpe_runJvmRes_step_goto (fuel := 26) (target := 55) rfl]
+    rw [clpe_step_nop (fuel := 25) (pc' := 56) rfl]
     exact clpe_step_areturn (fuel := 24) rfl
   | failure t =>
     rcases hRs with ⟨rsAddr, hVal, hGetRs⟩
@@ -1717,7 +1764,7 @@ private theorem clpe_step_bool_state_getter
       dsimp only [locs3, locs2, locs1, setLocal]; exact hVal
     have hLoc3_3 : locs3 3 = .heapRef rsAddr := by
       dsimp only [locs3, setLocal]; exact hVal
-    refine ⟨.heapRef outAddr, ⟨53, [.heapRef outAddr], locs3, jh2, ()⟩, hPrefix _ ?_, ⟨outAddr, rfl, hGetOut2⟩⟩
+    refine ⟨.heapRef outAddr, ⟨56, [.heapRef outAddr], locs3, jh2, ()⟩, hPrefix _ ?_, ⟨outAddr, rfl, hGetOut2⟩⟩
     rw [hVal]
     rw [clpe_runJvmRes_step_inl (fuel := 47)
       (instr := .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual"
@@ -1744,8 +1791,8 @@ private theorem clpe_step_bool_state_getter
       (clpe_step_rs_failure_init env)]
     rw [clpe_runJvmRes_step_inl (fuel := 33) (instr := .checkcast clpeClsResourceState) rfl rfl
       (clpe_step_checkcast_heap env hGetOut2)]
-    rw [clpe_runJvmRes_step_goto (fuel := 32) (target := 52) rfl]
-    rw [clpe_step_nop (fuel := 31) (pc' := 53) rfl]
+    rw [clpe_runJvmRes_step_goto (fuel := 32) (target := 55) rfl]
+    rw [clpe_step_nop (fuel := 31) (pc' := 56) rfl]
     exact clpe_step_areturn (fuel := 30) rfl
 
 private theorem clpe_step_invokeVirtual_loadedPrefs (env : ClpeEnv) {pc : Nat}
@@ -1824,14 +1871,15 @@ private theorem clpe_run_getCurrentShape (lp : LoadedPrefsModel) :
         (initPrefJvmState [(0, .ext (.loadedPrefs lp))] {}) =
       some (.ext (.rr lp.roundRectangleSessionValue.value), endSt) := by
   let locs := (initPrefJvmState [(0, .ext (.loadedPrefs lp))] ({} : JvmHeap PrefExt)).locals
+  let locs1 := setLocal locs 1 (.ext (.shapeType lp.currentShapeType))
   have hShape : lp.currentShapeType = .roundRectangle := by cases lp.currentShapeType; rfl
   have hAreEq : stepInstr prefBaseHooks
       (.invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z")
-      ⟨6, [.ext (.shapeType .roundRectangle), .ext (.shapeType lp.currentShapeType)], locs, {}, ()⟩ =
-      .inl (some ⟨7, [.bool true], locs, {}, ()⟩) := by
+      ⟨8, [.ext (.shapeType .roundRectangle), .ext (.shapeType lp.currentShapeType)], locs1, {}, ()⟩ =
+      .inl (some ⟨9, [.bool true], locs1, {}, ()⟩) := by
     rw [hShape]
     exact stepInstr_areEqual prefBaseHooks rfl rfl
-  refine ⟨⟨17, [.ext (.rr lp.roundRectangleSessionValue.value)], locs, {}, ()⟩, ?_⟩
+  refine ⟨⟨22, [.ext (.rr lp.roundRectangleSessionValue.value)], locs1, {}, ()⟩, ?_⟩
   change runJvmRes prefBaseHooks 25 LoadedComposeLifePreferencesKt_getCurrentShape_prog ⟨0, [], locs, {}, ()⟩ = _
   rw [clpe_step_aload (fuel := 24) (pc' := 1) (locs := locs) (v := .ext (.loadedPrefs lp)) rfl rfl]
   rw [clpe_step_ldcStr (fuel := 23) (pc' := 2) rfl]
@@ -1840,22 +1888,24 @@ private theorem clpe_run_getCurrentShape (lp : LoadedPrefsModel) :
   rw [clpe_runJvmRes_step_inl (fuel := 20)
     (instr := .invokevirtual clpeClsLoadedPrefs "getCurrentShapeType"
       "()Lcom/alexvanyo/composelife/preferences/CurrentShapeType;") rfl rfl rfl]
-  rw [clpe_step_getstatic_none (fuel := 19) (pc' := 6) (v := .ext (.shapeType .roundRectangle)) rfl rfl rfl]
-  rw [clpe_runJvmRes_step_inl (fuel := 18)
+  rw [clpe_step_astore (fuel := 19) (pc' := 6) rfl]
+  rw [clpe_step_aload (fuel := 18) (pc' := 7) (locs := locs1) (v := .ext (.shapeType lp.currentShapeType)) rfl rfl]
+  rw [clpe_step_getstatic_none (fuel := 17) (pc' := 8) (v := .ext (.shapeType .roundRectangle)) rfl rfl rfl]
+  rw [clpe_runJvmRes_step_inl (fuel := 16)
     (instr := .invokestatic "kotlin/jvm/internal/Intrinsics" "areEqual" "(Ljava/lang/Object;Ljava/lang/Object;)Z")
     rfl rfl hAreEq]
-  rw [clpe_runJvmRes_step_ifeq_nonzero (fuel := 17) (target := 13) rfl rfl]
-  rw [clpe_step_aload (fuel := 16) (pc' := 9) (locs := locs) (v := .ext (.loadedPrefs lp)) rfl rfl]
-  rw [clpe_runJvmRes_step_inl (fuel := 15)
+  rw [clpe_runJvmRes_step_ifeq_nonzero (fuel := 15) (target := 15) rfl rfl]
+  rw [clpe_step_aload (fuel := 14) (pc' := 11) (locs := locs1) (v := .ext (.loadedPrefs lp)) rfl rfl]
+  rw [clpe_runJvmRes_step_inl (fuel := 13)
     (instr := .invokevirtual clpeClsLoadedPrefs "getRoundRectangleSessionValue"
       "()Lcom/alexvanyo/composelife/sessionvalue/SessionValue;") rfl rfl rfl]
-  rw [clpe_runJvmRes_step_inl (fuel := 14)
+  rw [clpe_runJvmRes_step_inl (fuel := 12)
     (instr := .invokevirtual "com/alexvanyo/composelife/sessionvalue/SessionValue" "getValue"
       "()Ljava/lang/Object;") rfl rfl rfl]
-  rw [clpe_runJvmRes_step_inl (fuel := 13)
+  rw [clpe_runJvmRes_step_inl (fuel := 11)
     (instr := .checkcast "com/alexvanyo/composelife/preferences/CurrentShape") rfl rfl rfl]
-  rw [clpe_runJvmRes_step_goto (fuel := 12) (target := 17) rfl]
-  exact clpe_step_areturn (fuel := 11) rfl
+  rw [clpe_runJvmRes_step_goto (fuel := 10) (target := 22) rfl]
+  exact clpe_step_areturn (fuel := 9) rfl
 
 theorem composeLifePreferencesKt_getCurrentShapeState_equiv
     (prefsAddr : Nat) (env : ClpeEnv) (rs : ClpeResourceState) (jh : JvmHeap PrefExt)
@@ -2525,38 +2575,170 @@ theorem composeLifePreferencesKt_setCellStatePruningPeriod_lambda_0_equiv
 
 /-! ### Section 4: `ComposeLifePreferencesKt` Suspend Setters (18 methods) -/
 
-private def clpeSetter1Prog (loadArg : JvmInstr) (bsmArg indyDesc : String) : List JvmInstr :=
-  [ .aload 0, loadArg,
+private def clpeSetter1RefProg (fnName argName : String) (line : UInt32) (bsmArg indyDesc : String) : List JvmInstr :=
+  [ .aload 0, .aload 1,
     .invokedynamic "LambdaMetafactory" bsmArg indyDesc,
+    .ldcStr "com.alexvanyo.composelife.preferences.ComposeLifePreferencesKt",
+    .ldcStr fnName,
+    .ldcStr "ComposeLifePreferences.kt",
+    .iconst line,
+    .iconst 4, .anewarray "java/lang/Object",
+    .dup, .iconst 0, .ldcStr ("$this$" ++ fnName), .aastore,
+    .dup, .iconst 1, .aload 0, .aastore,
+    .dup, .iconst 2, .ldcStr argName, .aastore,
+    .dup, .iconst 3, .aload 1, .aastore,
     .aload 2,
-    .invokeinterface clpeClsPrefs "update" "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+    .invokestatic "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt" "wrapContinuation"
+      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;",
+    .invokeinterface clpeClsPrefs "update"
+      "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
     .dup,
     .invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;",
-    .if_acmpne 9,
+    .if_acmpne 32,
     .areturn,
     .pop,
     .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;",
     .areturn ]
 
-private def clpeSetter2Prog (bsmArg indyDesc : String) : List JvmInstr :=
+private def clpeSetter1BoolProg (fnName argName : String) (line : UInt32) (bsmArg indyDesc : String) : List JvmInstr :=
+  [ .aload 0, .iload 1,
+    .invokedynamic "LambdaMetafactory" bsmArg indyDesc,
+    .ldcStr "com.alexvanyo.composelife.preferences.ComposeLifePreferencesKt",
+    .ldcStr fnName,
+    .ldcStr "ComposeLifePreferences.kt",
+    .iconst line,
+    .iconst 4, .anewarray "java/lang/Object",
+    .dup, .iconst 0, .ldcStr ("$this$" ++ fnName), .aastore,
+    .dup, .iconst 1, .aload 0, .aastore,
+    .dup, .iconst 2, .ldcStr argName, .aastore,
+    .dup, .iconst 3, .iload 1,
+    .invokestatic "java/lang/Boolean" "valueOf" "(Z)Ljava/lang/Boolean;",
+    .aastore,
+    .aload 2,
+    .invokestatic "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt" "wrapContinuation"
+      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;",
+    .invokeinterface clpeClsPrefs "update"
+      "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+    .dup,
+    .invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;",
+    .if_acmpne 33,
+    .areturn,
+    .pop,
+    .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;",
+    .areturn ]
+
+private def clpeSetter2Prog (fnName : String) (line : UInt32) (bsmArg indyDesc : String) : List JvmInstr :=
   [ .aload 0, .aload 1, .aload 2,
     .invokedynamic "LambdaMetafactory" bsmArg indyDesc,
+    .ldcStr "com.alexvanyo.composelife.preferences.ComposeLifePreferencesKt",
+    .ldcStr fnName,
+    .ldcStr "ComposeLifePreferences.kt",
+    .iconst line,
+    .iconst 6, .anewarray "java/lang/Object",
+    .dup, .iconst 0, .ldcStr ("$this$" ++ fnName), .aastore,
+    .dup, .iconst 1, .aload 0, .aastore,
+    .dup, .iconst 2, .ldcStr "expected", .aastore,
+    .dup, .iconst 3, .aload 1, .aastore,
+    .dup, .iconst 4, .ldcStr "newValue", .aastore,
+    .dup, .iconst 5, .aload 2, .aastore,
     .aload 3,
-    .invokeinterface clpeClsPrefs "update" "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+    .invokestatic "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt" "wrapContinuation"
+      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;",
+    .invokeinterface clpeClsPrefs "update"
+      "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
     .dup,
     .invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;",
-    .if_acmpne 10,
+    .if_acmpne 41,
     .areturn,
     .pop,
     .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;",
     .areturn ]
 
-private theorem clpe_step_setter1
-    {prog lamProg : List JvmInstr} {loadArg : JvmInstr} {bsmArg indyDesc op : String}
-    {argVal recVal contVal : PVal} {prefsAddr : Nat} {txFields : List (String × PVal)}
+private theorem clpe_step_setter_tail
+    {prog lamProg : List JvmInstr} {bsmArg indyDesc : String}
+    {arity fuel uPc prefsAddr fnAddr : Nat} {contVal : PVal}
+    {locs : Nat → PVal} {txFields : List (String × PVal)} {recObj : HeapObj PrefExt}
+    {env : ClpeEnv} {jhArr : JvmHeap PrefExt}
+    (hfuel : 8 ≤ fuel)
+    (hf0 : prog[uPc]? = some (.invokeinterface clpeClsPrefs "update"
+      "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;"))
+    (hf1 : prog[uPc + 1]? = some .dup)
+    (hf2 : prog[uPc + 2]? = some (.invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;"))
+    (hf3 : prog[uPc + 3]? = some (.if_acmpne (uPc + 5)))
+    (hf4 : prog[uPc + 4]? = some .areturn)
+    (hf5 : prog[uPc + 5]? = some .pop)
+    (hf6 : prog[uPc + 6]? = some (.getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;"))
+    (hf7 : prog[uPc + 7]? = some .areturn)
+    (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
+    (hTx : jhArr.get? env.transformAddr = some (.instance clpeClsTransform txFields))
+    (hStatUnit : jhArr.getStatic? "kotlin/Unit" "INSTANCE" = none)
+    (hUpdateOk : env.suspendUpdate = false →
+      stepInstr (clpeSetterHooks env bsmArg indyDesc arity lamProg)
+        (.invokeinterface clpeClsPrefs "update"
+          "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
+        ⟨uPc, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jhArr, ()⟩ =
+        .inl (some ⟨uPc + 1, [.heapRef env.unitAddr], locs, jhArr.set env.transformAddr recObj, ()⟩)) :
+    ∃ endSt,
+      runJvmRes (clpeSetterHooks env bsmArg indyDesc arity lamProg) fuel prog
+        ⟨uPc, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jhArr, ()⟩ =
+        some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
+      (env.suspendUpdate = false → endSt.jvmHeap.get? env.transformAddr = some recObj) := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hfuel
+  let hooks := clpeSetterHooks env bsmArg indyDesc arity lamProg
+  refine Or.elim (Or.symm (Bool.eq_false_or_eq_true env.suspendUpdate)) (fun hSusp => ?_) (fun hSusp => ?_)
+  · let jh2 := jhArr.set env.transformAddr recObj
+    have hUpdate := hUpdateOk hSusp
+    have hGetSusp : stepInstr hooks
+        (.invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
+        ⟨uPc + 2, [.heapRef env.unitAddr, .heapRef env.unitAddr], locs, jh2, ()⟩ =
+        .inl (some ⟨uPc + 3, [.heapRef env.suspAddr, .heapRef env.unitAddr, .heapRef env.unitAddr], locs, jh2, ()⟩) := rfl
+    have hStatUnit2 : jh2.getStatic? "kotlin/Unit" "INSTANCE" = none := by
+      rw [clpe_jvmHeap_getStatic?_set]; exact hStatUnit
+    have hRefNe : JvmVal.refEq? hooks.beqRefExt (.heapRef env.unitAddr) (.heapRef env.suspAddr)
+        hooks.extDisjointFromHeap = some false := by
+      change some (env.unitAddr == env.suspAddr) = some false
+      rw [beq_eq_false_iff_ne.mpr hUnitNeSusp]
+    refine ⟨⟨uPc + 7, [.heapRef env.unitAddr], locs, jh2, ()⟩, ?_, fun _ => clpe_jvmHeap_get?_set_self hTx⟩
+    rw [hSusp]; simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [show k + 8 = (k + 7) + 1 by omega, clpe_runJvmRes_step_inl (fuel := k + 7) hf0 rfl hUpdate]
+    rw [show k + 7 = (k + 6) + 1 by omega, clpe_step_dup (fuel := k + 6) (pc' := uPc + 2) hf1 (hpc := by omega)]
+    rw [show k + 6 = (k + 5) + 1 by omega, clpe_runJvmRes_step_inl (fuel := k + 5) hf2 rfl hGetSusp]
+    rw [show k + 5 = (k + 4) + 1 by omega, clpe_runJvmRes_step_if_acmpne_false (fuel := k + 4) (target := uPc + 5) hf3 hRefNe]
+    rw [show k + 4 = (k + 3) + 1 by omega, clpe_step_pop (fuel := k + 3) (pc' := uPc + 6) hf5 (hpc := by omega)]
+    rw [show k + 3 = (k + 2) + 1 by omega, clpe_step_getstatic_none (fuel := k + 2) (pc' := uPc + 7) (v := .heapRef env.unitAddr) hf6 hStatUnit2 rfl (hpc := by omega)]
+    rw [show k + 2 = (k + 1) + 1 by omega]
+    exact clpe_step_areturn (fuel := k + 1) hf7
+  · have hUpdate : stepInstr hooks
+        (.invokeinterface clpeClsPrefs "update"
+          "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
+        ⟨uPc, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jhArr, ()⟩ =
+        .inl (some ⟨uPc + 1, [.heapRef env.suspAddr], locs, jhArr, ()⟩) := by
+      change (if env.suspendUpdate = true then
+        Sum.inl (some (JvmState.mk (uPc + 1) [.heapRef env.suspAddr] locs jhArr ())) else _) = _
+      rw [hSusp]; simp only [↓reduceIte]
+    have hGetSusp : stepInstr hooks
+        (.invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
+        ⟨uPc + 2, [.heapRef env.suspAddr, .heapRef env.suspAddr], locs, jhArr, ()⟩ =
+        .inl (some ⟨uPc + 3, [.heapRef env.suspAddr, .heapRef env.suspAddr, .heapRef env.suspAddr], locs, jhArr, ()⟩) := rfl
+    refine ⟨⟨uPc + 4, [.heapRef env.suspAddr], locs, jhArr, ()⟩, ?_, fun hf => by rw [hSusp] at hf; contradiction⟩
+    rw [hSusp]; simp only [↓reduceIte]
+    rw [show k + 8 = (k + 7) + 1 by omega, clpe_runJvmRes_step_inl (fuel := k + 7) hf0 rfl hUpdate]
+    rw [show k + 7 = (k + 6) + 1 by omega, clpe_step_dup (fuel := k + 6) (pc' := uPc + 2) hf1 (hpc := by omega)]
+    rw [show k + 6 = (k + 5) + 1 by omega, clpe_runJvmRes_step_inl (fuel := k + 5) hf2 rfl hGetSusp]
+    rw [show k + 5 = (k + 4) + 1 by omega, clpe_runJvmRes_step_if_acmpne_true (fuel := k + 4) (target := uPc + 5) hf3
+      (by change some (env.suspAddr == env.suspAddr) = some true; rw [beq_self_eq_true])]
+    rw [show k + 4 = (k + 3) + 1 by omega]
+    exact clpe_step_areturn (fuel := k + 3) hf4
+
+private theorem clpe_step_setter1_ref
+    {prog lamProg : List JvmInstr} {fnName argName bsmArg indyDesc op : String} {line : UInt32}
+    {argVal contVal : PVal} {prefsAddr : Nat} {txFields : List (String × PVal)}
     {env : ClpeEnv} {jh : JvmHeap PrefExt}
-    (hprog : prog = clpeSetter1Prog loadArg bsmArg indyDesc)
-    (hload : loadArg = .aload 1 ∨ loadArg = .iload 1)
+    (hprog : prog = clpeSetter1RefProg fnName argName line bsmArg indyDesc)
+    (hArgCompat : ∀ (h : JvmHooks PrefExt Unit) (jx : JvmHeap PrefExt),
+      isArrayElemCompat h jx "java/lang/Object" argVal = true)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
@@ -2567,20 +2749,29 @@ private theorem clpe_step_setter1
         runJvmRes (clpeBaseHooks env) 15 lamProg
           (initPrefJvmState [(0, argVal), (1, .heapRef env.transformAddr)] jh1) =
           some (.heapRef env.unitAddr, endLam) ∧
-        endLam.jvmHeap = jh1.set env.transformAddr (clpeTransformRecord op [recVal])) :
+        endLam.jvmHeap = jh1.set env.transformAddr (clpeTransformRecord op [argVal])) :
     ∃ endSt,
-      runJvmRes (clpeSetterHooks env bsmArg indyDesc 1 lamProg) 20 prog
+      runJvmRes (clpeSetterHooks env bsmArg indyDesc 1 lamProg) 50 prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, argVal), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
-        endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord op [recVal])) := by
+        endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord op [argVal])) := by
   subst hprog
+  rcases hPrefs with ⟨prefsObj, hPrefsGet⟩
   let hooks := clpeSetterHooks env bsmArg indyDesc 1 lamProg
   let locs := (initPrefJvmState [(0, .heapRef prefsAddr), (1, argVal), (2, contVal)] jh).locals
   let fnAddr := jh.objects.size
   let fnObj : HeapObj PrefExt := .instance "kotlin/jvm/functions/Function1" [("target", .str bsmArg), ("cap0", argVal)]
   let jh1 := (jh.alloc fnObj).2
-  have hGetFn : jh1.get? fnAddr = some fnObj := jvmHeap_get?_alloc_self jh fnObj
+  let arrObj : HeapObj PrefExt := .objArray "java/lang/Object" #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str argName, argVal]
+  let jhArr := (jh1.alloc arrObj).2
+  have hGetFn1 : jh1.get? fnAddr = some fnObj := jvmHeap_get?_alloc_self jh fnObj
+  have hGetFn : jhArr.get? fnAddr = some fnObj := clpe_jvmHeap_get?_alloc_of_some hGetFn1
+  have hTxArr : jhArr.get? env.transformAddr = some (.instance clpeClsTransform txFields) :=
+    clpe_jvmHeap_get?_alloc_of_some (clpe_jvmHeap_get?_alloc_of_some hTx)
+  have hPrefs1 : jh1.get? prefsAddr = some prefsObj := clpe_jvmHeap_get?_alloc_of_some hPrefsGet
+  have hPrefsCompat : ∀ o, isArrayElemCompat hooks (jh1.alloc o).2 "java/lang/Object" (.heapRef prefsAddr) = true := by
+    intro o; unfold isArrayElemCompat; dsimp only; rw [clpe_jvmHeap_get?_alloc_of_some hPrefs1]; rfl
   have hStepIndy : stepInstr hooks (.invokedynamic "LambdaMetafactory" bsmArg indyDesc)
       ⟨2, [argVal, .heapRef prefsAddr], locs, jh, ()⟩ =
       .inl (some ⟨3, [.heapRef fnAddr, .heapRef prefsAddr], locs, jh1, ()⟩) := by
@@ -2589,52 +2780,65 @@ private theorem clpe_step_setter1
       Sum.inl (some (JvmState.mk 3 [.heapRef a, .heapRef prefsAddr] locs h' ()))
       else Sum.inr none) = _
     rw [beq_self_eq_true]; simp only [↓reduceIte]; rfl
-  have hPrefix : ∀ (r : Option (PVal × PState)),
-      runJvmRes hooks 16 (clpeSetter1Prog loadArg bsmArg indyDesc)
-        ⟨4, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jh1, ()⟩ = r →
-      runJvmRes hooks 20 (clpeSetter1Prog loadArg bsmArg indyDesc)
-        (initPrefJvmState [(0, .heapRef prefsAddr), (1, argVal), (2, contVal)] jh) = r := by
-    intro r hr
-    rcases hload with rfl | rfl
-    · change runJvmRes hooks 20 (clpeSetter1Prog (.aload 1) bsmArg indyDesc) ⟨0, [], locs, jh, ()⟩ = r
-      rw [clpe_step_aload (fuel := 19) (pc' := 1) (locs := locs) (v := .heapRef prefsAddr) rfl rfl]
-      rw [clpe_step_aload (fuel := 18) (pc' := 2) (locs := locs) (v := argVal) rfl rfl]
-      rw [clpe_runJvmRes_step_inl (fuel := 17)
-        (instr := .invokedynamic "LambdaMetafactory" bsmArg indyDesc) rfl rfl hStepIndy]
-      rw [clpe_step_aload (fuel := 16) (pc' := 4) (locs := locs) (v := contVal) rfl rfl]
-      exact hr
-    · change runJvmRes hooks 20 (clpeSetter1Prog (.iload 1) bsmArg indyDesc) ⟨0, [], locs, jh, ()⟩ = r
-      rw [clpe_step_aload (fuel := 19) (pc' := 1) (locs := locs) (v := .heapRef prefsAddr) rfl rfl]
-      rw [clpe_step_iload (fuel := 18) (pc' := 2) (locs := locs) (v := argVal) rfl rfl]
-      rw [clpe_runJvmRes_step_inl (fuel := 17)
-        (instr := .invokedynamic "LambdaMetafactory" bsmArg indyDesc) rfl rfl hStepIndy]
-      rw [clpe_step_aload (fuel := 16) (pc' := 4) (locs := locs) (v := contVal) rfl rfl]
-      exact hr
-  refine Or.elim (Or.symm (Bool.eq_false_or_eq_true env.suspendUpdate)) (fun hSusp => ?_) (fun hSusp => ?_)
-  · have hTx1 : jh1.get? env.transformAddr = some (.instance clpeClsTransform txFields) :=
-      clpe_jvmHeap_get?_alloc_of_some hTx
-    have hStatUnit1 : jh1.getStatic? "kotlin/Unit" "INSTANCE" = none := hStatUnit
-    obtain ⟨endLam, hLamRun, hLamHeap⟩ := hLam jh1 hTx1 hStatUnit1
-    let jh2 := jh1.set env.transformAddr (clpeTransformRecord op [recVal])
-    have hUpdate : stepInstr hooks
-        (.invokeinterface clpeClsPrefs "update" "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
-        ⟨4, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jh1, ()⟩ =
-        .inl (some ⟨5, [.heapRef env.unitAddr], locs, jh2, ()⟩) := by
+  have hPrefix :
+      runJvmRes hooks 50 (clpeSetter1RefProg fnName argName line bsmArg indyDesc)
+        (initPrefJvmState [(0, .heapRef prefsAddr), (1, argVal), (2, contVal)] jh) =
+      runJvmRes hooks 23 (clpeSetter1RefProg fnName argName line bsmArg indyDesc)
+        ⟨27, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jhArr, ()⟩ := by
+    change runJvmRes hooks 50 (clpeSetter1RefProg fnName argName line bsmArg indyDesc) ⟨0, [], locs, jh, ()⟩ = _
+    rw [clpe_step_aload (fuel := 49) (pc' := 1) (locs := locs) (v := .heapRef prefsAddr) rfl rfl]
+    rw [clpe_step_aload (fuel := 48) (pc' := 2) (locs := locs) (v := argVal) rfl rfl]
+    rw [clpe_runJvmRes_step_inl (fuel := 47)
+      (instr := .invokedynamic "LambdaMetafactory" bsmArg indyDesc) rfl rfl hStepIndy]
+    rw [clpe_step_ldcStr (fuel := 46) (pc' := 4) rfl]
+    rw [clpe_step_ldcStr (fuel := 45) (pc' := 5) rfl]
+    rw [clpe_step_ldcStr (fuel := 44) (pc' := 6) rfl]
+    rw [clpe_step_iconst (fuel := 43) (pc' := 7) rfl]
+    rw [clpe_step_iconst (fuel := 42) (pc' := 8) rfl]
+    rw [clpe_step_anewarray (fuel := 41) (pc' := 9) (arr := #[.null, .null, .null, .null]) rfl]
+    rw [clpe_step_dup (fuel := 40) (pc' := 10) rfl]
+    rw [clpe_step_iconst (fuel := 39) (pc' := 11) rfl]
+    rw [clpe_step_ldcStr (fuel := 38) (pc' := 12) rfl]
+    rw [clpe_step_aastore_obj (fuel := 37) (pc' := 13) (elems' := #[.str ("$this$" ++ fnName), .null, .null, .null])
+      rfl rfl (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 36) (pc' := 14) rfl]
+    rw [clpe_step_iconst (fuel := 35) (pc' := 15) rfl]
+    rw [clpe_step_aload (fuel := 34) (pc' := 16) (locs := locs) (v := .heapRef prefsAddr) rfl rfl]
+    rw [clpe_step_aastore_obj (fuel := 33) (pc' := 17) (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .null, .null])
+      rfl (hPrefsCompat _) (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 32) (pc' := 18) rfl]
+    rw [clpe_step_iconst (fuel := 31) (pc' := 19) rfl]
+    rw [clpe_step_ldcStr (fuel := 30) (pc' := 20) rfl]
+    rw [clpe_step_aastore_obj (fuel := 29) (pc' := 21) (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str argName, .null])
+      rfl rfl (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 28) (pc' := 22) rfl]
+    rw [clpe_step_iconst (fuel := 27) (pc' := 23) rfl]
+    rw [clpe_step_aload (fuel := 26) (pc' := 24) (locs := locs) (v := argVal) rfl rfl]
+    rw [clpe_step_aastore_obj (fuel := 25) (pc' := 25) (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str argName, argVal])
+      rfl (hArgCompat _ _) (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_aload (fuel := 24) (pc' := 26) (locs := locs) (v := contVal) rfl rfl]
+    exact clpe_step_wrapContinuation (fuel := 23) (pc' := 27) rfl hCont
+  obtain ⟨endSt, hTail, hPost⟩ := clpe_step_setter_tail
+    (prog := clpeSetter1RefProg fnName argName line bsmArg indyDesc)
+    (uPc := 27) (fuel := 23) (fnAddr := fnAddr)
+    (recObj := clpeTransformRecord op [argVal]) (by omega) rfl rfl rfl rfl rfl rfl rfl rfl
+    hUnitNeSusp hTxArr hStatUnit (fun hSusp => by
+      obtain ⟨endLam, hLamRun, hLamHeap⟩ := hLam jhArr hTxArr hStatUnit
       change (if env.suspendUpdate = true then
-        Sum.inl (some (JvmState.mk 5 [.heapRef env.suspAddr] locs jh1 ()))
-        else match jh1.get? fnAddr with
+        Sum.inl (some (JvmState.mk 28 [.heapRef env.suspAddr] locs jhArr ()))
+        else match jhArr.get? fnAddr with
           | some (.instance "kotlin/jvm/functions/Function1" [("target", .str b), ("cap0", c0)]) =>
             if (b == bsmArg) = true then
               match runJvmRes (clpeBaseHooks env) 15 lamProg
-                  (initPrefJvmState [(0, c0), (1, .heapRef env.transformAddr)] jh1) with
-              | some (rv, es) => Sum.inl (some (JvmState.mk 5 [rv] locs es.jvmHeap ()))
+                  (initPrefJvmState [(0, c0), (1, .heapRef env.transformAddr)] jhArr) with
+              | some (rv, es) => Sum.inl (some (JvmState.mk 28 [rv] locs es.jvmHeap ()))
               | none => Sum.inr none
             else Sum.inr none
           | some (.instance "kotlin/jvm/functions/Function1" [("target", .str b), ("cap0", c0), ("cap1", c1)]) =>
             if (b == bsmArg) = true then
               match runJvmRes (clpeBaseHooks env) 15 lamProg
-                  (initPrefJvmState [(0, c0), (1, c1), (2, .heapRef env.transformAddr)] jh1) with
-              | some (rv, es) => Sum.inl (some (JvmState.mk 5 [rv] locs es.jvmHeap ()))
+                  (initPrefJvmState [(0, c0), (1, c1), (2, .heapRef env.transformAddr)] jhArr) with
+              | some (rv, es) => Sum.inl (some (JvmState.mk 28 [rv] locs es.jvmHeap ()))
               | none => Sum.inr none
             else Sum.inr none
           | _ => Sum.inr none) = _
@@ -2642,67 +2846,157 @@ private theorem clpe_step_setter1
       rw [hGetFn]; dsimp only [fnObj]
       change (if (bsmArg == bsmArg) = true then
         match runJvmRes (clpeBaseHooks env) 15 lamProg
-            (initPrefJvmState [(0, argVal), (1, .heapRef env.transformAddr)] jh1) with
-        | some (rv, es) => Sum.inl (some (JvmState.mk 5 [rv] locs es.jvmHeap ()))
+            (initPrefJvmState [(0, argVal), (1, .heapRef env.transformAddr)] jhArr) with
+        | some (rv, es) => Sum.inl (some (JvmState.mk 28 [rv] locs es.jvmHeap ()))
         | none => Sum.inr none
         else Sum.inr none) = _
       rw [beq_self_eq_true]; simp only [↓reduceIte]
-      rw [hLamRun]; dsimp only
-      rw [hLamHeap]
-    have hGetSusp6 : stepInstr hooks
-        (.invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
-        ⟨6, [.heapRef env.unitAddr, .heapRef env.unitAddr], locs, jh2, ()⟩ =
-        .inl (some ⟨7, [.heapRef env.suspAddr, .heapRef env.unitAddr, .heapRef env.unitAddr], locs, jh2, ()⟩) := rfl
-    have hStatUnit2 : jh2.getStatic? "kotlin/Unit" "INSTANCE" = none := by
-      rw [clpe_jvmHeap_getStatic?_set]; exact hStatUnit1
-    have hRefNe : JvmVal.refEq? hooks.beqRefExt (.heapRef env.unitAddr) (.heapRef env.suspAddr)
-        hooks.extDisjointFromHeap = some false := by
-      change some (env.unitAddr == env.suspAddr) = some false
-      rw [beq_eq_false_iff_ne.mpr hUnitNeSusp]
-    refine ⟨⟨11, [.heapRef env.unitAddr], locs, jh2, ()⟩, ?_, fun _ => clpe_jvmHeap_get?_set_self hTx1⟩
-    rw [hSusp]; simp only [Bool.false_eq_true, ↓reduceIte]
-    refine hPrefix _ ?_
-    rw [clpe_runJvmRes_step_inl (fuel := 15)
-      (instr := .invokeinterface clpeClsPrefs "update"
-        "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") rfl rfl hUpdate]
-    rw [clpe_step_dup (fuel := 14) (pc' := 6) rfl]
-    rw [clpe_runJvmRes_step_inl (fuel := 13)
-      (instr := .invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
-      rfl rfl hGetSusp6]
-    rw [clpe_runJvmRes_step_if_acmpne_false (fuel := 12) (target := 9) rfl hRefNe]
-    rw [clpe_step_pop (fuel := 11) (pc' := 10) rfl]
-    rw [clpe_step_getstatic_none (fuel := 10) (pc' := 11) (v := .heapRef env.unitAddr) rfl hStatUnit2 rfl]
-    exact clpe_step_areturn (fuel := 9) rfl
-  · have hUpdate : stepInstr hooks
-        (.invokeinterface clpeClsPrefs "update" "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
-        ⟨4, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jh1, ()⟩ =
-        .inl (some ⟨5, [.heapRef env.suspAddr], locs, jh1, ()⟩) := by
+      rw [hLamRun]; dsimp only; rw [hLamHeap])
+  exact ⟨endSt, hPrefix.trans hTail, hPost⟩
+
+private theorem clpe_step_setter1_bool
+    {prog lamProg : List JvmInstr} {fnName argName bsmArg indyDesc op : String} {line : UInt32}
+    {b : Bool} {contVal : PVal} {prefsAddr : Nat} {txFields : List (String × PVal)}
+    {env : ClpeEnv} {jh : JvmHeap PrefExt}
+    (hprog : prog = clpeSetter1BoolProg fnName argName line bsmArg indyDesc)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
+    (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
+    (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
+    (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
+    (hLam : ∀ (jh1 : JvmHeap PrefExt),
+      jh1.get? env.transformAddr = some (.instance clpeClsTransform txFields) →
+      jh1.getStatic? "kotlin/Unit" "INSTANCE" = none →
+      ∃ endLam,
+        runJvmRes (clpeBaseHooks env) 15 lamProg
+          (initPrefJvmState [(0, .bool b), (1, .heapRef env.transformAddr)] jh1) =
+          some (.heapRef env.unitAddr, endLam) ∧
+        endLam.jvmHeap = jh1.set env.transformAddr (clpeTransformRecord op [.bool b])) :
+    ∃ endSt,
+      runJvmRes (clpeSetterHooks env bsmArg indyDesc 1 lamProg) 50 prog
+        (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh) =
+        some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
+      (env.suspendUpdate = false →
+        endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord op [.bool b])) := by
+  subst hprog
+  rcases hPrefs with ⟨prefsObj, hPrefsGet⟩
+  let hooks := clpeSetterHooks env bsmArg indyDesc 1 lamProg
+  let locs := (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh).locals
+  let fnAddr := jh.objects.size
+  let fnObj : HeapObj PrefExt := .instance "kotlin/jvm/functions/Function1" [("target", .str bsmArg), ("cap0", .bool b)]
+  let jh1 := (jh.alloc fnObj).2
+  let jhA3 := (jh1.alloc (.objArray "java/lang/Object" #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str argName, .null])).2
+  let arrObj : HeapObj PrefExt := .objArray "java/lang/Object" #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str argName, .boxedBool b]
+  let jhArr := (jh1.alloc arrObj).2
+  have hGetFn1 : jh1.get? fnAddr = some fnObj := jvmHeap_get?_alloc_self jh fnObj
+  have hGetFn : jhArr.get? fnAddr = some fnObj := clpe_jvmHeap_get?_alloc_of_some hGetFn1
+  have hTxArr : jhArr.get? env.transformAddr = some (.instance clpeClsTransform txFields) :=
+    clpe_jvmHeap_get?_alloc_of_some (clpe_jvmHeap_get?_alloc_of_some hTx)
+  have hPrefs1 : jh1.get? prefsAddr = some prefsObj := clpe_jvmHeap_get?_alloc_of_some hPrefsGet
+  have hPrefsCompat : ∀ o, isArrayElemCompat hooks (jh1.alloc o).2 "java/lang/Object" (.heapRef prefsAddr) = true := by
+    intro o; unfold isArrayElemCompat; dsimp only; rw [clpe_jvmHeap_get?_alloc_of_some hPrefs1]; rfl
+  have hStepIndy : stepInstr hooks (.invokedynamic "LambdaMetafactory" bsmArg indyDesc)
+      ⟨2, [.bool b, .heapRef prefsAddr], locs, jh, ()⟩ =
+      .inl (some ⟨3, [.heapRef fnAddr, .heapRef prefsAddr], locs, jh1, ()⟩) := by
+    change (if (indyDesc == indyDesc) = true then
+      let (a, h') := jh.alloc (.instance "kotlin/jvm/functions/Function1" [("target", .str bsmArg), ("cap0", .bool b)])
+      Sum.inl (some (JvmState.mk 3 [.heapRef a, .heapRef prefsAddr] locs h' ()))
+      else Sum.inr none) = _
+    rw [beq_self_eq_true]; simp only [↓reduceIte]; rfl
+  have hBox24 : ∀ stk,
+      stepInstr hooks (.invokestatic "java/lang/Boolean" "valueOf" "(Z)Ljava/lang/Boolean;")
+        ⟨24, .bool b :: stk, locs, jhA3, ()⟩ =
+        .inl (some ⟨25, .boxedBool b :: stk, locs, jhA3, ()⟩) := by
+    intro stk
+    change Sum.inl (some (JvmState.mk 25 (.boxedBool ((if b then (1 : UInt32) else 0) != 0) :: stk) locs jhA3 ())) = _
+    rw [clpe_bool_asI32_bne_zero]
+  have hPrefix :
+      runJvmRes hooks 50 (clpeSetter1BoolProg fnName argName line bsmArg indyDesc)
+        (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh) =
+      runJvmRes hooks 22 (clpeSetter1BoolProg fnName argName line bsmArg indyDesc)
+        ⟨28, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jhArr, ()⟩ := by
+    change runJvmRes hooks 50 (clpeSetter1BoolProg fnName argName line bsmArg indyDesc) ⟨0, [], locs, jh, ()⟩ = _
+    rw [clpe_step_aload (fuel := 49) (pc' := 1) (locs := locs) (v := .heapRef prefsAddr) rfl rfl]
+    rw [clpe_step_iload (fuel := 48) (pc' := 2) (locs := locs) (v := .bool b) rfl rfl]
+    rw [clpe_runJvmRes_step_inl (fuel := 47)
+      (instr := .invokedynamic "LambdaMetafactory" bsmArg indyDesc) rfl rfl hStepIndy]
+    rw [clpe_step_ldcStr (fuel := 46) (pc' := 4) rfl]
+    rw [clpe_step_ldcStr (fuel := 45) (pc' := 5) rfl]
+    rw [clpe_step_ldcStr (fuel := 44) (pc' := 6) rfl]
+    rw [clpe_step_iconst (fuel := 43) (pc' := 7) rfl]
+    rw [clpe_step_iconst (fuel := 42) (pc' := 8) rfl]
+    rw [clpe_step_anewarray (fuel := 41) (pc' := 9) (arr := #[.null, .null, .null, .null]) rfl]
+    rw [clpe_step_dup (fuel := 40) (pc' := 10) rfl]
+    rw [clpe_step_iconst (fuel := 39) (pc' := 11) rfl]
+    rw [clpe_step_ldcStr (fuel := 38) (pc' := 12) rfl]
+    rw [clpe_step_aastore_obj (fuel := 37) (pc' := 13) (elems' := #[.str ("$this$" ++ fnName), .null, .null, .null])
+      rfl rfl (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 36) (pc' := 14) rfl]
+    rw [clpe_step_iconst (fuel := 35) (pc' := 15) rfl]
+    rw [clpe_step_aload (fuel := 34) (pc' := 16) (locs := locs) (v := .heapRef prefsAddr) rfl rfl]
+    rw [clpe_step_aastore_obj (fuel := 33) (pc' := 17) (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .null, .null])
+      rfl (hPrefsCompat _) (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 32) (pc' := 18) rfl]
+    rw [clpe_step_iconst (fuel := 31) (pc' := 19) rfl]
+    rw [clpe_step_ldcStr (fuel := 30) (pc' := 20) rfl]
+    rw [clpe_step_aastore_obj (fuel := 29) (pc' := 21) (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str argName, .null])
+      rfl rfl (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 28) (pc' := 22) rfl]
+    rw [clpe_step_iconst (fuel := 27) (pc' := 23) rfl]
+    rw [clpe_step_iload (fuel := 26) (pc' := 24) (locs := locs) (v := .bool b) rfl rfl]
+    rw [clpe_runJvmRes_step_inl (fuel := 25)
+      (instr := .invokestatic "java/lang/Boolean" "valueOf" "(Z)Ljava/lang/Boolean;") rfl rfl (hBox24 _)]
+    rw [clpe_step_aastore_obj (fuel := 24) (pc' := 26) (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str argName, .boxedBool b])
+      rfl rfl (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_aload (fuel := 23) (pc' := 27) (locs := locs) (v := contVal) rfl rfl]
+    exact clpe_step_wrapContinuation (fuel := 22) (pc' := 28) rfl hCont
+  obtain ⟨endSt, hTail, hPost⟩ := clpe_step_setter_tail
+    (prog := clpeSetter1BoolProg fnName argName line bsmArg indyDesc)
+    (uPc := 28) (fuel := 22) (fnAddr := fnAddr)
+    (recObj := clpeTransformRecord op [.bool b]) (by omega) rfl rfl rfl rfl rfl rfl rfl rfl
+    hUnitNeSusp hTxArr hStatUnit (fun hSusp => by
+      obtain ⟨endLam, hLamRun, hLamHeap⟩ := hLam jhArr hTxArr hStatUnit
       change (if env.suspendUpdate = true then
-        Sum.inl (some (JvmState.mk 5 [.heapRef env.suspAddr] locs jh1 ())) else _) = _
-      rw [hSusp]; simp only [↓reduceIte]
-    have hGetSusp6 : stepInstr hooks
-        (.invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
-        ⟨6, [.heapRef env.suspAddr, .heapRef env.suspAddr], locs, jh1, ()⟩ =
-        .inl (some ⟨7, [.heapRef env.suspAddr, .heapRef env.suspAddr, .heapRef env.suspAddr], locs, jh1, ()⟩) := rfl
-    refine ⟨⟨8, [.heapRef env.suspAddr], locs, jh1, ()⟩, ?_, fun hf => by rw [hSusp] at hf; contradiction⟩
-    rw [hSusp]; simp only [↓reduceIte]
-    refine hPrefix _ ?_
-    rw [clpe_runJvmRes_step_inl (fuel := 15)
-      (instr := .invokeinterface clpeClsPrefs "update"
-        "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") rfl rfl hUpdate]
-    rw [clpe_step_dup (fuel := 14) (pc' := 6) rfl]
-    rw [clpe_runJvmRes_step_inl (fuel := 13)
-      (instr := .invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
-      rfl rfl hGetSusp6]
-    rw [clpe_runJvmRes_step_if_acmpne_true (fuel := 12) (target := 9) rfl
-      (by change some (env.suspAddr == env.suspAddr) = some true; rw [beq_self_eq_true])]
-    exact clpe_step_areturn (fuel := 11) rfl
+        Sum.inl (some (JvmState.mk 29 [.heapRef env.suspAddr] locs jhArr ()))
+        else match jhArr.get? fnAddr with
+          | some (.instance "kotlin/jvm/functions/Function1" [("target", .str b'), ("cap0", c0)]) =>
+            if (b' == bsmArg) = true then
+              match runJvmRes (clpeBaseHooks env) 15 lamProg
+                  (initPrefJvmState [(0, c0), (1, .heapRef env.transformAddr)] jhArr) with
+              | some (rv, es) => Sum.inl (some (JvmState.mk 29 [rv] locs es.jvmHeap ()))
+              | none => Sum.inr none
+            else Sum.inr none
+          | some (.instance "kotlin/jvm/functions/Function1" [("target", .str b'), ("cap0", c0), ("cap1", c1)]) =>
+            if (b' == bsmArg) = true then
+              match runJvmRes (clpeBaseHooks env) 15 lamProg
+                  (initPrefJvmState [(0, c0), (1, c1), (2, .heapRef env.transformAddr)] jhArr) with
+              | some (rv, es) => Sum.inl (some (JvmState.mk 29 [rv] locs es.jvmHeap ()))
+              | none => Sum.inr none
+            else Sum.inr none
+          | _ => Sum.inr none) = _
+      rw [hSusp]; simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [hGetFn]; dsimp only [fnObj]
+      change (if (bsmArg == bsmArg) = true then
+        match runJvmRes (clpeBaseHooks env) 15 lamProg
+            (initPrefJvmState [(0, .bool b), (1, .heapRef env.transformAddr)] jhArr) with
+        | some (rv, es) => Sum.inl (some (JvmState.mk 29 [rv] locs es.jvmHeap ()))
+        | none => Sum.inr none
+        else Sum.inr none) = _
+      rw [beq_self_eq_true]; simp only [↓reduceIte]
+      rw [hLamRun]; dsimp only; rw [hLamHeap])
+  exact ⟨endSt, hPrefix.trans hTail, hPost⟩
 
 private theorem clpe_step_setter2
-    {prog lamProg : List JvmInstr} {bsmArg indyDesc op : String}
+    {prog lamProg : List JvmInstr} {fnName bsmArg indyDesc op : String} {line : UInt32}
     {arg0 arg1 contVal : PVal} {prefsAddr : Nat} {txFields : List (String × PVal)}
     {env : ClpeEnv} {jh : JvmHeap PrefExt}
-    (hprog : prog = clpeSetter2Prog bsmArg indyDesc)
+    (hprog : prog = clpeSetter2Prog fnName line bsmArg indyDesc)
+    (hArg0Compat : ∀ (h : JvmHooks PrefExt Unit) (jx : JvmHeap PrefExt),
+      isArrayElemCompat h jx "java/lang/Object" arg0 = true)
+    (hArg1Compat : ∀ (h : JvmHooks PrefExt Unit) (jx : JvmHeap PrefExt),
+      isArrayElemCompat h jx "java/lang/Object" arg1 = true)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
@@ -2715,19 +3009,29 @@ private theorem clpe_step_setter2
           some (.heapRef env.unitAddr, endLam) ∧
         endLam.jvmHeap = jh1.set env.transformAddr (clpeTransformRecord op [arg0, arg1])) :
     ∃ endSt,
-      runJvmRes (clpeSetterHooks env bsmArg indyDesc 2 lamProg) 20 prog
+      runJvmRes (clpeSetterHooks env bsmArg indyDesc 2 lamProg) 60 prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, arg0), (2, arg1), (3, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord op [arg0, arg1])) := by
   subst hprog
+  rcases hPrefs with ⟨prefsObj, hPrefsGet⟩
   let hooks := clpeSetterHooks env bsmArg indyDesc 2 lamProg
   let locs := (initPrefJvmState [(0, .heapRef prefsAddr), (1, arg0), (2, arg1), (3, contVal)] jh).locals
   let fnAddr := jh.objects.size
   let fnObj : HeapObj PrefExt :=
     .instance "kotlin/jvm/functions/Function1" [("target", .str bsmArg), ("cap0", arg0), ("cap1", arg1)]
   let jh1 := (jh.alloc fnObj).2
-  have hGetFn : jh1.get? fnAddr = some fnObj := jvmHeap_get?_alloc_self jh fnObj
+  let arrObj : HeapObj PrefExt :=
+    .objArray "java/lang/Object" #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str "expected", arg0, .str "newValue", arg1]
+  let jhArr := (jh1.alloc arrObj).2
+  have hGetFn1 : jh1.get? fnAddr = some fnObj := jvmHeap_get?_alloc_self jh fnObj
+  have hGetFn : jhArr.get? fnAddr = some fnObj := clpe_jvmHeap_get?_alloc_of_some hGetFn1
+  have hTxArr : jhArr.get? env.transformAddr = some (.instance clpeClsTransform txFields) :=
+    clpe_jvmHeap_get?_alloc_of_some (clpe_jvmHeap_get?_alloc_of_some hTx)
+  have hPrefs1 : jh1.get? prefsAddr = some prefsObj := clpe_jvmHeap_get?_alloc_of_some hPrefsGet
+  have hPrefsCompat : ∀ o, isArrayElemCompat hooks (jh1.alloc o).2 "java/lang/Object" (.heapRef prefsAddr) = true := by
+    intro o; unfold isArrayElemCompat; dsimp only; rw [clpe_jvmHeap_get?_alloc_of_some hPrefs1]; rfl
   have hStepIndy : stepInstr hooks (.invokedynamic "LambdaMetafactory" bsmArg indyDesc)
       ⟨3, [arg1, arg0, .heapRef prefsAddr], locs, jh, ()⟩ =
       .inl (some ⟨4, [.heapRef fnAddr, .heapRef prefsAddr], locs, jh1, ()⟩) := by
@@ -2737,45 +3041,82 @@ private theorem clpe_step_setter2
       Sum.inl (some (JvmState.mk 4 [.heapRef a, .heapRef prefsAddr] locs h' ()))
       else Sum.inr none) = _
     rw [beq_self_eq_true]; simp only [↓reduceIte]; rfl
-  have hPrefix : ∀ (r : Option (PVal × PState)),
-      runJvmRes hooks 15 (clpeSetter2Prog bsmArg indyDesc)
-        ⟨5, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jh1, ()⟩ = r →
-      runJvmRes hooks 20 (clpeSetter2Prog bsmArg indyDesc)
-        (initPrefJvmState [(0, .heapRef prefsAddr), (1, arg0), (2, arg1), (3, contVal)] jh) = r := by
-    intro r hr
-    change runJvmRes hooks 20 (clpeSetter2Prog bsmArg indyDesc) ⟨0, [], locs, jh, ()⟩ = r
-    rw [clpe_step_aload (fuel := 19) (pc' := 1) (locs := locs) (v := .heapRef prefsAddr) rfl rfl]
-    rw [clpe_step_aload (fuel := 18) (pc' := 2) (locs := locs) (v := arg0) rfl rfl]
-    rw [clpe_step_aload (fuel := 17) (pc' := 3) (locs := locs) (v := arg1) rfl rfl]
-    rw [clpe_runJvmRes_step_inl (fuel := 16)
+  have hPrefix :
+      runJvmRes hooks 60 (clpeSetter2Prog fnName line bsmArg indyDesc)
+        (initPrefJvmState [(0, .heapRef prefsAddr), (1, arg0), (2, arg1), (3, contVal)] jh) =
+      runJvmRes hooks 24 (clpeSetter2Prog fnName line bsmArg indyDesc)
+        ⟨36, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jhArr, ()⟩ := by
+    change runJvmRes hooks 60 (clpeSetter2Prog fnName line bsmArg indyDesc) ⟨0, [], locs, jh, ()⟩ = _
+    rw [clpe_step_aload (fuel := 59) (pc' := 1) (locs := locs) (v := .heapRef prefsAddr) rfl rfl]
+    rw [clpe_step_aload (fuel := 58) (pc' := 2) (locs := locs) (v := arg0) rfl rfl]
+    rw [clpe_step_aload (fuel := 57) (pc' := 3) (locs := locs) (v := arg1) rfl rfl]
+    rw [clpe_runJvmRes_step_inl (fuel := 56)
       (instr := .invokedynamic "LambdaMetafactory" bsmArg indyDesc) rfl rfl hStepIndy]
-    rw [clpe_step_aload (fuel := 15) (pc' := 5) (locs := locs) (v := contVal) rfl rfl]
-    exact hr
-  refine Or.elim (Or.symm (Bool.eq_false_or_eq_true env.suspendUpdate)) (fun hSusp => ?_) (fun hSusp => ?_)
-  · have hTx1 : jh1.get? env.transformAddr = some (.instance clpeClsTransform txFields) :=
-      clpe_jvmHeap_get?_alloc_of_some hTx
-    have hStatUnit1 : jh1.getStatic? "kotlin/Unit" "INSTANCE" = none := hStatUnit
-    obtain ⟨endLam, hLamRun, hLamHeap⟩ := hLam jh1 hTx1 hStatUnit1
-    let jh2 := jh1.set env.transformAddr (clpeTransformRecord op [arg0, arg1])
-    have hUpdate : stepInstr hooks
-        (.invokeinterface clpeClsPrefs "update" "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
-        ⟨5, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jh1, ()⟩ =
-        .inl (some ⟨6, [.heapRef env.unitAddr], locs, jh2, ()⟩) := by
+    rw [clpe_step_ldcStr (fuel := 55) (pc' := 5) rfl]
+    rw [clpe_step_ldcStr (fuel := 54) (pc' := 6) rfl]
+    rw [clpe_step_ldcStr (fuel := 53) (pc' := 7) rfl]
+    rw [clpe_step_iconst (fuel := 52) (pc' := 8) rfl]
+    rw [clpe_step_iconst (fuel := 51) (pc' := 9) rfl]
+    rw [clpe_step_anewarray (fuel := 50) (pc' := 10) (arr := #[.null, .null, .null, .null, .null, .null]) rfl]
+    rw [clpe_step_dup (fuel := 49) (pc' := 11) rfl]
+    rw [clpe_step_iconst (fuel := 48) (pc' := 12) rfl]
+    rw [clpe_step_ldcStr (fuel := 47) (pc' := 13) rfl]
+    rw [clpe_step_aastore_obj (fuel := 46) (pc' := 14)
+      (elems' := #[.str ("$this$" ++ fnName), .null, .null, .null, .null, .null])
+      rfl rfl (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 45) (pc' := 15) rfl]
+    rw [clpe_step_iconst (fuel := 44) (pc' := 16) rfl]
+    rw [clpe_step_aload (fuel := 43) (pc' := 17) (locs := locs) (v := .heapRef prefsAddr) rfl rfl]
+    rw [clpe_step_aastore_obj (fuel := 42) (pc' := 18)
+      (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .null, .null, .null, .null])
+      rfl (hPrefsCompat _) (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 41) (pc' := 19) rfl]
+    rw [clpe_step_iconst (fuel := 40) (pc' := 20) rfl]
+    rw [clpe_step_ldcStr (fuel := 39) (pc' := 21) rfl]
+    rw [clpe_step_aastore_obj (fuel := 38) (pc' := 22)
+      (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str "expected", .null, .null, .null])
+      rfl rfl (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 37) (pc' := 23) rfl]
+    rw [clpe_step_iconst (fuel := 36) (pc' := 24) rfl]
+    rw [clpe_step_aload (fuel := 35) (pc' := 25) (locs := locs) (v := arg0) rfl rfl]
+    rw [clpe_step_aastore_obj (fuel := 34) (pc' := 26)
+      (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str "expected", arg0, .null, .null])
+      rfl (hArg0Compat _ _) (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 33) (pc' := 27) rfl]
+    rw [clpe_step_iconst (fuel := 32) (pc' := 28) rfl]
+    rw [clpe_step_ldcStr (fuel := 31) (pc' := 29) rfl]
+    rw [clpe_step_aastore_obj (fuel := 30) (pc' := 30)
+      (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str "expected", arg0, .str "newValue", .null])
+      rfl rfl (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_dup (fuel := 29) (pc' := 31) rfl]
+    rw [clpe_step_iconst (fuel := 28) (pc' := 32) rfl]
+    rw [clpe_step_aload (fuel := 27) (pc' := 33) (locs := locs) (v := arg1) rfl rfl]
+    rw [clpe_step_aastore_obj (fuel := 26) (pc' := 34)
+      (elems' := #[.str ("$this$" ++ fnName), .heapRef prefsAddr, .str "expected", arg0, .str "newValue", arg1])
+      rfl (hArg1Compat _ _) (jvmHeap_get?_alloc_self jh1 _), clpe_jvmHeap_set_alloc_self]
+    rw [clpe_step_aload (fuel := 25) (pc' := 35) (locs := locs) (v := contVal) rfl rfl]
+    exact clpe_step_wrapContinuation (fuel := 24) (pc' := 36) rfl hCont
+  obtain ⟨endSt, hTail, hPost⟩ := clpe_step_setter_tail
+    (prog := clpeSetter2Prog fnName line bsmArg indyDesc)
+    (uPc := 36) (fuel := 24) (fnAddr := fnAddr)
+    (recObj := clpeTransformRecord op [arg0, arg1]) (by omega) rfl rfl rfl rfl rfl rfl rfl rfl
+    hUnitNeSusp hTxArr hStatUnit (fun hSusp => by
+      obtain ⟨endLam, hLamRun, hLamHeap⟩ := hLam jhArr hTxArr hStatUnit
       change (if env.suspendUpdate = true then
-        Sum.inl (some (JvmState.mk 6 [.heapRef env.suspAddr] locs jh1 ()))
-        else match jh1.get? fnAddr with
+        Sum.inl (some (JvmState.mk 37 [.heapRef env.suspAddr] locs jhArr ()))
+        else match jhArr.get? fnAddr with
           | some (.instance "kotlin/jvm/functions/Function1" [("target", .str b), ("cap0", c0)]) =>
             if (b == bsmArg) = true then
               match runJvmRes (clpeBaseHooks env) 15 lamProg
-                  (initPrefJvmState [(0, c0), (1, .heapRef env.transformAddr)] jh1) with
-              | some (rv, es) => Sum.inl (some (JvmState.mk 6 [rv] locs es.jvmHeap ()))
+                  (initPrefJvmState [(0, c0), (1, .heapRef env.transformAddr)] jhArr) with
+              | some (rv, es) => Sum.inl (some (JvmState.mk 37 [rv] locs es.jvmHeap ()))
               | none => Sum.inr none
             else Sum.inr none
           | some (.instance "kotlin/jvm/functions/Function1" [("target", .str b), ("cap0", c0), ("cap1", c1)]) =>
             if (b == bsmArg) = true then
               match runJvmRes (clpeBaseHooks env) 15 lamProg
-                  (initPrefJvmState [(0, c0), (1, c1), (2, .heapRef env.transformAddr)] jh1) with
-              | some (rv, es) => Sum.inl (some (JvmState.mk 6 [rv] locs es.jvmHeap ()))
+                  (initPrefJvmState [(0, c0), (1, c1), (2, .heapRef env.transformAddr)] jhArr) with
+              | some (rv, es) => Sum.inl (some (JvmState.mk 37 [rv] locs es.jvmHeap ()))
               | none => Sum.inr none
             else Sum.inr none
           | _ => Sum.inr none) = _
@@ -2783,65 +3124,19 @@ private theorem clpe_step_setter2
       rw [hGetFn]; dsimp only [fnObj]
       change (if (bsmArg == bsmArg) = true then
         match runJvmRes (clpeBaseHooks env) 15 lamProg
-            (initPrefJvmState [(0, arg0), (1, arg1), (2, .heapRef env.transformAddr)] jh1) with
-        | some (rv, es) => Sum.inl (some (JvmState.mk 6 [rv] locs es.jvmHeap ()))
+            (initPrefJvmState [(0, arg0), (1, arg1), (2, .heapRef env.transformAddr)] jhArr) with
+        | some (rv, es) => Sum.inl (some (JvmState.mk 37 [rv] locs es.jvmHeap ()))
         | none => Sum.inr none
         else Sum.inr none) = _
       rw [beq_self_eq_true]; simp only [↓reduceIte]
-      rw [hLamRun]; dsimp only
-      rw [hLamHeap]
-    have hGetSusp7 : stepInstr hooks
-        (.invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
-        ⟨7, [.heapRef env.unitAddr, .heapRef env.unitAddr], locs, jh2, ()⟩ =
-        .inl (some ⟨8, [.heapRef env.suspAddr, .heapRef env.unitAddr, .heapRef env.unitAddr], locs, jh2, ()⟩) := rfl
-    have hStatUnit2 : jh2.getStatic? "kotlin/Unit" "INSTANCE" = none := by
-      rw [clpe_jvmHeap_getStatic?_set]; exact hStatUnit1
-    have hRefNe : JvmVal.refEq? hooks.beqRefExt (.heapRef env.unitAddr) (.heapRef env.suspAddr)
-        hooks.extDisjointFromHeap = some false := by
-      change some (env.unitAddr == env.suspAddr) = some false
-      rw [beq_eq_false_iff_ne.mpr hUnitNeSusp]
-    refine ⟨⟨12, [.heapRef env.unitAddr], locs, jh2, ()⟩, ?_, fun _ => clpe_jvmHeap_get?_set_self hTx1⟩
-    rw [hSusp]; simp only [Bool.false_eq_true, ↓reduceIte]
-    refine hPrefix _ ?_
-    rw [clpe_runJvmRes_step_inl (fuel := 14)
-      (instr := .invokeinterface clpeClsPrefs "update"
-        "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") rfl rfl hUpdate]
-    rw [clpe_step_dup (fuel := 13) (pc' := 7) rfl]
-    rw [clpe_runJvmRes_step_inl (fuel := 12)
-      (instr := .invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
-      rfl rfl hGetSusp7]
-    rw [clpe_runJvmRes_step_if_acmpne_false (fuel := 11) (target := 10) rfl hRefNe]
-    rw [clpe_step_pop (fuel := 10) (pc' := 11) rfl]
-    rw [clpe_step_getstatic_none (fuel := 9) (pc' := 12) (v := .heapRef env.unitAddr) rfl hStatUnit2 rfl]
-    exact clpe_step_areturn (fuel := 8) rfl
-  · have hUpdate : stepInstr hooks
-        (.invokeinterface clpeClsPrefs "update" "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
-        ⟨5, [contVal, .heapRef fnAddr, .heapRef prefsAddr], locs, jh1, ()⟩ =
-        .inl (some ⟨6, [.heapRef env.suspAddr], locs, jh1, ()⟩) := by
-      change (if env.suspendUpdate = true then
-        Sum.inl (some (JvmState.mk 6 [.heapRef env.suspAddr] locs jh1 ())) else _) = _
-      rw [hSusp]; simp only [↓reduceIte]
-    have hGetSusp7 : stepInstr hooks
-        (.invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
-        ⟨7, [.heapRef env.suspAddr, .heapRef env.suspAddr], locs, jh1, ()⟩ =
-        .inl (some ⟨8, [.heapRef env.suspAddr, .heapRef env.suspAddr, .heapRef env.suspAddr], locs, jh1, ()⟩) := rfl
-    refine ⟨⟨9, [.heapRef env.suspAddr], locs, jh1, ()⟩, ?_, fun hf => by rw [hSusp] at hf; contradiction⟩
-    rw [hSusp]; simp only [↓reduceIte]
-    refine hPrefix _ ?_
-    rw [clpe_runJvmRes_step_inl (fuel := 14)
-      (instr := .invokeinterface clpeClsPrefs "update"
-        "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") rfl rfl hUpdate]
-    rw [clpe_step_dup (fuel := 13) (pc' := 7) rfl]
-    rw [clpe_runJvmRes_step_inl (fuel := 12)
-      (instr := .invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;")
-      rfl rfl hGetSusp7]
-    rw [clpe_runJvmRes_step_if_acmpne_true (fuel := 11) (target := 10) rfl
-      (by change some (env.suspAddr == env.suspAddr) = some true; rw [beq_self_eq_true])]
-    exact clpe_step_areturn (fuel := 10) rfl
+      rw [hLamRun]; dsimp only; rw [hLamHeap])
+  exact ⟨endSt, hPrefix.trans hTail, hPost⟩
 
 theorem composeLifePreferencesKt_setAlgorithmChoice_equiv
     (prefsAddr : Nat) (a : AlgorithmTypeModel) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -2851,18 +3146,20 @@ theorem composeLifePreferencesKt_setAlgorithmChoice_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setAlgorithmChoice$lambda$0:(Lcom/alexvanyo/composelife/preferences/AlgorithmType;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/preferences/AlgorithmType;)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setAlgorithmChoice_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setAlgorithmChoice_prog
+        50 ComposeLifePreferencesKt_setAlgorithmChoice_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .ext (.alg a)), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setAlgorithmChoice" [.ext (.alg a)])) :=
-  clpe_step_setter1 rfl (.inl rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_ref rfl (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setAlgorithmChoice_lambda_0_equiv a env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setCurrentShapeType_equiv
     (prefsAddr : Nat) (c : CurrentShapeTypeModel) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -2872,18 +3169,20 @@ theorem composeLifePreferencesKt_setCurrentShapeType_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setCurrentShapeType$lambda$0:(Lcom/alexvanyo/composelife/preferences/CurrentShapeType;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/preferences/CurrentShapeType;)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setCurrentShapeType_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setCurrentShapeType_prog
+        50 ComposeLifePreferencesKt_setCurrentShapeType_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .ext (.shapeType c)), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setCurrentShapeType" [.ext (.shapeType c)])) :=
-  clpe_step_setter1 rfl (.inl rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_ref rfl (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setCurrentShapeType_lambda_0_equiv c env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setDarkThemeConfig_equiv
     (prefsAddr : Nat) (d : DarkThemeConfigModel) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -2893,12 +3192,12 @@ theorem composeLifePreferencesKt_setDarkThemeConfig_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setDarkThemeConfig$lambda$0:(Lcom/alexvanyo/composelife/preferences/DarkThemeConfig;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/preferences/DarkThemeConfig;)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setDarkThemeConfig_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setDarkThemeConfig_prog
+        50 ComposeLifePreferencesKt_setDarkThemeConfig_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .ext (.dark d)), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setDarkThemeConfig" [.ext (.dark d)])) :=
-  clpe_step_setter1 rfl (.inl rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_ref rfl (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setDarkThemeConfig_lambda_0_equiv d env.transformAddr txFields env jh1 hTx1 hSU1)
 
@@ -2906,6 +3205,8 @@ theorem composeLifePreferencesKt_setRoundRectangleConfig_equiv
     (prefsAddr : Nat) (expected : Option (PrefSessionValue RoundRectangleModel))
     (newVal : PrefSessionValue RoundRectangleModel) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -2915,13 +3216,13 @@ theorem composeLifePreferencesKt_setRoundRectangleConfig_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setRoundRectangleConfig$lambda$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Lkotlin/jvm/functions/Function1;"
           2 ComposeLifePreferencesKt_setRoundRectangleConfig_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setRoundRectangleConfig_prog
+        60 ComposeLifePreferencesKt_setRoundRectangleConfig_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, optSvRRToVal expected), (2, .ext (.svRR newVal)), (3, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr =
           some (clpeTransformRecord "setRoundRectangleConfig" [optSvRRToVal expected, .ext (.svRR newVal)])) :=
-  clpe_step_setter2 rfl hUnitNeSusp hTx hStatUnit
+  clpe_step_setter2 rfl (fun _ _ => by cases expected <;> rfl) (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setRoundRectangleConfig_lambda_0_equiv
         expected newVal env.transformAddr txFields env jh1 hTx1 hSU1)
@@ -2929,6 +3230,8 @@ theorem composeLifePreferencesKt_setRoundRectangleConfig_equiv
 theorem composeLifePreferencesKt_addQuickAccessSetting_equiv
     (prefsAddr : Nat) (q : QuickAccessSettingModel) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -2938,18 +3241,20 @@ theorem composeLifePreferencesKt_addQuickAccessSetting_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.addQuickAccessSetting$lambda$0:(Lcom/alexvanyo/composelife/preferences/QuickAccessSetting;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/preferences/QuickAccessSetting;)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_addQuickAccessSetting_lambda_0_prog)
-        20 ComposeLifePreferencesKt_addQuickAccessSetting_prog
+        50 ComposeLifePreferencesKt_addQuickAccessSetting_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .ext (.qa q)), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "addQuickAccessSetting" [.ext (.qa q)])) :=
-  clpe_step_setter1 rfl (.inl rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_ref rfl (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_addQuickAccessSetting_lambda_0_equiv q env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_removeQuickAccessSetting_equiv
     (prefsAddr : Nat) (q : QuickAccessSettingModel) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -2959,18 +3264,20 @@ theorem composeLifePreferencesKt_removeQuickAccessSetting_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.removeQuickAccessSetting$lambda$0:(Lcom/alexvanyo/composelife/preferences/QuickAccessSetting;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/preferences/QuickAccessSetting;)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_removeQuickAccessSetting_lambda_0_prog)
-        20 ComposeLifePreferencesKt_removeQuickAccessSetting_prog
+        50 ComposeLifePreferencesKt_removeQuickAccessSetting_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .ext (.qa q)), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "removeQuickAccessSetting" [.ext (.qa q)])) :=
-  clpe_step_setter1 rfl (.inl rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_ref rfl (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_removeQuickAccessSetting_lambda_0_equiv q env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setDisabledAGSL_equiv
     (prefsAddr : Nat) (b : Bool) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -2980,18 +3287,20 @@ theorem composeLifePreferencesKt_setDisabledAGSL_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setDisabledAGSL$lambda$0:(ZLcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Z)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setDisabledAGSL_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setDisabledAGSL_prog
+        50 ComposeLifePreferencesKt_setDisabledAGSL_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setDisabledAGSL" [.bool b])) :=
-  clpe_step_setter1 rfl (.inr rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_bool rfl hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setDisabledAGSL_lambda_0_equiv b env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setDisableOpenGL_equiv
     (prefsAddr : Nat) (b : Bool) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3001,18 +3310,20 @@ theorem composeLifePreferencesKt_setDisableOpenGL_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setDisableOpenGL$lambda$0:(ZLcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Z)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setDisableOpenGL_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setDisableOpenGL_prog
+        50 ComposeLifePreferencesKt_setDisableOpenGL_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setDisableOpenGL" [.bool b])) :=
-  clpe_step_setter1 rfl (.inr rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_bool rfl hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setDisableOpenGL_lambda_0_equiv b env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setDoNotKeepProcess_equiv
     (prefsAddr : Nat) (b : Bool) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3022,18 +3333,20 @@ theorem composeLifePreferencesKt_setDoNotKeepProcess_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setDoNotKeepProcess$lambda$0:(ZLcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Z)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setDoNotKeepProcess_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setDoNotKeepProcess_prog
+        50 ComposeLifePreferencesKt_setDoNotKeepProcess_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setDoNotKeepProcess" [.bool b])) :=
-  clpe_step_setter1 rfl (.inr rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_bool rfl hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setDoNotKeepProcess_lambda_0_equiv b env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setTouchToolConfig_equiv
     (prefsAddr : Nat) (t : ToolConfigModel) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3043,18 +3356,20 @@ theorem composeLifePreferencesKt_setTouchToolConfig_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setTouchToolConfig$lambda$0:(Lcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/preferences/ToolConfig;)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setTouchToolConfig_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setTouchToolConfig_prog
+        50 ComposeLifePreferencesKt_setTouchToolConfig_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .ext (.tool t)), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setTouchToolConfig" [.ext (.tool t)])) :=
-  clpe_step_setter1 rfl (.inl rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_ref rfl (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setTouchToolConfig_lambda_0_equiv t env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setStylusToolConfig_equiv
     (prefsAddr : Nat) (t : ToolConfigModel) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3064,18 +3379,20 @@ theorem composeLifePreferencesKt_setStylusToolConfig_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setStylusToolConfig$lambda$0:(Lcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/preferences/ToolConfig;)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setStylusToolConfig_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setStylusToolConfig_prog
+        50 ComposeLifePreferencesKt_setStylusToolConfig_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .ext (.tool t)), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setStylusToolConfig" [.ext (.tool t)])) :=
-  clpe_step_setter1 rfl (.inl rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_ref rfl (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setStylusToolConfig_lambda_0_equiv t env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setMouseToolConfig_equiv
     (prefsAddr : Nat) (t : ToolConfigModel) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3085,18 +3402,20 @@ theorem composeLifePreferencesKt_setMouseToolConfig_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setMouseToolConfig$lambda$0:(Lcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/preferences/ToolConfig;)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setMouseToolConfig_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setMouseToolConfig_prog
+        50 ComposeLifePreferencesKt_setMouseToolConfig_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .ext (.tool t)), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setMouseToolConfig" [.ext (.tool t)])) :=
-  clpe_step_setter1 rfl (.inl rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_ref rfl (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setMouseToolConfig_lambda_0_equiv t env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setCompletedClipboardWatchingOnboarding_equiv
     (prefsAddr : Nat) (b : Bool) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3106,13 +3425,13 @@ theorem composeLifePreferencesKt_setCompletedClipboardWatchingOnboarding_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setCompletedClipboardWatchingOnboarding$lambda$0:(ZLcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Z)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setCompletedClipboardWatchingOnboarding_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setCompletedClipboardWatchingOnboarding_prog
+        50 ComposeLifePreferencesKt_setCompletedClipboardWatchingOnboarding_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr =
           some (clpeTransformRecord "setCompletedClipboardWatchingOnboarding" [.bool b])) :=
-  clpe_step_setter1 rfl (.inr rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_bool rfl hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setCompletedClipboardWatchingOnboarding_lambda_0_equiv
         b env.transformAddr txFields env jh1 hTx1 hSU1)
@@ -3120,6 +3439,8 @@ theorem composeLifePreferencesKt_setCompletedClipboardWatchingOnboarding_equiv
 theorem composeLifePreferencesKt_setEnableClipboardWatching_equiv
     (prefsAddr : Nat) (b : Bool) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3129,18 +3450,20 @@ theorem composeLifePreferencesKt_setEnableClipboardWatching_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setEnableClipboardWatching$lambda$0:(ZLcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Z)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setEnableClipboardWatching_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setEnableClipboardWatching_prog
+        50 ComposeLifePreferencesKt_setEnableClipboardWatching_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setEnableClipboardWatching" [.bool b])) :=
-  clpe_step_setter1 rfl (.inr rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_bool rfl hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setEnableClipboardWatching_lambda_0_equiv b env.transformAddr txFields env jh1 hTx1 hSU1)
 
 theorem composeLifePreferencesKt_setSynchronizePatternCollectionsOnMeteredNetwork_equiv
     (prefsAddr : Nat) (b : Bool) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3150,13 +3473,13 @@ theorem composeLifePreferencesKt_setSynchronizePatternCollectionsOnMeteredNetwor
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setSynchronizePatternCollectionsOnMeteredNetwork$lambda$0:(ZLcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Z)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setSynchronizePatternCollectionsOnMeteredNetwork_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setSynchronizePatternCollectionsOnMeteredNetwork_prog
+        50 ComposeLifePreferencesKt_setSynchronizePatternCollectionsOnMeteredNetwork_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr =
           some (clpeTransformRecord "setSynchronizePatternCollectionsOnMeteredNetwork" [.bool b])) :=
-  clpe_step_setter1 rfl (.inr rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_bool rfl hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setSynchronizePatternCollectionsOnMeteredNetwork_lambda_0_equiv
         b env.transformAddr txFields env jh1 hTx1 hSU1)
@@ -3165,6 +3488,8 @@ theorem composeLifePreferencesKt_setPatternCollectionsSynchronizationPeriod_equi
     (prefsAddr : Nat) (expected : Option (PrefSessionValue String))
     (newVal : PrefSessionValue String) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3174,7 +3499,7 @@ theorem composeLifePreferencesKt_setPatternCollectionsSynchronizationPeriod_equi
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setPatternCollectionsSynchronizationPeriod$lambda$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Lkotlin/jvm/functions/Function1;"
           2 ComposeLifePreferencesKt_setPatternCollectionsSynchronizationPeriod_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setPatternCollectionsSynchronizationPeriod_prog
+        60 ComposeLifePreferencesKt_setPatternCollectionsSynchronizationPeriod_prog
         (initPrefJvmState
           [(0, .heapRef prefsAddr), (1, optSvPeriodToVal expected), (2, .ext (.svPeriod newVal)), (3, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
@@ -3182,7 +3507,7 @@ theorem composeLifePreferencesKt_setPatternCollectionsSynchronizationPeriod_equi
         endSt.jvmHeap.get? env.transformAddr =
           some (clpeTransformRecord "setPatternCollectionsSynchronizationPeriod"
             [optSvPeriodToVal expected, .ext (.svPeriod newVal)])) :=
-  clpe_step_setter2 rfl hUnitNeSusp hTx hStatUnit
+  clpe_step_setter2 rfl (fun _ _ => by cases expected <;> rfl) (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setPatternCollectionsSynchronizationPeriod_lambda_0_equiv
         expected newVal env.transformAddr txFields env jh1 hTx1 hSU1)
@@ -3190,6 +3515,8 @@ theorem composeLifePreferencesKt_setPatternCollectionsSynchronizationPeriod_equi
 theorem composeLifePreferencesKt_setEnableWindowShapeClipping_equiv
     (prefsAddr : Nat) (b : Bool) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3199,12 +3526,12 @@ theorem composeLifePreferencesKt_setEnableWindowShapeClipping_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setEnableWindowShapeClipping$lambda$0:(ZLcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Z)Lkotlin/jvm/functions/Function1;"
           1 ComposeLifePreferencesKt_setEnableWindowShapeClipping_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setEnableWindowShapeClipping_prog
+        50 ComposeLifePreferencesKt_setEnableWindowShapeClipping_prog
         (initPrefJvmState [(0, .heapRef prefsAddr), (1, .bool b), (2, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
       (env.suspendUpdate = false →
         endSt.jvmHeap.get? env.transformAddr = some (clpeTransformRecord "setEnableWindowShapeClipping" [.bool b])) :=
-  clpe_step_setter1 rfl (.inr rfl) hUnitNeSusp hTx hStatUnit
+  clpe_step_setter1_bool rfl hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setEnableWindowShapeClipping_lambda_0_equiv
         b env.transformAddr txFields env jh1 hTx1 hSU1)
@@ -3213,6 +3540,8 @@ theorem composeLifePreferencesKt_setCellStatePruningPeriod_equiv
     (prefsAddr : Nat) (expected : Option (PrefSessionValue String))
     (newVal : PrefSessionValue String) (contVal : PVal)
     (txFields : List (String × PVal)) (env : ClpeEnv) (jh : JvmHeap PrefExt)
+    (hPrefs : ∃ o, jh.get? prefsAddr = some o)
+    (hCont : contVal.isNull = false)
     (hUnitNeSusp : env.unitAddr ≠ env.suspAddr)
     (hTx : jh.get? env.transformAddr = some (.instance clpeClsTransform txFields))
     (hStatUnit : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) :
@@ -3222,7 +3551,7 @@ theorem composeLifePreferencesKt_setCellStatePruningPeriod_equiv
           "REF_invokeStatic com/alexvanyo/composelife/preferences/ComposeLifePreferencesKt.setCellStatePruningPeriod$lambda$0:(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform;)Lkotlin/Unit;"
           "(Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)Lkotlin/jvm/functions/Function1;"
           2 ComposeLifePreferencesKt_setCellStatePruningPeriod_lambda_0_prog)
-        20 ComposeLifePreferencesKt_setCellStatePruningPeriod_prog
+        60 ComposeLifePreferencesKt_setCellStatePruningPeriod_prog
         (initPrefJvmState
           [(0, .heapRef prefsAddr), (1, optSvPeriodToVal expected), (2, .ext (.svPeriod newVal)), (3, contVal)] jh) =
         some (if env.suspendUpdate then .heapRef env.suspAddr else .heapRef env.unitAddr, endSt) ∧
@@ -3230,7 +3559,7 @@ theorem composeLifePreferencesKt_setCellStatePruningPeriod_equiv
         endSt.jvmHeap.get? env.transformAddr =
           some (clpeTransformRecord "setCellStatePruningPeriod"
             [optSvPeriodToVal expected, .ext (.svPeriod newVal)])) :=
-  clpe_step_setter2 rfl hUnitNeSusp hTx hStatUnit
+  clpe_step_setter2 rfl (fun _ _ => by cases expected <;> rfl) (fun _ _ => rfl) hPrefs hCont hUnitNeSusp hTx hStatUnit
     (fun jh1 hTx1 hSU1 =>
       composeLifePreferencesKt_setCellStatePruningPeriod_lambda_0_equiv
         expected newVal env.transformAddr txFields env jh1 hTx1 hSU1)

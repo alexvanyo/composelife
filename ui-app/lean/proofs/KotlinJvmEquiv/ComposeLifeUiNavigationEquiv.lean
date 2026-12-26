@@ -759,6 +759,12 @@ private def uinavStepInvokeStaticExternal (dpCmp : Float32 → Float32 → UInt3
         match uinavAllocState hp initVal with
         | (cid, hp') => .inl (some ⟨pc + 1, .ext (.mutStateCell cid) :: rest, locals, jh, hp'⟩)
       | _, _, _, _ => .inr none
+    | "toMap" =>
+      match cls, method, desc, stack with
+      | "kotlin/collections/MapsKt", "toMap", "(Ljava/util/Map;)Ljava/util/Map;",
+          .heapRef mapAddr :: rest =>
+        .inl (some ⟨pc + 1, .heapRef mapAddr :: rest, locals, jh, hp⟩)
+      | _, _, _, _ => .inr none
     | "toSet" =>
       match cls, method, desc, stack with
       | "kotlin/collections/CollectionsKt", "toSet", "(Ljava/lang/Iterable;)Ljava/util/Set;",

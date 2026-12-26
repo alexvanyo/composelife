@@ -1056,29 +1056,29 @@ private theorem removeStaleUpdates_holderHooks_fresh (lid : Nat) (info : LocalSe
       { st0 with pc := 8, stack := [.ext (.mutableListRef lid)] } =
       .inl (some { st0 with pc := 9, stack := [.bool false] }) :=
     step_isEmpty_d (d := 1) (sf := 60) hq
-  have h9to16 :
+  have h9to13 :
       Jvm.runJvmRes holderHooks 51 SessionValueHolderKt_removeStaleUpdates_prog
         { st0 with pc := 9, stack := [.bool false] } =
-      Jvm.runJvmRes holderHooks 45 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 16, stack := [.ext (.mutableListRef lid), .ext (.info info)] } := rfl
-  have hs16 : Jvm.stepInstr holderHooks
+      Jvm.runJvmRes holderHooks 47 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 13, stack := [.ext (.mutableListRef lid), .ext (.info info)] } := rfl
+  have hs13 : Jvm.stepInstr holderHooks
       (.invokestatic "kotlin/collections/CollectionsKt" "first" "(Ljava/util/List;)Ljava/lang/Object;")
-      { st0 with pc := 16, stack := [.ext (.mutableListRef lid), .ext (.info info)] } =
-      .inl (some { st0 with pc := 17, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)] }) :=
+      { st0 with pc := 13, stack := [.ext (.mutableListRef lid), .ext (.info info)] } =
+      .inl (some { st0 with pc := 14, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)] }) :=
     step_first_d (d := 1) (sf := 60) hq
-  have h17to21 :
-      Jvm.runJvmRes holderHooks 44 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 17, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)] } =
-      Jvm.runJvmRes holderHooks 40 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 21, stack := [.bool (info.isCurrentSessionUpdate b)] } := rfl
+  have h14to18 :
+      Jvm.runJvmRes holderHooks 46 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 14, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)] } =
+      Jvm.runJvmRes holderHooks 42 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 18, stack := [.bool (info.isCurrentSessionUpdate b)] } := rfl
   have hEnd : ∃ endRem,
-      Jvm.runJvmRes holderHooks 40 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 21, stack := [.bool true] } = some (.unit, endRem) ∧
+      Jvm.runJvmRes holderHooks 42 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 18, stack := [.bool true] } = some (.unit, endRem) ∧
       endRem.jvmHeap = jh ∧ endRem.heap = hp := ⟨_, rfl, rfl, rfl⟩
   obtain ⟨endRem, hTail, hJh, hHp⟩ := hEnd
   refine ⟨endRem, ?_, hJh, hHp.trans (setUpdateQueue_eq_self hq).symm⟩
-  rw [h1, runJvmRes_step_inl rfl rfl hs8, h9to16,
-      runJvmRes_step_inl rfl rfl hs16, h17to21, hFresh]
+  rw [h1, runJvmRes_step_inl rfl rfl hs8, h9to13,
+      runJvmRes_step_inl rfl rfl hs13, h14to18, hFresh]
   exact hTail
 
 private theorem removeStaleUpdates_holderHooks_stale1 (lid : Nat) (info : LocalSessionInfo)
@@ -1101,68 +1101,68 @@ private theorem removeStaleUpdates_holderHooks_stale1 (lid : Nat) (info : LocalS
       { st0 with pc := 8, stack := [.ext (.mutableListRef lid)] } =
       .inl (some { st0 with pc := 9, stack := [.bool false] }) :=
     step_isEmpty_d (d := 1) (sf := 60) hq
-  have h9to16 :
+  have h9to13 :
       Jvm.runJvmRes holderHooks 51 SessionValueHolderKt_removeStaleUpdates_prog
         { st0 with pc := 9, stack := [.bool false] } =
-      Jvm.runJvmRes holderHooks 45 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 16, stack := [.ext (.mutableListRef lid), .ext (.info info)] } := rfl
-  have hs16 : Jvm.stepInstr holderHooks
+      Jvm.runJvmRes holderHooks 47 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 13, stack := [.ext (.mutableListRef lid), .ext (.info info)] } := rfl
+  have hs13 : Jvm.stepInstr holderHooks
       (.invokestatic "kotlin/collections/CollectionsKt" "first" "(Ljava/util/List;)Ljava/lang/Object;")
-      { st0 with pc := 16, stack := [.ext (.mutableListRef lid), .ext (.info info)] } =
-      .inl (some { st0 with pc := 17, stack := [.pair (.ext (.sv sa)) (.ext (.sv sb)), .ext (.info info)] }) :=
+      { st0 with pc := 13, stack := [.ext (.mutableListRef lid), .ext (.info info)] } =
+      .inl (some { st0 with pc := 14, stack := [.pair (.ext (.sv sa)) (.ext (.sv sb)), .ext (.info info)] }) :=
     step_first_d (d := 1) (sf := 60) hq
-  have h17to21 :
-      Jvm.runJvmRes holderHooks 44 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 17, stack := [.pair (.ext (.sv sa)) (.ext (.sv sb)), .ext (.info info)] } =
+  have h14to18 :
+      Jvm.runJvmRes holderHooks 46 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 14, stack := [.pair (.ext (.sv sa)) (.ext (.sv sb)), .ext (.info info)] } =
+      Jvm.runJvmRes holderHooks 42 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 18, stack := [.bool (info.isCurrentSessionUpdate sb)] } := rfl
+  have h18to20 :
+      Jvm.runJvmRes holderHooks 42 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 18, stack := [.bool false] } =
       Jvm.runJvmRes holderHooks 40 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 21, stack := [.bool (info.isCurrentSessionUpdate sb)] } := rfl
-  have h21to23 :
-      Jvm.runJvmRes holderHooks 40 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 21, stack := [.bool false] } =
-      Jvm.runJvmRes holderHooks 38 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 23, stack := [.ext (.mutableListRef lid)] } := rfl
+        { st0 with pc := 20, stack := [.ext (.mutableListRef lid)] } := rfl
   let hp1 := setUpdateQueue hp lid ((a, b) :: tl)
   have hq1 : hp1.updateQueues lid = (a, b) :: tl := asyncSetUpdateQueue_self hp lid _
-  have hs23 : Jvm.stepInstr holderHooks
+  have hs20 : Jvm.stepInstr holderHooks
       (.invokestatic "kotlin/collections/CollectionsKt" "removeFirst" "(Ljava/util/List;)Ljava/lang/Object;")
-      { st0 with pc := 23, stack := [.ext (.mutableListRef lid)] } =
-      .inl (some { st0 with pc := 24, stack := [.pair (.ext (.sv sa)) (.ext (.sv sb))], heap := hp1 }) :=
+      { st0 with pc := 20, stack := [.ext (.mutableListRef lid)] } =
+      .inl (some { st0 with pc := 21, stack := [.pair (.ext (.sv sa)) (.ext (.sv sb))], heap := hp1 }) :=
     step_removeFirst_d (d := 1) (sf := 60) hq
-  have h24to8 :
-      Jvm.runJvmRes holderHooks 37 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 24, stack := [.pair (.ext (.sv sa)) (.ext (.sv sb))], heap := hp1 } =
-      Jvm.runJvmRes holderHooks 33 SessionValueHolderKt_removeStaleUpdates_prog
+  have h21to8 :
+      Jvm.runJvmRes holderHooks 39 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 21, stack := [.pair (.ext (.sv sa)) (.ext (.sv sb))], heap := hp1 } =
+      Jvm.runJvmRes holderHooks 35 SessionValueHolderKt_removeStaleUpdates_prog
         { st0 with pc := 8, stack := [.ext (.mutableListRef lid)], heap := hp1 } := rfl
   have hs8' : Jvm.stepInstr holderHooks (.invokeinterface "java/util/Collection" "isEmpty" "()Z")
       { st0 with pc := 8, stack := [.ext (.mutableListRef lid)], heap := hp1 } =
       .inl (some { st0 with pc := 9, stack := [.bool false], heap := hp1 }) :=
     step_isEmpty_d (d := 1) (sf := 60) hq1
-  have h9to16' :
-      Jvm.runJvmRes holderHooks 32 SessionValueHolderKt_removeStaleUpdates_prog
+  have h9to13' :
+      Jvm.runJvmRes holderHooks 34 SessionValueHolderKt_removeStaleUpdates_prog
         { st0 with pc := 9, stack := [.bool false], heap := hp1 } =
-      Jvm.runJvmRes holderHooks 26 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 16, stack := [.ext (.mutableListRef lid), .ext (.info info)], heap := hp1 } := rfl
-  have hs16' : Jvm.stepInstr holderHooks
+      Jvm.runJvmRes holderHooks 30 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 13, stack := [.ext (.mutableListRef lid), .ext (.info info)], heap := hp1 } := rfl
+  have hs13' : Jvm.stepInstr holderHooks
       (.invokestatic "kotlin/collections/CollectionsKt" "first" "(Ljava/util/List;)Ljava/lang/Object;")
-      { st0 with pc := 16, stack := [.ext (.mutableListRef lid), .ext (.info info)], heap := hp1 } =
-      .inl (some { st0 with pc := 17, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)], heap := hp1 }) :=
+      { st0 with pc := 13, stack := [.ext (.mutableListRef lid), .ext (.info info)], heap := hp1 } =
+      .inl (some { st0 with pc := 14, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)], heap := hp1 }) :=
     step_first_d (d := 1) (sf := 60) hq1
-  have h17to21' :
+  have h14to18' :
+      Jvm.runJvmRes holderHooks 29 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 14, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)], heap := hp1 } =
       Jvm.runJvmRes holderHooks 25 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 17, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)], heap := hp1 } =
-      Jvm.runJvmRes holderHooks 21 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 21, stack := [.bool (info.isCurrentSessionUpdate b)], heap := hp1 } := rfl
+        { st0 with pc := 18, stack := [.bool (info.isCurrentSessionUpdate b)], heap := hp1 } := rfl
   have hEnd : ∃ endRem,
-      Jvm.runJvmRes holderHooks 21 SessionValueHolderKt_removeStaleUpdates_prog
-        { st0 with pc := 21, stack := [.bool true], heap := hp1 } = some (.unit, endRem) ∧
+      Jvm.runJvmRes holderHooks 25 SessionValueHolderKt_removeStaleUpdates_prog
+        { st0 with pc := 18, stack := [.bool true], heap := hp1 } = some (.unit, endRem) ∧
       endRem.jvmHeap = jh ∧ endRem.heap = hp1 := ⟨_, rfl, rfl, rfl⟩
   obtain ⟨endRem, hTail, hJh, hHp⟩ := hEnd
   refine ⟨endRem, ?_, hJh, hHp⟩
-  rw [h1, runJvmRes_step_inl rfl rfl hs8, h9to16,
-      runJvmRes_step_inl rfl rfl hs16, h17to21, hStale, h21to23,
-      runJvmRes_step_inl rfl rfl hs23, h24to8,
-      runJvmRes_step_inl rfl rfl hs8', h9to16',
-      runJvmRes_step_inl rfl rfl hs16', h17to21', hFresh]
+  rw [h1, runJvmRes_step_inl rfl rfl hs8, h9to13,
+      runJvmRes_step_inl rfl rfl hs13, h14to18, hStale, h18to20,
+      runJvmRes_step_inl rfl rfl hs20, h21to8,
+      runJvmRes_step_inl rfl rfl hs8', h9to13',
+      runJvmRes_step_inl rfl rfl hs13', h14to18', hFresh]
   exact hTail
 
 /-- Verifies `rememberAsyncSessionValueHolder$1$1.invokeSuspend` batching from `label = 0`:
@@ -1304,59 +1304,59 @@ theorem asyncEffectBlock_invokeSuspend_resume1_to_wait_equiv
   have hRem := removeStaleUpdates_holderHooks_empty lid (hp.holderInfo holderId) hp0
     (mkAsyncBlockHeap lid holderId fn3Id 1) hq0
   let locs1 := setLocal (setLocal (setLocal st0.locals 5 (.ext .coroutineSuspended)) 3 .null) 2 .null
-  have h0to87 : Jvm.runJvmRes holderHooks2 120 p st0 =
+  have h0to85 : Jvm.runJvmRes holderHooks2 120 p st0 =
       Jvm.runJvmRes holderHooks2 97 p
         { st0 with
-          pc := 87
+          pc := 85
           locals := locs1
           stack := [.ext (.info (hp.holderInfo holderId)), .ext (.mutableListRef lid)] } := rfl
   let hp1 := setUpdateQueue hp0 lid []
   have hq1 : hp1.updateQueues lid = [] := asyncSetUpdateQueue_self _ _ _
-  have hStep87 : Jvm.stepInstr holderHooks2
+  have hStep85 : Jvm.stepInstr holderHooks2
       (.invokestatic "com/alexvanyo/composelife/sessionvalue/SessionValueHolderKt" "removeStaleUpdates"
         "(Ljava/util/List;Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo;)V")
       { st0 with
-        pc := 87
+        pc := 85
         locals := locs1
         stack := [.ext (.info (hp.holderInfo holderId)), .ext (.mutableListRef lid)] } =
-      .inl (some { st0 with pc := 88, locals := locs1, stack := [], heap := hp1 }) := by
-    have h := step_removeStaleUpdates_d2 (pc := 87) (lid := lid) (info := hp.holderInfo holderId)
+      .inl (some { st0 with pc := 86, locals := locs1, stack := [], heap := hp1 }) := by
+    have h := step_removeStaleUpdates_d2 (pc := 85) (lid := lid) (info := hp.holderInfo holderId)
       (rest := []) (locs := locs1) (jh := st0.jvmHeap) (hp := hp0)
       (by rw [hRemEq]; exact hRem)
     rw [hRemEq] at h
     exact h
-  have h88to91 : Jvm.runJvmRes holderHooks2 96 p
-      { st0 with pc := 88, locals := locs1, stack := [], heap := hp1 } =
+  have h86to89 : Jvm.runJvmRes holderHooks2 96 p
+      { st0 with pc := 86, locals := locs1, stack := [], heap := hp1 } =
       Jvm.runJvmRes holderHooks2 93 p
-        { st0 with pc := 91, locals := locs1, stack := [.ext (.mutableListRef lid)], heap := hp1 } := rfl
-  have hStep91 : Jvm.stepInstr holderHooks2
+        { st0 with pc := 89, locals := locs1, stack := [.ext (.mutableListRef lid)], heap := hp1 } := rfl
+  have hStep89 : Jvm.stepInstr holderHooks2
       (.invokestatic "kotlin/collections/CollectionsKt" "firstOrNull" "(Ljava/util/List;)Ljava/lang/Object;")
-      { st0 with pc := 91, locals := locs1, stack := [.ext (.mutableListRef lid)], heap := hp1 } =
-      .inl (some { st0 with pc := 92, locals := locs1, stack := [.null], heap := hp1 }) :=
+      { st0 with pc := 89, locals := locs1, stack := [.ext (.mutableListRef lid)], heap := hp1 } =
+      .inl (some { st0 with pc := 90, locals := locs1, stack := [.null], heap := hp1 }) :=
     step_firstOrNull_d (d := 2) (sf := 60) hq1
   let locs2 := setLocal locs1 2 .null
-  have h92to97 : Jvm.runJvmRes holderHooks2 92 p
-      { st0 with pc := 92, locals := locs1, stack := [.null], heap := hp1 } =
+  have h90to95 : Jvm.runJvmRes holderHooks2 92 p
+      { st0 with pc := 90, locals := locs1, stack := [.null], heap := hp1 } =
       Jvm.runJvmRes holderHooks2 87 p
-        { st0 with pc := 97, locals := locs2, stack := [.ext (.mutableListRef lid)], heap := hp1 } := rfl
-  have hStep97 : Jvm.stepInstr holderHooks2
+        { st0 with pc := 95, locals := locs2, stack := [.ext (.mutableListRef lid)], heap := hp1 } := rfl
+  have hStep95 : Jvm.stepInstr holderHooks2
       (.invokestatic "kotlin/collections/CollectionsKt" "lastOrNull" "(Ljava/util/List;)Ljava/lang/Object;")
-      { st0 with pc := 97, locals := locs2, stack := [.ext (.mutableListRef lid)], heap := hp1 } =
-      .inl (some { st0 with pc := 98, locals := locs2, stack := [.null], heap := hp1 }) :=
+      { st0 with pc := 95, locals := locs2, stack := [.ext (.mutableListRef lid)], heap := hp1 } =
+      .inl (some { st0 with pc := 96, locals := locs2, stack := [.null], heap := hp1 }) :=
     step_lastOrNull_d (d := 2) (sf := 60) hq1
-  have h98toEnd :
+  have h96toEnd :
       ∃ endSt,
         Jvm.runJvmRes holderHooks2 86 p
-          { st0 with pc := 98, locals := locs2, stack := [.null], heap := hp1 } =
+          { st0 with pc := 96, locals := locs2, stack := [.null], heap := hp1 } =
           some (.ext .coroutineSuspended, endSt) ∧
         endSt.heap.flowFirstCalled = true ∧
         getField? endSt.jvmHeap 0 "label" = some (.i32 2) := by
     refine ⟨_, rfl, rfl, rfl⟩
-  obtain ⟨endSt, hTail, hFlow, hLbl⟩ := h98toEnd
+  obtain ⟨endSt, hTail, hFlow, hLbl⟩ := h96toEnd
   refine ⟨endSt, ?_, hFlow, hLbl⟩
-  rw [h0to87, runJvmRes_step_inl rfl rfl hStep87, h88to91,
-      runJvmRes_step_inl rfl rfl hStep91, h92to97,
-      runJvmRes_step_inl rfl rfl hStep97]
+  rw [h0to85, runJvmRes_step_inl rfl rfl hStep85, h86to89,
+      runJvmRes_step_inl rfl rfl hStep89, h90to95,
+      runJvmRes_step_inl rfl rfl hStep95]
   exact hTail
 
 /-- Verifies resumption at `label = 2` (after `snapshotFlow.first` wakes up with queued updates):
@@ -1502,24 +1502,24 @@ private theorem pred_invokeSuspend_symbolic (n : UInt32) (hp : HolderHeap)
     have hs1 : Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 25) p st0 =
         Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 24) p
           { st0 with pc := 1, stack := [.heapRef addr] } := by cases d <;> rfl
-    have hs2to6 : Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 23) p
+    have hs2to8 : Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 23) p
         { st0 with pc := 2, stack := [.i32 n] } =
-        Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 19) p
-          { st0 with pc := 6, locals := setLocal st0.locals 2 (.i32 n), stack := [.heapRef addr] } := by
+        Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 17) p
+          { st0 with pc := 8, locals := setLocal st0.locals 2 (.i32 n), stack := [.heapRef addr] } := by
       cases d <;> rfl
-    have hs7to11 : Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 18) p
-        { st0 with pc := 7, locals := setLocal st0.locals 2 (.i32 n), stack := [.i32 0] } =
+    have hs9to11 : Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 16) p
+        { st0 with pc := 9, locals := setLocal st0.locals 2 (.i32 n), stack := [.i32 0] } =
         Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 14) p
           { st0 with pc := 11, locals := setLocal st0.locals 2 (.i32 n), stack := [.i32 n] } := by
       cases d <;> rfl
     have hg1 : Jvm.stepInstr (mkHolderHooksDepth holderResolveProg d sf) (.getfield asyncPredCls "I$0" "I")
         { st0 with pc := 1, stack := [.heapRef addr] } =
         Sum.inl (some { st0 with pc := 2, stack := [.i32 n] }) := hStepGetI0 1 [] st0.locals
-    have hg6 : Jvm.stepInstr (mkHolderHooksDepth holderResolveProg d sf) (.getfield asyncPredCls "label" "I")
-        { st0 with pc := 6, locals := setLocal st0.locals 2 (.i32 n), stack := [.heapRef addr] } =
-        Sum.inl (some { st0 with pc := 7, locals := setLocal st0.locals 2 (.i32 n), stack := [.i32 0] }) :=
-      hStepGetLbl 6 [] (setLocal st0.locals 2 (.i32 n))
-    rw [hs1, runJvmRes_step_inl rfl rfl hg1, hs2to6, runJvmRes_step_inl rfl rfl hg6, hs7to11]
+    have hg8 : Jvm.stepInstr (mkHolderHooksDepth holderResolveProg d sf) (.getfield asyncPredCls "label" "I")
+        { st0 with pc := 8, locals := setLocal st0.locals 2 (.i32 n), stack := [.heapRef addr] } =
+        Sum.inl (some { st0 with pc := 9, locals := setLocal st0.locals 2 (.i32 n), stack := [.i32 0] }) :=
+      hStepGetLbl 8 [] (setLocal st0.locals 2 (.i32 n))
+    rw [hs1, runJvmRes_step_inl rfl rfl hg1, hs2to8, runJvmRes_step_inl rfl rfl hg8, hs9to11]
   cases h : n.toBitVec.sle 0#32
   · have hEnd : ∃ endSt,
         Jvm.runJvmRes (mkHolderHooksDepth holderResolveProg d sf) (k + 13) p

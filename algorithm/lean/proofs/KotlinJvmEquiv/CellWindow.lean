@@ -117,10 +117,10 @@ private theorem run_goto {t : Nat} (hget : prog[st.pc]? = some (.goto t)) :
   simp [Jvm.runJvmRes, hget]
   rfl
 
-private theorem run_if_icmpgt {t : Nat} {a b : UInt32} {rest : List JvmVal}
-    (hget : prog[st.pc]? = some (.if_icmpgt t)) (hstk : st.stack = .i32 b :: .i32 a :: rest) :
+private theorem run_if_icmple {t : Nat} {a b : UInt32} {rest : List JvmVal}
+    (hget : prog[st.pc]? = some (.if_icmple t)) (hstk : st.stack = .i32 b :: .i32 a :: rest) :
     Jvm.runJvmRes H (fuel + 1) prog st =
-      if b.toBitVec.slt a.toBitVec then Jvm.runJvmRes H fuel prog { st with pc := t, stack := rest }
+      if a.toBitVec.sle b.toBitVec then Jvm.runJvmRes H fuel prog { st with pc := t, stack := rest }
       else Jvm.runJvmRes H fuel prog { st with pc := st.pc + 1, stack := rest } := by
   simp [Jvm.runJvmRes, hget, hstk]
 
@@ -480,18 +480,16 @@ end GetterRuns
 
 /-! ## `constructor-impl`: the `init` block's `require`s -/
 
-private theorem slt_toUInt32_eq (a b : Int32) : b.toUInt32.toBitVec.slt a.toUInt32.toBitVec = !decide (a ≤ b) := by
+private theorem sle_toUInt32_eq (a b : Int32) : a.toUInt32.toBitVec.sle b.toUInt32.toBitVec = decide (a ≤ b) := by
   rw [Jvm.int32_toUInt32_toBitVec, Jvm.int32_toUInt32_toBitVec]
   by_cases h : a ≤ b
-  · have : b.toBitVec.slt a.toBitVec = false := by
+  · have : a.toBitVec.sle b.toBitVec = true := by
       simp [Int32.le_iff_toBitVec_sle] at h
-      simp [BitVec.slt, BitVec.sle] at h ⊢
-      omega
+      exact h
     simp [h, this]
-  · have : b.toBitVec.slt a.toBitVec = true := by
+  · have : a.toBitVec.sle b.toBitVec = false := by
       simp [Int32.le_iff_toBitVec_sle] at h
-      simp [BitVec.slt, BitVec.sle] at h ⊢
-      omega
+      exact h
     simp [h, this]
 
 section Constructor
@@ -501,17 +499,16 @@ variable {rp : String → Option (List JvmInstr)} {d sf k : Nat} {locs : Nat →
 
 private theorem run_constructorImpl_valid
     (hl : locs 0 = .ext (.intRect l.toUInt32 t.toUInt32 r.toUInt32 b.toUInt32)) (htb : t ≤ b) (hlr : l ≤ r) :
-    ∃ p, Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 23) CellWindow_constructor_impl_prog ⟨0, [], locs, jh, hp⟩ = some p ∧
+    ∃ p, Jvm.runJvmRes (mkAlgKotlinHooks rp d sf) (k + 17) CellWindow_constructor_impl_prog ⟨0, [], locs, jh, hp⟩ = some p ∧
       p.1 = .ext (.intRect l.toUInt32 t.toUInt32 r.toUInt32 b.toUInt32) ∧ p.2.jvmHeap = jh ∧ p.2.heap = hp := by
   cases d <;>
   · cw_step [hl]; cw_step; cw_step; cw_step [hl]; cw_step; cw_step [hl]; cw_step; cw_step [hl]; cw_step
-    rw [run_if_icmpgt rfl rfl, slt_toUInt32_eq]
-    simp only [htb, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    cw_step; cw_goto; cw_ifne
+    rw [run_if_icmple rfl rfl, sle_toUInt32_eq]
+    simp only [htb, decide_true, ↓reduceIte]
     cw_step [hl]; cw_step; cw_step [hl]; cw_step
-    rw [run_if_icmpgt rfl rfl, slt_toUInt32_eq]
-    simp only [hlr, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    cw_step; cw_goto; cw_ifne; cw_step [hl]
+    rw [run_if_icmple rfl rfl, sle_toUInt32_eq]
+    simp only [hlr, decide_true, ↓reduceIte]
+    cw_step [hl]
     exact run_ret rfl rfl rfl ⟨rfl, rfl, rfl⟩
 
 private theorem run_constructorImpl_invalid
@@ -522,21 +519,18 @@ private theorem run_constructorImpl_invalid
     cases d <;>
     · cw_stepn [hl]; cw_stepn; cw_stepn; cw_stepn [hl]; cw_stepn; cw_stepn [hl]; cw_stepn; cw_stepn [hl]
       cw_stepn
-      rw [run_if_icmpgt rfl rfl, slt_toUInt32_eq]
-      simp only [htb, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      cw_stepn; cw_goto; cw_ifne
+      rw [run_if_icmple rfl rfl, sle_toUInt32_eq]
+      simp only [htb, decide_true, ↓reduceIte]
       cw_stepn [hl]; cw_stepn; cw_stepn [hl]; cw_stepn
-      rw [run_if_icmpgt rfl rfl, slt_toUInt32_eq]
-      simp only [hlr, decide_false, Bool.not_false, ↓reduceIte]
-      cw_stepn; cw_ifne
+      rw [run_if_icmple rfl rfl, sle_toUInt32_eq]
+      simp only [hlr, decide_false, Bool.false_eq_true, ↓reduceIte]
       cw_stepn; cw_stepn; cw_stepn; cw_stepn; cw_stepn; cw_stepn; cw_stepn
       exact run_fail rfl rfl rfl
   · cases d <;>
     · cw_stepn [hl]; cw_stepn; cw_stepn; cw_stepn [hl]; cw_stepn; cw_stepn [hl]; cw_stepn; cw_stepn [hl]
       cw_stepn
-      rw [run_if_icmpgt rfl rfl, slt_toUInt32_eq]
-      simp only [htb, decide_false, Bool.not_false, ↓reduceIte]
-      cw_stepn; cw_ifne
+      rw [run_if_icmple rfl rfl, sle_toUInt32_eq]
+      simp only [htb, decide_false, Bool.false_eq_true, ↓reduceIte]
       cw_stepn; cw_stepn; cw_stepn; cw_stepn; cw_stepn; cw_stepn; cw_stepn
       exact run_fail rfl rfl rfl
 
@@ -553,7 +547,7 @@ theorem cellWindow_constructorImpl_equiv (rp : String → Option (List JvmInstr)
   · have hm : mkCellWindowModel l t r b = some ⟨l, t, r, b⟩ := by
       simp [mkCellWindowModel, isValidCellWindow, h.1, h.2]
     rw [hm]
-    exact map_out_of_ex (run_constructorImpl_valid (k := k + 5) rfl h.1 h.2)
+    exact map_out_of_ex (run_constructorImpl_valid (k := k + 11) rfl h.1 h.2)
   · have hm : mkCellWindowModel l t r b = none := by
       simp only [mkCellWindowModel, isValidCellWindow, Bool.and_eq_true, decide_eq_true_eq]
       simp [h]
@@ -897,7 +891,7 @@ theorem cellWindow_translate_equiv (rp : String → Option (List JvmInstr)) (hR 
   · have hm : w.translate dx dy = some ⟨w.left + dx, w.top + dy, w.right + dx, w.bottom + dy⟩ := by
       simp [CellWindowModel.translate, mkCellWindowModel, isValidCellWindow, h.1, h.2]
     rw [hm]
-    obtain ⟨⟨res, endSt⟩, hrun, hres, hjh, hhp⟩ := run_constructorImpl_valid (rp := rp) (d := d) (k := sf + 5)
+    obtain ⟨⟨res, endSt⟩, hrun, hres, hjh, hhp⟩ := run_constructorImpl_valid (rp := rp) (d := d) (k := sf + 11)
       (locs := Jvm.setLocal (fun _ => .i32 0) 0 (.ext (.intRect (w.left + dx).toUInt32 (w.top + dy).toUInt32
         (w.right + dx).toUInt32 (w.bottom + dy).toUInt32))) (jh := jh) (hp := {}) rfl h.1 h.2
     simp only at hres hjh hhp

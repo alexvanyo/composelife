@@ -5,9 +5,9 @@
 #   project-unverified:   1
 #   project-closed-world: 8
 #   project-cross-module: 12
-#   dependency-verified:  55
-#   external-runtime:     293
-#   total-hooked:         369
+#   dependency-verified:  56
+#   external-runtime:     294
+#   total-hooked:         371
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -40,6 +40,7 @@ invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landr
 invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landroidx/compose/ui/unit/IntRect;Landroidx/compose/ui/unit/LayoutDirection;)J [verified-in:geometry, lean-dep]
 
 [dependency-verified]
+invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
@@ -305,6 +306,7 @@ invokestatic androidx/compose/ui/window/Dialog_skikoKt Dialog (Lkotlin/jvm/funct
 invokestatic androidx/navigationevent/compose/NavigationEventHandlerKt NavigationBackHandler (Landroidx/navigationevent/compose/NavigationEventState;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rememberNavigationEventState (Landroidx/navigationevent/NavigationEventInfo;Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Landroidx/navigationevent/compose/NavigationEventState;
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
+invokestatic java/lang/Long valueOf (J)Ljava/lang/Long;
 invokestatic java/lang/Math atan2 (DD)D
 invokestatic kotlin/collections/ArraysKt sortedWith ([Ljava/lang/Object;Ljava/util/Comparator;)Ljava/util/List;
 invokestatic kotlin/collections/ArraysKt toList ([Ljava/lang/Object;)Ljava/util/List;

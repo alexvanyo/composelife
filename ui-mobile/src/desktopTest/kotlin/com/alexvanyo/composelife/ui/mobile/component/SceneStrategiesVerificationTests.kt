@@ -325,7 +325,7 @@ class SceneStrategiesVerificationTests {
             requiredProgs = listOf(
                 "ComposableSingletons_ListDetailSceneStrategyKt_init_prog",
                 "ComposableSingletons_ListDetailSceneStrategyKt_getLambda__1588483373_ComposeLife_ui_mobile_prog",
-                "ComposableSingletons_ListDetailSceneStrategyKt_lambda__1588483373_lambda_0_prog",
+                "ComposableSingletons_ListDetailSceneStrategyKt__get_lambda__1588483373__lambda_0_prog",
                 "ComposableSingletons_ListDetailSceneStrategyKt_clinit_prog",
             ),
             defaultImports = sceneImports,
@@ -444,15 +444,15 @@ private val SINGLETONS_LEAN_BODY = """
 |  KotlinJvmBytecode.ComposableSingletons_ListDetailSceneStrategyKt_getLambda__1588483373_ComposeLife_ui_mobile_prog ∧
 |    (∃ endSt,
 |      Jvm.runJvmRes listDetailBaseHooks 80
-|        RealJvmBytecode.ComposableSingletons_ListDetailSceneStrategyKt_lambda__1588483373_lambda_0_prog
+|        RealJvmBytecode.ComposableSingletons_ListDetailSceneStrategyKt__get_lambda__1588483373__lambda_0_prog
 |        (initComposeState [(0, .ext (.user (.navEntry detailEntry))), (1, .ext .composer), (2, .i32 0)]
 |          sceneLambdaInitHeap) =
 |        some (.ext .unitObj, endSt) ∧
 |      endSt.heap.rootNodes = detailEntry.contentUi) := by
 |  have hLam :
-|      RealJvmBytecode.ComposableSingletons_ListDetailSceneStrategyKt_lambda__1588483373_lambda_0_prog =
-|      KotlinJvmBytecode.ComposableSingletons_ListDetailSceneStrategyKt_lambda__1588483373_lambda_0_prog := rfl
+|      RealJvmBytecode.ComposableSingletons_ListDetailSceneStrategyKt__get_lambda__1588483373__lambda_0_prog =
+|      KotlinJvmBytecode.ComposableSingletons_ListDetailSceneStrategyKt__get_lambda__1588483373__lambda_0_prog := rfl
 |  rw [hLam]
-|  rcases composableSingletons_listDetail_equiv detailEntry with ⟨_, _, _, hRun⟩
+|  rcases composableSingletons_listDetail_equiv detailEntry with ⟨_, _, _, _, hRun⟩
 |  exact ⟨rfl, rfl, rfl, hRun⟩
 """.trimMargin()

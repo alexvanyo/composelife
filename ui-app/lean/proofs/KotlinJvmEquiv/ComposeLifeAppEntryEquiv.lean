@@ -203,7 +203,7 @@ private def caeClsNavEventInfo : String :=
 private def caeClsPrefsHolderAnon : String :=
   "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$preferencesHolder$1$1"
 private def caeClsAppStateAnon : String :=
-  "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$1$1"
+  "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$3$1"
 private def caeClsDialogStrategy : String :=
   "com/alexvanyo/composelife/ui/mobile/component/DialogSceneStrategy"
 private def caeClsListDetailStrategy : String :=
@@ -318,6 +318,8 @@ private def caeExtCheckCast (cls : String) (ext : CaeExt) : Option CaeVal :=
   | "kotlin/jvm/functions/Function1", .navSurrogateFun => some (.ext ext)
   | "kotlin/jvm/functions/Function2", .fn2 _ => some (.ext ext)
   | "kotlin/jvm/functions/Function3", .fn3 _ => some (.ext ext)
+  | "kotlin/reflect/KFunction", .fn1 _ => some (.ext ext)
+  | "kotlinx/serialization/KSerializer", .serializer _ => some (.ext ext)
   | _, _ => none
 
 private def caeExtractStrategy (jh : Jvm.JvmHeap CaeExt) (v : CaeVal) : Option CaeSceneStrategy :=
@@ -464,6 +466,11 @@ private def caeStepInvokeStatic (st : CaeState) (cls method _desc : String) :
         stack := .ext (.navController 0) :: rest
         heap := { st.heap with
           uiEvents := st.heap.uiEvents ++ [.rememberMutableBackstack isCell isPrevNull] } })
+    | "BindToBrowserNavigation",
+        _ :: _ :: .ext .composer :: .ext (.fn1 "parseComposeLifeBrowserFragment") ::
+          .ext (.fn1 "toBrowserFragment") :: .ext (.serializer "BackstackMap") ::
+          .ext (.navController _) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := rest })
     | "toComposeLifeUiNavigation-FVca1V4", _ :: _ :: _ :: _ :: _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.navBackstackState 0) :: rest })
     | "collectAsState", _ :: _ :: _ :: _ :: _ :: .ext (.historyFlow h idx) :: rest =>
@@ -822,7 +829,7 @@ private def caeStepInvokeSpecial (st : CaeState) (cls _method desc : String) :
     stateVal :: .heapRef addr :: rest =>
     let jh1 := st.jvmHeap.setFast addr (.instance cls [("$currentLoadedPreferences$delegate", stateVal)])
     .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh1 })
-  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$1$1",
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$3$1",
     curId :: navCtrl :: navUi :: graph :: .heapRef addr :: rest =>
     let jh1 := st.jvmHeap.setFast addr (.instance cls
       [("$uiWithLoadedPreferencesGraph", graph),
@@ -981,8 +988,12 @@ private def caeResolveStatic (st : CaeState) (cls field _desc : String) : Option
     some (.ext (.sentinel 4))
   | "com/alexvanyo/composelife/resourcestate/ResourceState$Loading", "INSTANCE" =>
     some (.ext .resLoading)
-  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$navController$1",
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$backstackMapSerializer$1$1",
     "INSTANCE" => some (.ext .navSurrogateFun)
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$1$1",
+    "INSTANCE" => some (.ext (.fn1 "toBrowserFragment"))
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$2$1",
+    "INSTANCE" => some (.ext (.fn1 "parseComposeLifeBrowserFragment"))
   | "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$ErrorLoadingPreferences", "INSTANCE" =>
     some (.ext .appError)
   | "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadingPreferences", "INSTANCE" =>
@@ -1430,7 +1441,7 @@ theorem cae_rememberComposeLifeAppState_loading_equiv (winSize : UInt64) :
 theorem cae_rememberComposeLifeAppState_success_equiv
     (prefs : LoadedPreferencesModel) (winSize : UInt64) :
     ∃ endSt,
-      Jvm.runJvmRes caeHooks 280 ComposeLifeAppKt_rememberComposeLifeAppState_prog
+      Jvm.runJvmRes caeHooks 450 ComposeLifeAppKt_rememberComposeLifeAppState_prog
         (caeInit [(0, .ext (.prefs (.success prefs))), (1, .ext (.uiGraph 1)),
                   (2, .ext (.windowSizeClass 1)), (3, .i64 winSize),
                   (5, .ext .composer), (6, .i32 0)]) =

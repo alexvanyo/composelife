@@ -1303,7 +1303,7 @@ private theorem iuIntOffset_plus_minus_unpack (c offset bbTopLeft : Coord)
   rw [h1, h2, iuInt32_ofInt_toInt hx, iuInt32_ofInt_toInt hy]
 
 private theorem iuTableswitch_zero_ne (lbl : UInt32) (hne : lbl ≠ 0) :
-    Jvm.tableswitchTarget lbl 0 [5] 16 = 16 := by
+    Jvm.tableswitchTarget lbl 0 [7] 16 = 16 := by
   unfold Jvm.tableswitchTarget
   have hzero : lbl.toBitVec.toInt ≠ 0 := by
     intro h
@@ -1419,8 +1419,8 @@ theorem focusCoroutine_invokeSuspend_badLabel_throws (frId : Nat) (lbl : UInt32)
       (initIuSt [(0, .heapRef 0), (1, .unit)]
         { objects := #[.instance iuClsFocusLambda
             [("label", .i32 lbl), ("$focusRequester", .ext (.focusRequester frId))]] }) =
-      Jvm.runJvmRes iuHooks 21 InteractiveCellUniverseKt_InteractiveCellUniverse_1_1_invokeSuspend_prog
-        ⟨4, [.i32 lbl],
+      Jvm.runJvmRes iuHooks 19 InteractiveCellUniverseKt_InteractiveCellUniverse_1_1_invokeSuspend_prog
+        ⟨6, [.i32 lbl],
           (initIuSt [(0, .heapRef 0), (1, .unit)]
             { objects := #[.instance iuClsFocusLambda
                 [("label", .i32 lbl), ("$focusRequester", .ext (.focusRequester frId))]] }).locals,
@@ -1930,8 +1930,8 @@ private theorem editingState_onCopy1_selection
   let hp0 : IuHeap := { editing := ⟨board, sel, run, clip⟩ }
   let locs2 : Nat → IuVal := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (fun _ => .null) 0 (.heapRef 0)) 1 cutV) 2 (.ext (IuExt.selState sel))
   have hpost : Jvm.runJvmResFast iuHooks 81 prog 9 (prog.drop 9) ⟨9, [.bool false], locs2, jh0, hp0⟩ =
-      some (.i32 0, ⟨70, [.i32 0], locs2, jh0, hp0⟩) := rfl
-  refine ⟨⟨70, [.i32 0], locs2, jh0, hp0⟩, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, rfl, rfl⟩
+      some (.i32 0, ⟨73, [.i32 0], locs2, jh0, hp0⟩) := rfl
+  refine ⟨⟨73, [.i32 0], locs2, jh0, hp0⟩, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, rfl, rfl⟩
   exact (editingState_onCopy1_pre 82 scopeId rwId parserId isCut board sel run clip).trans
     ((iuStep_areEqual_noSelection).trans hpost)
 
@@ -1953,8 +1953,8 @@ private theorem editingState_onCopy1_fixed_w0
   let hp0 : IuHeap := { editing := ⟨board, sel, run, clip⟩ }
   let locs2 : Nat → IuVal := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (fun _ => .null) 0 (.heapRef 0)) 1 cutV) 2 (.ext (IuExt.selState sel))
   have hpost : Jvm.runJvmResFast iuHooks 81 prog 9 (prog.drop 9) ⟨9, [.bool false], locs2, jh0, hp0⟩ =
-      some (.i32 0, ⟨70, [.i32 0], locs2, jh0, hp0⟩) := rfl
-  refine ⟨⟨70, [.i32 0], locs2, jh0, hp0⟩, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, rfl, rfl⟩
+      some (.i32 0, ⟨73, [.i32 0], locs2, jh0, hp0⟩) := rfl
+  refine ⟨⟨73, [.i32 0], locs2, jh0, hp0⟩, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, rfl, rfl⟩
   exact (editingState_onCopy1_pre 82 scopeId rwId parserId isCut board sel run clip).trans
     ((iuStep_areEqual_noSelection).trans hpost)
 
@@ -1989,8 +1989,8 @@ private theorem editingState_onCopy1_fixed_h0
   let hp0 : IuHeap := { editing := ⟨board, sel, run, clip⟩ }
   let locs2 : Nat → IuVal := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (fun _ => .null) 0 (.heapRef 0)) 1 cutV) 2 (.ext (IuExt.selState sel))
   have hpost : Jvm.runJvmResFast iuHooks 67 prog 25 (prog.drop 25) ⟨25, [], locs2, jh0, hp0⟩ =
-      some (.i32 0, ⟨70, [.i32 0], locs2, jh0, hp0⟩) := rfl
-  refine ⟨⟨70, [.i32 0], locs2, jh0, hp0⟩, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, rfl, rfl⟩
+      some (.i32 0, ⟨73, [.i32 0], locs2, jh0, hp0⟩) := rfl
+  refine ⟨⟨73, [.i32 0], locs2, jh0, hp0⟩, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, rfl, rfl⟩
   exact (editingState_onCopy1_pre 82 scopeId rwId parserId isCut board sel run clip).trans
     ((iuStep_areEqual_noSelection).trans
       ((editingState_onCopy1_fixed_to24 68 scopeId rwId parserId isCut board topLeft w 0 run clip).trans
@@ -2396,8 +2396,8 @@ theorem editingState_onApplyPaste_equiv
           ⟨8, [.ext (.selState .noSelection), .ext (.selState selVal)], locs1, jh0, hp0⟩ := fun _ => rfl
     have hpost : Jvm.runJvmResFast iuHooks 71 prog 9 (prog.drop 9)
         ⟨9, [.bool false], locs1, jh0, hp0⟩ =
-        some (.i32 0, ⟨90, [.i32 0], locs1, jh0, hp0⟩) := rfl
-    refine ⟨⟨90, [.i32 0], locs1, jh0, hp0⟩, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, rfl⟩
+        some (.i32 0, ⟨93, [.i32 0], locs1, jh0, hp0⟩) := rfl
+    refine ⟨⟨93, [.i32 0], locs1, jh0, hp0⟩, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl ?_, rfl⟩
     change Jvm.runJvmResFast iuHooks 80 prog 0 prog (initIuSt [(0, .heapRef 0)] jh0 hp0) = _
     rw [hpre 72, iuStep_areEqual_noSelection]
     exact hpost

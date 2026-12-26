@@ -76,46 +76,46 @@ lean {
         "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScaffold_desktopKt.class",
         "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons\$ListDetailPaneScaffoldKt.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateDp\$1.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateDp\$2.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateDp\$3.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateDp\$4.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateDp\$5.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateDp\$6.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateFloat\$1.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateFloat\$2.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateFloat\$3.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateFloat\$4.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateFloat\$5.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateFloat\$6.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateFloat\$7.class",
         "com/alexvanyo/composelife/ui/mobile/component/" +
-            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$_get_lambda__1041211975_\$lambda\$0" +
             "\$\$inlined\$animateFloat\$8.class",
         "com/alexvanyo/composelife/ui/mobile/component/LocalBackgroundColorKt.class",
         "com/alexvanyo/composelife/ui/mobile/component/LocalBackgroundColorKt\$LocalBackgroundColor\$1.class",

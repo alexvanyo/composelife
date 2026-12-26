@@ -360,8 +360,8 @@ private theorem esExplicitDisp_invoke_overlay_of_eq
     (comp chg : ControlsVal) (jh : Jvm.JvmHeap ControlsExt) (hp : ControlsHeap)
     (ret : ControlsVal) (endSt : ControlsState)
     (hRun : Jvm.runJvmResFast (esBaseHooks) 60
-      ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog 0
-      ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog
+      ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog 0
+      ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog
       (Jvm.initJvmState [(0, comp), (1, chg)] (.i32 0) hp jh) = some (ret, endSt)) :
     (esExplicitDisp textToValue valueText labelAndValueText).invokeComposable esSingletonLam264Sig
       [] [comp, chg] jh hp =
@@ -503,8 +503,8 @@ theorem es1_childLabelSlot_and_overlay_run
       exact hRes
   · have hOvProj :
         (Jvm.runJvmResFast (esBaseHooks) 60
-          ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog 0
-          ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog
+          ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog 0
+          ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog
           (Jvm.initJvmState [(0, .ext .composer), (1, .i32 0)] (.i32 0)
             { hp187 with frameStack := [], rootNodes := [] } jh)).map
           (fun p => (p.1, p.2.heap.rootNodes, p.2.heap.composer, p.2.heap.lambdas,
@@ -513,8 +513,8 @@ theorem es1_childLabelSlot_and_overlay_run
           hp187.nextLambdaId, hp187.nextInteractionSourceId, hp187.user, jh) := by
       cases enabled <;> cases hasOnFinished <;> rfl
     cases hOv : Jvm.runJvmResFast (esBaseHooks) 60
-        ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog 0
-        ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog
+        ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog 0
+        ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog
         (Jvm.initJvmState [(0, .ext .composer), (1, .i32 0)] (.i32 0)
           { hp187 with frameStack := [], rootNodes := [] } jh) with
     | none => simp only [hOv, Option.map_none, reduceCtorEq] at hOvProj

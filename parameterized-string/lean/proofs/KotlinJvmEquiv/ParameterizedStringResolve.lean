@@ -367,12 +367,12 @@ private theorem argsMaxArgsLen_getElem_le {args : List ParameterizedStringArgMod
       simp only [List.getElem_cons_succ, argsMaxArgsLen]
       omega
 
-/-- Helper: executes the epilogue of `getParameterizedString` (PC 100..146) after the argument loop finishes. -/
+/-- Helper: executes the epilogue of `getParameterizedString` (PC 103..154) after the argument loop finishes. -/
 private theorem getPs_epilogue
     {subFuel depth fuel psAddr resListAddr resArrAddr : Nat}
     {localeTag valStr : String} {argsVal : PsVal} {resolved : List ResolvedArg}
     {locs : Nat → PsVal} {jh : Jvm.JvmHeap PsExt} {hp : PsHeap}
-    (hfuel : 43 ≤ fuel)
+    (hfuel : 45 ≤ fuel)
     (h0 : locs 0 = .ext (.composeLocale localeTag))
     (h1 : locs 1 = .heapRef psAddr)
     (h6 : locs 6 = .heapRef resListAddr)
@@ -383,19 +383,19 @@ private theorem getPs_epilogue
     ∃ endSt,
       Jvm.runJvmRes (psHooks subFuel depth) fuel
         ParameterizedString_desktopKt_getParameterizedString_prog
-        ⟨100, [], locs, jh, hp⟩ =
+        ⟨103, [], locs, jh, hp⟩ =
         some (.str (hp.formatFn localeTag valStr resolved), endSt) ∧
       endSt.heap = hp ∧
       HeapExtends jh endSt.jvmHeap := by
-  obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 43 := ⟨fuel - 43, by omega⟩
+  obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 45 := ⟨fuel - 45, by omega⟩
   have hsub : (psHooks subFuel depth).isSubtypeOf = psIsSubtypeOf := psHooks_isSubtypeOf subFuel depth
   let elems := (resolved.map resolvedArgToJvmVal).toArray
   have hszE : elems.size < 2 ^ 31 := by simpa [elems] using hsz
   let locsA := setLocal (setLocal (setLocal locs 3 (.heapRef resListAddr)) 4 (.i32 0)) 5 (.heapRef resListAddr)
-  have hstep100 : Jvm.runJvmRes (psHooks subFuel depth) (f + 43) ParameterizedString_desktopKt_getParameterizedString_prog
-      ⟨100, [], locs, jh, hp⟩ =
-      Jvm.runJvmRes (psHooks subFuel depth) (f + 31) ParameterizedString_desktopKt_getParameterizedString_prog
-        ⟨112, [.i32 0, .heapRef resListAddr], locsA, jh, hp⟩ := by
+  have hstep103 : Jvm.runJvmRes (psHooks subFuel depth) (f + 45) ParameterizedString_desktopKt_getParameterizedString_prog
+      ⟨103, [], locs, jh, hp⟩ =
+      Jvm.runJvmRes (psHooks subFuel depth) (f + 33) ParameterizedString_desktopKt_getParameterizedString_prog
+        ⟨115, [.i32 0, .heapRef resListAddr], locsA, jh, hp⟩ := by
     step_rfl; dsimp only; rw [h6]
     rw [runJvmRes_step_inl rfl rfl (step_checkcast_instance hresList (by rw [hsub]; decide))]
     step_rfl
@@ -423,8 +423,13 @@ private theorem getPs_epilogue
   have hB0 : locsB 0 = .ext (.composeLocale localeTag) := by simp [locsB, locsA, setLocal, h0]
   have hB1 : locsB 1 = .heapRef psAddr := by simp [locsB, locsA, setLocal, h1]
   have hB2 : locsB 2 = .heapRef arr2Addr := by simp [locsB, setLocal]
-  let locsC := setLocal (setLocal locsB 4 (.str valStr)) 5 (.ext (.javaLocale localeTag))
-  have hC2 : locsC 2 = .heapRef arr2Addr := by simp [locsC, setLocal, hB2]
+  let locsB3 := setLocal locsB 3 (.heapRef psAddr)
+  have hB3_0 : locsB3 0 = .ext (.composeLocale localeTag) := by simp [locsB3, setLocal, hB0]
+  have hB3_1 : locsB3 1 = .heapRef psAddr := by simp [locsB3, setLocal, hB1]
+  have hB3_2 : locsB3 2 = .heapRef arr2Addr := by simp [locsB3, setLocal, hB2]
+  have hB3_3 : locsB3 3 = .heapRef psAddr := by simp [locsB3, setLocal]
+  let locsC := setLocal (setLocal locsB3 4 (.str valStr)) 5 (.ext (.javaLocale localeTag))
+  have hC2 : locsC 2 = .heapRef arr2Addr := by simp [locsC, setLocal, hB3_2]
   have hC4 : locsC 4 = .str valStr := by simp [locsC, setLocal]
   have hC5 : locsC 5 = .ext (.javaLocale localeTag) := by simp [locsC, setLocal]
   let copy1Addr := jh2.objects.size
@@ -441,33 +446,36 @@ private theorem getPs_epilogue
   have hext34 : HeapExtends jh3 jh4 := HeapExtends.alloc jh3 _
   have harr4 : jh4.get? copy2Addr = some (.objArray "java/lang/Object" elems) :=
     Jvm.jvmHeap_get?_alloc_self jh3 _
-  rw [hstep100]
+  rw [hstep103]
   rw [runJvmRes_step_inl rfl rfl (Jvm.stepInstr_anewarray (psHooks subFuel depth) "java/lang/Object" (by decide))]
   rw [show (0 : UInt32).toNat = 0 from rfl]
   rw [runJvmRes_step_inl rfl rfl (psHooks_step_toArray hex1 htmpl1)]
   step_rfl
-  change ∃ endSt, Jvm.runJvmRes (psHooks subFuel depth) (f + 28) _ ⟨115, [], locsB, jh2, hp⟩ = _ ∧ _ ∧ _
+  change ∃ endSt, Jvm.runJvmRes (psHooks subFuel depth) (f + 30) _ ⟨118, [], locsB, jh2, hp⟩ = _ ∧ _ ∧ _
   step_rfl; dsimp only; rw [hB1]
+  step_rfl
+  change ∃ endSt, Jvm.runJvmRes (psHooks subFuel depth) (f + 28) _ ⟨120, [], locsB3, jh2, hp⟩ = _ ∧ _ ∧ _
+  step_rfl; dsimp only; rw [hB3_3]
   rw [runJvmRes_step_inl rfl rfl (step_instanceof_instance hps2)]
   simp only [beq_self_eq_true, Bool.true_or, ↓reduceIte]
   rw [runJvmRes_ifeq (b := false) rfl (by rw [psHooks_isZero?_i32]; rfl)]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  step_rfl; dsimp only; rw [hB1]
+  step_rfl; dsimp only; rw [hB3_1]
   rw [runJvmRes_step_inl rfl rfl (step_checkcast_instance hps2 (by simp))]
   rw [runJvmRes_step_inl rfl rfl (psHooks_getValue (by decide) hps2 rfl)]
   step_rfl; step_rfl
-  have hB0' : setLocal locsB 4 (.str valStr) 0 = .ext (.composeLocale localeTag) := by simp [setLocal, hB0]
-  dsimp only; rw [hB0']
+  have hB3_0' : setLocal locsB3 4 (.str valStr) 0 = .ext (.composeLocale localeTag) := by simp [setLocal, hB3_0]
+  dsimp only; rw [hB3_0']
   rw [runJvmRes_step_inl rfl rfl psHooks_step_toLanguageTag]
   rw [runJvmRes_step_inl rfl rfl psHooks_step_forLanguageTag]
   step_rfl
-  change ∃ endSt, Jvm.runJvmRes (psHooks subFuel depth) (f + 17) _ ⟨126, [], locsC, jh2, hp⟩ = _ ∧ _ ∧ _
+  change ∃ endSt, Jvm.runJvmRes (psHooks subFuel depth) (f + 17) _ ⟨131, [], locsC, jh2, hp⟩ = _ ∧ _ ∧ _
   step_rfl; dsimp only; rw [hC2]
   step_rfl; dsimp only; rw [hC2]
   rw [runJvmRes_step_inl rfl rfl (psHooks_step_arraylength harr2)]
   rw [runJvmRes_step_inl rfl rfl (psHooks_step_arraysCopyOf harr2 hszE)]
   step_rfl
-  change ∃ endSt, Jvm.runJvmRes (psHooks subFuel depth) (f + 12) _ ⟨131, [], locsD, jh3, hp⟩ = _ ∧ _ ∧ _
+  change ∃ endSt, Jvm.runJvmRes (psHooks subFuel depth) (f + 12) _ ⟨136, [], locsD, jh3, hp⟩ = _ ∧ _ ∧ _
   step_rfl; dsimp only; rw [hD5]
   step_rfl; dsimp only; rw [hD4]
   step_rfl; dsimp only; rw [hD6]
@@ -479,7 +487,7 @@ private theorem getPs_epilogue
   rw [runJvmRes_goto rfl]
   exact ⟨_, runJvmRes_step_inr rfl rfl rfl, rfl, (hext02.trans hext23).trans hext34⟩
 
-/-- Helper: executes the argument-dispatch switch body (PC 42..99 -> PC 27) for a single argument `arg`. -/
+/-- Helper: executes the argument-dispatch switch body (PC 42..102 -> PC 27) for a single argument `arg`. -/
 private theorem getPs_arg_dispatch
     {subFuel depth resListAddr resArrAddr argAddr : Nat}
     {localeTag : String} {arg : ParameterizedStringArgModel}
@@ -525,13 +533,13 @@ private theorem getPs_arg_dispatch
     simp [List.map_append]
   have hneRL : resListAddr ≠ resArrAddr := by
     intro h; subst h; rw [hresList] at hresArr; cases hresArr
-  have finish94 : ∀ (fuel : Nat) (r : ResolvedArg) (jhM : Jvm.JvmHeap PsExt),
+  have finish97 : ∀ (fuel : Nat) (r : ResolvedArg) (jhM : Jvm.JvmHeap PsExt),
       jhM.get? resListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef resArrAddr)]) →
       jhM.get? resArrAddr = some (.objArray "java/lang/Object" (acc.map resolvedArgToJvmVal).toArray) →
       let jhN := jhM.set resArrAddr (.objArray "java/lang/Object" ((acc.map resolvedArgToJvmVal).toArray.push (resolvedArgToJvmVal r)))
       Jvm.runJvmRes (psHooks subFuel depth) (fuel + 6)
         ParameterizedString_desktopKt_getParameterizedString_prog
-        ⟨94, [resolvedArgToJvmVal r], locs, jhM, hp⟩ =
+        ⟨97, [resolvedArgToJvmVal r], locs, jhM, hp⟩ =
         Jvm.runJvmRes (psHooks subFuel depth) fuel
           ParameterizedString_desktopKt_getParameterizedString_prog
           ⟨27, [], locs, jhN, hp⟩ := by
@@ -577,7 +585,7 @@ private theorem getPs_arg_dispatch
       rw [runJvmRes_step_inl rfl rfl (psHooks_getValue (by decide) hget rfl)]
       rw [runJvmRes_step_inl rfl rfl psHooks_step_valueOf_float]
       rw [runJvmRes_goto rfl]
-      exact finish94 fuel r jh hresList hresArr
+      exact finish97 fuel r jh hresList hresArr
   | doubleArg d =>
     rcases harg with ⟨a, ha, hget⟩; cases ha
     let r : ResolvedArg := .double d
@@ -596,7 +604,7 @@ private theorem getPs_arg_dispatch
       rw [runJvmRes_step_inl rfl rfl (psHooks_getValue (by decide) hget rfl)]
       rw [runJvmRes_step_inl rfl rfl psHooks_step_valueOf_double]
       rw [runJvmRes_goto rfl]
-      exact finish94 fuel r jh hresList hresArr
+      exact finish97 fuel r jh hresList hresArr
   | intArg i =>
     rcases harg with ⟨a, ha, hget⟩; cases ha
     let r : ResolvedArg := .int i
@@ -616,7 +624,7 @@ private theorem getPs_arg_dispatch
       rw [runJvmRes_step_inl rfl rfl (psHooks_getValue (by decide) hget rfl)]
       rw [runJvmRes_step_inl rfl rfl psHooks_step_valueOf_int]
       rw [runJvmRes_goto rfl]
-      exact finish94 fuel r jh hresList hresArr
+      exact finish97 fuel r jh hresList hresArr
   | charArg c =>
     rcases harg with ⟨a, ha, hget⟩; cases ha
     let r : ResolvedArg := .char c
@@ -637,7 +645,7 @@ private theorem getPs_arg_dispatch
       rw [runJvmRes_step_inl rfl rfl (psHooks_getValue (by decide) hget rfl)]
       rw [runJvmRes_step_inl rfl rfl psHooks_step_valueOf_char]
       rw [runJvmRes_goto rfl]
-      exact finish94 fuel r jh hresList hresArr
+      exact finish97 fuel r jh hresList hresArr
   | paramStrArg inner =>
     rcases harg with ⟨a, innerAddr, ha, hget, hinner⟩; cases ha
     rcases hrec inner innerAddr rfl hinner with ⟨d', rfl, recEnd, hrecRun, hrecHp, hrecExt⟩
@@ -666,7 +674,7 @@ private theorem getPs_arg_dispatch
       rw [runJvmRes_step_inl rfl rfl (psHooks_step_rec_getPs hrecRun)]
       rw [hrecHp]
       rw [runJvmRes_goto rfl]
-      exact finish94 fuel r jhM hRLM hRAM
+      exact finish97 fuel r jhM hRLM hRAM
   | stringArg s =>
     rcases harg with ⟨a, ha, hget⟩; cases ha
     let r : ResolvedArg := .str s
@@ -688,7 +696,7 @@ private theorem getPs_arg_dispatch
       rw [runJvmRes_step_inl rfl rfl (step_checkcast_instance hget (by simp))]
       rw [runJvmRes_step_inl rfl rfl (psHooks_getValue (by decide) hget rfl)]
       rw [runJvmRes_goto rfl]
-      exact finish94 fuel r jh hresList hresArr
+      exact finish97 fuel r jh hresList hresArr
 
 private theorem representsArg_checkcast {jh : Jvm.JvmHeap PsExt} {v : PsVal} {arg : ParameterizedStringArgModel}
     (h : RepresentsArg jh v arg) :
@@ -718,7 +726,7 @@ private theorem ui32_add_one_toNat {idx : UInt32} (hlt : idx.toNat < 2 ^ 31) :
   have h1 : (1 : UInt32).toNat = 1 := rfl
   rw [h1, Nat.mod_eq_of_lt (by omega)]
 
-/-- Helper: executes the argument-mapping loop from PC 27 to completion (including the epilogue PC 100..146). -/
+/-- Helper: executes the argument-mapping loop from PC 27 to completion (including the epilogue PC 103..154). -/
 private theorem getPs_loop
     {subFuel depth psAddr listAddr arrAddr resListAddr resArrAddr itAddr : Nat}
     {localeTag valStr : String} {elems : Array PsVal} {args : List ParameterizedStringArgModel}
@@ -745,7 +753,7 @@ private theorem getPs_loop
           HeapExtends jh' endSt.jvmHeap) :
     ∀ (rem : Nat) (idx : UInt32) (fuel : Nat) (locs : Nat → PsVal) (jh : Jvm.JvmHeap PsExt),
       idx.toNat + rem = elems.size →
-      45 * rem + 46 ≤ fuel →
+      45 * rem + 48 ≤ fuel →
       HeapExtends jh0 jh →
       locs 0 = .ext (.composeLocale localeTag) →
       locs 1 = .heapRef psAddr →

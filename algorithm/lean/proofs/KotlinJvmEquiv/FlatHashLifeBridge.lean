@@ -3193,12 +3193,12 @@ theorem fb_isZero_i32 (x : UInt32) : fbHooks.isZero? (.i32 x) = some (x == 0) :=
 private theorem fb_emitsPast_tail (prog : List Jvm.JvmInstr) (m bits x0 y0 : UInt64)
     (locs : Nat → FBVal) (hp : FlatBridgeHeap)
     (hl2 : locs 2 = .heapRef 0) (hl72 : locs 72 = .i64 m)
-    (hd11 : prog.drop 11 = .ifne 841 :: .aload 2 ::
+    (hd11 : prog.drop 11 = .ifne 844 :: .aload 2 ::
       .invokestatic "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_cellCursorDone" "(Ljava/lang/Object;)Z" ::
-      .ifne 841 :: prog.drop 15)
-    (hd841 : prog.drop 841 = [.lload 72, .lconst 0, .lcmp, .ifeq 847, .iconst 1, .goto 848, .iconst 0, .ireturn])
-    (hd847 : prog.drop 847 = [.iconst 0, .ireturn])
-    (hd848 : prog.drop 848 = [.ireturn]) :
+      .ifne 844 :: prog.drop 15)
+    (hd844 : prog.drop 844 = [.lload 72, .lconst 0, .lcmp, .ifeq 850, .iconst 1, .goto 851, .iconst 0, .ireturn])
+    (hd850 : prog.drop 850 = [.iconst 0, .ireturn])
+    (hd851 : prog.drop 851 = [.ireturn]) :
     let jh : Jvm.JvmHeap FlatBridgeExt := { objects := #[
       .objArray "java/lang/Object" #[.boxedInt 0],
       .objArray "java/lang/Object" #[.boxedInt 1, .ext (.leafFrame bits x0 y0), .heapRef 0]
@@ -3210,45 +3210,45 @@ private theorem fb_emitsPast_tail (prog : List Jvm.JvmInstr) (m bits x0 y0 : UIn
     .objArray "java/lang/Object" #[.boxedInt 0],
     .objArray "java/lang/Object" #[.boxedInt 1, .ext (.leafFrame bits x0 y0), .heapRef 0]
   ] }
-  have h841 : ∀ s, (s = 16 ∨ s = 13) →
-      Jvm.runJvmValFast fbHooks s prog 841 (prog.drop 841) ⟨841, [], locs, jh, hp⟩ =
+  have h844 : ∀ s, (s = 16 ∨ s = 13) →
+      Jvm.runJvmValFast fbHooks s prog 844 (prog.drop 844) ⟨844, [], locs, jh, hp⟩ =
         some (.i32 (if fbLcmp m 0 == 0 then 0 else 1)) := by
     rintro _ (rfl | rfl) <;> (
-      rw [hd841, Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 841 _ _ _ rfl (by simp), fb_step_lload hl72]
+      rw [hd844, Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 844 _ _ _ rfl (by simp), fb_step_lload hl72]
       dsimp only [↓reduceIte]
-      rw [Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 842 _ _ _ rfl (by simp)]
-      have hs2 : Jvm.stepInstr fbHooks (.lconst 0) ⟨842, [.i64 m], locs, jh, hp⟩ =
-          Sum.inl (some ⟨843, [.i64 0, .i64 m], locs, jh, hp⟩) := rfl
+      rw [Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 845 _ _ _ rfl (by simp)]
+      have hs2 : Jvm.stepInstr fbHooks (.lconst 0) ⟨845, [.i64 m], locs, jh, hp⟩ =
+          Sum.inl (some ⟨846, [.i64 0, .i64 m], locs, jh, hp⟩) := rfl
       rw [hs2]; dsimp only [↓reduceIte]
-      rw [Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 843 _ _ _ rfl (by simp)]
-      have hs3 : Jvm.stepInstr fbHooks .lcmp ⟨843, [.i64 0, .i64 m], locs, jh, hp⟩ =
-          Sum.inl (some ⟨844, [.i32 (fbLcmp m 0)], locs, jh, hp⟩) := rfl
+      rw [Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 846 _ _ _ rfl (by simp)]
+      have hs3 : Jvm.stepInstr fbHooks .lcmp ⟨846, [.i64 0, .i64 m], locs, jh, hp⟩ =
+          Sum.inl (some ⟨847, [.i32 (fbLcmp m 0)], locs, jh, hp⟩) := rfl
       rw [hs3]; dsimp only [↓reduceIte]
-      rw [Jvm.runJvmValFast_at_branch_cons fbHooks _ prog 844 _ _ _ rfl]
+      rw [Jvm.runJvmValFast_at_branch_cons fbHooks _ prog 847 _ _ _ rfl]
       simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, fb_isZero_i32]
       cases (fbLcmp m 0 == 0)
       · simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 845 _ _ _ rfl (by simp)]
-        have hs5 : Jvm.stepInstr fbHooks (.iconst 1) ⟨845, [], locs, jh, hp⟩ =
-            Sum.inl (some ⟨846, [.i32 1], locs, jh, hp⟩) := rfl
-        rw [hs5]; dsimp only [↓reduceIte]
-        rw [Jvm.runJvmValFast_at_branch_cons fbHooks _ prog 846 _ _ _ rfl]
-        simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch]
-        rw [hd848, Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 848 _ _ _ rfl (by simp)]
-        rfl
-      · simp only [↓reduceIte, hd847]
-        rw [Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 847 _ _ _ rfl (by simp)]
-        have hs7 : Jvm.stepInstr fbHooks (.iconst 0) ⟨847, [], locs, jh, hp⟩ =
-            Sum.inl (some ⟨848, [.i32 0], locs, jh, hp⟩) := rfl
-        rw [hs7]; dsimp only [↓reduceIte]
         rw [Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 848 _ _ _ rfl (by simp)]
+        have hs5 : Jvm.stepInstr fbHooks (.iconst 1) ⟨848, [], locs, jh, hp⟩ =
+            Sum.inl (some ⟨849, [.i32 1], locs, jh, hp⟩) := rfl
+        rw [hs5]; dsimp only [↓reduceIte]
+        rw [Jvm.runJvmValFast_at_branch_cons fbHooks _ prog 849 _ _ _ rfl]
+        simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch]
+        rw [hd851, Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 851 _ _ _ rfl (by simp)]
+        rfl
+      · simp only [↓reduceIte, hd850]
+        rw [Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 850 _ _ _ rfl (by simp)]
+        have hs7 : Jvm.stepInstr fbHooks (.iconst 0) ⟨850, [], locs, jh, hp⟩ =
+            Sum.inl (some ⟨851, [.i32 0], locs, jh, hp⟩) := rfl
+        rw [hs7]; dsimp only [↓reduceIte]
+        rw [Jvm.runJvmValFast_step_nonbranch fbHooks _ prog 851 _ _ _ rfl (by simp)]
         rfl)
   rw [hd11, Jvm.runJvmValFast_at_branch_cons fbHooks 16 prog 11 _ _ _ rfl]
   simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, fb_isZero_i32]
   have h12 :
       Jvm.runJvmValFast fbHooks 16 prog 12 (.aload 2 ::
         .invokestatic "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_cellCursorDone" "(Ljava/lang/Object;)Z" ::
-        .ifne 841 :: prog.drop 15) ⟨12, [], locs, jh, hp⟩ =
+        .ifne 844 :: prog.drop 15) ⟨12, [], locs, jh, hp⟩ =
       some (.i32 (if fbLcmp m 0 == 0 then 0 else 1)) := by
     rw [Jvm.runJvmValFast_step_nonbranch fbHooks 15 prog 12 _ _ _ rfl (by simp), fb_step_aload hl2]
     dsimp only [↓reduceIte]
@@ -3260,8 +3260,8 @@ private theorem fb_emitsPast_tail (prog : List Jvm.JvmInstr) (m bits x0 y0 : UIn
     dsimp only [↓reduceIte]
     rw [Jvm.runJvmValFast_at_branch_cons fbHooks 13 prog 14 _ _ _ rfl]
     simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, fb_isZero_i32]
-    simpa using h841 13 (Or.inr rfl)
-  rw [h12, h841 16 (Or.inl rfl)]
+    simpa using h844 13 (Or.inr rfl)
+  rw [h12, h844 16 (Or.inl rfl)]
   by_cases hm : m = 0
   · subst hm; rfl
   · have hcmp := fbLcmp_zero_ne_zero hm
@@ -5193,9 +5193,9 @@ theorem flat_allCellsIterator_step_done_and_leaf_equiv (arId : Nat) (bits x0 y0 
     ] }
     have hfast : ∃ locsEnd, Jvm.runJvmResFast fbHooks 120 AllCellsIterator_step_prog 0 AllCellsIterator_step_prog
         (initFBState [(0, .heapRef 2)] { leafRowMaskFn := maskFn } jhLeaf) =
-        some (.unit, ⟨907, [], locsEnd, jhLeafEnd, { leafRowMaskFn := maskFn }⟩) := ⟨_, rfl⟩
+        some (.unit, ⟨910, [], locsEnd, jhLeafEnd, { leafRowMaskFn := maskFn }⟩) := ⟨_, rfl⟩
     obtain ⟨locsEnd, hf⟩ := hfast
-    exact ⟨⟨907, [], locsEnd, jhLeafEnd, { leafRowMaskFn := maskFn }⟩,
+    exact ⟨⟨910, [], locsEnd, jhLeafEnd, { leafRowMaskFn := maskFn }⟩,
       Jvm.runJvmRes_of_runJvmResFast0 fbHooks _ _ _ _ rfl hf, rfl, rfl, rfl, rfl⟩
 
 set_option maxHeartbeats 400000 in
@@ -5253,9 +5253,9 @@ theorem flat_windowCellsIterator_step_done_and_leaf_equiv (arId : Nat) (bits x0 
     ] }
     have hfast : ∃ locsEnd, Jvm.runJvmResFast fbHooks 140 WindowCellsIterator_step_prog 0 WindowCellsIterator_step_prog
         (initFBState [(0, .heapRef 2)] { leafRowMaskFn := maskFn } jhLeaf) =
-        some (.unit, ⟨936, [], locsEnd, jhLeafEnd, { leafRowMaskFn := maskFn }⟩) := ⟨_, rfl⟩
+        some (.unit, ⟨939, [], locsEnd, jhLeafEnd, { leafRowMaskFn := maskFn }⟩) := ⟨_, rfl⟩
     obtain ⟨locsEnd, hf⟩ := hfast
-    exact ⟨⟨936, [], locsEnd, jhLeafEnd, { leafRowMaskFn := maskFn }⟩,
+    exact ⟨⟨939, [], locsEnd, jhLeafEnd, { leafRowMaskFn := maskFn }⟩,
       Jvm.runJvmRes_of_runJvmResFast0 fbHooks _ _ _ _ rfl hf, rfl, rfl, rfl, rfl⟩
 
 /-- Minimal heap for testing level-5 `CellFrame$Node` expansion in `AllCellsIterator` or `WindowCellsIterator`. -/

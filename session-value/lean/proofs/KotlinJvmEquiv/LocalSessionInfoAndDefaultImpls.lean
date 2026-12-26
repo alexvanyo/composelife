@@ -1108,7 +1108,8 @@ theorem sessionValueHolder_DefaultImpls_setValue_default_equiv
             "(Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;Ljava/lang/Object;Lkotlin/uuid/Uuid;ILjava/lang/Object;)V")
           st5 =
         .inl (some { st0 with pc := 6, stack := [], heap := hp' }) := by
-      dsimp only [Jvm.stepInstr, Jvm.stepInvokeStaticGeneric, localSessionInfoBaseHooks, st5, st0,
+      dsimp only [Jvm.stepInstr, Jvm.stepInvokeStaticGeneric, Jvm.stepInvokeStaticKotlin25,
+        localSessionInfoBaseHooks, st5, st0,
         initHolderJvmState, Jvm.initJvmState, Jvm.JvmVal.isNull, Jvm.JvmVal.asI32?]
       simp [hmask, hp']
     have h5to6 :
@@ -1129,7 +1130,8 @@ theorem sessionValueHolder_DefaultImpls_setValue_default_equiv
             "(Lcom/alexvanyo/composelife/sessionvalue/SessionValueHolder;Ljava/lang/Object;Lkotlin/uuid/Uuid;ILjava/lang/Object;)V")
           st5 =
         .inl (some { st0 with pc := 6, stack := [], heap := hp' }) := by
-      dsimp only [Jvm.stepInstr, Jvm.stepInvokeStaticGeneric, localSessionInfoBaseHooks, st5, st0,
+      dsimp only [Jvm.stepInstr, Jvm.stepInvokeStaticGeneric, Jvm.stepInvokeStaticKotlin25,
+        localSessionInfoBaseHooks, st5, st0,
         initHolderJvmState, Jvm.initJvmState, Jvm.JvmVal.isNull, Jvm.JvmVal.asI32?]
       simp [hmaskF, hp']
     have h5to6 :

@@ -55,13 +55,13 @@ def qahLam020Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt.QuickAccessSettingHeader$lambda$0$2$0:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def qahSing1125Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt.lambda_1125326365$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt._get_lambda_1125326365_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def qahSingNeg768Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt.lambda__768061621$lambda$0:(Landroidx/compose/material3/TooltipScope;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt._get_lambda__768061621_$lambda$0:(Landroidx/compose/material3/TooltipScope;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def qahSing994Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt.lambda_994310481$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt._get_lambda_994310481_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 /-- Active composer heap for standalone composable lambda execution inside a parent group. -/
 def qahLambdaInitHeap : QahHeap :=
@@ -96,8 +96,10 @@ def qahHooks
           some (.ext (.user .stringsSingleton))
         | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt", "INSTANCE" =>
           some (.ext (.user .singletonsObj))
-        | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt", "lambda$1125326365" =>
-          some (.ext (.composableLambda 1125326365 qahSing1125Sig 0))
+        | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt", "lambda$1125326365"
+        | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt", "lambda$-768061621"
+        | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt", "lambda$994310481" =>
+          some .null
         | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString", "$stable" =>
           some (.i32 0)
         | _, _ => none)
@@ -127,8 +129,18 @@ def qahHooks
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
           "getLambda$1125326365$ComposeLife_ui_settings", [.ext (.user .singletonsObj)] =>
-        match allocLambda st.heap qahSing1125Sig [] with
-        | (id, hp') => some (some (.ext (.composableLambda 1125326365 qahSing1125Sig id)), st.jvmHeap, hp')
+        match st.jvmHeap.getStatic?
+            "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt"
+            "lambda$1125326365" with
+        | some v => some (some v, st.jvmHeap, st.heap)
+        | none =>
+          match allocLambda st.heap qahSing1125Sig [] with
+          | (id, hp') =>
+            let v : QahVal := .ext (.composableLambda 1125326365 qahSing1125Sig id)
+            let jh' := st.jvmHeap.setStatic
+              "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt"
+              "lambda$1125326365" v
+            some (some v, jh', hp')
       | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$QuickAccessSettingHeaderKt",
           "getLambda$-768061621$ComposeLife_ui_settings", [.ext (.user .singletonsObj)] =>
         match allocLambda st.heap qahSingNeg768Sig [] with
@@ -186,11 +198,11 @@ def qahExecLeaf (target : String) (caps : List QahVal) (jh : Jvm.JvmHeap QahExt)
   | [] =>
     if target == qahSing1125Sig then
       qahThreadChild qahBaseHooks 100
-        ComposableSingletons_QuickAccessSettingHeaderKt_lambda_1125326365_lambda_0_prog
+        ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_1125326365__lambda_0_prog
         [(0, .ext .composer), (1, .i32 0)] jh hp
     else if target == qahSing994Sig then
       qahThreadChild qahBaseHooks 100
-        ComposableSingletons_QuickAccessSettingHeaderKt_lambda_994310481_lambda_0_prog
+        ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_994310481__lambda_0_prog
         [(0, .ext .composer), (1, .i32 0)] jh hp
     else none
   | [isFavVal] =>
@@ -213,7 +225,7 @@ def qahExecMid (target : String) (caps : List QahVal) (jh : Jvm.JvmHeap QahExt) 
   | [] =>
     if target == qahSingNeg768Sig then
       qahThreadChild (qahHooks qahExecLeaf) 120
-        ComposableSingletons_QuickAccessSettingHeaderKt_lambda__768061621_lambda_0_prog
+        ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda__768061621__lambda_0_prog
         [(0, .ext .tooltipScope), (1, .ext .composer), (2, .i32 0)] jh hp
     else none
   | [.i32 isFav] =>
@@ -251,7 +263,7 @@ def qahInitState (isFavorite hasOpen : Bool) (hp : QahHeap := { user := default 
 
 theorem qah_sing1125_equiv :
     ∃ endSt,
-      Jvm.runJvmRes qahBaseHooks 100 ComposableSingletons_QuickAccessSettingHeaderKt_lambda_1125326365_lambda_0_prog
+      Jvm.runJvmRes qahBaseHooks 100 ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_1125326365__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] qahLambdaInitHeap) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.text "OpenInSettings" []] :=
@@ -259,7 +271,7 @@ theorem qah_sing1125_equiv :
 
 theorem qah_sing994_equiv :
     ∃ endSt,
-      Jvm.runJvmRes qahBaseHooks 100 ComposableSingletons_QuickAccessSettingHeaderKt_lambda_994310481_lambda_0_prog
+      Jvm.runJvmRes qahBaseHooks 100 ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_994310481__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] qahLambdaInitHeap) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.icon "Icons.Filled.OpenInFull" (some "OpenInSettings") []] :=
@@ -268,7 +280,7 @@ theorem qah_sing994_equiv :
 theorem qah_singNeg768_equiv :
     ∃ endSt,
       Jvm.runJvmRes (qahHooks qahExecLeaf) 120
-        ComposableSingletons_QuickAccessSettingHeaderKt_lambda__768061621_lambda_0_prog
+        ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda__768061621__lambda_0_prog
         (initComposeState [(0, .ext .tooltipScope), (1, .ext .composer), (2, .i32 0)] qahLambdaInitHeap) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.plainTooltip [] [.text "OpenInSettings" []]] :=
@@ -350,18 +362,18 @@ theorem quickAccessSettingHeader_updateScope_lambda_equiv (isFavorite hasOpen : 
     (∃ endSt,
       Jvm.runJvmRes qahBaseHooks 60 ComposableSingletons_QuickAccessSettingHeaderKt_clinit_prog
         (initComposeState []) = some (.unit, endSt) ∧
-      Jvm.runJvm qahBaseHooks 10
+      Jvm.runJvm qahBaseHooks 20
         ComposableSingletons_QuickAccessSettingHeaderKt_getLambda_1125326365_ComposeLife_ui_settings_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
         some (.ext (.composableLambda 1125326365 qahSing1125Sig 0)) ∧
-      Jvm.runJvm qahBaseHooks 10
+      Jvm.runJvm qahBaseHooks 20
         ComposableSingletons_QuickAccessSettingHeaderKt_getLambda__768061621_ComposeLife_ui_settings_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
-        some (.ext (.composableLambda 3526905675 qahSingNeg768Sig 1 3)) ∧
-      Jvm.runJvm qahBaseHooks 10
+        some (.ext (.composableLambda 3526905675 qahSingNeg768Sig 0 3)) ∧
+      Jvm.runJvm qahBaseHooks 20
         ComposableSingletons_QuickAccessSettingHeaderKt_getLambda_994310481_ComposeLife_ui_settings_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
-        some (.ext (.composableLambda 994310481 qahSing994Sig 2))) :=
+        some (.ext (.composableLambda 994310481 qahSing994Sig 0))) :=
   ⟨⟨_, rfl, rfl, rfl⟩, rfl, ⟨_, rfl, rfl, rfl, rfl⟩⟩
 
 end UiSettings.KotlinJvmVerification

@@ -54,7 +54,7 @@ def transformLeafHooks : Jvm.JvmHooks GestureExt GestureHeap :=
       | "com/alexvanyo/composelife/ui/util/CustomTransformGestureDetectorKt", "detectTransformGestures",
           "(Landroidx/compose/ui/input/pointer/PointerInputScope;ZLjava/util/Set;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
           cont :: onGest :: onEnd :: onStart :: excl :: panLock :: scope :: rest =>
-        match Jvm.runJvmResFast gestureBaseHooks 35 CustomTransformGestureDetectorKt_detectTransformGestures_prog 0
+        match Jvm.runJvmResFast gestureBaseHooks 90 CustomTransformGestureDetectorKt_detectTransformGestures_prog 0
             CustomTransformGestureDetectorKt_detectTransformGestures_prog
             (initGestureJvmState
               [(0, scope), (1, panLock), (2, excl), (3, onStart), (4, onEnd), (5, onGest), (6, cont)]
@@ -326,7 +326,7 @@ theorem customTransform_detect_and_lambdas_equiv (panZoomLock suspend useDefault
       (initGestureJvmState [] hp {}) = some (.ext .unitObj) ∧
     Jvm.runJvm transformLeafHooks 5 CustomTransformGestureDetectorKt_detectTransformGestures_lambda_1_prog
       (initGestureJvmState [] hp {}) = some (.ext .unitObj) ∧
-    Jvm.runJvm transformLeafHooks 35 CustomTransformGestureDetectorKt_detectTransformGestures_prog
+    Jvm.runJvm transformLeafHooks 90 CustomTransformGestureDetectorKt_detectTransformGestures_prog
       (initGestureJvmState
         [(0, .ext (.pointerInputScope 0)), (1, .bool panZoomLock), (2, .ext (.pointerTypeSet [])),
          (3, .ext (.lambda "s")), (4, .ext (.lambda "e")), (5, .ext (.lambda "g")),
@@ -338,8 +338,10 @@ theorem customTransform_detect_and_lambdas_equiv (panZoomLock suspend useDefault
          (6, .ext (.continuation 0)), (7, .i32 defMask), (8, .null)] hp {}) =
       some expected := by
   refine ⟨rfl, rfl, ?_, ?_⟩
-  · cases suspend <;> rfl
-  · cases useDefaults <;> cases panZoomLock <;> cases suspend <;> rfl
+  · cases panZoomLock <;> cases suspend <;>
+      exact runJvm_of_resFast_exists transformLeafHooks gestBase_hiteZ gestBase_hiteNZ _ _ _ _ rfl ⟨_, rfl⟩
+  · cases useDefaults <;> cases panZoomLock <;> cases suspend <;>
+      exact runJvm_of_resFast_exists transformLeafHooks gestBase_hiteZ gestBase_hiteNZ _ _ _ _ rfl ⟨_, rfl⟩
 
 /-! ### `Offset.angle()` (1 method) -/
 
@@ -355,17 +357,17 @@ private theorem angle_step_0_to_21 (o : UInt64) (hp : GestureHeap) (f : Nat) :
     Jvm.runJvmResFast gestureBaseHooks f CustomTransformGestureDetectorKt_angle_prog 21
       (CustomTransformGestureDetectorKt_angle_prog.drop 21) ⟨21, [.i32 cmpX], locs21, {}, hp⟩ := rfl
 
-private theorem angle_step_22_to_47 (o : UInt64) (locs : Nat → GVal) (h0 : locs 0 = .i64 o)
+private theorem angle_step_22_to_44 (o : UInt64) (locs : Nat → GVal) (h0 : locs 0 = .i64 o)
     (hp : GestureHeap) (f : Nat) :
     let yRaw := Float32.ofBits (o &&& 4294967295).toUInt32
     let cmpY : UInt32 := if yRaw < Float32.ofBits 0 then 4294967295 else if yRaw == Float32.ofBits 0 then 0 else 1
-    let locs47 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal locs
+    let locs44 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal locs
       2 (.i64 o)) 4 (.i32 0)) 5 (.i64 o)) 7 (.i32 0))
       8 (.i32 (o &&& 4294967295).toUInt32)) 9 (.i32 0)
-    Jvm.runJvmResFast gestureBaseHooks (f + 24) CustomTransformGestureDetectorKt_angle_prog 22
+    Jvm.runJvmResFast gestureBaseHooks (f + 22) CustomTransformGestureDetectorKt_angle_prog 22
       (CustomTransformGestureDetectorKt_angle_prog.drop 22) ⟨22, [], locs, {}, hp⟩ =
-    Jvm.runJvmResFast gestureBaseHooks f CustomTransformGestureDetectorKt_angle_prog 47
-      (CustomTransformGestureDetectorKt_angle_prog.drop 47) ⟨47, [.i32 cmpY], locs47, {}, hp⟩ := by
+    Jvm.runJvmResFast gestureBaseHooks f CustomTransformGestureDetectorKt_angle_prog 44
+      (CustomTransformGestureDetectorKt_angle_prog.drop 44) ⟨44, [.i32 cmpY], locs44, {}, hp⟩ := by
   have hl : locs = setLocal locs 0 (.i64 o) := by
     funext i; unfold setLocal; by_cases hi : i = 0
     · subst hi; exact h0
@@ -390,57 +392,57 @@ theorem angle_resFast_equiv (o : UInt64) (hp : GestureHeap) :
   have h1 := angle_step_0_to_21 o hp 119
   have hcmpX : (cmpX == 0) = (xRaw == Float32.ofBits 0) := fcmpg_eq_zero_iff xRaw
   have hd21 : CustomTransformGestureDetectorKt_angle_prog.drop 21 =
-      .ifne 24 :: CustomTransformGestureDetectorKt_angle_prog.drop 22 := rfl
-  have h21step := step_ifne_resFast gestureBaseHooks rfl 118 CustomTransformGestureDetectorKt_angle_prog 21 24
+      .ifne 48 :: CustomTransformGestureDetectorKt_angle_prog.drop 22 := rfl
+  have h21step := step_ifne_resFast gestureBaseHooks rfl 118 CustomTransformGestureDetectorKt_angle_prog 21 48
     (CustomTransformGestureDetectorKt_angle_prog.drop 22) cmpX [] locs21 {} hp
   unfold offsetAngle; dsimp only
   rw [← hxEq, ← hyEq]
   cases hx0 : (xRaw == Float32.ofBits 0)
   · have hcx : (cmpX == 0) = false := by rw [hcmpX, hx0]
     rw [hcx] at h21step; simp only [Bool.false_eq_true, ↓reduceIte] at h21step
-    have h24 : ∃ endSt,
-        Jvm.runJvmResFast gestureBaseHooks 118 CustomTransformGestureDetectorKt_angle_prog 24
-          (CustomTransformGestureDetectorKt_angle_prog.drop 24) ⟨24, [], locs21, {}, hp⟩ =
+    have h48 : ∃ endSt,
+        Jvm.runJvmResFast gestureBaseHooks 118 CustomTransformGestureDetectorKt_angle_prog 48
+          (CustomTransformGestureDetectorKt_angle_prog.drop 48) ⟨48, [], locs21, {}, hp⟩ =
         some (.f32 (-(hp.atan2Fn xRaw.toFloat yRaw.toFloat).toFloat32 * Float32.ofBits 1127481344 /
           Float32.ofBits 1078530011), endSt) ∧ endSt.heap = hp := ⟨_, rfl, rfl⟩
-    obtain ⟨endSt, h24r, h24hp⟩ := h24
-    refine ⟨endSt, ?_, h24hp⟩
+    obtain ⟨endSt, h48r, h48hp⟩ := h48
+    refine ⟨endSt, ?_, h48hp⟩
     simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    rw [h1, hd21, h21step, h24r]
+    rw [h1, hd21, h21step, h48r]
   · have hcx : (cmpX == 0) = true := by rw [hcmpX, hx0]
     rw [hcx] at h21step; simp only [↓reduceIte] at h21step
     let cmpY : UInt32 := if yRaw < Float32.ofBits 0 then 4294967295 else if yRaw == Float32.ofBits 0 then 0 else 1
-    let locs47 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal locs21
+    let locs44 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal locs21
       2 (.i64 o)) 4 (.i32 0)) 5 (.i64 o)) 7 (.i32 0))
       8 (.i32 (o &&& 4294967295).toUInt32)) 9 (.i32 0)
-    have hstep2 := angle_step_22_to_47 o locs21 rfl hp 94
+    have hstep2 := angle_step_22_to_44 o locs21 rfl hp 96
     have hcmpY : (cmpY == 0) = (yRaw == Float32.ofBits 0) := fcmpg_eq_zero_iff yRaw
-    have hd47 : CustomTransformGestureDetectorKt_angle_prog.drop 47 =
-        .ifne 50 :: CustomTransformGestureDetectorKt_angle_prog.drop 48 := rfl
-    have h47step := step_ifne_resFast gestureBaseHooks rfl 93 CustomTransformGestureDetectorKt_angle_prog 47 50
-      (CustomTransformGestureDetectorKt_angle_prog.drop 48) cmpY [] locs47 {} hp
+    have hd44 : CustomTransformGestureDetectorKt_angle_prog.drop 44 =
+        .ifne 48 :: CustomTransformGestureDetectorKt_angle_prog.drop 45 := rfl
+    have h44step := step_ifne_resFast gestureBaseHooks rfl 95 CustomTransformGestureDetectorKt_angle_prog 44 48
+      (CustomTransformGestureDetectorKt_angle_prog.drop 45) cmpY [] locs44 {} hp
     cases hy0 : (yRaw == Float32.ofBits 0)
     · have hcy : (cmpY == 0) = false := by rw [hcmpY, hy0]
-      rw [hcy] at h47step; simp only [Bool.false_eq_true, ↓reduceIte] at h47step
-      have h50 : ∃ endSt,
-          Jvm.runJvmResFast gestureBaseHooks 93 CustomTransformGestureDetectorKt_angle_prog 50
-            (CustomTransformGestureDetectorKt_angle_prog.drop 50) ⟨50, [], locs47, {}, hp⟩ =
+      rw [hcy] at h44step; simp only [Bool.false_eq_true, ↓reduceIte] at h44step
+      have h48 : ∃ endSt,
+          Jvm.runJvmResFast gestureBaseHooks 95 CustomTransformGestureDetectorKt_angle_prog 48
+            (CustomTransformGestureDetectorKt_angle_prog.drop 48) ⟨48, [], locs44, {}, hp⟩ =
           some (.f32 (-(hp.atan2Fn xRaw.toFloat yRaw.toFloat).toFloat32 * Float32.ofBits 1127481344 /
             Float32.ofBits 1078530011), endSt) ∧ endSt.heap = hp := ⟨_, rfl, rfl⟩
-      obtain ⟨endSt, h50r, h50hp⟩ := h50
-      refine ⟨endSt, ?_, h50hp⟩
-      simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte]
-      rw [h1, hd21, h21step, hstep2, hd47, h47step, h50r]
-    · have hcy : (cmpY == 0) = true := by rw [hcmpY, hy0]
-      rw [hcy] at h47step; simp only [↓reduceIte] at h47step
-      have h48 : ∃ endSt,
-          Jvm.runJvmResFast gestureBaseHooks 93 CustomTransformGestureDetectorKt_angle_prog 48
-            (CustomTransformGestureDetectorKt_angle_prog.drop 48) ⟨48, [], locs47, {}, hp⟩ =
-          some (.f32 (Float32.ofBits 0), endSt) ∧ endSt.heap = hp := ⟨_, rfl, rfl⟩
       obtain ⟨endSt, h48r, h48hp⟩ := h48
       refine ⟨endSt, ?_, h48hp⟩
+      simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte]
+      rw [h1, hd21, h21step, hstep2, hd44, h44step, h48r]
+    · have hcy : (cmpY == 0) = true := by rw [hcmpY, hy0]
+      rw [hcy] at h44step; simp only [↓reduceIte] at h44step
+      have h45 : ∃ endSt,
+          Jvm.runJvmResFast gestureBaseHooks 95 CustomTransformGestureDetectorKt_angle_prog 45
+            (CustomTransformGestureDetectorKt_angle_prog.drop 45) ⟨45, [], locs44, {}, hp⟩ =
+          some (.f32 (Float32.ofBits 0), endSt) ∧ endSt.heap = hp := ⟨_, rfl, rfl⟩
+      obtain ⟨endSt, h45r, h45hp⟩ := h45
+      refine ⟨endSt, ?_, h45hp⟩
       simp only [Bool.true_and, ↓reduceIte]
-      rw [h1, hd21, h21step, hstep2, hd47, h47step, h48r]
+      rw [h1, hd21, h21step, hstep2, hd44, h44step, h45r]
 
 theorem customTransform_angle_equiv (o : UInt64) (hp : GestureHeap) :
     Jvm.runJvm gestureBaseHooks 140 CustomTransformGestureDetectorKt_angle_prog

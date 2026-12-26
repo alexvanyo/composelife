@@ -1120,21 +1120,21 @@ private theorem cellDispCanvas_body_part1
     let relOff := cellDispJvmPackF32Pair (Jvm.i32ToFloat32 dx) (Jvm.i32ToFloat32 dy)
     let scaledOff := cellDispPackF32Pair (cellDispUnpackHiF32 relOff * px) (cellDispUnpackLoF32 relOff * px)
     ∃ rest1 : Nat → CellDispVal,
-      Jvm.runJvmResFast (cellDispCanvasBaseHooks q) ((fuel + 1) + 180)
+      Jvm.runJvmResFast (cellDispCanvasBaseHooks q) ((fuel + 1) + 182)
         CanvasNonInteractableCellsKt_drawCells_prog 37
         (CanvasNonInteractableCellsKt_drawCells_prog.drop 37)
         ⟨37, [.ext (.user (.boxedI64 "IntOffset" cellP))],
          cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest,
          cellDispIterHeap elems idx1, hp⟩ =
       Jvm.runJvmResFast (cellDispCanvasBaseHooks q) ((fuel + 1) + 126)
-        CanvasNonInteractableCellsKt_drawCells_prog 91
-        (CanvasNonInteractableCellsKt_drawCells_prog.drop 91)
-        ⟨91, [.i64 scaledOff, .i64 aliveColor, .ext .drawScope],
+        CanvasNonInteractableCellsKt_drawCells_prog 93
+        (CanvasNonInteractableCellsKt_drawCells_prog.drop 93)
+        ⟨93, [.i64 scaledOff, .i64 aliveColor, .ext .drawScope],
          cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest1,
          cellDispIterHeap elems idx1, hp⟩ := by
   intro diff dx dy relOff scaledOff
-  have ⟨locs91, h1a, hlocs91⟩ :=
-    cellDisp_stepUntil_proj (cellDispCanvasBaseHooks q) 91 ((fuel + 1) + 180)
+  have ⟨locs93, h1a, hlocs93⟩ :=
+    cellDisp_stepUntil_proj (cellDispCanvasBaseHooks q) 93 ((fuel + 1) + 182)
       CanvasNonInteractableCellsKt_drawCells_prog 37
       (CanvasNonInteractableCellsKt_drawCells_prog.drop 37)
       ⟨37, [.ext (.user (.boxedI64 "IntOffset" cellP))],
@@ -1147,10 +1147,10 @@ private theorem cellDispCanvas_body_part1
        .ext (.user (.u32Quad "CellWindow" cwL cwT cwR cwB)), .f32 px,
        .ext (.user (.f32Quad "RoundRectangle" sf cf 0 0)), .heapRef 2)
       (by jvm_rfl)
-  simp only [Prod.mk.injEq] at hlocs91
-  rcases hlocs91 with ⟨k0, k2, k6, k7, k8, k11⟩
-  refine ⟨locs91, ?_⟩
-  have hloc91 : locs91 = cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf locs91 := by
+  simp only [Prod.mk.injEq] at hlocs93
+  rcases hlocs93 with ⟨k0, k2, k6, k7, k8, k11⟩
+  refine ⟨locs93, ?_⟩
+  have hloc93 : locs93 = cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf locs93 := by
     funext k
     match k with
     | 0 => exact k0
@@ -1160,7 +1160,7 @@ private theorem cellDispCanvas_body_part1
     | 8 => exact k8
     | 11 => exact k11
     | 1 | 3 | 4 | 5 | 9 | 10 | _ + 12 => rfl
-  rw [← hloc91]; exact h1a
+  rw [← hloc93]; exact h1a
 
 private theorem cellDispCanvas_body_part2
     (q : CellDispQuantizer) (aliveColor : UInt64) (cwL cwT cwR cwB : UInt32)
@@ -1173,23 +1173,23 @@ private theorem cellDispCanvas_body_part2
       (cellDispUnpackLoF32 scaledOff + cellDispUnpackLoF32 padOff)
     ∃ rest2 : Nat → CellDispVal,
       Jvm.runJvmResFast (cellDispCanvasBaseHooks q) ((fuel + 1) + 126)
-        CanvasNonInteractableCellsKt_drawCells_prog 91
-        (CanvasNonInteractableCellsKt_drawCells_prog.drop 91)
-        ⟨91, [.i64 scaledOff, .i64 aliveColor, .ext .drawScope],
+        CanvasNonInteractableCellsKt_drawCells_prog 93
+        (CanvasNonInteractableCellsKt_drawCells_prog.drop 93)
+        ⟨93, [.i64 scaledOff, .i64 aliveColor, .ext .drawScope],
          cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest1,
          cellDispIterHeap elems idx1, hp⟩ =
       Jvm.runJvmResFast (cellDispCanvasBaseHooks q) ((fuel + 1) + 80)
-        CanvasNonInteractableCellsKt_drawCells_prog 137
-        (CanvasNonInteractableCellsKt_drawCells_prog.drop 137)
-        ⟨137, [.i64 topLeft, .i64 aliveColor, .ext .drawScope],
+        CanvasNonInteractableCellsKt_drawCells_prog 139
+        (CanvasNonInteractableCellsKt_drawCells_prog.drop 139)
+        ⟨139, [.i64 topLeft, .i64 aliveColor, .ext .drawScope],
          cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest2,
          cellDispIterHeap elems idx1, hp⟩ := by
   intro pad padOff topLeft
-  have ⟨locs137, h1b, hlocs137⟩ :=
-    cellDisp_stepUntil_proj (cellDispCanvasBaseHooks q) 137 ((fuel + 1) + 126)
-      CanvasNonInteractableCellsKt_drawCells_prog 91
-      (CanvasNonInteractableCellsKt_drawCells_prog.drop 91)
-      ⟨91, [.i64 scaledOff, .i64 aliveColor, .ext .drawScope],
+  have ⟨locs139, h1b, hlocs139⟩ :=
+    cellDisp_stepUntil_proj (cellDispCanvasBaseHooks q) 139 ((fuel + 1) + 126)
+      CanvasNonInteractableCellsKt_drawCells_prog 93
+      (CanvasNonInteractableCellsKt_drawCells_prog.drop 93)
+      ⟨93, [.i64 scaledOff, .i64 aliveColor, .ext .drawScope],
        cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest1,
        cellDispIterHeap elems idx1, hp⟩
       ((fuel + 1) + 80) [.i64 topLeft, .i64 aliveColor, .ext .drawScope]
@@ -1199,10 +1199,10 @@ private theorem cellDispCanvas_body_part2
        .ext (.user (.u32Quad "CellWindow" cwL cwT cwR cwB)), .f32 px,
        .ext (.user (.f32Quad "RoundRectangle" sf cf 0 0)), .heapRef 2)
       (by jvm_rfl)
-  simp only [Prod.mk.injEq] at hlocs137
-  rcases hlocs137 with ⟨m0, m2, m6, m7, m8, m11⟩
-  refine ⟨locs137, ?_⟩
-  have hlocMid : locs137 = cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf locs137 := by
+  simp only [Prod.mk.injEq] at hlocs139
+  rcases hlocs139 with ⟨m0, m2, m6, m7, m8, m11⟩
+  refine ⟨locs139, ?_⟩
+  have hlocMid : locs139 = cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf locs139 := by
     funext k
     match k with
     | 0 => exact m0
@@ -1226,9 +1226,9 @@ private theorem cellDispCanvas_body_part3
       aliveColor topLeft sz cr
     ∃ rest' : Nat → CellDispVal,
       Jvm.runJvmResFast (cellDispCanvasBaseHooks q) ((fuel + 1) + 80)
-        CanvasNonInteractableCellsKt_drawCells_prog 137
-        (CanvasNonInteractableCellsKt_drawCells_prog.drop 137)
-        ⟨137, [.i64 topLeft, .i64 aliveColor, .ext .drawScope],
+        CanvasNonInteractableCellsKt_drawCells_prog 139
+        (CanvasNonInteractableCellsKt_drawCells_prog.drop 139)
+        ⟨139, [.i64 topLeft, .i64 aliveColor, .ext .drawScope],
          cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest2,
          cellDispIterHeap elems idx1, hp⟩ =
       Jvm.runJvmResFast (cellDispCanvasBaseHooks q) (fuel + 1)
@@ -1240,9 +1240,9 @@ private theorem cellDispCanvas_body_part3
   intro baseSz sz r cr cmd
   have ⟨locs', h2, hlocs⟩ :=
     cellDisp_stepUntil_proj (cellDispCanvasBaseHooks q) 32 ((fuel + 1) + 80)
-      CanvasNonInteractableCellsKt_drawCells_prog 137
-      (CanvasNonInteractableCellsKt_drawCells_prog.drop 137)
-      ⟨137, [.i64 topLeft, .i64 aliveColor, .ext .drawScope],
+      CanvasNonInteractableCellsKt_drawCells_prog 139
+      (CanvasNonInteractableCellsKt_drawCells_prog.drop 139)
+      ⟨139, [.i64 topLeft, .i64 aliveColor, .ext .drawScope],
        cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest2,
        cellDispIterHeap elems idx1, hp⟩
       (fuel + 1) [] (cellDispIterHeap elems idx1)
@@ -1272,7 +1272,7 @@ private theorem cellDispCanvas_body_step
     (px sf cf : Float32) (elems : Array CellDispVal) (idx1 : UInt32) (cellP : UInt64)
     (rest : Nat → CellDispVal) (hp : CellDispHeap) (fuel : Nat) :
     ∃ rest' : Nat → CellDispVal,
-      Jvm.runJvmResFast (cellDispCanvasBaseHooks q) ((fuel + 1) + 180)
+      Jvm.runJvmResFast (cellDispCanvasBaseHooks q) ((fuel + 1) + 182)
         CanvasNonInteractableCellsKt_drawCells_prog 37
         (CanvasNonInteractableCellsKt_drawCells_prog.drop 37)
         ⟨37, [.ext (.user (.boxedI64 "IntOffset" cellP))],
@@ -1318,19 +1318,19 @@ private theorem cellDispCanvas_loop_exit
       endSt.heap = hp ∧
       endSt.jvmHeap = cellDispIterHeap elems idx := by
   have hdrop32 : CanvasNonInteractableCellsKt_drawCells_prog.drop 32 =
-      .aload 11 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" :: .ifeq 221 ::
+      .aload 11 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" :: .ifeq 226 ::
       CanvasNonInteractableCellsKt_drawCells_prog.drop 35 := rfl
   have hfin :
       (Jvm.runJvmResFast (cellDispCanvasBaseHooks q) (fuel + 2)
-        CanvasNonInteractableCellsKt_drawCells_prog 221
-        (CanvasNonInteractableCellsKt_drawCells_prog.drop 221)
-        ⟨221, [], cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest,
+        CanvasNonInteractableCellsKt_drawCells_prog 226
+        (CanvasNonInteractableCellsKt_drawCells_prog.drop 226)
+        ⟨226, [], cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest,
          cellDispIterHeap elems idx, hp⟩).map (fun (v, s) => (v, s.heap, s.jvmHeap)) =
       some (.unit, hp, cellDispIterHeap elems idx) := by jvm_rfl
   cases h : Jvm.runJvmResFast (cellDispCanvasBaseHooks q) (fuel + 2)
-      CanvasNonInteractableCellsKt_drawCells_prog 221
-      (CanvasNonInteractableCellsKt_drawCells_prog.drop 221)
-      ⟨221, [], cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest,
+      CanvasNonInteractableCellsKt_drawCells_prog 226
+      (CanvasNonInteractableCellsKt_drawCells_prog.drop 226)
+      ⟨226, [], cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest,
        cellDispIterHeap elems idx, hp⟩ with
   | none => simp [h] at hfin
   | some p =>
@@ -1340,7 +1340,7 @@ private theorem cellDispCanvas_loop_exit
     refine ⟨endSt, ?_, hhp, hjh⟩
     rw [hdrop32]
     change Jvm.runJvmResFast _ ((fuel + 2) + 3) _ _ _ _ = _
-    rw [cellDisp_step_iter_hasNext_false (cellDispCanvasBaseHooks q) (fuel + 2) 32 221 11
+    rw [cellDisp_step_iter_hasNext_false (cellDispCanvasBaseHooks q) (fuel + 2) 32 226 11
       CanvasNonInteractableCellsKt_drawCells_prog _ _ rfl elems idx hNotLt hp]
     exact h
 
@@ -1361,7 +1361,7 @@ private theorem cellDispCanvas_loop_ind
       (_horigX : hp.user.canvasOriginX = spec.originX)
       (_horigY : hp.user.canvasOriginY = spec.originY),
       ∃ endSt,
-        Jvm.runJvmResFast (cellDispCanvasBaseHooks q) (extra + 5 + 185 * rem)
+        Jvm.runJvmResFast (cellDispCanvasBaseHooks q) (extra + 5 + 187 * rem)
           CanvasNonInteractableCellsKt_drawCells_prog 32
           (CanvasNonInteractableCellsKt_drawCells_prog.drop 32)
           ⟨32, [], cellDispCanvasLoopLocs aliveColor cwL cwT cwR cwB px sf cf rest,
@@ -1402,12 +1402,12 @@ private theorem cellDispCanvas_loop_ind
     have helem : elems[(UInt32.ofNat idx).toNat] = .ext (.user (.boxedI64 "IntOffset" cellP)) := by
       simp [elems, hidxToNat, cellP, cx, cy]
     have hdrop32 : CanvasNonInteractableCellsKt_drawCells_prog.drop 32 =
-        .aload 11 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" :: .ifeq 221 ::
+        .aload 11 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" :: .ifeq 226 ::
         .aload 11 :: .invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;" ::
         CanvasNonInteractableCellsKt_drawCells_prog.drop 37 := rfl
-    have hfuelEq : extra + 5 + 185 * (rem' + 1) = ((((extra + 4 + 185 * rem') + 1) + 180) + 2) + 3 := by
+    have hfuelEq : extra + 5 + 187 * (rem' + 1) = ((((extra + 4 + 187 * rem') + 1) + 182) + 2) + 3 := by
       omega
-    have hremEq : (extra + 4 + 185 * rem') + 1 = extra + 5 + 185 * rem' := by omega
+    have hremEq : (extra + 4 + 187 * rem') + 1 = extra + 5 + 187 * rem' := by omega
     have hcmdEq :
         cellDispCanvasExpectedCmd q hp.user.canvasOriginX hp.user.canvasOriginY
           aliveColor cwL cwT px sf cf cellP =
@@ -1425,16 +1425,16 @@ private theorem cellDispCanvas_loop_ind
       simp [UInt32.toBitVec_add, UInt32.toBitVec_ofNat]
     have ⟨rest', hbody⟩ :=
       cellDispCanvas_body_step q aliveColor cwL cwT cwR cwB px sf cf elems
-        (UInt32.ofNat idx + 1) cellP rest hp (extra + 4 + 185 * rem')
+        (UInt32.ofNat idx + 1) cellP rest hp (extra + 4 + 187 * rem')
     have ⟨endSt, htail, hcmds, hstat⟩ :=
       ih (idx + 1) (by omega) rest' hp1 extra horigX horigY
     refine ⟨endSt, ?_, ?_, hstat⟩
     · rw [hfuelEq, hdrop32]
       rw [cellDisp_step_iter_hasNext_true (cellDispCanvasBaseHooks q)
-        ((((extra + 4 + 185 * rem') + 1) + 180) + 2) 32 221 11
+        ((((extra + 4 + 187 * rem') + 1) + 182) + 2) 32 226 11
         CanvasNonInteractableCellsKt_drawCells_prog _ _ rfl elems (UInt32.ofNat idx) hLt hp]
       rw [cellDisp_step_iter_next (cellDispCanvasBaseHooks q)
-        (((extra + 4 + 185 * rem') + 1) + 180) 35 11
+        (((extra + 4 + 187 * rem') + 1) + 182) 35 11
         CanvasNonInteractableCellsKt_drawCells_prog _ _ rfl elems (UInt32.ofNat idx) _ hLt helem hp]
       rw [hbody, hremEq, hidxSucc]
       exact htail
@@ -1484,15 +1484,15 @@ private theorem cellDispCanvas_drawCells_run
     { initHp with user :=
       { initHp.user with
         displayCmds := [.fillRect spec.windowRect (cellDispColorToRgba deadColor)] } }
-  have hfuelSplit : fuel = ((12 + 15 * coords.length + 5 + 185 * coords.length) + 1) + 32 := by
+  have hfuelSplit : fuel = ((12 + 13 * coords.length + 5 + 187 * coords.length) + 1) + 32 := by
     dsimp only [fuel]; rw [hLenEq]; omega
-  have hremEq : (12 + 15 * coords.length + 5 + 185 * coords.length) + 1 =
-      (13 + 15 * coords.length) + 5 + 185 * coords.length := by omega
+  have hremEq : (12 + 13 * coords.length + 5 + 187 * coords.length) + 1 =
+      (13 + 13 * coords.length) + 5 + 187 * coords.length := by omega
   let rawElems : Array CellDispVal :=
     (initHp.user.aliveCells.map fun p => .ext (.user (.boxedI64 "IntOffset" p))).toArray
   have ⟨locs32, hprol, hlocs⟩ :=
     cellDisp_stepUntil_proj (cellDispCanvasBaseHooks q) 32
-      (((12 + 15 * coords.length + 5 + 185 * coords.length) + 1) + 32)
+      (((12 + 13 * coords.length + 5 + 187 * coords.length) + 1) + 32)
       CanvasNonInteractableCellsKt_drawCells_prog 0 CanvasNonInteractableCellsKt_drawCells_prog
       (initComposeState
         [(0, .ext .drawScope), (1, .ext (.user (.handle "CellState" 0))),
@@ -1500,7 +1500,7 @@ private theorem cellDispCanvas_drawCells_run
          (6, .ext (.user (.u32Quad "CellWindow" cwL cwT cwR cwB))), (7, .f32 px),
          (8, .ext (.user (.f32Quad "RoundRectangle" sf cf 0 0)))]
         initHp)
-      ((12 + 15 * coords.length + 5 + 185 * coords.length) + 1)
+      ((12 + 13 * coords.length + 5 + 187 * coords.length) + 1)
       [] (cellDispIterHeap rawElems 0) hpAfterBg
       (fun l => (l 0, l 2, l 6, l 7, l 8, l 11))
       (.ext .drawScope, .i64 aliveColor,
@@ -1525,7 +1525,7 @@ private theorem cellDispCanvas_drawCells_run
   have ⟨endSt, hloop, hcmds, hstat⟩ :=
     cellDispCanvas_loop_ind q spec aliveColor deadColor cwL cwT cwR cwB px sf cf vpSize pixelOff
       hq coords hbounds hLen32 coords.length 0 (by omega) locs32 hpAfterBg
-      (13 + 15 * coords.length) rfl rfl
+      (13 + 13 * coords.length) rfl rfl
   refine ⟨endSt, ?_, ?_, hstat⟩
   · apply Jvm.runJvmRes_of_runJvmResFast0 (hpc := rfl)
     rw [hfuelSplit, hprol, hremEq, hlocEq]
@@ -1661,25 +1661,25 @@ private theorem cellDispSksl_body_step
     (rest : Nat → CellDispVal) (hp : CellDispHeap) (fuel : Nat) :
     ∃ rest' : Nat → CellDispVal,
       Jvm.runJvmResFast (cellDispSkslHooks q) ((fuel + 1) + 30)
-        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 165
-        (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 165)
-        ⟨165, [.ext (.user (.boxedI64 "IntOffset" cellP))],
+        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 170
+        (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 170)
+        ⟨170, [.ext (.user (.boxedI64 "IntOffset" cellP))],
          cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest,
          cellDispIterHeap elems idx1, hp⟩ =
       Jvm.runJvmResFast (cellDispSkslHooks q) (fuel + 1)
-        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 160
-        (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 160)
-        ⟨160, [], cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest',
+        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 165
+        (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 165)
+        ⟨165, [], cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest',
          cellDispIterHeap elems idx1,
          { hp with user := { hp.user with
              sksl := { hp.user.sksl with
                maskAliveCoords := hp.user.sksl.maskAliveCoords ++
                  [((cellP >>> 32).toUInt32 - cwL, cellP.toUInt32 - cwT)] } } }⟩ := by
   have ⟨locs', hrun, hlocs⟩ :=
-    cellDisp_stepUntil_proj (cellDispSkslHooks q) 160 ((fuel + 1) + 30)
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 165
-      (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 165)
-      ⟨165, [.ext (.user (.boxedI64 "IntOffset" cellP))],
+    cellDisp_stepUntil_proj (cellDispSkslHooks q) 165 ((fuel + 1) + 30)
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 170
+      (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 170)
+      ⟨170, [.ext (.user (.boxedI64 "IntOffset" cellP))],
        cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest,
        cellDispIterHeap elems idx1, hp⟩
       (fuel + 1) [] (cellDispIterHeap elems idx1)
@@ -1718,19 +1718,19 @@ private theorem cellDispSksl_loop_exit
     (hSpec : hp.user.sksl.toRenderSpec q = some spec) :
     ∃ endSt,
       Jvm.runJvmResFast (cellDispSkslHooks q) (fuel + 30)
-        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 160
-        (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 160)
-        ⟨160, [], cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest,
+        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 165
+        (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 165)
+        ⟨165, [], cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest,
          cellDispIterHeap elems idx, hp⟩ =
         some (.ext (.user (.tagged "DrawResult" cellDispSkslLam401Sig)), endSt) ∧
       endSt.heap.user.sksl = { hp.user.sksl with cellsChildBound := true } ∧
       endSt.heap.user.boundShaderSpec = some spec ∧
       hasCapturedLambda endSt.heap cellDispSkslLam401Sig
         [.ext (.user (.shaderBrush spec hp.user.sksl.maskAliveCoords))] = true := by
-  have hdrop160 :
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 160 =
-      .aload 15 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" :: .ifeq 195 ::
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 163 := rfl
+  have hdrop165 :
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 165 =
+      .aload 15 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" :: .ifeq 200 ::
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 168 := rfl
   have hSpecChild : ({ hp.user.sksl with cellsChildBound := true }).toRenderSpec q = some spec := by
     simpa [CellDispSkslBindings.toRenderSpec] using hSpec
   let hpChild : CellDispHeap :=
@@ -1739,52 +1739,52 @@ private theorem cellDispSksl_loop_exit
     { hp with user := { hp.user with
         sksl := { hp.user.sksl with cellsChildBound := true },
         boundShaderSpec := some spec } }
-  have ⟨locs211, hTo211, hloc12⟩ :=
-    cellDisp_stepUntil_proj (cellDispSkslHooks q) 211 (fuel + 27)
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 195
-      (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 195)
-      ⟨195, [], cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest,
+  have ⟨locs216, hTo216, hloc12⟩ :=
+    cellDisp_stepUntil_proj (cellDispSkslHooks q) 216 (fuel + 27)
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 200
+      (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 200)
+      ⟨200, [], cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest,
        cellDispIterHeap elems idx, hp⟩
       (fuel + 11)
       [.null, .i32 1, .null, .ext (.user (.handle "RuntimeShaderBuilder" 1))]
       (cellDispIterHeap elems idx) hpChild
       (fun l => l 12) (.ext (.user (.boxedI64 "CacheDrawScope" vpSize)))
       (by jvm_rfl)
-  have hdrop211 :
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 211 =
+  have hdrop216 :
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 216 =
       .invokestatic "org/jetbrains/skia/RuntimeShaderBuilder" "makeShader-mTDiogE$default"
         "(Lorg/jetbrains/skia/RuntimeShaderBuilder;[FILjava/lang/Object;)Lorg/jetbrains/skia/Shader;" ::
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 212 := rfl
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 217 := rfl
   have hmk :
       Jvm.stepInstr (cellDispSkslHooks q)
         (.invokestatic "org/jetbrains/skia/RuntimeShaderBuilder" "makeShader-mTDiogE$default"
           "(Lorg/jetbrains/skia/RuntimeShaderBuilder;[FILjava/lang/Object;)Lorg/jetbrains/skia/Shader;")
-        ⟨211,
+        ⟨216,
          [.null, .i32 1, .null, .ext (.user (.handle "RuntimeShaderBuilder" 1))],
-         locs211, cellDispIterHeap elems idx, hpChild⟩ =
-      .inl (some ⟨212,
+         locs216, cellDispIterHeap elems idx, hpChild⟩ =
+      .inl (some ⟨217,
         [.ext (.user (.shaderBrush spec hp.user.sksl.maskAliveCoords))],
-        locs211, cellDispIterHeap elems idx, hpBound⟩) := by
+        locs216, cellDispIterHeap elems idx, hpBound⟩) := by
     change (match ({ hp.user.sksl with cellsChildBound := true }).toRenderSpec q with
       | some s =>
-        Sum.inl (some (Jvm.JvmState.mk 212
+        Sum.inl (some (Jvm.JvmState.mk 217
           [Jvm.JvmVal.ext (ComposeExt.user (CellDispUserExt.shaderBrush s hp.user.sksl.maskAliveCoords))]
-          locs211 (cellDispIterHeap elems idx)
+          locs216 (cellDispIterHeap elems idx)
           { hpChild with user := { hpChild.user with boundShaderSpec := some s } }))
       | none => Sum.inr none) = _
     rw [hSpecChild]
-  let locs212 : Nat → CellDispVal := fun k =>
+  let locs217 : Nat → CellDispVal := fun k =>
     match k with
     | 12 => .ext (.user (.boxedI64 "CacheDrawScope" vpSize))
-    | k => locs211 k
-  have hloc212Eq : locs211 = locs212 := by
+    | k => locs216 k
+  have hloc217Eq : locs216 = locs217 := by
     funext k; match k with | 12 => exact hloc12 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | _ + 13 => rfl
   have ⟨endSt, hFin, hFinProj⟩ :=
     cellDisp_finish_proj (cellDispSkslHooks q) (fuel + 10)
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 212
-      (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 212)
-      ⟨212, [.ext (.user (.shaderBrush spec hp.user.sksl.maskAliveCoords))],
-       locs212, cellDispIterHeap elems idx, hpBound⟩
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 217
+      (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 217)
+      ⟨217, [.ext (.user (.shaderBrush spec hp.user.sksl.maskAliveCoords))],
+       locs217, cellDispIterHeap elems idx, hpBound⟩
       (.ext (.user (.tagged "DrawResult" cellDispSkslLam401Sig)))
       (fun h => (h.user.sksl, h.user.boundShaderSpec, h.lambdas))
       ({ hp.user.sksl with cellsChildBound := true }, some spec,
@@ -1794,14 +1794,14 @@ private theorem cellDispSksl_loop_exit
   simp only [Prod.mk.injEq] at hFinProj
   rcases hFinProj with ⟨hsk, hbs, hlam⟩
   refine ⟨endSt, ?_, hsk, hbs, ?_⟩
-  · rw [hdrop160]
+  · rw [hdrop165]
     change Jvm.runJvmResFast _ ((fuel + 27) + 3) _ _ _ _ = _
-    rw [cellDisp_step_iter_hasNext_false (cellDispSkslHooks q) (fuel + 27) 160 195 15
+    rw [cellDisp_step_iter_hasNext_false (cellDispSkslHooks q) (fuel + 27) 165 200 15
       SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog _ _ rfl
       elems idx hNotLt hp]
-    rw [hTo211, hdrop211]
+    rw [hTo216, hdrop216]
     rw [Jvm.runJvmResFast_step_of_stepInstr (cellDispSkslHooks q) rfl (by simp) hmk rfl]
-    rw [hloc212Eq]
+    rw [hloc217Eq]
     exact hFin
   · simp [hasCapturedLambda, hlam, beqJvmValList, Jvm.JvmVal.beqVal]
 
@@ -1819,9 +1819,9 @@ private theorem cellDispSksl_loop_ind
       (_hSpec : hp.user.sksl.toRenderSpec q = some spec),
       ∃ endSt,
         Jvm.runJvmResFast (cellDispSkslHooks q) (extra + 30 + 35 * rem)
-          SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 160
-          (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 160)
-          ⟨160, [], cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest,
+          SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 165
+          (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 165)
+          ⟨165, [], cellDispSkslLoopLocs cwL cwT cwR cwB vpSize rest,
            cellDispIterHeap elems (UInt32.ofNat idx), hp⟩ =
           some (.ext (.user (.tagged "DrawResult" cellDispSkslLam401Sig)), endSt) ∧
         endSt.heap.user.sksl =
@@ -1869,11 +1869,11 @@ private theorem cellDispSksl_loop_ind
     have hdy : cellP.toUInt32 - cwT = UInt32.ofNat cy := by
       dsimp only [cellP, cellDispPackU32Pair]
       rw [cellDisp_unpackLo_u32Pair, cellDisp_u32_add_sub_cancel]
-    have hdrop160 :
-        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 160 =
-        .aload 15 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" :: .ifeq 195 ::
+    have hdrop165 :
+        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 165 =
+        .aload 15 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" :: .ifeq 200 ::
         .aload 15 :: .invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;" ::
-        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 165 := rfl
+        SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 170 := rfl
     have hfuelEq : extra + 30 + 35 * (rem' + 1) = ((((extra + 29 + 35 * rem') + 1) + 30) + 2) + 3 := by
       omega
     have hremEq : (extra + 29 + 35 * rem') + 1 = extra + 30 + 35 * rem' := by omega
@@ -1893,13 +1893,13 @@ private theorem cellDispSksl_loop_ind
     have ⟨endSt, htail, hsk, hbs, hcap⟩ :=
       ih (idx + 1) (by omega) rest' hp1 extra hSpec1
     refine ⟨endSt, ?_, ?_, hbs, ?_⟩
-    · rw [hfuelEq, hdrop160]
+    · rw [hfuelEq, hdrop165]
       rw [cellDisp_step_iter_hasNext_true (cellDispSkslHooks q)
-        ((((extra + 29 + 35 * rem') + 1) + 30) + 2) 160 195 15
+        ((((extra + 29 + 35 * rem') + 1) + 30) + 2) 165 200 15
         SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog _ _ rfl
         elems (UInt32.ofNat idx) hLt hp]
       rw [cellDisp_step_iter_next (cellDispSkslHooks q)
-        (((extra + 29 + 35 * rem') + 1) + 30) 163 15
+        (((extra + 29 + 35 * rem') + 1) + 30) 168 15
         SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog _ _ rfl
         elems (UInt32.ofNat idx) _ hLt helem hp]
       rw [hbody, hremEq, hdx, hdy, hidxSucc]
@@ -2063,8 +2063,8 @@ private theorem cellDispSksl_prologue_step
         maskAliveCoords := []
         cellsChildBound := false }
     ∀ (remFuel : Nat),
-      ∃ locs160,
-        Jvm.runJvmResFast (cellDispSkslHooks q) ((remFuel + 1) + 156)
+      ∃ locs165,
+        Jvm.runJvmResFast (cellDispSkslHooks q) ((remFuel + 1) + 158)
           SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 0
           SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog
           (initComposeState
@@ -2078,15 +2078,15 @@ private theorem cellDispSksl_prologue_step
              (12, .ext (.user (.boxedI64 "CacheDrawScope" vpSize)))]
             initHp) =
         Jvm.runJvmResFast (cellDispSkslHooks q) (remFuel + 1)
-          SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 160
-          (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 160)
-          ⟨160, [], locs160, cellDispIterHeap elems 0,
+          SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 165
+          (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 165)
+          ⟨165, [], locs165, cellDispIterHeap elems 0,
            { initHp with user := { initHp.user with sksl := expectedSksl } }⟩ ∧
-        locs160 0 = .ext (.user (.handle "RuntimeShaderBuilder" 1)) ∧
-        locs160 6 = .ext (.user (.u32Quad "CellWindow" cwL cwT cwR cwB)) ∧
-        locs160 10 = .ext (.user (.u32Quad "SkiaBitmap" (cwR - cwL) (cwB - cwT) 0 0)) ∧
-        locs160 12 = .ext (.user (.boxedI64 "CacheDrawScope" vpSize)) ∧
-        locs160 15 = .heapRef 2 := by
+        locs165 0 = .ext (.user (.handle "RuntimeShaderBuilder" 1)) ∧
+        locs165 6 = .ext (.user (.u32Quad "CellWindow" cwL cwT cwR cwB)) ∧
+        locs165 10 = .ext (.user (.u32Quad "SkiaBitmap" (cwR - cwL) (cwB - cwT) 0 0)) ∧
+        locs165 12 = .ext (.user (.boxedI64 "CacheDrawScope" vpSize)) ∧
+        locs165 15 = .heapRef 2 := by
   intro cwR cwB coords initHp elems expectedSksl remFuel
   have hElemsEq :
       (initHp.user.aliveCells.map fun p => .ext (.user (.boxedI64 "IntOffset" p))).toArray = elems := by
@@ -2095,24 +2095,24 @@ private theorem cellDispSksl_prologue_step
   let rawVpLo := Float32.ofBits (vpSize &&& (4294967295 : UInt64)).toUInt32
   let rawOffHi := Float32.ofBits (UInt64.ofBitVec (pixelOff.toBitVec.sshiftRight 32)).toUInt32
   let rawOffLo := Float32.ofBits (pixelOff &&& (4294967295 : UInt64)).toUInt32
-  let sk70 : CellDispSkslBindings :=
+  let sk75 : CellDispSkslBindings :=
     { viewportSize := some (rawVpHi, rawVpLo)
       shapeType := some 0
       sizeFraction := some sf
       cornerFraction := some cf }
-  let hp70 : CellDispHeap := { initHp with user := { initHp.user with sksl := sk70 } }
-  let sk81 : CellDispSkslBindings :=
-    { sk70 with
+  let hp75 : CellDispHeap := { initHp with user := { initHp.user with sksl := sk75 } }
+  let sk86 : CellDispSkslBindings :=
+    { sk75 with
       aliveColorF4 := some (cellDispColorRedF32 aliveColor, cellDispColorGreenF32 aliveColor,
         cellDispColorBlueF32 aliveColor, cellDispColorAlphaF32 aliveColor) }
-  let hp81 : CellDispHeap := { initHp with user := { initHp.user with sksl := sk81 } }
-  let sk92 : CellDispSkslBindings :=
-    { sk81 with
+  let hp86 : CellDispHeap := { initHp with user := { initHp.user with sksl := sk86 } }
+  let sk97 : CellDispSkslBindings :=
+    { sk86 with
       deadColorF4 := some (cellDispColorRedF32 deadColor, cellDispColorGreenF32 deadColor,
         cellDispColorBlueF32 deadColor, cellDispColorAlphaF32 deadColor) }
-  let hp92 : CellDispHeap := { initHp with user := { initHp.user with sksl := sk92 } }
-  let rawSk160 : CellDispSkslBindings :=
-    { sk92 with
+  let hp97 : CellDispHeap := { initHp with user := { initHp.user with sksl := sk97 } }
+  let rawSk165 : CellDispSkslBindings :=
+    { sk97 with
       cellWindowSize := some (cwR - cwL, cwB - cwT)
       pixelOffsetFromCenter := some (rawOffHi, rawOffLo)
       scaledCellPixelSize := some px
@@ -2121,9 +2121,9 @@ private theorem cellDispSksl_prologue_step
       cellsChildBound := false }
   let rawElems : Array CellDispVal :=
     (initHp.user.aliveCells.map fun p => .ext (.user (.boxedI64 "IntOffset" p))).toArray
-  -- Segment 1: PC 0 -> PC 70 (66 steps)
-  have ⟨locs70, h0to70, hlocs70⟩ :=
-    cellDisp_stepUntil_proj (cellDispSkslHooks q) 70 ((remFuel + 1) + 156)
+  -- Segment 1: PC 0 -> PC 75 (68 steps)
+  have ⟨locs75, h0to75, hlocs75⟩ :=
+    cellDisp_stepUntil_proj (cellDispSkslHooks q) 75 ((remFuel + 1) + 158)
       SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 0
       SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog
       (initComposeState
@@ -2136,7 +2136,7 @@ private theorem cellDispSksl_prologue_step
          (11, .ext (.user (.handle "GameState" 0))),
          (12, .ext (.user (.boxedI64 "CacheDrawScope" vpSize)))]
         initHp)
-      ((remFuel + 1) + 90) [] {} hp70
+      ((remFuel + 1) + 90) [] {} hp75
       (fun l => (l 0, l 2, l 4, l 6, l 7, l 9, l 10, l 11, l 12))
       (.ext (.user (.handle "RuntimeShaderBuilder" 1)),
        .i64 aliveColor, .i64 deadColor,
@@ -2146,11 +2146,11 @@ private theorem cellDispSksl_prologue_step
        .ext (.user (.handle "GameState" 0)),
        .ext (.user (.boxedI64 "CacheDrawScope" vpSize)))
       (by jvm_rfl)
-  simp only [Prod.mk.injEq] at hlocs70
-  rcases hlocs70 with ⟨h0, h2, h4, h6, h7, h9, h10, h11, h12⟩
-  -- Segment 2: PC 70 -> PC 81 (`aliveColor`) and PC 81 -> PC 92 (`deadColor`)
-  have hdrop70 :
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 70 =
+  simp only [Prod.mk.injEq] at hlocs75
+  rcases hlocs75 with ⟨h0, h2, h4, h6, h7, h9, h10, h11, h12⟩
+  -- Segment 2: PC 75 -> PC 86 (`aliveColor`) and PC 86 -> PC 97 (`deadColor`)
+  have hdrop75 :
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 75 =
       .aload 0 :: .ldcStr "aliveColor" :: .lload 2 ::
       .invokestatic "androidx/compose/ui/graphics/Color" "getRed-impl" "(J)F" ::
       .lload 2 ::
@@ -2160,9 +2160,9 @@ private theorem cellDispSksl_prologue_step
       .lload 2 ::
       .invokestatic "androidx/compose/ui/graphics/Color" "getAlpha-impl" "(J)F" ::
       .invokevirtual "org/jetbrains/skia/RuntimeShaderBuilder" "uniform" "(Ljava/lang/String;FFFF)V" ::
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 81 := rfl
-  have hdrop81 :
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 81 =
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 86 := rfl
+  have hdrop86 :
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 86 =
       .aload 0 :: .ldcStr "deadColor" :: .lload 4 ::
       .invokestatic "androidx/compose/ui/graphics/Color" "getRed-impl" "(J)F" ::
       .lload 4 ::
@@ -2172,9 +2172,9 @@ private theorem cellDispSksl_prologue_step
       .lload 4 ::
       .invokestatic "androidx/compose/ui/graphics/Color" "getAlpha-impl" "(J)F" ::
       .invokevirtual "org/jetbrains/skia/RuntimeShaderBuilder" "uniform" "(Ljava/lang/String;FFFF)V" ::
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 92 := rfl
-  -- Segment 3: PC 92 -> PC 160 (68 steps)
-  have hlocMidEq : locs70 = cellDispSkslMidLocs cwL cwT cwR cwB px vpSize pixelOff locs70 := by
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 97 := rfl
+  -- Segment 3: PC 97 -> PC 165 (68 steps)
+  have hlocMidEq : locs75 = cellDispSkslMidLocs cwL cwT cwR cwB px vpSize pixelOff locs75 := by
     funext k
     match k with
     | 0 => exact h0
@@ -2185,13 +2185,13 @@ private theorem cellDispSksl_prologue_step
     | 11 => exact h11
     | 12 => exact h12
     | 1 | 2 | 3 | 4 | 5 | 8 | _ + 13 => rfl
-  have ⟨locs160, h92to160, hlocs160⟩ :=
-    cellDisp_stepUntil_proj (cellDispSkslHooks q) 160 ((remFuel + 1) + 68)
-      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 92
-      (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 92)
-      ⟨92, [], cellDispSkslMidLocs cwL cwT cwR cwB px vpSize pixelOff locs70, {}, hp92⟩
+  have ⟨locs165, h97to165, hlocs165⟩ :=
+    cellDisp_stepUntil_proj (cellDispSkslHooks q) 165 ((remFuel + 1) + 68)
+      SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog 97
+      (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 97)
+      ⟨97, [], cellDispSkslMidLocs cwL cwT cwR cwB px vpSize pixelOff locs75, {}, hp97⟩
       (remFuel + 1) [] (cellDispIterHeap rawElems 0)
-      { initHp with user := { initHp.user with sksl := rawSk160 } }
+      { initHp with user := { initHp.user with sksl := rawSk165 } }
       (fun l => (l 0, l 6, l 10, l 12, l 15))
       (.ext (.user (.handle "RuntimeShaderBuilder" 1)),
        .ext (.user (.u32Quad "CellWindow" cwL cwT cwR cwB)),
@@ -2199,33 +2199,33 @@ private theorem cellDispSksl_prologue_step
        .ext (.user (.boxedI64 "CacheDrawScope" vpSize)),
        .heapRef 2)
       (by jvm_rfl)
-  simp only [Prod.mk.injEq] at hlocs160
-  rcases hlocs160 with ⟨g0, g6, g10, g12, g15⟩
-  have hSkEq : rawSk160 = expectedSksl := by
-    dsimp only [rawSk160, sk92, sk81, sk70, expectedSksl, rawVpHi, rawVpLo, rawOffHi, rawOffLo,
+  simp only [Prod.mk.injEq] at hlocs165
+  rcases hlocs165 with ⟨g0, g6, g10, g12, g15⟩
+  have hSkEq : rawSk165 = expectedSksl := by
+    dsimp only [rawSk165, sk97, sk86, sk75, expectedSksl, rawVpHi, rawVpLo, rawOffHi, rawOffLo,
       cellDispUnpackHiF32, cellDispUnpackLoF32]
     rw [cellDisp_lshr32_toUInt32 vpSize, cellDisp_land32_toUInt32 vpSize,
         cellDisp_lshr32_toUInt32 pixelOff, cellDisp_land32_toUInt32 pixelOff]
-  refine ⟨locs160, ?_, g0, g6, g10, g12, g15⟩
-  rw [h0to70, hdrop70]
-  have h70to81 := cellDispSksl_step_color_uniform q ((remFuel + 1) + 79) 70 2
+  refine ⟨locs165, ?_, g0, g6, g10, g12, g15⟩
+  rw [h0to75, hdrop75]
+  have h75to86 := cellDispSksl_step_color_uniform q ((remFuel + 1) + 79) 75 2
     SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog
-    (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 81)
-    "aliveColor" aliveColor hq.aliveColor_srgb locs70 h0 h2 {} hp70 (Or.inl rfl)
-  have h81to92 := cellDispSksl_step_color_uniform q ((remFuel + 1) + 68) 81 4
+    (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 86)
+    "aliveColor" aliveColor hq.aliveColor_srgb locs75 h0 h2 {} hp75 (Or.inl rfl)
+  have h86to97 := cellDispSksl_step_color_uniform q ((remFuel + 1) + 68) 86 4
     SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog
-    (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 92)
-    "deadColor" deadColor hq.deadColor_srgb locs70 h0 h4 {} hp81 (Or.inr rfl)
+    (SKSLNonInteractableCellsKt_SKSLNonInteractableCells_LZQHP4Q_lambda_4_0_prog.drop 97)
+    "deadColor" deadColor hq.deadColor_srgb locs75 h0 h4 {} hp86 (Or.inr rfl)
   have hAliveIf : ("aliveColor" == "aliveColor") = true := rfl
   have hDeadIf : ("deadColor" == "aliveColor") = false := rfl
-  simp only [hAliveIf, ↓reduceIte] at h70to81
-  simp only [hDeadIf, Bool.false_eq_true, ↓reduceIte] at h81to92
+  simp only [hAliveIf, ↓reduceIte] at h75to86
+  simp only [hDeadIf, Bool.false_eq_true, ↓reduceIte] at h86to97
   change Jvm.runJvmResFast _ (((remFuel + 1) + 79) + 11) _ _ _ _ = _
-  rw [h70to81]
-  rw [hdrop81]
+  rw [h75to86]
+  rw [hdrop86]
   change Jvm.runJvmResFast _ (((remFuel + 1) + 68) + 11) _ _ _ _ = _
-  rw [h81to92]
-  rw [hlocMidEq, h92to160, hSkEq]
+  rw [h86to97]
+  rw [hlocMidEq, h97to165, hSkEq]
   dsimp only [rawElems]
   rw [hElemsEq]
 
@@ -2315,14 +2315,14 @@ theorem skslRenderer_bytecode_binds_shaderSpec
     rw [cellDisp_quantized_rgba_eq q hq.chan_roundtrip aliveColor, hq.aliveColor_eq]
     rw [cellDisp_quantized_rgba_eq q hq.chan_roundtrip deadColor, hq.deadColor_eq]
     simp [Nat.mod_eq_of_lt hw32, Nat.mod_eq_of_lt hh32]
-  have hfuelSplit : cacheFuel = ((33 + 15 * coords.length + 30 + 35 * coords.length) + 1) + 156 := by
+  have hfuelSplit : cacheFuel = ((31 + 15 * coords.length + 30 + 35 * coords.length) + 1) + 158 := by
     dsimp only [cacheFuel]; omega
-  have hremEq : (33 + 15 * coords.length + 30 + 35 * coords.length) + 1 =
-      (34 + 15 * coords.length) + 30 + 35 * coords.length := by omega
-  have ⟨locs160, hprol, h0, h6, h10, h12, h15⟩ :=
+  have hremEq : (31 + 15 * coords.length + 30 + 35 * coords.length) + 1 =
+      (32 + 15 * coords.length) + 30 + 35 * coords.length := by omega
+  have ⟨locs165, hprol, h0, h6, h10, h12, h15⟩ :=
     cellDispSksl_prologue_step q spec cells aliveColor deadColor cwL cwT px sf cf
-      vpSize pixelOff hq (33 + 15 * coords.length + 30 + 35 * coords.length)
-  have hlocEq : locs160 = cellDispSkslLoopLocs cwL cwT cwR cwB vpSize locs160 := by
+      vpSize pixelOff hq (31 + 15 * coords.length + 30 + 35 * coords.length)
+  have hlocEq : locs165 = cellDispSkslLoopLocs cwL cwT cwR cwB vpSize locs165 := by
     funext k
     match k with
     | 0 => exact h0
@@ -2333,9 +2333,9 @@ theorem skslRenderer_bytecode_binds_shaderSpec
     | 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9 | 11 | 13 | 14 | _ + 16 => rfl
   have ⟨cacheEndSt, hloop, hsk, hbs, hcap⟩ :=
     cellDispSksl_loop_ind q spec cwL cwT cwR cwB vpSize coords hLen32
-      coords.length 0 (by omega) locs160
+      coords.length 0 (by omega) locs165
       { initHp with user := { initHp.user with sksl := expectedSksl } }
-      (34 + 15 * coords.length) hToSpec
+      (32 + 15 * coords.length) hToSpec
   have hDraw :
       ∃ drawEndSt,
         Jvm.runJvmRes (cellDispSkslHooks q) 30

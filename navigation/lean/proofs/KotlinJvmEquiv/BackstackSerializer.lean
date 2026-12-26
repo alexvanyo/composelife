@@ -731,7 +731,7 @@ theorem backstackMapSerializer_lambda_0_chain_equiv (idA idB valA valB : String)
         .objArray "java/lang/Object" #[.ext (.uuid idB), .ext (.uuid idA)],
         .instance "java/util/Set" [("arr", .heapRef 6)]
       ] }
-  let locs30 := setLocal locs12 5 (.heapRef 9)
+  let locs27 := setLocal locs12 5 (.heapRef 9)
   have h0to12 : ∀ m, Jvm.runJvmRes bsHooks (m + 12) BackstackStateKt_BackstackMapSerializer_lambda_0_prog st0 =
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_0_prog
         { st0 with pc := 12, locals := locs12, stack := [.heapRef 7], jvmHeap := h12 } := fun _ => rfl
@@ -751,28 +751,28 @@ theorem backstackMapSerializer_lambda_0_chain_equiv (idA idB valA valB : String)
     simp [bsListDedup?, bsListDedupAux?, bsListAnyEq?, bsListAnyEqAux?,
       Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne, allocColl, Jvm.JvmHeap.alloc, h12, hPre,
       mkTwoNodeAddEntryHeapSwapped]
-  have h13to30 : ∀ m, Jvm.runJvmRes bsHooks (m + 16) BackstackStateKt_BackstackMapSerializer_lambda_0_prog
+  have h13to27 : ∀ m, Jvm.runJvmRes bsHooks (m + 14) BackstackStateKt_BackstackMapSerializer_lambda_0_prog
       { st0 with pc := 13, locals := locs12, stack := [.heapRef 9], jvmHeap := hPre } =
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_0_prog
-        { st0 with pc := 30, locals := locs30, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } := fun _ => rfl
-  have h0to30 : ∀ m, Jvm.runJvmRes bsHooks (m + 29) BackstackStateKt_BackstackMapSerializer_lambda_0_prog st0 =
+        { st0 with pc := 27, locals := locs27, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } := fun _ => rfl
+  have h0to27 : ∀ m, Jvm.runJvmRes bsHooks (m + 27) BackstackStateKt_BackstackMapSerializer_lambda_0_prog st0 =
       Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_0_prog
-        { st0 with pc := 30, locals := locs30, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } := by
+        { st0 with pc := 27, locals := locs27, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } := by
     intro m
-    rw [show m + 29 = (m + 17) + 12 by omega, h0to12 (m + 17),
-        show m + 17 = (m + 16) + 1 by omega,
-        Jvm.runJvmRes_nonbranch bsHooks (m + 16) _ _ _ rfl rfl, hStep12]
-    exact h13to30 m
+    rw [show m + 27 = (m + 15) + 12 by omega, h0to12 (m + 15),
+        show m + 15 = (m + 14) + 1 by omega,
+        Jvm.runJvmRes_nonbranch bsHooks (m + 14) _ _ _ rfl rfl, hStep12]
+    exact h13to27 m
   obtain ⟨endAdd, hAdd, hAddHeap, hAddAux⟩ :=
     runJvmRes_addEntry_2node_child_true 2 120 (by omega) idA idB valA valB hne
   rw [show (2 + 1 : Nat) = 3 from rfl] at hAdd
-  have hStep30 : Jvm.stepInstr bsHooks
+  have hStep27 : Jvm.stepInstr bsHooks
       (.invokestatic "com/alexvanyo/composelife/navigation/BackstackStateKt" "BackstackMapSerializer$lambda$0$0$addEntry"
         "(Ljava/util/Set;Ljava/util/Map;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/uuid/Uuid;)V")
-      { st0 with pc := 30, locals := locs30, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } =
-      .inl (some { st0 with pc := 31, locals := locs30, stack := [], jvmHeap := hPost }) := by
+      { st0 with pc := 27, locals := locs27, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } =
+      .inl (some { st0 with pc := 28, locals := locs27, stack := [], jvmHeap := hPost }) := by
     have h := stepInstr_mkBackstackStateHooks_resolved 3 120
-      { st0 with pc := 30, locals := locs30, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre }
+      { st0 with pc := 27, locals := locs27, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre }
       "com/alexvanyo/composelife/navigation/BackstackStateKt" "BackstackMapSerializer$lambda$0$0$addEntry"
       "(Ljava/util/Set;Ljava/util/Map;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/uuid/Uuid;)V"
       BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog 5 true rfl rfl (Nat.le_refl 5) _ .unit endAdd hAdd
@@ -780,12 +780,12 @@ theorem backstackMapSerializer_lambda_0_chain_equiv (idA idB valA valB : String)
     exact h
   have hFinal :
       Jvm.runJvmRes bsHooks 80 BackstackStateKt_BackstackMapSerializer_lambda_0_prog st0 =
-      some (.heapRef 5, { st0 with pc := 35, locals := locs30, stack := [.heapRef 5], jvmHeap := hPost }) := by
-    rw [show (80 : Nat) = 51 + 29 from rfl, h0to30 51,
-        show (51 : Nat) = 50 + 1 from rfl,
-        Jvm.runJvmRes_nonbranch bsHooks 50 _ _ _ rfl rfl, hStep30]
+      some (.heapRef 5, { st0 with pc := 32, locals := locs27, stack := [.heapRef 5], jvmHeap := hPost }) := by
+    rw [show (80 : Nat) = 53 + 27 from rfl, h0to27 53,
+        show (53 : Nat) = 52 + 1 from rfl,
+        Jvm.runJvmRes_nonbranch bsHooks 52 _ _ _ rfl rfl, hStep27]
     rfl
-  refine ⟨5, { st0 with pc := 35, locals := locs30, stack := [.heapRef 5], jvmHeap := hPost }, 10, 11, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨5, { st0 with pc := 32, locals := locs27, stack := [.heapRef 5], jvmHeap := hPost }, 10, 11, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact (congrArg (Jvm.runJvmRes bsHooks 80 BackstackStateKt_BackstackMapSerializer_lambda_0_prog) (rfl : _ = st0)).trans hFinal
 
 /-- Verifies `BackstackMapSerializer$lambda$1` symbolically over arbitrary distinct UUIDs `idA`, `idB`
@@ -1000,7 +1000,7 @@ theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
           .objArray "java/lang/Object" #[.ext (.uuid idB), .ext (.uuid idA)],
           .instance "java/util/Set" [("arr", .heapRef 6)]
         ] }
-    let locs30 := setLocal locs12 5 (.heapRef 9)
+    let locs27 := setLocal locs12 5 (.heapRef 9)
     have h0to12 : ∀ m, Jvm.runJvmRes bsHooks (m + 12) BackstackStateKt_BackstackMapSerializer_lambda_0_prog st0 =
         Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_0_prog
           { st0 with pc := 12, locals := locs12, stack := [.heapRef 7], jvmHeap := h12 } := fun _ => rfl
@@ -1020,37 +1020,37 @@ theorem backstackMapSerializer_roundtrip_equiv (idA idB valA valB : String)
       simp [bsListDedup?, bsListDedupAux?, bsListAnyEq?, bsListAnyEqAux?,
         Jvm.JvmVal.equalsModeled, bsExtEqualsModeled, hne, allocColl, Jvm.JvmHeap.alloc, h12, hPre,
         mkTwoNodeAddEntryHeapSwapped]
-    have h13to30 : ∀ m, Jvm.runJvmRes bsHooks (m + 16) BackstackStateKt_BackstackMapSerializer_lambda_0_prog
+    have h13to27 : ∀ m, Jvm.runJvmRes bsHooks (m + 14) BackstackStateKt_BackstackMapSerializer_lambda_0_prog
         { st0 with pc := 13, locals := locs12, stack := [.heapRef 9], jvmHeap := hPre } =
         Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_0_prog
-          { st0 with pc := 30, locals := locs30, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } := fun _ => rfl
-    have h0to30 : ∀ m, Jvm.runJvmRes bsHooks (m + 29) BackstackStateKt_BackstackMapSerializer_lambda_0_prog st0 =
+          { st0 with pc := 27, locals := locs27, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } := fun _ => rfl
+    have h0to27 : ∀ m, Jvm.runJvmRes bsHooks (m + 27) BackstackStateKt_BackstackMapSerializer_lambda_0_prog st0 =
         Jvm.runJvmRes bsHooks m BackstackStateKt_BackstackMapSerializer_lambda_0_prog
-          { st0 with pc := 30, locals := locs30, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } := by
+          { st0 with pc := 27, locals := locs27, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } := by
       intro m
-      rw [show m + 29 = (m + 17) + 12 by omega, h0to12 (m + 17),
-          show m + 17 = (m + 16) + 1 by omega,
-          Jvm.runJvmRes_nonbranch bsHooks (m + 16) _ _ _ rfl rfl, hStep12]
-      exact h13to30 m
+      rw [show m + 27 = (m + 15) + 12 by omega, h0to12 (m + 15),
+          show m + 15 = (m + 14) + 1 by omega,
+          Jvm.runJvmRes_nonbranch bsHooks (m + 14) _ _ _ rfl rfl, hStep12]
+      exact h13to27 m
     obtain ⟨endAdd, hAdd, hAddHeap, hAddAux⟩ :=
       runJvmRes_addEntry_2node_child_true 2 120 (by omega) idA idB valA valB hne
     rw [show (2 + 1 : Nat) = 3 from rfl] at hAdd
-    have hStep30 : Jvm.stepInstr bsHooks
+    have hStep27 : Jvm.stepInstr bsHooks
         (.invokestatic "com/alexvanyo/composelife/navigation/BackstackStateKt" "BackstackMapSerializer$lambda$0$0$addEntry"
           "(Ljava/util/Set;Ljava/util/Map;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/uuid/Uuid;)V")
-        { st0 with pc := 30, locals := locs30, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } =
-        .inl (some { st0 with pc := 31, locals := locs30, stack := [], jvmHeap := hMid }) := by
+        { st0 with pc := 27, locals := locs27, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre } =
+        .inl (some { st0 with pc := 28, locals := locs27, stack := [], jvmHeap := hMid }) := by
       have h := stepInstr_mkBackstackStateHooks_resolved 3 120
-        { st0 with pc := 30, locals := locs30, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre }
+        { st0 with pc := 27, locals := locs27, stack := [.ext (.uuid idB), .ext (.fn1 "conv"), .heapRef 5, .heapRef 3, .heapRef 9], jvmHeap := hPre }
         "com/alexvanyo/composelife/navigation/BackstackStateKt" "BackstackMapSerializer$lambda$0$0$addEntry"
         "(Ljava/util/Set;Ljava/util/Map;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/uuid/Uuid;)V"
         BackstackStateKt_BackstackMapSerializer_lambda_0_0_addEntry_prog 5 true rfl rfl (Nat.le_refl 5) _ .unit endAdd hAdd
       rw [show (3 + 1 : Nat) = 4 from rfl, hAddHeap, hAddAux] at h
       exact h
-    refine ⟨{ st0 with pc := 35, locals := locs30, stack := [.heapRef 5], jvmHeap := hMid }, ?_, rfl⟩
-    rw [show (80 : Nat) = 51 + 29 from rfl, h0to30 51,
-        show (51 : Nat) = 50 + 1 from rfl,
-        Jvm.runJvmRes_nonbranch bsHooks 50 _ _ _ rfl rfl, hStep30]
+    refine ⟨{ st0 with pc := 32, locals := locs27, stack := [.heapRef 5], jvmHeap := hMid }, ?_, rfl⟩
+    rw [show (80 : Nat) = 53 + 27 from rfl, h0to27 53,
+        show (53 : Nat) = 52 + 1 from rfl,
+        Jvm.runJvmRes_nonbranch bsHooks 52 _ _ _ rfl rfl, hStep27]
     rfl
   obtain ⟨midSt, hSerRun, hMidEq⟩ := hSer
   have hneSym : (idA == idB) = false := str_beq_symm hne

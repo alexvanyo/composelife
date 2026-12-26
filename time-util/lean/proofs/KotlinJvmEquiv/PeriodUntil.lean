@@ -1236,7 +1236,7 @@ theorem dateComponentInWholeUnits_equiv (resolveProg : String → Option (List J
             (initTimeJvmState [(0, .ext (.period p)), (1, .ext (.timeUnit (.dateBased (.dayBased daysUnit))))]
               hp jh) =
           some (.i32 q.toUInt32,
-            ⟨32, [.i32 q.toUInt32],
+            ⟨35, [.i32 q.toUInt32],
               setLocal (setLocal (setLocal (fun _ => .i32 0) 0 (.ext (.period p)))
                 1 (.ext (.timeUnit (.dateBased (.dayBased daysUnit)))))
                 2 (.ext (.timeUnit (.dateBased (.dayBased daysUnit)))),
@@ -1274,7 +1274,7 @@ theorem dateComponentInWholeUnits_equiv (resolveProg : String → Option (List J
             (initTimeJvmState [(0, .ext (.period p)), (1, .ext (.timeUnit (.dateBased (.monthBased monthsUnit))))]
               hp jh) =
           some (.i32 q.toUInt32,
-            ⟨32, [.i32 q.toUInt32],
+            ⟨35, [.i32 q.toUInt32],
               setLocal (setLocal (setLocal (fun _ => .i32 0) 0 (.ext (.period p)))
                 1 (.ext (.timeUnit (.dateBased (.monthBased monthsUnit)))))
                 2 (.ext (.timeUnit (.dateBased (.monthBased monthsUnit)))),
@@ -1797,7 +1797,7 @@ theorem periodUntilWithUnit_equiv (resolveProg : String → Option (List JvmInst
             (initTimeJvmState [(0, .ext (.instant start)), (1, .ext (.instant other)),
               (2, .ext (.timeUnit (.timeBased tb))), (3, .ext (.timeZone tz))] hp jh) =
           some (.ext (.period (periodUntilWithUnitModel (hp.untilTz start other (.timeBased tb) tz) (.timeBased tb))),
-            ⟨82, [.ext (.period (periodUntilWithUnitModel (hp.untilTz start other (.timeBased tb) tz) (.timeBased tb)))],
+            ⟨85, [.ext (.period (periodUntilWithUnitModel (hp.untilTz start other (.timeBased tb) tz) (.timeBased tb)))],
               setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (fun _ => .i32 0)
                 0 (.ext (.instant start))) 1 (.ext (.instant other)))
                 2 (.ext (.timeUnit (.timeBased tb)))) 3 (.ext (.timeZone tz)))
@@ -1846,7 +1846,7 @@ theorem periodUntilWithUnit_equiv (resolveProg : String → Option (List JvmInst
                 (2, .ext (.timeUnit (.dateBased (.dayBased daysUnit)))), (3, .ext (.timeZone tz))] hp jh) =
             some (.ext (.period (periodUntilWithUnitModel
                 (hp.untilTz start other (.dateBased (.dayBased daysUnit)) tz) (.dateBased (.dayBased daysUnit)))),
-              ⟨82, [.ext (.period (periodUntilWithUnitModel
+              ⟨85, [.ext (.period (periodUntilWithUnitModel
                   (hp.untilTz start other (.dateBased (.dayBased daysUnit)) tz) (.dateBased (.dayBased daysUnit))))],
                 setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (fun _ => .i32 0)
                   0 (.ext (.instant start))) 1 (.ext (.instant other)))
@@ -1900,7 +1900,7 @@ theorem periodUntilWithUnit_equiv (resolveProg : String → Option (List JvmInst
             some (.ext (.period (periodUntilWithUnitModel
                 (hp.untilTz start other (.dateBased (.monthBased monthsUnit)) tz)
                 (.dateBased (.monthBased monthsUnit)))),
-              ⟨82, [.ext (.period (periodUntilWithUnitModel
+              ⟨85, [.ext (.period (periodUntilWithUnitModel
                   (hp.untilTz start other (.dateBased (.monthBased monthsUnit)) tz)
                   (.dateBased (.monthBased monthsUnit))))],
                 setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (fun _ => .i32 0)
@@ -2526,7 +2526,7 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
             ⟨70, [], locs, jh, hp⟩ =
           some (unitPairVal (pairs[pairs.length - 1]'(by cases pairs with | nil => exact absurd rfl hnePairs | cons _ _ => simp)).1
               (pairs[pairs.length - 1]'(by cases pairs with | nil => exact absurd rfl hnePairs | cons _ _ => simp)).2,
-            ⟨135,
+            ⟨138,
               [unitPairVal (pairs[pairs.length - 1]'(by cases pairs with | nil => exact absurd rfl hnePairs | cons _ _ => simp)).1
                 (pairs[pairs.length - 1]'(by cases pairs with | nil => exact absurd rfl hnePairs | cons _ _ => simp)).2],
               locs, jh, hp⟩) := by
@@ -2629,8 +2629,8 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
               PeriodUntilKt_periodUntilWithProgressiveUnits_prog 70 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 70)
               ⟨70, [], locs, jh, hp⟩ =
             Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (k + 1)
-              PeriodUntilKt_periodUntilWithProgressiveUnits_prog 124 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 124)
-              ⟨124, [.i32 (if q != 0 then 1 else 0)], locsNext, jh1, hp⟩ := by
+              PeriodUntilKt_periodUntilWithProgressiveUnits_prog 127 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 127)
+              ⟨127, [.i32 (if q != 0 then 1 else 0)], locsNext, jh1, hp⟩ := by
         intro k
         rw [show k + 36 = (k + 13) + 23 from by omega, hhead]
         dsimp only [PeriodUntilKt_periodUntilWithProgressiveUnits_prog, List.drop]
@@ -2700,7 +2700,7 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
                 PeriodUntilKt_periodUntilWithProgressiveUnits_prog 70 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 70)
                 ⟨70, [], locs, jh, hp⟩ =
               some (unitPairVal (.timeBased tu) p,
-                ⟨135, [unitPairVal (.timeBased tu) p], locsNext, jh1, hp⟩) := by
+                ⟨138, [unitPairVal (.timeBased tu) p], locsNext, jh1, hp⟩) := by
           rw [show k + 42 = (k + 6) + 36 from by omega, hbody]
           simp only [htrue, ↓reduceIte]
           dsimp only [PeriodUntilKt_periodUntilWithProgressiveUnits_prog, List.drop]
@@ -2712,7 +2712,7 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
           (conv => lhs; tactic => time_norm_run_args)
           rw [runFast_areturn]
           rfl
-        refine ⟨⟨135, [unitPairVal (.timeBased tu) p], locsNext, jh1, hp⟩, ?_, hc1, rfl,
+        refine ⟨⟨138, [unitPairVal (.timeBased tu) p], locsNext, jh1, hp⟩, ?_, hc1, rfl,
           fun a ha => by dsimp only [jh1]; exact jvmHeap_get_set_ne ha.symm⟩
         simp only [hdrop_step, Option.getD_some]
         rw [hk, hret]
@@ -2734,8 +2734,8 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
               PeriodUntilKt_periodUntilWithProgressiveUnits_prog 70 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 70)
               ⟨70, [], locs, jh, hp⟩ =
             Jvm.runJvmResFast (mkTimeHooks resolveProg (d1 + 1) subFuel) (k + 1)
-              PeriodUntilKt_periodUntilWithProgressiveUnits_prog 124 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 124)
-              ⟨124, [.i32 (if q != 0 then 1 else 0)], locsNext, jh1, hp⟩ := by
+              PeriodUntilKt_periodUntilWithProgressiveUnits_prog 127 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 127)
+              ⟨127, [.i32 (if q != 0 then 1 else 0)], locsNext, jh1, hp⟩ := by
         intro k
         rw [show k + 37 = (k + 14) + 23 from by omega, hhead]
         dsimp only [PeriodUntilKt_periodUntilWithProgressiveUnits_prog, List.drop]
@@ -2807,7 +2807,7 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
                 PeriodUntilKt_periodUntilWithProgressiveUnits_prog 70 (PeriodUntilKt_periodUntilWithProgressiveUnits_prog.drop 70)
                 ⟨70, [], locs, jh, hp⟩ =
               some (unitPairVal (.dateBased du) p,
-                ⟨135, [unitPairVal (.dateBased du) p], locsNext, jh1, hp⟩) := by
+                ⟨138, [unitPairVal (.dateBased du) p], locsNext, jh1, hp⟩) := by
           rw [show k + 43 = (k + 6) + 37 from by omega, hbody]
           simp only [htrue, ↓reduceIte]
           dsimp only [PeriodUntilKt_periodUntilWithProgressiveUnits_prog, List.drop]
@@ -2819,7 +2819,7 @@ theorem progressiveFindLoop_equiv (resolveProg : String → Option (List JvmInst
           (conv => lhs; tactic => time_norm_run_args)
           rw [runFast_areturn]
           rfl
-        refine ⟨⟨135, [unitPairVal (.dateBased du) p], locsNext, jh1, hp⟩, ?_, hc1, rfl,
+        refine ⟨⟨138, [unitPairVal (.dateBased du) p], locsNext, jh1, hp⟩, ?_, hc1, rfl,
           fun a ha => by dsimp only [jh1]; exact jvmHeap_get_set_ne ha.symm⟩
         simp only [hdrop_step, Option.getD_some]
         rw [hk, hret]

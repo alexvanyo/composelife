@@ -805,7 +805,7 @@ theorem anchoredDraggable2DState_inner_scopes_equiv (off vel delta : UInt64)
         ad2dGetField? endSt.jvmHeap 1 "dragScope" = some (.heapRef 2) ∧
         ad2dGetField? endSt.jvmHeap 2 "this$0" = some (.heapRef 0)) ∧
     (∃ endSt,
-      Jvm.runJvmRes ad2dHooks2 30 AnchoredDraggable2DState_draggableState_1_drag_prog
+      Jvm.runJvmRes ad2dHooks2 60 AnchoredDraggable2DState_draggableState_1_drag_prog
         (initAd2dState [(0, .heapRef 3), (1, .ext (.mutatePriority "Default")),
           (2, .ext (.callback "block")), (3, .ext .continuation)] hp' jhBase) =
         some (if suspends then .ext .coroutineSuspended else .ext .unitObj, endSt)) ∧
@@ -816,8 +816,9 @@ theorem anchoredDraggable2DState_inner_scopes_equiv (off vel delta : UInt64)
     Jvm.runJvm ad2dHooks2 10 AnchoredDraggable2DState_draggableState_1_access_getDragScope_p_prog
       (initAd2dState [(0, .heapRef 3)] hp jhBase) = some (.heapRef 2) := by
   cases suspends <;>
-    exact ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩,
-      ⟨_, rfl, rfl, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, rfl⟩
+    refine ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩,
+      ⟨_, rfl, rfl, rfl, rfl⟩, ?_, ⟨_, rfl, rfl⟩, rfl⟩ <;>
+    jvm_prove
 
 /-! ### `AnimateContentSizeKt` (5 methods) -/
 

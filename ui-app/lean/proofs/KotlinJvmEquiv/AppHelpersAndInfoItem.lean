@@ -305,6 +305,14 @@ private def ahiiResolveStatic (st : AhiiState) (cls field _desc : String) : Opti
   | "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardStateKt$rememberCellUniverseActionCardState$inlineBackstackMap$1",
       "INSTANCE" =>
     some (.ext (.fn1 "inlineBackstackMap$1"))
+  | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$InlineEditPaneKt", "lambda$-1805247254"
+  | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$InlineEditPaneKt", "lambda$2146446317"
+  | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$InlineEditPaneKt", "lambda$914332403"
+  | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$InlineEditPaneKt", "lambda$548815909"
+  | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$InlineEditPaneKt", "lambda$853891041" =>
+    match st.jvmHeap.getStatic? cls field with
+    | some v => some v
+    | none => some .null
   | _, _ => st.jvmHeap.getStatic? cls field
 
 private def ahiiStepNewClass (st : AhiiState) (cls : String) : Option AhiiState ⊕ Option AhiiVal :=
@@ -1067,77 +1075,71 @@ theorem ahii_inlineEditSingletons_clinit_equiv :
       Jvm.runJvmRes ahiiHooks 50 ComposableSingletons_InlineEditPaneKt_clinit_prog
         (ahiiInit []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "INSTANCE" = some (.heapRef 0) ∧
-      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$-1805247254" =
-        some (.ext (.composableLambda 2489720042 false "lambda$-1805247254")) ∧
-      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$2146446317" =
-        some (.ext (.composableLambda 2146446317 false "lambda$2146446317")) ∧
-      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$914332403" =
-        some (.ext (.composableLambda 914332403 false "lambda$914332403")) ∧
-      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$548815909" =
-        some (.ext (.composableLambda 548815909 false "lambda$548815909")) ∧
-      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$853891041" =
-        some (.ext (.composableLambda 853891041 false "lambda$853891041")) := by
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$-1805247254" = none ∧
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$2146446317" = none ∧
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$914332403" = none ∧
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$548815909" = none ∧
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$853891041" = none := by
   jvm_prove
 
 private def ahiiInlineEditClinitHeap : Jvm.JvmHeap AhiiExt :=
   { objects := #[.instance ahiiClsInlineEditSingletons []]
-    statics := [
-      (ahiiClsInlineEditSingletons, "INSTANCE", .heapRef 0),
-      (ahiiClsInlineEditSingletons, "lambda$-1805247254",
-        .ext (.composableLambda 2489720042 false "lambda$-1805247254")),
-      (ahiiClsInlineEditSingletons, "lambda$2146446317",
-        .ext (.composableLambda 2146446317 false "lambda$2146446317")),
-      (ahiiClsInlineEditSingletons, "lambda$914332403",
-        .ext (.composableLambda 914332403 false "lambda$914332403")),
-      (ahiiClsInlineEditSingletons, "lambda$548815909",
-        .ext (.composableLambda 548815909 false "lambda$548815909")),
-      (ahiiClsInlineEditSingletons, "lambda$853891041",
-        .ext (.composableLambda 853891041 false "lambda$853891041"))] }
+    statics := [(ahiiClsInlineEditSingletons, "INSTANCE", .heapRef 0)] }
 
 theorem ahii_inlineEditSingletons_getLambda_panTool_equiv :
     ∃ endSt,
-      Jvm.runJvmRes ahiiHooks 10
+      Jvm.runJvmRes ahiiHooks 20
         ComposableSingletons_InlineEditPaneKt_getLambda__1805247254_ComposeLife_ui_app_prog
         (ahiiInit [(0, .heapRef 0)] ahiiInlineEditClinitHeap) =
-      some (.ext (.composableLambda 2489720042 false "lambda$-1805247254"), endSt) := by
+      some (.ext (.composableLambda 2489720042 false "lambda$-1805247254"), endSt) ∧
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$-1805247254" =
+        some (.ext (.composableLambda 2489720042 false "lambda$-1805247254")) := by
   jvm_prove
 
 theorem ahii_inlineEditSingletons_getLambda_draw_equiv :
     ∃ endSt,
-      Jvm.runJvmRes ahiiHooks 10
+      Jvm.runJvmRes ahiiHooks 20
         ComposableSingletons_InlineEditPaneKt_getLambda_2146446317_ComposeLife_ui_app_prog
         (ahiiInit [(0, .heapRef 0)] ahiiInlineEditClinitHeap) =
-      some (.ext (.composableLambda 2146446317 false "lambda$2146446317"), endSt) := by
+      some (.ext (.composableLambda 2146446317 false "lambda$2146446317"), endSt) ∧
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$2146446317" =
+        some (.ext (.composableLambda 2146446317 false "lambda$2146446317")) := by
   jvm_prove
 
 theorem ahii_inlineEditSingletons_getLambda_backspace_equiv :
     ∃ endSt,
-      Jvm.runJvmRes ahiiHooks 10
+      Jvm.runJvmRes ahiiHooks 20
         ComposableSingletons_InlineEditPaneKt_getLambda_914332403_ComposeLife_ui_app_prog
         (ahiiInit [(0, .heapRef 0)] ahiiInlineEditClinitHeap) =
-      some (.ext (.composableLambda 914332403 false "lambda$914332403"), endSt) := by
+      some (.ext (.composableLambda 914332403 false "lambda$914332403"), endSt) ∧
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$914332403" =
+        some (.ext (.composableLambda 914332403 false "lambda$914332403")) := by
   jvm_prove
 
 theorem ahii_inlineEditSingletons_getLambda_selectAll_equiv :
     ∃ endSt,
-      Jvm.runJvmRes ahiiHooks 10
+      Jvm.runJvmRes ahiiHooks 20
         ComposableSingletons_InlineEditPaneKt_getLambda_548815909_ComposeLife_ui_app_prog
         (ahiiInit [(0, .heapRef 0)] ahiiInlineEditClinitHeap) =
-      some (.ext (.composableLambda 548815909 false "lambda$548815909"), endSt) := by
+      some (.ext (.composableLambda 548815909 false "lambda$548815909"), endSt) ∧
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$548815909" =
+        some (.ext (.composableLambda 548815909 false "lambda$548815909")) := by
   jvm_prove
 
 theorem ahii_inlineEditSingletons_getLambda_cancel_equiv :
     ∃ endSt,
-      Jvm.runJvmRes ahiiHooks 10
+      Jvm.runJvmRes ahiiHooks 20
         ComposableSingletons_InlineEditPaneKt_getLambda_853891041_ComposeLife_ui_app_prog
         (ahiiInit [(0, .heapRef 0)] ahiiInlineEditClinitHeap) =
-      some (.ext (.composableLambda 853891041 false "lambda$853891041"), endSt) := by
+      some (.ext (.composableLambda 853891041 false "lambda$853891041"), endSt) ∧
+      endSt.jvmHeap.getStatic? ahiiClsInlineEditSingletons "lambda$853891041" =
+        some (.ext (.composableLambda 853891041 false "lambda$853891041")) := by
   jvm_prove
 
 theorem ahii_inlineEditSingletons_lambda_panTool_exec_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda__1805247254_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda__1805247254__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 0)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [.panTool] ∧
@@ -1147,7 +1149,7 @@ theorem ahii_inlineEditSingletons_lambda_panTool_exec_equiv :
 theorem ahii_inlineEditSingletons_lambda_panTool_skip_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda__1805247254_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda__1805247254__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 2)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [] ∧
@@ -1157,7 +1159,7 @@ theorem ahii_inlineEditSingletons_lambda_panTool_skip_equiv :
 theorem ahii_inlineEditSingletons_lambda_draw_exec_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda_2146446317_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda_2146446317__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 0)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [.draw] ∧
@@ -1167,7 +1169,7 @@ theorem ahii_inlineEditSingletons_lambda_draw_exec_equiv :
 theorem ahii_inlineEditSingletons_lambda_draw_skip_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda_2146446317_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda_2146446317__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 2)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [] ∧
@@ -1177,7 +1179,7 @@ theorem ahii_inlineEditSingletons_lambda_draw_skip_equiv :
 theorem ahii_inlineEditSingletons_lambda_backspace_exec_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda_914332403_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda_914332403__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 0)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [.backspace] ∧
@@ -1187,7 +1189,7 @@ theorem ahii_inlineEditSingletons_lambda_backspace_exec_equiv :
 theorem ahii_inlineEditSingletons_lambda_backspace_skip_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda_914332403_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda_914332403__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 2)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [] ∧
@@ -1197,7 +1199,7 @@ theorem ahii_inlineEditSingletons_lambda_backspace_skip_equiv :
 theorem ahii_inlineEditSingletons_lambda_selectAll_exec_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda_548815909_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda_548815909__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 0)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [.selectAll] ∧
@@ -1207,7 +1209,7 @@ theorem ahii_inlineEditSingletons_lambda_selectAll_exec_equiv :
 theorem ahii_inlineEditSingletons_lambda_selectAll_skip_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda_548815909_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda_548815909__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 2)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [] ∧
@@ -1217,7 +1219,7 @@ theorem ahii_inlineEditSingletons_lambda_selectAll_skip_equiv :
 theorem ahii_inlineEditSingletons_lambda_cancel_exec_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda_853891041_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda_853891041__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 0)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [.cancel] ∧
@@ -1227,7 +1229,7 @@ theorem ahii_inlineEditSingletons_lambda_cancel_exec_equiv :
 theorem ahii_inlineEditSingletons_lambda_cancel_skip_equiv :
     ∃ endSt,
       Jvm.runJvmRes ahiiHooks 60
-        ComposableSingletons_InlineEditPaneKt_lambda_853891041_lambda_0_prog
+        ComposableSingletons_InlineEditPaneKt__get_lambda_853891041__lambda_0_prog
         (ahiiInit [(0, .ext .composer), (1, .i32 2)]) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.emittedIcons = [] ∧

@@ -83,8 +83,12 @@ lean {
         "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$ConstraintsCache.class",
         "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$TargetStateLayoutId.class",
         "com/alexvanyo/composelife/ui/util/ComposableSingletons\$AnimatedContentKt.class",
-        "com/alexvanyo/composelife/ui/util/ComposableSingletons\$AnimatedContentKt\$lambda__1055582925\$lambda\$0\$\$inlined\$animateFloat\$1.class",
-        "com/alexvanyo/composelife/ui/util/ComposableSingletons\$AnimatedContentKt\$lambda__1055582925\$lambda\$0\$\$inlined\$animateFloat\$2.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "ComposableSingletons\$AnimatedContentKt\$_get_lambda__1055582925_\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$1.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "ComposableSingletons\$AnimatedContentKt\$_get_lambda__1055582925_\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$2.class",
         "com/alexvanyo/composelife/ui/util/AnimatedContentDefaults.class",
         "com/alexvanyo/composelife/ui/util/AnchoredDrag2DScope.class",
         "com/alexvanyo/composelife/ui/util/AnchoredDrag2DScope\$DefaultImpls.class",

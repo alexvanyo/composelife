@@ -14,7 +14,6 @@
  * limitations under the License.
  -/
 
-import Mathlib.Tactic
 import models.GeometryExtensionsModel
 
 namespace Geometry.KotlinModel
@@ -345,6 +344,10 @@ theorem getVonNeumannNeighborsModel_manhattan_one_Impl (o : UInt64) :
   simp only [offsetX_pack, offsetY_pack, int32_add_sub_cancel_right]
   rcases hmem with h | h | h | h <;> cases h <;> decide
 
+private theorem nodup_map_of_injective {α β : Type} {f : α → β} {l : List α}
+    (hinj : Function.Injective f) (hnd : l.Nodup) : (l.map f).Nodup :=
+  List.pairwise_map.mpr (hnd.imp fun hne heq => hne (hinj heq))
+
 theorem getMooreNeighborsModel_length_and_nodup_Impl (o : UInt64) :
     (getMooreNeighborsModel o).length = 8 ∧ (getMooreNeighborsModel o).Nodup := by
   refine ⟨by rfl, ?_⟩
@@ -357,7 +360,7 @@ theorem getMooreNeighborsModel_length_and_nodup_Impl (o : UInt64) :
     have hy := congrArg offsetY heq
     simp only [offsetX_pack, offsetY_pack] at hx hy
     exact Prod.ext (int32_add_right_cancel hx) (int32_add_right_cancel hy)
-  apply List.Nodup.map hinj
+  apply nodup_map_of_injective hinj
   dsimp [mooreNeighborOffsetsModel]
   simp
 
@@ -373,7 +376,7 @@ theorem getVonNeumannNeighborsModel_length_and_nodup_Impl (o : UInt64) :
     have hy := congrArg offsetY heq
     simp only [offsetX_pack, offsetY_pack] at hx hy
     exact Prod.ext (int32_add_right_cancel hx) (int32_add_right_cancel hy)
-  apply List.Nodup.map hinj
+  apply nodup_map_of_injective hinj
   dsimp [vonNeumannNeighborOffsetsModel]
   simp
 

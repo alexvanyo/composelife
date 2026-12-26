@@ -636,9 +636,7 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
     · easing_prefix hext hsf hgetCmp hcmpSelf hcmpIface hget' hdec
       rw [runFast_ifne_bool_branch hs']
       easing_build d hget' hdec hm1 hm2 hm3
-      rw [Jvm.runJvmResFast_if_icmpne_fallthrough _ hab]
-      ui_step_blk
-      rw [Jvm.runJvmResFast_ifne_branch _ (by decide)]
+      rw [Jvm.runJvmResFast_if_icmpeq_branch _ hab]
       conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing_prog, List.drop]
       ui_step_blk
       rw [runFast_keySet hm3]
@@ -662,10 +660,7 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
     easing_prefix hext hsf hgetCmp hcmpSelf hcmpIface hget' hdec
     rw [runFast_ifne_bool_branch hs']
     easing_build d hget' hdec hm1 hm2 hm3
-    rw [Jvm.runJvmResFast_if_icmpne_branch _ hab]
-    conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing_prog, List.drop]
-    ui_step_blk
-    rw [Jvm.runJvmResFast_ifne_fallthrough _ rfl]
+    rw [Jvm.runJvmResFast_if_icmpeq_fallthrough _ hab]
     easing_throw d
 
 theorem Easing_some_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fuel : Nat)

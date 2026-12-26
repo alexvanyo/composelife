@@ -254,25 +254,25 @@ class SliderAndAnchorsVerificationTests {
             |  KotlinJvmBytecode.ComposableSingletons_LabeledSliderKt_getLambda_1992538633_ComposeLife_ui_mobile_prog ∧
             |    (∃ stL1,
             |      Jvm.runJvmRes labeledSliderBaseHooks 40
-            |        RealJvmBytecode.ComposableSingletons_LabeledSliderKt_lambda__425768715_lambda_0_prog
+            |        RealJvmBytecode.ComposableSingletons_LabeledSliderKt__get_lambda__425768715__lambda_0_prog
             |        (initComposeState [(0, .ext .composer), (1, .i32 0)] sliderLambdaInitHeap) =
             |        some (.ext .unitObj, stL1) ∧
             |      stL1.heap.rootNodes = []) ∧
             |    (∃ stL2,
             |      Jvm.runJvmRes labeledSliderBaseHooks 40
-            |        RealJvmBytecode.ComposableSingletons_LabeledSliderKt_lambda_1992538633_lambda_0_prog
+            |        RealJvmBytecode.ComposableSingletons_LabeledSliderKt__get_lambda_1992538633__lambda_0_prog
             |        (initComposeState [(0, .ext .composer), (1, .i32 0)] sliderLambdaInitHeap) =
             |        some (.ext .unitObj, stL2) ∧
             |      stL2.heap.rootNodes = []) := by
             |  have hl1 :
-            |      RealJvmBytecode.ComposableSingletons_LabeledSliderKt_lambda__425768715_lambda_0_prog =
-            |      KotlinJvmBytecode.ComposableSingletons_LabeledSliderKt_lambda__425768715_lambda_0_prog := rfl
+            |      RealJvmBytecode.ComposableSingletons_LabeledSliderKt__get_lambda__425768715__lambda_0_prog =
+            |      KotlinJvmBytecode.ComposableSingletons_LabeledSliderKt__get_lambda__425768715__lambda_0_prog := rfl
             |  have hl2 :
-            |      RealJvmBytecode.ComposableSingletons_LabeledSliderKt_lambda_1992538633_lambda_0_prog =
-            |      KotlinJvmBytecode.ComposableSingletons_LabeledSliderKt_lambda_1992538633_lambda_0_prog := rfl
+            |      RealJvmBytecode.ComposableSingletons_LabeledSliderKt__get_lambda_1992538633__lambda_0_prog =
+            |      KotlinJvmBytecode.ComposableSingletons_LabeledSliderKt__get_lambda_1992538633__lambda_0_prog := rfl
             |  rw [hl1, hl2]
             |  rcases composableSingletons_labeledSlider_equiv with
-            |    ⟨_, _, _, _, stL1, stL2, _, _, _, hL1, hR1, hL2, hR2⟩
+            |    ⟨_, _, _, _, _, _, stL1, stL2, _, _, _, _, _, hL1, hR1, hL2, hR2⟩
             |  exact ⟨rfl, rfl, rfl, rfl, ⟨stL1, hL1, hR1⟩, ⟨stL2, hL2, hR2⟩⟩
         """.trimMargin()
 
@@ -353,8 +353,8 @@ class SliderAndAnchorsVerificationTests {
                 "ComposableSingletons_LabeledSliderKt_clinit_prog",
                 "ComposableSingletons_LabeledSliderKt_getLambda__425768715_ComposeLife_ui_mobile_prog",
                 "ComposableSingletons_LabeledSliderKt_getLambda_1992538633_ComposeLife_ui_mobile_prog",
-                "ComposableSingletons_LabeledSliderKt_lambda__425768715_lambda_0_prog",
-                "ComposableSingletons_LabeledSliderKt_lambda_1992538633_lambda_0_prog",
+                "ComposableSingletons_LabeledSliderKt__get_lambda__425768715__lambda_0_prog",
+                "ComposableSingletons_LabeledSliderKt__get_lambda_1992538633__lambda_0_prog",
             ),
             defaultImports = sliderImports,
             defaultOpens = sliderOpens,

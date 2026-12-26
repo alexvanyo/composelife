@@ -38,7 +38,7 @@ private abbrev sceneSetupKtCls : String :=
   "com/alexvanyo/composelife/navigation3/scene/SceneSetupNavEntryDecoratorKt"
 
 private abbrev sceneSetupSingletonLambdaTag : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/ComposableSingletons$SceneSetupNavEntryDecoratorKt.lambda_1959066646$lambda$0:(Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/ComposableSingletons$SceneSetupNavEntryDecoratorKt._get_lambda_1959066646_$lambda$0:(Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 private abbrev sceneSetupOnPopTag : String :=
   "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/SceneSetupNavEntryDecorator._init_$lambda$0:(Ljava/util/Map;Ljava/lang/Object;)Lkotlin/Unit;"
@@ -89,19 +89,30 @@ theorem composableSingletons_sceneSetup_getLambda_equiv (hp : DecHeap) :
       (initDecJvmState [(0, .heapRef 0)] hp sceneSetupInitializedHeap) =
     some (.ext (.lambda3 sceneSetupSingletonLambdaTag none)) := rfl
 
+theorem composableSingletons_sceneSetup_getLambda_cold_equiv (hp : DecHeap) :
+    let jh0 : Jvm.JvmHeap DecExt :=
+      { objects := #[.instance sceneSetupSingletonCls []]
+        statics := [(sceneSetupSingletonCls, "INSTANCE", .heapRef 0), (sceneSetupSingletonCls, "lambda$1959066646", .null)] }
+    ∃ endSt,
+      Jvm.runJvmRes decBaseHooks 20
+        ComposableSingletons_SceneSetupNavEntryDecoratorKt_getLambda_1959066646_ComposeLife_navigation_prog
+        (initDecJvmState [(0, .heapRef 0)] hp jh0) =
+        some (.ext (.lambda3 sceneSetupSingletonLambdaTag none), endSt) ∧
+      endSt.jvmHeap.getStatic? sceneSetupSingletonCls "lambda$1959066646" =
+        some (.ext (.lambda3 sceneSetupSingletonLambdaTag none)) :=
+  ⟨_, rfl, rfl⟩
+
 theorem composableSingletons_sceneSetup_clinit_equiv (hp : DecHeap) :
     ∃ endSt,
       Jvm.runJvmRes sceneSetupHooks 20 ComposableSingletons_SceneSetupNavEntryDecoratorKt_clinit_prog
         (initDecJvmState [] hp {}) =
         some (.unit, endSt) ∧
-      endSt.jvmHeap.getStatic? sceneSetupSingletonCls "INSTANCE" = some (.heapRef 0) ∧
-      endSt.jvmHeap.getStatic? sceneSetupSingletonCls "lambda$1959066646" =
-        some (.ext (.lambda3 sceneSetupSingletonLambdaTag none)) :=
-  ⟨_, rfl, rfl, rfl⟩
+      endSt.jvmHeap.getStatic? sceneSetupSingletonCls "INSTANCE" = some (.heapRef 0) :=
+  ⟨_, rfl, rfl⟩
 
 theorem composableSingletons_sceneSetup_lambda0_exec_equiv (tag : String) (eid compId : Nat) (hp : DecHeap) :
     ∃ endSt,
-      Jvm.runJvmRes decBaseHooks 70 ComposableSingletons_SceneSetupNavEntryDecoratorKt_lambda_1959066646_lambda_0_prog
+      Jvm.runJvmRes decBaseHooks 70 ComposableSingletons_SceneSetupNavEntryDecoratorKt__get_lambda_1959066646__lambda_0_prog
         (initDecJvmState [(0, .ext (.lambda2 tag eid)), (1, .ext (.composer compId)), (2, .i32 0)]
           { hp with shouldExecute := true, changedFlag := false, skippedToGroupEnd := false } {}) =
         some (.ext .unitObj, endSt) ∧
@@ -111,7 +122,7 @@ theorem composableSingletons_sceneSetup_lambda0_exec_equiv (tag : String) (eid c
 
 theorem composableSingletons_sceneSetup_lambda0_skip_equiv (tag : String) (eid compId : Nat) (hp : DecHeap) :
     ∃ endSt,
-      Jvm.runJvmRes decBaseHooks 70 ComposableSingletons_SceneSetupNavEntryDecoratorKt_lambda_1959066646_lambda_0_prog
+      Jvm.runJvmRes decBaseHooks 70 ComposableSingletons_SceneSetupNavEntryDecoratorKt__get_lambda_1959066646__lambda_0_prog
         (initDecJvmState [(0, .ext (.lambda2 tag eid)), (1, .ext (.composer compId)), (2, .i32 0)]
           { hp with shouldExecute := false, changedFlag := false, lastFn2Invoked := none, skippedToGroupEnd := false } {}) =
         some (.ext .unitObj, endSt) ∧

@@ -391,17 +391,17 @@ theorem nonNegativeLong_transformInput_symbolic (v : UInt64) :
   have hprefix :
       Jvm.runJvmRes hooks 40 NonNegativeLong_transformInput_prog
         (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef 0)] h0) =
-      Jvm.runJvmRes hooks 19 NonNegativeLong_transformInput_prog
-        ⟨22, [.i64 0, .i64 v], locs, h0, ()⟩ := rfl
+      Jvm.runJvmRes hooks 21 NonNegativeLong_transformInput_prog
+        ⟨19, [.i64 0, .i64 v], locs, h0, ()⟩ := rfl
   change ∃ endSt, Jvm.runJvmRes hooks 40 NonNegativeLong_transformInput_prog
       (initUtilState [(0, .allocRef nnLongCls), (1, .heapRef 0)] h0) = some (.unit, endSt) ∧
       utilGetField? endSt.jvmHeap 0 "TextFieldBuffer" "reverted" =
         some (.i32 (if v.toBitVec.slt 0#64 then 1 else 0))
   rw [hprefix]
-  have h22 : NonNegativeLong_transformInput_prog[22]? = some .lcmp := rfl
+  have h19 : NonNegativeLong_transformInput_prog[19]? = some .lcmp := rfl
   have hlcmp : ∀ (a b : UInt64),
-      Jvm.stepInstr hooks .lcmp ⟨22, [.i64 b, .i64 a], locs, h0, ()⟩ =
-      .inl (some ⟨23, [.i32 (if a == b then 0 else if a.toBitVec.slt b.toBitVec then 4294967295 else 1)], locs, h0, ()⟩) :=
+      Jvm.stepInstr hooks .lcmp ⟨19, [.i64 b, .i64 a], locs, h0, ()⟩ =
+      .inl (some ⟨20, [.i32 (if a == b then 0 else if a.toBitVec.slt b.toBitVec then 4294967295 else 1)], locs, h0, ()⟩) :=
     fun _ _ => rfl
   have h0bv : (0 : UInt64).toBitVec = 0#64 := rfl
   by_cases hzero : v = 0
@@ -411,20 +411,20 @@ theorem nonNegativeLong_transformInput_symbolic (v : UInt64) :
     by_cases hneg : v.toBitVec.slt 0#64 = true
     · simp only [hneg, ↓reduceIte]
       have hstep :
-          Jvm.runJvmRes hooks 19 NonNegativeLong_transformInput_prog ⟨22, [.i64 0, .i64 v], locs, h0, ()⟩ =
-          Jvm.runJvmRes hooks 18 NonNegativeLong_transformInput_prog ⟨23, [.i32 4294967295], locs, h0, ()⟩ := by
+          Jvm.runJvmRes hooks 21 NonNegativeLong_transformInput_prog ⟨19, [.i64 0, .i64 v], locs, h0, ()⟩ =
+          Jvm.runJvmRes hooks 20 NonNegativeLong_transformInput_prog ⟨20, [.i32 4294967295], locs, h0, ()⟩ := by
         conv => lhs; unfold Jvm.runJvmRes
-        rw [h22]; dsimp only; rw [hlcmp v 0]
+        rw [h19]; dsimp only; rw [hlcmp v 0]
         simp only [hbeq0, h0bv, hneg, Bool.false_eq_true, ↓reduceIte]
       rw [hstep]
       exact ⟨_, rfl, rfl⟩
     · have hge : v.toBitVec.slt 0#64 = false := Bool.eq_false_iff.mpr hneg
       simp only [hge, Bool.false_eq_true, ↓reduceIte]
       have hstep :
-          Jvm.runJvmRes hooks 19 NonNegativeLong_transformInput_prog ⟨22, [.i64 0, .i64 v], locs, h0, ()⟩ =
-          Jvm.runJvmRes hooks 18 NonNegativeLong_transformInput_prog ⟨23, [.i32 1], locs, h0, ()⟩ := by
+          Jvm.runJvmRes hooks 21 NonNegativeLong_transformInput_prog ⟨19, [.i64 0, .i64 v], locs, h0, ()⟩ =
+          Jvm.runJvmRes hooks 20 NonNegativeLong_transformInput_prog ⟨20, [.i32 1], locs, h0, ()⟩ := by
         conv => lhs; unfold Jvm.runJvmRes
-        rw [h22]; dsimp only; rw [hlcmp v 0]
+        rw [h19]; dsimp only; rw [hlcmp v 0]
         simp only [hbeq0, h0bv, hge, Bool.false_eq_true, ↓reduceIte]
       rw [hstep]
       exact ⟨_, rfl, rfl⟩
@@ -486,67 +486,67 @@ theorem nonNegativeDouble_transformInput_symbolic (d : Float) :
   let locs : Nat → Jvm.JvmVal UtilExt :=
     Jvm.setLocal (Jvm.setLocal (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef 0)] h0).locals 2 (.str "x")) 3
       (.ext (.boxedDouble d))
-  have h0to21 :
+  have h0to18 :
       Jvm.runJvmRes hooks 50 NonNegativeDouble_transformInput_prog
         (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef 0)] h0) =
-      Jvm.runJvmRes hooks 29 NonNegativeDouble_transformInput_prog
-        ⟨21, [.f64 d], locs, h0, ()⟩ := rfl
+      Jvm.runJvmRes hooks 32 NonNegativeDouble_transformInput_prog
+        ⟨18, [.f64 d], locs, h0, ()⟩ := rfl
   change ∃ endSt, Jvm.runJvmRes hooks 50 NonNegativeDouble_transformInput_prog
       (initUtilState [(0, .allocRef nnDoubleCls), (1, .heapRef 0)] h0) = some (.unit, endSt) ∧
       utilGetField? endSt.jvmHeap 0 "TextFieldBuffer" "reverted" =
         some (.i32 (if d.isNaN || decide (d < 0.0) then 1 else 0))
-  rw [h0to21]
-  have h21 : NonNegativeDouble_transformInput_prog[21]? =
+  rw [h0to18]
+  have h18 : NonNegativeDouble_transformInput_prog[18]? =
       some (.invokestatic "java/lang/Double" "isNaN" "(D)Z") := rfl
-  have hisNaN : Jvm.stepInstr hooks (.invokestatic "java/lang/Double" "isNaN" "(D)Z") ⟨21, [.f64 d], locs, h0, ()⟩ =
-      .inl (some ⟨22, [.i32 (if d.isNaN then 1 else 0)], locs, h0, ()⟩) := rfl
+  have hisNaN : Jvm.stepInstr hooks (.invokestatic "java/lang/Double" "isNaN" "(D)Z") ⟨18, [.f64 d], locs, h0, ()⟩ =
+      .inl (some ⟨19, [.i32 (if d.isNaN then 1 else 0)], locs, h0, ()⟩) := rfl
   by_cases hnan : d.isNaN = true
   · simp only [hnan, Bool.true_or, ↓reduceIte]
-    have hstep21 :
-        Jvm.runJvmRes hooks 29 NonNegativeDouble_transformInput_prog ⟨21, [.f64 d], locs, h0, ()⟩ =
-        Jvm.runJvmRes hooks 28 NonNegativeDouble_transformInput_prog ⟨22, [.i32 1], locs, h0, ()⟩ := by
+    have hstep18 :
+        Jvm.runJvmRes hooks 32 NonNegativeDouble_transformInput_prog ⟨18, [.f64 d], locs, h0, ()⟩ =
+        Jvm.runJvmRes hooks 31 NonNegativeDouble_transformInput_prog ⟨19, [.i32 1], locs, h0, ()⟩ := by
       conv => lhs; unfold Jvm.runJvmRes
-      rw [h21]; dsimp only; rw [hisNaN]; simp only [hnan, ↓reduceIte]
-    rw [hstep21]
+      rw [h18]; dsimp only; rw [hisNaN]; simp only [hnan, ↓reduceIte]
+    rw [hstep18]
     exact ⟨_, rfl, rfl⟩
   · have hnanF : d.isNaN = false := Bool.eq_false_iff.mpr hnan
-    have h21to26 :
-        Jvm.runJvmRes hooks 29 NonNegativeDouble_transformInput_prog ⟨21, [.f64 d], locs, h0, ()⟩ =
-        Jvm.runJvmRes hooks 24 NonNegativeDouble_transformInput_prog ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ := by
-      have hstep21 :
-          Jvm.runJvmRes hooks 29 NonNegativeDouble_transformInput_prog ⟨21, [.f64 d], locs, h0, ()⟩ =
-          Jvm.runJvmRes hooks 28 NonNegativeDouble_transformInput_prog ⟨22, [.i32 0], locs, h0, ()⟩ := by
+    have h18to23 :
+        Jvm.runJvmRes hooks 32 NonNegativeDouble_transformInput_prog ⟨18, [.f64 d], locs, h0, ()⟩ =
+        Jvm.runJvmRes hooks 27 NonNegativeDouble_transformInput_prog ⟨23, [.f64 0.0, .f64 d], locs, h0, ()⟩ := by
+      have hstep18 :
+          Jvm.runJvmRes hooks 32 NonNegativeDouble_transformInput_prog ⟨18, [.f64 d], locs, h0, ()⟩ =
+          Jvm.runJvmRes hooks 31 NonNegativeDouble_transformInput_prog ⟨19, [.i32 0], locs, h0, ()⟩ := by
         conv => lhs; unfold Jvm.runJvmRes
-        rw [h21]; dsimp only; rw [hisNaN]; simp only [hnanF, Bool.false_eq_true, ↓reduceIte]
-      rw [hstep21]; rfl
-    rw [h21to26]
-    have h26 : NonNegativeDouble_transformInput_prog[26]? = some .dcmpg := rfl
-    have hdcmpg : Jvm.stepInstr hooks .dcmpg ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
-        .inl (some ⟨27, [.i32 (if d < 0.0 then 4294967295 else if d == 0.0 then 0 else 1)], locs, h0, ()⟩) := rfl
+        rw [h18]; dsimp only; rw [hisNaN]; simp only [hnanF, Bool.false_eq_true, ↓reduceIte]
+      rw [hstep18]; rfl
+    rw [h18to23]
+    have h23 : NonNegativeDouble_transformInput_prog[23]? = some .dcmpg := rfl
+    have hdcmpg : Jvm.stepInstr hooks .dcmpg ⟨23, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
+        .inl (some ⟨24, [.i32 (if d < 0.0 then 4294967295 else if d == 0.0 then 0 else 1)], locs, h0, ()⟩) := rfl
     by_cases hlt : d < 0.0
     · simp only [hnanF, Bool.false_or, decide_eq_true hlt, ↓reduceIte]
-      have hstep26 :
-          Jvm.runJvmRes hooks 24 NonNegativeDouble_transformInput_prog ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
-          Jvm.runJvmRes hooks 23 NonNegativeDouble_transformInput_prog ⟨27, [.i32 4294967295], locs, h0, ()⟩ := by
+      have hstep23 :
+          Jvm.runJvmRes hooks 27 NonNegativeDouble_transformInput_prog ⟨23, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
+          Jvm.runJvmRes hooks 26 NonNegativeDouble_transformInput_prog ⟨24, [.i32 4294967295], locs, h0, ()⟩ := by
         conv => lhs; unfold Jvm.runJvmRes
-        rw [h26]; dsimp only; rw [hdcmpg]; simp only [hlt, ↓reduceIte]
-      rw [hstep26]
+        rw [h23]; dsimp only; rw [hdcmpg]; simp only [hlt, ↓reduceIte]
+      rw [hstep23]
       exact ⟨_, rfl, rfl⟩
     · simp only [hnanF, Bool.false_or, decide_eq_false hlt, Bool.false_eq_true, ↓reduceIte]
       by_cases heq : (d == 0.0) = true
-      · have hstep26 :
-            Jvm.runJvmRes hooks 24 NonNegativeDouble_transformInput_prog ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
-            Jvm.runJvmRes hooks 23 NonNegativeDouble_transformInput_prog ⟨27, [.i32 0], locs, h0, ()⟩ := by
+      · have hstep23 :
+            Jvm.runJvmRes hooks 27 NonNegativeDouble_transformInput_prog ⟨23, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
+            Jvm.runJvmRes hooks 26 NonNegativeDouble_transformInput_prog ⟨24, [.i32 0], locs, h0, ()⟩ := by
           conv => lhs; unfold Jvm.runJvmRes
-          rw [h26]; dsimp only; rw [hdcmpg]; simp only [hlt, heq, ↓reduceIte]
-        rw [hstep26]
+          rw [h23]; dsimp only; rw [hdcmpg]; simp only [hlt, heq, ↓reduceIte]
+        rw [hstep23]
         exact ⟨_, rfl, rfl⟩
-      · have hstep26 :
-            Jvm.runJvmRes hooks 24 NonNegativeDouble_transformInput_prog ⟨26, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
-            Jvm.runJvmRes hooks 23 NonNegativeDouble_transformInput_prog ⟨27, [.i32 1], locs, h0, ()⟩ := by
+      · have hstep23 :
+            Jvm.runJvmRes hooks 27 NonNegativeDouble_transformInput_prog ⟨23, [.f64 0.0, .f64 d], locs, h0, ()⟩ =
+            Jvm.runJvmRes hooks 26 NonNegativeDouble_transformInput_prog ⟨24, [.i32 1], locs, h0, ()⟩ := by
           conv => lhs; unfold Jvm.runJvmRes
-          rw [h26]; dsimp only; rw [hdcmpg]; simp only [hlt, heq, Bool.false_eq_true, ↓reduceIte]
-        rw [hstep26]
+          rw [h23]; dsimp only; rw [hdcmpg]; simp only [hlt, heq, Bool.false_eq_true, ↓reduceIte]
+        rw [hstep23]
         exact ⟨_, rfl, rfl⟩
 
 /-- Boundary verification of `NonNegativeDouble.transformInput` including empty string, unparseable string,

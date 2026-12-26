@@ -127,7 +127,7 @@ private theorem removeStaleUpdates_loop_equiv (listId : Nat) (info : LocalSessio
       endSt.heap.updateQueues listId = removeStaleUpdates info q := by
   induction q generalizing fuel with
   | nil =>
-    obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 7 := ⟨fuel - 7, by omega⟩
+    obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 5 := ⟨fuel - 5, by omega⟩
     have hq : (setUpdateQueue hp listId []).updateQueues listId = [] := setUpdateQueue_self hp listId []
     let st6 : HState :=
       { initHolderJvmState [(0, .ext (.mutableListRef listId)), (1, .ext (.info info))]
@@ -160,14 +160,14 @@ private theorem removeStaleUpdates_loop_equiv (listId : Nat) (info : LocalSessio
           | .inr none => none := rfl
       rw [hrun1, hstep, hq]; rfl
     have h9end :
-        Jvm.runJvmRes holderBaseHooks (f + 4) SessionValueHolderKt_removeStaleUpdates_prog
+        Jvm.runJvmRes holderBaseHooks (f + 2) SessionValueHolderKt_removeStaleUpdates_prog
           { st6 with pc := 9, stack := [.bool true] } =
-        some (.unit, { st6 with pc := 26, stack := [] }) := rfl
+        some (.unit, { st6 with pc := 23, stack := [] }) := rfl
     have hrun :
-        Jvm.runJvmRes holderBaseHooks (f + 7) SessionValueHolderKt_removeStaleUpdates_prog st6 =
-        some (.unit, { st6 with pc := 26, stack := [] }) := by
-      rw [show f + 7 = (f + 5) + 2 by omega, h6to8,
-          show f + 5 = (f + 4) + 1 by omega, h8to9, h9end]
+        Jvm.runJvmRes holderBaseHooks (f + 5) SessionValueHolderKt_removeStaleUpdates_prog st6 =
+        some (.unit, { st6 with pc := 23, stack := [] }) := by
+      rw [show f + 5 = (f + 3) + 2 by omega, h6to8,
+          show f + 3 = (f + 2) + 1 by omega, h8to9, h9end]
     exact ⟨_, hrun, hq⟩
   | cons p ps ih =>
     rcases p with ⟨a, b⟩
@@ -206,100 +206,100 @@ private theorem removeStaleUpdates_loop_equiv (listId : Nat) (info : LocalSessio
           | .inr (some v) => some (v, { st6 with pc := 8, stack := [.ext (.mutableListRef listId)] })
           | .inr none => none := rfl
       rw [hrun1, hstep, hq]; rfl
-    have h9to16 : ∀ k,
-        Jvm.runJvmRes holderBaseHooks (k + 6) SessionValueHolderKt_removeStaleUpdates_prog
+    have h9to13 : ∀ k,
+        Jvm.runJvmRes holderBaseHooks (k + 4) SessionValueHolderKt_removeStaleUpdates_prog
           { st6 with pc := 9, stack := [.bool false] } =
         Jvm.runJvmRes holderBaseHooks k SessionValueHolderKt_removeStaleUpdates_prog
-          { st6 with pc := 16, stack := [.ext (.mutableListRef listId), .ext (.info info)] } := fun _ => rfl
-    have h16to17 : ∀ k,
+          { st6 with pc := 13, stack := [.ext (.mutableListRef listId), .ext (.info info)] } := fun _ => rfl
+    have h13to14 : ∀ k,
         Jvm.runJvmRes holderBaseHooks (k + 1) SessionValueHolderKt_removeStaleUpdates_prog
-          { st6 with pc := 16, stack := [.ext (.mutableListRef listId), .ext (.info info)] } =
+          { st6 with pc := 13, stack := [.ext (.mutableListRef listId), .ext (.info info)] } =
         Jvm.runJvmRes holderBaseHooks k SessionValueHolderKt_removeStaleUpdates_prog
-          { st6 with pc := 17, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)] } := by
+          { st6 with pc := 14, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)] } := by
       intro k
       have hstep :
           Jvm.stepInstr holderBaseHooks
             (.invokestatic "kotlin/collections/CollectionsKt" "first" "(Ljava/util/List;)Ljava/lang/Object;")
-            { st6 with pc := 16, stack := [.ext (.mutableListRef listId), .ext (.info info)] } =
+            { st6 with pc := 13, stack := [.ext (.mutableListRef listId), .ext (.info info)] } =
           match (setUpdateQueue hp listId ((a, b) :: ps)).updateQueues listId with
           | (x, y) :: _ =>
-            .inl (some { st6 with pc := 17, stack := [.pair (.ext (.sv x)) (.ext (.sv y)), .ext (.info info)] })
+            .inl (some { st6 with pc := 14, stack := [.pair (.ext (.sv x)) (.ext (.sv y)), .ext (.info info)] })
           | [] => .inr none := rfl
       rw [Jvm.runJvmRes_nonbranch holderBaseHooks k SessionValueHolderKt_removeStaleUpdates_prog _ _ rfl rfl,
           hstep, hq]
-    have h17to21 : ∀ k,
+    have h14to18 : ∀ k,
         Jvm.runJvmRes holderBaseHooks (k + 4) SessionValueHolderKt_removeStaleUpdates_prog
-          { st6 with pc := 17, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)] } =
+          { st6 with pc := 14, stack := [.pair (.ext (.sv a)) (.ext (.sv b)), .ext (.info info)] } =
         Jvm.runJvmRes holderBaseHooks k SessionValueHolderKt_removeStaleUpdates_prog
-          { st6 with pc := 21, stack := [.bool (info.isCurrentSessionUpdate b)] } := fun _ => rfl
-    have h6to21 : ∀ k,
-        Jvm.runJvmRes holderBaseHooks (k + 14) SessionValueHolderKt_removeStaleUpdates_prog st6 =
+          { st6 with pc := 18, stack := [.bool (info.isCurrentSessionUpdate b)] } := fun _ => rfl
+    have h6to18 : ∀ k,
+        Jvm.runJvmRes holderBaseHooks (k + 12) SessionValueHolderKt_removeStaleUpdates_prog st6 =
         Jvm.runJvmRes holderBaseHooks k SessionValueHolderKt_removeStaleUpdates_prog
-          { st6 with pc := 21, stack := [.bool (info.isCurrentSessionUpdate b)] } := by
+          { st6 with pc := 18, stack := [.bool (info.isCurrentSessionUpdate b)] } := by
       intro k
-      rw [show k + 14 = (k + 12) + 2 by omega, h6to8,
-          show k + 12 = (k + 11) + 1 by omega, h8to9,
-          show k + 11 = (k + 5) + 6 by omega, h9to16,
-          show k + 5 = (k + 4) + 1 by omega, h16to17, h17to21]
+      rw [show k + 12 = (k + 10) + 2 by omega, h6to8,
+          show k + 10 = (k + 9) + 1 by omega, h8to9,
+          show k + 9 = (k + 5) + 4 by omega, h9to13,
+          show k + 5 = (k + 4) + 1 by omega, h13to14, h14to18]
     cases hc : info.isCurrentSessionUpdate b with
     | true =>
-      obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 16 := ⟨fuel - 16, by omega⟩
-      have h21end :
+      obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 14 := ⟨fuel - 14, by omega⟩
+      have h18end :
           Jvm.runJvmRes holderBaseHooks (f + 2) SessionValueHolderKt_removeStaleUpdates_prog
-            { st6 with pc := 21, stack := [.bool true] } =
-          some (.unit, { st6 with pc := 26, stack := [] }) := rfl
+            { st6 with pc := 18, stack := [.bool true] } =
+          some (.unit, { st6 with pc := 23, stack := [] }) := rfl
       have hrun :
-          Jvm.runJvmRes holderBaseHooks (f + 16) SessionValueHolderKt_removeStaleUpdates_prog st6 =
-          some (.unit, { st6 with pc := 26, stack := [] }) := by
-        rw [show f + 16 = (f + 2) + 14 by omega, h6to21, hc, h21end]
+          Jvm.runJvmRes holderBaseHooks (f + 14) SessionValueHolderKt_removeStaleUpdates_prog st6 =
+          some (.unit, { st6 with pc := 23, stack := [] }) := by
+        rw [show f + 14 = (f + 2) + 12 by omega, h6to18, hc, h18end]
       exact ⟨_, hrun, hq⟩
     | false =>
-      obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 19 := ⟨fuel - 19, by omega⟩
+      obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 17 := ⟨fuel - 17, by omega⟩
       have hsub : 25 * ps.length + 25 ≤ f := by simp at hfuel; omega
-      have h21to23 : ∀ k,
+      have h18to20 : ∀ k,
           Jvm.runJvmRes holderBaseHooks (k + 2) SessionValueHolderKt_removeStaleUpdates_prog
-            { st6 with pc := 21, stack := [.bool false] } =
+            { st6 with pc := 18, stack := [.bool false] } =
           Jvm.runJvmRes holderBaseHooks k SessionValueHolderKt_removeStaleUpdates_prog
-            { st6 with pc := 23, stack := [.ext (.mutableListRef listId)] } := fun _ => rfl
-      have h23to24 : ∀ k,
+            { st6 with pc := 20, stack := [.ext (.mutableListRef listId)] } := fun _ => rfl
+      have h20to21 : ∀ k,
           Jvm.runJvmRes holderBaseHooks (k + 1) SessionValueHolderKt_removeStaleUpdates_prog
-            { st6 with pc := 23, stack := [.ext (.mutableListRef listId)] } =
+            { st6 with pc := 20, stack := [.ext (.mutableListRef listId)] } =
           Jvm.runJvmRes holderBaseHooks k SessionValueHolderKt_removeStaleUpdates_prog
             { st6 with
-              pc := 24
+              pc := 21
               stack := [.pair (.ext (.sv a)) (.ext (.sv b))]
               heap := setUpdateQueue hp listId ps } := by
         intro k
         have hstep :
             Jvm.stepInstr holderBaseHooks
               (.invokestatic "kotlin/collections/CollectionsKt" "removeFirst" "(Ljava/util/List;)Ljava/lang/Object;")
-              { st6 with pc := 23, stack := [.ext (.mutableListRef listId)] } =
+              { st6 with pc := 20, stack := [.ext (.mutableListRef listId)] } =
             match (setUpdateQueue hp listId ((a, b) :: ps)).updateQueues listId with
             | (x, y) :: tl =>
               .inl (some { st6 with
-                pc := 24
+                pc := 21
                 stack := [.pair (.ext (.sv x)) (.ext (.sv y))]
                 heap := setUpdateQueue (setUpdateQueue hp listId ((a, b) :: ps)) listId tl })
             | [] => .inr none := rfl
         rw [Jvm.runJvmRes_nonbranch holderBaseHooks k SessionValueHolderKt_removeStaleUpdates_prog _ _ rfl rfl,
             hstep, hq]; dsimp only; rw [setUpdateQueue_idem]
-      have h24to6 : ∀ k,
+      have h21to6 : ∀ k,
           Jvm.runJvmRes holderBaseHooks (k + 2) SessionValueHolderKt_removeStaleUpdates_prog
             { st6 with
-              pc := 24
+              pc := 21
               stack := [.pair (.ext (.sv a)) (.ext (.sv b))]
               heap := setUpdateQueue hp listId ps } =
           Jvm.runJvmRes holderBaseHooks k SessionValueHolderKt_removeStaleUpdates_prog
             { initHolderJvmState [(0, .ext (.mutableListRef listId)), (1, .ext (.info info))]
                 (setUpdateQueue hp listId ps) jh with pc := 6 } := fun _ => rfl
       have hiter :
-          Jvm.runJvmRes holderBaseHooks (f + 19) SessionValueHolderKt_removeStaleUpdates_prog st6 =
+          Jvm.runJvmRes holderBaseHooks (f + 17) SessionValueHolderKt_removeStaleUpdates_prog st6 =
           Jvm.runJvmRes holderBaseHooks f SessionValueHolderKt_removeStaleUpdates_prog
             { initHolderJvmState [(0, .ext (.mutableListRef listId)), (1, .ext (.info info))]
                 (setUpdateQueue hp listId ps) jh with pc := 6 } := by
-        rw [show f + 19 = (f + 5) + 14 by omega, h6to21, hc,
-            show f + 5 = (f + 3) + 2 by omega, h21to23,
-            show f + 3 = (f + 2) + 1 by omega, h23to24, h24to6]
+        rw [show f + 17 = (f + 5) + 12 by omega, h6to18, hc,
+            show f + 5 = (f + 3) + 2 by omega, h18to20,
+            show f + 3 = (f + 2) + 1 by omega, h20to21, h21to6]
       rw [hiter]
       exact ih f hsub
 

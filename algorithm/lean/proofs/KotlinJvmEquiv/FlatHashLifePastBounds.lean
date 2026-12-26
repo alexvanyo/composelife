@@ -280,14 +280,14 @@ private theorem fb_step_unit_instance {pc : Nat} {stk : List FBVal}
 
 private theorem fb_lcmp_zero_zero : fbLcmp 0 0 = 0 := rfl
 
-private theorem fb_emitsPast_exit_841 (prog : List Jvm.JvmInstr)
-    (hd841 : prog.drop 841 =
-      .lload 72 :: .lconst 0 :: .lcmp :: .ifeq 847 :: .iconst 1 :: .goto 848 :: .iconst 0 :: .ireturn :: [])
+private theorem fb_emitsPast_exit_844 (prog : List Jvm.JvmInstr)
+    (hd844 : prog.drop 844 =
+      .lload 72 :: .lconst 0 :: .lcmp :: .ifeq 850 :: .iconst 1 :: .goto 851 :: .iconst 0 :: .ireturn :: [])
     (jh : Jvm.JvmHeap FlatBridgeExt) (hp : FlatBridgeHeap)
     (f : Nat) (m : UInt64) (locs : Nat → FBVal) (hl72 : locs 72 = .i64 m) :
-    Jvm.runJvmValFast fbHooks (f + 7) prog 841 (prog.drop 841) ⟨841, [], locs, jh, hp⟩ =
+    Jvm.runJvmValFast fbHooks (f + 7) prog 844 (prog.drop 844) ⟨844, [], locs, jh, hp⟩ =
       some (.i32 (if m != 0 then 1 else 0)) := by
-  rw [hd841]
+  rw [hd844]
   rw [show f + 7 = (f + 6) + 1 by omega, fb_valFast_step rfl (by simp) (fb_step_lload hl72)]
   rw [show f + 6 = (f + 5) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_lconst]
   rw [show f + 5 = (f + 4) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_lcmp]
@@ -295,34 +295,34 @@ private theorem fb_emitsPast_exit_841 (prog : List Jvm.JvmInstr)
   simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, fb_isZero_i32]
   by_cases hm : m = 0
   · subst hm
-    have hdrop847 : prog.drop 847 = [.iconst 0, .ireturn] := by
-      have := congrArg (List.drop 6) hd841; simpa [List.drop_drop] using this
-    simp only [↓reduceIte, bne_self_eq_false, Bool.false_eq_true, hdrop847]
+    have hdrop850 : prog.drop 850 = [.iconst 0, .ireturn] := by
+      have := congrArg (List.drop 6) hd844; simpa [List.drop_drop] using this
+    simp only [↓reduceIte, bne_self_eq_false, Bool.false_eq_true, hdrop850]
     rw [show f + 3 = (f + 2) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_iconst]
     rw [show f + 2 = (f + 1) + 1 by omega, Jvm.runJvmValFast_step_nonbranch fbHooks (hbr := rfl) (hno := by simp)]
     rfl
   · have hcmp := fbLcmp_zero_ne_zero hm
-    have hdrop848 : prog.drop 848 = [.ireturn] := by
-      have := congrArg (List.drop 7) hd841; simpa [List.drop_drop] using this
+    have hdrop851 : prog.drop 851 = [.ireturn] := by
+      have := congrArg (List.drop 7) hd844; simpa [List.drop_drop] using this
     simp only [beq_false_of_ne hcmp, bne_iff_ne.mpr hm, Bool.false_eq_true, ↓reduceIte]
     rw [show f + 3 = (f + 2) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_iconst]
     rw [show f + 2 = (f + 1) + 1 by omega, Jvm.runJvmValFast_at_branch_cons fbHooks (hbr := rfl)]
-    simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, hdrop848]
+    simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, hdrop851]
     rw [Jvm.runJvmValFast_step_nonbranch fbHooks (hbr := rfl) (hno := by simp)]
     rfl
 
 private theorem fb_emitsPast_step_8_51 (prog : List Jvm.JvmInstr)
     (hd8 : prog.drop 8 =
-      .lload 72 :: .lconst 0 :: .lcmp :: .ifne 841 :: .aload 2 ::
+      .lload 72 :: .lconst 0 :: .lcmp :: .ifne 844 :: .aload 2 ::
       .invokestatic "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_cellCursorDone" "(Ljava/lang/Object;)Z" ::
-      .ifne 841 :: .aload 0 :: .astore 3 :: .aload 2 :: .astore 4 :: .iconst 0 :: .istore 5 ::
+      .ifne 844 :: .aload 0 :: .astore 3 :: .aload 2 :: .astore 4 :: .iconst 0 :: .istore 5 ::
       .aload 4 :: .ldcStr "null cannot be cast to non-null type kotlin.Array<*>" ::
       .invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNull" "(Ljava/lang/Object;Ljava/lang/String;)V" ::
       .aload 4 :: .checkcast "[Ljava/lang/Object;" :: .iconst 0 :: .aaload :: .dup ::
       .ldcStr "null cannot be cast to non-null type kotlin.Int" ::
       .invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNull" "(Ljava/lang/Object;Ljava/lang/String;)V" ::
       .checkcast "java/lang/Integer" :: .invokevirtual "java/lang/Integer" "intValue" "()I" ::
-      .tableswitch 0 [34, 51] 833 :: prog.drop 34)
+      .tableswitch 0 [34, 51] 836 :: prog.drop 34)
     (jh : Jvm.JvmHeap FlatBridgeExt) (hp : FlatBridgeHeap) (arVal : FBVal)
     (f addr : Nat) (elems : Array FBVal) (locs : Nat → FBVal)
     (hl0 : locs 0 = arVal) (hl2 : locs 2 = .heapRef addr) (hl72 : locs 72 = .i64 0)
@@ -380,12 +380,12 @@ private theorem fb_emitsPast_step_goto (prog : List Jvm.JvmInstr) {pc target : N
   rw [hdrop, Jvm.runJvmValFast_at_branch_cons fbHooks (hbr := rfl)]
   rfl
 
-private theorem fb_emitsPast_step_839_8 (prog : List Jvm.JvmInstr)
-    (hd839 : prog.drop 839 = .pop :: .goto 8 :: prog.drop 841)
+private theorem fb_emitsPast_step_842_8 (prog : List Jvm.JvmInstr)
+    (hd842 : prog.drop 842 = .pop :: .goto 8 :: prog.drop 844)
     (jh : Jvm.JvmHeap FlatBridgeExt) (hp : FlatBridgeHeap) (f : Nat) (locs : Nat → FBVal) :
-    Jvm.runJvmValFast fbHooks (f + 2) prog 839 (prog.drop 839) ⟨839, [.unit], locs, jh, hp⟩ =
+    Jvm.runJvmValFast fbHooks (f + 2) prog 842 (prog.drop 842) ⟨842, [.unit], locs, jh, hp⟩ =
     Jvm.runJvmValFast fbHooks f prog 8 (prog.drop 8) ⟨8, [], locs, jh, hp⟩ := by
-  rw [hd839]
+  rw [hd842]
   rw [show f + 2 = (f + 1) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_pop_unit]
   rw [Jvm.runJvmValFast_at_branch_cons fbHooks (hbr := rfl)]
   simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch]
@@ -454,7 +454,7 @@ private theorem fb_emitsPast_leaf_464_719 (prog : List Jvm.JvmInstr)
   rw [Jvm.runJvmValFast_at_branch_cons fbHooks (hbr := rfl)]
   simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, fb_isZero_i32, beq_self_eq_true]
 
-private theorem fb_emitsPast_leaf_719_839 (prog : List Jvm.JvmInstr) (minX minY : UInt64)
+private theorem fb_emitsPast_leaf_719_842 (prog : List Jvm.JvmInstr) (minX minY : UInt64)
     (hd719 : prog.drop 719 =
       .aload 16 :: .instanceof cellFrameLeafCls :: .ifeq 761 ::
       .aload 14 :: .checkcast cellFrameLeafCls ::
@@ -468,7 +468,7 @@ private theorem fb_emitsPast_leaf_719_839 (prog : List Jvm.JvmInstr) (minX minY 
       .invokestatic "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_leafRowMask-kBM7J_4" "(JJJJJJJI)J" ::
       .lstore 70 :: .lload 70 :: .lload 66 :: .lload 68 :: .aload 15 :: .astore 47 ::
       .pop2 :: .pop2 :: .lstore 48 :: .iconst 0 :: .istore 50 :: .lload 48 :: .lstore 72 ::
-      .aload 47 :: .astore 2 :: .nop :: .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" :: .goto 839 ::
+      .aload 47 :: .astore 2 :: .nop :: .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" :: .goto 842 ::
       prog.drop 761)
     (jh : Jvm.JvmHeap FlatBridgeExt) (hstat : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
     (hp : FlatBridgeHeap) (f tailAddr : Nat) (bits x0 y0 : UInt64) (locs16 : Nat → FBVal)
@@ -477,8 +477,8 @@ private theorem fb_emitsPast_leaf_719_839 (prog : List Jvm.JvmInstr) (minX minY 
     (hl16 : locs16 16 = .ext (FlatBridgeExt.leafFrame bits x0 y0)) :
     let m := hp.leafRowMaskFn bits x0 y0 minX minY 9223372036854775807 9223372036854775807 0
     Jvm.runJvmValFast fbHooks (f + 42) prog 719 (prog.drop 719) ⟨719, [], locs16, jh, hp⟩ =
-    Jvm.runJvmValFast fbHooks f prog 839 (prog.drop 839)
-      ⟨839, [.unit], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+    Jvm.runJvmValFast fbHooks f prog 842 (prog.drop 842)
+      ⟨842, [.unit], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
         (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs16
           64 (.i64 bits)) 66 (.i64 x0)) 68 (.i64 y0)) 70 (.i64 m))
           47 (.heapRef tailAddr)) 48 (.i64 m)) 50 (.i32 0)) 72 (.i64 m)) 2 (.heapRef tailAddr), jh, hp⟩ := by
@@ -635,19 +635,19 @@ private theorem fb_emitsPast_node_70_463 (prog : List Jvm.JvmInstr)
   simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, fb_isZero_i32, beq_self_eq_true]
   rfl
 
-private theorem fb_emitsPast_node_782_839 (prog : List Jvm.JvmInstr)
-    (hd782 : prog.drop 782 =
+private theorem fb_emitsPast_node_785_842 (prog : List Jvm.JvmInstr)
+    (hd785 : prog.drop 785 =
       .lconst 0 :: .lconst 0 :: .lconst 0 :: .aload 15 :: .astore 47 :: .pop2 :: .pop2 ::
       .lstore 48 :: .iconst 0 :: .istore 50 :: .lload 48 :: .lstore 72 :: .aload 47 :: .astore 2 ::
-      .nop :: .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" :: .goto 839 :: prog.drop 799)
+      .nop :: .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" :: .goto 842 :: prog.drop 802)
     (jh : Jvm.JvmHeap FlatBridgeExt) (hstat : jh.getStatic? "kotlin/Unit" "INSTANCE" = none)
     (hp : FlatBridgeHeap) (f tailAddr : Nat) (locs6 : Nat → FBVal)
     (hl15 : locs6 15 = .heapRef tailAddr) :
-    Jvm.runJvmValFast fbHooks (f + 17) prog 782 (prog.drop 782) ⟨782, [], locs6, jh, hp⟩ =
-    Jvm.runJvmValFast fbHooks f prog 839 (prog.drop 839)
-      ⟨839, [.unit], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs6
+    Jvm.runJvmValFast fbHooks (f + 17) prog 785 (prog.drop 785) ⟨785, [], locs6, jh, hp⟩ =
+    Jvm.runJvmValFast fbHooks f prog 842 (prog.drop 842)
+      ⟨842, [.unit], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs6
         47 (.heapRef tailAddr)) 48 (.i64 0)) 50 (.i32 0)) 72 (.i64 0)) 2 (.heapRef tailAddr), jh, hp⟩ := by
-  rw [hd782]
+  rw [hd785]
   rw [show f + 17 = (f + 16) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_lconst]
   rw [show f + 16 = (f + 15) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_lconst]
   rw [show f + 15 = (f + 14) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_lconst]
@@ -674,16 +674,16 @@ private theorem fb_emitsPast_stack_loop
     (prog : List Jvm.JvmInstr) (minX minY : UInt64)
     (maskFn : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt32 → UInt64)
     (hd8 : prog.drop 8 =
-      .lload 72 :: .lconst 0 :: .lcmp :: .ifne 841 :: .aload 2 ::
+      .lload 72 :: .lconst 0 :: .lcmp :: .ifne 844 :: .aload 2 ::
       .invokestatic "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_cellCursorDone" "(Ljava/lang/Object;)Z" ::
-      .ifne 841 :: .aload 0 :: .astore 3 :: .aload 2 :: .astore 4 :: .iconst 0 :: .istore 5 ::
+      .ifne 844 :: .aload 0 :: .astore 3 :: .aload 2 :: .astore 4 :: .iconst 0 :: .istore 5 ::
       .aload 4 :: .ldcStr "null cannot be cast to non-null type kotlin.Array<*>" ::
       .invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNull" "(Ljava/lang/Object;Ljava/lang/String;)V" ::
       .aload 4 :: .checkcast "[Ljava/lang/Object;" :: .iconst 0 :: .aaload :: .dup ::
       .ldcStr "null cannot be cast to non-null type kotlin.Int" ::
       .invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNull" "(Ljava/lang/Object;Ljava/lang/String;)V" ::
       .checkcast "java/lang/Integer" :: .invokevirtual "java/lang/Integer" "intValue" "()I" ::
-      .tableswitch 0 [34, 51] 833 :: prog.drop 34)
+      .tableswitch 0 [34, 51] 836 :: prog.drop 34)
     (hd51 : prog.drop 51 =
       .aload 4 :: .checkcast "[Ljava/lang/Object;" :: .iconst 1 :: .aaload :: .dup ::
       .ldcStr "null cannot be cast to non-null type com.alexvanyo.composelife.algorithm.CellFrame" ::
@@ -702,7 +702,7 @@ private theorem fb_emitsPast_stack_loop
       .aload 14 :: .checkcast cellFrameNodeCls ::
       .invokevirtual cellFrameNodeCls "getFuel-pVg5ArA" "()I" :: .istore 6 ::
       .iload 6 :: .ifeq 463 :: prog.drop 88)
-    (hd463 : prog.drop 463 = .goto 782 :: prog.drop 464)
+    (hd463 : prog.drop 463 = .goto 785 :: prog.drop 464)
     (hd464 : prog.drop 464 =
       .aload 16 :: .instanceof cellFrameL4Cls :: .ifeq 719 :: prog.drop 467)
     (hd719 : prog.drop 719 =
@@ -718,15 +718,15 @@ private theorem fb_emitsPast_stack_loop
       .invokestatic "com/alexvanyo/composelife/algorithm/FlatHashLifeLeanKt" "f_Algorithm_leafRowMask-kBM7J_4" "(JJJJJJJI)J" ::
       .lstore 70 :: .lload 70 :: .lload 66 :: .lload 68 :: .aload 15 :: .astore 47 ::
       .pop2 :: .pop2 :: .lstore 48 :: .iconst 0 :: .istore 50 :: .lload 48 :: .lstore 72 ::
-      .aload 47 :: .astore 2 :: .nop :: .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" :: .goto 839 ::
+      .aload 47 :: .astore 2 :: .nop :: .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" :: .goto 842 ::
       prog.drop 761)
-    (hd782 : prog.drop 782 =
+    (hd785 : prog.drop 785 =
       .lconst 0 :: .lconst 0 :: .lconst 0 :: .aload 15 :: .astore 47 :: .pop2 :: .pop2 ::
       .lstore 48 :: .iconst 0 :: .istore 50 :: .lload 48 :: .lstore 72 :: .aload 47 :: .astore 2 ::
-      .nop :: .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" :: .goto 839 :: prog.drop 799)
-    (hd839 : prog.drop 839 = .pop :: .goto 8 :: prog.drop 841)
-    (hd841 : prog.drop 841 =
-      .lload 72 :: .lconst 0 :: .lcmp :: .ifeq 847 :: .iconst 1 :: .goto 848 :: .iconst 0 :: .ireturn :: [])
+      .nop :: .getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" :: .goto 842 :: prog.drop 802)
+    (hd842 : prog.drop 842 = .pop :: .goto 8 :: prog.drop 844)
+    (hd844 : prog.drop 844 =
+      .lload 72 :: .lconst 0 :: .lcmp :: .ifeq 850 :: .iconst 1 :: .goto 851 :: .iconst 0 :: .ireturn :: [])
     (jh : Jvm.JvmHeap FlatBridgeExt) (hstat : jh.getStatic? "kotlin/Unit" "INSTANCE" = none) (arVal : FBVal) :
     ∀ {addr : Nat} {frames : List FBPastFrame},
       FBPastStackOk jh addr frames →
@@ -753,7 +753,7 @@ private theorem fb_emitsPast_stack_loop
     simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, fb_isZero_i32,
       beq_self_eq_true, show (1 : UInt32) == 0 ↔ False by decide, Bool.false_eq_true]
     rw [show 13 + extra = (6 + extra) + 7 by omega]
-    exact fb_emitsPast_exit_841 prog hd841 jh hp (6 + extra) 0 locs hl72
+    exact fb_emitsPast_exit_844 prog hd844 jh hp (6 + extra) 0 locs hl72
   | @leaf addr tailAddr bits x0 y0 rest hget hrest ih =>
     intro locs extra hl0 hl2 hl72
     dsimp only [List.length_cons, emitsPastFramesSpec]
@@ -775,8 +775,8 @@ private theorem fb_emitsPast_stack_loop
     rw [show fNext + 47 = (fNext + 44) + 3 by omega]
     rw [fb_emitsPast_leaf_464_719 prog hd464 jh hp (fNext + 44) bits x0 y0 locs16 rfl]
     rw [show fNext + 44 = (fNext + 2) + 42 by omega]
-    rw [fb_emitsPast_leaf_719_839 prog minX minY hd719 jh hstat hp (fNext + 2) tailAddr bits x0 y0 locs16 rfl rfl rfl]
-    rw [fb_emitsPast_step_839_8 prog hd839 jh hp fNext locsEnd]
+    rw [fb_emitsPast_leaf_719_842 prog minX minY hd719 jh hstat hp (fNext + 2) tailAddr bits x0 y0 locs16 rfl rfl rfl]
+    rw [fb_emitsPast_step_842_8 prog hd842 jh hp fNext locsEnd]
     by_cases hm : m = 0
     · have hmF : (m != 0) = false := by rw [hm]; rfl
       change _ = some (Jvm.JvmVal.i32 (if (if m != 0 then true else emitsPastFramesSpec minX minY maskFn rest) then 1 else 0))
@@ -797,7 +797,7 @@ private theorem fb_emitsPast_stack_loop
       rw [show fNext - 3 = (fNext - 4) + 1 by omega, Jvm.runJvmValFast_at_branch_cons fbHooks (hbr := rfl)]
       simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, fb_isZero_i32,
         beq_false_of_ne hcmp, Bool.false_eq_true]
-      rw [show fNext - 4 = (fNext - 11) + 7 by omega, fb_emitsPast_exit_841 prog hd841 jh hp (fNext - 11) m locsEnd hl72']
+      rw [show fNext - 4 = (fNext - 11) + 7 by omega, fb_emitsPast_exit_844 prog hd844 jh hp (fNext - 11) m locsEnd hl72']
       simp only [hmT, ↓reduceIte]
   | @emptyNode addr nodeAddr tailAddr id x0 y0 rest hget hnode hrest ih =>
     intro locs extra hl0 hl2 hl72
@@ -820,8 +820,8 @@ private theorem fb_emitsPast_stack_loop
     rw [fb_emitsPast_node_70_463 prog hd70 jh hp (fNext + 20) nodeAddr id x0 y0 locs16 rfl hnode]
     rw [show fNext + 20 = (fNext + 19) + 1 by omega, fb_emitsPast_step_goto prog hd463]
     rw [show fNext + 19 = (fNext + 2) + 17 by omega]
-    rw [fb_emitsPast_node_782_839 prog hd782 jh hstat hp (fNext + 2) tailAddr locs6 rfl]
-    rw [fb_emitsPast_step_839_8 prog hd839 jh hp fNext locsEnd]
+    rw [fb_emitsPast_node_785_842 prog hd785 jh hstat hp (fNext + 2) tailAddr locs6 rfl]
+    rw [fb_emitsPast_step_842_8 prog hd842 jh hp fNext locsEnd]
     have hl0' : locsEnd 0 = arVal := by simp [locsEnd, locs6, locs16, locs5, Jvm.setLocal, hl0]
     exact ih locsEnd (extra + 12) hl0' rfl rfl
 
@@ -1170,18 +1170,18 @@ private theorem fb_emitsY_chain_zero (hp : FlatBridgeHeap) (ls11 : Nat → FBVal
   rw [fb_wrapLocsLoop ls11 (.heapRef 16) 0 h0 h2 h72]; rfl
 
 private theorem fb_emitsPast_pc11_nz (prog : List Jvm.JvmInstr)
-    (hd11 : prog.drop 11 = .ifne 841 :: prog.drop 12)
-    (hd841 : prog.drop 841 = [.lload 72, .lconst 0, .lcmp, .ifeq 847, .iconst 1, .goto 848, .iconst 0, .ireturn])
+    (hd11 : prog.drop 11 = .ifne 844 :: prog.drop 12)
+    (hd844 : prog.drop 844 = [.lload 72, .lconst 0, .lcmp, .ifeq 850, .iconst 1, .goto 851, .iconst 0, .ireturn])
     (f : Nat) (m : UInt64) (hm : m ≠ 0) (ls : Nat → FBVal) (hl72 : ls 72 = .i64 m)
     (jh : Jvm.JvmHeap FlatBridgeExt) (hp : FlatBridgeHeap) :
     Jvm.runJvmValFast fbHooks (f + 8) prog 11 (prog.drop 11) ⟨11, [.i32 (fbLcmp m 0)], ls, jh, hp⟩ =
       some (.i32 1) := by
   have hcmp := fbLcmp_zero_ne_zero hm
-  have hdrop848 : prog.drop 848 = [.ireturn] := by
-    have := congrArg (List.drop 7) hd841; simpa [List.drop_drop] using this
+  have hdrop851 : prog.drop 851 = [.ireturn] := by
+    have := congrArg (List.drop 7) hd844; simpa [List.drop_drop] using this
   rw [hd11, show f + 8 = (f + 7) + 1 by omega, Jvm.runJvmValFast_at_branch_cons fbHooks (hbr := rfl)]
   simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, fb_isZero_i32,
-    beq_false_of_ne hcmp, Bool.false_eq_true, hd841]
+    beq_false_of_ne hcmp, Bool.false_eq_true, hd844]
   rw [show f + 7 = (f + 6) + 1 by omega, fb_valFast_step rfl (by simp) (fb_step_lload hl72)]
   rw [show f + 6 = (f + 5) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_lconst]
   rw [show f + 5 = (f + 4) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_lcmp]
@@ -1190,7 +1190,7 @@ private theorem fb_emitsPast_pc11_nz (prog : List Jvm.JvmInstr)
     beq_false_of_ne hcmp, Bool.false_eq_true]
   rw [show f + 3 = (f + 2) + 1 by omega, fb_valFast_step rfl (by simp) fb_step_iconst]
   rw [show f + 2 = (f + 1) + 1 by omega, Jvm.runJvmValFast_at_branch_cons fbHooks (hbr := rfl)]
-  simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, hdrop848]
+  simp only [Jvm.evalBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch, hdrop851]
   rw [Jvm.runJvmValFast_step_nonbranch fbHooks (hbr := rfl) (hno := by simp)]
   rfl
 

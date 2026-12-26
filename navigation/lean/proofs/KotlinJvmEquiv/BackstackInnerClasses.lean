@@ -225,14 +225,14 @@ private theorem iter1_loop_step (hooks : Jvm.JvmHooks BsExt BsHeap)
         ⟨14, [], locs, h, hp⟩ ⟨15, [.null], locs, h, hp⟩ (.aload 3) rfl rfl
         (by dsimp only [Jvm.stepInstr]; rw [hl3])
       have s15 := runJvmRes_ifnull_null hooks (k + 2) BackstackEntry_iterator_1_invokeSuspend_prog
-        15 47 [] locs h hp rfl
-      have s47 := runJvmRes_step_at hooks (k + 1) BackstackEntry_iterator_1_invokeSuspend_prog
-        ⟨47, [], locs, h, hp⟩ ⟨48, [.ext .unitVal], locs, h, hp⟩
+        15 45 [] locs h hp rfl
+      have s45 := runJvmRes_step_at hooks (k + 1) BackstackEntry_iterator_1_invokeSuspend_prog
+        ⟨45, [], locs, h, hp⟩ ⟨46, [.ext .unitVal], locs, h, hp⟩
         (.getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;") rfl rfl
         (by dsimp only [Jvm.stepInstr]; rw [hstat, hunitStatic])
-      have s48 := runJvmRes_ret_at hooks k BackstackEntry_iterator_1_invokeSuspend_prog
-        ⟨48, [.ext .unitVal], locs, h, hp⟩ .areturn (.ext .unitVal) rfl rfl rfl
-      exact ⟨⟨48, [.ext .unitVal], locs, h, hp⟩, s14.trans (s15.trans (s47.trans s48)), by simp, fun _ _ => rfl, rfl⟩
+      have s46 := runJvmRes_ret_at hooks k BackstackEntry_iterator_1_invokeSuspend_prog
+        ⟨46, [.ext .unitVal], locs, h, hp⟩ .areturn (.ext .unitVal) rfl rfl rfl
+      exact ⟨⟨46, [.ext .unitVal], locs, h, hp⟩, s14.trans (s15.trans (s45.trans s46)), by simp, fun _ _ => rfl, rfl⟩
   | cons x rest ih =>
     intro cur h fields locs hp fuel hf hl0 hl2 hl3 hl4 hself hstat hc
     cases hc with
@@ -276,7 +276,7 @@ private theorem iter1_loop_step (hooks : Jvm.JvmHooks BsExt BsHeap)
             ⟨14, [], locs', h3, hp'⟩ := by
         rw [runJvmRes_step_at hooks (k + 23) _ _ ⟨15, [.heapRef addr], locs, h, hp⟩ (.aload 3) rfl rfl
           (by dsimp only [Jvm.stepInstr]; rw [hl3])]
-        rw [runJvmRes_ifnull_heapRef hooks (k + 22) _ 15 47 addr [] locs h hp rfl]
+        rw [runJvmRes_ifnull_heapRef hooks (k + 22) _ 15 45 addr [] locs h hp rfl]
         rw [runJvmRes_step_at hooks (k + 21) _ _ ⟨17, [.ext .seqScope], locs, h, hp⟩ (.aload 2) rfl rfl
           (by dsimp only [Jvm.stepInstr]; rw [hl2])]
         rw [runJvmRes_step_at hooks (k + 20) _ _ ⟨18, [.heapRef addr, .ext .seqScope], locs, h, hp⟩ (.aload 3) rfl rfl
@@ -324,16 +324,16 @@ private theorem iter1_loop_step (hooks : Jvm.JvmHooks BsExt BsHeap)
         rw [runJvmRes_step_at hooks (k + 6) _ _
           ⟨32, [.ext .coroutineSuspended, .ext .unitVal, .ext .unitVal], locs, h3, hp'⟩
           (.aload 4) rfl rfl (by dsimp only [Jvm.stepInstr]; rw [hl4])]
-        rw [runJvmRes_if_acmpne_false hooks (k + 5) _ 32 42 (.ext .unitVal) (.ext .coroutineSuspended)
+        rw [runJvmRes_if_acmpne_false hooks (k + 5) _ 32 40 (.ext .unitVal) (.ext .coroutineSuspended)
           [.ext .unitVal] locs h3 hp' rfl href]
-        rw [runJvmRes_step_at hooks (k + 4) _ _ ⟨43, [], locs, h3, hp'⟩ .pop rfl rfl rfl]
-        rw [runJvmRes_step_at hooks (k + 3) _ _ ⟨44, [.heapRef addr], locs, h3, hp'⟩
+        rw [runJvmRes_step_at hooks (k + 4) _ _ ⟨41, [], locs, h3, hp'⟩ .pop rfl rfl rfl]
+        rw [runJvmRes_step_at hooks (k + 3) _ _ ⟨42, [.heapRef addr], locs, h3, hp'⟩
           (.aload 3) rfl rfl (by dsimp only [Jvm.stepInstr]; rw [hl3])]
-        rw [runJvmRes_step_at hooks (k + 2) _ _ ⟨45, [prev], locs, h3, hp'⟩
+        rw [runJvmRes_step_at hooks (k + 2) _ _ ⟨43, [prev], locs, h3, hp'⟩
           (.invokevirtual entryCls "getPrevious" "()Lcom/alexvanyo/composelife/navigation/BackstackEntry;") rfl rfl
           (by dsimp only [Jvm.stepInstr]; exact hprevStep _ addr prev [] rfl hprev3)]
-        rw [runJvmRes_step_at hooks (k + 1) _ _ ⟨46, [], locs', h3, hp'⟩ (.astore 3) rfl rfl rfl]
-        rw [runJvmRes_goto_at hooks k _ 46 14 [] locs' h3 hp' rfl]
+        rw [runJvmRes_step_at hooks (k + 1) _ _ ⟨44, [], locs', h3, hp'⟩ (.astore 3) rfl rfl rfl]
+        rw [runJvmRes_goto_at hooks k _ 44 14 [] locs' h3 hp' rfl]
       obtain ⟨endSt, hEnd, hEndHp, hEndNe, hEndStat⟩ :=
         ih prev h3 f3 locs' hp' k (by simp at hf; omega)
           (by simp [locs', setLocal, hl0]) (by simp [locs', setLocal, hl2])
@@ -411,17 +411,17 @@ private theorem iter1_invokeSuspend_general (hooks : Jvm.JvmHooks BsExt BsHeap)
       (.invokestatic "kotlin/coroutines/intrinsics/IntrinsicsKt" "getCOROUTINE_SUSPENDED" "()Ljava/lang/Object;") rfl rfl
       (by dsimp only [Jvm.stepInstr]; exact hgetSusp _ [] rfl)]
     rw [runJvmRes_step_at hooks (k + 8) _ _ ⟨6, [], locs4, h, hp⟩ (.astore 4) rfl rfl rfl]
-    rw [runJvmRes_step_at hooks (k + 7) _ _ ⟨7, [.heapRef selfAddr], locs4, h, hp⟩ (.aload 0) rfl rfl
-      (by dsimp only [Jvm.stepInstr]; rw [hl0_l4])]
-    rw [runJvmRes_step_at hooks (k + 6) _ _ ⟨8, [.i32 0], locs4, h, hp⟩
-      (.getfield iterCls "label" "I") rfl rfl
-      (by dsimp only [Jvm.stepInstr]; rw [hself, hsub]; dsimp only [Jvm.HeapObj.getField?]; rw [hsubSelf]; rfl)]
-    rw [runJvmRes_tableswitch_zero_at hooks (k + 5) _ 8 9 49 [35] [] locs4 h hp rfl]
-    rw [runJvmRes_step_at hooks (k + 4) _ _ ⟨10, [.ext .unitVal], locs4, h, hp⟩ (.aload 1) rfl rfl
+    rw [runJvmRes_step_at hooks (k + 7) _ _ ⟨7, [.ext .unitVal], locs4, h, hp⟩ (.aload 1) rfl rfl
       (by dsimp only [Jvm.stepInstr]; rw [hl1_l4])]
-    rw [runJvmRes_step_at hooks (k + 3) _ _ ⟨11, [], locs4, h, hp⟩
+    rw [runJvmRes_step_at hooks (k + 6) _ _ ⟨8, [], locs4, h, hp⟩
       (.invokestatic "kotlin/ResultKt" "throwOnFailure" "(Ljava/lang/Object;)V") rfl rfl
       (by dsimp only [Jvm.stepInstr]; exact hthrowUnit _ [] rfl)]
+    rw [runJvmRes_step_at hooks (k + 5) _ _ ⟨9, [.heapRef selfAddr], locs4, h, hp⟩ (.aload 0) rfl rfl
+      (by dsimp only [Jvm.stepInstr]; rw [hl0_l4])]
+    rw [runJvmRes_step_at hooks (k + 4) _ _ ⟨10, [.i32 0], locs4, h, hp⟩
+      (.getfield iterCls "label" "I") rfl rfl
+      (by dsimp only [Jvm.stepInstr]; rw [hself, hsub]; dsimp only [Jvm.HeapObj.getField?]; rw [hsubSelf]; rfl)]
+    rw [runJvmRes_tableswitch_zero_at hooks (k + 3) _ 10 11 47 [35] [] locs4 h hp rfl]
     rw [runJvmRes_step_at hooks (k + 2) _ _ ⟨12, [.heapRef selfAddr], locs4, h, hp⟩ (.aload 0) rfl rfl
       (by dsimp only [Jvm.stepInstr]; rw [hl0_l4])]
     rw [runJvmRes_step_at hooks (k + 1) _ _ ⟨13, [head], locs4, h, hp⟩

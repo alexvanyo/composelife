@@ -82,7 +82,7 @@ class SelectionHandleVerificationTests {
 |        some (.ext (.composableLambda 3022500210 selHandleSingletonLamSig 0))) ∧
 |    (∃ endSt,
 |      Jvm.runJvmRes selHandleBaseHooks 40
-|        UiCells.RealJvmBytecode.ComposableSingletons_SelectionHandleKt_lambda__1272467086_lambda_0_prog
+|        UiCells.RealJvmBytecode.ComposableSingletons_SelectionHandleKt__get_lambda__1272467086__lambda_0_prog
 |        (initComposeState [(0, .ext .composer), (1, .i32 0)] selHandleLambdaInitHeap) =
 |        some (.ext .unitObj, endSt) ∧
 |      endSt.heap.rootNodes = []) := by
@@ -102,8 +102,8 @@ class SelectionHandleVerificationTests {
 |    UiCells.RealJvmBytecode.ComposableSingletons_SelectionHandleKt_getLambda__1272467086_ComposeLife_ui_cells_prog =
 |    UiCells.KotlinJvmBytecode.ComposableSingletons_SelectionHandleKt_getLambda__1272467086_ComposeLife_ui_cells_prog :=
 |    rfl
-|  have h7 : UiCells.RealJvmBytecode.ComposableSingletons_SelectionHandleKt_lambda__1272467086_lambda_0_prog =
-|      UiCells.KotlinJvmBytecode.ComposableSingletons_SelectionHandleKt_lambda__1272467086_lambda_0_prog := rfl
+|  have h7 : UiCells.RealJvmBytecode.ComposableSingletons_SelectionHandleKt__get_lambda__1272467086__lambda_0_prog =
+|      UiCells.KotlinJvmBytecode.ComposableSingletons_SelectionHandleKt__get_lambda__1272467086__lambda_0_prog := rfl
 |  rw [h0, h1, h2, h3, h4, h5, h6, h7]
 |  have ⟨endSt, hr, hn, _⟩ := selectionHandle_ui_tree_equiv isActive useDefaultColor customColor
 |  have ⟨hd0, hd1, hrec⟩ := selectionHandle_helpers_equiv d isActive customColor changed defMask
@@ -129,7 +129,7 @@ class SelectionHandleVerificationTests {
                 "SelectionHandleKt_SelectionHandle_FNF3uiM_lambda_1_prog",
                 "ComposableSingletons_SelectionHandleKt_init_prog",
                 "ComposableSingletons_SelectionHandleKt_getLambda__1272467086_ComposeLife_ui_cells_prog",
-                "ComposableSingletons_SelectionHandleKt_lambda__1272467086_lambda_0_prog",
+                "ComposableSingletons_SelectionHandleKt__get_lambda__1272467086__lambda_0_prog",
                 "ComposableSingletons_SelectionHandleKt_clinit_prog",
             ),
             defaultImports = listOf(

@@ -3152,7 +3152,7 @@ private theorem ppmStep_toString_qa {oracle : PpmOracle} {prog : List JvmInstr}
     (hdrop : prog.drop 56 =
       .aload 0 :: .getfield ppmClsProto "quick_access_settings" "Ljava/util/List;" ::
       .checkcast "java/util/Collection" :: .invokeinterface "java/util/Collection" "isEmpty" "()Z" ::
-      .ifne 63 :: .iconst 1 :: .goto 64 :: .iconst 0 :: .ifeq 72 ::
+      .ifne 69 :: .goto 62 ::
       .aload 1 :: .checkcast "java/util/Collection" :: .aload 0 ::
       .getfield ppmClsProto "quick_access_settings" "Ljava/util/List;" ::
       .invokedynamic "makeConcatWithConstants" "quick_access_settings=\x01" "(Ljava/util/List;)Ljava/lang/String;" ::
@@ -3165,23 +3165,23 @@ private theorem ppmStep_toString_qa {oracle : PpmOracle} {prog : List JvmInstr}
     (hgetList : jh.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]))
     (hgetArr : jh.get? arrAddr = some (.objArray "java/lang/Object" (acc.map (@Jvm.JvmVal.str PpmExt)).toArray))
     (hcont : ∀ f jh', minFuel ≤ f →
-      prog.drop 72 = rest →
+      prog.drop 69 = rest →
       jh'.get? selfAddr = some (.instance ppmClsProto (ppmFields m ch)) →
       jh'.get? listAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef arrAddr)]) →
       jh'.get? arrAddr = some (.objArray "java/lang/Object"
         ((acc ++ if m.quickAccessSettings.isEmpty then [] else
           ["quick_access_settings=" ++ oracle.fmtExt (.qaList m.quickAccessSettings)]).map (@Jvm.JvmVal.str PpmExt)).toArray) →
-      ∃ endSt, Jvm.runJvmRes (ppmBaseHooks oracle) f prog ⟨72, [], locs, jh', hp⟩ =
+      ∃ endSt, Jvm.runJvmRes (ppmBaseHooks oracle) f prog ⟨69, [], locs, jh', hp⟩ =
         some (retVal, endSt)) :
     ∃ endSt, Jvm.runJvmRes (ppmBaseHooks oracle) fuel prog ⟨56, [], locs, jh, hp⟩ =
       some (retVal, endSt) := by
-  have hd65 : prog.drop 65 =
+  have hd62 : prog.drop 62 =
       .aload 1 :: .checkcast "java/util/Collection" :: .aload 0 ::
       .getfield ppmClsProto "quick_access_settings" "Ljava/util/List;" ::
       .invokedynamic "makeConcatWithConstants" "quick_access_settings=\x01" "(Ljava/util/List;)Ljava/lang/String;" ::
       .invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" :: .pop :: rest :=
-    ppmDrop_advance hdrop (k := 9) rfl
-  have hd' : prog.drop 72 = rest := ppmDrop_advance hdrop (k := 16) rfl
+    ppmDrop_advance hdrop (k := 6) rfl
+  have hd' : prog.drop 69 = rest := ppmDrop_advance hdrop (k := 13) rfl
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hfuel
   let hooks := ppmBaseHooks oracle
   have hgf := ppmStep_getfield hooks "quick_access_settings" "Ljava/util/List;" (pc := 57) (rest := []) (locs := locs) (hp := hp) hgetSelf rfl
@@ -3196,23 +3196,17 @@ private theorem ppmStep_toString_qa {oracle : PpmOracle} {prog : List JvmInstr}
   by_cases hEmp : m.quickAccessSettings.isEmpty = true
   · rw [hEmp]
     rw [show k + minFuel + 12 = (k + minFuel + 11) + 1 by omega, ppmRunRes_step_ifne_nonzero (ppmDrop_get_k hdrop (k := 4) rfl) rfl]
-    rw [show k + minFuel + 11 = (k + minFuel + 10) + 1 by omega,
-      ppmRunRes_step_inl (ppmDrop_get_k hdrop (k := 7) rfl) rfl (st' := ⟨64, [.i32 0], locs, jh, hp⟩) rfl]
-    rw [show k + minFuel + 10 = (k + minFuel + 9) + 1 by omega, ppmRunRes_step_ifeq_zero (ppmDrop_get_k hdrop (k := 8) rfl) rfl]
-    exact hcont (k + minFuel + 9) jh (by omega) hd' hgetSelf hgetList (by simpa [hEmp] using hgetArr)
+    exact hcont (k + minFuel + 11) jh (by omega) hd' hgetSelf hgetList (by simpa [hEmp] using hgetArr)
   · have hNonEmp : m.quickAccessSettings.isEmpty = false := Bool.eq_false_iff.mpr hEmp
     rw [hNonEmp]
     rw [show k + minFuel + 12 = (k + minFuel + 11) + 1 by omega, ppmRunRes_step_ifne_zero (ppmDrop_get_k hdrop (k := 4) rfl) rfl]
-    rw [show k + minFuel + 11 = (k + minFuel + 10) + 1 by omega,
-      ppmRunRes_step_inl (ppmDrop_get_k hdrop (k := 5) rfl) rfl (st' := ⟨62, [.i32 1], locs, jh, hp⟩) rfl]
-    rw [show k + minFuel + 10 = (k + minFuel + 9) + 1 by omega, ppmRunRes_step_goto (ppmDrop_get_k hdrop (k := 6) rfl)]
-    rw [show k + minFuel + 9 = (k + minFuel + 8) + 1 by omega, ppmRunRes_step_ifeq_nonzero (ppmDrop_get_k hdrop (k := 8) rfl) rfl]
-    rw [show k + minFuel + 8 = (k + minFuel + 1) + 7 by omega,
-      ppmStep_toString_mandatory (pc := 65) (pc' := 72) (preStr := "quick_access_settings=")
+    rw [show k + minFuel + 11 = (k + minFuel + 10) + 1 by omega, ppmRunRes_step_goto (ppmDrop_get_k hdrop (k := 5) rfl)]
+    rw [show k + minFuel + 10 = (k + minFuel + 3) + 7 by omega,
+      ppmStep_toString_mandatory (pc := 62) (pc' := 69) (preStr := "quick_access_settings=")
         (v := .ext (.qaList m.quickAccessSettings))
-        (s := oracle.fmtExt (.qaList m.quickAccessSettings)) hd65 rfl ppmTags_qa rfl rfl
+        (s := oracle.fmtExt (.qaList m.quickAccessSettings)) hd62 rfl ppmTags_qa rfl rfl
         hl0 hl1 hgetSelf rfl hgetList hgetArr rfl]
-    exact hcont (k + minFuel + 1) _ (by omega) hd'
+    exact hcont (k + minFuel + 3) _ (by omega) hd'
       ((ppmHeap_set_preserves_ne hNeSelf).trans hgetSelf)
       ((ppmHeap_set_preserves_ne hNeList).trans hgetList)
       (by simpa [hNonEmp] using ppmHeap_set_self_of_get hgetArr)
@@ -3301,95 +3295,95 @@ theorem preferencesProto_toString_equiv (oracle : PpmOracle) (selfAddr : Nat)
   intro f6 j6 hf6 hd6 hs6 hl6 ha6
   refine ppmStep_toString_qa (minFuel := 188) hf6 hd6 hl1_0 hl1_1 hNeSelf hNeList hs6 hl6 ha6 ?_
   intro f7 j7 hf7 hd7 hs7 hl7 ha7
-  refine ppmStep_toString_mand_ex (minFuel := 181) (pc := 72) (pc' := 79) (preStr := "disable_agsl=")
+  refine ppmStep_toString_mand_ex (minFuel := 181) (pc := 69) (pc' := 76) (preStr := "disable_agsl=")
     (v := .i32 (ppmBoolToI32 m.disableAgsl)) (s := if m.disableAgsl then "true" else "false")
     hf7 hd7 rfl ppmTags_bool rfl (hfmtZ j7 _)
     hl1_0 hl1_1 hNeSelf hNeList hs7 rfl hl7 ha7 rfl ?_
   intro f8 j8 hf8 hd8 hs8 hl8 ha8
-  refine ppmStep_toString_mand_ex (minFuel := 174) (pc := 79) (pc' := 86) (preStr := "disable_opengl=")
+  refine ppmStep_toString_mand_ex (minFuel := 174) (pc := 76) (pc' := 83) (preStr := "disable_opengl=")
     (v := .i32 (ppmBoolToI32 m.disableOpengl)) (s := if m.disableOpengl then "true" else "false")
     hf8 hd8 rfl ppmTags_bool rfl (hfmtZ j8 _)
     hl1_0 hl1_1 hNeSelf hNeList hs8 rfl hl8 ha8 rfl ?_
   intro f9 j9 hf9 hd9 hs9 hl9 ha9
-  refine ppmStep_toString_mand_ex (minFuel := 167) (pc := 86) (pc' := 93) (preStr := "do_not_keep_process=")
+  refine ppmStep_toString_mand_ex (minFuel := 167) (pc := 83) (pc' := 90) (preStr := "do_not_keep_process=")
     (v := .i32 (ppmBoolToI32 m.doNotKeepProcess)) (s := if m.doNotKeepProcess then "true" else "false")
     hf9 hd9 rfl ppmTags_bool rfl (hfmtZ j9 _)
     hl1_0 hl1_1 hNeSelf hNeList hs9 rfl hl9 ha9 rfl ?_
   intro f10 j10 hf10 hd10 hs10 hl10 ha10
-  refine ppmStep_toString_mand_ex (minFuel := 160) (pc := 93) (pc' := 100) (preStr := "touch_tool_config=")
+  refine ppmStep_toString_mand_ex (minFuel := 160) (pc := 90) (pc' := 97) (preStr := "touch_tool_config=")
     (v := .ext (.toolConfig m.touchToolConfig)) (s := oracle.fmtExt (.toolConfig m.touchToolConfig))
     hf10 hd10 rfl ppmTags_tool rfl rfl
     hl1_0 hl1_1 hNeSelf hNeList hs10 rfl hl10 ha10 rfl ?_
   intro f11 j11 hf11 hd11 hs11 hl11 ha11
-  refine ppmStep_toString_mand_ex (minFuel := 153) (pc := 100) (pc' := 107) (preStr := "stylus_tool_config=")
+  refine ppmStep_toString_mand_ex (minFuel := 153) (pc := 97) (pc' := 104) (preStr := "stylus_tool_config=")
     (v := .ext (.toolConfig m.stylusToolConfig)) (s := oracle.fmtExt (.toolConfig m.stylusToolConfig))
     hf11 hd11 rfl ppmTags_tool rfl rfl
     hl1_0 hl1_1 hNeSelf hNeList hs11 rfl hl11 ha11 rfl ?_
   intro f12 j12 hf12 hd12 hs12 hl12 ha12
-  refine ppmStep_toString_mand_ex (minFuel := 146) (pc := 107) (pc' := 114) (preStr := "mouse_tool_config=")
+  refine ppmStep_toString_mand_ex (minFuel := 146) (pc := 104) (pc' := 111) (preStr := "mouse_tool_config=")
     (v := .ext (.toolConfig m.mouseToolConfig)) (s := oracle.fmtExt (.toolConfig m.mouseToolConfig))
     hf12 hd12 rfl ppmTags_tool rfl rfl
     hl1_0 hl1_1 hNeSelf hNeList hs12 rfl hl12 ha12 rfl ?_
   intro f13 j13 hf13 hd13 hs13 hl13 ha13
-  refine ppmStep_toString_mand_ex (minFuel := 139) (pc := 114) (pc' := 121)
+  refine ppmStep_toString_mand_ex (minFuel := 139) (pc := 111) (pc' := 118)
     (preStr := "completed_clipboard_watching_onboarding=")
     (v := .i32 (ppmBoolToI32 m.completedClipboardWatchingOnboarding))
     (s := if m.completedClipboardWatchingOnboarding then "true" else "false") hf13 hd13
     rfl ppmTags_bool rfl (hfmtZ j13 _)
     hl1_0 hl1_1 hNeSelf hNeList hs13 rfl hl13 ha13 rfl ?_
   intro f14 j14 hf14 hd14 hs14 hl14 ha14
-  refine ppmStep_toString_mand_ex (minFuel := 132) (pc := 121) (pc' := 128)
+  refine ppmStep_toString_mand_ex (minFuel := 132) (pc := 118) (pc' := 125)
     (preStr := "enable_clipboard_watching=")
     (v := .i32 (ppmBoolToI32 m.enableClipboardWatching))
     (s := if m.enableClipboardWatching then "true" else "false") hf14 hd14
     rfl ppmTags_bool rfl (hfmtZ j14 _)
     hl1_0 hl1_1 hNeSelf hNeList hs14 rfl hl14 ha14 rfl ?_
   intro f15 j15 hf15 hd15 hs15 hl15 ha15
-  refine ppmStep_toString_mand_ex (minFuel := 125) (pc := 128) (pc' := 135)
+  refine ppmStep_toString_mand_ex (minFuel := 125) (pc := 125) (pc' := 132)
     (preStr := "synchronize_pattern_collections_on_metered_network=")
     (v := .i32 (ppmBoolToI32 m.synchronizePatternCollectionsOnMeteredNetwork))
     (s := if m.synchronizePatternCollectionsOnMeteredNetwork then "true" else "false") hf15 hd15
     rfl ppmTags_bool rfl (hfmtZ j15 _)
     hl1_0 hl1_1 hNeSelf hNeList hs15 rfl hl15 ha15 rfl ?_
   intro f16 j16 hf16 hd16 hs16 hl16 ha16
-  refine ppmStep_toString_nullable (minFuel := 115) (pc := 135) (pc' := 145)
+  refine ppmStep_toString_nullable (minFuel := 115) (pc := 132) (pc' := 142)
     (preStr := "pattern_collections_synchronization_period=")
     (opt := m.patternCollectionsSynchronizationPeriod) (wrap := PpmExt.period) hf16 hd16
     rfl ppmTags_period rfl
     hl1_0 hl1_1 hNeSelf hNeList hs16 rfl (ppmOptPeriodVal_eq _) hl16 ha16 rfl ?_
   intro f17 j17 hf17 hd17 hs17 hl17 ha17
-  refine ppmStep_toString_nullable (minFuel := 105) (pc := 145) (pc' := 155)
+  refine ppmStep_toString_nullable (minFuel := 105) (pc := 142) (pc' := 152)
     (preStr := "pattern_collections_synchronization_period_session_id=")
     (opt := m.patternCollectionsSynchronizationPeriodSessionId) (wrap := PpmExt.uuid) hf17 hd17
     rfl ppmTags_uuid rfl
     hl1_0 hl1_1 hNeSelf hNeList hs17 rfl (ppmOptUuidVal_eq _) hl17 ha17 rfl ?_
   intro f18 j18 hf18 hd18 hs18 hl18 ha18
-  refine ppmStep_toString_nullable (minFuel := 95) (pc := 155) (pc' := 165)
+  refine ppmStep_toString_nullable (minFuel := 95) (pc := 152) (pc' := 162)
     (preStr := "pattern_collections_synchronization_period_value_id=")
     (opt := m.patternCollectionsSynchronizationPeriodValueId) (wrap := PpmExt.uuid) hf18 hd18
     rfl ppmTags_uuid rfl
     hl1_0 hl1_1 hNeSelf hNeList hs18 rfl (ppmOptUuidVal_eq _) hl18 ha18 rfl ?_
   intro f19 j19 hf19 hd19 hs19 hl19 ha19
-  refine ppmStep_toString_mand_ex (minFuel := 88) (pc := 165) (pc' := 172)
+  refine ppmStep_toString_mand_ex (minFuel := 88) (pc := 162) (pc' := 169)
     (preStr := "enable_window_shape_clipping=")
     (v := .i32 (ppmBoolToI32 m.enableWindowShapeClipping))
     (s := if m.enableWindowShapeClipping then "true" else "false") hf19 hd19
     rfl ppmTags_bool rfl (hfmtZ j19 _)
     hl1_0 hl1_1 hNeSelf hNeList hs19 rfl hl19 ha19 rfl ?_
   intro f20 j20 hf20 hd20 hs20 hl20 ha20
-  refine ppmStep_toString_nullable (minFuel := 78) (pc := 172) (pc' := 182)
+  refine ppmStep_toString_nullable (minFuel := 78) (pc := 169) (pc' := 179)
     (preStr := "cell_state_pruning_period=")
     (opt := m.cellStatePruningPeriod) (wrap := PpmExt.period) hf20 hd20
     rfl ppmTags_period rfl
     hl1_0 hl1_1 hNeSelf hNeList hs20 rfl (ppmOptPeriodVal_eq _) hl20 ha20 rfl ?_
   intro f21 j21 hf21 hd21 hs21 hl21 ha21
-  refine ppmStep_toString_nullable (minFuel := 68) (pc := 182) (pc' := 192)
+  refine ppmStep_toString_nullable (minFuel := 68) (pc := 179) (pc' := 189)
     (preStr := "cell_state_pruning_period_session_id=")
     (opt := m.cellStatePruningPeriodSessionId) (wrap := PpmExt.uuid) hf21 hd21
     rfl ppmTags_uuid rfl
     hl1_0 hl1_1 hNeSelf hNeList hs21 rfl (ppmOptUuidVal_eq _) hl21 ha21 rfl ?_
   intro f22 j22 hf22 hd22 hs22 hl22 ha22
-  refine ppmStep_toString_nullable (minFuel := 58) (pc := 192) (pc' := 202)
+  refine ppmStep_toString_nullable (minFuel := 58) (pc := 189) (pc' := 199)
     (preStr := "cell_state_pruning_period_value_id=")
     (opt := m.cellStatePruningPeriodValueId) (wrap := PpmExt.uuid) hf22 hd22
     rfl ppmTags_uuid rfl
@@ -3399,17 +3393,17 @@ theorem preferencesProto_toString_equiv (oracle : PpmOracle) (selfAddr : Nat)
   have ha23' : j23.get? arrAddr = some (.objArray "java/lang/Object"
       ((ppmToStringParts oracle m).map (@Jvm.JvmVal.str PpmExt)).toArray) := by
     simpa only [ppmToStringParts, ppmOptStrPart, List.nil_append, List.append_assoc, List.cons_append, List.singleton_append] using ha23
-  have hcastIt : Jvm.stepInstr hooks (.checkcast "java/lang/Iterable") ⟨203, [.heapRef listAddr], l1, j23, hp⟩ =
-      .inl (some ⟨204, [.heapRef listAddr], l1, j23, hp⟩) := by
+  have hcastIt : Jvm.stepInstr hooks (.checkcast "java/lang/Iterable") ⟨200, [.heapRef listAddr], l1, j23, hp⟩ =
+      .inl (some ⟨201, [.heapRef listAddr], l1, j23, hp⟩) := by
     unfold Jvm.stepInstr Jvm.evalCheckCast Jvm.JvmHeap.checkCast Jvm.JvmHeap.checkInstanceOf
     dsimp only; rw [hl23]
     simp [Jvm.HeapObj.matchesType, hooks, ppmBaseHooks, ppmArrayList_is_iter]
   have hjoin : Jvm.stepInstr hooks
       (.invokestatic "kotlin/collections/CollectionsKt" "joinToString$default"
         "(Ljava/lang/Iterable;Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;ILjava/lang/CharSequence;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/String;")
-      ⟨215, [.null, .i32 56, .null, .null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr],
+      ⟨212, [.null, .i32 56, .null, .null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr],
         l1, j23, hp⟩ =
-      .inl (some ⟨216, [.str (ppmToString oracle m)], l1, j23, hp⟩) := by
+      .inl (some ⟨213, [.str (ppmToString oracle m)], l1, j23, hp⟩) := by
     unfold Jvm.stepInstr Jvm.stepInvokeStaticGeneric
     change (match j23.get? listAddr with
       | some (.instance "java/util/ArrayList" fields) =>
@@ -3419,27 +3413,27 @@ theorem preferencesProto_toString_equiv (oracle : PpmOracle) (selfAddr : Nat)
           | some (.objArray _ elems) =>
             match ppmExtractStrElems elems.toList with
             | some strs =>
-              Sum.inl (some (⟨216, [.str ("PreferencesProto{" ++ ppmJoinStrings ", " strs ++ "}")], l1, j23, hp⟩ : PpmState))
+              Sum.inl (some (⟨213, [.str ("PreferencesProto{" ++ ppmJoinStrings ", " strs ++ "}")], l1, j23, hp⟩ : PpmState))
             | none => Sum.inr none
           | _ => Sum.inr none
         | _ => Sum.inr none
       | _ => Sum.inr none) = _
     rw [hl23]; simp only [List.find?, beq_self_eq_true, Option.map]
     rw [ha23']; simp only [ppmExtractStrElems_map]; rfl
-  refine ⟨⟨216, [.str (ppmToString oracle m)], l1, j23, hp⟩, ?_⟩
+  refine ⟨⟨213, [.str (ppmToString oracle m)], l1, j23, hp⟩, ?_⟩
   rw [ppmStep_aload (fuel := rem + 57) (ppmDrop_get_k hd23 (k := 0) rfl) hl1_1]
   rw [ppmRunRes_step_inl (fuel := rem + 56) (instr := .checkcast "java/lang/Iterable") (ppmDrop_get_k hd23 (k := 1) rfl) rfl hcastIt]
-  rw [ppmRunRes_step_inl (fuel := rem + 55) (instr := .ldcStr ", ") (st' := ⟨205, [.str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 2) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 54) (instr := .checkcast "java/lang/CharSequence") (st' := ⟨206, [.str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 3) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 53) (instr := .ldcStr "PreferencesProto{") (st' := ⟨207, [.str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 4) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 52) (instr := .checkcast "java/lang/CharSequence") (st' := ⟨208, [.str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 5) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 51) (instr := .ldcStr "}") (st' := ⟨209, [.str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 6) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 50) (instr := .checkcast "java/lang/CharSequence") (st' := ⟨210, [.str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 7) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 49) (instr := .iconst 0) (st' := ⟨211, [.i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 8) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 48) (instr := .aconstNull) (st' := ⟨212, [.null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 9) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 47) (instr := .aconstNull) (st' := ⟨213, [.null, .null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 10) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 46) (instr := .iconst 56) (st' := ⟨214, [.i32 56, .null, .null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 11) rfl) rfl rfl]
-  rw [ppmRunRes_step_inl (fuel := rem + 45) (instr := .aconstNull) (st' := ⟨215, [.null, .i32 56, .null, .null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 12) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 55) (instr := .ldcStr ", ") (st' := ⟨202, [.str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 2) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 54) (instr := .checkcast "java/lang/CharSequence") (st' := ⟨203, [.str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 3) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 53) (instr := .ldcStr "PreferencesProto{") (st' := ⟨204, [.str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 4) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 52) (instr := .checkcast "java/lang/CharSequence") (st' := ⟨205, [.str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 5) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 51) (instr := .ldcStr "}") (st' := ⟨206, [.str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 6) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 50) (instr := .checkcast "java/lang/CharSequence") (st' := ⟨207, [.str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 7) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 49) (instr := .iconst 0) (st' := ⟨208, [.i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 8) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 48) (instr := .aconstNull) (st' := ⟨209, [.null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 9) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 47) (instr := .aconstNull) (st' := ⟨210, [.null, .null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 10) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 46) (instr := .iconst 56) (st' := ⟨211, [.i32 56, .null, .null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 11) rfl) rfl rfl]
+  rw [ppmRunRes_step_inl (fuel := rem + 45) (instr := .aconstNull) (st' := ⟨212, [.null, .i32 56, .null, .null, .i32 0, .str "}", .str "PreferencesProto{", .str ", ", .heapRef listAddr], l1, j23, hp⟩) (ppmDrop_get_k hd23 (k := 12) rfl) rfl rfl]
   rw [ppmRunRes_step_inl (fuel := rem + 44) (instr := .invokestatic "kotlin/collections/CollectionsKt" "joinToString$default" "(Ljava/lang/Iterable;Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;ILjava/lang/CharSequence;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/String;") (ppmDrop_get_k hd23 (k := 13) rfl) rfl hjoin]
   exact ppmRunRes_step_inr (fuel := rem + 43) (instr := .areturn) (ppmDrop_get_k hd23 (k := 14) rfl) rfl rfl
 

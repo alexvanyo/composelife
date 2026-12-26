@@ -37,10 +37,10 @@ private def dmClsSingletons : String :=
   "com/alexvanyo/composelife/ComposableSingletons$MainKt"
 
 private def dmClsAppGraphDispose : String :=
-  "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161379260$lambda$0$1$0$$inlined$onDispose$1"
+  "com/alexvanyo/composelife/ComposableSingletons$MainKt$_get_lambda__1161379260_$lambda$0$1$0$$inlined$onDispose$1"
 
 private def dmClsUiGraphDispose : String :=
-  "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161379260$lambda$0$5$1$0$1$0$$inlined$onDispose$1"
+  "com/alexvanyo/composelife/ComposableSingletons$MainKt$_get_lambda__1161379260_$lambda$0$5$1$0$1$0$$inlined$onDispose$1"
 
 private def dmClsUiGraphArgs : String :=
   "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda$-1161379260$1$3$1$1$uiGraph$1$1"
@@ -221,8 +221,7 @@ private def dmResolveStatic (_st : DmState) (cls field _desc : String) : Option 
     | "com/alexvanyo/composelife/DesktopApplicationGraph" => some (.ext .desktopAppGraphCompanion)
     | _ => none
   | "$stable" => some (.i32 8)
-  | "lambda$-1161379260" =>
-    some (.ext (.composableLambda 3133588036 false .appEntry))
+  | "lambda$-1161379260" => some .null
   | _ => none
 
 private def dmStepNewClass (st : DmState) (cls : String) : Option DmState ⊕ Option DmVal :=
@@ -452,8 +451,8 @@ private def dmStepInvokeStatic (st : DmState) (cls method _desc : String) :
         stack := .ext (.retainedValuesStore st.heap.initialRetainedStoreId) :: rest })
     | "rememberUpdatedState", _ :: _ :: .heapRef addr :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.stateOfRef addr) :: rest })
-    | "lambda__1161379260$lambda$0$4", .ext (.stateOfRef addr) :: rest
-    | "access$lambda__1161379260$lambda$0$4", .ext (.stateOfRef addr) :: rest =>
+    | "_get_lambda__1161379260_$lambda$0$4", .ext (.stateOfRef addr) :: rest
+    | "access$_get_lambda__1161379260_$lambda$0$4", .ext (.stateOfRef addr) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest })
     | "Window",
       _ :: _ :: _ :: _ :: content :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: .str title :: _ ::
@@ -751,46 +750,52 @@ theorem composableSingletons_mainKt_init_equiv :
         some (.unit, endSt) := by
   jvm_prove
 
-/-- `ComposableSingletons$MainKt.<clinit>` allocates `INSTANCE` and binds `lambda$-1161379260`
-    to the untrackable top-level `application` `ComposableLambda` (`key = -1161379260`). -/
+/-- `ComposableSingletons$MainKt.<clinit>` allocates and stores `INSTANCE`;
+    `lambda$-1161379260` is lazily initialized in `getLambda$-1161379260$ComposeLife_desktop_app`. -/
 theorem composableSingletons_mainKt_clinit_equiv :
     ∃ endSt,
       Jvm.runJvmRes dmHooks 25 ComposableSingletons_MainKt_clinit_prog (dmInit []) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? dmClsSingletons "INSTANCE" = some (.heapRef 0) ∧
-      endSt.jvmHeap.getStatic? dmClsSingletons "lambda$-1161379260" =
-        some (.ext (.composableLambda 3133588036 false .appEntry)) := by
+      endSt.jvmHeap.getStatic? dmClsSingletons "lambda$-1161379260" = none := by
   jvm_prove
 
-/-- `getLambda$-1161379260$ComposeLife_desktop_app` returns the `lambda$-1161379260` static field. -/
-theorem composableSingletons_getLambda_equiv :
+/-- `getLambda$-1161379260$ComposeLife_desktop_app` lazily constructs and caches
+    `lambda$-1161379260` (key `-1161379260`, untrackable) on first call (`cached = false`)
+    and returns the cached `ComposableLambda` on subsequent calls (`cached = true`). -/
+theorem composableSingletons_getLambda_equiv (cached : Bool) :
+    let lam : DmVal := .ext (.composableLambda 3133588036 false .appEntry)
+    let jh0 : Jvm.JvmHeap DmExt :=
+      if cached then ({} : Jvm.JvmHeap DmExt).setStatic dmClsSingletons "lambda$-1161379260" lam
+      else {}
     ∃ endSt,
-      Jvm.runJvmRes dmHooks 15
+      Jvm.runJvmRes dmHooks 20
         ComposableSingletons_MainKt_getLambda__1161379260_ComposeLife_desktop_app_prog
-        (dmInit []) =
-        some (.ext (.composableLambda 3133588036 false .appEntry), endSt) := by
-  jvm_prove
+        (dmInit [] jh0) =
+        some (lam, endSt) ∧
+      endSt.jvmHeap.getStatic? dmClsSingletons "lambda$-1161379260" = some lam := by
+  cases cached <;> jvm_prove
 
-/-- `lambda_0$4` unwraps `val currentExitApplication by rememberUpdatedState(::exitApplication)`
+/-- `_get_lambda__1161379260_$lambda$0$4` unwraps `val currentExitApplication by rememberUpdatedState(::exitApplication)`
     via `State.getValue()` and checks cast to `KFunction`. -/
 theorem composableSingletons_lambda_0_4_equiv (scopeId : Nat) :
     let jh0 := (({} : Jvm.JvmHeap DmExt).allocFast
       (.instance dmClsExitAppRef [("receiver", .ext (.applicationScope scopeId))])).2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 25
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_4_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_4_prog
         (dmInit [(0, .ext (.stateOfRef 0))] jh0) =
         some (.heapRef 0, endSt) := by
   jvm_prove
 
-/-- Synthetic accessor `access$lambda__1161379260$lambda$0$4` delegates to `lambda_0$4`,
+/-- Synthetic accessor `access$_get_lambda__1161379260_$lambda$0$4` delegates to `_get_lambda__1161379260_$lambda$0$4`,
     returning the captured `::exitApplication` `KFunction`. -/
 theorem composableSingletons_access_lambda_0_4_equiv (scopeId : Nat) :
     let jh0 := (({} : Jvm.JvmHeap DmExt).allocFast
       (.instance dmClsExitAppRef [("receiver", .ext (.applicationScope scopeId))])).2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 15
-        ComposableSingletons_MainKt_access_lambda__1161379260_lambda_0_4_prog
+        ComposableSingletons_MainKt_access__get_lambda__1161379260__lambda_0_4_prog
         (dmInit [(0, .ext (.stateOfRef 0))] jh0) =
         some (.heapRef 0, endSt) := by
   jvm_prove
@@ -800,7 +805,7 @@ theorem composableSingletons_access_lambda_0_4_equiv (scopeId : Nat) :
 theorem composableSingletons_lambda_0_1_0_onDispose_equiv (appGraphId scopeId : Nat) :
     ∃ endSt,
       Jvm.runJvmRes dmHooks 25
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_1_0_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_1_0_prog
         (dmInit [(0, .ext (.applicationGraph appGraphId)), (1, .ext (.disposableEffectScope scopeId))]) =
         some (.heapRef 0, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$applicationGraph$inlined" =
@@ -813,7 +818,7 @@ theorem composableSingletons_lambda_0_1_0_onDispose_equiv (appGraphId scopeId : 
 theorem composableSingletons_lambda_0_5_1_0_1_0_onDispose_equiv (uiGraphId scopeId : Nat) :
     ∃ endSt,
       Jvm.runJvmRes dmHooks 25
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_0_1_0_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_5_1_0_1_0_prog
         (dmInit [(0, .ext (.uiGraph uiGraphId)), (1, .ext (.disposableEffectScope scopeId))]) =
         some (.heapRef 0, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$uiGraph$inlined" =
@@ -832,7 +837,7 @@ theorem composableSingletons_lambda_0_5_1_0_3_0_equiv
     let changed : UInt32 := if exec then 0 else 2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 80
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_0_3_0_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_5_1_0_3_0_prog
         (dmInit [(0, .ext (.uiGraph uiId)), (1, .ext (.windowState wsId winSz)),
           (2, .ext .composer), (3, .i32 changed)] {} hp0) =
         some (.unit, endSt) ∧
@@ -851,7 +856,7 @@ theorem composableSingletons_lambda_0_5_1_0_equiv
     let changed : UInt32 := if exec then 0 else 2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 300
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_0_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_5_1_0_prog
         (dmInit [(0, .ext (.applicationGraph appId)), (1, .ext (.windowState wsId winSz)),
           (2, .ext .composer), (3, .i32 changed)] {} hp0) =
         some (.unit, endSt) ∧
@@ -874,7 +879,7 @@ theorem composableSingletons_lambda_0_5_1_equiv
     let changed : UInt32 := if exec then 0 else 2
     ∃ endSt,
       Jvm.runJvmRes dmHooks 80
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_5_1_prog
         (dmInit [(0, .ext (.retainedValuesStore storeId)),
           (1, .ext (.applicationGraph appId)),
           (2, .ext (.windowState wsId winSz)),
@@ -896,7 +901,7 @@ theorem composableSingletons_lambda_0_5_equiv
     let changed : UInt32 := if exec then 0 else 16
     ∃ endSt,
       Jvm.runJvmRes dmHooks 150
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_5_prog
         (dmInit [(0, .ext (.stateOfRef refAddr)),
           (1, .ext (.retainedValuesStore storeId)),
           (2, .ext (.applicationGraph appId)),
@@ -931,9 +936,9 @@ theorem composableSingletons_lambda_0_equiv
       initialRetainedStoreId := storeId }
     ∃ endSt,
       Jvm.runJvmResWithHandlers dmHooks
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_handlers
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_handlers
         (fun _ _ => none) 500
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_prog
         (dmInit [(0, .ext (.applicationScope scopeId)), (1, .ext .composer), (2, .i32 0)] {} hp0) =
         some (.returned .unit, endSt) ∧
       endSt.heap.appGraphCreated = some (.heapRef 0) ∧
@@ -958,9 +963,9 @@ theorem composableSingletons_lambda_0_equiv
 theorem composableSingletons_lambda_0_skip_equiv (scopeId : Nat) :
     ∃ endSt,
       Jvm.runJvmResWithHandlers dmHooks
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_handlers
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_handlers
         (fun _ _ => none) 100
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_prog
         (dmInit [(0, .ext (.applicationScope scopeId)), (1, .ext .composer), (2, .i32 18)]) =
         some (.returned .unit, endSt) ∧
       endSt.heap.skippedToGroupEnd = true ∧

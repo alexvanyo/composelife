@@ -41,7 +41,7 @@ private abbrev backStackDecorateTag : String :=
   "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/BackStackAwareLifecycleNavEntryDecoratorKt.rememberBackStackAwareLifecycleNavEntryDecorator$lambda$1:(Landroidx/compose/runtime/State;Landroidx/navigation3/runtime/NavEntry;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 private abbrev sharedSingletonLambdaTag : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/ComposableSingletons$SharedEntryInSceneNavEntryDecoratorKt.lambda__252068992$lambda$0:(Landroidx/navigation3/runtime/NavEntry;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/ComposableSingletons$SharedEntryInSceneNavEntryDecoratorKt._get_lambda__252068992_$lambda$0:(Landroidx/navigation3/runtime/NavEntry;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 private abbrev retainedOnPopTag : String :=
   "REF_invokeStatic com/alexvanyo/composelife/navigation/RetainedValuesStoreNavEntryDecorator._init_$lambda$0:(Landroidx/compose/runtime/retain/RetainedValuesStoreRegistry;Ljava/lang/Object;)Lkotlin/Unit;"
@@ -355,23 +355,34 @@ theorem composableSingletons_sharedEntry_getLambda_equiv (hp : DecHeap) :
       (initDecJvmState [(0, .heapRef 0)] hp sharedInitializedHeap) =
     some (.ext (.lambda3 sharedSingletonLambdaTag none)) := rfl
 
+theorem composableSingletons_sharedEntry_getLambda_cold_equiv (hp : DecHeap) :
+    let jh0 : Jvm.JvmHeap DecExt :=
+      { objects := #[.instance sharedSingletonCls []]
+        statics := [(sharedSingletonCls, "INSTANCE", .heapRef 0), (sharedSingletonCls, "lambda$-252068992", .null)] }
+    ∃ endSt,
+      Jvm.runJvmRes decBaseHooks 20
+        ComposableSingletons_SharedEntryInSceneNavEntryDecoratorKt_getLambda__252068992_ComposeLife_navigation_prog
+        (initDecJvmState [(0, .heapRef 0)] hp jh0) =
+        some (.ext (.lambda3 sharedSingletonLambdaTag none), endSt) ∧
+      endSt.jvmHeap.getStatic? sharedSingletonCls "lambda$-252068992" =
+        some (.ext (.lambda3 sharedSingletonLambdaTag none)) :=
+  ⟨_, rfl, rfl⟩
+
 theorem composableSingletons_sharedEntry_clinit_equiv (hp : DecHeap) :
     ∃ endSt,
       Jvm.runJvmRes decoratorsHooks 20 ComposableSingletons_SharedEntryInSceneNavEntryDecoratorKt_clinit_prog
         (initDecJvmState [] hp {}) =
         some (.unit, endSt) ∧
-      endSt.jvmHeap.getStatic? sharedSingletonCls "INSTANCE" = some (.heapRef 0) ∧
-      endSt.jvmHeap.getStatic? sharedSingletonCls "lambda$-252068992" =
-        some (.ext (.lambda3 sharedSingletonLambdaTag none)) :=
-  ⟨_, rfl, rfl, rfl⟩
+      endSt.jvmHeap.getStatic? sharedSingletonCls "INSTANCE" = some (.heapRef 0) :=
+  ⟨_, rfl, rfl⟩
 
-/-- Verifies `SharedEntryInSceneNavEntryDecorator.decorate` (`lambda__252068992$lambda$0`) wraps
+/-- Verifies `SharedEntryInSceneNavEntryDecorator.decorate` (`_get_lambda__252068992_$lambda$0`) wraps
 `entry.Content()` in a `Box` with `Modifier.trySharedElement(key = entry.contentKey)`, matching
 `sharedEntryDecorate` on both node creation (`inserting = true`) and reuse (`inserting = false`). -/
 theorem composableSingletons_sharedEntry_lambda0_create_equiv (eid ck compId : Nat) (hp : DecHeap) :
     ∃ endSt,
       Jvm.runJvmRes decBaseHooks 260
-        ComposableSingletons_SharedEntryInSceneNavEntryDecoratorKt_lambda__252068992_lambda_0_prog
+        ComposableSingletons_SharedEntryInSceneNavEntryDecoratorKt__get_lambda__252068992__lambda_0_prog
         (initDecJvmState [(0, .ext (.navEntry eid (.key ck) [])), (1, .ext (.composer compId)), (2, .i32 0)]
           { hp with shouldExecute := true, changedFlag := false, insertingNode := true,
                     nodeCreated := false, nodeReused := false, nodeEnded := false } {}) =
@@ -385,7 +396,7 @@ theorem composableSingletons_sharedEntry_lambda0_create_equiv (eid ck compId : N
 theorem composableSingletons_sharedEntry_lambda0_reuse_equiv (eid ck compId : Nat) (hp : DecHeap) :
     ∃ endSt,
       Jvm.runJvmRes decBaseHooks 260
-        ComposableSingletons_SharedEntryInSceneNavEntryDecoratorKt_lambda__252068992_lambda_0_prog
+        ComposableSingletons_SharedEntryInSceneNavEntryDecoratorKt__get_lambda__252068992__lambda_0_prog
         (initDecJvmState [(0, .ext (.navEntry eid (.key ck) [])), (1, .ext (.composer compId)), (2, .i32 0)]
           { hp with shouldExecute := true, changedFlag := false, insertingNode := false,
                     nodeCreated := false, nodeReused := false, nodeEnded := false } {}) =
@@ -399,7 +410,7 @@ theorem composableSingletons_sharedEntry_lambda0_reuse_equiv (eid ck compId : Na
 theorem composableSingletons_sharedEntry_lambda0_skip_equiv (eid ck compId : Nat) (hp : DecHeap) :
     ∃ endSt,
       Jvm.runJvmRes decBaseHooks 50
-        ComposableSingletons_SharedEntryInSceneNavEntryDecoratorKt_lambda__252068992_lambda_0_prog
+        ComposableSingletons_SharedEntryInSceneNavEntryDecoratorKt__get_lambda__252068992__lambda_0_prog
         (initDecJvmState [(0, .ext (.navEntry eid (.key ck) [])), (1, .ext (.composer compId)), (2, .i32 0)]
           { hp with shouldExecute := false, changedFlag := false, contentRendered := none, skippedToGroupEnd := false }
           {}) =

@@ -89,7 +89,17 @@ private def skipLam021Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.InfoItem$lambda$0$2$1:(Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 private def skipSingletonLamSig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt.lambda_1574566822$lambda$0:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt._get_lambda_1574566822_$lambda$0:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+
+def infoPass1JvmHeapFT : Jvm.JvmHeap InfoExt :=
+  { statics :=
+      [("com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt",
+        "lambda$1574566822", .ext (.composableLambda 1574566822 skipSingletonLamSig 2 3))] }
+
+def infoPass1JvmHeapTrue : Jvm.JvmHeap InfoExt :=
+  { statics :=
+      [("com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt",
+        "lambda$1574566822", .ext (.composableLambda 1574566822 skipSingletonLamSig 3 3))] }
 
 private def skipLam1Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.InfoItem$lambda$1:(Landroidx/compose/foundation/layout/ColumnScope;Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;Lcom/alexvanyo/composelife/ui/util/TargetState;Landroidx/compose/ui/Modifier;IILandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"

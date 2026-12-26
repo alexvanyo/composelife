@@ -729,31 +729,31 @@ def boolSettingInnerHooksWith (suspendResult : Bool := false) : Jvm.JvmHooks Boo
     match cls, method, desc, st.stack with
     | "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$1$1", "invoke",
         "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
-      match Jvm.runJvmRes base 30 DisableAGSLUiKt_DisableAGSLUi_1_1_invoke_prog
+      match Jvm.runJvmRes base 60 DisableAGSLUiKt_DisableAGSLUi_1_1_invoke_prog
           (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
       | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
       | none => .inr none
     | "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$1$1", "invoke",
         "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
-      match Jvm.runJvmRes base 30 DisableOpenGLUiKt_DisableOpenGLUi_1_1_invoke_prog
+      match Jvm.runJvmRes base 60 DisableOpenGLUiKt_DisableOpenGLUi_1_1_invoke_prog
           (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
       | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
       | none => .inr none
     | "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$1$1", "invoke",
         "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
-      match Jvm.runJvmRes base 30 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_invoke_prog
+      match Jvm.runJvmRes base 60 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_invoke_prog
           (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
       | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
       | none => .inr none
     | "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$1$1", "invoke",
         "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
-      match Jvm.runJvmRes base 30 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_invoke_prog
+      match Jvm.runJvmRes base 60 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_invoke_prog
           (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
       | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
       | none => .inr none
     | "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$1$1", "invoke",
         "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;", cont :: bVal :: recv :: rest =>
-      match Jvm.runJvmRes base 30
+      match Jvm.runJvmRes base 60
           ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_1_invoke_prog
           (initComposeState [(0, recv), (1, bVal), (2, cont)] st.heap st.jvmHeap) with
       | some (ret, endSt) => .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
@@ -1004,7 +1004,7 @@ theorem disableAGSLUi_inner_bridges_equiv (v : Bool) :
           .instance "com/alexvanyo/composelife/ui/settings/DisableAGSLUiKt$DisableAGSLUi$3$1$1"
             [("$setDisableAGSL", .heapRef 0), ("$disabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
         ] }
-    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DisableAGSLUiKt_DisableAGSLUi_1_1_invoke_prog
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 DisableAGSLUiKt_DisableAGSLUi_1_1_invoke_prog
         (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisabledAGSL" ∧
         st.heap.user.appliedArg = some (if v then "true" else "false")) ∧
@@ -1034,7 +1034,7 @@ theorem disableOpenGLUi_inner_bridges_equiv (v : Bool) :
           .instance "com/alexvanyo/composelife/ui/settings/DisableOpenGLUiKt$DisableOpenGLUi$3$1$1"
             [("$setDisableOpenGL", .heapRef 0), ("$disabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
         ] }
-    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DisableOpenGLUiKt_DisableOpenGLUi_1_1_invoke_prog
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 DisableOpenGLUiKt_DisableOpenGLUi_1_1_invoke_prog
         (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDisableOpenGL") ∧
     (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DisableOpenGLUiKt_DisableOpenGLUi_1_1_invoke_1_prog
@@ -1063,7 +1063,7 @@ theorem doNotKeepProcessUi_inner_bridges_equiv (v : Bool) :
           .instance "com/alexvanyo/composelife/ui/settings/DoNotKeepProcessUiKt$DoNotKeepProcessUi$3$1$1"
             [("$setDoNotKeepProcess", .heapRef 0), ("$disabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
         ] }
-    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_invoke_prog
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_invoke_prog
         (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDoNotKeepProcess") ∧
     (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 DoNotKeepProcessUiKt_DoNotKeepProcessUi_1_1_invoke_1_prog
@@ -1092,7 +1092,7 @@ theorem enableWindowShapeClippingUi_inner_bridges_equiv (v : Bool) :
           .instance "com/alexvanyo/composelife/ui/settings/EnableWindowShapeClippingUiKt$EnableWindowShapeClippingUi$3$1$1"
             [("$setEnableWindowShapeClipping", .heapRef 0), ("$enabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
         ] }
-    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_invoke_prog
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_invoke_prog
         (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setEnableWindowShapeClipping") ∧
     (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30 EnableWindowShapeClippingUiKt_EnableWindowShapeClippingUi_1_1_invoke_1_prog
@@ -1121,7 +1121,7 @@ theorem clipboardOnboardingUi_inner_bridges_equiv (v : Bool) :
           .instance "com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt$ClipboardWatchingOnboardingCompletedUi$3$1$1"
             [("$setCompletedClipboardWatchingOnboarding", .heapRef 0), ("$disabled", .i32 (if v then 1 else 0)), ("label", .i32 0)]
         ] }
-    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 30
+    (∃ st, Jvm.runJvmRes boolSettingCoroutineHooks 60
         ClipboardWatchingOnboardingCompletedUiKt_ClipboardWatchingOnboardingCompletedUi_1_1_invoke_prog
         (initComposeState [(0, .heapRef 0), (1, .i32 (if v then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setCompletedClipboardWatchingOnboarding") ∧

@@ -645,15 +645,15 @@ private theorem rot_sum_step_221_to_end (locs : Nat → GVal)
     Jvm.runJvmResFast transformMidHooks (f + 6) CustomTransformGestureDetectorKt_calculateRotation_prog 221
       (CustomTransformGestureDetectorKt_calculateRotation_prog.drop 221)
       ⟨221, [], locs, jh, hp⟩ =
-    some (.f32 (Float32.ofBits 0), ⟨230, [.f32 (Float32.ofBits 0)], locs, jh, hp⟩) := rfl
+    some (.f32 (Float32.ofBits 0), ⟨227, [.f32 (Float32.ofBits 0)], locs, jh, hp⟩) := rfl
 
-private theorem rot_sum_step_223_to_end (rot wt : Float32) (locs : Nat → GVal)
+private theorem rot_sum_step_224_to_end (rot wt : Float32) (locs : Nat → GVal)
     (jh : Jvm.JvmHeap GestureExt) (hp : GestureHeap) (f : Nat) :
     let locs' := setLocal (setLocal locs 8 (.f32 rot)) 9 (.f32 wt)
-    Jvm.runJvmResFast transformMidHooks (f + 6) CustomTransformGestureDetectorKt_calculateRotation_prog 223
-      (CustomTransformGestureDetectorKt_calculateRotation_prog.drop 223)
-      ⟨223, [], locs', jh, hp⟩ =
-    some (.f32 (rot / wt), ⟨230, [.f32 (rot / wt)], locs', jh, hp⟩) := rfl
+    Jvm.runJvmResFast transformMidHooks (f + 6) CustomTransformGestureDetectorKt_calculateRotation_prog 224
+      (CustomTransformGestureDetectorKt_calculateRotation_prog.drop 224)
+      ⟨224, [], locs', jh, hp⟩ =
+    some (.f32 (rot / wt), ⟨227, [.f32 (rot / wt)], locs', jh, hp⟩) := rfl
 
 private theorem rot_sum_step_140_to_142 (currC prevC : UInt64) (rot wt : Float32)
     (idx len : Nat) (extra : Nat → GVal) (jh : Jvm.JvmHeap GestureExt) (hp : GestureHeap) (f : Nat) :
@@ -797,28 +797,28 @@ private theorem rot_sum_loop (filtered : List PointerChange) (currC prevC : UInt
       rw [hwrap9, show m + 17 = (m + 13) + 4 by omega]
       exact rot_sum_step_216_to_220 wt locs (mkFilterHeap filtered []) hp (m + 13)
     have hd220 : CustomTransformGestureDetectorKt_calculateRotation_prog.drop 220 =
-        .ifne 223 :: CustomTransformGestureDetectorKt_calculateRotation_prog.drop 221 := rfl
+        .ifne 224 :: CustomTransformGestureDetectorKt_calculateRotation_prog.drop 221 := rfl
     have hcmpW := fcmpg_eq_zero_iff wt
     have h220step := step_ifne_resFast transformMidHooks rfl (m + 12)
-      CustomTransformGestureDetectorKt_calculateRotation_prog 220 223
+      CustomTransformGestureDetectorKt_calculateRotation_prog 220 224
       (CustomTransformGestureDetectorKt_calculateRotation_prog.drop 221) cmpW [] locs (mkFilterHeap filtered []) hp
     dsimp only [rotationAccum]
     by_cases hw0 : (wt == Float32.ofBits 0) = true
     · simp only [hw0, ↓reduceIte]
       have hcw : (cmpW == 0) = true := by rw [hcmpW, hw0]
       rw [hcw] at h220step; simp only [↓reduceIte] at h220step
-      refine ⟨⟨230, [.f32 (Float32.ofBits 0)], locs, mkFilterHeap filtered [], hp⟩, ?_, rfl⟩
+      refine ⟨⟨227, [.f32 (Float32.ofBits 0)], locs, mkFilterHeap filtered [], hp⟩, ?_, rfl⟩
       rw [hpre220, hd220, show m + 13 = (m + 12) + 1 by omega, h220step, show m + 12 = (m + 6) + 6 by omega]
       exact rot_sum_step_221_to_end locs (mkFilterHeap filtered []) hp (m + 6)
     · have hw0F : (wt == Float32.ofBits 0) = false := Bool.eq_false_iff.mpr hw0
       simp only [hw0F, Bool.false_eq_true, ↓reduceIte]
       have hcw : (cmpW == 0) = false := by rw [hcmpW, hw0F]
       rw [hcw] at h220step; simp only [Bool.false_eq_true, ↓reduceIte] at h220step
-      refine ⟨⟨230, [.f32 (rot / wt)], locs, mkFilterHeap filtered [], hp⟩, ?_, rfl⟩
+      refine ⟨⟨227, [.f32 (rot / wt)], locs, mkFilterHeap filtered [], hp⟩, ?_, rfl⟩
       rw [hpre220, hd220, show m + 13 = (m + 12) + 1 by omega, h220step]
       conv => lhs; rw [hwrap89]
       rw [show m + 12 = (m + 6) + 6 by omega,
-        rot_sum_step_223_to_end rot wt locs (mkFilterHeap filtered []) hp (m + 6), ← hwrap89]
+        rot_sum_step_224_to_end rot wt locs (mkFilterHeap filtered []) hp (m + 6), ← hwrap89]
   | cons ch rest ih =>
     intro idx rot wt extra fuel hdrop hle hfuel
     have hlt : idx < filtered.length := by

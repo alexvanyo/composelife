@@ -319,8 +319,6 @@ theorem Easing_lambda_3_equiv (resolveProg : String → Option (List JvmInstr)) 
     rw [runFast_list_size_float]
     rw [runFast_if_icmpge_fallthrough (by rw [u32_sle_ofNat _ _ (by omega) hi31]; simp; omega)]
     ui_step_blk
-    rw [Jvm.runJvmResFast_ifeq_fallthrough _ (by decide)]
-    ui_step_blk
     rw [runFast_floatList_get hnext hi31]
     ui_step_blk
     ui_rfl_step
@@ -346,9 +344,6 @@ theorem Easing_lambda_3_equiv (resolveProg : String → Option (List JvmInstr)) 
     ui_step_blk
     rw [runFast_list_size_float]
     rw [runFast_if_icmpge_branch (by rw [u32_sle_ofNat _ _ (by omega) hi31]; simp; omega)]
-    conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing_lambda_3_prog, List.drop]
-    ui_step_blk
-    rw [Jvm.runJvmResFast_ifeq_branch _ (by decide)]
     conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing_lambda_3_prog, List.drop]
     ui_step_blk
     ui_rfl_step

@@ -538,15 +538,9 @@ theorem cellToLeafBit_fast_ok (ip : InvokeProg) (k : Nat) (u v : UInt32) (hu : u
   mcc_step_blk
   refine (fast_if_icmpge_fall hx.2).trans ?_
   mcc_step_blk
-  mcc_branch
-  mcc_step_blk
   refine (fast_if_icmpgt_fall hy.1).trans ?_
   mcc_step_blk
   refine (fast_if_icmpge_fall hy.2).trans ?_
-  mcc_step_blk
-  mcc_branch
-  mcc_step_blk
-  mcc_branch
   mcc_step_blk
   mcc_rfl_step
   mcc_rfl_step
@@ -865,29 +859,25 @@ variable {rp : String → Option (List JvmInstr)} {d1 sf : Nat} {jh : Jvm.JvmHea
   (L : Nat → JvmVal) (pk : UInt64) (dx dy : UInt32) (f : Nat)
 
 theorem coordsLeaf_tail_x0 (hx : 2 ^ 31 ≤ dx.toNat) :
-    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 3) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
+    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 1) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
         (MacroCellCoordinatesKt_coordinatesToLeaf_prog.drop 40) ⟨40, [.i32 dx, .i32 0], headLocs L pk dx dy, jh, hp⟩ =
       Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) f MacroCellCoordinatesKt_coordinatesToLeaf_prog 8
         (MacroCellCoordinatesKt_coordinatesToLeaf_prog.drop 8) ⟨8, [], headLocs L pk dx dy, jh, hp⟩ := by
   mcc_step_blk
-  refine (fast_if_icmpgt_jump (by rw [u32_slt0]; simpa using hx)).trans ?_
-  mcc_step_blk
-  mcc_branch
+  exact fast_if_icmpgt_jump (by rw [u32_slt0]; simpa using hx)
 
 theorem coordsLeaf_tail_x8 (hx0 : ¬ 2 ^ 31 ≤ dx.toNat) (hx : 8 ≤ dx.toNat) :
-    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 7) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
+    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 4) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
         (MacroCellCoordinatesKt_coordinatesToLeaf_prog.drop 40) ⟨40, [.i32 dx, .i32 0], headLocs L pk dx dy, jh, hp⟩ =
       Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) f MacroCellCoordinatesKt_coordinatesToLeaf_prog 8
         (MacroCellCoordinatesKt_coordinatesToLeaf_prog.drop 8) ⟨8, [], headLocs L pk dx dy, jh, hp⟩ := by
   mcc_step_blk
   refine (fast_if_icmpgt_fall (by rw [u32_slt0]; simpa using hx0)).trans ?_
   mcc_step_blk
-  refine (fast_if_icmpge_jump (by rw [u32_sle8]; simp only [decide_eq_true_eq]; omega)).trans ?_
-  mcc_step_blk
-  mcc_branch
+  exact fast_if_icmpge_jump (by rw [u32_sle8]; simp only [decide_eq_true_eq]; omega)
 
 theorem coordsLeaf_tail_y0 (hx : dx.toNat < 8) (hy : 2 ^ 31 ≤ dy.toNat) :
-    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 12) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
+    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 8) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
         (MacroCellCoordinatesKt_coordinatesToLeaf_prog.drop 40) ⟨40, [.i32 dx, .i32 0], headLocs L pk dx dy, jh, hp⟩ =
       Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) f MacroCellCoordinatesKt_coordinatesToLeaf_prog 8
         (MacroCellCoordinatesKt_coordinatesToLeaf_prog.drop 8) ⟨8, [], headLocs L pk dx dy, jh, hp⟩ := by
@@ -897,14 +887,10 @@ theorem coordsLeaf_tail_y0 (hx : dx.toNat < 8) (hy : 2 ^ 31 ≤ dy.toNat) :
   mcc_step_blk
   refine (fast_if_icmpge_fall hb.2).trans ?_
   mcc_step_blk
-  mcc_branch
-  mcc_step_blk
-  refine (fast_if_icmpgt_jump (by rw [u32_slt0]; simpa using hy)).trans ?_
-  mcc_step_blk
-  mcc_branch
+  exact fast_if_icmpgt_jump (by rw [u32_slt0]; simpa using hy)
 
 theorem coordsLeaf_tail_y8 (hx : dx.toNat < 8) (hy0 : ¬ 2 ^ 31 ≤ dy.toNat) (hy : 8 ≤ dy.toNat) :
-    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 16) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
+    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 11) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
         (MacroCellCoordinatesKt_coordinatesToLeaf_prog.drop 40) ⟨40, [.i32 dx, .i32 0], headLocs L pk dx dy, jh, hp⟩ =
       Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) f MacroCellCoordinatesKt_coordinatesToLeaf_prog 8
         (MacroCellCoordinatesKt_coordinatesToLeaf_prog.drop 8) ⟨8, [], headLocs L pk dx dy, jh, hp⟩ := by
@@ -913,18 +899,14 @@ theorem coordsLeaf_tail_y8 (hx : dx.toNat < 8) (hy0 : ¬ 2 ^ 31 ≤ dy.toNat) (h
   refine (fast_if_icmpgt_fall hb.1).trans ?_
   mcc_step_blk
   refine (fast_if_icmpge_fall hb.2).trans ?_
-  mcc_step_blk
-  mcc_branch
   mcc_step_blk
   refine (fast_if_icmpgt_fall (by rw [u32_slt0]; simpa using hy0)).trans ?_
   mcc_step_blk
-  refine (fast_if_icmpge_jump (by rw [u32_sle8]; simp only [decide_eq_true_eq]; omega)).trans ?_
-  mcc_step_blk
-  mcc_branch
+  exact fast_if_icmpge_jump (by rw [u32_sle8]; simp only [decide_eq_true_eq]; omega)
 
 theorem coordsLeaf_tail_in (hres : ResolvesMccProgs rp) (hsf : 45 ≤ sf) (ox oy : UInt32) (acc : UInt64)
     (it : Nat) (hx : dx.toNat < 8) (hy : dy.toNat < 8) :
-    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 27) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
+    Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) (f + 23) MacroCellCoordinatesKt_coordinatesToLeaf_prog 40
         (MacroCellCoordinatesKt_coordinatesToLeaf_prog.drop 40)
         ⟨40, [.i32 dx, .i32 0], headLocs (lpLocs L ox oy acc it) pk dx dy, jh, hp⟩ =
       Jvm.runJvmResFast (mkAlgKotlinHooks rp (d1 + 1) sf) f MacroCellCoordinatesKt_coordinatesToLeaf_prog 8
@@ -939,13 +921,9 @@ theorem coordsLeaf_tail_in (hres : ResolvesMccProgs rp) (hsf : 45 ≤ sf) (ox oy
   mcc_step_blk
   refine (fast_if_icmpge_fall hbx.2).trans ?_
   mcc_step_blk
-  mcc_branch
-  mcc_step_blk
   refine (fast_if_icmpgt_fall hby.1).trans ?_
   mcc_step_blk
   refine (fast_if_icmpge_fall hby.2).trans ?_
-  mcc_step_blk
-  mcc_branch
   mcc_step_blk
   refine (fast_call_cellToLeafBit hres hsf hx hy).trans ?_
   mcc_step_blk
@@ -1001,9 +979,9 @@ theorem coordsLeaf_iter {rp : String → Option (List JvmInstr)} {d1 sf : Nat} (
     refine ⟨setLocal (setLocal (headLocs (lpLocs locs ox.toUInt32 oy.toUInt32 acc jh.objects.size)
       (packCoord p) dx dy) 12 (.i32 (Algorithm.cellToLeafBitUInt dx dy)))
       3 (.i64 (acc ||| (1 : UInt64) <<< (Algorithm.cellToLeafBitUInt dx dy).toUInt64)),
-      1, ?_, ?_, ?_, ?_, fun f => ?_⟩
+      5, ?_, ?_, ?_, ?_, fun f => ?_⟩
     rotate_left 4
-    · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 1) + 27 by omega,
+    · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 5) + 23 by omega,
         coordsLeaf_tail_in _ _ _ _ _ hres hsf _ _ _ _ hin.1 hin.2]
     all_goals simp [setLocal, hstep]
   · have hstep : leafStep ox oy acc p = acc := by
@@ -1011,31 +989,31 @@ theorem coordsLeaf_iter {rp : String → Option (List JvmInstr)} {d1 sf : Nat} (
       simp only [leafStep, cellToLeafBitModel_of_not _ _ hin]
     by_cases hx0 : 2 ^ 31 ≤ dx.toNat
     · refine ⟨headLocs (lpLocs locs ox.toUInt32 oy.toUInt32 acc jh.objects.size) (packCoord p) dx dy,
-        25, ?_, ?_, ?_, ?_, fun f => ?_⟩
+        27, ?_, ?_, ?_, ?_, fun f => ?_⟩
       rotate_left 4
-      · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 25) + 3 by omega,
+      · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 27) + 1 by omega,
           coordsLeaf_tail_x0 _ _ _ _ _ hx0]
       all_goals simp [setLocal, hstep]
     by_cases hx8 : 8 ≤ dx.toNat
     · refine ⟨headLocs (lpLocs locs ox.toUInt32 oy.toUInt32 acc jh.objects.size) (packCoord p) dx dy,
-        21, ?_, ?_, ?_, ?_, fun f => ?_⟩
+        24, ?_, ?_, ?_, ?_, fun f => ?_⟩
       rotate_left 4
-      · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 21) + 7 by omega,
+      · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 24) + 4 by omega,
           coordsLeaf_tail_x8 _ _ _ _ _ hx0 hx8]
       all_goals simp [setLocal, hstep]
     have hxl : dx.toNat < 8 := by omega
     by_cases hy0 : 2 ^ 31 ≤ dy.toNat
     · refine ⟨headLocs (lpLocs locs ox.toUInt32 oy.toUInt32 acc jh.objects.size) (packCoord p) dx dy,
-        16, ?_, ?_, ?_, ?_, fun f => ?_⟩
+        20, ?_, ?_, ?_, ?_, fun f => ?_⟩
       rotate_left 4
-      · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 16) + 12 by omega,
+      · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 20) + 8 by omega,
           coordsLeaf_tail_y0 _ _ _ _ _ hxl hy0]
       all_goals simp [setLocal, hstep]
     have hy8 : 8 ≤ dy.toNat := by omega
     refine ⟨headLocs (lpLocs locs ox.toUInt32 oy.toUInt32 acc jh.objects.size) (packCoord p) dx dy,
-        12, ?_, ?_, ?_, ?_, fun f => ?_⟩
+        17, ?_, ?_, ?_, ?_, fun f => ?_⟩
     rotate_left 4
-    · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 12) + 16 by omega,
+    · rw [e, show f + 60 = (f + 27) + 33 by omega, hhead, show f + 27 + 1 = (f + 17) + 11 by omega,
         coordsLeaf_tail_y8 _ _ _ _ _ hxl hy0 hy8]
     all_goals simp [setLocal, hstep]
 

@@ -863,7 +863,7 @@ theorem naiveAlgo_computeGenerationWithStep_satisfies_contract (d cont : Nat) :
         let (selfAddr, jh0) := ({} : Jvm.JvmHeap NaiveExt).alloc
           (.instance "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm"
             [("dispatchers", .ext (.dispatchers d))])
-        (Jvm.runJvm (naiveWithContextHooks (20 * n + 15)) 20
+        (Jvm.runJvm (naiveWithContextHooks (20 * n + 15)) 50
           NaiveGameOfLifeAlgorithm_computeGenerationWithStep_prog
           (initNaiveState
             [(0, .heapRef selfAddr), (1, csVal), (2, .i32 (UInt32.ofNat n)), (3, .ext (.continuation cont))]

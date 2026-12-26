@@ -3201,7 +3201,7 @@ theorem isInProgress_single_equiv (resolveProg : String → Option (List JvmInst
       [(0, Jvm.JvmVal.heapRef addr)]) 0 = .heapRef addr := rfl
   let locs1 := setLocal (List.foldl (fun loc (i, v) => setLocal loc i v) (fun (_ : Nat) => (.i32 0 : JvmVal))
       [(0, Jvm.JvmVal.heapRef addr)]) 1 (.heapRef addr)
-  refine ⟨⟨19, [.i32 0], locs1, jh, hp⟩, ?_, rfl, rfl, rfl⟩
+  refine ⟨⟨22, [.i32 0], locs1, jh, hp⟩, ?_, rfl, rfl, rfl⟩
   dsimp only [initUiJvmState, Jvm.initJvmState]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, hlocs]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.ldcStr "<this>") (by rfl) rfl]; rw [stepInstr_ldcStr]; dsimp only
@@ -3218,7 +3218,7 @@ theorem isInProgress_single_equiv (resolveProg : String → Option (List JvmInst
   rw [runJvmRes_ifeq_i32 _ _ _ 7 10 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 0) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
-  rw [runJvmRes_goto _ _ _ _ 19 (by rfl)]; dsimp only
+  rw [runJvmRes_goto _ _ _ _ 22 (by rfl)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
 
 theorem isInProgress_inProgress_equiv (resolveProg : String → Option (List JvmInstr))
@@ -3236,7 +3236,7 @@ theorem isInProgress_inProgress_equiv (resolveProg : String → Option (List Jvm
       [(0, Jvm.JvmVal.heapRef addr)]) 0 = .heapRef addr := rfl
   let locs1 := setLocal (List.foldl (fun loc (i, v) => setLocal loc i v) (fun (_ : Nat) => (.i32 0 : JvmVal))
       [(0, Jvm.JvmVal.heapRef addr)]) 1 (.heapRef addr)
-  refine ⟨⟨19, [.i32 1], locs1, jh, hp⟩, ?_, rfl, rfl, rfl⟩
+  refine ⟨⟨22, [.i32 1], locs1, jh, hp⟩, ?_, rfl, rfl, rfl⟩
   dsimp only [initUiJvmState, Jvm.initJvmState]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, hlocs]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.ldcStr "<this>") (by rfl) rfl]; rw [stepInstr_ldcStr]; dsimp only
@@ -3260,7 +3260,7 @@ theorem isInProgress_inProgress_equiv (resolveProg : String → Option (List Jvm
   rw [runJvmRes_ifeq_i32 _ _ _ 12 15 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
   simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.iconst 1) (by rfl) rfl]; rw [stepInstr_iconst]; dsimp only
-  rw [runJvmRes_goto _ _ _ _ 19 (by rfl)]; dsimp only
+  rw [runJvmRes_goto _ _ _ _ 22 (by rfl)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .ireturn (by rfl) rfl]; rw [stepInstr_ireturn]
 
 theorem getProgressToTrue_inProgress_equiv (resolveProg : String → Option (List JvmInstr))
@@ -3308,7 +3308,7 @@ theorem getProgressToTrue_inProgress_equiv (resolveProg : String → Option (Lis
   rw [stepInstr_invokeVirtual_boolean_booleanValue]; dsimp only
   cases pb with
   | true =>
-    refine ⟨⟨41, [.f32 pr], locs1, jh, hp⟩, ?_, rfl, rfl⟩
+    refine ⟨⟨44, [.f32 pr], locs1, jh, hp⟩, ?_, rfl, rfl⟩
     simp only [↓reduceIte, expected, TargetState.progressToTrue]
     rw [runJvmRes_ifeq_i32 _ _ _ 13 18 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
     simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
@@ -3317,10 +3317,10 @@ theorem getProgressToTrue_inProgress_equiv (resolveProg : String → Option (Lis
     rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_inProgress resolveProg (d + 1) sf hi)]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$InProgress" "getProgress" "()F") (by rfl) rfl]
     rw [stepInstr_invokeVirtual_inProgress_getProgress resolveProg d sf 16 hext hsf hi]; dsimp only
-    rw [runJvmRes_goto _ _ _ _ 41 (by rfl)]; dsimp only
+    rw [runJvmRes_goto _ _ _ _ 44 (by rfl)]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .freturn (by rfl) rfl]; rw [stepInstr_freturn]
   | false =>
-    refine ⟨⟨41, [.f32 (Float32.ofBits 1065353216 - pr)], locs1, jh, hp⟩, ?_, rfl, rfl⟩
+    refine ⟨⟨44, [.f32 (Float32.ofBits 1065353216 - pr)], locs1, jh, hp⟩, ?_, rfl, rfl⟩
     simp only [Bool.false_eq_true, ↓reduceIte, expected, TargetState.progressToTrue,
       show (1.0 : Float32) = Float32.ofBits 1065353216 from by decide]
     rw [runJvmRes_ifeq_i32 _ _ _ 13 18 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
@@ -3332,7 +3332,7 @@ theorem getProgressToTrue_inProgress_equiv (resolveProg : String → Option (Lis
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokevirtual "com/alexvanyo/composelife/ui/util/TargetState$InProgress" "getProgress" "()F") (by rfl) rfl]
     rw [stepInstr_invokeVirtual_inProgress_getProgress resolveProg d sf 21 hext hsf hi]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .fsub (by rfl) rfl]; rw [stepInstr_fsub_f32]; dsimp only
-    rw [runJvmRes_goto _ _ _ _ 41 (by rfl)]; dsimp only
+    rw [runJvmRes_goto _ _ _ _ 44 (by rfl)]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .freturn (by rfl) rfl]; rw [stepInstr_freturn]
 
 theorem getProgressToTrue_single_equiv (resolveProg : String → Option (List JvmInstr))
@@ -3387,22 +3387,22 @@ theorem getProgressToTrue_single_equiv (resolveProg : String → Option (List Jv
   rw [stepInstr_invokeVirtual_boolean_booleanValue]; dsimp only
   cases cb with
   | true =>
-    refine ⟨⟨41, [.f32 (Float32.ofBits 1065353216)], locs1, jh, hp⟩, ?_, rfl, rfl⟩
+    refine ⟨⟨44, [.f32 (Float32.ofBits 1065353216)], locs1, jh, hp⟩, ?_, rfl, rfl⟩
     simp only [↓reduceIte, expected, TargetState.progressToTrue,
       show (1.0 : Float32) = Float32.ofBits 1065353216 from by decide]
     rw [runJvmRes_ifeq_i32 _ _ _ 32 35 1 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
     simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte]
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.fconst 1065353216) (by rfl) rfl]; rw [stepInstr_fconst]; dsimp only
-    rw [runJvmRes_goto _ _ _ _ 41 (by rfl)]; dsimp only
+    rw [runJvmRes_goto _ _ _ _ 44 (by rfl)]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .freturn (by rfl) rfl]; rw [stepInstr_freturn]
   | false =>
-    refine ⟨⟨41, [.f32 (Float32.ofBits 0)], locs1, jh, hp⟩, ?_, rfl, rfl⟩
+    refine ⟨⟨44, [.f32 (Float32.ofBits 0)], locs1, jh, hp⟩, ?_, rfl, rfl⟩
     simp only [Bool.false_eq_true, ↓reduceIte, expected, TargetState.progressToTrue,
       show (0.0 : Float32) = Float32.ofBits 0 from by decide]
     rw [runJvmRes_ifeq_i32 _ _ _ 32 35 0 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
     simp only [show ((0 : UInt32) == 0) = true from rfl, ↓reduceIte]
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.fconst 0) (by rfl) rfl]; rw [stepInstr_fconst]; dsimp only
-    rw [runJvmRes_goto _ _ _ _ 41 (by rfl)]; dsimp only
+    rw [runJvmRes_goto _ _ _ _ 44 (by rfl)]; dsimp only
     rw [Jvm.runJvmRes_nonbranch _ _ _ _ .freturn (by rfl) rfl]; rw [stepInstr_freturn]
 
 theorem and_true_equiv (resolveProg : String → Option (List JvmInstr))
@@ -3575,7 +3575,7 @@ theorem map_single_equiv (resolveProg : String → Option (List JvmInstr))
   have hsNew : HasSingleFields jh1 newAddr c' := hasSingleFields_init_of_new jh c'
   let locs2 := setLocal (List.foldl (fun loc (i, v) => setLocal loc i v) (fun (_ : Nat) => (.i32 0 : JvmVal))
       [(0, Jvm.JvmVal.heapRef addr), (1, fnVal)]) 2 (.heapRef addr)
-  refine ⟨⟨52, [.heapRef newAddr], locs2, jh1, hp⟩, ?_, hsNew, rfl⟩
+  refine ⟨⟨55, [.heapRef newAddr], locs2, jh1, hp⟩, ?_, hsNew, rfl⟩
   dsimp only [initUiJvmState, Jvm.initJvmState]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.ldcStr "<this>") (by rfl) rfl]; rw [stepInstr_ldcStr]; dsimp only
@@ -3621,7 +3621,7 @@ theorem map_single_equiv (resolveProg : String → Option (List JvmInstr))
   rw [stepInstr_invokeSpecial_single_init_alloc resolveProg (depth + 1) sf 19 newAddr hext (by omega) c' _ _ jh0 hp hget0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState") (by rfl) rfl]
   rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _ (evalCheckCast_targetState_of_single resolveProg (depth + 2) sf hsNew)]; dsimp only
-  rw [runJvmRes_goto _ _ _ _ 52 (by rfl)]; dsimp only
+  rw [runJvmRes_goto _ _ _ _ 55 (by rfl)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
 
 private theorem map_inProgress_prefix (resolveProg : String → Option (List JvmInstr))
@@ -3744,7 +3744,7 @@ theorem map_inProgress_valid_equiv (resolveProg : String → Option (List JvmIns
     ⟨stCtor, hctorRun, hctorHi, hctorHp⟩
   let locs2 := setLocal (List.foldl (fun loc (i, v) => setLocal loc i v) (fun (_ : Nat) => (.i32 0 : JvmVal))
       [(0, Jvm.JvmVal.heapRef addr), (1, fnVal)]) 2 (.heapRef addr)
-  refine ⟨⟨52, [.heapRef newAddr], locs2, stCtor.jvmHeap, stCtor.heap⟩, ?_, hctorHi, hctorHp⟩
+  refine ⟨⟨55, [.heapRef newAddr], locs2, stCtor.jvmHeap, stCtor.heap⟩, ?_, hctorHi, hctorHp⟩
   rw [map_inProgress_prefix resolveProg d sf k hext hsf hi hc hpv hp hfn hfc hfp]
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "com/alexvanyo/composelife/ui/util/TargetState$InProgress" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;FLjava/lang/Object;)V") (by rfl) rfl]
   rw [mkUiCommonHooks_stepInvokeSpecial_inProgress_init_fq, hprog]; dsimp only
@@ -3752,7 +3752,7 @@ theorem map_inProgress_valid_equiv (resolveProg : String → Option (List JvmIns
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.checkcast "com/alexvanyo/composelife/ui/util/TargetState") (by rfl) rfl]
   rw [stepInstr_checkcast_some _ _ _ _ _ _ _ _ _
     (evalCheckCast_targetState_of_inProgress resolveProg (d + 2) sf hctorHi)]; dsimp only
-  rw [runJvmRes_goto _ _ _ _ 52 (by rfl)]; dsimp only
+  rw [runJvmRes_goto _ _ _ _ 55 (by rfl)]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ .areturn (by rfl) rfl]; rw [stepInstr_areturn]
 
 theorem map_inProgress_trap_equiv (resolveProg : String → Option (List JvmInstr))

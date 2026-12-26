@@ -218,6 +218,8 @@ structure ControlsDispatch where
     Option (Option ControlsVal × Jvm.JvmHeap ControlsExt × ControlsHeap) := fun _ _ _ => none
   runRememberEditableSliderState : List ControlsVal → Jvm.JvmHeap ControlsExt → ControlsHeap →
     Option (Option ControlsVal × Jvm.JvmHeap ControlsExt × ControlsHeap) := fun _ _ _ => none
+  runGetSingletonLambdaNeg705 : List ControlsVal → Jvm.JvmHeap ControlsExt → ControlsHeap →
+    Option (Option ControlsVal × Jvm.JvmHeap ControlsExt × ControlsHeap) := fun _ _ _ => none
   runGetSingletonLambda264 : List ControlsVal → Jvm.JvmHeap ControlsExt → ControlsHeap →
     Option (Option ControlsVal × Jvm.JvmHeap ControlsExt × ControlsHeap) := fun _ _ _ => none
   runEditableSliderExplicit : List ControlsVal → Jvm.JvmHeap ControlsExt → ControlsHeap →
@@ -295,7 +297,8 @@ def controlsDescArity (cls method desc : String) : Option Nat :=
   | "endReplaceGroup" | "endRestartGroup" | "getApplier" | "getApplyOnDeactivatedNodeAssertion"
   | "getConstructor" | "getCurrentCompositionLocalMap" | "getCurrentValue" | "getDefault"
   | "getDefaultsInvalid" | "getDisplayText" | "getDone-eUduSuo" | "getEmpty" | "getInfo"
-  | "getInserting" | "getLambda$264578020$ComposeLife_ui_mobile" | "getLeadingIcon"
+  | "getInserting" | "getLambda$-705699693$ComposeLife_ui_mobile"
+  | "getLambda$264578020$ComposeLife_ui_mobile" | "getLeadingIcon"
   | "getPlaceholderText" | "getSessionValue" | "getSetCompositeKeyHash" | "getSetMeasurePolicy"
   | "getSetModifier" | "getSetResolvedCompositionLocals" | "getText" | "getTextFieldState"
   | "getTopStart" | "getTransientValue" | "getValue" | "hasNext" | "invalidApplier" | "isError"
@@ -576,6 +579,10 @@ def mkControlsHooks
             | none => none
           | none => none
         | _, _ => none
+      | c, "getLambda$-705699693$ComposeLife_ui_mobile", _ =>
+        if c == composableSingletonsEditableSliderClass then
+          disp.runGetSingletonLambdaNeg705 args st.jvmHeap st.heap
+        else none
       | c, "getLambda$264578020$ComposeLife_ui_mobile", _ =>
         if c == composableSingletonsEditableSliderClass then
           disp.runGetSingletonLambda264 args st.jvmHeap st.heap

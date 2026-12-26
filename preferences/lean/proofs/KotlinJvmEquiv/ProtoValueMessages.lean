@@ -5566,18 +5566,15 @@ theorem roundRectangleProto_equals_distinct (a1 a2 : Nat) (hne : a1 ≠ a2)
     · have hcmp : (pvmFcmpg sf1 sf2 == 0) = false := by rw [pvmFcmpg_eq_zero_iff, hsf]
       rw [hu, hsf]; simp only [Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       jvm_to_fast; rw [hPre1, hPre2]; dsimp only [RoundRectangleProto_equals_prog, List.drop]
-      rw [pvm_runFast_ifne_branch pvmRrHooks hcmp]; dsimp only [RoundRectangleProto_equals_prog, List.drop]
-      rw [pvm_runFast_iconst pvmRrHooks, pvm_runFast_ifne_fallthrough pvmRrHooks rfl, pvm_runFast_iconst pvmRrHooks]
+      rw [pvm_runFast_ifeq_fallthrough pvmRrHooks hcmp, pvm_runFast_iconst pvmRrHooks]
       exact pvm_runFast_ireturn pvmRrHooks rfl
     · have hcmp : (pvmFcmpg sf1 sf2 == 0) = true := by rw [pvmFcmpg_eq_zero_iff, hsf]
       have hPre3 : runJvmResFast pvmRrHooks 36 RoundRectangleProto_equals_prog 25
           (RoundRectangleProto_equals_prog.drop 25) ⟨25, [.i32 (pvmFcmpg sf1 sf2)], locs, jh, ()⟩ =
-          runJvmResFast pvmRrHooks 26 RoundRectangleProto_equals_prog 38 (RoundRectangleProto_equals_prog.drop 38)
-            ⟨38, [.i32 (pvmFcmpg cf1 cf2)], locs, jh, ()⟩ := by
+          runJvmResFast pvmRrHooks 29 RoundRectangleProto_equals_prog 34 (RoundRectangleProto_equals_prog.drop 34)
+            ⟨34, [.i32 (pvmFcmpg cf1 cf2)], locs, jh, ()⟩ := by
         dsimp only [RoundRectangleProto_equals_prog, List.drop]
-        rw [pvm_runFast_ifne_fallthrough pvmRrHooks hcmp, pvm_runFast_iconst pvmRrHooks, pvm_runFast_goto pvmRrHooks]
-        dsimp only [RoundRectangleProto_equals_prog, List.drop]
-        rw [pvm_runFast_ifne_branch pvmRrHooks rfl]; dsimp only [RoundRectangleProto_equals_prog, List.drop]
+        rw [pvm_runFast_ifeq_branch pvmRrHooks hcmp]; dsimp only [RoundRectangleProto_equals_prog, List.drop]
         rw [pvm_runFast_aload pvmRrHooks, hl0]
         rw [pvm_runFast_step pvmRrHooks (hs := pvm_step_getfield_exact pvmRrHooks hget1 rfl)]
         rw [pvm_runFast_aload pvmRrHooks, hl1]
@@ -5588,15 +5585,12 @@ theorem roundRectangleProto_equals_distinct (a1 a2 : Nat) (hne : a1 ≠ a2)
       · have hcmp2 : (pvmFcmpg cf1 cf2 == 0) = false := by rw [pvmFcmpg_eq_zero_iff, hcf]
         rw [hu, hsf, hcf]; simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte]
         jvm_to_fast; rw [hPre1, hPre2, hPre3]; dsimp only [RoundRectangleProto_equals_prog, List.drop]
-        rw [pvm_runFast_ifne_branch pvmRrHooks hcmp2]; dsimp only [RoundRectangleProto_equals_prog, List.drop]
-        rw [pvm_runFast_iconst pvmRrHooks, pvm_runFast_ifne_fallthrough pvmRrHooks rfl, pvm_runFast_iconst pvmRrHooks]
+        rw [pvm_runFast_ifeq_fallthrough pvmRrHooks hcmp2, pvm_runFast_iconst pvmRrHooks]
         exact pvm_runFast_ireturn pvmRrHooks rfl
       · have hcmp2 : (pvmFcmpg cf1 cf2 == 0) = true := by rw [pvmFcmpg_eq_zero_iff, hcf]
         rw [hu, hsf, hcf]; simp only [Bool.true_and, ↓reduceIte]
         jvm_to_fast; rw [hPre1, hPre2, hPre3]; dsimp only [RoundRectangleProto_equals_prog, List.drop]
-        rw [pvm_runFast_ifne_fallthrough pvmRrHooks hcmp2, pvm_runFast_iconst pvmRrHooks, pvm_runFast_goto pvmRrHooks]
-        dsimp only [RoundRectangleProto_equals_prog, List.drop]
-        rw [pvm_runFast_ifne_branch pvmRrHooks rfl]; dsimp only [RoundRectangleProto_equals_prog, List.drop]
+        rw [pvm_runFast_ifeq_branch pvmRrHooks hcmp2]; dsimp only [RoundRectangleProto_equals_prog, List.drop]
         rw [pvm_runFast_iconst pvmRrHooks]; exact pvm_runFast_ireturn pvmRrHooks rfl
 
 theorem roundRectangleProto_hashCode_cached (selfAddr : Nat) (sf cf : Float32) (u : List UInt8)

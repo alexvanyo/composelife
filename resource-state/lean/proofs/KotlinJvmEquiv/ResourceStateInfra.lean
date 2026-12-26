@@ -2558,19 +2558,13 @@ theorem runJvmResFast_ldcStr {resolveProg : (String × String × String) → Opt
 
 /-! ### 13: `CompositeException` Bytecode Equivalence Theorems -/
 
-private theorem ui32_slt_two_false (n : Nat) (hge : 2 ≤ n) (hlt : n < 2 ^ 31) :
-    (UInt32.ofNat n).toBitVec.slt 2#32 = false := by
-  rw [BitVec.slt_eq_ult]
-  have hm1 : (UInt32.ofNat n).toBitVec.msb = false := by
-    rw [BitVec.msb_eq_toNat]
-    have ht : (UInt32.ofNat n).toBitVec.toNat = n := Jvm.ui32_ofNat_toNat_of_lt n hlt
-    rw [ht]
-    exact decide_eq_false (by omega)
-  have hm2 : (2#32 : BitVec 32).msb = false := by decide
-  have ht : (UInt32.ofNat n).toBitVec.toNat = n := Jvm.ui32_ofNat_toNat_of_lt n hlt
-  have h2 : (2#32 : BitVec 32).toNat = 2 := rfl
-  simp [hm1, hm2, BitVec.ult, ht, h2]
-  omega
+private theorem ui32_two_sle_true (n : Nat) (hge : 2 ≤ n) (hlt : n < 2 ^ 31) :
+    (2#32 : BitVec 32).sle (UInt32.ofNat n).toBitVec = true := by
+  rw [BitVec.sle,
+    Jvm.u32_toInt_eq_toNat (by decide),
+    Jvm.u32_toInt_eq_toNat (by rw [Jvm.ui32_ofNat_toNat_of_lt n hlt]; exact hlt),
+    Jvm.ui32_ofNat_toNat_of_lt n hlt]
+  exact decide_eq_true (by change (2 : Int) ≤ ↑n; omega)
 
 private theorem i32ToDecimalString_ofNat_lt (n : Nat) (hlt : n < 2 ^ 31) :
     Jvm.i32ToDecimalString (UInt32.ofNat n) = toString n := by
@@ -2604,7 +2598,7 @@ private theorem compositeException_init_run (resolveProg : (String × String × 
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
   obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 40 := ⟨fuel - 40, by omega⟩
   intro elems jh0
-  have hge32 : (UInt32.ofNat ts.length).toBitVec.slt 2#32 = false := ui32_slt_two_false ts.length hge hlt
+  have hge32 : (2#32 : BitVec 32).sle (UInt32.ofNat ts.length).toBitVec = true := ui32_two_sle_true ts.length hge hlt
   have hIntStr : Jvm.i32ToDecimalString (UInt32.ofNat ts.length) = toString ts.length :=
     i32ToDecimalString_ofNat_lt ts.length hlt
   have hSizeEq : elems.size = ts.length := by simp [elems]
@@ -2625,11 +2619,11 @@ private theorem compositeException_init_run (resolveProg : (String × String × 
       Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 27) CompositeException_init_prog
           ⟨13, [.i32 2, .i32 (UInt32.ofNat ts.length)], st0.locals, jh1, hp⟩ =
         Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 26) CompositeException_init_prog
-          ⟨14, [], st0.locals, jh1, hp⟩ := by
+          ⟨22, [], st0.locals, jh1, hp⟩ := by
     change
-      (if (UInt32.ofNat ts.length).toBitVec.slt 2#32 then
+      (if (2#32 : BitVec 32).sle (UInt32.ofNat ts.length).toBitVec then
         Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 26) CompositeException_init_prog
-          ⟨16, [], st0.locals, jh1, hp⟩
+          ⟨22, [], st0.locals, jh1, hp⟩
        else
         Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 26) CompositeException_init_prog
           ⟨14, [], st0.locals, jh1, hp⟩) = _
@@ -2638,8 +2632,8 @@ private theorem compositeException_init_run (resolveProg : (String × String × 
   rw [hStep2]
   have hStep3 :
       Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) subFuel) (f' + 26) CompositeException_init_prog
-          ⟨14, [], st0.locals, jh1, hp⟩ =
-        some (.unit, ⟨33, [], st0.locals,
+          ⟨22, [], st0.locals, jh1, hp⟩ =
+        some (.unit, ⟨29, [], st0.locals,
           { objects := #[
               .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
                 [("message", .str (Jvm.i32ToDecimalString (UInt32.ofNat elems.size) ++ " exceptions occurred.")),
@@ -2721,7 +2715,7 @@ theorem compositeException_init_vararg_equiv (resolveProg : (String × String ×
       resolveProg ("CompositeException", "<init>", "(Ljava/util/List;)V") =
         some CompositeException_init_prog :=
     hext ("CompositeException", "<init>", "(Ljava/util/List;)V") CompositeException_init_prog rfl
-  have hge32 : (UInt32.ofNat ts.length).toBitVec.slt 2#32 = false := ui32_slt_two_false ts.length hge hlt
+  have hge32 : (2#32 : BitVec 32).sle (UInt32.ofNat ts.length).toBitVec = true := ui32_two_sle_true ts.length hge hlt
   have hIntStr : Jvm.i32ToDecimalString (UInt32.ofNat ts.length) = toString ts.length :=
     i32ToDecimalString_ofNat_lt ts.length hlt
   have hSizeEq : elems.size = ts.length := by simp [elems]
@@ -2744,7 +2738,7 @@ theorem compositeException_init_vararg_equiv (resolveProg : (String × String ×
   let subSt0 := initRsJvmState [(0, .heapRef 0), (1, .heapRef 3)] hp jhAfterToList
   have hSubRun :
       Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 40) CompositeException_init_prog subSt0 =
-        some (.unit, ⟨33, [], subSt0.locals,
+        some (.unit, ⟨29, [], subSt0.locals,
           { objects := #[
               .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
                 [("message", .str (Model.ThrowableModel.message (.composite ts))), ("exceptions", .heapRef 3)],
@@ -2762,11 +2756,11 @@ theorem compositeException_init_vararg_equiv (resolveProg : (String × String ×
         Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 27) CompositeException_init_prog
             ⟨13, [.i32 2, .i32 (UInt32.ofNat ts.length)], subSt0.locals, jhSub1, hp⟩ =
           Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 26) CompositeException_init_prog
-            ⟨14, [], subSt0.locals, jhSub1, hp⟩ := by
+            ⟨22, [], subSt0.locals, jhSub1, hp⟩ := by
       change
-        (if (UInt32.ofNat ts.length).toBitVec.slt 2#32 then
+        (if (2#32 : BitVec 32).sle (UInt32.ofNat ts.length).toBitVec then
           Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 26) CompositeException_init_prog
-            ⟨16, [], subSt0.locals, jhSub1, hp⟩
+            ⟨22, [], subSt0.locals, jhSub1, hp⟩
          else
           Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 26) CompositeException_init_prog
             ⟨14, [], subSt0.locals, jhSub1, hp⟩) = _
@@ -2775,8 +2769,8 @@ theorem compositeException_init_vararg_equiv (resolveProg : (String × String ×
     rw [hs2]
     have hs3 :
         Jvm.runJvmRes (mkRsHooks resolveProg (d' + 1) (sf' + 40)) (sf' + 26) CompositeException_init_prog
-            ⟨14, [], subSt0.locals, jhSub1, hp⟩ =
-          some (.unit, ⟨33, [], subSt0.locals,
+            ⟨22, [], subSt0.locals, jhSub1, hp⟩ =
+          some (.unit, ⟨29, [], subSt0.locals,
             { objects := #[
                 .instance "com/alexvanyo/composelife/resourcestate/CompositeException"
                   [("message", .str (Jvm.i32ToDecimalString (UInt32.ofNat elems.size) ++ " exceptions occurred.")),

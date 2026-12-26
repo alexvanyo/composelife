@@ -48,10 +48,10 @@ def lsLam8100Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/LabeledSliderKt.LabeledSlider$lambda$8$1$0$0:(Lkotlin/jvm/functions/Function1;Lcom/alexvanyo/composelife/ui/mobile/component/SliderBijection;F)Lkotlin/Unit;"
 
 def csLam425Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$LabeledSliderKt.lambda__425768715$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$LabeledSliderKt._get_lambda__425768715_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def csLam199Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$LabeledSliderKt.lambda_1992538633$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$LabeledSliderKt._get_lambda_1992538633_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 /-- Active composer heap for standalone composable lambda execution inside a parent group. -/
 def sliderLambdaInitHeap (u : LabeledSliderUserHeap := default) : LabeledSliderHeap :=
@@ -128,8 +128,8 @@ def execLabeledSliderSlotLambda (target : String) (caps extraArgs : List Labeled
       (unboxChangedI32? chg).bind fun n =>
         let st0 := Jvm.initJvmState [(0, comp), (1, .i32 n)] (.i32 0) hp jh
         match Jvm.runJvmResFast labeledSliderBaseHooks 50
-            ComposableSingletons_LabeledSliderKt_lambda__425768715_lambda_0_prog 0
-            ComposableSingletons_LabeledSliderKt_lambda__425768715_lambda_0_prog st0 with
+            ComposableSingletons_LabeledSliderKt__get_lambda__425768715__lambda_0_prog 0
+            ComposableSingletons_LabeledSliderKt__get_lambda__425768715__lambda_0_prog st0 with
         | some (_, endSt) => some (endSt.jvmHeap, endSt.heap)
         | none => none
     | _, _ => none
@@ -139,8 +139,8 @@ def execLabeledSliderSlotLambda (target : String) (caps extraArgs : List Labeled
       (unboxChangedI32? chg).bind fun n =>
         let st0 := Jvm.initJvmState [(0, comp), (1, .i32 n)] (.i32 0) hp jh
         match Jvm.runJvmResFast labeledSliderBaseHooks 50
-            ComposableSingletons_LabeledSliderKt_lambda_1992538633_lambda_0_prog 0
-            ComposableSingletons_LabeledSliderKt_lambda_1992538633_lambda_0_prog st0 with
+            ComposableSingletons_LabeledSliderKt__get_lambda_1992538633__lambda_0_prog 0
+            ComposableSingletons_LabeledSliderKt__get_lambda_1992538633__lambda_0_prog st0 with
         | some (_, endSt) => some (endSt.jvmHeap, endSt.heap)
         | none => none
     | _, _ => none
@@ -174,32 +174,45 @@ def labeledSliderFloatHooks : Jvm.JvmHooks LabeledSliderExt LabeledSliderHeap :=
 /-! ### 1. `ComposableSingletons$LabeledSliderKt` Theorems (6 `*_prog`s) -/
 
 theorem composableSingletons_labeledSlider_equiv :
+    let csCls := "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$LabeledSliderKt"
     (∃ endSt,
       Jvm.runJvmRes labeledSliderBaseHooks 10 ComposableSingletons_LabeledSliderKt_init_prog
         (initComposeState [(0, .ext (.user .composableSingletonsInstance))]) =
         some (.unit, endSt)) ∧
-    (∃ stClinit stG1 stG2 stL1 stL2,
+    (∃ stClinit stG1 stG1Cached stG2 stG2Cached stL1 stL2,
       Jvm.runJvmRes labeledSliderBaseHooks 40 ComposableSingletons_LabeledSliderKt_clinit_prog
         (initComposeState []) = some (.unit, stClinit) ∧
-      Jvm.runJvmRes labeledSliderBaseHooks 10
+      let jhLazy : Jvm.JvmHeap LabeledSliderExt :=
+        { stClinit.jvmHeap with
+          statics := (csCls, "lambda$-425768715", .null) ::
+            (csCls, "lambda$1992538633", .null) :: stClinit.jvmHeap.statics }
+      Jvm.runJvmRes labeledSliderBaseHooks 20
         ComposableSingletons_LabeledSliderKt_getLambda__425768715_ComposeLife_ui_mobile_prog
-        (initComposeState [(0, .ext (.user .composableSingletonsInstance))] stClinit.heap stClinit.jvmHeap) =
+        (initComposeState [(0, .ext (.user .composableSingletonsInstance))] stClinit.heap jhLazy) =
         some (.ext (.composableLambda 3869198581 csLam425Sig 0 2), stG1) ∧
       Jvm.runJvmRes labeledSliderBaseHooks 10
+        ComposableSingletons_LabeledSliderKt_getLambda__425768715_ComposeLife_ui_mobile_prog
+        (initComposeState [(0, .ext (.user .composableSingletonsInstance))] stG1.heap stG1.jvmHeap) =
+        some (.ext (.composableLambda 3869198581 csLam425Sig 0 2), stG1Cached) ∧
+      Jvm.runJvmRes labeledSliderBaseHooks 20
         ComposableSingletons_LabeledSliderKt_getLambda_1992538633_ComposeLife_ui_mobile_prog
-        (initComposeState [(0, .ext (.user .composableSingletonsInstance))] stClinit.heap stClinit.jvmHeap) =
+        (initComposeState [(0, .ext (.user .composableSingletonsInstance))] stG1.heap stG1.jvmHeap) =
         some (.ext (.composableLambda 1992538633 csLam199Sig 1 2), stG2) ∧
+      Jvm.runJvmRes labeledSliderBaseHooks 10
+        ComposableSingletons_LabeledSliderKt_getLambda_1992538633_ComposeLife_ui_mobile_prog
+        (initComposeState [(0, .ext (.user .composableSingletonsInstance))] stG2.heap stG2.jvmHeap) =
+        some (.ext (.composableLambda 1992538633 csLam199Sig 1 2), stG2Cached) ∧
       Jvm.runJvmRes labeledSliderBaseHooks 40
-        ComposableSingletons_LabeledSliderKt_lambda__425768715_lambda_0_prog
+        ComposableSingletons_LabeledSliderKt__get_lambda__425768715__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] sliderLambdaInitHeap) =
         some (.ext .unitObj, stL1) ∧
       stL1.heap.rootNodes = [] ∧
       Jvm.runJvmRes labeledSliderBaseHooks 40
-        ComposableSingletons_LabeledSliderKt_lambda_1992538633_lambda_0_prog
+        ComposableSingletons_LabeledSliderKt__get_lambda_1992538633__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] sliderLambdaInitHeap) =
         some (.ext .unitObj, stL2) ∧
       stL2.heap.rootNodes = []) :=
-  ⟨⟨_, rfl⟩, ⟨_, _, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+  ⟨⟨_, rfl⟩, ⟨_, _, _, _, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-! ### 2. `IdentitySliderBijection$1` & `SliderBijection` Helpers (10 `*_prog`s) -/
 

@@ -236,15 +236,15 @@ private def ldFullScanLambdaDesc (desc : String) : Nat × Nat :=
 
 private def ldFullIsInlinedAnimCls (cls : String) : Bool :=
   let n := cls.utf8ByteSize
-  n == 140 || n == 143
+  n == 146 || n == 149
 
 private def ldFullIsInlinedAnimSegmentCls (cls : String) : Bool :=
   let n := cls.utf8ByteSize
-  if n == 140 then
-    let b := cls.toUTF8.get! 139
+  if n == 146 then
+    let b := cls.toUTF8.get! 145
     b == 51 || b == 54 -- '3' or '6'
-  else if n == 143 then
-    let b := cls.toUTF8.get! 142
+  else if n == 149 then
+    let b := cls.toUTF8.get! 148
     b == 50 || b == 53 || b == 56 -- '2', '5', or '8'
   else false
 
@@ -567,6 +567,14 @@ private def ldFullNextState (st : LdFullState) (stk : List LdFullVal)
 private def ldFullStepInvokeSpecial (st : LdFullState) (cls method desc : String) :
     Option LdFullState ⊕ Option LdFullVal :=
   match method with
+  | "minIntrinsicWidth" | "minIntrinsicHeight" | "maxIntrinsicWidth" | "maxIntrinsicHeight" =>
+    match st.stack with
+    | _ :: _ :: _ :: _ :: rest => ldFullNextState st (.i32 st.heap.intrinsicResult :: rest)
+    | _ => .inr none
+  | "compare" =>
+    match st.stack with
+    | _ :: _ :: _ :: rest => ldFullNextState st (.i32 st.heap.compareResult :: rest)
+    | _ => .inr none
   | "<init>" =>
     if desc == "()V" then
       match st.stack with
@@ -615,14 +623,6 @@ private def ldFullStepInvokeSpecial (st : LdFullState) (cls method desc : String
             ldFullNextState st rest st.heap (st.jvmHeap.writeField addr "$this_animateValue" v1)
           else .inr none
       | _ => .inr none
-  | "minIntrinsicWidth" | "minIntrinsicHeight" | "maxIntrinsicWidth" | "maxIntrinsicHeight" =>
-    match st.stack with
-    | _ :: _ :: _ :: _ :: rest => ldFullNextState st (.i32 st.heap.intrinsicResult :: rest)
-    | _ => .inr none
-  | "compare" =>
-    match st.stack with
-    | _ :: _ :: _ :: rest => ldFullNextState st (.i32 st.heap.compareResult :: rest)
-    | _ => .inr none
   | _ => .inr none
 
 private def ldFullAddMod (m : LdFullVal) (attr : ComposeJvm.ModAttr) : Option LdFullVal :=
@@ -882,14 +882,14 @@ private def ldFullStepInvokeStatic (st : LdFullState) (cls method _desc : String
       ldFullNextState st (.f32 d :: rest)
     | "ListDetailPaneScaffold$lambda$6$0$2$1$4", .ext (.stateColor c) :: rest =>
       ldFullNextState st (.i64 c :: rest)
-    | "lambda__1041211975$lambda$0$2", .ext (.stateF32 f) :: rest
-    | "lambda__1041211975$lambda$0$7", .ext (.stateF32 f) :: rest
-    | "lambda__1041211975$lambda$0$13", .ext (.stateF32 f) :: rest =>
+    | "_get_lambda__1041211975_$lambda$0$2", .ext (.stateF32 f) :: rest
+    | "_get_lambda__1041211975_$lambda$0$7", .ext (.stateF32 f) :: rest
+    | "_get_lambda__1041211975_$lambda$0$13", .ext (.stateF32 f) :: rest =>
       ldFullNextState st (.f32 f :: rest)
-    | "lambda__1041211975$lambda$0$9", .ext (.stateDp d) :: rest
-    | "lambda__1041211975$lambda$0$11", .ext (.stateDp d) :: rest =>
+    | "_get_lambda__1041211975_$lambda$0$9", .ext (.stateDp d) :: rest
+    | "_get_lambda__1041211975_$lambda$0$11", .ext (.stateDp d) :: rest =>
       ldFullNextState st (.f32 d :: rest)
-    | "lambda__1041211975$lambda$0$5", .ext .mutableDisappearing :: rest =>
+    | "_get_lambda__1041211975_$lambda$0$5", .ext .mutableDisappearing :: rest =>
       let resVal := match st.heap.lastDisappearing with
         | some (p, e) => .ext (.contentStatus (.disappearing p e))
         | none => .null
@@ -1438,18 +1438,18 @@ theorem ldFull_composableSingletons_lifecycle_and_delegates_equiv
       Jvm.runJvmRes ldFullHooks 25 ComposableSingletons_ListDetailPaneScaffoldKt_clinit_prog
         (ldFullInitState []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? csCls "INSTANCE" = some (.heapRef 0)) ∧
-    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_2_prog
+    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_2_prog
       (ldFullInitState [(0, .ext (.stateF32 fVal))]) = some (.f32 fVal) ∧
-    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_5_prog
+    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_5_prog
       (ldFullInitState [(0, .ext .mutableDisappearing)] hpDis) =
       some (.ext (.contentStatus (.disappearing pDis edge))) ∧
-    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_7_prog
+    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_7_prog
       (ldFullInitState [(0, .ext (.stateF32 fVal))]) = some (.f32 fVal) ∧
-    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_9_prog
+    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_9_prog
       (ldFullInitState [(0, .ext (.stateDp dpVal))]) = some (.f32 dpVal) ∧
-    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_11_prog
+    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_11_prog
       (ldFullInitState [(0, .ext (.stateDp dpVal))]) = some (.f32 dpVal) ∧
-    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_13_prog
+    Jvm.runJvm ldFullHooks 20 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_13_prog
       (ldFullInitState [(0, .ext (.stateF32 fVal))]) = some (.f32 fVal) := by
   jvm_prove
 
@@ -1458,19 +1458,19 @@ theorem ldFull_composableSingletons_lifecycle_and_delegates_equiv
     - `Visible/NotVisible -> NotVisible` -> `tween(90, 0)`
     - `Visible/NotVisible -> Visible` -> `tween(220, 90)` -/
 theorem ldFull_composableSingletons_alpha_transitionSpec_equiv :
-    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_0_prog
+    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_0_prog
       (ldFullInitState [(0, .ext (.transitionSegment .appearing .visible)), (1, .ext .composer), (2, .i32 0)]) =
       some (.ext (.animSpec "spring" 7 0)) ∧
-    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_0_prog
+    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_0_prog
       (ldFullInitState [(0, .ext (.transitionSegment (.disappearing (Float32.ofBits 1056964608) 0) .notVisible)), (1, .ext .composer), (2, .i32 0)]) =
       some (.ext (.animSpec "spring" 7 0)) ∧
-    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_0_prog
+    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_0_prog
       (ldFullInitState [(0, .ext (.transitionSegment .visible .appearing)), (1, .ext .composer), (2, .i32 0)]) =
       some (.ext (.animSpec "spring" 7 0)) ∧
-    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_0_prog
+    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_0_prog
       (ldFullInitState [(0, .ext (.transitionSegment .visible .notVisible)), (1, .ext .composer), (2, .i32 0)]) =
       some (.ext (.animSpec "tween" 90 0)) ∧
-    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_0_prog
+    Jvm.runJvm ldFullHooks 120 ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_0_prog
       (ldFullInitState [(0, .ext (.transitionSegment .notVisible .visible)), (1, .ext .composer), (2, .i32 0)]) =
       some (.ext (.animSpec "tween" 220 90)) := by
   jvm_prove
@@ -1481,7 +1481,7 @@ theorem ldFull_composableSingletons_graphicsLayer_lambda_equiv
     (txDp alphaV scaleV pivotX cornerDp density : Float32) :
     ∃ endSt,
       Jvm.runJvmRes ldFullHooks 80
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_14_0_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_14_0_prog
         (ldFullInitState
           [(0, .ext (.stateDp txDp)), (1, .ext (.stateF32 alphaV)), (2, .ext (.stateF32 scaleV)),
            (3, .ext (.stateF32 pivotX)), (4, .ext (.stateDp cornerDp)),
@@ -1499,12 +1499,12 @@ theorem ldFull_composableSingletons_graphicsLayer_lambda_equiv
   jvm_prove
 
 private abbrev ldFullAnimPfx : String :=
-  ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$lambda__1041211975$lambda$0$$inlined$"
+  ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$_get_lambda__1041211975_$lambda$0$$inlined$"
 
 private def ldFullMainTrans : LdFullVal :=
   .ext (.transition .appearing .appearing true)
 
-private def ldFullMainLocs1122 (rest : Nat → LdFullVal) : Nat → LdFullVal
+private def ldFullMainLocs1137 (rest : Nat → LdFullVal) : Nat → LdFullVal
   | 0 => ldFullMainTrans
   | 1 => .ext (.lambdaVal "contentWithStatus" 2)
   | 2 => .ext .composer
@@ -1514,7 +1514,7 @@ private def ldFullMainLocs1122 (rest : Nat → LdFullVal) : Nat → LdFullVal
   | 8 => .ext (.stateF32 (Float32.ofBits 1065353216))
   | i => rest i
 
-private def ldFullMainLocs2390 (rest : Nat → LdFullVal) : Nat → LdFullVal
+private def ldFullMainLocs2417 (rest : Nat → LdFullVal) : Nat → LdFullVal
   | 0 => ldFullMainTrans
   | 1 => .ext (.lambdaVal "contentWithStatus" 2)
   | 2 => .ext .composer
@@ -1526,26 +1526,26 @@ private def ldFullMainLocs2390 (rest : Nat → LdFullVal) : Nat → LdFullVal
   | 10 => .ext (.stateDp (Jvm.i32ToFloat32 0))
   | i => rest i
 
-private def ldFullMainJh1122 : Jvm.JvmHeap LdFullExt :=
+private def ldFullMainJh1137 : Jvm.JvmHeap LdFullExt :=
   { objects := #[
       .instance (ldFullAnimPfx ++ "animateFloat$1") [("$this_animateValue", ldFullMainTrans)],
       .instance (ldFullAnimPfx ++ "animateFloat$2") [("$this_animateValue", ldFullMainTrans)],
       .instance (ldFullAnimPfx ++ "animateFloat$4") [("$this_animateValue", ldFullMainTrans)],
       .instance (ldFullAnimPfx ++ "animateFloat$5") [("$this_animateValue", ldFullMainTrans)]] }
 
-private def ldFullMainJh2390 : Jvm.JvmHeap LdFullExt :=
-  { objects := ldFullMainJh1122.objects ++ #[
+private def ldFullMainJh2417 : Jvm.JvmHeap LdFullExt :=
+  { objects := ldFullMainJh1137.objects ++ #[
       .instance (ldFullAnimPfx ++ "animateDp$2") [("$this_animateValue", ldFullMainTrans)],
       .instance (ldFullAnimPfx ++ "animateDp$3") [("$this_animateValue", ldFullMainTrans)],
       .instance (ldFullAnimPfx ++ "animateDp$5") [("$this_animateValue", ldFullMainTrans)],
       .instance (ldFullAnimPfx ++ "animateDp$6") [("$this_animateValue", ldFullMainTrans)]] }
 
-private def ldFullMainHp1122 : LdFullHeap :=
+private def ldFullMainHp1137 : LdFullHeap :=
   { transitions :=
       [("alpha", Float32.ofBits 1065353216, Float32.ofBits 1065353216),
        ("scale", Float32.ofBits 1065353216, Float32.ofBits 1065353216)] }
 
-private def ldFullMainHp2390 : LdFullHeap :=
+private def ldFullMainHp2417 : LdFullHeap :=
   { transitions :=
       [("alpha", Float32.ofBits 1065353216, Float32.ofBits 1065353216),
        ("scale", Float32.ofBits 1065353216, Float32.ofBits 1065353216),
@@ -1558,42 +1558,42 @@ private def ldFullMainSt0 : LdFullState :=
      (2, .ext .composer), (3, .i32 48)]
 
 private theorem ldFull_main_chunk1 :
-    (Jvm.stepFastUntil ldFullHooks 1122 4500
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 0
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog ldFullMainSt0).map
+    (Jvm.stepFastUntil ldFullHooks 1137 4500
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 0
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog ldFullMainSt0).map
       (fun (rem, ins, s) =>
         (rem, ins, s.pc, s.stack, s.locals 0, s.locals 1, s.locals 2, s.locals 4,
          s.locals 6, s.locals 7, s.locals 8, s.jvmHeap, s.heap)) =
-      some (3794, ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 1122,
-        1122, [],
+      some (3794, ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 1137,
+        1137, [],
         ldFullMainTrans, .ext (.lambdaVal "contentWithStatus" 2), .ext .composer, .i32 50,
         .ext (.stateF32 (Float32.ofBits 1065353216)), .ext .mutableDisappearing,
         .ext (.stateF32 (Float32.ofBits 1065353216)),
-        ldFullMainJh1122, ldFullMainHp1122) := by
+        ldFullMainJh1137, ldFullMainHp1137) := by
   jvm_rfl
 
 private theorem ldFull_main_chunk2 (rest : Nat → LdFullVal) :
-    (Jvm.stepFastUntil ldFullHooks 2390 3794
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 1122
-      (ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 1122)
-      ⟨1122, [], ldFullMainLocs1122 rest, ldFullMainJh1122, ldFullMainHp1122⟩).map
+    (Jvm.stepFastUntil ldFullHooks 2417 3794
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 1137
+      (ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 1137)
+      ⟨1137, [], ldFullMainLocs1137 rest, ldFullMainJh1137, ldFullMainHp1137⟩).map
       (fun (rem, ins, s) =>
         (rem, ins, s.pc, s.stack, s.locals 0, s.locals 1, s.locals 2, s.locals 4,
          s.locals 6, s.locals 7, s.locals 8, s.locals 9, s.locals 10, s.jvmHeap, s.heap)) =
-      some (3166, ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 2390,
-        2390, [],
+      some (3166, ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 2417,
+        2417, [],
         ldFullMainTrans, .ext (.lambdaVal "contentWithStatus" 2), .ext .composer, .i32 50,
         .ext (.stateF32 (Float32.ofBits 1065353216)), .ext .mutableDisappearing,
         .ext (.stateF32 (Float32.ofBits 1065353216)),
         .ext (.stateDp (Jvm.i32ToFloat32 0)), .ext (.stateDp (Jvm.i32ToFloat32 0)),
-        ldFullMainJh2390, ldFullMainHp2390) := by
+        ldFullMainJh2417, ldFullMainHp2417) := by
   jvm_rfl
 
 private theorem ldFull_main_chunk3 (rest : Nat → LdFullVal) :
     (Jvm.runJvmResFast ldFullHooks 3166
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 2390
-      (ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 2390)
-      ⟨2390, [], ldFullMainLocs2390 rest, ldFullMainJh2390, ldFullMainHp2390⟩).map
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 2417
+      (ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 2417)
+      ⟨2417, [], ldFullMainLocs2417 rest, ldFullMainJh2417, ldFullMainHp2417⟩).map
       (fun p =>
         (p.1, p.2.heap.lastDisappearing, p.2.heap.transitions.map Prod.fst,
          p.2.heap.invokedFns, p.2.heap.nodesCreated, p.2.heap.nodesEnded)) =
@@ -1610,7 +1610,7 @@ private theorem ldFull_main_chunk3 (rest : Nat → LdFullVal) :
 theorem ldFull_composableSingletons_main_equiv :
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 4500
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog
         (ldFullInitState
           [(0, ldFullMainTrans),
            (1, .ext (.lambdaVal "contentWithStatus" 2)),
@@ -1624,7 +1624,7 @@ theorem ldFull_composableSingletons_main_equiv :
       endSt.heap.nodesEnded = 1) ∧
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 60
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog
         (ldFullInitState
           [(0, .ext (.transition .visible .visible false)),
            (1, .ext (.lambdaVal "contentWithStatus" 2)),
@@ -1648,11 +1648,11 @@ theorem ldFull_composableSingletons_main_equiv :
     injection h1Eq with hl7 h1Eq
     injection h1Eq with hl8 h1Eq
     injection h1Eq with hjh1 hhp1
-    have hs1Eq : s1 = ⟨1122, [], ldFullMainLocs1122 s1.locals, ldFullMainJh1122, ldFullMainHp1122⟩ := by
+    have hs1Eq : s1 = ⟨1137, [], ldFullMainLocs1137 s1.locals, ldFullMainJh1137, ldFullMainHp1137⟩ := by
       cases s1 with | mk pc stk locs jh hp =>
       dsimp only at hpc1 hstk1 hl0 hl1 hl2 hl4 hl6 hl7 hl8 hjh1 hhp1
       subst hpc1 hstk1 hjh1 hhp1
-      refine congrArg (fun l => Jvm.JvmState.mk 1122 [] l ldFullMainJh1122 ldFullMainHp1122) ?_
+      refine congrArg (fun l => Jvm.JvmState.mk 1137 [] l ldFullMainJh1137 ldFullMainHp1137) ?_
       funext i
       match i with
       | 0 => exact hl0
@@ -1663,9 +1663,9 @@ theorem ldFull_composableSingletons_main_equiv :
       | 7 => exact hl7
       | 8 => exact hl8
       | 3 | 5 | _ + 9 => rfl
-    have hStep1 := Jvm.runJvmResFast_of_stepFastUntil ldFullHooks 1122 4500
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 0
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog
+    have hStep1 := Jvm.runJvmResFast_of_stepFastUntil ldFullHooks 1137 4500
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 0
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog
       ldFullMainSt0 3794 ins1 s1 hc1
     rw [hins1, hs1Eq] at hStep1
     obtain ⟨⟨rem2, ins2, s2⟩, hc2, h2Eq⟩ := Option.map_eq_some_iff.mp (ldFull_main_chunk2 s1.locals)
@@ -1683,11 +1683,11 @@ theorem ldFull_composableSingletons_main_equiv :
     injection h2Eq with k9 h2Eq
     injection h2Eq with k10 h2Eq
     injection h2Eq with hjh2 hhp2
-    have hs2Eq : s2 = ⟨2390, [], ldFullMainLocs2390 s2.locals, ldFullMainJh2390, ldFullMainHp2390⟩ := by
+    have hs2Eq : s2 = ⟨2417, [], ldFullMainLocs2417 s2.locals, ldFullMainJh2417, ldFullMainHp2417⟩ := by
       cases s2 with | mk pc stk locs jh hp =>
       dsimp only at hpc2 hstk2 k0 k1 k2 k4 k6 k7 k8 k9 k10 hjh2 hhp2
       subst hpc2 hstk2 hjh2 hhp2
-      refine congrArg (fun l => Jvm.JvmState.mk 2390 [] l ldFullMainJh2390 ldFullMainHp2390) ?_
+      refine congrArg (fun l => Jvm.JvmState.mk 2417 [] l ldFullMainJh2417 ldFullMainHp2417) ?_
       funext i
       match i with
       | 0 => exact k0
@@ -1700,10 +1700,10 @@ theorem ldFull_composableSingletons_main_equiv :
       | 9 => exact k9
       | 10 => exact k10
       | 3 | 5 | _ + 11 => rfl
-    have hStep2 := Jvm.runJvmResFast_of_stepFastUntil ldFullHooks 2390 3794
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 1122
-      (ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 1122)
-      ⟨1122, [], ldFullMainLocs1122 s1.locals, ldFullMainJh1122, ldFullMainHp1122⟩
+    have hStep2 := Jvm.runJvmResFast_of_stepFastUntil ldFullHooks 2417 3794
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 1137
+      (ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 1137)
+      ⟨1137, [], ldFullMainLocs1137 s1.locals, ldFullMainJh1137, ldFullMainHp1137⟩
       3166 ins2 s2 hc2
     rw [hins2, hs2Eq] at hStep2
     obtain ⟨⟨ret, endSt⟩, hrun3, h3Eq⟩ := Option.map_eq_some_iff.mp (ldFull_main_chunk3 s2.locals)
@@ -1715,55 +1715,55 @@ theorem ldFull_composableSingletons_main_equiv :
     injection h3Eq with hnc hne
     exact ⟨endSt,
       Jvm.runJvmRes_of_runJvmResFast ldFullHooks 4500
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 0
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 0
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog
         ldFullMainSt0 (.ext .unitObj, endSt) rfl rfl hrun3,
       hd, ht, hi, hnc, hne⟩
   · jvm_prove
 
 private theorem ldFull_main_wh_chunk1 :
     (Jvm.stepFastWithHandlersUntil ldFullHooks
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers
-      (fun _ _ => none) 1122 4500
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 0
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog ldFullMainSt0).map
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers
+      (fun _ _ => none) 1137 4500
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 0
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog ldFullMainSt0).map
       (fun (rem, ins, s) =>
         (rem, ins, s.pc, s.stack, s.locals 0, s.locals 1, s.locals 2, s.locals 4,
          s.locals 6, s.locals 7, s.locals 8, s.jvmHeap, s.heap)) =
-      some (3794, ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 1122,
-        1122, [],
+      some (3794, ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 1137,
+        1137, [],
         ldFullMainTrans, .ext (.lambdaVal "contentWithStatus" 2), .ext .composer, .i32 50,
         .ext (.stateF32 (Float32.ofBits 1065353216)), .ext .mutableDisappearing,
         .ext (.stateF32 (Float32.ofBits 1065353216)),
-        ldFullMainJh1122, ldFullMainHp1122) := by
+        ldFullMainJh1137, ldFullMainHp1137) := by
   jvm_rfl
 
 private theorem ldFull_main_wh_chunk2 (rest : Nat → LdFullVal) :
     (Jvm.stepFastWithHandlersUntil ldFullHooks
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers
-      (fun _ _ => none) 2390 3794
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 1122
-      (ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 1122)
-      ⟨1122, [], ldFullMainLocs1122 rest, ldFullMainJh1122, ldFullMainHp1122⟩).map
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers
+      (fun _ _ => none) 2417 3794
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 1137
+      (ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 1137)
+      ⟨1137, [], ldFullMainLocs1137 rest, ldFullMainJh1137, ldFullMainHp1137⟩).map
       (fun (rem, ins, s) =>
         (rem, ins, s.pc, s.stack, s.locals 0, s.locals 1, s.locals 2, s.locals 4,
          s.locals 6, s.locals 7, s.locals 8, s.locals 9, s.locals 10, s.jvmHeap, s.heap)) =
-      some (3166, ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 2390,
-        2390, [],
+      some (3166, ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 2417,
+        2417, [],
         ldFullMainTrans, .ext (.lambdaVal "contentWithStatus" 2), .ext .composer, .i32 50,
         .ext (.stateF32 (Float32.ofBits 1065353216)), .ext .mutableDisappearing,
         .ext (.stateF32 (Float32.ofBits 1065353216)),
         .ext (.stateDp (Jvm.i32ToFloat32 0)), .ext (.stateDp (Jvm.i32ToFloat32 0)),
-        ldFullMainJh2390, ldFullMainHp2390) := by
+        ldFullMainJh2417, ldFullMainHp2417) := by
   jvm_rfl
 
 private theorem ldFull_main_wh_chunk3 (rest : Nat → LdFullVal) :
     (Jvm.runJvmResWithHandlersFast ldFullHooks
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers
       (fun _ _ => none) 3166
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 2390
-      (ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 2390)
-      ⟨2390, [], ldFullMainLocs2390 rest, ldFullMainJh2390, ldFullMainHp2390⟩).map
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 2417
+      (ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 2417)
+      ⟨2417, [], ldFullMainLocs2417 rest, ldFullMainJh2417, ldFullMainHp2417⟩).map
       (fun p =>
         (p.1, p.2.heap.lastDisappearing, p.2.heap.transitions.map Prod.fst,
          p.2.heap.invokedFns, p.2.heap.nodesCreated, p.2.heap.nodesEnded)) =
@@ -1773,13 +1773,13 @@ private theorem ldFull_main_wh_chunk3 (rest : Nat → LdFullVal) :
   jvm_rfl
 
 /-- Exception-table-aware equivalence for `ComposableSingletons$ListDetailPaneScaffoldKt.lambda$-1041211975$lambda$0`
-    referencing its lifted `ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers`. -/
+    referencing its lifted `ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers`. -/
 theorem ldFull_composableSingletons_main_withHandlers_equiv :
     (∃ endSt,
       Jvm.runJvmResWithHandlers ldFullHooks
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers
         (fun _ _ => none) 4500
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog
         (ldFullInitState
           [(0, ldFullMainTrans),
            (1, .ext (.lambdaVal "contentWithStatus" 2)),
@@ -1793,9 +1793,9 @@ theorem ldFull_composableSingletons_main_withHandlers_equiv :
       endSt.heap.nodesEnded = 1) ∧
     (∃ endSt,
       Jvm.runJvmResWithHandlers ldFullHooks
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers
         (fun _ _ => none) 60
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog
         (ldFullInitState
           [(0, .ext (.transition .visible .visible false)),
            (1, .ext (.lambdaVal "contentWithStatus" 2)),
@@ -1819,11 +1819,11 @@ theorem ldFull_composableSingletons_main_withHandlers_equiv :
     injection h1Eq with hl7 h1Eq
     injection h1Eq with hl8 h1Eq
     injection h1Eq with hjh1 hhp1
-    have hs1Eq : s1 = ⟨1122, [], ldFullMainLocs1122 s1.locals, ldFullMainJh1122, ldFullMainHp1122⟩ := by
+    have hs1Eq : s1 = ⟨1137, [], ldFullMainLocs1137 s1.locals, ldFullMainJh1137, ldFullMainHp1137⟩ := by
       cases s1 with | mk pc stk locs jh hp =>
       dsimp only at hpc1 hstk1 hl0 hl1 hl2 hl4 hl6 hl7 hl8 hjh1 hhp1
       subst hpc1 hstk1 hjh1 hhp1
-      refine congrArg (fun l => Jvm.JvmState.mk 1122 [] l ldFullMainJh1122 ldFullMainHp1122) ?_
+      refine congrArg (fun l => Jvm.JvmState.mk 1137 [] l ldFullMainJh1137 ldFullMainHp1137) ?_
       funext i
       match i with
       | 0 => exact hl0
@@ -1835,10 +1835,10 @@ theorem ldFull_composableSingletons_main_withHandlers_equiv :
       | 8 => exact hl8
       | 3 | 5 | _ + 9 => rfl
     have hStep1 := Jvm.runJvmResWithHandlersFast_of_stepUntil ldFullHooks
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers
-      (fun _ _ => none) 1122 4500
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 0
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers
+      (fun _ _ => none) 1137 4500
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 0
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog
       ldFullMainSt0 3794 ins1 s1 hc1
     rw [hins1, hs1Eq] at hStep1
     obtain ⟨⟨rem2, ins2, s2⟩, hc2, h2Eq⟩ := Option.map_eq_some_iff.mp (ldFull_main_wh_chunk2 s1.locals)
@@ -1856,11 +1856,11 @@ theorem ldFull_composableSingletons_main_withHandlers_equiv :
     injection h2Eq with k9 h2Eq
     injection h2Eq with k10 h2Eq
     injection h2Eq with hjh2 hhp2
-    have hs2Eq : s2 = ⟨2390, [], ldFullMainLocs2390 s2.locals, ldFullMainJh2390, ldFullMainHp2390⟩ := by
+    have hs2Eq : s2 = ⟨2417, [], ldFullMainLocs2417 s2.locals, ldFullMainJh2417, ldFullMainHp2417⟩ := by
       cases s2 with | mk pc stk locs jh hp =>
       dsimp only at hpc2 hstk2 k0 k1 k2 k4 k6 k7 k8 k9 k10 hjh2 hhp2
       subst hpc2 hstk2 hjh2 hhp2
-      refine congrArg (fun l => Jvm.JvmState.mk 2390 [] l ldFullMainJh2390 ldFullMainHp2390) ?_
+      refine congrArg (fun l => Jvm.JvmState.mk 2417 [] l ldFullMainJh2417 ldFullMainHp2417) ?_
       funext i
       match i with
       | 0 => exact k0
@@ -1874,11 +1874,11 @@ theorem ldFull_composableSingletons_main_withHandlers_equiv :
       | 10 => exact k10
       | 3 | 5 | _ + 11 => rfl
     have hStep2 := Jvm.runJvmResWithHandlersFast_of_stepUntil ldFullHooks
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers
-      (fun _ _ => none) 2390 3794
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 1122
-      (ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog.drop 1122)
-      ⟨1122, [], ldFullMainLocs1122 s1.locals, ldFullMainJh1122, ldFullMainHp1122⟩
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers
+      (fun _ _ => none) 2417 3794
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 1137
+      (ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog.drop 1137)
+      ⟨1137, [], ldFullMainLocs1137 s1.locals, ldFullMainJh1137, ldFullMainHp1137⟩
       3166 ins2 s2 hc2
     rw [hins2, hs2Eq] at hStep2
     obtain ⟨⟨ret, endSt⟩, hrun3, h3Eq⟩ := Option.map_eq_some_iff.mp (ldFull_main_wh_chunk3 s2.locals)
@@ -1890,17 +1890,17 @@ theorem ldFull_composableSingletons_main_withHandlers_equiv :
     injection h3Eq with hnc hne
     exact ⟨endSt,
       Jvm.runJvmResWithHandlers_of_fast ldFullHooks
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers
         (fun _ _ => none) 4500
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 0
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 0
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog
         ldFullMainSt0 (.returned (.ext .unitObj), endSt) rfl rfl hrun3,
       hd, ht, hi, hnc, hne⟩
   · refine ⟨_, Jvm.runJvmResWithHandlers_of_fast ldFullHooks
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_handlers
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_handlers
         (fun _ _ => none) 60
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog 0
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog 0
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0_prog
         (ldFullInitState
           [(0, .ext (.transition .visible .visible false)),
            (1, .ext (.lambdaVal "contentWithStatus" 2)),
@@ -1911,7 +1911,7 @@ theorem ldFull_composableSingletons_main_withHandlers_equiv :
 
 /-- All 6 `$$inlined$animateDp$1..6` classes (18 programs). -/
 theorem ldFull_inlined_animateDp_1_to_3_equiv :
-    let pfx := ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$lambda__1041211975$lambda$0$$inlined$animateDp$"
+    let pfx := ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$_get_lambda__1041211975_$lambda$0$$inlined$animateDp$"
     let trans : LdFullVal := .ext (.transition .visible .notVisible false)
     let seg : LdFullVal := .ext (.transitionSegment .visible .notVisible)
     let jh1 : Jvm.JvmHeap LdFullExt := { objects := #[.instance (pfx ++ "1") []] }
@@ -1921,46 +1921,46 @@ theorem ldFull_inlined_animateDp_1_to_3_equiv :
     let jh3f : Jvm.JvmHeap LdFullExt := { objects := #[.instance (pfx ++ "3") [("$this_animateValue", trans)]] }
     -- animateDp$1: init, invoke, invoke_1, clinit
     Jvm.runJvm ldFullHooks 10
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_1_init_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_1_init_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh1) = some .unit ∧
     Jvm.runJvm ldFullHooks 40
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_1_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_1_invoke_prog
       (ldFullInitState [(0, .heapRef 0), (1, seg), (2, .ext .composer), (3, .i32 0)] {} jh1) =
       some (.ext (.animSpec "spring" 3 0)) ∧
     Jvm.runJvm ldFullHooks 20
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_1_invoke_1_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_1_invoke_1_prog
       (ldFullInitState [(0, .heapRef 0), (1, seg), (2, .ext .composer), (3, .ext (.boxedI32 0))] {} jh1) =
       some (.ext (.animSpec "spring" 7 0)) ∧
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_1_clinit_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_1_clinit_prog
         (ldFullInitState []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? (pfx ++ "1") "INSTANCE" = some (.heapRef 0)) ∧
     -- animateDp$2: init, invoke
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_2_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_2_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh2) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_2_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_2_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh2f) = some (.ext (.contentStatus .notVisible)) ∧
     -- animateDp$3: init, invoke, invoke_1
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_3_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_3_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh3) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_3_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_3_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh3f) = some seg ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_3_invoke_1_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_3_invoke_1_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh3f) = some seg := by
   jvm_prove
 
 theorem ldFull_inlined_animateDp_4_to_6_equiv :
-    let pfx := ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$lambda__1041211975$lambda$0$$inlined$animateDp$"
+    let pfx := ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$_get_lambda__1041211975_$lambda$0$$inlined$animateDp$"
     let trans : LdFullVal := .ext (.transition .visible .notVisible false)
     let seg : LdFullVal := .ext (.transitionSegment .visible .notVisible)
     let jh4 : Jvm.JvmHeap LdFullExt := { objects := #[.instance (pfx ++ "4") []] }
@@ -1970,47 +1970,47 @@ theorem ldFull_inlined_animateDp_4_to_6_equiv :
     let jh6f : Jvm.JvmHeap LdFullExt := { objects := #[.instance (pfx ++ "6") [("$this_animateValue", trans)]] }
     -- animateDp$4: init, invoke, invoke_1, clinit
     Jvm.runJvm ldFullHooks 10
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_4_init_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_4_init_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh4) = some .unit ∧
     Jvm.runJvm ldFullHooks 40
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_4_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_4_invoke_prog
       (ldFullInitState [(0, .heapRef 0), (1, seg), (2, .ext .composer), (3, .i32 0)] {} jh4) =
       some (.ext (.animSpec "spring" 3 0)) ∧
     Jvm.runJvm ldFullHooks 20
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_4_invoke_1_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_4_invoke_1_prog
       (ldFullInitState [(0, .heapRef 0), (1, seg), (2, .ext .composer), (3, .ext (.boxedI32 0))] {} jh4) =
       some (.ext (.animSpec "spring" 7 0)) ∧
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_4_clinit_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_4_clinit_prog
         (ldFullInitState []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? (pfx ++ "4") "INSTANCE" = some (.heapRef 0)) ∧
     -- animateDp$5: init, invoke
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_5_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_5_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh5) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_5_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_5_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh5f) = some (.ext (.contentStatus .notVisible)) ∧
     -- animateDp$6: init, invoke, invoke_1
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_6_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_6_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh6) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_6_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_6_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh6f) = some seg ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateDp_6_invoke_1_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateDp_6_invoke_1_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh6f) = some seg := by
   jvm_prove
 
 /-- All 8 `$$inlined$animateFloat$1..8` classes (23 programs). -/
 theorem ldFull_inlined_animateFloat_1_to_4_equiv :
-    let pfx := ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$lambda__1041211975$lambda$0$$inlined$animateFloat$"
+    let pfx := ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$_get_lambda__1041211975_$lambda$0$$inlined$animateFloat$"
     let trans : LdFullVal := .ext (.transition .visible .notVisible false)
     let seg : LdFullVal := .ext (.transitionSegment .visible .notVisible)
     let jh1 : Jvm.JvmHeap LdFullExt := { objects := #[.instance (pfx ++ "1") []] }
@@ -2023,54 +2023,54 @@ theorem ldFull_inlined_animateFloat_1_to_4_equiv :
     -- animateFloat$1: init, invoke
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_1_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_1_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh1) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_1_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_1_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh1f) = some (.ext (.contentStatus .notVisible)) ∧
     -- animateFloat$2: init, invoke, invoke_1
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_2_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_2_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh2) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_2_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_2_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh2f) = some seg ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_2_invoke_1_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_2_invoke_1_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh2f) = some seg ∧
     -- animateFloat$3: init, invoke, invoke_1, clinit
     Jvm.runJvm ldFullHooks 10
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_3_init_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_3_init_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh3) = some .unit ∧
     Jvm.runJvm ldFullHooks 40
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_3_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_3_invoke_prog
       (ldFullInitState [(0, .heapRef 0), (1, seg), (2, .ext .composer), (3, .i32 0)] {} jh3) =
       some (.ext (.animSpec "spring" 7 0)) ∧
     Jvm.runJvm ldFullHooks 20
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_3_invoke_1_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_3_invoke_1_prog
       (ldFullInitState [(0, .heapRef 0), (1, seg), (2, .ext .composer), (3, .ext (.boxedI32 0))] {} jh3) =
       some (.ext (.animSpec "spring" 7 0)) ∧
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_3_clinit_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_3_clinit_prog
         (ldFullInitState []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? (pfx ++ "3") "INSTANCE" = some (.heapRef 0)) ∧
     -- animateFloat$4: init, invoke
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_4_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_4_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh4) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_4_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_4_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh4f) = some (.ext (.contentStatus .notVisible)) := by
   jvm_prove
 
 theorem ldFull_inlined_animateFloat_5_to_8_equiv :
-    let pfx := ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$lambda__1041211975$lambda$0$$inlined$animateFloat$"
+    let pfx := ldFullPkg ++ "ComposableSingletons$ListDetailPaneScaffoldKt$_get_lambda__1041211975_$lambda$0$$inlined$animateFloat$"
     let trans : LdFullVal := .ext (.transition .visible .notVisible false)
     let seg : LdFullVal := .ext (.transitionSegment .visible .notVisible)
     let jh5 : Jvm.JvmHeap LdFullExt := { objects := #[.instance (pfx ++ "5") []] }
@@ -2083,52 +2083,52 @@ theorem ldFull_inlined_animateFloat_5_to_8_equiv :
     -- animateFloat$5: init, invoke, invoke_1
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_5_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_5_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh5) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_5_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_5_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh5f) = some seg ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_5_invoke_1_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_5_invoke_1_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh5f) = some seg ∧
     -- animateFloat$6: init, invoke, invoke_1, clinit
     Jvm.runJvm ldFullHooks 10
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_6_init_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_6_init_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh6) = some .unit ∧
     Jvm.runJvm ldFullHooks 40
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_6_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_6_invoke_prog
       (ldFullInitState [(0, .heapRef 0), (1, seg), (2, .ext .composer), (3, .i32 0)] {} jh6) =
       some (.ext (.animSpec "spring" 7 0)) ∧
     Jvm.runJvm ldFullHooks 20
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_6_invoke_1_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_6_invoke_1_prog
       (ldFullInitState [(0, .heapRef 0), (1, seg), (2, .ext .composer), (3, .ext (.boxedI32 0))] {} jh6) =
       some (.ext (.animSpec "spring" 7 0)) ∧
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_6_clinit_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_6_clinit_prog
         (ldFullInitState []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? (pfx ++ "6") "INSTANCE" = some (.heapRef 0)) ∧
     -- animateFloat$7: init, invoke
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_7_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_7_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh7) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_7_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_7_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh7f) = some (.ext (.contentStatus .notVisible)) ∧
     -- animateFloat$8: init, invoke, invoke_1
     (∃ endSt,
       Jvm.runJvmRes ldFullHooks 15
-        ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_8_init_prog
+        ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_8_init_prog
         (ldFullInitState [(0, .heapRef 0), (1, trans)] {} jh8) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$this_animateValue" = some trans) ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_8_invoke_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_8_invoke_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh8f) = some seg ∧
     Jvm.runJvm ldFullHooks 15
-      ComposableSingletons_ListDetailPaneScaffoldKt_lambda__1041211975_lambda_0__inlined_animateFloat_8_invoke_1_prog
+      ComposableSingletons_ListDetailPaneScaffoldKt__get_lambda__1041211975__lambda_0__inlined_animateFloat_8_invoke_1_prog
       (ldFullInitState [(0, .heapRef 0)] {} jh8f) = some seg := by
   jvm_prove
 

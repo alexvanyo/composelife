@@ -1227,6 +1227,24 @@ def stepInvokeSpecialGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     | _, _, _ => hooks.stepInvokeSpecial st cls method desc
   | _ => hooks.stepInvokeSpecial st cls method desc
 
+def stepInvokeStaticKotlin25 {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
+    (st : JvmState Ext Heap) (cls method desc : String) : Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
+  match cls with
+  | "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt" =>
+    match method, desc, st.stack with
+    | "wrapContinuation", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;", cont :: spilled :: lineNum :: fName :: mName :: declCls :: rest =>
+      if declCls.isNull || mName.isNull || fName.isNull || lineNum.asI32?.isNone || spilled.isNull || cont.isNull then
+        .inr none
+      else
+        .inl (some { st with pc := st.pc + 1, stack := cont :: rest })
+    | _, _, _ => hooks.stepInvokeStatic st cls method desc
+  | "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt" =>
+    match method, desc, st.stack with
+    | "throwNoWhenBranchMatchedException", "(Ljava/lang/Object;)Ljava/lang/Void;", _ :: _ =>
+      .inr none
+    | _, _, _ => hooks.stepInvokeStatic st cls method desc
+  | _ => hooks.stepInvokeStatic st cls method desc
+
 def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     (st : JvmState Ext Heap) (cls method desc : String) : Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=
   match cls with
@@ -1633,7 +1651,7 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
       let (addr, h') := st.jvmHeap.alloc (.byteArray s.toUTF8.data)
       .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: rest, jvmHeap := h' })
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
-  | _ => hooks.stepInvokeStatic st cls method desc
+  | _ => stepInvokeStaticKotlin25 hooks st cls method desc
 
 def stepInvokeInterfaceGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     (st : JvmState Ext Heap) (cls method desc : String) : Option (JvmState Ext Heap) ⊕ Option (JvmVal Ext) :=

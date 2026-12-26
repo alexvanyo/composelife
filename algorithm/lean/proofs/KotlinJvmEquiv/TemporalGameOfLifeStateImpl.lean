@@ -1510,7 +1510,7 @@ theorem temporalGameOfLifeStateImpl_step_equiv (suspends : Bool) (hp : TglHeap) 
     let hp' := { hp with channelSendSuspends := suspends }
     let expVal : TglVal := if suspends then .ext .suspended else .ext .unitObj
     ∃ endSt,
-      Jvm.runJvmRes tglHooks 25 TemporalGameOfLifeStateImpl_step_prog
+      Jvm.runJvmRes tglHooks 40 TemporalGameOfLifeStateImpl_step_prog
         (initTglState [(0, .heapRef 0), (1, .ext (.continuation 0))] hp' (mkTglHeap (isRunning := true))) =
         some (expVal, endSt) ∧
       tglReadDelegate endSt.jvmHeap 0 "isRunning$delegate" = some (.boxedBool false) ∧

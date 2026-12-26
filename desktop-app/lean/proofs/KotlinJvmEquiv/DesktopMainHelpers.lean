@@ -48,10 +48,10 @@ private def dmhClsUiUpdLauncher : String :=
   "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda$-1161379260$1$3$1$1$2$1$1$1$1"
 
 def dmhClsAppGraphDispose : String :=
-  "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161379260$lambda$0$1$0$$inlined$onDispose$1"
+  "com/alexvanyo/composelife/ComposableSingletons$MainKt$_get_lambda__1161379260_$lambda$0$1$0$$inlined$onDispose$1"
 
 def dmhClsUiGraphDispose : String :=
-  "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda__1161379260$lambda$0$5$1$0$1$0$$inlined$onDispose$1"
+  "com/alexvanyo/composelife/ComposableSingletons$MainKt$_get_lambda__1161379260_$lambda$0$5$1$0$1$0$$inlined$onDispose$1"
 
 inductive DmhFileRef where
   | heapFile (addr : Nat)
@@ -907,7 +907,7 @@ theorem appGraphOnDispose_1_init_equiv (graphId : Nat) :
     let jh0 := (({} : Jvm.JvmHeap DmhExt).allocFast (.instance dmhClsAppGraphDispose [])).2
     ∃ endSt,
       Jvm.runJvmRes dmhHooks 15
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_1_0__inlined_onDispose_1_init_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_1_0__inlined_onDispose_1_init_prog
         (dmhInit [(0, .heapRef 0), (1, .ext (.appGraph graphId))] jh0) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$applicationGraph$inlined" =
@@ -921,7 +921,7 @@ theorem appGraphOnDispose_1_dispose_equiv (graphId : Nat) (h : DesktopHostState)
       (.instance dmhClsAppGraphDispose [("$applicationGraph$inlined", .ext (.appGraph graphId))])).2
     ∃ endSt,
       Jvm.runJvmRes dmhHooks 15
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_1_0__inlined_onDispose_1_dispose_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_1_0__inlined_onDispose_1_dispose_prog
         (dmhInit [(0, .heapRef 0)] jh0 { host := h }) =
         some (.unit, endSt) ∧
       endSt.heap.host = { h with appGraphClosed := true } ∧
@@ -933,7 +933,7 @@ theorem uiGraphOnDispose_1_init_equiv (graphId : Nat) :
     let jh0 := (({} : Jvm.JvmHeap DmhExt).allocFast (.instance dmhClsUiGraphDispose [])).2
     ∃ endSt,
       Jvm.runJvmRes dmhHooks 15
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_0_1_0__inlined_onDispose_1_init_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_5_1_0_1_0__inlined_onDispose_1_init_prog
         (dmhInit [(0, .heapRef 0), (1, .ext (.uiGraph graphId))] jh0) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "$uiGraph$inlined" =
@@ -947,7 +947,7 @@ theorem uiGraphOnDispose_1_dispose_equiv (graphId : Nat) (h : DesktopHostState) 
       (.instance dmhClsUiGraphDispose [("$uiGraph$inlined", .ext (.uiGraph graphId))])).2
     ∃ endSt,
       Jvm.runJvmRes dmhHooks 15
-        ComposableSingletons_MainKt_lambda__1161379260_lambda_0_5_1_0_1_0__inlined_onDispose_1_dispose_prog
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_5_1_0_1_0__inlined_onDispose_1_dispose_prog
         (dmhInit [(0, .heapRef 0)] jh0 { host := h }) =
         some (.unit, endSt) ∧
       endSt.heap.host = { h with uiGraphClosed := true } ∧

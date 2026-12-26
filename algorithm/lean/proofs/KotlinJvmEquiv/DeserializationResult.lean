@@ -522,7 +522,7 @@ private theorem dr_reduceLoop_step_body (remFuel : Nat) (acc cur : Nat × DeserR
         have h64 : Jvm.runJvm deserHooks (remFuel + 10) DeserializationResultKt_reduceToSuccessful_prog
             ⟨64, [.heapRef acc.1], locs9, h, ()⟩ =
           Jvm.runJvm deserHooks (remFuel + 9) DeserializationResultKt_reduceToSuccessful_prog
-            ⟨69, [.heapRef acc.1], locs9, h, ()⟩ := rfl
+            ⟨72, [.heapRef acc.1], locs9, h, ()⟩ := rfl
         rw [h64, dr_step_one rfl rfl (dr_step_checkcast hacc rfl)]
         rfl
       exact ⟨_, 26, by simp [locs9, locs8, locs6, Jvm.setLocal],
@@ -559,7 +559,7 @@ private theorem dr_reduceLoop_step_body (remFuel : Nat) (acc cur : Nat × DeserR
           have h58 : Jvm.runJvm deserHooks (remFuel + 8) DeserializationResultKt_reduceToSuccessful_prog
               ⟨58, [.heapRef cur.1], locs9, h, ()⟩ =
             Jvm.runJvm deserHooks (remFuel + 7) DeserializationResultKt_reduceToSuccessful_prog
-              ⟨69, [.heapRef cur.1], locs9, h, ()⟩ := rfl
+              ⟨72, [.heapRef cur.1], locs9, h, ()⟩ := rfl
           rw [h58, dr_step_one rfl rfl (dr_step_checkcast hcur rfl)]
           rfl
         exact ⟨_, 28, by simp [locs9, locs8, locs6, Jvm.setLocal],
@@ -579,7 +579,7 @@ private theorem dr_reduceLoop_step_body (remFuel : Nat) (acc cur : Nat × DeserR
           have h55 : Jvm.runJvm deserHooks (remFuel + 8) DeserializationResultKt_reduceToSuccessful_prog
               ⟨55, [.heapRef acc.1], locs9, h, ()⟩ =
             Jvm.runJvm deserHooks (remFuel + 7) DeserializationResultKt_reduceToSuccessful_prog
-              ⟨69, [.heapRef acc.1], locs9, h, ()⟩ := rfl
+              ⟨72, [.heapRef acc.1], locs9, h, ()⟩ := rfl
           rw [h55, dr_step_one rfl rfl (dr_step_checkcast hacc rfl)]
           rfl
         exact ⟨_, 28, by simp [locs9, locs8, locs6, Jvm.setLocal],
@@ -618,8 +618,8 @@ private theorem dr_reduceLoop_equiv (listAddr itAddr : Nat) (elems : Array DrVal
     simp only [hge, ↓reduceIte]
     rw [dr_step_ifeq_zero rfl]
     rw [dr_step_one rfl rfl (dr_step_aload hl4)]
-    have hcast : Jvm.stepInstr deserHooks (.checkcast deserCls) ⟨79, [.heapRef acc.1], locs, h, ()⟩ =
-        .inl (some ⟨80, [.heapRef acc.1], locs, h, ()⟩) := by
+    have hcast : Jvm.stepInstr deserHooks (.checkcast deserCls) ⟨85, [.heapRef acc.1], locs, h, ()⟩ =
+        .inl (some ⟨86, [.heapRef acc.1], locs, h, ()⟩) := by
       cases ha : acc.2 <;> rw [ha] at hacc
       · exact dr_step_checkcast hacc rfl
       · exact dr_step_checkcast hacc rfl

@@ -82,8 +82,8 @@ def esExplicitDisp
         if target == esSingletonLam264Sig then
           let st0 := Jvm.initJvmState [(0, comp), (1, chg)] (.i32 0) hp jh
           match Jvm.runJvmResFast (esBaseHooks) 60
-              ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog 0
-              ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog st0 with
+              ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog 0
+              ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog st0 with
           | some (_, endSt) => some (endSt.jvmHeap, endSt.heap)
           | none => none
         else none

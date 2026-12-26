@@ -334,8 +334,8 @@ private theorem step_rayMarchLoop_call {pc accAddr : Nat}
         curX.toInt32 curY.toInt32 acc
       let res := jh.alloc (.objArray cls (encodeCoordPairs out))
       .inl (some { pc := pc + 1, stack := .heapRef res.1 :: rest, locals := locs, jvmHeap := res.2, heap := hp }) := by
-  unfold Jvm.stepInstr
-  simp [Jvm.stepInvokeStaticGeneric, stepIntOffsetStatic, Jvm.JvmVal.asI32?, Jvm.JvmVal.asF64?, hheap, hbound, hdec]
+  change geomHooks.stepInvokeStatic _ _ _ _ = _
+  simp [stepIntOffsetStatic, Jvm.JvmVal.asI32?, Jvm.JvmVal.asF64?, hheap, hbound, hdec]
 
 private def geoDcmpg (a b : Float) : UInt32 :=
   if a < b then 4294967295 else if a == b then 0 else 1

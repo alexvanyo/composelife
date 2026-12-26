@@ -68,13 +68,13 @@ def navLam15Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt.ActionCardNavigationBar$lambda$1$5:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def navSingSpeedSig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt.lambda_1867934115$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt._get_lambda_1867934115_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def navSingEditSig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt.lambda_1605994714$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt._get_lambda_1605994714_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def navSingSettingsSig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt.lambda__476556645$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt._get_lambda__476556645_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def speedClickCls : String :=
   "com/alexvanyo/composelife/ui/app/action/ActionCardNavigationBarKt$ActionCardNavigationBar$1$1$1"
@@ -493,6 +493,10 @@ def navBarHooks
         match cls, field with
         | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "INSTANCE" =>
           some (.ext (.user .singletonsObj))
+        | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "lambda$1867934115"
+        | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "lambda$1605994714"
+        | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt", "lambda$-476556645" =>
+          some .null
         | "com/alexvanyo/composelife/ui/app/resources/Strings", "INSTANCE" =>
           some (.ext (.user .stringsSingleton))
         | "com/alexvanyo/composelife/parameterizedstring/ParameterizedString", "$stable" =>
@@ -512,16 +516,43 @@ def navBarHooks
         some (some (.ext (.user (.tabDest tab))), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
           "getLambda$1867934115$ComposeLife_ui_app", _, [.ext (.user .singletonsObj)] =>
-        let (id, hp') := allocLambda st.heap navSingSpeedSig []
-        some (some (.ext (.composableLambda 1867934115 navSingSpeedSig id)), st.jvmHeap, hp')
+        match st.jvmHeap.getStatic?
+            "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt"
+            "lambda$1867934115" with
+        | some v => some (some v, st.jvmHeap, st.heap)
+        | none =>
+          let (id, hp') := allocLambda st.heap navSingSpeedSig []
+          let v : NavBarVal := .ext (.composableLambda 1867934115 navSingSpeedSig id)
+          let jh' := st.jvmHeap.setStatic
+            "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt"
+            "lambda$1867934115" v
+          some (some v, jh', hp')
       | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
           "getLambda$1605994714$ComposeLife_ui_app", _, [.ext (.user .singletonsObj)] =>
-        let (id, hp') := allocLambda st.heap navSingEditSig []
-        some (some (.ext (.composableLambda 1605994714 navSingEditSig id)), st.jvmHeap, hp')
+        match st.jvmHeap.getStatic?
+            "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt"
+            "lambda$1605994714" with
+        | some v => some (some v, st.jvmHeap, st.heap)
+        | none =>
+          let (id, hp') := allocLambda st.heap navSingEditSig []
+          let v : NavBarVal := .ext (.composableLambda 1605994714 navSingEditSig id)
+          let jh' := st.jvmHeap.setStatic
+            "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt"
+            "lambda$1605994714" v
+          some (some v, jh', hp')
       | "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
           "getLambda$-476556645$ComposeLife_ui_app", _, [.ext (.user .singletonsObj)] =>
-        let (id, hp') := allocLambda st.heap navSingSettingsSig []
-        some (some (.ext (.composableLambda 3818410651 navSingSettingsSig id)), st.jvmHeap, hp')
+        match st.jvmHeap.getStatic?
+            "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt"
+            "lambda$-476556645" with
+        | some v => some (some v, st.jvmHeap, st.heap)
+        | none =>
+          let (id, hp') := allocLambda st.heap navSingSettingsSig []
+          let v : NavBarVal := .ext (.composableLambda 3818410651 navSingSettingsSig id)
+          let jh' := st.jvmHeap.setStatic
+            "com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt"
+            "lambda$-476556645" v
+          some (some v, jh', hp')
       | cls, "invoke", "()V", [selfVal] =>
         let prog? : Option (List Jvm.JvmInstr) :=
           if cls == speedClickCls then some ActionCardNavigationBarKt_ActionCardNavigationBar_1_1_1_invoke_prog
@@ -615,13 +646,13 @@ def navBarExecIcon (target : String) (caps : List NavBarVal)
   match caps with
   | [] =>
     if target == navSingSpeedSig then
-      runProg 100 ComposableSingletons_ActionCardNavigationBarKt_lambda_1867934115_lambda_0_prog
+      runProg 100 ComposableSingletons_ActionCardNavigationBarKt__get_lambda_1867934115__lambda_0_prog
         [(0, .ext .composer), (1, .i32 0)]
     else if target == navSingEditSig then
-      runProg 100 ComposableSingletons_ActionCardNavigationBarKt_lambda_1605994714_lambda_0_prog
+      runProg 100 ComposableSingletons_ActionCardNavigationBarKt__get_lambda_1605994714__lambda_0_prog
         [(0, .ext .composer), (1, .i32 0)]
     else if target == navSingSettingsSig then
-      runProg 100 ComposableSingletons_ActionCardNavigationBarKt_lambda__476556645_lambda_0_prog
+      runProg 100 ComposableSingletons_ActionCardNavigationBarKt__get_lambda__476556645__lambda_0_prog
         [(0, .ext .composer), (1, .i32 0)]
     else none
   | [selVal] =>
@@ -674,7 +705,7 @@ def navBarInitState (tab : ActionCardTab) (isElevated : Bool)
 
 theorem navBar_singSpeed_equiv :
     ∃ endSt,
-      Jvm.runJvmRes navBarBaseHooks 100 ComposableSingletons_ActionCardNavigationBarKt_lambda_1867934115_lambda_0_prog
+      Jvm.runJvmRes navBarBaseHooks 100 ComposableSingletons_ActionCardNavigationBarKt__get_lambda_1867934115__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.text "Speed" []] :=
@@ -682,7 +713,7 @@ theorem navBar_singSpeed_equiv :
 
 theorem navBar_singEdit_equiv :
     ∃ endSt,
-      Jvm.runJvmRes navBarBaseHooks 100 ComposableSingletons_ActionCardNavigationBarKt_lambda_1605994714_lambda_0_prog
+      Jvm.runJvmRes navBarBaseHooks 100 ComposableSingletons_ActionCardNavigationBarKt__get_lambda_1605994714__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.text "Edit" []] :=
@@ -690,7 +721,7 @@ theorem navBar_singEdit_equiv :
 
 theorem navBar_singSettings_equiv :
     ∃ endSt,
-      Jvm.runJvmRes navBarBaseHooks 100 ComposableSingletons_ActionCardNavigationBarKt_lambda__476556645_lambda_0_prog
+      Jvm.runJvmRes navBarBaseHooks 100 ComposableSingletons_ActionCardNavigationBarKt__get_lambda__476556645__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (navBarLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.text "Settings" []] :=
@@ -880,18 +911,18 @@ theorem actionCardNavBar_helpers_equiv (c : UInt64) (tab : ActionCardTab)
     (∃ endSt,
       Jvm.runJvmRes navBarBaseHooks 60 ComposableSingletons_ActionCardNavigationBarKt_clinit_prog
         (initComposeState []) = some (.unit, endSt) ∧
-      Jvm.runJvm navBarBaseHooks 10
+      Jvm.runJvm navBarBaseHooks 20
         ComposableSingletons_ActionCardNavigationBarKt_getLambda_1867934115_ComposeLife_ui_app_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
         some (.ext (.composableLambda 1867934115 navSingSpeedSig 0)) ∧
-      Jvm.runJvm navBarBaseHooks 10
+      Jvm.runJvm navBarBaseHooks 20
         ComposableSingletons_ActionCardNavigationBarKt_getLambda_1605994714_ComposeLife_ui_app_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
-        some (.ext (.composableLambda 1605994714 navSingEditSig 1)) ∧
-      Jvm.runJvm navBarBaseHooks 10
+        some (.ext (.composableLambda 1605994714 navSingEditSig 0)) ∧
+      Jvm.runJvm navBarBaseHooks 20
         ComposableSingletons_ActionCardNavigationBarKt_getLambda__476556645_ComposeLife_ui_app_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
-        some (.ext (.composableLambda 3818410651 navSingSettingsSig 2))) := by
+        some (.ext (.composableLambda 3818410651 navSingSettingsSig 0))) := by
   cases tab <;> cases isElevated <;> exact ⟨rfl, ⟨_, rfl, rfl, rfl⟩, rfl, ⟨_, rfl, rfl, rfl, rfl⟩⟩
 
 end UiApp.KotlinJvmVerification

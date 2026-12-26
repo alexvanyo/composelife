@@ -146,7 +146,7 @@ private theorem mkSimpleHooks_stepInvokeSpecial_void {Ext Heap : Type}
   rw [hpop]; dsimp only; rw [hcall]
 
 set_option maxHeartbeats 600000 in
-private theorem hl_withCell_pc6_to_57
+private theorem hl_withCell_pc6_to_47
     (curAddr : Nat) (off target : UInt64) (lv : UInt32) (sz : UInt64) (tag : Nat)
     (hp : HLBridgeHeap) (jh : Jvm.JvmHeap HLBridgeExt) (locs : Nat → HLVal) (f : Nat)
     (h0obj : ∃ fs, jh.get? 0 = some (.instance hlStateCls fs))
@@ -165,8 +165,8 @@ private theorem hl_withCell_pc6_to_57
       locs' 4 = .heapRef curAddr ∧ locs' 10 = .i64 rel ∧
       Jvm.runJvmResFast hlBridgeHooks (f + 50) HashLifeCellState_withCell_prog 6
         (HashLifeCellState_withCell_prog.drop 6) ⟨6, [], locs, jh, hp⟩ =
-      Jvm.runJvmResFast hlBridgeHooks remF HashLifeCellState_withCell_prog 57
-        (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 (if inside then 0 else 1)], locs', jh, hp⟩ := by
+      Jvm.runJvmResFast hlBridgeHooks remF HashLifeCellState_withCell_prog 47
+        (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 (if inside then 0 else 1)], locs', jh, hp⟩ := by
   dsimp only
   obtain ⟨fs0, hfs0⟩ := h0obj
   let rel := subIntOffset target off
@@ -247,14 +247,14 @@ private theorem hl_withCell_pc6_to_57
   have hl29_4 : l29 4 = .heapRef curAddr := by simp [l29, l10, Jvm.setLocal, h4]
   have hl29_10 : l29 10 = .i64 rel := by simp [l29, l10, Jvm.setLocal]
   cases hrx0 : rx.toBitVec.slt (0 : UInt32).toBitVec
-  · -- 0 <= rx: PC 29 if_icmpgt 37 falls through
+  · -- 0 <= rx: PC 29 if_icmpgt 44 falls through
     cases hrxD : rx.toBitVec.slt dim.toBitVec
-    · -- rx >= dim: PC 32 if_icmpge 35 branches -> 0 -> ifeq 54 -> 1
-      refine ⟨f + 18, l29, by omega, hl29_0, hl29_1, hl29_3, hl29_4, hl29_10, ?_⟩
+    · -- rx >= dim: PC 32 if_icmpge 44 branches -> 1 -> goto 47
+      refine ⟨f + 21, l29, by omega, hl29_0, hl29_1, hl29_3, hl29_4, hl29_10, ?_⟩
       have hinF : (hlInDim rx dim && hlInDim ry dim) = false := by
         simp [hlInDim, hrxD]
-      change _ = Jvm.runJvmResFast hlBridgeHooks (f + 18) HashLifeCellState_withCell_prog 57
-        (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l29, jh, hp⟩
+      change _ = Jvm.runJvmResFast hlBridgeHooks (f + 21) HashLifeCellState_withCell_prog 47
+        (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l29, jh, hp⟩
       rw [hinF]
       rw [h6_29]; conv => lhs; arg 5; whnf
       rw [show f + 27 = (f + 26) + 1 by omega, hl_fast_if_icmpgt_fallthrough hrx0]
@@ -262,118 +262,118 @@ private theorem hl_withCell_pc6_to_57
       rw [show f + 25 = (f + 24) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l29, Jvm.setLocal]; rfl)) rfl]
       rw [show f + 24 = (f + 23) + 1 by omega, hl_fast_if_icmpge_branch (hsge_of_slt_false rx dim hrxD)]
       have ht (k : Nat) :
-          Jvm.runJvmResFast hlBridgeHooks (k + 5) HashLifeCellState_withCell_prog 35
-            (HashLifeCellState_withCell_prog.drop 35) ⟨35, [], l29, jh, hp⟩ =
-          Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 57
-            (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 1], l29, jh, hp⟩ := rfl
-      rw [show f + 23 = (f + 18) + 5 by omega]
-      exact ht (f + 18)
+          Jvm.runJvmResFast hlBridgeHooks (k + 2) HashLifeCellState_withCell_prog 44
+            (HashLifeCellState_withCell_prog.drop 44) ⟨44, [], l29, jh, hp⟩ =
+          Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 47
+            (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 1], l29, jh, hp⟩ := rfl
+      rw [show f + 23 = (f + 21) + 2 by omega]
+      exact ht (f + 21)
     · -- 0 <= rx < dim: check Y
-      let l44 := Jvm.setLocal l29 9 (.i32 ry)
-      have hl44_0 : l44 0 = .heapRef 0 := by simp [l44, hl29_0, Jvm.setLocal]
-      have hl44_1 : l44 1 = .i64 target := by simp [l44, hl29_1, Jvm.setLocal]
-      have hl44_3 : l44 3 = locs 3 := by simp [l44, hl29_3, Jvm.setLocal]
-      have hl44_4 : l44 4 = .heapRef curAddr := by simp [l44, hl29_4, Jvm.setLocal]
-      have hl44_10 : l44 10 = .i64 rel := by simp [l44, hl29_10, Jvm.setLocal]
-      have h29_44 :
+      let l39 := Jvm.setLocal l29 9 (.i32 ry)
+      have hl39_0 : l39 0 = .heapRef 0 := by simp [l39, hl29_0, Jvm.setLocal]
+      have hl39_1 : l39 1 = .i64 target := by simp [l39, hl29_1, Jvm.setLocal]
+      have hl39_3 : l39 3 = locs 3 := by simp [l39, hl29_3, Jvm.setLocal]
+      have hl39_4 : l39 4 = .heapRef curAddr := by simp [l39, hl29_4, Jvm.setLocal]
+      have hl39_10 : l39 10 = .i64 rel := by simp [l39, hl29_10, Jvm.setLocal]
+      have h29_39 :
           Jvm.runJvmResFast hlBridgeHooks (f + 27) HashLifeCellState_withCell_prog 29
             (HashLifeCellState_withCell_prog.drop 29) ⟨29, [.i32 rx, .i32 0], l29, jh, hp⟩ =
-          Jvm.runJvmResFast hlBridgeHooks (f + 15) HashLifeCellState_withCell_prog 44
-            (HashLifeCellState_withCell_prog.drop 44) ⟨44, [.i32 ry, .i32 0], l44, jh, hp⟩ := by
+          Jvm.runJvmResFast hlBridgeHooks (f + 17) HashLifeCellState_withCell_prog 39
+            (HashLifeCellState_withCell_prog.drop 39) ⟨39, [.i32 ry, .i32 0], l39, jh, hp⟩ := by
         conv => lhs; arg 5; whnf
         rw [show f + 27 = (f + 26) + 1 by omega, hl_fast_if_icmpgt_fallthrough hrx0]
         rw [show f + 26 = (f + 25) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l29, Jvm.setLocal]; rfl)) rfl]
         rw [show f + 25 = (f + 24) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l29, Jvm.setLocal]; rfl)) rfl]
         rw [show f + 24 = (f + 23) + 1 by omega, hl_fast_if_icmpge_fallthrough (hsge_of_slt_true rx dim hrxD)]
         have ht (k : Nat) :
-            Jvm.runJvmResFast hlBridgeHooks (k + 8) HashLifeCellState_withCell_prog 33
+            Jvm.runJvmResFast hlBridgeHooks (k + 6) HashLifeCellState_withCell_prog 33
               (HashLifeCellState_withCell_prog.drop 33) ⟨33, [], l29, jh, hp⟩ =
-            Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 44
-              (HashLifeCellState_withCell_prog.drop 44) ⟨44, [.i32 ry, .i32 0], l44, jh, hp⟩ := rfl
+            Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 39
+              (HashLifeCellState_withCell_prog.drop 39) ⟨39, [.i32 ry, .i32 0], l39, jh, hp⟩ := rfl
         change Jvm.runJvmResFast hlBridgeHooks (f + 23) HashLifeCellState_withCell_prog 33
           (HashLifeCellState_withCell_prog.drop 33) _ = _
-        rw [show f + 23 = (f + 15) + 8 by omega]
-        exact ht (f + 15)
+        rw [show f + 23 = (f + 17) + 6 by omega]
+        exact ht (f + 17)
       cases hry0 : ry.toBitVec.slt (0 : UInt32).toBitVec
       · cases hryD : ry.toBitVec.slt dim.toBitVec
         · -- ry >= dim
-          refine ⟨f + 6, l44, by omega, hl44_0, hl44_1, hl44_3, hl44_4, hl44_10, ?_⟩
+          refine ⟨f + 11, l39, by omega, hl39_0, hl39_1, hl39_3, hl39_4, hl39_10, ?_⟩
           have hinF : (hlInDim rx dim && hlInDim ry dim) = false := by
             simp [hlInDim, hryD]
-          change _ = Jvm.runJvmResFast hlBridgeHooks (f + 6) HashLifeCellState_withCell_prog 57
-            (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l44, jh, hp⟩
+          change _ = Jvm.runJvmResFast hlBridgeHooks (f + 11) HashLifeCellState_withCell_prog 47
+            (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l39, jh, hp⟩
           rw [hinF]
-          rw [h6_29, h29_44]; conv => lhs; arg 5; whnf
-          rw [show f + 15 = (f + 14) + 1 by omega, hl_fast_if_icmpgt_fallthrough hry0]
-          rw [show f + 14 = (f + 13) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l44, Jvm.setLocal]; rfl)) rfl]
-          rw [show f + 13 = (f + 12) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l44, l29, Jvm.setLocal]; rfl)) rfl]
-          rw [show f + 12 = (f + 11) + 1 by omega, hl_fast_if_icmpge_branch (hsge_of_slt_false ry dim hryD)]
+          rw [h6_29, h29_39]; conv => lhs; arg 5; whnf
+          rw [show f + 17 = (f + 16) + 1 by omega, hl_fast_if_icmpgt_fallthrough hry0]
+          rw [show f + 16 = (f + 15) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l39, Jvm.setLocal]; rfl)) rfl]
+          rw [show f + 15 = (f + 14) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l39, l29, Jvm.setLocal]; rfl)) rfl]
+          rw [show f + 14 = (f + 13) + 1 by omega, hl_fast_if_icmpge_branch (hsge_of_slt_false ry dim hryD)]
           have ht (k : Nat) :
-              Jvm.runJvmResFast hlBridgeHooks (k + 5) HashLifeCellState_withCell_prog 50
-                (HashLifeCellState_withCell_prog.drop 50) ⟨50, [], l44, jh, hp⟩ =
-              Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 57
-                (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 1], l44, jh, hp⟩ := rfl
-          rw [show f + 11 = (f + 6) + 5 by omega]
-          exact ht (f + 6)
+              Jvm.runJvmResFast hlBridgeHooks (k + 2) HashLifeCellState_withCell_prog 44
+                (HashLifeCellState_withCell_prog.drop 44) ⟨44, [], l39, jh, hp⟩ =
+              Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 47
+                (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 1], l39, jh, hp⟩ := rfl
+          rw [show f + 13 = (f + 11) + 2 by omega]
+          exact ht (f + 11)
         · -- 0 <= ry < dim: IN BOUNDS!
-          refine ⟨f + 7, l44, by omega, hl44_0, hl44_1, hl44_3, hl44_4, hl44_10, ?_⟩
+          refine ⟨f + 11, l39, by omega, hl39_0, hl39_1, hl39_3, hl39_4, hl39_10, ?_⟩
           have hinT : (hlInDim rx dim && hlInDim ry dim) = true := by
             have hrx0' : rx.toBitVec.slt 0#32 = false := hrx0
             have hry0' : ry.toBitVec.slt 0#32 = false := hry0
             simp [hlInDim, hrx0', hrxD, hry0', hryD]
-          change _ = Jvm.runJvmResFast hlBridgeHooks (f + 7) HashLifeCellState_withCell_prog 57
-            (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l44, jh, hp⟩
+          change _ = Jvm.runJvmResFast hlBridgeHooks (f + 11) HashLifeCellState_withCell_prog 47
+            (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l39, jh, hp⟩
           rw [hinT]
-          rw [h6_29, h29_44]; conv => lhs; arg 5; whnf
-          rw [show f + 15 = (f + 14) + 1 by omega, hl_fast_if_icmpgt_fallthrough hry0]
-          rw [show f + 14 = (f + 13) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l44, Jvm.setLocal]; rfl)) rfl]
-          rw [show f + 13 = (f + 12) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l44, l29, Jvm.setLocal]; rfl)) rfl]
-          rw [show f + 12 = (f + 11) + 1 by omega, hl_fast_if_icmpge_fallthrough (hsge_of_slt_true ry dim hryD)]
+          rw [h6_29, h29_39]; conv => lhs; arg 5; whnf
+          rw [show f + 17 = (f + 16) + 1 by omega, hl_fast_if_icmpgt_fallthrough hry0]
+          rw [show f + 16 = (f + 15) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l39, Jvm.setLocal]; rfl)) rfl]
+          rw [show f + 15 = (f + 14) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [l39, l29, Jvm.setLocal]; rfl)) rfl]
+          rw [show f + 14 = (f + 13) + 1 by omega, hl_fast_if_icmpge_fallthrough (hsge_of_slt_true ry dim hryD)]
           have ht (k : Nat) :
-              Jvm.runJvmResFast hlBridgeHooks (k + 4) HashLifeCellState_withCell_prog 48
-                (HashLifeCellState_withCell_prog.drop 48) ⟨48, [], l44, jh, hp⟩ =
-              Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 57
-                (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 0], l44, jh, hp⟩ := rfl
-          change Jvm.runJvmResFast hlBridgeHooks (f + 11) HashLifeCellState_withCell_prog 48
-            (HashLifeCellState_withCell_prog.drop 48) _ = _
-          rw [show f + 11 = (f + 7) + 4 by omega]
-          exact ht (f + 7)
-      · -- ry < 0: PC 44 if_icmpgt 52 branches -> 0 -> ifne 56 falls through -> 1 -> goto 57
-        refine ⟨f + 10, l44, by omega, hl44_0, hl44_1, hl44_3, hl44_4, hl44_10, ?_⟩
+              Jvm.runJvmResFast hlBridgeHooks (k + 2) HashLifeCellState_withCell_prog 43
+                (HashLifeCellState_withCell_prog.drop 43) ⟨43, [], l39, jh, hp⟩ =
+              Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 47
+                (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 0], l39, jh, hp⟩ := rfl
+          change Jvm.runJvmResFast hlBridgeHooks (f + 13) HashLifeCellState_withCell_prog 43
+            (HashLifeCellState_withCell_prog.drop 43) _ = _
+          rw [show f + 13 = (f + 11) + 2 by omega]
+          exact ht (f + 11)
+      · -- ry < 0: PC 39 if_icmpgt 44 branches -> 1 -> goto 47
+        refine ⟨f + 14, l39, by omega, hl39_0, hl39_1, hl39_3, hl39_4, hl39_10, ?_⟩
         have hinF : (hlInDim rx dim && hlInDim ry dim) = false := by
           have hry0' : ry.toBitVec.slt 0#32 = true := hry0
           simp [hlInDim, hry0']
-        change _ = Jvm.runJvmResFast hlBridgeHooks (f + 10) HashLifeCellState_withCell_prog 57
-          (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l44, jh, hp⟩
+        change _ = Jvm.runJvmResFast hlBridgeHooks (f + 14) HashLifeCellState_withCell_prog 47
+          (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l39, jh, hp⟩
         rw [hinF]
-        rw [h6_29, h29_44]; conv => lhs; arg 5; whnf
-        rw [show f + 15 = (f + 14) + 1 by omega, hl_fast_if_icmpgt_branch hry0]
+        rw [h6_29, h29_39]; conv => lhs; arg 5; whnf
+        rw [show f + 17 = (f + 16) + 1 by omega, hl_fast_if_icmpgt_branch hry0]
         have ht (k : Nat) :
-            Jvm.runJvmResFast hlBridgeHooks (k + 4) HashLifeCellState_withCell_prog 52
-              (HashLifeCellState_withCell_prog.drop 52) ⟨52, [], l44, jh, hp⟩ =
-            Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 57
-              (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 1], l44, jh, hp⟩ := rfl
-        rw [show f + 14 = (f + 10) + 4 by omega]
-        exact ht (f + 10)
-  · -- rx < 0: PC 29 if_icmpgt 37 branches -> 0 -> ifeq 54 branches -> 1 -> goto 57
-    refine ⟨f + 22, l29, by omega, hl29_0, hl29_1, hl29_3, hl29_4, hl29_10, ?_⟩
+            Jvm.runJvmResFast hlBridgeHooks (k + 2) HashLifeCellState_withCell_prog 44
+              (HashLifeCellState_withCell_prog.drop 44) ⟨44, [], l39, jh, hp⟩ =
+            Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 47
+              (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 1], l39, jh, hp⟩ := rfl
+        rw [show f + 16 = (f + 14) + 2 by omega]
+        exact ht (f + 14)
+  · -- rx < 0: PC 29 if_icmpgt 44 branches -> 1 -> goto 47
+    refine ⟨f + 24, l29, by omega, hl29_0, hl29_1, hl29_3, hl29_4, hl29_10, ?_⟩
     have hinF : (hlInDim rx dim && hlInDim ry dim) = false := by
       have hrx0' : rx.toBitVec.slt 0#32 = true := hrx0
       simp [hlInDim, hrx0']
-    change _ = Jvm.runJvmResFast hlBridgeHooks (f + 22) HashLifeCellState_withCell_prog 57
-      (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l29, jh, hp⟩
+    change _ = Jvm.runJvmResFast hlBridgeHooks (f + 24) HashLifeCellState_withCell_prog 47
+      (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 (if hlInDim rx dim && hlInDim ry dim then 0 else 1)], l29, jh, hp⟩
     rw [hinF]
     rw [h6_29]; conv => lhs; arg 5; whnf
     rw [show f + 27 = (f + 26) + 1 by omega, hl_fast_if_icmpgt_branch hrx0]
     have ht (k : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (k + 4) HashLifeCellState_withCell_prog 37
-          (HashLifeCellState_withCell_prog.drop 37) ⟨37, [], l29, jh, hp⟩ =
-        Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 57
-          (HashLifeCellState_withCell_prog.drop 57) ⟨57, [.i32 1], l29, jh, hp⟩ := rfl
-    rw [show f + 26 = (f + 22) + 4 by omega]
-    exact ht (f + 22)
+        Jvm.runJvmResFast hlBridgeHooks (k + 2) HashLifeCellState_withCell_prog 44
+          (HashLifeCellState_withCell_prog.drop 44) ⟨44, [], l29, jh, hp⟩ =
+        Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 47
+          (HashLifeCellState_withCell_prog.drop 47) ⟨47, [.i32 1], l29, jh, hp⟩ := rfl
+    rw [show f + 26 = (f + 24) + 2 by omega]
+    exact ht (f + 24)
 
-private theorem hl_withCell_pc63_to_end
+private theorem hl_withCell_pc53_to_end
     (curAddr : Nat) (off target : UInt64) (lv : UInt32) (sz : UInt64) (tag : Nat) (isAlive : Bool)
     (hp : HLBridgeHeap) (jh : Jvm.JvmHeap HLBridgeExt) (locs : Nat → HLVal) (f : Nat)
     (hcur : jh.get? curAddr = some (.instance hlStateCls [("offset", .i64 off), ("macroCell", .ext (.macroCell lv sz tag))]))
@@ -384,8 +384,8 @@ private theorem hl_withCell_pc63_to_end
     let rx := unpackIntOffsetX rel
     let ry := unpackIntOffsetY rel
     ∃ newAddr endSt,
-      Jvm.runJvmResFast hlBridgeHooks (f + 27) HashLifeCellState_withCell_prog 63
-        (HashLifeCellState_withCell_prog.drop 63) ⟨63, [], locs, jh, hp⟩ =
+      Jvm.runJvmResFast hlBridgeHooks (f + 27) HashLifeCellState_withCell_prog 53
+        (HashLifeCellState_withCell_prog.drop 53) ⟨53, [], locs, jh, hp⟩ =
         some (.heapRef newAddr, endSt) ∧
       hlGetField? endSt.jvmHeap newAddr "offset" = some (.i64 off) ∧
       hlGetField? endSt.jvmHeap newAddr "macroCell" =
@@ -415,8 +415,8 @@ private theorem hl_withCell_pc63_to_end
   have hinitStep : ∀ (stk : List HLVal) (ls : Nat → HLVal),
       Jvm.stepInstr hlBridgeHooks
         (.invokespecial "com/alexvanyo/composelife/model/HashLifeCellState" "<init>" "(JLcom/alexvanyo/composelife/model/MacroCell;Lkotlin/jvm/internal/DefaultConstructorMarker;)V")
-        ⟨86, .null :: .ext mc' :: .i64 off :: .heapRef newAddr :: stk, ls, jh1, hp⟩ =
-      .inl (some ⟨87, stk, ls, jh2, hp⟩) := fun stk ls => by
+        ⟨76, .null :: .ext mc' :: .i64 off :: .heapRef newAddr :: stk, ls, jh1, hp⟩ =
+      .inl (some ⟨77, stk, ls, jh2, hp⟩) := fun stk ls => by
     unfold Jvm.stepInstr Jvm.stepInvokeSpecialGeneric hlBridgeHooks
     have hcond : (hlHasClass jh1 newAddr hlStateCls && isMacroCellExt mc') = true := by
       simp [hlHasClass, hget_new, isMacroCellExt, mc']
@@ -427,8 +427,8 @@ private theorem hl_withCell_pc63_to_end
       (args := [.heapRef newAddr, .i64 off, .ext mc', .null]) (rest := stk) rfl hite
   have hcastEnd : ∀ (ls : Nat → HLVal),
       Jvm.stepInstr hlBridgeHooks (.checkcast "com/alexvanyo/composelife/model/CellState")
-        ⟨87, [.heapRef newAddr], ls, jh2, hp⟩ =
-      .inl (some ⟨88, [.heapRef newAddr], ls, jh2, hp⟩) := fun ls => by
+        ⟨77, [.heapRef newAddr], ls, jh2, hp⟩ =
+      .inl (some ⟨78, [.heapRef newAddr], ls, jh2, hp⟩) := fun ls => by
     unfold Jvm.stepInstr Jvm.evalCheckCast Jvm.JvmHeap.checkCast Jvm.JvmHeap.checkInstanceOf
     dsimp only
     rw [hget2]; rfl
@@ -436,29 +436,29 @@ private theorem hl_withCell_pc63_to_end
       Jvm.stepInstr hlBridgeHooks
         (.invokestatic "com/alexvanyo/composelife/model/MacroCellKt" "withCell"
           "(Lcom/alexvanyo/composelife/model/MacroCell;IIZ)Lcom/alexvanyo/composelife/model/MacroCell;")
-        ⟨84, .i32 (if isAlive then 1 else 0) :: .i32 ry :: .i32 rx :: .ext (.macroCell lv sz tag) :: stk, ls, jh1, hp⟩ =
-      .inl (some ⟨85, .ext mc' :: stk, ls, jh1, hp⟩) := fun stk ls => by
+        ⟨74, .i32 (if isAlive then 1 else 0) :: .i32 ry :: .i32 rx :: .ext (.macroCell lv sz tag) :: stk, ls, jh1, hp⟩ =
+      .inl (some ⟨75, .ext mc' :: stk, ls, jh1, hp⟩) := fun stk ls => by
     cases isAlive <;> rfl
-  let ls88 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs
+  let ls78 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs
     5 (.ext (.macroCell lv sz tag))) 6 (.i64 rel)) 8 (.i32 (if isAlive then 1 else 0))) 9 (.i32 0)
   have hrun :
-      Jvm.runJvmResFast hlBridgeHooks (f + 27) HashLifeCellState_withCell_prog 63
-        (HashLifeCellState_withCell_prog.drop 63) ⟨63, [], locs, jh, hp⟩ =
-        some (.heapRef newAddr, ⟨88, [.heapRef newAddr], ls88, jh2, hp⟩) := by
-    have h63_75 :
-        Jvm.runJvmResFast hlBridgeHooks (f + 27) HashLifeCellState_withCell_prog 63
-          (HashLifeCellState_withCell_prog.drop 63) ⟨63, [], locs, jh, hp⟩ =
-        Jvm.runJvmResFast hlBridgeHooks (f + 15) HashLifeCellState_withCell_prog 75
-          (HashLifeCellState_withCell_prog.drop 75)
-          ⟨75, [.i32 (if isAlive then 1 else 0), .i64 off, .heapRef newAddr, .heapRef newAddr],
+      Jvm.runJvmResFast hlBridgeHooks (f + 27) HashLifeCellState_withCell_prog 53
+        (HashLifeCellState_withCell_prog.drop 53) ⟨53, [], locs, jh, hp⟩ =
+        some (.heapRef newAddr, ⟨78, [.heapRef newAddr], ls78, jh2, hp⟩) := by
+    have h53_65 :
+        Jvm.runJvmResFast hlBridgeHooks (f + 27) HashLifeCellState_withCell_prog 53
+          (HashLifeCellState_withCell_prog.drop 53) ⟨53, [], locs, jh, hp⟩ =
+        Jvm.runJvmResFast hlBridgeHooks (f + 15) HashLifeCellState_withCell_prog 65
+          (HashLifeCellState_withCell_prog.drop 65)
+          ⟨65, [.i32 (if isAlive then 1 else 0), .i64 off, .heapRef newAddr, .heapRef newAddr],
             Jvm.setLocal (Jvm.setLocal locs 5 (.ext (.macroCell lv sz tag))) 6 (.i64 rel), jh1, hp⟩ := by
-      have h63_65 (k : Nat) :
-          Jvm.runJvmResFast hlBridgeHooks (k + 2) HashLifeCellState_withCell_prog 63
-            (HashLifeCellState_withCell_prog.drop 63) ⟨63, [], locs, jh, hp⟩ =
-          Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 65
-            (HashLifeCellState_withCell_prog.drop 65)
-            ⟨65, [.heapRef newAddr, .heapRef newAddr], locs, jh1, hp⟩ := rfl
-      rw [show f + 27 = (f + 25) + 2 by omega, h63_65 (f + 25)]
+      have h53_55 (k : Nat) :
+          Jvm.runJvmResFast hlBridgeHooks (k + 2) HashLifeCellState_withCell_prog 53
+            (HashLifeCellState_withCell_prog.drop 53) ⟨53, [], locs, jh, hp⟩ =
+          Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 55
+            (HashLifeCellState_withCell_prog.drop 55)
+            ⟨55, [.heapRef newAddr, .heapRef newAddr], locs, jh1, hp⟩ := rfl
+      rw [show f + 27 = (f + 25) + 2 by omega, h53_55 (f + 25)]
       conv => lhs; arg 5; whnf
       rw [show f + 25 = (f + 24) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h4) rfl]
       rw [show f + 24 = (f + 23) + 1 by omega, hl_fast_step rfl (by simp) (hl_checkcast_hlState hcur1) rfl]
@@ -471,16 +471,16 @@ private theorem hl_withCell_pc63_to_end
       rw [show f + 17 = (f + 16) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
       rw [show f + 16 = (f + 15) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iload (by simp [Jvm.setLocal, h3]; rfl)) rfl]
       rfl
-    have h75_84 (k : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (k + 9) HashLifeCellState_withCell_prog 75
-          (HashLifeCellState_withCell_prog.drop 75)
-          ⟨75, [.i32 (if isAlive then 1 else 0), .i64 off, .heapRef newAddr, .heapRef newAddr],
+    have h65_74 (k : Nat) :
+        Jvm.runJvmResFast hlBridgeHooks (k + 9) HashLifeCellState_withCell_prog 65
+          (HashLifeCellState_withCell_prog.drop 65)
+          ⟨65, [.i32 (if isAlive then 1 else 0), .i64 off, .heapRef newAddr, .heapRef newAddr],
             Jvm.setLocal (Jvm.setLocal locs 5 (.ext (.macroCell lv sz tag))) 6 (.i64 rel), jh1, hp⟩ =
-        Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 84
-          (HashLifeCellState_withCell_prog.drop 84)
-          ⟨84, [.i32 (if isAlive then 1 else 0), .i32 ry, .i32 rx, .ext (.macroCell lv sz tag),
-                .i64 off, .heapRef newAddr, .heapRef newAddr], ls88, jh1, hp⟩ := rfl
-    rw [h63_75, show f + 15 = (f + 6) + 9 by omega, h75_84 (f + 6)]
+        Jvm.runJvmResFast hlBridgeHooks k HashLifeCellState_withCell_prog 74
+          (HashLifeCellState_withCell_prog.drop 74)
+          ⟨74, [.i32 (if isAlive then 1 else 0), .i32 ry, .i32 rx, .ext (.macroCell lv sz tag),
+                .i64 off, .heapRef newAddr, .heapRef newAddr], ls78, jh1, hp⟩ := rfl
+    rw [h53_65, show f + 15 = (f + 6) + 9 by omega, h65_74 (f + 6)]
     conv => lhs; arg 5; whnf
     rw [show f + 6 = (f + 5) + 1 by omega, hl_fast_step rfl (by simp) (hwithCellStep _ _) rfl]
     rw [show f + 5 = (f + 4) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
@@ -521,15 +521,15 @@ private theorem hl_withCell_loop (n : Nat) :
   | zero =>
     intro curAddr off target lv sz tag isAlive hp jh locs extra h0obj hcur h0 h1 h3 h4 _ hin
     dsimp only [hlExpandIter] at hin ⊢
-    obtain ⟨remF, locs', hremF, _, _, h3', h4', h10', h57⟩ :=
-      hl_withCell_pc6_to_57 curAddr off target lv sz tag hp jh locs (34 + extra) h0obj hcur h0 h1 h4
-    rw [hin] at h57
-    simp only [↓reduceIte] at h57
+    obtain ⟨remF, locs', hremF, _, _, h3', h4', h10', h47⟩ :=
+      hl_withCell_pc6_to_47 curAddr off target lv sz tag hp jh locs (34 + extra) h0obj hcur h0 h1 h4
+    rw [hin] at h47
+    simp only [↓reduceIte] at h47
     obtain ⟨newAddr, endSt, hend, hoff, hmc⟩ :=
-      hl_withCell_pc63_to_end curAddr off target lv sz tag isAlive hp jh locs' (remF - 28)
+      hl_withCell_pc53_to_end curAddr off target lv sz tag isAlive hp jh locs' (remF - 28)
         hcur (h3'.trans h3) h4' h10'
     refine ⟨newAddr, endSt, ?_, hoff, hmc⟩
-    rw [show 56 * (0 + 1) + 28 + extra = (34 + extra) + 50 by omega, h57]
+    rw [show 56 * (0 + 1) + 28 + extra = (34 + extra) + 50 by omega, h47]
     conv => lhs; arg 5; whnf
     rw [show remF = (remF - 28 + 27) + 1 by omega, Jvm.runJvmResFast_ifeq_branch hlBridgeHooks rfl]
     exact hend
@@ -537,10 +537,10 @@ private theorem hl_withCell_loop (n : Nat) :
     intro curAddr off target lv sz tag isAlive hp jh locs extra h0obj hcur h0 h1 h3 h4 hout hin
     have hout0 := hout 0 (Nat.zero_lt_succ k)
     dsimp only [hlExpandIter] at hout0
-    obtain ⟨remF, locs', hremF, h0', h1', h3', h4', _, h57⟩ :=
-      hl_withCell_pc6_to_57 curAddr off target lv sz tag hp jh locs (56 * (k + 1) + 34 + extra) h0obj hcur h0 h1 h4
-    rw [hout0] at h57
-    simp only [Bool.false_eq_true, ↓reduceIte] at h57
+    obtain ⟨remF, locs', hremF, h0', h1', h3', h4', _, h47⟩ :=
+      hl_withCell_pc6_to_47 curAddr off target lv sz tag hp jh locs (56 * (k + 1) + 34 + extra) h0obj hcur h0 h1 h4
+    rw [hout0] at h47
+    simp only [Bool.false_eq_true, ↓reduceIte] at h47
     let nextOff := hashLifeExpandOffset off lv
     let nextLv := lv + 2
     let nextTag := hp.expandTag tag
@@ -568,7 +568,7 @@ private theorem hl_withCell_loop (n : Nat) :
         (fun j hj => hout (j + 1) (Nat.succ_lt_succ hj))
         (by simpa [hlExpandIter] using hin)
     refine ⟨newAddr, endSt, ?_, hoff, hmc⟩
-    rw [show 56 * (k + 1 + 1) + 28 + extra = (56 * (k + 1) + 34 + extra) + 50 by omega, h57]
+    rw [show 56 * (k + 1 + 1) + 28 + extra = (56 * (k + 1) + 34 + extra) + 50 by omega, h47]
     conv => lhs; arg 5; whnf
     rw [show remF = (remF - 1) + 1 by omega, Jvm.runJvmResFast_ifeq_fallthrough hlBridgeHooks (by decide)]
     rw [show remF - 1 = (remF - 2) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h4') rfl]
@@ -1355,14 +1355,14 @@ private theorem hl_containsAll_inBounds_loop
                   hlInDim (unpackIntOffsetY p) ((1 : UInt32) <<< lv) = true) →
       ∃ locs',
         (∀ i, i ≤ 4 → locs' i = locs i) ∧
-        Jvm.runJvmResFast hlBridgeHooks (f + 46 * rem.length + 5) MacroCell_jbKt_containsAll_1_prog 58
-          (MacroCell_jbKt_containsAll_1_prog.drop 58)
-          ⟨58, [], locs, {},
+        Jvm.runJvmResFast hlBridgeHooks (f + 42 * rem.length + 5) MacroCell_jbKt_containsAll_1_prog 54
+          (MacroCell_jbKt_containsAll_1_prog.drop 54)
+          ⟨54, [], locs, {},
             { iters := [(0, rem.map (fun p => .ext (.boxedOffset p)))],
               nextIterId := 1, containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 118
-          (MacroCell_jbKt_containsAll_1_prog.drop 118)
-          ⟨118, [], locs', {}, { iters := [(0, [])], nextIterId := 1, containsAllFn := cFn }⟩
+        Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 104
+          (MacroCell_jbKt_containsAll_1_prog.drop 104)
+          ⟨104, [], locs', {}, { iters := [(0, [])], nextIterId := 1, containsAllFn := cFn }⟩
   | [], locs, f, _, h5, _ => by
     refine ⟨locs, fun _ _ => rfl, ?_⟩
     have hlocs : locs = Jvm.setLocal locs 5 (.ext (.iterRef 0)) := by
@@ -1388,14 +1388,14 @@ private theorem hl_containsAll_inBounds_loop
       funext i; unfold Jvm.setLocal
       rcases i with _ | _ | _ | _ | _ | _ | n <;> simp_all
     have hstep1 (g : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (g + 21) MacroCell_jbKt_containsAll_1_prog 58
-          (MacroCell_jbKt_containsAll_1_prog.drop 58)
-          ⟨58, [], Jvm.setLocal (Jvm.setLocal locs 2 (.i32 lv)) 5 (.ext (.iterRef 0)), {},
+        Jvm.runJvmResFast hlBridgeHooks (g + 21) MacroCell_jbKt_containsAll_1_prog 54
+          (MacroCell_jbKt_containsAll_1_prog.drop 54)
+          ⟨54, [], Jvm.setLocal (Jvm.setLocal locs 2 (.i32 lv)) 5 (.ext (.iterRef 0)), {},
             { iters := [(0, .ext (.boxedOffset p) :: rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 79
-          (MacroCell_jbKt_containsAll_1_prog.drop 79)
-          ⟨79, [.i32 (unpackIntOffsetX p), .i32 0],
+        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 75
+          (MacroCell_jbKt_containsAll_1_prog.drop 75)
+          ⟨75, [.i32 (unpackIntOffsetX p), .i32 0],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
               (Jvm.setLocal (Jvm.setLocal locs 2 (.i32 lv)) 5 (.ext (.iterRef 0)))
               6 (.ext (.boxedOffset p))) 7 (.i64 p)) 9 (.i32 0)) 10 (.i32 ((1 : UInt32) <<< (lv &&& 31))))
@@ -1404,50 +1404,50 @@ private theorem hl_containsAll_inBounds_loop
             { iters := [(0, rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ := rfl
     have hstep2 (g : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (g + 2) MacroCell_jbKt_containsAll_1_prog 80
-          (MacroCell_jbKt_containsAll_1_prog.drop 80)
-          ⟨80, [], locs1, {},
+        Jvm.runJvmResFast hlBridgeHooks (g + 2) MacroCell_jbKt_containsAll_1_prog 76
+          (MacroCell_jbKt_containsAll_1_prog.drop 76)
+          ⟨76, [], locs1, {},
             { iters := [(0, rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 82
-          (MacroCell_jbKt_containsAll_1_prog.drop 82)
-          ⟨82, [.i32 ((1 : UInt32) <<< lv), .i32 (unpackIntOffsetX p)], locs1, {},
+        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 78
+          (MacroCell_jbKt_containsAll_1_prog.drop 78)
+          ⟨78, [.i32 ((1 : UInt32) <<< lv), .i32 (unpackIntOffsetX p)], locs1, {},
             { iters := [(0, rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ := rfl
     have hstep3 (g : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (g + 12) MacroCell_jbKt_containsAll_1_prog 83
-          (MacroCell_jbKt_containsAll_1_prog.drop 83)
-          ⟨83, [], Jvm.setLocal locs1 2 (.i32 lv), {},
+        Jvm.runJvmResFast hlBridgeHooks (g + 10) MacroCell_jbKt_containsAll_1_prog 79
+          (MacroCell_jbKt_containsAll_1_prog.drop 79)
+          ⟨79, [], Jvm.setLocal locs1 2 (.i32 lv), {},
             { iters := [(0, rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 98
-          (MacroCell_jbKt_containsAll_1_prog.drop 98)
-          ⟨98, [.i32 (unpackIntOffsetY p), .i32 0],
+        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 89
+          (MacroCell_jbKt_containsAll_1_prog.drop 89)
+          ⟨89, [.i32 (unpackIntOffsetY p), .i32 0],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs1 2 (.i32 lv))
               10 (.i32 ((1 : UInt32) <<< (lv &&& 31)))) 11 (.i32 (unpackIntOffsetY p)),
             {},
             { iters := [(0, rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ := rfl
     have hstep4 (g : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (g + 2) MacroCell_jbKt_containsAll_1_prog 99
-          (MacroCell_jbKt_containsAll_1_prog.drop 99)
-          ⟨99, [], locs2, {},
+        Jvm.runJvmResFast hlBridgeHooks (g + 2) MacroCell_jbKt_containsAll_1_prog 90
+          (MacroCell_jbKt_containsAll_1_prog.drop 90)
+          ⟨90, [], locs2, {},
             { iters := [(0, rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 101
-          (MacroCell_jbKt_containsAll_1_prog.drop 101)
-          ⟨101, [.i32 ((1 : UInt32) <<< lv), .i32 (unpackIntOffsetY p)], locs2, {},
+        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 92
+          (MacroCell_jbKt_containsAll_1_prog.drop 92)
+          ⟨92, [.i32 ((1 : UInt32) <<< lv), .i32 (unpackIntOffsetY p)], locs2, {},
             { iters := [(0, rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ := rfl
     have hstep5 (g : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (g + 5) MacroCell_jbKt_containsAll_1_prog 102
-          (MacroCell_jbKt_containsAll_1_prog.drop 102)
-          ⟨102, [], locs2, {},
+        Jvm.runJvmResFast hlBridgeHooks (g + 3) MacroCell_jbKt_containsAll_1_prog 93
+          (MacroCell_jbKt_containsAll_1_prog.drop 93)
+          ⟨93, [], locs2, {},
             { iters := [(0, rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 58
-          (MacroCell_jbKt_containsAll_1_prog.drop 58)
-          ⟨58, [], locs2, {},
+        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 54
+          (MacroCell_jbKt_containsAll_1_prog.drop 54)
+          ⟨54, [], locs2, {},
             { iters := [(0, rest.map (fun q => .ext (.boxedOffset q)))],
               nextIterId := 1, containsAllFn := cFn }⟩ := rfl
     have hlocs1_eq :
@@ -1475,31 +1475,31 @@ private theorem hl_containsAll_inBounds_loop
     · have : i ≠ 6 ∧ i ≠ 7 ∧ i ≠ 9 ∧ i ≠ 10 ∧ i ≠ 11 := by omega
       rw [hpres i hi]; simp [locs2, locs1, Jvm.setLocal, this.1, this.2.1, this.2.2.1, this.2.2.2.1, this.2.2.2.2]
     · simp only [List.length_cons, List.map_cons]
-      rw [show f + 46 * (rest.length + 1) + 5 = (f + 46 * rest.length + 5 + 25) + 21 by omega]
+      rw [show f + 42 * (rest.length + 1) + 5 = (f + 42 * rest.length + 5 + 21) + 21 by omega]
       conv => lhs; rw [hlocs]
       rw [hstep1, hlocs1_eq]
-      rw [show MacroCell_jbKt_containsAll_1_prog.drop 79 =
-          .if_icmpgt 87 :: MacroCell_jbKt_containsAll_1_prog.drop 80 from rfl]
-      rw [show f + 46 * rest.length + 5 + 25 = (f + 46 * rest.length + 5 + 24) + 1 by omega]
+      rw [show MacroCell_jbKt_containsAll_1_prog.drop 75 =
+          .if_icmpgt 94 :: MacroCell_jbKt_containsAll_1_prog.drop 76 from rfl]
+      rw [show f + 42 * rest.length + 5 + 21 = (f + 42 * rest.length + 5 + 20) + 1 by omega]
       rw [hl_fast_if_icmpgt_fallthrough hx0']
-      rw [show f + 46 * rest.length + 5 + 24 = (f + 46 * rest.length + 5 + 22) + 2 by omega, hstep2]
-      rw [show MacroCell_jbKt_containsAll_1_prog.drop 82 =
-          .if_icmpge 85 :: MacroCell_jbKt_containsAll_1_prog.drop 83 from rfl]
-      rw [show f + 46 * rest.length + 5 + 22 = (f + 46 * rest.length + 5 + 21) + 1 by omega]
+      rw [show f + 42 * rest.length + 5 + 20 = (f + 42 * rest.length + 5 + 18) + 2 by omega, hstep2]
+      rw [show MacroCell_jbKt_containsAll_1_prog.drop 78 =
+          .if_icmpge 94 :: MacroCell_jbKt_containsAll_1_prog.drop 79 from rfl]
+      rw [show f + 42 * rest.length + 5 + 18 = (f + 42 * rest.length + 5 + 17) + 1 by omega]
       rw [hl_fast_if_icmpge_fallthrough hxDsle]
-      rw [show f + 46 * rest.length + 5 + 21 = (f + 46 * rest.length + 5 + 9) + 12 by omega]
+      rw [show f + 42 * rest.length + 5 + 17 = (f + 42 * rest.length + 5 + 7) + 10 by omega]
       conv => lhs; rw [hlocs1_2]
       rw [hstep3, hlocs2_eq]
-      rw [show MacroCell_jbKt_containsAll_1_prog.drop 98 =
-          .if_icmpgt 106 :: MacroCell_jbKt_containsAll_1_prog.drop 99 from rfl]
-      rw [show f + 46 * rest.length + 5 + 9 = (f + 46 * rest.length + 5 + 8) + 1 by omega]
+      rw [show MacroCell_jbKt_containsAll_1_prog.drop 89 =
+          .if_icmpgt 94 :: MacroCell_jbKt_containsAll_1_prog.drop 90 from rfl]
+      rw [show f + 42 * rest.length + 5 + 7 = (f + 42 * rest.length + 5 + 6) + 1 by omega]
       rw [hl_fast_if_icmpgt_fallthrough hy0']
-      rw [show f + 46 * rest.length + 5 + 8 = (f + 46 * rest.length + 5 + 6) + 2 by omega, hstep4]
-      rw [show MacroCell_jbKt_containsAll_1_prog.drop 101 =
-          .if_icmpge 104 :: MacroCell_jbKt_containsAll_1_prog.drop 102 from rfl]
-      rw [show f + 46 * rest.length + 5 + 6 = (f + 46 * rest.length + 5 + 5) + 1 by omega]
+      rw [show f + 42 * rest.length + 5 + 6 = (f + 42 * rest.length + 5 + 4) + 2 by omega, hstep4]
+      rw [show MacroCell_jbKt_containsAll_1_prog.drop 92 =
+          .if_icmpge 94 :: MacroCell_jbKt_containsAll_1_prog.drop 93 from rfl]
+      rw [show f + 42 * rest.length + 5 + 4 = (f + 42 * rest.length + 5 + 3) + 1 by omega]
       rw [hl_fast_if_icmpge_fallthrough hyDsle]
-      rw [show f + 46 * rest.length + 5 + 5 = (f + 46 * rest.length + 5) + 5 by omega, hstep5]
+      rw [show f + 42 * rest.length + 5 + 3 = (f + 42 * rest.length + 5) + 3 by omega, hstep5]
       exact hrec
 
 private theorem hl_containsAll_partNS_loop
@@ -1511,18 +1511,18 @@ private theorem hl_containsAll_partNS_loop
       locs 9 = .ext (.iterRef 1) →
       ∃ locs' extra',
         (∀ i, i ≤ 8 → locs' i = locs i) ∧
-        Jvm.runJvmResFast hlBridgeHooks (f + 25 * rem.length + 3 + extra) MacroCell_jbKt_containsAll_1_prog 140
-          (MacroCell_jbKt_containsAll_1_prog.drop 140)
-          ⟨140, [], locs,
+        Jvm.runJvmResFast hlBridgeHooks (f + 25 * rem.length + 3 + extra) MacroCell_jbKt_containsAll_1_prog 126
+          (MacroCell_jbKt_containsAll_1_prog.drop 126)
+          ⟨126, [], locs,
             { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
                            .objArray "java/lang/Object" (accN.map (fun p => .ext (.boxedOffset p))).toArray,
                            .instance "java/util/ArrayList" [("arr", .heapRef 3)],
                            .objArray "java/lang/Object" (accS.map (fun p => .ext (.boxedOffset p))).toArray] },
             { iters := [(1, rem.map (fun p => .ext (.boxedOffset p))), (0, [])],
               nextIterId := 2, containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks (f + extra') MacroCell_jbKt_containsAll_1_prog 169
-          (MacroCell_jbKt_containsAll_1_prog.drop 169)
-          ⟨169, [], locs',
+        Jvm.runJvmResFast hlBridgeHooks (f + extra') MacroCell_jbKt_containsAll_1_prog 155
+          (MacroCell_jbKt_containsAll_1_prog.drop 155)
+          ⟨155, [], locs',
             { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
                            .objArray "java/lang/Object"
                              ((accN ++ rem.filter (fun p => (unpackIntOffsetY p).toBitVec.slt half.toBitVec)).map
@@ -1560,16 +1560,16 @@ private theorem hl_containsAll_partNS_loop
                      .instance "java/util/ArrayList" [("arr", .heapRef 3)],
                      .objArray "java/lang/Object" (accS.map (fun q => .ext (.boxedOffset q))).toArray] }
     have hpre (g : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (g + 15) MacroCell_jbKt_containsAll_1_prog 140
-          (MacroCell_jbKt_containsAll_1_prog.drop 140)
-          ⟨140, [], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs
+        Jvm.runJvmResFast hlBridgeHooks (g + 15) MacroCell_jbKt_containsAll_1_prog 126
+          (MacroCell_jbKt_containsAll_1_prog.drop 126)
+          ⟨126, [], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs
               3 (.i32 half)) 7 (.heapRef 0)) 8 (.heapRef 2)) 9 (.ext (.iterRef 1)),
             jh0,
             { iters := [(1, .ext (.boxedOffset p) :: rest.map (fun q => .ext (.boxedOffset q))), (0, [])],
               nextIterId := 2, containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 155
-          (MacroCell_jbKt_containsAll_1_prog.drop 155)
-          ⟨155, [.i32 half, .i32 (unpackIntOffsetY p)], locs1, jh0,
+        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 141
+          (MacroCell_jbKt_containsAll_1_prog.drop 141)
+          ⟨141, [.i32 half, .i32 (unpackIntOffsetY p)], locs1, jh0,
             { iters := [(1, rest.map (fun q => .ext (.boxedOffset q))), (0, [])],
               nextIterId := 2, containsAllFn := cFn }⟩ := by
       rw [← hlocs1_eq]; rfl
@@ -1584,14 +1584,14 @@ private theorem hl_containsAll_partNS_loop
     · have hsle : half.toBitVec.sle (unpackIntOffsetY p).toBitVec = true := by
         rw [hl_u32_slt_iff_not_sle, hy]; rfl
       have hpostS (g : Nat) :
-          Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 158
-            (MacroCell_jbKt_containsAll_1_prog.drop 158)
-            ⟨158, [], Jvm.setLocal (Jvm.setLocal locs1 7 (.heapRef 0)) 8 (.heapRef 2), jh0,
+          Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 144
+            (MacroCell_jbKt_containsAll_1_prog.drop 144)
+            ⟨144, [], Jvm.setLocal (Jvm.setLocal locs1 7 (.heapRef 0)) 8 (.heapRef 2), jh0,
               { iters := [(1, rest.map (fun q => .ext (.boxedOffset q))), (0, [])],
                 nextIterId := 2, containsAllFn := cFn }⟩ =
-          Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 140
-            (MacroCell_jbKt_containsAll_1_prog.drop 140)
-            ⟨140, [], locs1,
+          Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 126
+            (MacroCell_jbKt_containsAll_1_prog.drop 126)
+            ⟨126, [], locs1,
               { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
                              .objArray "java/lang/Object" (accN.map (fun q => .ext (.boxedOffset q))).toArray,
                              .instance "java/util/ArrayList" [("arr", .heapRef 3)],
@@ -1612,9 +1612,9 @@ private theorem hl_containsAll_partNS_loop
             ((accS ++ [p]).map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray := by
           simp [List.map_append]
         conv => lhs; rw [h10w]
-        change Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 140
-            (MacroCell_jbKt_containsAll_1_prog.drop 140)
-            ⟨140, [], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs1 7 (.heapRef 0)) 8 (.heapRef 2))
+        change Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 126
+            (MacroCell_jbKt_containsAll_1_prog.drop 126)
+            ⟨126, [], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs1 7 (.heapRef 0)) 8 (.heapRef 2))
               10 (.ext (.boxedOffset p)),
               { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
                              .objArray "java/lang/Object" (accN.map (fun q => .ext (.boxedOffset q))).toArray,
@@ -1639,8 +1639,8 @@ private theorem hl_containsAll_partNS_loop
             (f + 25 * rest.length + 3 + (extra + 2) + 8) + 15 by omega]
         conv => lhs; rw [hlocs]
         rw [hpre]
-        rw [show MacroCell_jbKt_containsAll_1_prog.drop 155 =
-            .if_icmpge 158 :: MacroCell_jbKt_containsAll_1_prog.drop 156 from rfl]
+        rw [show MacroCell_jbKt_containsAll_1_prog.drop 141 =
+            .if_icmpge 144 :: MacroCell_jbKt_containsAll_1_prog.drop 142 from rfl]
         rw [show f + 25 * rest.length + 3 + (extra + 2) + 8 =
             (f + 25 * rest.length + 3 + (extra + 2) + 7) + 1 by omega]
         rw [hl_fast_if_icmpge_branch hsle]
@@ -1650,14 +1650,14 @@ private theorem hl_containsAll_partNS_loop
     · have hsle : half.toBitVec.sle (unpackIntOffsetY p).toBitVec = false := by
         rw [hl_u32_slt_iff_not_sle, hy]; rfl
       have hpostN (g : Nat) :
-          Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 156
-            (MacroCell_jbKt_containsAll_1_prog.drop 156)
-            ⟨156, [], Jvm.setLocal (Jvm.setLocal locs1 7 (.heapRef 0)) 8 (.heapRef 2), jh0,
+          Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 142
+            (MacroCell_jbKt_containsAll_1_prog.drop 142)
+            ⟨142, [], Jvm.setLocal (Jvm.setLocal locs1 7 (.heapRef 0)) 8 (.heapRef 2), jh0,
               { iters := [(1, rest.map (fun q => .ext (.boxedOffset q))), (0, [])],
                 nextIterId := 2, containsAllFn := cFn }⟩ =
-          Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 140
-            (MacroCell_jbKt_containsAll_1_prog.drop 140)
-            ⟨140, [], locs1,
+          Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 126
+            (MacroCell_jbKt_containsAll_1_prog.drop 126)
+            ⟨126, [], locs1,
               { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
                              .objArray "java/lang/Object"
                                ((accN ++ [p]).map (fun q => .ext (.boxedOffset q))).toArray,
@@ -1678,9 +1678,9 @@ private theorem hl_containsAll_partNS_loop
             ((accN ++ [p]).map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray := by
           simp [List.map_append]
         conv => lhs; rw [h10w]
-        change Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 140
-            (MacroCell_jbKt_containsAll_1_prog.drop 140)
-            ⟨140, [], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs1 7 (.heapRef 0)) 8 (.heapRef 2))
+        change Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 126
+            (MacroCell_jbKt_containsAll_1_prog.drop 126)
+            ⟨126, [], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs1 7 (.heapRef 0)) 8 (.heapRef 2))
               10 (.ext (.boxedOffset p)),
               { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
                              .objArray "java/lang/Object"
@@ -1705,8 +1705,8 @@ private theorem hl_containsAll_partNS_loop
             (f + 25 * rest.length + 3 + extra + 10) + 15 by omega]
         conv => lhs; rw [hlocs]
         rw [hpre]
-        rw [show MacroCell_jbKt_containsAll_1_prog.drop 155 =
-            .if_icmpge 158 :: MacroCell_jbKt_containsAll_1_prog.drop 156 from rfl]
+        rw [show MacroCell_jbKt_containsAll_1_prog.drop 141 =
+            .if_icmpge 144 :: MacroCell_jbKt_containsAll_1_prog.drop 142 from rfl]
         rw [show f + 25 * rest.length + 3 + extra + 10 =
             (f + 25 * rest.length + 3 + extra + 9) + 1 by omega]
         rw [hl_fast_if_icmpge_fallthrough hsle]
@@ -2260,12 +2260,12 @@ private theorem hl_runJvm_eq_runJvmRes (fuel : Nat) (prog : List Jvm.JvmInstr) (
 private theorem hl_partArr_mid_L3 (g : Nat) (half : UInt32) (p : UInt64)
     (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap)
     (h3 : locs 3 = .i32 half) :
-    Jvm.runJvmResFast hlBridgeHooks (g + 10) MacroCell_jbKt_containsAll_1_prog 204
-      (MacroCell_jbKt_containsAll_1_prog.drop 204)
-      ⟨204, [.ext (.boxedOffset p)], locs, jh, hp⟩ =
-    Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 214
-      (.if_icmpge 217 :: MacroCell_jbKt_containsAll_1_prog.drop 215)
-      ⟨214, [.i32 half, .i32 (unpackIntOffsetX p)],
+    Jvm.runJvmResFast hlBridgeHooks (g + 10) MacroCell_jbKt_containsAll_1_prog 190
+      (MacroCell_jbKt_containsAll_1_prog.drop 190)
+      ⟨190, [.ext (.boxedOffset p)], locs, jh, hp⟩ =
+    Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 200
+      (.if_icmpge 203 :: MacroCell_jbKt_containsAll_1_prog.drop 201)
+      ⟨200, [.i32 half, .i32 (unpackIntOffsetX p)],
         Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 13 (.ext (.boxedOffset p))) 14 (.i64 p)) 16 (.i32 0),
         jh, hp⟩ := by
   have hwrap : locs = Jvm.setLocal locs 3 (.i32 half) := by
@@ -2273,9 +2273,9 @@ private theorem hl_partArr_mid_L3 (g : Nat) (half : UInt32) (p : UInt64)
     · subst hi; simp [Jvm.setLocal, h3]
     · simp [Jvm.setLocal, hi]
   conv => lhs; rw [hwrap]
-  change Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 214
-      (.if_icmpge 217 :: MacroCell_jbKt_containsAll_1_prog.drop 215)
-      ⟨214, [.i32 half, .i32 (unpackIntOffsetX p)],
+  change Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 200
+      (.if_icmpge 203 :: MacroCell_jbKt_containsAll_1_prog.drop 201)
+      ⟨200, [.i32 half, .i32 (unpackIntOffsetX p)],
         Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 3 (.i32 half))
           13 (.ext (.boxedOffset p))) 14 (.i64 p)) 16 (.i32 0), jh, hp⟩ = _
   rw [← hwrap]
@@ -2283,12 +2283,12 @@ private theorem hl_partArr_mid_L3 (g : Nat) (half : UInt32) (p : UInt64)
 private theorem hl_partArr_mid_L4 (g : Nat) (half : UInt32) (p : UInt64)
     (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap)
     (h3 : locs 3 = .i32 half) :
-    Jvm.runJvmResFast hlBridgeHooks (g + 10) MacroCell_jbKt_containsAll_1_prog 263
-      (MacroCell_jbKt_containsAll_1_prog.drop 263)
-      ⟨263, [.ext (.boxedOffset p)], locs, jh, hp⟩ =
-    Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 273
-      (.if_icmpge 276 :: MacroCell_jbKt_containsAll_1_prog.drop 274)
-      ⟨273, [.i32 half, .i32 (unpackIntOffsetX p)],
+    Jvm.runJvmResFast hlBridgeHooks (g + 10) MacroCell_jbKt_containsAll_1_prog 249
+      (MacroCell_jbKt_containsAll_1_prog.drop 249)
+      ⟨249, [.ext (.boxedOffset p)], locs, jh, hp⟩ =
+    Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 259
+      (.if_icmpge 262 :: MacroCell_jbKt_containsAll_1_prog.drop 260)
+      ⟨259, [.i32 half, .i32 (unpackIntOffsetX p)],
         Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 16 (.ext (.boxedOffset p))) 17 (.i64 p)) 19 (.i32 0),
         jh, hp⟩ := by
   have hwrap : locs = Jvm.setLocal locs 3 (.i32 half) := by
@@ -2296,9 +2296,9 @@ private theorem hl_partArr_mid_L4 (g : Nat) (half : UInt32) (p : UInt64)
     · subst hi; simp [Jvm.setLocal, h3]
     · simp [Jvm.setLocal, hi]
   conv => lhs; rw [hwrap]
-  change Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 273
-      (.if_icmpge 276 :: MacroCell_jbKt_containsAll_1_prog.drop 274)
-      ⟨273, [.i32 half, .i32 (unpackIntOffsetX p)],
+  change Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 259
+      (.if_icmpge 262 :: MacroCell_jbKt_containsAll_1_prog.drop 260)
+      ⟨259, [.i32 half, .i32 (unpackIntOffsetX p)],
         Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 3 (.i32 half))
           16 (.ext (.boxedOffset p))) 17 (.i64 p)) 19 (.i32 0), jh, hp⟩ = _
   rw [← hwrap]
@@ -2307,12 +2307,12 @@ private theorem hl_shiftMid_NE (half : UInt32) (p : UInt64)
     (l : Nat → HLVal) (h : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (k dstL : Nat)
     (hl3 : l 3 = .i32 half) (hl21 : l 21 = .i64 p) (hl33 : l 33 = .heapRef dstL) :
     ∃ l', (∀ i, i ≤ 19 ∨ i = 32 → l' i = l i) ∧
-      Jvm.runJvmResFast hlBridgeHooks (k + 28) MacroCell_jbKt_containsAll_1_prog 915
-        (MacroCell_jbKt_containsAll_1_prog.drop 915) ⟨915, [], l, h, hp⟩ =
-      Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 943
+      Jvm.runJvmResFast hlBridgeHooks (k + 28) MacroCell_jbKt_containsAll_1_prog 845
+        (MacroCell_jbKt_containsAll_1_prog.drop 845) ⟨845, [], l, h, hp⟩ =
+      Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 873
         (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-          .pop :: .goto 901 :: MacroCell_jbKt_containsAll_1_prog.drop 946)
-        ⟨943, [.ext (.boxedOffset (addIntOffset p (packIntOffset (-half) 0))), .heapRef dstL], l', h, hp⟩ := by
+          .pop :: .goto 831 :: MacroCell_jbKt_containsAll_1_prog.drop 876)
+        ⟨873, [.ext (.boxedOffset (addIntOffset p (packIntOffset (-half) 0))), .heapRef dstL], l', h, hp⟩ := by
   have hwrap : l = Jvm.setLocal (Jvm.setLocal (Jvm.setLocal l 3 (.i32 half)) 21 (.i64 p)) 33 (.heapRef dstL) := by
     funext i; by_cases h33 : i = 33
     · subst h33; simp [Jvm.setLocal, hl33]
@@ -2327,10 +2327,10 @@ private theorem hl_shiftMid_NE (half : UInt32) (p : UInt64)
     have : i ≠ 24 ∧ i ≠ 25 ∧ i ≠ 26 ∧ i ≠ 27 ∧ i ≠ 28 ∧ i ≠ 29 := by omega
     simp [l', Jvm.setLocal, this.1, this.2.1, this.2.2.1, this.2.2.2.1, this.2.2.2.2.1, this.2.2.2.2.2], ?_⟩
   conv => lhs; rw [hwrap]
-  change Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 943
+  change Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 873
       (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-        .pop :: .goto 901 :: MacroCell_jbKt_containsAll_1_prog.drop 946)
-      ⟨943, [.ext (.boxedOffset (addIntOffset p
+        .pop :: .goto 831 :: MacroCell_jbKt_containsAll_1_prog.drop 876)
+      ⟨873, [.ext (.boxedOffset (addIntOffset p
         (UInt64.ofBitVec ((-half).toBitVec.signExtend 64) <<< ((32 : UInt32).toUInt64 &&& 63) |||
           (0 : UInt32).toUInt64))),
         .heapRef dstL],
@@ -2343,12 +2343,12 @@ private theorem hl_shiftMid_SW (half : UInt32) (p : UInt64)
     (l : Nat → HLVal) (h : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (k dstL : Nat)
     (hl3 : l 3 = .i32 half) (hl21 : l 21 = .i64 p) (hl33 : l 33 = .heapRef dstL) :
     ∃ l', (∀ i, i ≤ 19 ∨ i = 32 → l' i = l i) ∧
-      Jvm.runJvmResFast hlBridgeHooks (k + 28) MacroCell_jbKt_containsAll_1_prog 992
-        (MacroCell_jbKt_containsAll_1_prog.drop 992) ⟨992, [], l, h, hp⟩ =
-      Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 1020
+      Jvm.runJvmResFast hlBridgeHooks (k + 28) MacroCell_jbKt_containsAll_1_prog 922
+        (MacroCell_jbKt_containsAll_1_prog.drop 922) ⟨922, [], l, h, hp⟩ =
+      Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 950
         (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-          .pop :: .goto 978 :: MacroCell_jbKt_containsAll_1_prog.drop 1023)
-        ⟨1020, [.ext (.boxedOffset (addIntOffset p (packIntOffset 0 (-half)))), .heapRef dstL], l', h, hp⟩ := by
+          .pop :: .goto 908 :: MacroCell_jbKt_containsAll_1_prog.drop 953)
+        ⟨950, [.ext (.boxedOffset (addIntOffset p (packIntOffset 0 (-half)))), .heapRef dstL], l', h, hp⟩ := by
   have hwrap : l = Jvm.setLocal (Jvm.setLocal (Jvm.setLocal l 3 (.i32 half)) 21 (.i64 p)) 33 (.heapRef dstL) := by
     funext i; by_cases h33 : i = 33
     · subst h33; simp [Jvm.setLocal, hl33]
@@ -2363,7 +2363,7 @@ private theorem hl_shiftMid_SW (half : UInt32) (p : UInt64)
     have : i ≠ 24 ∧ i ≠ 25 ∧ i ≠ 26 ∧ i ≠ 27 ∧ i ≠ 28 ∧ i ≠ 29 := by omega
     simp [l', Jvm.setLocal, this.1, this.2.1, this.2.2.1, this.2.2.2.1, this.2.2.2.2.1, this.2.2.2.2.2], ?_⟩
   conv => lhs; rw [hwrap]
-  rw [show MacroCell_jbKt_containsAll_1_prog.drop 992 =
+  rw [show MacroCell_jbKt_containsAll_1_prog.drop 922 =
       .lload 21 :: .iconst 0 :: .istore 24 :: .iload 3 :: .ineg :: .istore 25 ::
       .iconst 0 :: .istore 26 :: .iload 24 :: .istore 27 :: .iload 25 :: .istore 28 ::
       .iconst 0 :: .istore 29 :: .iload 27 :: .i2l :: .iconst 32 :: .lshl ::
@@ -2373,11 +2373,11 @@ private theorem hl_shiftMid_SW (half : UInt32) (p : UInt64)
       .invokestatic "androidx/compose/ui/unit/IntOffset" "box-impl" "(J)Landroidx/compose/ui/unit/IntOffset;" ::
       .aload 33 :: .swap ::
       .invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-      .pop :: .goto 978 :: MacroCell_jbKt_containsAll_1_prog.drop 1023 from rfl]
-  change Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 1020
+      .pop :: .goto 908 :: MacroCell_jbKt_containsAll_1_prog.drop 953 from rfl]
+  change Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 950
       (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-        .pop :: .goto 978 :: MacroCell_jbKt_containsAll_1_prog.drop 1023)
-      ⟨1020, [.ext (.boxedOffset (addIntOffset p
+        .pop :: .goto 908 :: MacroCell_jbKt_containsAll_1_prog.drop 953)
+      ⟨950, [.ext (.boxedOffset (addIntOffset p
         (UInt64.ofBitVec ((0 : UInt32).toBitVec.signExtend 64) <<< ((32 : UInt32).toUInt64 &&& 63) |||
           (-half).toUInt64))),
         .heapRef dstL],
@@ -2390,12 +2390,12 @@ private theorem hl_shiftMid_SE (half : UInt32) (p : UInt64)
     (l : Nat → HLVal) (h : Jvm.JvmHeap HLBridgeExt) (hp : HLBridgeHeap) (k dstL : Nat)
     (hl3 : l 3 = .i32 half) (hl21 : l 21 = .i64 p) (hl33 : l 33 = .heapRef dstL) :
     ∃ l', (∀ i, i ≤ 19 ∨ i = 32 → l' i = l i) ∧
-      Jvm.runJvmResFast hlBridgeHooks (k + 29) MacroCell_jbKt_containsAll_1_prog 1069
-        (MacroCell_jbKt_containsAll_1_prog.drop 1069) ⟨1069, [], l, h, hp⟩ =
-      Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 1098
+      Jvm.runJvmResFast hlBridgeHooks (k + 29) MacroCell_jbKt_containsAll_1_prog 999
+        (MacroCell_jbKt_containsAll_1_prog.drop 999) ⟨999, [], l, h, hp⟩ =
+      Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 1028
         (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-          .pop :: .goto 1055 :: MacroCell_jbKt_containsAll_1_prog.drop 1101)
-        ⟨1098, [.ext (.boxedOffset (addIntOffset p (packIntOffset (-half) (-half)))), .heapRef dstL], l', h, hp⟩ := by
+          .pop :: .goto 985 :: MacroCell_jbKt_containsAll_1_prog.drop 1031)
+        ⟨1028, [.ext (.boxedOffset (addIntOffset p (packIntOffset (-half) (-half)))), .heapRef dstL], l', h, hp⟩ := by
   have hwrap : l = Jvm.setLocal (Jvm.setLocal (Jvm.setLocal l 3 (.i32 half)) 21 (.i64 p)) 33 (.heapRef dstL) := by
     funext i; by_cases h33 : i = 33
     · subst h33; simp [Jvm.setLocal, hl33]
@@ -2410,7 +2410,7 @@ private theorem hl_shiftMid_SE (half : UInt32) (p : UInt64)
     have : i ≠ 24 ∧ i ≠ 25 ∧ i ≠ 26 ∧ i ≠ 27 ∧ i ≠ 28 ∧ i ≠ 29 := by omega
     simp [l', Jvm.setLocal, this.1, this.2.1, this.2.2.1, this.2.2.2.1, this.2.2.2.2.1, this.2.2.2.2.2], ?_⟩
   conv => lhs; rw [hwrap]
-  rw [show MacroCell_jbKt_containsAll_1_prog.drop 1069 =
+  rw [show MacroCell_jbKt_containsAll_1_prog.drop 999 =
       .lload 21 :: .iload 3 :: .ineg :: .istore 24 :: .iload 3 :: .ineg :: .istore 25 ::
       .iconst 0 :: .istore 26 :: .iload 24 :: .istore 27 :: .iload 25 :: .istore 28 ::
       .iconst 0 :: .istore 29 :: .iload 27 :: .i2l :: .iconst 32 :: .lshl ::
@@ -2420,11 +2420,11 @@ private theorem hl_shiftMid_SE (half : UInt32) (p : UInt64)
       .invokestatic "androidx/compose/ui/unit/IntOffset" "box-impl" "(J)Landroidx/compose/ui/unit/IntOffset;" ::
       .aload 33 :: .swap ::
       .invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-      .pop :: .goto 1055 :: MacroCell_jbKt_containsAll_1_prog.drop 1101 from rfl]
-  change Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 1098
+      .pop :: .goto 985 :: MacroCell_jbKt_containsAll_1_prog.drop 1031 from rfl]
+  change Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 1028
       (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-        .pop :: .goto 1055 :: MacroCell_jbKt_containsAll_1_prog.drop 1101)
-      ⟨1098, [.ext (.boxedOffset (addIntOffset p
+        .pop :: .goto 985 :: MacroCell_jbKt_containsAll_1_prog.drop 1031)
+      ⟨1028, [.ext (.boxedOffset (addIntOffset p
         (UInt64.ofBitVec ((-half).toBitVec.signExtend 64) <<< ((32 : UInt32).toUInt64 &&& 63) |||
           (-half).toUInt64))),
         .heapRef dstL],
@@ -2462,8 +2462,8 @@ theorem macroCell_containsAll_cellNode_equiv
     by_cases heq : sz == (UInt32.ofNat xs.length).toUInt64
     · simp [heq]
     · simp [heq, hnotLt]
-  have hcmpPos : ((if sz == (0 : UInt64) then (0 : UInt32)
-      else if sz < (0 : UInt64) then 4294967295 else 1).toBitVec.sle 0#32) = false := by
+  have hcmpPos : ((0#32 : BitVec 32).slt (if sz == (0 : UInt64) then (0 : UInt32)
+      else if sz < (0 : UInt64) then 4294967295 else 1).toBitVec) = true := by
     have hne0 : (sz == 0) = false := by
       apply beq_false_of_ne; intro h; subst h; simp at hszPos
     have hnotLt0 : ¬(sz < 0) := by intro hlt; have : sz.toNat < 0 := hlt; omega
@@ -2497,15 +2497,15 @@ theorem macroCell_containsAll_cellNode_equiv
     rw [hl_runJvm_eq_runJvmRes, hrun]; rfl
   let cell := HLBridgeExt.cellNode lv sz nw ne sw se
   let st0 := initHLState [(0, .ext cell), (1, .ext (.offsetList xs))] { containsAllFn := cFn }
-  let locs58 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals
+  let locs54 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals
     2 (.i32 lv)) 3 (.ext (.offsetList xs))) 4 (.i32 0)) 5 (.ext (.iterRef 0))
-  -- Step 1: PC 0 -> PC 58
-  have h0_58 (f : Nat) :
-      Jvm.runJvmResFast hlBridgeHooks (f + 46) MacroCell_jbKt_containsAll_1_prog 0
+  -- Step 1: PC 0 -> PC 54
+  have h0_54 (f : Nat) :
+      Jvm.runJvmResFast hlBridgeHooks (f + 43) MacroCell_jbKt_containsAll_1_prog 0
         MacroCell_jbKt_containsAll_1_prog st0 =
-      Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 58
-        (MacroCell_jbKt_containsAll_1_prog.drop 58)
-        ⟨58, [], locs58, {},
+      Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 54
+        (MacroCell_jbKt_containsAll_1_prog.drop 54)
+        ⟨54, [], locs54, {},
           { iters := [(0, xs.map (fun p => .ext (.boxedOffset p)))],
             nextIterId := 1, containsAllFn := cFn }⟩ := by
     have h0_8 (g : Nat) :
@@ -2531,73 +2531,73 @@ theorem macroCell_containsAll_cellNode_equiv
           (MacroCell_jbKt_containsAll_1_prog.drop 31)
           ⟨31, [.i32 (if sz == 0 then 0 else if sz < 0 then 4294967295 else 1)],
             st0.locals, {}, { containsAllFn := cFn }⟩ := rfl
-    have h32_52 (g : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (g + 14) MacroCell_jbKt_containsAll_1_prog 32
-          (MacroCell_jbKt_containsAll_1_prog.drop 32)
-          ⟨32, [], st0.locals, {}, { containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 52
-          (MacroCell_jbKt_containsAll_1_prog.drop 52)
-          ⟨52, [.i32 (if xs.isEmpty then 1 else 0)],
+    have h37_48 (g : Nat) :
+        Jvm.runJvmResFast hlBridgeHooks (g + 11) MacroCell_jbKt_containsAll_1_prog 37
+          (MacroCell_jbKt_containsAll_1_prog.drop 37)
+          ⟨37, [], st0.locals, {}, { containsAllFn := cFn }⟩ =
+        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 48
+          (MacroCell_jbKt_containsAll_1_prog.drop 48)
+          ⟨48, [.i32 (if xs.isEmpty then 1 else 0)],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals 2 (.i32 lv)) 3 (.ext (.offsetList xs))) 4 (.i32 0),
             {}, { containsAllFn := cFn }⟩ := rfl
-    have h55_58 (g : Nat) :
-        Jvm.runJvmResFast hlBridgeHooks (g + 3) MacroCell_jbKt_containsAll_1_prog 55
-          (MacroCell_jbKt_containsAll_1_prog.drop 55)
-          ⟨55, [], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals 2 (.i32 lv)) 3 (.ext (.offsetList xs))) 4 (.i32 0),
+    have h51_54 (g : Nat) :
+        Jvm.runJvmResFast hlBridgeHooks (g + 3) MacroCell_jbKt_containsAll_1_prog 51
+          (MacroCell_jbKt_containsAll_1_prog.drop 51)
+          ⟨51, [], Jvm.setLocal (Jvm.setLocal (Jvm.setLocal st0.locals 2 (.i32 lv)) 3 (.ext (.offsetList xs))) 4 (.i32 0),
             {}, { containsAllFn := cFn }⟩ =
-        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 58
-          (MacroCell_jbKt_containsAll_1_prog.drop 58)
-          ⟨58, [], locs58, {},
+        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 54
+          (MacroCell_jbKt_containsAll_1_prog.drop 54)
+          ⟨54, [], locs54, {},
             { iters := [(0, xs.map (fun p => .ext (.boxedOffset p)))],
               nextIterId := 1, containsAllFn := cFn }⟩ := rfl
-    rw [show f + 46 = (f + 38) + 8 by omega, h0_8, hxsEmp]
+    rw [show f + 43 = (f + 35) + 8 by omega, h0_8, hxsEmp]
     rw [show MacroCell_jbKt_containsAll_1_prog.drop 8 = .ifeq 11 :: MacroCell_jbKt_containsAll_1_prog.drop 9 from rfl]
-    rw [show f + 38 = (f + 37) + 1 by omega, hl_fast_ifeq_branch rfl]
-    rw [show f + 37 = (f + 27) + 10 by omega, h11_21]
+    rw [show f + 35 = (f + 34) + 1 by omega, hl_fast_ifeq_branch rfl]
+    rw [show f + 34 = (f + 24) + 10 by omega, h11_21]
     rw [show MacroCell_jbKt_containsAll_1_prog.drop 21 = .ifge 24 :: MacroCell_jbKt_containsAll_1_prog.drop 22 from rfl]
-    rw [show f + 27 = (f + 26) + 1 by omega, Jvm.runJvmResFast_at_branch_cons hlBridgeHooks (hbr := rfl)]
+    rw [show f + 24 = (f + 23) + 1 by omega, Jvm.runJvmResFast_at_branch_cons hlBridgeHooks (hbr := rfl)]
     simp only [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, Jvm.dispatchBranch, Jvm.JvmVal.asI32?, hcmpSize,
       ↓reduceIte]
-    rw [show f + 26 = (f + 19) + 7 by omega, h24_31]
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 31 = .ifle 34 :: MacroCell_jbKt_containsAll_1_prog.drop 32 from rfl]
-    rw [show f + 19 = (f + 18) + 1 by omega, Jvm.runJvmResFast_at_branch_cons hlBridgeHooks (hbr := rfl)]
+    rw [show f + 23 = (f + 16) + 7 by omega, h24_31]
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 31 = .ifgt 37 :: MacroCell_jbKt_containsAll_1_prog.drop 32 from rfl]
+    rw [show f + 16 = (f + 15) + 1 by omega, Jvm.runJvmResFast_at_branch_cons hlBridgeHooks (hbr := rfl)]
     simp only [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, Jvm.dispatchBranch, Jvm.JvmVal.asI32?, hcmpPos,
-      Bool.false_eq_true, ↓reduceIte]
-    rw [show f + 18 = (f + 4) + 14 by omega, h32_52, hxsEmp]
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 52 = .ifeq 55 :: MacroCell_jbKt_containsAll_1_prog.drop 53 from rfl]
+      ↓reduceIte]
+    rw [show f + 15 = (f + 4) + 11 by omega, h37_48, hxsEmp]
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 48 = .ifeq 51 :: MacroCell_jbKt_containsAll_1_prog.drop 49 from rfl]
     rw [show f + 4 = (f + 3) + 1 by omega, hl_fast_ifeq_branch rfl]
-    exact h55_58 f
-  -- Step 2: Loop 1 (PC 58 -> PC 118)
-  let fAfterL1 := 104 * xs.length + 249
-  obtain ⟨locs118, hpres118, hL1⟩ := hl_containsAll_inBounds_loop lv cFn xs locs58 fAfterL1 rfl rfl hIn
-  -- Step 3: PC 118 -> PC 140
-  let locs140 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs118
+    exact h51_54 f
+  -- Step 2: Loop 1 (PC 54 -> PC 104)
+  let fAfterL1 := 108 * xs.length + 252
+  obtain ⟨locs104, hpres104, hL1⟩ := hl_containsAll_inBounds_loop lv cFn xs locs54 fAfterL1 rfl rfl hIn
+  -- Step 3: PC 104 -> PC 126
+  let locs126 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs104
     3 (.i32 half)) 5 (.ext (.offsetList xs))) 6 (.i32 0)) 7 (.heapRef 0)) 8 (.heapRef 2)) 9 (.ext (.iterRef 1))
   let hp2 : HLBridgeHeap := { iters := [(1, []), (0, [])], nextIterId := 2, containsAllFn := cFn }
-  have h118_140 (f : Nat) :
-      Jvm.runJvmResFast hlBridgeHooks (f + 22) MacroCell_jbKt_containsAll_1_prog 118
-        (MacroCell_jbKt_containsAll_1_prog.drop 118)
-        ⟨118, [], locs118, {}, { iters := [(0, [])], nextIterId := 1, containsAllFn := cFn }⟩ =
-      Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 140
-        (MacroCell_jbKt_containsAll_1_prog.drop 140)
-        ⟨140, [], locs140,
+  have h104_126 (f : Nat) :
+      Jvm.runJvmResFast hlBridgeHooks (f + 22) MacroCell_jbKt_containsAll_1_prog 104
+        (MacroCell_jbKt_containsAll_1_prog.drop 104)
+        ⟨104, [], locs104, {}, { iters := [(0, [])], nextIterId := 1, containsAllFn := cFn }⟩ =
+      Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 126
+        (MacroCell_jbKt_containsAll_1_prog.drop 126)
+        ⟨126, [], locs126,
           { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
                          .objArray "java/lang/Object" #[],
                          .instance "java/util/ArrayList" [("arr", .heapRef 3)],
                          .objArray "java/lang/Object" #[]] },
           { iters := [(1, xs.map (fun p => .ext (.boxedOffset p))), (0, [])],
             nextIterId := 2, containsAllFn := cFn }⟩ := by
-    have hl0 : locs118 1 = .ext (.offsetList xs) := by rw [hpres118 1 (by omega)]; rfl
-    have hl2 : locs118 2 = .i32 lv := by rw [hpres118 2 (by omega)]; rfl
-    have hwrap : locs118 = Jvm.setLocal (Jvm.setLocal locs118 1 (.ext (.offsetList xs))) 2 (.i32 lv) := by
+    have hl0 : locs104 1 = .ext (.offsetList xs) := by rw [hpres104 1 (by omega)]; rfl
+    have hl2 : locs104 2 = .i32 lv := by rw [hpres104 2 (by omega)]; rfl
+    have hwrap : locs104 = Jvm.setLocal (Jvm.setLocal locs104 1 (.ext (.offsetList xs))) 2 (.i32 lv) := by
       funext i; unfold Jvm.setLocal
       rcases i with _ | _ | _ | n <;> simp_all
     conv => lhs; rw [hwrap]
-    change Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 140
-        (MacroCell_jbKt_containsAll_1_prog.drop 140)
-        ⟨140, [],
+    change Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 126
+        (MacroCell_jbKt_containsAll_1_prog.drop 126)
+        ⟨126, [],
           Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
-            (Jvm.setLocal (Jvm.setLocal locs118 1 (.ext (.offsetList xs))) 2 (.i32 lv))
+            (Jvm.setLocal (Jvm.setLocal locs104 1 (.ext (.offsetList xs))) 2 (.i32 lv))
             3 (.i32 ((1 : UInt32) <<< ((lv - 1) &&& 31)))) 5 (.ext (.offsetList xs)))
             6 (.i32 0)) 7 (.heapRef 0)) 8 (.heapRef 2)) 9 (.ext (.iterRef 1)),
           { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
@@ -2607,18 +2607,18 @@ theorem macroCell_containsAll_cellNode_equiv
           { iters := [(1, xs.map (fun p => .ext (.boxedOffset p))), (0, [])],
             nextIterId := 2, containsAllFn := cFn }⟩ = _
     rw [hshlHalf, ← hwrap]
-  -- Step 4: Loop 2 (PC 140 -> PC 169)
-  let fAfterL2 := 79 * xs.length + 224
-  obtain ⟨locs169, extra2, hpres169, hL2⟩ := hl_containsAll_partNS_loop half cFn xs [] [] locs140 fAfterL2 0
+  -- Step 4: Loop 2 (PC 126 -> PC 155)
+  let fAfterL2 := 83 * xs.length + 227
+  obtain ⟨locs155, extra2, hpres155, hL2⟩ := hl_containsAll_partNS_loop half cFn xs [] [] locs126 fAfterL2 0
     rfl rfl rfl rfl
   simp only [List.nil_append, List.map_nil] at hL2
-  -- Step 5: PC 169 -> PC 199
-  let jh169 : Jvm.JvmHeap HLBridgeExt :=
+  -- Step 5: PC 155 -> PC 185
+  let jh155 : Jvm.JvmHeap HLBridgeExt :=
     { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
                    .objArray "java/lang/Object" (north.map (fun q => .ext (.boxedOffset q))).toArray,
                    .instance "java/util/ArrayList" [("arr", .heapRef 3)],
                    .objArray "java/lang/Object" (south.map (fun q => .ext (.boxedOffset q))).toArray] }
-  let jh199 : Jvm.JvmHeap HLBridgeExt :=
+  let jh185 : Jvm.JvmHeap HLBridgeExt :=
     { objects := #[.instance "java/util/ArrayList" [("arr", .heapRef 1)],
                    .objArray "java/lang/Object" (north.map (fun q => .ext (.boxedOffset q))).toArray,
                    .instance "java/util/ArrayList" [("arr", .heapRef 3)],
@@ -2629,30 +2629,30 @@ theorem macroCell_containsAll_cellNode_equiv
                    .instance "java/util/ArrayList" [("arr", .heapRef 8)],
                    .objArray "java/lang/Object" #[],
                    .instance "java/util/Iterator" [("arr", .heapRef 1), ("idx", .i32 0)]] }
-  let locs199 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
-    (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs169
+  let locs185 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+    (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs155
       4 (.heapRef 4)) 5 (.heapRef 0)) 6 (.heapRef 2)) 8 (.heapRef 0)) 9 (.i32 0))
       10 (.heapRef 5)) 11 (.heapRef 7)) 12 (.heapRef 9)
-  have h169_199 (f : Nat) :
-      Jvm.runJvmResFast hlBridgeHooks (f + 30) MacroCell_jbKt_containsAll_1_prog 169
-        (MacroCell_jbKt_containsAll_1_prog.drop 169) ⟨169, [], locs169, jh169, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 199
-        (MacroCell_jbKt_containsAll_1_prog.drop 199) ⟨199, [], locs199, jh199, hp2⟩ := by
-    have hl7 : locs169 7 = .heapRef 0 := by rw [hpres169 7 (by omega)]; rfl
-    have hl8 : locs169 8 = .heapRef 2 := by rw [hpres169 8 (by omega)]; rfl
-    have hwrap : locs169 = Jvm.setLocal (Jvm.setLocal locs169 7 (.heapRef 0)) 8 (.heapRef 2) := by
+  have h155_185 (f : Nat) :
+      Jvm.runJvmResFast hlBridgeHooks (f + 30) MacroCell_jbKt_containsAll_1_prog 155
+        (MacroCell_jbKt_containsAll_1_prog.drop 155) ⟨155, [], locs155, jh155, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 185
+        (MacroCell_jbKt_containsAll_1_prog.drop 185) ⟨185, [], locs185, jh185, hp2⟩ := by
+    have hl7 : locs155 7 = .heapRef 0 := by rw [hpres155 7 (by omega)]; rfl
+    have hl8 : locs155 8 = .heapRef 2 := by rw [hpres155 8 (by omega)]; rfl
+    have hwrap : locs155 = Jvm.setLocal (Jvm.setLocal locs155 7 (.heapRef 0)) 8 (.heapRef 2) := by
       funext i; unfold Jvm.setLocal
       rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | n <;> simp_all
     conv => lhs; rw [hwrap]
-    change Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 199
-        (MacroCell_jbKt_containsAll_1_prog.drop 199)
-        ⟨199, [],
+    change Jvm.runJvmResFast hlBridgeHooks f MacroCell_jbKt_containsAll_1_prog 185
+        (MacroCell_jbKt_containsAll_1_prog.drop 185)
+        ⟨185, [],
           Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
             (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
-              (Jvm.setLocal (Jvm.setLocal locs169 7 (.heapRef 0)) 8 (.heapRef 2))
+              (Jvm.setLocal (Jvm.setLocal locs155 7 (.heapRef 0)) 8 (.heapRef 2))
               4 (.heapRef 4)) 5 (.heapRef 0)) 6 (.heapRef 2)) 8 (.heapRef 0)) 9 (.i32 0))
               10 (.heapRef 5)) 11 (.heapRef 7)) 12 (.heapRef 9),
-          jh199, hp2⟩ = _
+          jh185, hp2⟩ = _
     rw [← hwrap]
   -- Helper builders for Loop 3 & Loop 4 steps
   have hPartL3_exit : ∀ (g : Nat) (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt) (idx : UInt32),
@@ -2660,14 +2660,14 @@ theorem macroCell_containsAll_cellNode_equiv
       jh.get? 9 = some (.instance "java/util/Iterator" [("arr", .heapRef 1), ("idx", .i32 idx)]) →
       jh.get? 1 = some (.objArray "java/lang/Object" (north.map (fun q => .ext (.boxedOffset q))).toArray) →
       idx.toNat = north.length →
-      Jvm.runJvmResFast hlBridgeHooks (g + 3) MacroCell_jbKt_containsAll_1_prog 199
-        (MacroCell_jbKt_containsAll_1_prog.drop 199) ⟨199, [], locs, jh, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 228
-        (MacroCell_jbKt_containsAll_1_prog.drop 228) ⟨228, [], locs, jh, hp2⟩ := by
+      Jvm.runJvmResFast hlBridgeHooks (g + 3) MacroCell_jbKt_containsAll_1_prog 185
+        (MacroCell_jbKt_containsAll_1_prog.drop 185) ⟨185, [], locs, jh, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 214
+        (MacroCell_jbKt_containsAll_1_prog.drop 214) ⟨214, [], locs, jh, hp2⟩ := by
     intro g locs jh idx h12 hjit hj1 hidx
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 199 =
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 185 =
         .aload 12 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" ::
-        .ifeq 228 :: MacroCell_jbKt_containsAll_1_prog.drop 202 from rfl]
+        .ifeq 214 :: MacroCell_jbKt_containsAll_1_prog.drop 188 from rfl]
     rw [show g + 3 = (g + 2) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h12) rfl]
     rw [show g + 2 = (g + 1) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iter_hasNext hjit hj1) rfl]
     have hnotLt : ¬(idx.toNat < (north.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray.size) := by
@@ -2682,19 +2682,19 @@ theorem macroCell_containsAll_cellNode_equiv
       let p := north[idx.toNat]'hlt
       let jh1 := jh.set 9 (.instance "java/util/Iterator" [("arr", .heapRef 1), ("idx", .i32 (idx + 1))])
       let locs1 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 13 (.ext (.boxedOffset p))) 14 (.i64 p)) 16 (.i32 0)
-      Jvm.runJvmResFast hlBridgeHooks (g + 15) MacroCell_jbKt_containsAll_1_prog 199
-        (MacroCell_jbKt_containsAll_1_prog.drop 199) ⟨199, [], locs, jh, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 214
-        (.if_icmpge 217 :: MacroCell_jbKt_containsAll_1_prog.drop 215)
-        ⟨214, [.i32 half, .i32 (unpackIntOffsetX p)], locs1, jh1, hp2⟩ := by
+      Jvm.runJvmResFast hlBridgeHooks (g + 15) MacroCell_jbKt_containsAll_1_prog 185
+        (MacroCell_jbKt_containsAll_1_prog.drop 185) ⟨185, [], locs, jh, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 200
+        (.if_icmpge 203 :: MacroCell_jbKt_containsAll_1_prog.drop 201)
+        ⟨200, [.i32 half, .i32 (unpackIntOffsetX p)], locs1, jh1, hp2⟩ := by
     intro g locs jh idx hlt h3 h12 hjit hj1
     have hltArr : idx.toNat < (north.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray.size := by simp [hlt]
     have helem : (north.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray[idx.toNat]'hltArr =
         .ext (.boxedOffset (north[idx.toNat]'hlt)) := by simp
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 199 =
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 185 =
         .aload 12 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" ::
-        .ifeq 228 :: .aload 12 :: .invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;" ::
-        MacroCell_jbKt_containsAll_1_prog.drop 204 from rfl]
+        .ifeq 214 :: .aload 12 :: .invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;" ::
+        MacroCell_jbKt_containsAll_1_prog.drop 190 from rfl]
     rw [show g + 15 = (g + 14) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h12) rfl]
     rw [show g + 14 = (g + 13) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iter_hasNext hjit hj1) rfl]
     simp only [hltArr, ↓reduceIte]
@@ -2709,23 +2709,23 @@ theorem macroCell_containsAll_cellNode_equiv
       jh.get? 6 = some (.objArray "java/lang/Object" (accL.map (fun q => .ext (.boxedOffset q))).toArray) →
       (∃ lListAddr, locs 10 = .heapRef lListAddr ∧
         jh.get? lListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef 6)])) →
-      Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 215
-        (MacroCell_jbKt_containsAll_1_prog.drop 215) ⟨215, [], locs, jh, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 199
-        (MacroCell_jbKt_containsAll_1_prog.drop 199)
-        ⟨199, [], locs,
+      Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 201
+        (MacroCell_jbKt_containsAll_1_prog.drop 201) ⟨201, [], locs, jh, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 185
+        (MacroCell_jbKt_containsAll_1_prog.drop 185)
+        ⟨185, [], locs,
           jh.set 6 (.objArray "java/lang/Object" ((accL ++ [p]).map (fun q => .ext (.boxedOffset q))).toArray), hp2⟩ := by
     intro g locs jh p accL h13 hj6 ⟨lAddr, h10, hjl⟩
     have hpush : (accL.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray.push (.ext (.boxedOffset p)) =
         ((accL ++ [p]).map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray := by simp [List.map_append]
-    have hpre : Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 215
-        (MacroCell_jbKt_containsAll_1_prog.drop 215) ⟨215, [], locs, jh, hp2⟩ =
-        Jvm.runJvmResFast hlBridgeHooks (g + 6) MacroCell_jbKt_containsAll_1_prog 219
-        (MacroCell_jbKt_containsAll_1_prog.drop 219) ⟨219, [], locs, jh, hp2⟩ := rfl
+    have hpre : Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 201
+        (MacroCell_jbKt_containsAll_1_prog.drop 201) ⟨201, [], locs, jh, hp2⟩ =
+        Jvm.runJvmResFast hlBridgeHooks (g + 6) MacroCell_jbKt_containsAll_1_prog 205
+        (MacroCell_jbKt_containsAll_1_prog.drop 205) ⟨205, [], locs, jh, hp2⟩ := rfl
     rw [hpre]
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 219 =
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 205 =
         .aload 10 :: .aload 13 :: .invokevirtual "java/util/ArrayList" "add" "(Ljava/lang/Object;)Z" ::
-        MacroCell_jbKt_containsAll_1_prog.drop 222 from rfl]
+        MacroCell_jbKt_containsAll_1_prog.drop 208 from rfl]
     rw [show g + 6 = (g + 5) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h10) rfl]
     rw [show g + 5 = (g + 4) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h13) rfl]
     rw [show g + 4 = (g + 3) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_add hjl hj6) rfl]
@@ -2736,39 +2736,39 @@ theorem macroCell_containsAll_cellNode_equiv
       jh.get? 8 = some (.objArray "java/lang/Object" (accR.map (fun q => .ext (.boxedOffset q))).toArray) →
       (∃ rListAddr, locs 11 = .heapRef rListAddr ∧
         jh.get? rListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef 8)])) →
-      Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 217
-        (MacroCell_jbKt_containsAll_1_prog.drop 217) ⟨217, [], locs, jh, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 199
-        (MacroCell_jbKt_containsAll_1_prog.drop 199)
-        ⟨199, [], locs,
+      Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 203
+        (MacroCell_jbKt_containsAll_1_prog.drop 203) ⟨203, [], locs, jh, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 185
+        (MacroCell_jbKt_containsAll_1_prog.drop 185)
+        ⟨185, [], locs,
           jh.set 8 (.objArray "java/lang/Object" ((accR ++ [p]).map (fun q => .ext (.boxedOffset q))).toArray), hp2⟩ := by
     intro g locs jh p accR h13 hj8 ⟨rAddr, h11, hjr⟩
     have hpush : (accR.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray.push (.ext (.boxedOffset p)) =
         ((accR ++ [p]).map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray := by simp [List.map_append]
-    have hpre : Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 217
-        (MacroCell_jbKt_containsAll_1_prog.drop 217) ⟨217, [], locs, jh, hp2⟩ =
-        Jvm.runJvmResFast hlBridgeHooks (g + 5) MacroCell_jbKt_containsAll_1_prog 223
-        (MacroCell_jbKt_containsAll_1_prog.drop 223) ⟨223, [], locs, jh, hp2⟩ := rfl
+    have hpre : Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 203
+        (MacroCell_jbKt_containsAll_1_prog.drop 203) ⟨203, [], locs, jh, hp2⟩ =
+        Jvm.runJvmResFast hlBridgeHooks (g + 5) MacroCell_jbKt_containsAll_1_prog 209
+        (MacroCell_jbKt_containsAll_1_prog.drop 209) ⟨209, [], locs, jh, hp2⟩ := rfl
     rw [hpre]
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 223 =
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 209 =
         .aload 11 :: .aload 13 :: .invokevirtual "java/util/ArrayList" "add" "(Ljava/lang/Object;)Z" ::
-        MacroCell_jbKt_containsAll_1_prog.drop 226 from rfl]
+        MacroCell_jbKt_containsAll_1_prog.drop 212 from rfl]
     rw [show g + 5 = (g + 4) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h11) rfl]
     rw [show g + 4 = (g + 3) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h13) rfl]
     rw [show g + 3 = (g + 2) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_add hjr hj8) rfl]
     rw [hpush]; rfl
-  -- Step 6: Loop 3 (PC 199 -> PC 228)
-  let fAfterL3 := 54 * xs.length + 191 + 25 * south.length
-  obtain ⟨locs228, jh228, extra3, hpres228, hsz228, hpresH228, hj6_228, hj8_228, hL3⟩ :=
-    hl_containsAll_partArr_loop 199 214 217 228 12 13 14 16 10 11 1 9 6 8
+  -- Step 6: Loop 3 (PC 185 -> PC 214)
+  let fAfterL3 := 58 * xs.length + 194 + 25 * south.length
+  obtain ⟨locs214, jh214, extra3, hpres214, hsz214, hpresH214, hj6_214, hj8_214, hL3⟩ :=
+    hl_containsAll_partArr_loop 185 200 203 214 12 13 14 16 10 11 1 9 6 8
       half north (by omega) hp2 hPartL3_exit hPartL3_body hPartL3_true hPartL3_false
       (by intro s hs; simp at hs; rcases hs with rfl | rfl | rfl <;> omega)
       (by decide) (by decide)
-      north.length 0 [] [] locs199 jh199 fAfterL3 extra2 5 7
-      (by simp) (by simp [locs199, Jvm.setLocal, hpres169 3 (by omega), locs140])
-      rfl rfl rfl (by decide) (by decide) rfl rfl rfl rfl rfl rfl (by simp [jh199])
-  simp only [UInt32.toNat_zero, List.drop_zero, List.nil_append] at hj6_228 hj8_228
-  -- Step 7: PC 228 -> PC 258
+      north.length 0 [] [] locs185 jh185 fAfterL3 extra2 5 7
+      (by simp) (by simp [locs185, Jvm.setLocal, hpres155 3 (by omega), locs126])
+      rfl rfl rfl (by decide) (by decide) rfl rfl rfl rfl rfl rfl (by simp [jh185])
+  simp only [UInt32.toNat_zero, List.drop_zero, List.nil_append] at hj6_214 hj8_214
+  -- Step 7: PC 214 -> PC 244
   have hgetSet2 : ∀ (h : Jvm.JvmHeap HLBridgeExt) (a b : Nat) (o : Jvm.HeapObj HLBridgeExt),
       a < h.objects.size → (h.set a o).get? b = if a = b then some o else h.get? b := by
     intro h a b o ha; unfold Jvm.JvmHeap.set Jvm.JvmHeap.get?
@@ -2786,45 +2786,45 @@ theorem macroCell_containsAll_cellNode_equiv
       · have hge : h.objects.size < b := by omega
         simp [hb, Array.getElem?_eq_none (by omega : h.objects.size ≤ b),
           Array.getElem?_eq_none (by simp; omega : (h.objects.push o).size ≤ b)]
-  have h228_258 : ∃ locs258 jh258,
-      (∀ i, i ≤ 6 → locs258 i = locs228 i) ∧
-      locs258 8 = .heapRef 5 ∧ locs258 9 = .heapRef 7 ∧
-      locs258 13 = .heapRef 11 ∧ locs258 14 = .heapRef 13 ∧ locs258 15 = .heapRef 15 ∧
-      jh258.objects.size = 16 ∧
-      (∀ a, a < 10 → jh258.get? a = jh228.get? a) ∧
-      jh258.get? 11 = some (.instance "java/util/ArrayList" [("arr", .heapRef 12)]) ∧
-      jh258.get? 12 = some (.objArray "java/lang/Object" #[]) ∧
-      jh258.get? 13 = some (.instance "java/util/ArrayList" [("arr", .heapRef 14)]) ∧
-      jh258.get? 14 = some (.objArray "java/lang/Object" #[]) ∧
-      jh258.get? 15 = some (.instance "java/util/Iterator" [("arr", .heapRef 3), ("idx", .i32 0)]) ∧
-      (∀ g, Jvm.runJvmResFast hlBridgeHooks (g + 30) MacroCell_jbKt_containsAll_1_prog 228
-          (MacroCell_jbKt_containsAll_1_prog.drop 228) ⟨228, [], locs228, jh228, hp2⟩ =
-        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 258
-          (MacroCell_jbKt_containsAll_1_prog.drop 258) ⟨258, [], locs258, jh258, hp2⟩) := by
-    have h228_0 : locs228 6 = .heapRef 2 := by
-      rw [hpres228 6 (by omega) (by omega) (by omega)]; rfl
-    have h228_10 : locs228 10 = .heapRef 5 := by
-      rw [hpres228 10 (by omega) (by omega) (by omega)]; rfl
-    have h228_11 : locs228 11 = .heapRef 7 := by
-      rw [hpres228 11 (by omega) (by omega) (by omega)]; rfl
-    have hsz10 : jh228.objects.size = 10 := hsz228
-    have hj2_228 : jh228.get? 2 = some (.instance "java/util/ArrayList" [("arr", .heapRef 3)]) := by
-      rw [hpresH228 2 (by omega) (by omega) (by omega)]; rfl
-    have hj3_228 : jh228.get? 3 = some (.objArray "java/lang/Object" (south.map (fun q => .ext (.boxedOffset q))).toArray) := by
-      rw [hpresH228 3 (by omega) (by omega) (by omega)]; rfl
-    have hj5_228 : jh228.get? 5 = some (.instance "java/util/ArrayList" [("arr", .heapRef 6)]) := by
-      rw [hpresH228 5 (by omega) (by omega) (by omega)]; rfl
-    have hj7_228 : jh228.get? 7 = some (.instance "java/util/ArrayList" [("arr", .heapRef 8)]) := by
-      rw [hpresH228 7 (by omega) (by omega) (by omega)]; rfl
-    let jhA := (jh228.alloc (.instance "kotlin/Pair" [])).2.set 10
+  have h214_244 : ∃ locs244 jh244,
+      (∀ i, i ≤ 6 → locs244 i = locs214 i) ∧
+      locs244 8 = .heapRef 5 ∧ locs244 9 = .heapRef 7 ∧
+      locs244 13 = .heapRef 11 ∧ locs244 14 = .heapRef 13 ∧ locs244 15 = .heapRef 15 ∧
+      jh244.objects.size = 16 ∧
+      (∀ a, a < 10 → jh244.get? a = jh214.get? a) ∧
+      jh244.get? 11 = some (.instance "java/util/ArrayList" [("arr", .heapRef 12)]) ∧
+      jh244.get? 12 = some (.objArray "java/lang/Object" #[]) ∧
+      jh244.get? 13 = some (.instance "java/util/ArrayList" [("arr", .heapRef 14)]) ∧
+      jh244.get? 14 = some (.objArray "java/lang/Object" #[]) ∧
+      jh244.get? 15 = some (.instance "java/util/Iterator" [("arr", .heapRef 3), ("idx", .i32 0)]) ∧
+      (∀ g, Jvm.runJvmResFast hlBridgeHooks (g + 30) MacroCell_jbKt_containsAll_1_prog 214
+          (MacroCell_jbKt_containsAll_1_prog.drop 214) ⟨214, [], locs214, jh214, hp2⟩ =
+        Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 244
+          (MacroCell_jbKt_containsAll_1_prog.drop 244) ⟨244, [], locs244, jh244, hp2⟩) := by
+    have h214_0 : locs214 6 = .heapRef 2 := by
+      rw [hpres214 6 (by omega) (by omega) (by omega)]; rfl
+    have h214_10 : locs214 10 = .heapRef 5 := by
+      rw [hpres214 10 (by omega) (by omega) (by omega)]; rfl
+    have h214_11 : locs214 11 = .heapRef 7 := by
+      rw [hpres214 11 (by omega) (by omega) (by omega)]; rfl
+    have hsz10 : jh214.objects.size = 10 := hsz214
+    have hj2_214 : jh214.get? 2 = some (.instance "java/util/ArrayList" [("arr", .heapRef 3)]) := by
+      rw [hpresH214 2 (by omega) (by omega) (by omega)]; rfl
+    have hj3_214 : jh214.get? 3 = some (.objArray "java/lang/Object" (south.map (fun q => .ext (.boxedOffset q))).toArray) := by
+      rw [hpresH214 3 (by omega) (by omega) (by omega)]; rfl
+    have hj5_214 : jh214.get? 5 = some (.instance "java/util/ArrayList" [("arr", .heapRef 6)]) := by
+      rw [hpresH214 5 (by omega) (by omega) (by omega)]; rfl
+    have hj7_214 : jh214.get? 7 = some (.instance "java/util/ArrayList" [("arr", .heapRef 8)]) := by
+      rw [hpresH214 7 (by omega) (by omega) (by omega)]; rfl
+    let jhA := (jh214.alloc (.instance "kotlin/Pair" [])).2.set 10
       (.instance "kotlin/Pair" [("first", .heapRef 5), ("second", .heapRef 7)])
     let jhB := ((jhA.alloc (.instance "java/util/ArrayList" [])).2.alloc (.objArray "java/lang/Object" #[])).2.set 11
       (.instance "java/util/ArrayList" [("arr", .heapRef 12)])
     let jhC := ((jhB.alloc (.instance "java/util/ArrayList" [])).2.alloc (.objArray "java/lang/Object" #[])).2.set 13
       (.instance "java/util/ArrayList" [("arr", .heapRef 14)])
-    let jh258 := (jhC.alloc (.instance "java/util/Iterator" [("arr", .heapRef 3), ("idx", .i32 0)])).2
-    let locs258 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
-      (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs228
+    let jh244 := (jhC.alloc (.instance "java/util/Iterator" [("arr", .heapRef 3), ("idx", .i32 0)])).2
+    let locs244 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
+      (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs214
         7 (.heapRef 10)) 8 (.heapRef 5)) 9 (.heapRef 7)) 11 (.heapRef 2)) 12 (.i32 0))
         13 (.heapRef 11)) 14 (.heapRef 13)) 15 (.heapRef 15)
     have hszA : jhA.objects.size = 11 := by
@@ -2833,8 +2833,8 @@ theorem macroCell_containsAll_cellNode_equiv
       dsimp only [jhB]; unfold Jvm.JvmHeap.set Jvm.JvmHeap.alloc; split <;> simp [hszA]
     have hszC : jhC.objects.size = 15 := by
       dsimp only [jhC]; unfold Jvm.JvmHeap.set Jvm.JvmHeap.alloc; split <;> simp [hszB]
-    have hsz258 : jh258.objects.size = 16 := by simp [jh258, Jvm.JvmHeap.alloc, hszC]
-    have hgetA : ∀ a, jhA.get? a = if a = 10 then some (.instance "kotlin/Pair" [("first", .heapRef 5), ("second", .heapRef 7)]) else jh228.get? a := by
+    have hsz244 : jh244.objects.size = 16 := by simp [jh244, Jvm.JvmHeap.alloc, hszC]
+    have hgetA : ∀ a, jhA.get? a = if a = 10 then some (.instance "kotlin/Pair" [("first", .heapRef 5), ("second", .heapRef 7)]) else jh214.get? a := by
       intro a; dsimp only [jhA]
       rw [hgetSet2 _ 10 a _ (by simp [Jvm.JvmHeap.alloc, hsz10]), hgetAlloc _ a _, hsz10]
       by_cases ha : a = 10 <;> simp [ha, eq_comm]
@@ -2862,24 +2862,24 @@ theorem macroCell_containsAll_cellNode_equiv
       · by_cases h14 : a = 14
         · subst h14; simp
         · simp [h13, h14, eq_comm]
-    have hget258 : ∀ a, jh258.get? a =
+    have hget244 : ∀ a, jh244.get? a =
         if a = 15 then some (.instance "java/util/Iterator" [("arr", .heapRef 3), ("idx", .i32 0)])
         else jhC.get? a := by
-      intro a; dsimp only [jh258]; rw [hgetAlloc _ a _, hszC]
-    refine ⟨locs258, jh258, fun i hi => by
+      intro a; dsimp only [jh244]; rw [hgetAlloc _ a _, hszC]
+    refine ⟨locs244, jh244, fun i hi => by
         have : i ≠ 7 ∧ i ≠ 8 ∧ i ≠ 9 ∧ i ≠ 11 ∧ i ≠ 12 ∧ i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 15 := by omega
-        simp [locs258, Jvm.setLocal, this.1, this.2.1, this.2.2.1, this.2.2.2.1, this.2.2.2.2.1,
+        simp [locs244, Jvm.setLocal, this.1, this.2.1, this.2.2.1, this.2.2.2.1, this.2.2.2.2.1,
           this.2.2.2.2.2.1, this.2.2.2.2.2.2.1, this.2.2.2.2.2.2.2],
-      rfl, rfl, rfl, rfl, rfl, hsz258,
-      fun a ha => by rw [hget258, ite_eq_right (by omega), hgetC, ite_eq_right (by omega), ite_eq_right (by omega),
+      rfl, rfl, rfl, rfl, rfl, hsz244,
+      fun a ha => by rw [hget244, ite_eq_right (by omega), hgetC, ite_eq_right (by omega), ite_eq_right (by omega),
         hgetB, ite_eq_right (by omega), ite_eq_right (by omega), hgetA, ite_eq_right (by omega)],
-      by rw [hget258, ite_eq_right (by omega), hgetC, ite_eq_right (by omega), ite_eq_right (by omega), hgetB, ite_eq_left rfl],
-      by rw [hget258, ite_eq_right (by omega), hgetC, ite_eq_right (by omega), ite_eq_right (by omega), hgetB, ite_eq_right (by omega), ite_eq_left rfl],
-      by rw [hget258, ite_eq_right (by omega), hgetC, ite_eq_left rfl],
-      by rw [hget258, ite_eq_right (by omega), hgetC, ite_eq_right (by omega), ite_eq_left rfl],
-      by rw [hget258, ite_eq_left rfl], ?_⟩
+      by rw [hget244, ite_eq_right (by omega), hgetC, ite_eq_right (by omega), ite_eq_right (by omega), hgetB, ite_eq_left rfl],
+      by rw [hget244, ite_eq_right (by omega), hgetC, ite_eq_right (by omega), ite_eq_right (by omega), hgetB, ite_eq_right (by omega), ite_eq_left rfl],
+      by rw [hget244, ite_eq_right (by omega), hgetC, ite_eq_left rfl],
+      by rw [hget244, ite_eq_right (by omega), hgetC, ite_eq_right (by omega), ite_eq_left rfl],
+      by rw [hget244, ite_eq_left rfl], ?_⟩
     intro g
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 228 =
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 214 =
         .newClass "kotlin/Pair" :: .dup :: .aload 10 :: .aload 11 ::
         .invokespecial "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V" ::
         .astore 7 :: .aload 7 :: .invokevirtual "kotlin/Pair" "component1" "()Ljava/lang/Object;" ::
@@ -2890,51 +2890,51 @@ theorem macroCell_containsAll_cellNode_equiv
         .newClass "java/util/ArrayList" :: .dup :: .invokespecial "java/util/ArrayList" "<init>" "()V" :: .astore 13 ::
         .newClass "java/util/ArrayList" :: .dup :: .invokespecial "java/util/ArrayList" "<init>" "()V" :: .astore 14 ::
         .aload 11 :: .invokeinterface "java/lang/Iterable" "iterator" "()Ljava/util/Iterator;" :: .astore 15 ::
-        MacroCell_jbKt_containsAll_1_prog.drop 258 from rfl]
-    -- PC 228..233 (Pair alloc + init + astore 7)
+        MacroCell_jbKt_containsAll_1_prog.drop 244 from rfl]
+    -- PC 214..219 (Pair alloc + init + astore 7)
     have hPairInit {pc0 : Nat} : Jvm.stepInstr hlBridgeHooks (.invokespecial "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V")
-        ⟨pc0, .heapRef 7 :: .heapRef 5 :: .heapRef 10 :: .heapRef 10 :: [], locs228,
-          (jh228.alloc (.instance "kotlin/Pair" [])).2, hp2⟩ =
-        .inl (some ⟨pc0 + 1, .heapRef 10 :: [], locs228, jhA, hp2⟩) := by
+        ⟨pc0, .heapRef 7 :: .heapRef 5 :: .heapRef 10 :: .heapRef 10 :: [], locs214,
+          (jh214.alloc (.instance "kotlin/Pair" [])).2, hp2⟩ =
+        .inl (some ⟨pc0 + 1, .heapRef 10 :: [], locs214, jhA, hp2⟩) := by
       change hlBridgeHooks.stepInvokeSpecial
-        ⟨pc0, .heapRef 7 :: .heapRef 5 :: .heapRef 10 :: .heapRef 10 :: [], locs228,
-          (jh228.alloc (.instance "kotlin/Pair" [])).2, hp2⟩
+        ⟨pc0, .heapRef 7 :: .heapRef 5 :: .heapRef 10 :: .heapRef 10 :: [], locs214,
+          (jh214.alloc (.instance "kotlin/Pair" [])).2, hp2⟩
         "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V" = _
       unfold hlBridgeHooks
       exact mkSimpleHooks_stepInvokeSpecial_void (args := [.heapRef 10, .heapRef 5, .heapRef 7]) (rest := [.heapRef 10]) rfl
         (by
-          change (if hlHasClass (jh228.alloc (.instance "kotlin/Pair" [])).2 10 "kotlin/Pair" &&
+          change (if hlHasClass (jh214.alloc (.instance "kotlin/Pair" [])).2 10 "kotlin/Pair" &&
               (Jvm.JvmVal.heapRef 5).isRef && (Jvm.JvmVal.heapRef 7).isRef then
             some (none, jhA, hp2) else none) = _
-          have hcls : hlHasClass (jh228.alloc (.instance "kotlin/Pair" [])).2 10 "kotlin/Pair" = true := by
+          have hcls : hlHasClass (jh214.alloc (.instance "kotlin/Pair" [])).2 10 "kotlin/Pair" = true := by
             unfold hlHasClass; rw [hgetAlloc, hsz10]; rfl
           rw [hcls]; rfl)
     rw [show g + 30 = (g + 29) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [hsz10]
     rw [show g + 29 = (g + 28) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
-    rw [show g + 28 = (g + 27) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h228_10) rfl]
-    rw [show g + 27 = (g + 26) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h228_11) rfl]
-    change Jvm.runJvmResFast hlBridgeHooks (g + 26) MacroCell_jbKt_containsAll_1_prog (228 + 1 + 1 + 1 + 1) _
-      ⟨228 + 1 + 1 + 1 + 1, [.heapRef 7, .heapRef 5, .heapRef 10, .heapRef 10], locs228,
-        (jh228.alloc (.instance "kotlin/Pair" [])).2, hp2⟩ = _
+    rw [show g + 28 = (g + 27) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h214_10) rfl]
+    rw [show g + 27 = (g + 26) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h214_11) rfl]
+    change Jvm.runJvmResFast hlBridgeHooks (g + 26) MacroCell_jbKt_containsAll_1_prog (214 + 1 + 1 + 1 + 1) _
+      ⟨214 + 1 + 1 + 1 + 1, [.heapRef 7, .heapRef 5, .heapRef 10, .heapRef 10], locs214,
+        (jh214.alloc (.instance "kotlin/Pair" [])).2, hp2⟩ = _
     rw [show g + 26 = (g + 25) + 1 by omega, hl_fast_step rfl (by simp) hPairInit rfl]
     rw [show g + 25 = (g + 24) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
-    -- PC 234..241 (component1, checkcast List, astore 8, component2, checkcast List, astore 9)
+    -- PC 220..227 (component1, checkcast List, astore 8, component2, checkcast List, astore 9)
     rw [show g + 24 = (g + 23) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .heapRef 10) (by simp [Jvm.setLocal])) rfl]
     rw [show g + 23 = (g + 22) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_pair_comp1 (by rw [hgetA, ite_eq_left rfl])) rfl]
-    rw [show g + 22 = (g + 21) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hgetA, ite_eq_right (by omega), hj5_228]) rfl) rfl]
+    rw [show g + 22 = (g + 21) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hgetA, ite_eq_right (by omega), hj5_214]) rfl) rfl]
     rw [show g + 21 = (g + 20) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [show g + 20 = (g + 19) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .heapRef 10) (by simp [Jvm.setLocal])) rfl]
     rw [show g + 19 = (g + 18) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_pair_comp2 (by rw [hgetA, ite_eq_left rfl])) rfl]
-    rw [show g + 18 = (g + 17) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hgetA, ite_eq_right (by omega), hj7_228]) rfl) rfl]
+    rw [show g + 18 = (g + 17) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hgetA, ite_eq_right (by omega), hj7_214]) rfl) rfl]
     rw [show g + 17 = (g + 16) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
-    -- PC 242..246 (aload 6, checkcast Iterable, astore 11, iconst 0, istore 12)
-    rw [show g + 16 = (g + 15) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .heapRef 2) (by simp [Jvm.setLocal, h228_0])) rfl]
-    rw [show g + 15 = (g + 14) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hgetA, ite_eq_right (by omega), hj2_228]) rfl) rfl]
+    -- PC 228..232 (aload 6, checkcast Iterable, astore 11, iconst 0, istore 12)
+    rw [show g + 16 = (g + 15) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .heapRef 2) (by simp [Jvm.setLocal, h214_0])) rfl]
+    rw [show g + 15 = (g + 14) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hgetA, ite_eq_right (by omega), hj2_214]) rfl) rfl]
     rw [show g + 14 = (g + 13) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [show g + 13 = (g + 12) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [show g + 12 = (g + 11) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
-    -- PC 247..254 (two ArrayList inits + astore 13, 14)
+    -- PC 233..240 (two ArrayList inits + astore 13, 14)
     rw [show g + 11 = (g + 8) + 3 by omega, hl_step_newArrayList_init0]
     simp only [hszA]
     change Jvm.runJvmResFast hlBridgeHooks (g + 8) MacroCell_jbKt_containsAll_1_prog _ _
@@ -2945,31 +2945,31 @@ theorem macroCell_containsAll_cellNode_equiv
     change Jvm.runJvmResFast hlBridgeHooks (g + 4) MacroCell_jbKt_containsAll_1_prog _ _
       ⟨_, [.heapRef 13], _, jhC, hp2⟩ = _
     rw [show g + 4 = (g + 3) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
-    -- PC 255..257 (aload 11, iterator, astore 15)
+    -- PC 241..243 (aload 11, iterator, astore 15)
     rw [show g + 3 = (g + 2) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .heapRef 2) (by simp [Jvm.setLocal])) rfl]
     rw [show g + 2 = (g + 1) + 1 by omega, hl_fast_step rfl (by simp)
-      (hl_step_iterable_iter_arr (by rw [hgetC, ite_eq_right (by omega), ite_eq_right (by omega), hgetB, ite_eq_right (by omega), ite_eq_right (by omega), hgetA, ite_eq_right (by omega), hj2_228])
-        (by rw [hgetC, ite_eq_right (by omega), ite_eq_right (by omega), hgetB, ite_eq_right (by omega), ite_eq_right (by omega), hgetA, ite_eq_right (by omega), hj3_228])) rfl]
+      (hl_step_iterable_iter_arr (by rw [hgetC, ite_eq_right (by omega), ite_eq_right (by omega), hgetB, ite_eq_right (by omega), ite_eq_right (by omega), hgetA, ite_eq_right (by omega), hj2_214])
+        (by rw [hgetC, ite_eq_right (by omega), ite_eq_right (by omega), hgetB, ite_eq_right (by omega), ite_eq_right (by omega), hgetA, ite_eq_right (by omega), hj3_214])) rfl]
     change Jvm.runJvmResFast hlBridgeHooks (g + 1) MacroCell_jbKt_containsAll_1_prog _ _
-      ⟨_, [.heapRef jhC.objects.size], _, jh258, hp2⟩ = _
+      ⟨_, [.heapRef jhC.objects.size], _, jh244, hp2⟩ = _
     rw [hszC]
     rw [hl_fast_step rfl (by simp) rfl rfl]
-  obtain ⟨locs258, jh258, hpres258, hl8_258, hl9_258, hl13_258, hl14_258, hl15_258,
-    hsz258, hpresH258, hj11_258, hj12_258, hj13_258, hj14_258, hj15_258, hstep228_258⟩ := h228_258
-  -- Step 8: Loop 4 (PC 258 -> PC 287)
+  obtain ⟨locs244, jh244, hpres244, hl8_244, hl9_244, hl13_244, hl14_244, hl15_244,
+    hsz244, hpresH244, hj11_244, hj12_244, hj13_244, hj14_244, hj15_244, hstep214_244⟩ := h214_244
+  -- Step 8: Loop 4 (PC 244 -> PC 273)
   have hPartL4_exit : ∀ (g : Nat) (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt) (idx : UInt32),
       locs 15 = .heapRef 15 →
       jh.get? 15 = some (.instance "java/util/Iterator" [("arr", .heapRef 3), ("idx", .i32 idx)]) →
       jh.get? 3 = some (.objArray "java/lang/Object" (south.map (fun q => .ext (.boxedOffset q))).toArray) →
       idx.toNat = south.length →
-      Jvm.runJvmResFast hlBridgeHooks (g + 3) MacroCell_jbKt_containsAll_1_prog 258
-        (MacroCell_jbKt_containsAll_1_prog.drop 258) ⟨258, [], locs, jh, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 287
-        (MacroCell_jbKt_containsAll_1_prog.drop 287) ⟨287, [], locs, jh, hp2⟩ := by
+      Jvm.runJvmResFast hlBridgeHooks (g + 3) MacroCell_jbKt_containsAll_1_prog 244
+        (MacroCell_jbKt_containsAll_1_prog.drop 244) ⟨244, [], locs, jh, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 273
+        (MacroCell_jbKt_containsAll_1_prog.drop 273) ⟨273, [], locs, jh, hp2⟩ := by
     intro g locs jh idx h15 hjit hj3 hidx
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 258 =
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 244 =
         .aload 15 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" ::
-        .ifeq 287 :: MacroCell_jbKt_containsAll_1_prog.drop 261 from rfl]
+        .ifeq 273 :: MacroCell_jbKt_containsAll_1_prog.drop 247 from rfl]
     rw [show g + 3 = (g + 2) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h15) rfl]
     rw [show g + 2 = (g + 1) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iter_hasNext hjit hj3) rfl]
     have hnotLt : ¬(idx.toNat < (south.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray.size) := by simp [hidx]
@@ -2983,19 +2983,19 @@ theorem macroCell_containsAll_cellNode_equiv
       let p := south[idx.toNat]'hlt
       let jh1 := jh.set 15 (.instance "java/util/Iterator" [("arr", .heapRef 3), ("idx", .i32 (idx + 1))])
       let locs1 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs 16 (.ext (.boxedOffset p))) 17 (.i64 p)) 19 (.i32 0)
-      Jvm.runJvmResFast hlBridgeHooks (g + 15) MacroCell_jbKt_containsAll_1_prog 258
-        (MacroCell_jbKt_containsAll_1_prog.drop 258) ⟨258, [], locs, jh, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 273
-        (.if_icmpge 276 :: MacroCell_jbKt_containsAll_1_prog.drop 274)
-        ⟨273, [.i32 half, .i32 (unpackIntOffsetX p)], locs1, jh1, hp2⟩ := by
+      Jvm.runJvmResFast hlBridgeHooks (g + 15) MacroCell_jbKt_containsAll_1_prog 244
+        (MacroCell_jbKt_containsAll_1_prog.drop 244) ⟨244, [], locs, jh, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 259
+        (.if_icmpge 262 :: MacroCell_jbKt_containsAll_1_prog.drop 260)
+        ⟨259, [.i32 half, .i32 (unpackIntOffsetX p)], locs1, jh1, hp2⟩ := by
     intro g locs jh idx hlt h3 h15 hjit hj3
     have hltArr : idx.toNat < (south.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray.size := by simp [hlt]
     have helem : (south.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray[idx.toNat]'hltArr =
         .ext (.boxedOffset (south[idx.toNat]'hlt)) := by simp
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 258 =
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 244 =
         .aload 15 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" ::
-        .ifeq 287 :: .aload 15 :: .invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;" ::
-        MacroCell_jbKt_containsAll_1_prog.drop 263 from rfl]
+        .ifeq 273 :: .aload 15 :: .invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;" ::
+        MacroCell_jbKt_containsAll_1_prog.drop 249 from rfl]
     rw [show g + 15 = (g + 14) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h15) rfl]
     rw [show g + 14 = (g + 13) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_iter_hasNext hjit hj3) rfl]
     simp only [hltArr, ↓reduceIte]
@@ -3010,23 +3010,23 @@ theorem macroCell_containsAll_cellNode_equiv
       jh.get? 12 = some (.objArray "java/lang/Object" (accL.map (fun q => .ext (.boxedOffset q))).toArray) →
       (∃ lListAddr, locs 13 = .heapRef lListAddr ∧
         jh.get? lListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef 12)])) →
-      Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 274
-        (MacroCell_jbKt_containsAll_1_prog.drop 274) ⟨274, [], locs, jh, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 258
-        (MacroCell_jbKt_containsAll_1_prog.drop 258)
-        ⟨258, [], locs,
+      Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 260
+        (MacroCell_jbKt_containsAll_1_prog.drop 260) ⟨260, [], locs, jh, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 244
+        (MacroCell_jbKt_containsAll_1_prog.drop 244)
+        ⟨244, [], locs,
           jh.set 12 (.objArray "java/lang/Object" ((accL ++ [p]).map (fun q => .ext (.boxedOffset q))).toArray), hp2⟩ := by
     intro g locs jh p accL h16 hj12 ⟨lAddr, h13, hjl⟩
     have hpush : (accL.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray.push (.ext (.boxedOffset p)) =
         ((accL ++ [p]).map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray := by simp [List.map_append]
-    have hpre : Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 274
-        (MacroCell_jbKt_containsAll_1_prog.drop 274) ⟨274, [], locs, jh, hp2⟩ =
-        Jvm.runJvmResFast hlBridgeHooks (g + 6) MacroCell_jbKt_containsAll_1_prog 278
-        (MacroCell_jbKt_containsAll_1_prog.drop 278) ⟨278, [], locs, jh, hp2⟩ := rfl
+    have hpre : Jvm.runJvmResFast hlBridgeHooks (g + 9) MacroCell_jbKt_containsAll_1_prog 260
+        (MacroCell_jbKt_containsAll_1_prog.drop 260) ⟨260, [], locs, jh, hp2⟩ =
+        Jvm.runJvmResFast hlBridgeHooks (g + 6) MacroCell_jbKt_containsAll_1_prog 264
+        (MacroCell_jbKt_containsAll_1_prog.drop 264) ⟨264, [], locs, jh, hp2⟩ := rfl
     rw [hpre]
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 278 =
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 264 =
         .aload 13 :: .aload 16 :: .invokevirtual "java/util/ArrayList" "add" "(Ljava/lang/Object;)Z" ::
-        MacroCell_jbKt_containsAll_1_prog.drop 281 from rfl]
+        MacroCell_jbKt_containsAll_1_prog.drop 267 from rfl]
     rw [show g + 6 = (g + 5) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h13) rfl]
     rw [show g + 5 = (g + 4) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h16) rfl]
     rw [show g + 4 = (g + 3) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_add hjl hj12) rfl]
@@ -3037,82 +3037,82 @@ theorem macroCell_containsAll_cellNode_equiv
       jh.get? 14 = some (.objArray "java/lang/Object" (accR.map (fun q => .ext (.boxedOffset q))).toArray) →
       (∃ rListAddr, locs 14 = .heapRef rListAddr ∧
         jh.get? rListAddr = some (.instance "java/util/ArrayList" [("arr", .heapRef 14)])) →
-      Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 276
-        (MacroCell_jbKt_containsAll_1_prog.drop 276) ⟨276, [], locs, jh, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 258
-        (MacroCell_jbKt_containsAll_1_prog.drop 258)
-        ⟨258, [], locs,
+      Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 262
+        (MacroCell_jbKt_containsAll_1_prog.drop 262) ⟨262, [], locs, jh, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 244
+        (MacroCell_jbKt_containsAll_1_prog.drop 244)
+        ⟨244, [], locs,
           jh.set 14 (.objArray "java/lang/Object" ((accR ++ [p]).map (fun q => .ext (.boxedOffset q))).toArray), hp2⟩ := by
     intro g locs jh p accR h16 hj14 ⟨rAddr, h14, hjr⟩
     have hpush : (accR.map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray.push (.ext (.boxedOffset p)) =
         ((accR ++ [p]).map (fun q => Jvm.JvmVal.ext (HLBridgeExt.boxedOffset q))).toArray := by simp [List.map_append]
-    have hpre : Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 276
-        (MacroCell_jbKt_containsAll_1_prog.drop 276) ⟨276, [], locs, jh, hp2⟩ =
-        Jvm.runJvmResFast hlBridgeHooks (g + 5) MacroCell_jbKt_containsAll_1_prog 282
-        (MacroCell_jbKt_containsAll_1_prog.drop 282) ⟨282, [], locs, jh, hp2⟩ := rfl
+    have hpre : Jvm.runJvmResFast hlBridgeHooks (g + 7) MacroCell_jbKt_containsAll_1_prog 262
+        (MacroCell_jbKt_containsAll_1_prog.drop 262) ⟨262, [], locs, jh, hp2⟩ =
+        Jvm.runJvmResFast hlBridgeHooks (g + 5) MacroCell_jbKt_containsAll_1_prog 268
+        (MacroCell_jbKt_containsAll_1_prog.drop 268) ⟨268, [], locs, jh, hp2⟩ := rfl
     rw [hpre]
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 282 =
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 268 =
         .aload 14 :: .aload 16 :: .invokevirtual "java/util/ArrayList" "add" "(Ljava/lang/Object;)Z" ::
-        MacroCell_jbKt_containsAll_1_prog.drop 285 from rfl]
+        MacroCell_jbKt_containsAll_1_prog.drop 271 from rfl]
     rw [show g + 5 = (g + 4) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h14) rfl]
     rw [show g + 4 = (g + 3) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload h16) rfl]
     rw [show g + 3 = (g + 2) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_add hjr hj14) rfl]
     rw [hpush]; rfl
-  let fAfterL4 := 54 * xs.length + 158
-  obtain ⟨locs287, jh287, extra4, hpres287, hsz287, hpresH287, hj12_287, hj14_287, hL4⟩ :=
-    hl_containsAll_partArr_loop 258 273 276 287 15 16 17 19 13 14 3 15 12 14
+  let fAfterL4 := 58 * xs.length + 161
+  obtain ⟨locs273, jh273, extra4, hpres273, hsz273, hpresH273, hj12_273, hj14_273, hL4⟩ :=
+    hl_containsAll_partArr_loop 244 259 262 273 15 16 17 19 13 14 3 15 12 14
       half south (by omega) hp2 hPartL4_exit hPartL4_body hPartL4_true hPartL4_false
       (by intro s hs; simp at hs; rcases hs with rfl | rfl | rfl <;> omega)
       (by decide) (by decide)
-      south.length 0 [] [] locs258 jh258 fAfterL4 extra3 11 13
+      south.length 0 [] [] locs244 jh244 fAfterL4 extra3 11 13
       (by simp)
-      (by rw [hpres258 3 (by omega), hpres228 3 (by omega) (by omega) (by omega)]; simp [locs199, Jvm.setLocal, hpres169 3 (by omega), locs140])
-      hl15_258 hl13_258 hl14_258 (by decide) (by decide)
-      hj15_258 (by rw [hpresH258 3 (by omega), hpresH228 3 (by omega) (by omega) (by omega)]; rfl)
-      hj11_258 hj13_258 hj12_258 hj14_258 (by omega)
-  simp only [UInt32.toNat_zero, List.drop_zero, List.nil_append] at hj12_287 hj14_287
-  -- Step 9: PC 287 -> PC 876 (Pair(sw,se), instanceof Level4Node=false, instanceof CellNode=true, containsAll(nw, nwList))
-  have hl0_287 : locs287 0 = .ext cell := by
-    rw [hpres287 0 (by omega) (by omega) (by omega), hpres258 0 (by omega),
-      hpres228 0 (by omega) (by omega) (by omega)]; simp [locs199, Jvm.setLocal, hpres169 0 (by omega), locs140, hpres118 0 (by omega), locs58, st0, initHLState, Jvm.initJvmState]
-  have hl3_287 : locs287 3 = .i32 half := by
-    rw [hpres287 3 (by omega) (by omega) (by omega), hpres258 3 (by omega),
-      hpres228 3 (by omega) (by omega) (by omega)]; simp [locs199, Jvm.setLocal, hpres169 3 (by omega), locs140]
-  have hl8_287 : locs287 8 = .heapRef 5 := by rw [hpres287 8 (by omega) (by omega) (by omega), hl8_258]
-  have hl9_287 : locs287 9 = .heapRef 7 := by rw [hpres287 9 (by omega) (by omega) (by omega), hl9_258]
-  have hl13_287 : locs287 13 = .heapRef 11 := by rw [hpres287 13 (by omega) (by omega) (by omega), hl13_258]
-  have hl14_287 : locs287 14 = .heapRef 13 := by rw [hpres287 14 (by omega) (by omega) (by omega), hl14_258]
-  have hj5_287 : jh287.get? 5 = some (.instance "java/util/ArrayList" [("arr", .heapRef 6)]) := by
-    rw [hpresH287 5 (by omega) (by omega) (by omega), hpresH258 5 (by omega), hpresH228 5 (by omega) (by omega) (by omega)]; rfl
-  have hj6_287 : jh287.get? 6 = some (.objArray "java/lang/Object" (nwList.map (fun q => .ext (.boxedOffset q))).toArray) := by
-    rw [hpresH287 6 (by omega) (by omega) (by omega), hpresH258 6 (by omega), hj6_228]
-  have hj7_287 : jh287.get? 7 = some (.instance "java/util/ArrayList" [("arr", .heapRef 8)]) := by
-    rw [hpresH287 7 (by omega) (by omega) (by omega), hpresH258 7 (by omega), hpresH228 7 (by omega) (by omega) (by omega)]; rfl
-  have hj8_287 : jh287.get? 8 = some (.objArray "java/lang/Object" (neList.map (fun q => .ext (.boxedOffset q))).toArray) := by
-    rw [hpresH287 8 (by omega) (by omega) (by omega), hpresH258 8 (by omega), hj8_228]
-  have hj11_287 : jh287.get? 11 = some (.instance "java/util/ArrayList" [("arr", .heapRef 12)]) := by
-    rw [hpresH287 11 (by omega) (by omega) (by omega), hj11_258]
-  have hj13_287 : jh287.get? 13 = some (.instance "java/util/ArrayList" [("arr", .heapRef 14)]) := by
-    rw [hpresH287 13 (by omega) (by omega) (by omega), hj13_258]
-  let jh876 := (jh287.alloc (.instance "kotlin/Pair" [])).2.set 16
+      (by rw [hpres244 3 (by omega), hpres214 3 (by omega) (by omega) (by omega)]; simp [locs185, Jvm.setLocal, hpres155 3 (by omega), locs126])
+      hl15_244 hl13_244 hl14_244 (by decide) (by decide)
+      hj15_244 (by rw [hpresH244 3 (by omega), hpresH214 3 (by omega) (by omega) (by omega)]; rfl)
+      hj11_244 hj13_244 hj12_244 hj14_244 (by omega)
+  simp only [UInt32.toNat_zero, List.drop_zero, List.nil_append] at hj12_273 hj14_273
+  -- Step 9: PC 273 -> PC 806 (Pair(sw,se), instanceof Level4Node=false, instanceof CellNode=true, containsAll(nw, nwList))
+  have hl0_273 : locs273 0 = .ext cell := by
+    rw [hpres273 0 (by omega) (by omega) (by omega), hpres244 0 (by omega),
+      hpres214 0 (by omega) (by omega) (by omega)]; simp [locs185, Jvm.setLocal, hpres155 0 (by omega), locs126, hpres104 0 (by omega), locs54, st0, initHLState, Jvm.initJvmState]
+  have hl3_273 : locs273 3 = .i32 half := by
+    rw [hpres273 3 (by omega) (by omega) (by omega), hpres244 3 (by omega),
+      hpres214 3 (by omega) (by omega) (by omega)]; simp [locs185, Jvm.setLocal, hpres155 3 (by omega), locs126]
+  have hl8_273 : locs273 8 = .heapRef 5 := by rw [hpres273 8 (by omega) (by omega) (by omega), hl8_244]
+  have hl9_273 : locs273 9 = .heapRef 7 := by rw [hpres273 9 (by omega) (by omega) (by omega), hl9_244]
+  have hl13_273 : locs273 13 = .heapRef 11 := by rw [hpres273 13 (by omega) (by omega) (by omega), hl13_244]
+  have hl14_273 : locs273 14 = .heapRef 13 := by rw [hpres273 14 (by omega) (by omega) (by omega), hl14_244]
+  have hj5_273 : jh273.get? 5 = some (.instance "java/util/ArrayList" [("arr", .heapRef 6)]) := by
+    rw [hpresH273 5 (by omega) (by omega) (by omega), hpresH244 5 (by omega), hpresH214 5 (by omega) (by omega) (by omega)]; rfl
+  have hj6_273 : jh273.get? 6 = some (.objArray "java/lang/Object" (nwList.map (fun q => .ext (.boxedOffset q))).toArray) := by
+    rw [hpresH273 6 (by omega) (by omega) (by omega), hpresH244 6 (by omega), hj6_214]
+  have hj7_273 : jh273.get? 7 = some (.instance "java/util/ArrayList" [("arr", .heapRef 8)]) := by
+    rw [hpresH273 7 (by omega) (by omega) (by omega), hpresH244 7 (by omega), hpresH214 7 (by omega) (by omega) (by omega)]; rfl
+  have hj8_273 : jh273.get? 8 = some (.objArray "java/lang/Object" (neList.map (fun q => .ext (.boxedOffset q))).toArray) := by
+    rw [hpresH273 8 (by omega) (by omega) (by omega), hpresH244 8 (by omega), hj8_214]
+  have hj11_273 : jh273.get? 11 = some (.instance "java/util/ArrayList" [("arr", .heapRef 12)]) := by
+    rw [hpresH273 11 (by omega) (by omega) (by omega), hj11_244]
+  have hj13_273 : jh273.get? 13 = some (.instance "java/util/ArrayList" [("arr", .heapRef 14)]) := by
+    rw [hpresH273 13 (by omega) (by omega) (by omega), hj13_244]
+  let jh806 := (jh273.alloc (.instance "kotlin/Pair" [])).2.set 16
     (.instance "kotlin/Pair" [("first", .heapRef 11), ("second", .heapRef 13)])
-  let locs876 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs287
+  let locs806 := Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs273
     10 (.heapRef 16)) 11 (.heapRef 11)) 12 (.heapRef 13)) 13 (.ext cell)
-  have hsz876 : jh876.objects.size = 17 := by
-    dsimp only [jh876]; unfold Jvm.JvmHeap.set Jvm.JvmHeap.alloc; split <;> simp [hsz287, hsz258]
-  have hget876 : ∀ a, jh876.get? a =
+  have hsz806 : jh806.objects.size = 17 := by
+    dsimp only [jh806]; unfold Jvm.JvmHeap.set Jvm.JvmHeap.alloc; split <;> simp [hsz273, hsz244]
+  have hget806 : ∀ a, jh806.get? a =
       if a = 16 then some (.instance "kotlin/Pair" [("first", .heapRef 11), ("second", .heapRef 13)])
-      else jh287.get? a := by
-    intro a; dsimp only [jh876]
-    rw [hgetSet2 _ 16 a _ (by simp [Jvm.JvmHeap.alloc, hsz287, hsz258]), hgetAlloc _ a _, hsz287, hsz258]
+      else jh273.get? a := by
+    intro a; dsimp only [jh806]
+    rw [hgetSet2 _ 16 a _ (by simp [Jvm.JvmHeap.alloc, hsz273, hsz244]), hgetAlloc _ a _, hsz273, hsz244]
     by_cases ha : a = 16 <;> simp [ha, eq_comm]
-  have h287_876 (g : Nat) :
-      Jvm.runJvmResFast hlBridgeHooks (g + 28) MacroCell_jbKt_containsAll_1_prog 287
-        (MacroCell_jbKt_containsAll_1_prog.drop 287) ⟨287, [], locs287, jh287, hp2⟩ =
-      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 876
-        (MacroCell_jbKt_containsAll_1_prog.drop 876)
-        ⟨876, [.i32 (if cFn nw nwList then 1 else 0)], locs876, jh876, hp2⟩ := by
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 287 =
+  have h273_806 (g : Nat) :
+      Jvm.runJvmResFast hlBridgeHooks (g + 28) MacroCell_jbKt_containsAll_1_prog 273
+        (MacroCell_jbKt_containsAll_1_prog.drop 273) ⟨273, [], locs273, jh273, hp2⟩ =
+      Jvm.runJvmResFast hlBridgeHooks g MacroCell_jbKt_containsAll_1_prog 806
+        (MacroCell_jbKt_containsAll_1_prog.drop 806)
+        ⟨806, [.i32 (if cFn nw nwList then 1 else 0)], locs806, jh806, hp2⟩ := by
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 273 =
         .newClass "kotlin/Pair" :: .dup :: .aload 13 :: .aload 14 ::
         .invokespecial "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V" ::
         .astore 10 :: .aload 10 :: .invokevirtual "kotlin/Pair" "component1" "()Ljava/lang/Object;" ::
@@ -3120,75 +3120,75 @@ theorem macroCell_containsAll_cellNode_equiv
         .aload 10 :: .invokevirtual "kotlin/Pair" "component2" "()Ljava/lang/Object;" ::
         .checkcast "java/util/List" :: .astore 12 ::
         .aload 0 :: .astore 13 :: .aload 13 ::
-        .instanceof "com/alexvanyo/composelife/model/MacroCell$Level4Node" :: .ifeq 867 ::
-        MacroCell_jbKt_containsAll_1_prog.drop 306 from rfl]
+        .instanceof "com/alexvanyo/composelife/model/MacroCell$Level4Node" :: .ifeq 797 ::
+        MacroCell_jbKt_containsAll_1_prog.drop 292 from rfl]
     have hPairInit {pc0 : Nat} : Jvm.stepInstr hlBridgeHooks (.invokespecial "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V")
-        ⟨pc0, .heapRef 13 :: .heapRef 11 :: .heapRef 16 :: .heapRef 16 :: [], locs287,
-          (jh287.alloc (.instance "kotlin/Pair" [])).2, hp2⟩ =
-        .inl (some ⟨pc0 + 1, .heapRef 16 :: [], locs287, jh876, hp2⟩) := by
+        ⟨pc0, .heapRef 13 :: .heapRef 11 :: .heapRef 16 :: .heapRef 16 :: [], locs273,
+          (jh273.alloc (.instance "kotlin/Pair" [])).2, hp2⟩ =
+        .inl (some ⟨pc0 + 1, .heapRef 16 :: [], locs273, jh806, hp2⟩) := by
       change hlBridgeHooks.stepInvokeSpecial
-        ⟨pc0, .heapRef 13 :: .heapRef 11 :: .heapRef 16 :: .heapRef 16 :: [], locs287,
-          (jh287.alloc (.instance "kotlin/Pair" [])).2, hp2⟩
+        ⟨pc0, .heapRef 13 :: .heapRef 11 :: .heapRef 16 :: .heapRef 16 :: [], locs273,
+          (jh273.alloc (.instance "kotlin/Pair" [])).2, hp2⟩
         "kotlin/Pair" "<init>" "(Ljava/lang/Object;Ljava/lang/Object;)V" = _
       unfold hlBridgeHooks
       exact mkSimpleHooks_stepInvokeSpecial_void (args := [.heapRef 16, .heapRef 11, .heapRef 13]) (rest := [.heapRef 16]) rfl
         (by
-          change (if hlHasClass (jh287.alloc (.instance "kotlin/Pair" [])).2 16 "kotlin/Pair" &&
+          change (if hlHasClass (jh273.alloc (.instance "kotlin/Pair" [])).2 16 "kotlin/Pair" &&
               (Jvm.JvmVal.heapRef 11).isRef && (Jvm.JvmVal.heapRef 13).isRef then
-            some (none, jh876, hp2) else none) = _
-          have hcls : hlHasClass (jh287.alloc (.instance "kotlin/Pair" [])).2 16 "kotlin/Pair" = true := by
-            unfold hlHasClass; rw [hgetAlloc, hsz287, hsz258]; rfl
+            some (none, jh806, hp2) else none) = _
+          have hcls : hlHasClass (jh273.alloc (.instance "kotlin/Pair" [])).2 16 "kotlin/Pair" = true := by
+            unfold hlHasClass; rw [hgetAlloc, hsz273, hsz244]; rfl
           rw [hcls]; rfl)
     rw [show g + 28 = (g + 27) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
-    rw [hsz287, hsz258]
+    rw [hsz273, hsz244]
     rw [show g + 27 = (g + 26) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
-    rw [show g + 26 = (g + 25) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload hl13_287) rfl]
-    rw [show g + 25 = (g + 24) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload hl14_287) rfl]
-    change Jvm.runJvmResFast hlBridgeHooks (g + 24) MacroCell_jbKt_containsAll_1_prog (287 + 1 + 1 + 1 + 1) _
-      ⟨287 + 1 + 1 + 1 + 1, [.heapRef 13, .heapRef 11, .heapRef 16, .heapRef 16], locs287,
-        (jh287.alloc (.instance "kotlin/Pair" [])).2, hp2⟩ = _
+    rw [show g + 26 = (g + 25) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload hl13_273) rfl]
+    rw [show g + 25 = (g + 24) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload hl14_273) rfl]
+    change Jvm.runJvmResFast hlBridgeHooks (g + 24) MacroCell_jbKt_containsAll_1_prog (273 + 1 + 1 + 1 + 1) _
+      ⟨273 + 1 + 1 + 1 + 1, [.heapRef 13, .heapRef 11, .heapRef 16, .heapRef 16], locs273,
+        (jh273.alloc (.instance "kotlin/Pair" [])).2, hp2⟩ = _
     rw [show g + 24 = (g + 23) + 1 by omega, hl_fast_step rfl (by simp) hPairInit rfl]
     rw [show g + 23 = (g + 22) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [show g + 22 = (g + 21) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .heapRef 16) (by simp [Jvm.setLocal])) rfl]
-    rw [show g + 21 = (g + 20) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_pair_comp1 (by rw [hget876, ite_eq_left rfl])) rfl]
-    rw [show g + 20 = (g + 19) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hget876, ite_eq_right (by omega), hj11_287]) rfl) rfl]
+    rw [show g + 21 = (g + 20) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_pair_comp1 (by rw [hget806, ite_eq_left rfl])) rfl]
+    rw [show g + 20 = (g + 19) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hget806, ite_eq_right (by omega), hj11_273]) rfl) rfl]
     rw [show g + 19 = (g + 18) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [show g + 18 = (g + 17) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .heapRef 16) (by simp [Jvm.setLocal])) rfl]
-    rw [show g + 17 = (g + 16) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_pair_comp2 (by rw [hget876, ite_eq_left rfl])) rfl]
-    rw [show g + 16 = (g + 15) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hget876, ite_eq_right (by omega), hj13_287]) rfl) rfl]
+    rw [show g + 17 = (g + 16) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_pair_comp2 (by rw [hget806, ite_eq_left rfl])) rfl]
+    rw [show g + 16 = (g + 15) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_arrayList_checkcast (by rw [hget806, ite_eq_right (by omega), hj13_273]) rfl) rfl]
     rw [show g + 15 = (g + 14) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
-    rw [show g + 14 = (g + 13) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .ext cell) (by simp [Jvm.setLocal, hl0_287])) rfl]
+    rw [show g + 14 = (g + 13) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .ext cell) (by simp [Jvm.setLocal, hl0_273])) rfl]
     rw [show g + 13 = (g + 12) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [show g + 12 = (g + 11) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .ext cell) (by simp [Jvm.setLocal])) rfl]
     rw [show g + 11 = (g + 10) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [show g + 10 = (g + 9) + 1 by omega, hl_fast_ifeq_branch rfl]
     dsimp only
-    -- PC 867..875
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 867 =
-        .aload 13 :: .instanceof "com/alexvanyo/composelife/model/MacroCell$CellNode" :: .ifeq 1113 ::
+    -- PC 797..805
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 797 =
+        .aload 13 :: .instanceof "com/alexvanyo/composelife/model/MacroCell$CellNode" :: .ifeq 1043 ::
         .aload 0 :: .checkcast "com/alexvanyo/composelife/model/MacroCell$CellNode" ::
         .invokevirtual "com/alexvanyo/composelife/model/MacroCell$CellNode" "getNw" "()Lcom/alexvanyo/composelife/model/MacroCell;" ::
         .aload 8 :: .checkcast "java/util/Collection" ::
         .invokestatic "com/alexvanyo/composelife/model/MacroCell_jbKt" "containsAll"
           "(Lcom/alexvanyo/composelife/model/MacroCell;Ljava/util/Collection;)Z" ::
-        MacroCell_jbKt_containsAll_1_prog.drop 876 from rfl]
+        MacroCell_jbKt_containsAll_1_prog.drop 806 from rfl]
     rw [show g + 9 = (g + 8) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .ext cell) (by simp [Jvm.setLocal])) rfl]
     rw [show g + 8 = (g + 7) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [show g + 7 = (g + 6) + 1 by omega, hl_fast_ifeq_fallthrough rfl]
-    rw [show g + 6 = (g + 5) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .ext cell) (by simp [Jvm.setLocal, hl0_287])) rfl]
+    rw [show g + 6 = (g + 5) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .ext cell) (by simp [Jvm.setLocal, hl0_273])) rfl]
     rw [show g + 5 = (g + 4) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
     rw [show g + 4 = (g + 3) + 1 by omega, hl_fast_step rfl (by simp) rfl rfl]
-    rw [show g + 3 = (g + 2) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .heapRef 5) (by simp [Jvm.setLocal, hl8_287])) rfl]
+    rw [show g + 3 = (g + 2) + 1 by omega, hl_fast_step rfl (by simp) (hl_step_aload (v := .heapRef 5) (by simp [Jvm.setLocal, hl8_273])) rfl]
     rw [show g + 2 = (g + 1) + 1 by omega, hl_fast_step rfl (by simp)
-      (hl_step_arrayList_checkcast (by rw [hget876, ite_eq_right (by omega), hj5_287]) rfl) rfl]
+      (hl_step_arrayList_checkcast (by rw [hget806, ite_eq_right (by omega), hj5_273]) rfl) rfl]
     rw [hl_fast_step rfl (by simp)
-      (hl_step_containsAll_arr (by rw [hget876, ite_eq_right (by omega), hj5_287])
-        (by rw [hget876, ite_eq_right (by omega), hj6_287])) rfl]
+      (hl_step_containsAll_arr (by rw [hget806, ite_eq_right (by omega), hj5_273])
+        (by rw [hget806, ite_eq_right (by omega), hj6_273])) rfl]
     dsimp only; rfl
-  -- Helper: PC 1111 -> return 0
-  have h1111_ret0 : ∀ (g : Nat) (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt),
-      ∃ endSt, Jvm.runJvmResFast hlBridgeHooks (g + 3) MacroCell_jbKt_containsAll_1_prog 1111
-        (MacroCell_jbKt_containsAll_1_prog.drop 1111) ⟨1111, [], locs, jh, hp2⟩ = some (.i32 0, endSt) :=
+  -- Helper: PC 1041 -> return 0
+  have h1041_ret0 : ∀ (g : Nat) (locs : Nat → HLVal) (jh : Jvm.JvmHeap HLBridgeExt),
+      ∃ endSt, Jvm.runJvmResFast hlBridgeHooks (g + 3) MacroCell_jbKt_containsAll_1_prog 1041
+        (MacroCell_jbKt_containsAll_1_prog.drop 1041) ⟨1041, [], locs, jh, hp2⟩ = some (.i32 0, endSt) :=
     fun _ _ _ => ⟨_, rfl⟩
   -- Helper: generic shift-map quadrant stage (handles NE, SW, SE!)
   have hShiftStage : ∀ (entryPc loopPc exitPc ifeqPc iterFuel : Nat)
@@ -3502,147 +3502,147 @@ theorem macroCell_containsAll_cellNode_equiv
     rw [Jvm.runJvmResFast_at_branch_cons hlBridgeHooks (hbr := rfl)]
     simp only [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, ↓reduceIte, Jvm.dispatchBranch]
     rfl
-  -- Assemble Steps 1..9 to PC 876
-  have h0_876 :
+  -- Assemble Steps 1..9 to PC 806
+  have h0_806 :
       Jvm.runJvmResFast hlBridgeHooks (150 * xs.length + 300) MacroCell_jbKt_containsAll_1_prog 0
         MacroCell_jbKt_containsAll_1_prog st0 =
-      Jvm.runJvmResFast hlBridgeHooks ((fAfterL4 - 28) + extra4) MacroCell_jbKt_containsAll_1_prog 876
-        (MacroCell_jbKt_containsAll_1_prog.drop 876)
-        ⟨876, [.i32 (if cFn nw nwList then 1 else 0)], locs876, jh876, hp2⟩ := by
-    rw [show 150 * xs.length + 300 = (fAfterL1 + 46 * xs.length + 5) + 46 by omega, h0_58]
+      Jvm.runJvmResFast hlBridgeHooks ((fAfterL4 - 28) + extra4) MacroCell_jbKt_containsAll_1_prog 806
+        (MacroCell_jbKt_containsAll_1_prog.drop 806)
+        ⟨806, [.i32 (if cFn nw nwList then 1 else 0)], locs806, jh806, hp2⟩ := by
+    rw [show 150 * xs.length + 300 = (fAfterL1 + 42 * xs.length + 5) + 43 by omega, h0_54]
     rw [hL1]
-    rw [show fAfterL1 = (fAfterL2 + 25 * xs.length + 3 + 0) + 22 by omega, h118_140]
+    rw [show fAfterL1 = (fAfterL2 + 25 * xs.length + 3 + 0) + 22 by omega, h104_126]
     rw [hL2]
     rw [show fAfterL2 + extra2 = (fAfterL3 + 25 * north.length + 3 + extra2) + 30 by omega,
-      h169_199]
+      h155_185]
     rw [hL3]
     rw [show fAfterL3 + extra3 =
       (fAfterL4 + 25 * south.length + 3 + extra3) + 30 by omega,
-      hstep228_258]
+      hstep214_244]
     rw [hL4]
     rw [show fAfterL4 + extra4 = ((fAfterL4 - 28) + extra4) + 28 by omega]
-    exact h287_876 _
-  -- Check short-circuit chain at PC 876 (NW -> NE -> SW -> SE)
+    exact h273_806 _
+  -- Check short-circuit chain at PC 806 (NW -> NE -> SW -> SE)
   have hspecEq : cellNodeContainsAllSpec lv nw ne sw se cFn xs =
       (cFn nw nwList && cFn ne neShifted && cFn sw swShifted && cFn se seShifted) := rfl
   rw [hspecEq]
   cases hnwRes : cFn nw nwList
   · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    rw [h0_876, hnwRes]
-    rw [show MacroCell_jbKt_containsAll_1_prog.drop 876 = .ifeq 1111 :: MacroCell_jbKt_containsAll_1_prog.drop 877 from rfl]
+    rw [h0_806, hnwRes]
+    rw [show MacroCell_jbKt_containsAll_1_prog.drop 806 = .ifeq 1041 :: MacroCell_jbKt_containsAll_1_prog.drop 807 from rfl]
     rw [show (fAfterL4 - 28) + extra4 = ((fAfterL4 - 32) + extra4 + 3) + 1 by omega]
     rw [hl_fast_ifeq_branch rfl]
-    exact h1111_ret0 _ _ _
+    exact h1041_ret0 _ _ _
   · simp only [Bool.true_and]
-    -- NE stage (PC 877 -> PC 953)
+    -- NE stage (PC 807 -> PC 883)
     have hMidNE : ∀ (p : UInt64) (l : Nat → HLVal) (h : Jvm.JvmHeap HLBridgeExt) (k dstL : Nat),
         l 3 = .i32 half → l 21 = .i64 p → l 33 = .heapRef dstL →
         ∃ l', (∀ i, i ≤ 19 ∨ i = 32 → l' i = l i) ∧
-          Jvm.runJvmResFast hlBridgeHooks (k + 28) MacroCell_jbKt_containsAll_1_prog 915
-            (MacroCell_jbKt_containsAll_1_prog.drop 915) ⟨915, [], l, h, hp2⟩ =
-          Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 943
+          Jvm.runJvmResFast hlBridgeHooks (k + 28) MacroCell_jbKt_containsAll_1_prog 845
+            (MacroCell_jbKt_containsAll_1_prog.drop 845) ⟨845, [], l, h, hp2⟩ =
+          Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 873
             (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-              .pop :: .goto 901 :: MacroCell_jbKt_containsAll_1_prog.drop 946)
-            ⟨943, [.ext (.boxedOffset (addIntOffset p (packIntOffset negHalf 0))), .heapRef dstL], l', h, hp2⟩ :=
+              .pop :: .goto 831 :: MacroCell_jbKt_containsAll_1_prog.drop 876)
+            ⟨873, [.ext (.boxedOffset (addIntOffset p (packIntOffset negHalf 0))), .heapRef dstL], l', h, hp2⟩ :=
       fun p l h k dstL hl3 hl21 hl33 => hl_shiftMid_NE half p l h hp2 k dstL hl3 hl21 hl33
     let fAfterNE := (fAfterL4 - 29) - (45 * neList.length + 34) + extra4
-    obtain ⟨locs953, jh953, hpres953, hsz953, hpresH953, hNE⟩ :=
-      hShiftStage 877 901 946 953 45 "getNe" ne 9 7 8 neList (by omega) negHalf 0 locs876 jh876 fAfterNE
-        (by simp [locs876, Jvm.setLocal, hl0_287]) (by simp [locs876, Jvm.setLocal, hl3_287])
-        (by simp [locs876, Jvm.setLocal, hl9_287])
-        (by rw [hget876, ite_eq_right (by omega), hj7_287]) (by rw [hget876, ite_eq_right (by omega), hj8_287])
+    obtain ⟨locs883, jh883, hpres883, hsz883, hpresH883, hNE⟩ :=
+      hShiftStage 807 831 876 883 45 "getNe" ne 9 7 8 neList (by omega) negHalf 0 locs806 jh806 fAfterNE
+        (by simp [locs806, Jvm.setLocal, hl0_273]) (by simp [locs806, Jvm.setLocal, hl3_273])
+        (by simp [locs806, Jvm.setLocal, hl9_273])
+        (by rw [hget806, ite_eq_right (by omega), hj7_273]) (by rw [hget806, ite_eq_right (by omega), hj8_273])
         (by omega) (by omega) rfl
-        (hShiftExitGen 901 946 8 neList rfl)
-        (hShiftIterGen 901 946 28 943 8 neList negHalf 0 rfl hMidNE)
+        (hShiftExitGen 831 876 8 neList rfl)
+        (hShiftIterGen 831 876 28 873 8 neList negHalf 0 rfl hMidNE)
         rfl rfl rfl rfl
     cases hneRes : cFn ne neShifted
     · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      rw [h0_876, hnwRes]
-      rw [show MacroCell_jbKt_containsAll_1_prog.drop 876 = .ifeq 1111 :: MacroCell_jbKt_containsAll_1_prog.drop 877 from rfl]
+      rw [h0_806, hnwRes]
+      rw [show MacroCell_jbKt_containsAll_1_prog.drop 806 = .ifeq 1041 :: MacroCell_jbKt_containsAll_1_prog.drop 807 from rfl]
       rw [show (fAfterL4 - 28) + extra4 = (fAfterNE + 45 * neList.length + 34) + 1 by omega]
       rw [hl_fast_ifeq_fallthrough rfl, hNE, hneRes]
-      rw [show MacroCell_jbKt_containsAll_1_prog.drop 953 = .ifeq 1111 :: MacroCell_jbKt_containsAll_1_prog.drop 954 from rfl]
+      rw [show MacroCell_jbKt_containsAll_1_prog.drop 883 = .ifeq 1041 :: MacroCell_jbKt_containsAll_1_prog.drop 884 from rfl]
       rw [show fAfterNE = ((fAfterNE - 4) + 3) + 1 by omega, hl_fast_ifeq_branch rfl]
-      exact h1111_ret0 _ _ _
+      exact h1041_ret0 _ _ _
     · simp only [Bool.true_and]
-      -- SW stage (PC 954 -> PC 1030)
+      -- SW stage (PC 884 -> PC 960)
       have hMidSW : ∀ (p : UInt64) (l : Nat → HLVal) (h : Jvm.JvmHeap HLBridgeExt) (k dstL : Nat),
           l 3 = .i32 half → l 21 = .i64 p → l 33 = .heapRef dstL →
           ∃ l', (∀ i, i ≤ 19 ∨ i = 32 → l' i = l i) ∧
-            Jvm.runJvmResFast hlBridgeHooks (k + 28) MacroCell_jbKt_containsAll_1_prog 992
-              (MacroCell_jbKt_containsAll_1_prog.drop 992) ⟨992, [], l, h, hp2⟩ =
-            Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 1020
+            Jvm.runJvmResFast hlBridgeHooks (k + 28) MacroCell_jbKt_containsAll_1_prog 922
+              (MacroCell_jbKt_containsAll_1_prog.drop 922) ⟨922, [], l, h, hp2⟩ =
+            Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 950
               (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-                .pop :: .goto 978 :: MacroCell_jbKt_containsAll_1_prog.drop 1023)
-              ⟨1020, [.ext (.boxedOffset (addIntOffset p (packIntOffset 0 negHalf))), .heapRef dstL], l', h, hp2⟩ :=
+                .pop :: .goto 908 :: MacroCell_jbKt_containsAll_1_prog.drop 953)
+              ⟨950, [.ext (.boxedOffset (addIntOffset p (packIntOffset 0 negHalf))), .heapRef dstL], l', h, hp2⟩ :=
         fun p l h k dstL hl3 hl21 hl33 => hl_shiftMid_SW half p l h hp2 k dstL hl3 hl21 hl33
       let fAfterSW := (fAfterNE - 1) - (45 * swList.length + 34)
-      obtain ⟨locs1030, jh1030, hpres1030, hsz1030, hpresH1030, hSW⟩ :=
-        hShiftStage 954 978 1023 1030 45 "getSw" sw 11 11 12 swList (by omega) 0 negHalf locs953 jh953 fAfterSW
-          (by rw [hpres953 0 (by omega)]; simp [locs876, Jvm.setLocal, hl0_287])
-          (by rw [hpres953 3 (by omega)]; simp [locs876, Jvm.setLocal, hl3_287])
-          (by rw [hpres953 11 (by omega)]; simp [locs876, Jvm.setLocal])
-          (by rw [hpresH953 11 (by omega), hget876, ite_eq_right (by omega), hj11_287])
-          (by rw [hpresH953 12 (by omega), hget876, ite_eq_right (by omega), hj12_287])
+      obtain ⟨locs960, jh960, hpres960, hsz960, hpresH960, hSW⟩ :=
+        hShiftStage 884 908 953 960 45 "getSw" sw 11 11 12 swList (by omega) 0 negHalf locs883 jh883 fAfterSW
+          (by rw [hpres883 0 (by omega)]; simp [locs806, Jvm.setLocal, hl0_273])
+          (by rw [hpres883 3 (by omega)]; simp [locs806, Jvm.setLocal, hl3_273])
+          (by rw [hpres883 11 (by omega)]; simp [locs806, Jvm.setLocal])
+          (by rw [hpresH883 11 (by omega), hget806, ite_eq_right (by omega), hj11_273])
+          (by rw [hpresH883 12 (by omega), hget806, ite_eq_right (by omega), hj12_273])
           (by omega) (by omega) rfl
-          (hShiftExitGen 978 1023 12 swList rfl)
-          (hShiftIterGen 978 1023 28 1020 12 swList 0 negHalf rfl hMidSW)
+          (hShiftExitGen 908 953 12 swList rfl)
+          (hShiftIterGen 908 953 28 950 12 swList 0 negHalf rfl hMidSW)
           rfl rfl rfl rfl
       cases hswRes : cFn sw swShifted
       · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        rw [h0_876, hnwRes]
-        rw [show MacroCell_jbKt_containsAll_1_prog.drop 876 = .ifeq 1111 :: MacroCell_jbKt_containsAll_1_prog.drop 877 from rfl]
+        rw [h0_806, hnwRes]
+        rw [show MacroCell_jbKt_containsAll_1_prog.drop 806 = .ifeq 1041 :: MacroCell_jbKt_containsAll_1_prog.drop 807 from rfl]
         rw [show (fAfterL4 - 28) + extra4 = (fAfterNE + 45 * neList.length + 34) + 1 by omega]
         rw [hl_fast_ifeq_fallthrough rfl, hNE, hneRes]
-        rw [show MacroCell_jbKt_containsAll_1_prog.drop 953 = .ifeq 1111 :: MacroCell_jbKt_containsAll_1_prog.drop 954 from rfl]
+        rw [show MacroCell_jbKt_containsAll_1_prog.drop 883 = .ifeq 1041 :: MacroCell_jbKt_containsAll_1_prog.drop 884 from rfl]
         rw [show fAfterNE = (fAfterSW + 45 * swList.length + 34) + 1 by omega]
         rw [hl_fast_ifeq_fallthrough rfl, hSW, hswRes]
-        rw [show MacroCell_jbKt_containsAll_1_prog.drop 1030 = .ifeq 1111 :: MacroCell_jbKt_containsAll_1_prog.drop 1031 from rfl]
+        rw [show MacroCell_jbKt_containsAll_1_prog.drop 960 = .ifeq 1041 :: MacroCell_jbKt_containsAll_1_prog.drop 961 from rfl]
         rw [show fAfterSW = ((fAfterSW - 4) + 3) + 1 by omega, hl_fast_ifeq_branch rfl]
-        exact h1111_ret0 _ _ _
+        exact h1041_ret0 _ _ _
       · simp only [Bool.true_and]
-        -- SE stage (PC 1031 -> PC 1108)
+        -- SE stage (PC 961 -> PC 1038)
         have hMidSE : ∀ (p : UInt64) (l : Nat → HLVal) (h : Jvm.JvmHeap HLBridgeExt) (k dstL : Nat),
             l 3 = .i32 half → l 21 = .i64 p → l 33 = .heapRef dstL →
             ∃ l', (∀ i, i ≤ 19 ∨ i = 32 → l' i = l i) ∧
-              Jvm.runJvmResFast hlBridgeHooks (k + 29) MacroCell_jbKt_containsAll_1_prog 1069
-                (MacroCell_jbKt_containsAll_1_prog.drop 1069) ⟨1069, [], l, h, hp2⟩ =
-              Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 1098
+              Jvm.runJvmResFast hlBridgeHooks (k + 29) MacroCell_jbKt_containsAll_1_prog 999
+                (MacroCell_jbKt_containsAll_1_prog.drop 999) ⟨999, [], l, h, hp2⟩ =
+              Jvm.runJvmResFast hlBridgeHooks k MacroCell_jbKt_containsAll_1_prog 1028
                 (.invokeinterface "java/util/Collection" "add" "(Ljava/lang/Object;)Z" ::
-                  .pop :: .goto 1055 :: MacroCell_jbKt_containsAll_1_prog.drop 1101)
-                ⟨1098, [.ext (.boxedOffset (addIntOffset p (packIntOffset negHalf negHalf))), .heapRef dstL], l', h, hp2⟩ :=
+                  .pop :: .goto 985 :: MacroCell_jbKt_containsAll_1_prog.drop 1031)
+                ⟨1028, [.ext (.boxedOffset (addIntOffset p (packIntOffset negHalf negHalf))), .heapRef dstL], l', h, hp2⟩ :=
           fun p l h k dstL hl3 hl21 hl33 => hl_shiftMid_SE half p l h hp2 k dstL hl3 hl21 hl33
         let fAfterSE := (fAfterSW - 1) - (46 * seList.length + 34)
-        obtain ⟨locs1108, jh1108, _, _, _, hSE⟩ :=
-          hShiftStage 1031 1055 1101 1108 46 "getSe" se 12 13 14 seList (by omega) negHalf negHalf locs1030 jh1030 fAfterSE
-            (by rw [hpres1030 0 (by omega), hpres953 0 (by omega)]; simp [locs876, Jvm.setLocal, hl0_287])
-            (by rw [hpres1030 3 (by omega), hpres953 3 (by omega)]; simp [locs876, Jvm.setLocal, hl3_287])
-            (by rw [hpres1030 12 (by omega), hpres953 12 (by omega)]; simp [locs876, Jvm.setLocal])
-            (by rw [hpresH1030 13 (by omega), hpresH953 13 (by omega), hget876, ite_eq_right (by omega), hj13_287])
-            (by rw [hpresH1030 14 (by omega), hpresH953 14 (by omega), hget876, ite_eq_right (by omega), hj14_287])
+        obtain ⟨locs1038, jh1038, _, _, _, hSE⟩ :=
+          hShiftStage 961 985 1031 1038 46 "getSe" se 12 13 14 seList (by omega) negHalf negHalf locs960 jh960 fAfterSE
+            (by rw [hpres960 0 (by omega), hpres883 0 (by omega)]; simp [locs806, Jvm.setLocal, hl0_273])
+            (by rw [hpres960 3 (by omega), hpres883 3 (by omega)]; simp [locs806, Jvm.setLocal, hl3_273])
+            (by rw [hpres960 12 (by omega), hpres883 12 (by omega)]; simp [locs806, Jvm.setLocal])
+            (by rw [hpresH960 13 (by omega), hpresH883 13 (by omega), hget806, ite_eq_right (by omega), hj13_273])
+            (by rw [hpresH960 14 (by omega), hpresH883 14 (by omega), hget806, ite_eq_right (by omega), hj14_273])
             (by omega) (by omega) rfl
-            (hShiftExitGen 1055 1101 14 seList rfl)
-            (hShiftIterGen 1055 1101 29 1098 14 seList negHalf negHalf rfl hMidSE)
+            (hShiftExitGen 985 1031 14 seList rfl)
+            (hShiftIterGen 985 1031 29 1028 14 seList negHalf negHalf rfl hMidSE)
             rfl rfl rfl rfl
         have hFuelOk : 4 ≤ fAfterSE := by
           dsimp only [fAfterSE, fAfterSW, fAfterNE, fAfterL4]
           omega
-        rw [h0_876, hnwRes]
-        rw [show MacroCell_jbKt_containsAll_1_prog.drop 876 = .ifeq 1111 :: MacroCell_jbKt_containsAll_1_prog.drop 877 from rfl]
+        rw [h0_806, hnwRes]
+        rw [show MacroCell_jbKt_containsAll_1_prog.drop 806 = .ifeq 1041 :: MacroCell_jbKt_containsAll_1_prog.drop 807 from rfl]
         rw [show (fAfterL4 - 28) + extra4 = (fAfterNE + 45 * neList.length + 34) + 1 by omega]
         rw [hl_fast_ifeq_fallthrough rfl, hNE, hneRes]
-        rw [show MacroCell_jbKt_containsAll_1_prog.drop 953 = .ifeq 1111 :: MacroCell_jbKt_containsAll_1_prog.drop 954 from rfl]
+        rw [show MacroCell_jbKt_containsAll_1_prog.drop 883 = .ifeq 1041 :: MacroCell_jbKt_containsAll_1_prog.drop 884 from rfl]
         rw [show fAfterNE = (fAfterSW + 45 * swList.length + 34) + 1 by omega]
         rw [hl_fast_ifeq_fallthrough rfl, hSW, hswRes]
-        rw [show MacroCell_jbKt_containsAll_1_prog.drop 1030 = .ifeq 1111 :: MacroCell_jbKt_containsAll_1_prog.drop 1031 from rfl]
+        rw [show MacroCell_jbKt_containsAll_1_prog.drop 960 = .ifeq 1041 :: MacroCell_jbKt_containsAll_1_prog.drop 961 from rfl]
         rw [show fAfterSW = (fAfterSE + 46 * seList.length + 34) + 1 by omega]
         rw [hl_fast_ifeq_fallthrough rfl, hSE]
-        rw [show MacroCell_jbKt_containsAll_1_prog.drop 1108 =
-            .ifeq 1111 :: .iconst 1 :: .goto 1117 :: MacroCell_jbKt_containsAll_1_prog.drop 1111 from rfl]
+        rw [show MacroCell_jbKt_containsAll_1_prog.drop 1038 =
+            .ifeq 1041 :: .iconst 1 :: .goto 1050 :: MacroCell_jbKt_containsAll_1_prog.drop 1041 from rfl]
         cases hseRes : cFn se seShifted
         · simp only [Bool.false_eq_true, ↓reduceIte]
           rw [show fAfterSE = ((fAfterSE - 4) + 3) + 1 by omega, hl_fast_ifeq_branch rfl]
-          exact h1111_ret0 _ _ _
+          exact h1041_ret0 _ _ _
         · simp only [↓reduceIte]
           rw [show fAfterSE = (fAfterSE - 4) + 4 by omega]
           exact ⟨_, rfl⟩

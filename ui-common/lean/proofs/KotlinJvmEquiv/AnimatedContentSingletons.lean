@@ -133,9 +133,9 @@ def acSingGetField? (jh : Jvm.JvmHeap AcSingExt) (addr : Nat) (field : String) :
 
 def acSingIsSubtype (sub sup : String) : Bool :=
   Jvm.defaultClassIsSubtypeOf sub sup ||
-  (sub == "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$1" &&
+  (sub == "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$1" &&
     sup == "kotlin/jvm/functions/Function0") ||
-  (sub == "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$2" &&
+  (sub == "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$2" &&
     sup == "kotlin/jvm/functions/Function0") ||
   (sub == "androidx/compose/runtime/DerivedState" && sup == "androidx/compose/runtime/State")
 
@@ -471,20 +471,20 @@ def acSingHooks1 : Jvm.JvmHooks AcSingExt AcSingHeap :=
         | some (_, endSt) =>
           .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
         | none => .inr none
-      | "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$1",
+      | "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$1",
           "<init>", "(Landroidx/compose/animation/core/Transition;)V", tr :: recv :: rest =>
         match Jvm.runJvmResFast acSingHooks0 15
-            ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_1_init_prog 0
-            ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_1_init_prog
+            ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_1_init_prog 0
+            ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_1_init_prog
             (initAcSingState [(0, recv), (1, tr)] st.heap st.jvmHeap) with
         | some (_, endSt) =>
           .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
         | none => .inr none
-      | "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$2",
+      | "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$2",
           "<init>", "(Landroidx/compose/animation/core/Transition;)V", tr :: recv :: rest =>
         match Jvm.runJvmResFast acSingHooks0 15
-            ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_2_init_prog 0
-            ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_2_init_prog
+            ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_2_init_prog 0
+            ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_2_init_prog
             (initAcSingState [(0, recv), (1, tr)] st.heap st.jvmHeap) with
         | some (_, endSt) =>
           .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
@@ -492,11 +492,11 @@ def acSingHooks1 : Jvm.JvmHooks AcSingExt AcSingHeap :=
       | _, _, _, _ => acSingHooks0.stepInvokeSpecial st cls method desc
     stepInvokeVirtual := fun st cls method desc =>
       match cls, method, desc, st.stack with
-      | "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$2",
+      | "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$2",
           "invoke", "()Landroidx/compose/animation/core/Transition$Segment;", recv :: rest =>
         match Jvm.runJvmResFast acSingHooks0 15
-            ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_2_invoke_prog 0
-            ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_2_invoke_prog
+            ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_2_invoke_prog 0
+            ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_2_invoke_prog
             (initAcSingState [(0, recv)] st.heap st.jvmHeap) with
         | some (res, endSt) =>
           .inl (some { st with pc := st.pc + 1, stack := res :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
@@ -505,9 +505,9 @@ def acSingHooks1 : Jvm.JvmHooks AcSingExt AcSingHeap :=
     stepInvokeStatic := fun st cls method desc =>
       match cls, method, desc, st.stack with
       | "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt",
-          "lambda__1055582925$lambda$0$3", "(Landroidx/compose/runtime/State;)F", stateV :: rest =>
-        match Jvm.runJvmResFast acSingHooks0 25 ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_3_prog 0
-            ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_3_prog
+          "_get_lambda__1055582925_$lambda$0$3", "(Landroidx/compose/runtime/State;)F", stateV :: rest =>
+        match Jvm.runJvmResFast acSingHooks0 25 ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_3_prog 0
+            ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_3_prog
             (initAcSingState [(0, stateV)] st.heap st.jvmHeap) with
         | some (res, endSt) =>
           .inl (some { st with pc := st.pc + 1, stack := res :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
@@ -515,7 +515,7 @@ def acSingHooks1 : Jvm.JvmHooks AcSingExt AcSingHeap :=
       | _, _, _, _ => acSingHooks0.stepInvokeStatic st cls method desc }
 
 /-- Level 2 hooks: add `SnapshotStateKt.derivedStateOf` (running lifted `$inlined$animateFloat$1/$2`)
-    and `Function3.invoke` (running lifted `lambda__1055582925$lambda$0$1`). -/
+    and `Function3.invoke` (running lifted `_get_lambda__1055582925_$lambda$0$1`). -/
 def acSingHooks2 : Jvm.JvmHooks AcSingExt AcSingHeap :=
   { acSingHooks1 with
     stepInvokeStatic := fun st cls method desc =>
@@ -525,20 +525,20 @@ def acSingHooks2 : Jvm.JvmHooks AcSingExt AcSingHeap :=
           .heapRef fnAddr :: rest =>
         match st.jvmHeap.get? fnAddr with
         | some (.instance
-            "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$1" _) =>
+            "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$1" _) =>
           match Jvm.runJvmResFast acSingHooks1 15
-              ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_1_invoke_prog 0
-              ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_1_invoke_prog
+              ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_1_invoke_prog 0
+              ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_1_invoke_prog
               (initAcSingState [(0, .heapRef fnAddr)] st.heap st.jvmHeap) with
           | some (res, endSt) =>
             let (dsAddr, h') := endSt.jvmHeap.alloc (.instance "androidx/compose/runtime/DerivedState" [("value", res)])
             .inl (some { st with pc := st.pc + 1, stack := .heapRef dsAddr :: rest, jvmHeap := h', heap := endSt.heap })
           | none => .inr none
         | some (.instance
-            "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$2" _) =>
+            "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$2" _) =>
           match Jvm.runJvmResFast acSingHooks1 20
-              ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_2_invoke_1_prog 0
-              ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_2_invoke_1_prog
+              ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_2_invoke_1_prog 0
+              ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_2_invoke_1_prog
               (initAcSingState [(0, .heapRef fnAddr)] st.heap st.jvmHeap) with
           | some (res, endSt) =>
             let (dsAddr, h') := endSt.jvmHeap.alloc (.instance "androidx/compose/runtime/DerivedState" [("value", res)])
@@ -551,9 +551,9 @@ def acSingHooks2 : Jvm.JvmHooks AcSingExt AcSingHeap :=
       | "kotlin/jvm/functions/Function3", "invoke",
           "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
           .boxedInt ch :: .ext .composer :: segV ::
-          .ext (.fn3 "REF_invokeStatic com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt.lambda__1055582925$lambda$0$1:(Landroidx/compose/animation/core/Transition$Segment;Landroidx/compose/runtime/Composer;I)Landroidx/compose/animation/core/FiniteAnimationSpec;") :: rest =>
-        match Jvm.runJvmResFast acSingHooks1 120 ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_1_prog 0
-            ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_1_prog
+          .ext (.fn3 "REF_invokeStatic com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt._get_lambda__1055582925_$lambda$0$1:(Landroidx/compose/animation/core/Transition$Segment;Landroidx/compose/runtime/Composer;I)Landroidx/compose/animation/core/FiniteAnimationSpec;") :: rest =>
+        match Jvm.runJvmResFast acSingHooks1 120 ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_1_prog 0
+            ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_1_prog
             (initAcSingState [(0, segV), (1, .ext .composer), (2, .i32 ch)] st.heap st.jvmHeap) with
         | some (res, endSt) =>
           .inl (some { st with pc := st.pc + 1, stack := res :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
@@ -567,6 +567,13 @@ theorem animatedContentDefaults_and_singletons_init_equiv (hp : AcSingHeap) :
       { objects := #[.instance "com/alexvanyo/composelife/ui/util/AnimatedContentDefaults" []] }
     let jhSing : Jvm.JvmHeap AcSingExt :=
       { objects := #[.instance "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt" []] }
+    let jhLazyInit : Jvm.JvmHeap AcSingExt :=
+      { statics := [
+          ("com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt",
+            "lambda$-1055582925", .null),
+          ("com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt",
+            "lambda$-1239687544", .null)
+        ] }
     let jhAfterClinit : Jvm.JvmHeap AcSingExt :=
       { statics := [
           ("com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt",
@@ -586,12 +593,20 @@ theorem animatedContentDefaults_and_singletons_init_equiv (hp : AcSingHeap) :
       Jvm.runJvmRes acSingHooks2 10 ComposableSingletons_AnimatedContentKt_init_prog
         (initAcSingState [(0, .heapRef 0)] hp jhSing) = some (.unit, endSt)) ∧
     (∃ endSt,
-      Jvm.runJvmRes acSingHooks2 30 ComposableSingletons_AnimatedContentKt_clinit_prog
+      Jvm.runJvmRes acSingHooks2 15 ComposableSingletons_AnimatedContentKt_clinit_prog
         (initAcSingState [] hp {}) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt" "INSTANCE" =
-        some (.heapRef 0) ∧
+        some (.heapRef 0)) ∧
+    (∃ endSt,
+      Jvm.runJvmRes acSingHooks2 15
+        ComposableSingletons_AnimatedContentKt_getLambda__1055582925_ComposeLife_ui_common_prog
+        (initAcSingState [] hp jhLazyInit) = some (.ext (.composableLambda 3239384371), endSt) ∧
       endSt.jvmHeap.getStatic? "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt"
-        "lambda$-1055582925" = some (.ext (.composableLambda 3239384371)) ∧
+        "lambda$-1055582925" = some (.ext (.composableLambda 3239384371))) ∧
+    (∃ endSt,
+      Jvm.runJvmRes acSingHooks2 15
+        ComposableSingletons_AnimatedContentKt_getLambda__1239687544_ComposeLife_ui_common_prog
+        (initAcSingState [] hp jhLazyInit) = some (.ext (.composableLambda 3055279752), endSt) ∧
       endSt.jvmHeap.getStatic? "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt"
         "lambda$-1239687544" = some (.ext (.composableLambda 3055279752))) ∧
     Jvm.runJvm acSingHooks2 10
@@ -600,59 +615,59 @@ theorem animatedContentDefaults_and_singletons_init_equiv (hp : AcSingHeap) :
     Jvm.runJvm acSingHooks2 10
       ComposableSingletons_AnimatedContentKt_getLambda__1239687544_ComposeLife_ui_common_prog
       (initAcSingState [] hp jhAfterClinit) = some (.ext (.composableLambda 3055279752)) :=
-  ⟨⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  ⟨⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, rfl, rfl⟩
 
 theorem animatedContent_inlined_animateFloat_and_helpers_equiv (alpha : Float32)
     (shouldExec : Bool) (hp : AcSingHeap) :
     let jh1Init : Jvm.JvmHeap AcSingExt :=
       { objects := #[.instance
-          "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$1" []] }
+          "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$1" []] }
     let jh1 : Jvm.JvmHeap AcSingExt :=
       { objects := #[.instance
-          "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$1"
+          "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$1"
           [("$this_animateValue", .ext .transition)]] }
     let jh2Init : Jvm.JvmHeap AcSingExt :=
       { objects := #[.instance
-          "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$2" []] }
+          "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$2" []] }
     let jh2 : Jvm.JvmHeap AcSingExt :=
       { objects := #[.instance
-          "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$2"
+          "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$2"
           [("$this_animateValue", .ext .transition)]] }
     let jhAlpha : Jvm.JvmHeap AcSingExt :=
       { objects := #[.instance "androidx/compose/runtime/State" [("value", .ext (.boxedFloat alpha))]] }
     let hpExec := { hp with composerShouldExecute := shouldExec }
     (∃ endSt,
       Jvm.runJvmRes acSingHooks2 15
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_1_init_prog
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_1_init_prog
         (initAcSingState [(0, .heapRef 0), (1, .ext .transition)] hp jh1Init) = some (.unit, endSt) ∧
       acSingGetField? endSt.jvmHeap 0 "$this_animateValue" = some (.ext .transition)) ∧
     Jvm.runJvm acSingHooks2 10
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_1_invoke_prog
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_1_invoke_prog
       (initAcSingState [(0, .heapRef 0)] hp jh1) = some (.ext (.contentStatus hp.transitionTargetState)) ∧
     (∃ endSt,
       Jvm.runJvmRes acSingHooks2 15
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_2_init_prog
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_2_init_prog
         (initAcSingState [(0, .heapRef 0), (1, .ext .transition)] hp jh2Init) = some (.unit, endSt) ∧
       acSingGetField? endSt.jvmHeap 0 "$this_animateValue" = some (.ext .transition)) ∧
     Jvm.runJvm acSingHooks2 10
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_2_invoke_prog
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_2_invoke_prog
       (initAcSingState [(0, .heapRef 0)] hp jh2) =
       some (.ext (.transitionSegment hp.transitionCurrentState hp.transitionTargetState)) ∧
     Jvm.runJvm acSingHooks2 15
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0__inlined_animateFloat_2_invoke_1_prog
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0__inlined_animateFloat_2_invoke_1_prog
       (initAcSingState [(0, .heapRef 0)] hp jh2) =
       some (.ext (.transitionSegment hp.transitionCurrentState hp.transitionTargetState)) ∧
-    Jvm.runJvm acSingHooks2 10 ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_0_0_prog
+    Jvm.runJvm acSingHooks2 10 ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_0_0_prog
       (initAcSingState [(0, .f32 alpha)] hp {}) = some (.f32 (Float32.ofBits 0)) ∧
-    Jvm.runJvm acSingHooks2 20 ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_3_prog
+    Jvm.runJvm acSingHooks2 20 ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_3_prog
       (initAcSingState [(0, .heapRef 0)] hp jhAlpha) = some (.f32 alpha) ∧
     (∃ endSt,
-      Jvm.runJvmRes acSingHooks2 25 ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_4_0_prog
+      Jvm.runJvmRes acSingHooks2 25 ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_4_0_prog
         (initAcSingState [(0, .heapRef 0), (1, .ext .graphicsLayerScope)] hp jhAlpha) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.graphicsLayerAlpha = some alpha) ∧
     (∃ endSt,
-      Jvm.runJvmRes acSingHooks2 60 ComposableSingletons_AnimatedContentKt_lambda__1239687544_lambda_0_prog
+      Jvm.runJvmRes acSingHooks2 60 ComposableSingletons_AnimatedContentKt__get_lambda__1239687544__lambda_0_prog
         (initAcSingState [(0, .ext .animatedContentScope), (1, .ext .unitObj),
           (2, .ext .composer), (3, .i32 0)] hpExec {}) = some (.ext .unitObj, endSt) ∧
       endSt.heap.spacerCalls = hp.spacerCalls + (if shouldExec then 1 else 0) ∧
@@ -660,7 +675,7 @@ theorem animatedContent_inlined_animateFloat_and_helpers_equiv (alpha : Float32)
   cases shouldExec <;>
     exact ⟨⟨_, rfl, rfl⟩, rfl, ⟨_, rfl, rfl⟩, rfl, rfl, rfl, rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
 
-/-! ### `ComposableSingletons$AnimatedContentKt.lambda__1055582925$lambda$0$1` (97 instrs: `transitionSpec`) -/
+/-! ### `ComposableSingletons$AnimatedContentKt._get_lambda__1055582925_$lambda$0$1` (97 instrs: `transitionSpec`) -/
 
 /-- Exact bytecode equivalence of the 97-instruction `transitionSpec` composable lambda for all
     16 `(initialState, targetState)` combinations of `ContentStatus`. -/
@@ -668,7 +683,7 @@ theorem animatedContent_transitionSpec_equiv (initSt tgtSt : ContentStatusVal) (
     (hp : AcSingHeap) (objs : Array (Jvm.HeapObj AcSingExt)) :
     let jh : Jvm.JvmHeap AcSingExt := { objects := objs }
     ∃ endSt,
-      Jvm.runJvmRes acSingHooks1 120 ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_1_prog
+      Jvm.runJvmRes acSingHooks1 120 ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_1_prog
         (initAcSingState [(0, .ext (.transitionSegment initSt tgtSt)),
           (1, .ext .composer), (2, .i32 ch)] hp jh) =
         some (.ext (.animSpec (expectedTransitionSpec initSt tgtSt)), endSt) ∧
@@ -677,7 +692,7 @@ theorem animatedContent_transitionSpec_equiv (initSt tgtSt : ContentStatusVal) (
   cases initSt <;> cases tgtSt <;>
     jvm_prove
 
-/-! ### `ComposableSingletons$AnimatedContentKt.lambda__1055582925$lambda$0` (836 instrs + `try/finally` exception table!) -/
+/-! ### `ComposableSingletons$AnimatedContentKt._get_lambda__1055582925_$lambda$0` (842 instrs + `try/finally` exception table!) -/
 
 /-- Throw hook modeling an exception raised by `Transition.getCurrentState()` at PC 242 inside
     the `Snapshot.withoutReadObservation` `try` block `[238, 244)`. -/
@@ -688,15 +703,15 @@ def throwAtGetCurrentState (exVal : AcSingVal) : Jvm.JvmThrowHook AcSingExt AcSi
       if st.pc == 242 then some (exVal, st.jvmHeap, st.heap) else none
     | _ => none
 
-/-- Skip path of the 836-instruction composable lambda (`shouldExecute = false`):
+/-- Skip path of the 842-instruction composable lambda (`shouldExecute = false`):
     calls `composer.skipToGroupEnd()` and returns `Unit.INSTANCE`. -/
 theorem animatedContent_lambda0_skip_equiv (hp : AcSingHeap) :
     let hpSkip := { hp with composerShouldExecute := false, composerChanged := false }
     ∃ endSt,
       Jvm.runJvmResWithHandlers acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (fun _ _ => none) 100
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog
         (initAcSingState [(0, .ext .transition), (1, .ext (.fn2 "content")),
           (2, .ext .composer), (3, .i32 0)] hpSkip {}) =
         some (.returned (.ext .unitObj), endSt) ∧
@@ -704,7 +719,7 @@ theorem animatedContent_lambda0_skip_equiv (hp : AcSingHeap) :
       endSt.heap.contentLambdaCalls = hp.contentLambdaCalls := by
   refine ⟨_, Jvm.runJvmResWithHandlers_of_fast0 _ _ _ _ _ _ _ rfl rfl, rfl, rfl⟩
 
-/-- Exception-safety (`try/finally`) proof for the 836-instruction composable lambda:
+/-- Exception-safety (`try/finally`) proof for the 842-instruction composable lambda:
     when `Transition.getCurrentState()` throws `RuntimeException` at PC 242 inside the
     `Snapshot.withoutReadObservation` `try` region `[238, 244)`, the real JVM exception handler
     jumps to PC 251, executes `Snapshot.Companion.restoreNonObservable(...)` (restoring the
@@ -716,9 +731,9 @@ theorem animatedContent_lambda0_tryFinally_exception_equiv (errMsg : String) (hp
       { objects := #[.instance "java/lang/RuntimeException" [("message", .str errMsg)]] }
     ∃ endSt,
       Jvm.runJvmResWithHandlers acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (throwAtGetCurrentState (.heapRef 0)) 300
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog
         (initAcSingState [(0, .ext .transition), (1, .ext (.fn2 "content")),
           (2, .ext .composer), (3, .i32 0)] hpRun jhEx) =
         some (.thrown (.heapRef 0), endSt) ∧
@@ -743,32 +758,32 @@ private def acLambda0_d2 : ContentStatusVal → Nat
   | .visible => 110
 
 private def acLambda0_fn3Bsm : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt.lambda__1055582925$lambda$0$1:(Landroidx/compose/animation/core/Transition$Segment;Landroidx/compose/runtime/Composer;I)Landroidx/compose/animation/core/FiniteAnimationSpec;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt._get_lambda__1055582925_$lambda$0$1:(Landroidx/compose/animation/core/Transition$Segment;Landroidx/compose/runtime/Composer;I)Landroidx/compose/animation/core/FiniteAnimationSpec;"
 
 private def acLambda0_jh285 : Jvm.JvmHeap AcSingExt :=
   { objects := #[.objArray "kotlin/Pair"
       #[.pair (.ext (.boxedFloat (Float32.ofBits 1056964608))) (.ext (.easing "EaseInOut"))]] }
 
-private def acLambda0_jh422 (tgtSt : ContentStatusVal) : Jvm.JvmHeap AcSingExt :=
+private def acLambda0_jh425 (tgtSt : ContentStatusVal) : Jvm.JvmHeap AcSingExt :=
   { objects := #[
       .objArray "kotlin/Pair"
         #[.pair (.ext (.boxedFloat (Float32.ofBits 1056964608))) (.ext (.easing "EaseInOut"))],
       .instance
-        "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$1"
+        "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$1"
         [("$this_animateValue", .ext .transition)],
       .instance "androidx/compose/runtime/DerivedState" [("value", .ext (.contentStatus tgtSt))]
     ] }
 
-private def acLambda0_jh568 (initSt tgtSt : ContentStatusVal) : Jvm.JvmHeap AcSingExt :=
+private def acLambda0_jh574 (initSt tgtSt : ContentStatusVal) : Jvm.JvmHeap AcSingExt :=
   { objects := #[
       .objArray "kotlin/Pair"
         #[.pair (.ext (.boxedFloat (Float32.ofBits 1056964608))) (.ext (.easing "EaseInOut"))],
       .instance
-        "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$1"
+        "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$1"
         [("$this_animateValue", .ext .transition)],
       .instance "androidx/compose/runtime/DerivedState" [("value", .ext (.contentStatus tgtSt))],
       .instance
-        "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$lambda__1055582925$lambda$0$$inlined$animateFloat$2"
+        "com/alexvanyo/composelife/ui/util/ComposableSingletons$AnimatedContentKt$_get_lambda__1055582925_$lambda$0$$inlined$animateFloat$2"
         [("$this_animateValue", .ext .transition)],
       .instance "androidx/compose/runtime/DerivedState"
         [("value", .ext (.transitionSegment initSt tgtSt))]
@@ -786,15 +801,15 @@ private theorem acLambda0_step_0_to_285 (isSeeking : Bool) (initSt tgtSt : Conte
         { hpRun with rememberedUpdates := hp.rememberedUpdates + 2, replaceGroupDepth := hp.replaceGroupDepth + 1 - 1, snapshotEnterCount := hp.snapshotEnterCount + 1, snapshotRestoreCount := hp.snapshotRestoreCount + 1 }
     ∃ locs285,
       Jvm.runJvmResWithHandlersFast acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (fun _ _ => none) (f + acLambda0_d0 isSeeking)
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 0
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog st0 =
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 0
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog st0 =
       Jvm.runJvmResWithHandlersFast acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (fun _ _ => none) f
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 285
-        (ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog.drop 285)
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 285
+        (ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog.drop 285)
         ⟨285, [.ext (.contentStatus initSt)], locs285, acLambda0_jh285, hp285⟩ ∧
       locs285 0 = .ext .transition ∧ locs285 1 = .ext (.fn2 "content") ∧
       locs285 2 = .ext .composer ∧ locs285 4 = .i32 36 ∧
@@ -809,7 +824,7 @@ private theorem acLambda0_step_0_to_285 (isSeeking : Bool) (initSt tgtSt : Conte
   · refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
       (simp [Jvm.setLocal, initAcSingState, Jvm.initJvmState, acLambda0_fn3Bsm]; try decide)
 
-private theorem acLambda0_step_285_to_422 (initSt tgtSt : ContentStatusVal) (hp : AcSingHeap)
+private theorem acLambda0_step_285_to_425 (initSt tgtSt : ContentStatusVal) (hp : AcSingHeap)
     (locs : Nat → AcSingVal) (f : Nat)
     (h5 : locs 5 = .ext (.easing "piecewiseAlpha"))
     (h13 : locs 13 = .ext .transition)
@@ -818,25 +833,25 @@ private theorem acLambda0_step_285_to_422 (initSt tgtSt : ContentStatusVal) (hp 
     (hCh : hp.composerChanged = true)
     (hTgt : hp.transitionTargetState = tgtSt) :
     let hpIn : AcSingHeap := { hp with composerChanged := true, transitionTargetState := tgtSt }
-    let hp422 : AcSingHeap := { hpIn with replaceGroupDepth := hp.replaceGroupDepth + 1 - 1, rememberedUpdates := hp.rememberedUpdates + 1 }
-    ∃ locs422,
+    let hp425 : AcSingHeap := { hpIn with replaceGroupDepth := hp.replaceGroupDepth + 1 - 1, rememberedUpdates := hp.rememberedUpdates + 1 }
+    ∃ locs425,
       Jvm.runJvmResWithHandlersFast acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (fun _ _ => none) (f + acLambda0_d1 initSt)
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 285
-        (ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog.drop 285)
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 285
+        (ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog.drop 285)
         ⟨285, [.ext (.contentStatus initSt)], locs, acLambda0_jh285, hp⟩ =
       Jvm.runJvmResWithHandlersFast acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (fun _ _ => none) f
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 422
-        (ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog.drop 422)
-        ⟨422, [.ext (.contentStatus tgtSt)], locs422, acLambda0_jh422 tgtSt, hp422⟩ ∧
-      locs422 0 = locs 0 ∧ locs422 1 = locs 1 ∧ locs422 2 = locs 2 ∧ locs422 4 = locs 4 ∧
-      locs422 5 = .ext (.easing "piecewiseAlpha") ∧ locs422 10 = locs 10 ∧
-      locs422 13 = .ext .transition ∧ locs422 14 = locs 14 ∧ locs422 15 = locs 15 ∧
-      locs422 16 = locs 16 ∧ locs422 17 = .ext .composer ∧ locs422 18 = .i32 3076 ∧
-      locs422 35 = .ext (.boxedFloat (expectedContentAlpha hp.easingFn initSt)) := by
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 425
+        (ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog.drop 425)
+        ⟨425, [.ext (.contentStatus tgtSt)], locs425, acLambda0_jh425 tgtSt, hp425⟩ ∧
+      locs425 0 = locs 0 ∧ locs425 1 = locs 1 ∧ locs425 2 = locs 2 ∧ locs425 4 = locs 4 ∧
+      locs425 5 = .ext (.easing "piecewiseAlpha") ∧ locs425 10 = locs 10 ∧
+      locs425 13 = .ext .transition ∧ locs425 14 = locs 14 ∧ locs425 15 = locs 15 ∧
+      locs425 16 = locs 16 ∧ locs425 17 = .ext .composer ∧ locs425 18 = .i32 3076 ∧
+      locs425 35 = .ext (.boxedFloat (expectedContentAlpha hp.easingFn initSt)) := by
   have hLocEq : locs = Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs
       5 (.ext (.easing "piecewiseAlpha"))) 13 (.ext .transition))
       17 (.ext .composer)) 18 (.i32 3076) := by
@@ -866,7 +881,7 @@ private theorem acLambda0_step_285_to_422 (initSt tgtSt : ContentStatusVal) (hp 
     refine ⟨_, by (conv => lhs; rw [hLocEq, hHpEq]); rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
       simp [Jvm.setLocal, expectedContentAlpha]
 
-private theorem acLambda0_step_422_to_568 (initSt tgtSt : ContentStatusVal) (hp : AcSingHeap)
+private theorem acLambda0_step_425_to_574 (initSt tgtSt : ContentStatusVal) (hp : AcSingHeap)
     (locs : Nat → AcSingVal) (f : Nat)
     (h5 : locs 5 = .ext (.easing "piecewiseAlpha"))
     (h13 : locs 13 = .ext .transition)
@@ -877,29 +892,29 @@ private theorem acLambda0_step_422_to_568 (initSt tgtSt : ContentStatusVal) (hp 
     (hInit : hp.transitionCurrentState = initSt)
     (hTgt : hp.transitionTargetState = tgtSt) :
     let hpIn : AcSingHeap := { hp with composerChanged := true, transitionCurrentState := initSt, transitionTargetState := tgtSt }
-    let hp568 : AcSingHeap := { hpIn with replaceGroupDepth := hp.replaceGroupDepth + 1 - 1, rememberedUpdates := hp.rememberedUpdates + 1 }
-    ∃ locs568,
+    let hp574 : AcSingHeap := { hpIn with replaceGroupDepth := hp.replaceGroupDepth + 1 - 1, rememberedUpdates := hp.rememberedUpdates + 1 }
+    ∃ locs574,
       Jvm.runJvmResWithHandlersFast acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (fun _ _ => none) (f + acLambda0_d2 tgtSt)
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 422
-        (ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog.drop 422)
-        ⟨422, [.ext (.contentStatus tgtSt)], locs, acLambda0_jh422 tgtSt, hp⟩ =
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 425
+        (ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog.drop 425)
+        ⟨425, [.ext (.contentStatus tgtSt)], locs, acLambda0_jh425 tgtSt, hp⟩ =
       Jvm.runJvmResWithHandlersFast acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (fun _ _ => none) f
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 568
-        (ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog.drop 568)
-        ⟨568,
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 574
+        (ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog.drop 574)
+        ⟨574,
           [.boxedInt 0, .ext .composer,
            .ext (.transitionSegment initSt tgtSt),
            .ext (.fn3 acLambda0_fn3Bsm)],
-          locs568, acLambda0_jh568 initSt tgtSt, hp568⟩ ∧
-      locs568 1 = locs 1 ∧ locs568 2 = locs 2 ∧ locs568 4 = locs 4 ∧
-      locs568 10 = locs 10 ∧ locs568 13 = .ext .transition ∧ locs568 14 = locs 14 ∧
-      locs568 16 = locs 16 ∧ locs568 17 = .ext .composer ∧ locs568 18 = .i32 3076 ∧
-      locs568 34 = .ext (.boxedFloat (expectedContentAlpha hp.easingFn tgtSt)) ∧
-      locs568 35 = locs 35 := by
+          locs574, acLambda0_jh574 initSt tgtSt, hp574⟩ ∧
+      locs574 1 = locs 1 ∧ locs574 2 = locs 2 ∧ locs574 4 = locs 4 ∧
+      locs574 10 = locs 10 ∧ locs574 13 = .ext .transition ∧ locs574 14 = locs 14 ∧
+      locs574 16 = locs 16 ∧ locs574 17 = .ext .composer ∧ locs574 18 = .i32 3076 ∧
+      locs574 34 = .ext (.boxedFloat (expectedContentAlpha hp.easingFn tgtSt)) ∧
+      locs574 35 = locs 35 := by
   have hLocEq : locs = Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal locs
       5 (.ext (.easing "piecewiseAlpha"))) 13 (.ext .transition))
       15 (.ext (.fn3 acLambda0_fn3Bsm)))
@@ -932,29 +947,29 @@ private theorem acLambda0_step_422_to_568 (initSt tgtSt : ContentStatusVal) (hp 
     refine ⟨_, by (conv => lhs; rw [hLocEq, hHpEq]); rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
       simp [Jvm.setLocal, expectedContentAlpha]
 
-private theorem acLambda0_step_568_to_569 (initSt tgtSt : ContentStatusVal) (hp : AcSingHeap)
+private theorem acLambda0_step_574_to_575 (initSt tgtSt : ContentStatusVal) (hp : AcSingHeap)
     (locs : Nat → AcSingVal) (f : Nat) :
     Jvm.runJvmResWithHandlersFast acSingHooks2
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
       (fun _ _ => none) (f + 1)
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 568
-      (ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog.drop 568)
-      ⟨568,
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 574
+      (ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog.drop 574)
+      ⟨574,
         [.boxedInt 0, .ext .composer,
          .ext (.transitionSegment initSt tgtSt),
          .ext (.fn3 acLambda0_fn3Bsm)],
-        locs, acLambda0_jh568 initSt tgtSt, hp⟩ =
+        locs, acLambda0_jh574 initSt tgtSt, hp⟩ =
     Jvm.runJvmResWithHandlersFast acSingHooks2
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
       (fun _ _ => none) f
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 569
-      (ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog.drop 569)
-      ⟨569, [.ext (.animSpec (expectedTransitionSpec initSt tgtSt))], locs,
-        acLambda0_jh568 initSt tgtSt,
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 575
+      (ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog.drop 575)
+      ⟨575, [.ext (.animSpec (expectedTransitionSpec initSt tgtSt))], locs,
+        acLambda0_jh574 initSt tgtSt,
         { hp with replaceGroupDepth := hp.replaceGroupDepth + 1 - 1 }⟩ := by
   cases initSt <;> cases tgtSt <;> rfl
 
-private theorem acLambda0_step_569_to_end (initSt tgtSt : ContentStatusVal)
+private theorem acLambda0_step_575_to_end (initSt tgtSt : ContentStatusVal)
     (initF tgtF : Float32) (sp : AcAnimSpec)
     (ins : Bool) (hp : AcSingHeap) (locs : Nat → AcSingVal) (f : Nat)
     (h1 : locs 1 = .ext (.fn2 "content")) (h2 : locs 2 = .ext .composer)
@@ -966,11 +981,11 @@ private theorem acLambda0_step_569_to_end (initSt tgtSt : ContentStatusVal)
     (hCh : hp.composerChanged = true) (hIns : hp.composerInserting = ins) :
     ∃ endSt,
       Jvm.runJvmResWithHandlersFast acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (fun _ _ => none) (f + 260)
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 569
-        (ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog.drop 569)
-        ⟨569, [.ext (.animSpec sp)], locs, acLambda0_jh568 initSt tgtSt, hp⟩ =
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 575
+        (ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog.drop 575)
+        ⟨575, [.ext (.animSpec sp)], locs, acLambda0_jh574 initSt tgtSt, hp⟩ =
         some (.returned (.ext .unitObj), endSt) ∧
       endSt.heap.animInitAlpha = some initF ∧
       endSt.heap.animTargetAlpha = some tgtF ∧
@@ -1016,13 +1031,13 @@ private theorem acLambda0_step_569_to_end (initSt tgtSt : ContentStatusVal)
   · refine ⟨_, by (conv => lhs; rw [hLocEq, hHpEq]); rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · refine ⟨_, by (conv => lhs; rw [hLocEq, hHpEq]); rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Universal full-path bytecode equivalence of the 836-instruction production Composable lambda
-    `ComposableSingletons$AnimatedContentKt.lambda__1055582925$lambda$0` under real JVM exception-table
-    semantics (`Jvm.runJvmResWithHandlers` + `lambda__1055582925_lambda_0_handlers`) across ALL
+/-- Universal full-path bytecode equivalence of the 842-instruction production Composable lambda
+    `ComposableSingletons$AnimatedContentKt._get_lambda__1055582925_$lambda$0` under real JVM exception-table
+    semantics (`Jvm.runJvmResWithHandlers` + `_get_lambda__1055582925__lambda_0_handlers`) across ALL
     `ContentStatus` `(initSt, tgtSt)` pairs, both `isSeeking` modes, and both `inserting` modes:
     - Preserves `Snapshot.withoutReadObservation` enter/restore balance (`+1/+1` when not seeking, `+0/+0` when seeking).
     - Computes exact `expectedContentAlpha` for both initial and target states.
-    - Invokes the real lifted `lambda__1055582925$lambda$0$1` transitionSpec to pick `expectedTransitionSpec initSt tgtSt`.
+    - Invokes the real lifted `_get_lambda__1055582925_$lambda$0$1` transitionSpec to pick `expectedTransitionSpec initSt tgtSt`.
     - Creates the `"alpha"` transition animation, wraps in `graphicsLayer`, emits the `Box` node, and invokes `contentWithStatus`. -/
 theorem animatedContent_lambda0_normal_equiv (isSeeking inserting : Bool)
     (initSt tgtSt : ContentStatusVal) (hp : AcSingHeap) :
@@ -1033,9 +1048,9 @@ theorem animatedContent_lambda0_normal_equiv (isSeeking inserting : Bool)
       transitionCurrentState := initSt, transitionTargetState := tgtSt }
     ∃ endSt,
       Jvm.runJvmResWithHandlers acSingHooks2
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
         (fun _ _ => none) 800
-        ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog
+        ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog
         (initAcSingState [(0, .ext .transition), (1, .ext (.fn2 "content")),
           (2, .ext .composer), (3, .i32 0)] hpRun {}) =
         some (.returned (.ext .unitObj), endSt) ∧
@@ -1074,30 +1089,30 @@ theorem animatedContent_lambda0_normal_equiv (isSeeking inserting : Bool)
     cases isSeeking <;> rfl
   have hSnapR285 : hp285.snapshotRestoreCount = hp.snapshotRestoreCount + (if isSeeking then 0 else 1) := by
     cases isSeeking <;> rfl
-  obtain ⟨locs422, hStep1, _, h1a, h2a, h4a, h5a, h10a, h13a, h14a, h15a, h16a, h17a, h18a, h35a⟩ :=
-    acLambda0_step_285_to_422 initSt tgtSt hp285 locs285 (800 - d0 - d1) h5 h13 h17 h18 hCh285 hTgt285
-  let hp422 : AcSingHeap := { hp285 with composerChanged := true, transitionTargetState := tgtSt, replaceGroupDepth := hp285.replaceGroupDepth + 1 - 1, rememberedUpdates := hp285.rememberedUpdates + 1 }
-  have hInit422 : hp422.transitionCurrentState = initSt := by simpa [hp422] using hInit285
-  obtain ⟨locs568, hStep2, h1b, h2b, h4b, h10b, h13b, h14b, h16b, h17b, h18b, h34b, h35b⟩ :=
-    acLambda0_step_422_to_568 initSt tgtSt hp422 locs422 (800 - d0 - d1 - d2) h5a h13a (by rw [h15a, h15]) h17a h18a rfl hInit422 rfl
-  let hp568 : AcSingHeap := { hp422 with composerChanged := true, transitionCurrentState := initSt, transitionTargetState := tgtSt, replaceGroupDepth := hp422.replaceGroupDepth + 1 - 1, rememberedUpdates := hp422.rememberedUpdates + 1 }
-  have hStep3 := acLambda0_step_568_to_569 initSt tgtSt hp568 locs568 (fEnd + 260)
-  let hp569 : AcSingHeap := { hp568 with replaceGroupDepth := hp568.replaceGroupDepth + 1 - 1 }
+  obtain ⟨locs425, hStep1, _, h1a, h2a, h4a, h5a, h10a, h13a, h14a, h15a, h16a, h17a, h18a, h35a⟩ :=
+    acLambda0_step_285_to_425 initSt tgtSt hp285 locs285 (800 - d0 - d1) h5 h13 h17 h18 hCh285 hTgt285
+  let hp425 : AcSingHeap := { hp285 with composerChanged := true, transitionTargetState := tgtSt, replaceGroupDepth := hp285.replaceGroupDepth + 1 - 1, rememberedUpdates := hp285.rememberedUpdates + 1 }
+  have hInit425 : hp425.transitionCurrentState = initSt := by simpa [hp425] using hInit285
+  obtain ⟨locs574, hStep2, h1b, h2b, h4b, h10b, h13b, h14b, h16b, h17b, h18b, h34b, h35b⟩ :=
+    acLambda0_step_425_to_574 initSt tgtSt hp425 locs425 (800 - d0 - d1 - d2) h5a h13a (by rw [h15a, h15]) h17a h18a rfl hInit425 rfl
+  let hp574 : AcSingHeap := { hp425 with composerChanged := true, transitionCurrentState := initSt, transitionTargetState := tgtSt, replaceGroupDepth := hp425.replaceGroupDepth + 1 - 1, rememberedUpdates := hp425.rememberedUpdates + 1 }
+  have hStep3 := acLambda0_step_574_to_575 initSt tgtSt hp574 locs574 (fEnd + 260)
+  let hp575 : AcSingHeap := { hp574 with replaceGroupDepth := hp574.replaceGroupDepth + 1 - 1 }
   obtain ⟨endSt, hStep4, hInitA, hTgtA, hSpA, hLblA, hNodeA, hContA, hSnapEA, hSnapRA⟩ :=
-    acLambda0_step_569_to_end initSt tgtSt
+    acLambda0_step_575_to_end initSt tgtSt
       (expectedContentAlpha hp.easingFn initSt)
       (expectedContentAlpha hp.easingFn tgtSt)
       (expectedTransitionSpec initSt tgtSt)
-      inserting hp569 locs568 fEnd
+      inserting hp575 locs574 fEnd
       (by rw [h1b, h1a, h1]) (by rw [h2b, h2a, h2]) (by rw [h4b, h4a, h4])
       (by rw [h10b, h10a, h10]) h13b (by rw [h14b, h14a, h14]) (by rw [h16b, h16a, h16])
-      h17b h18b (by simpa [hp422, hEase285] using h34b) (by rw [h35b, h35a, hEase285])
-      rfl (by simpa [hp569, hp568, hp422] using hIns285)
+      h17b h18b (by simpa [hp425, hEase285] using h34b) (by rw [h35b, h35a, hEase285])
+      rfl (by simpa [hp575, hp574, hp425] using hIns285)
   have hFast : Jvm.runJvmResWithHandlersFast acSingHooks2
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_handlers
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_handlers
       (fun _ _ => none) 800
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog 0
-      ComposableSingletons_AnimatedContentKt_lambda__1055582925_lambda_0_prog
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog 0
+      ComposableSingletons_AnimatedContentKt__get_lambda__1055582925__lambda_0_prog
       (initAcSingState [(0, .ext .transition), (1, .ext (.fn2 "content")),
         (2, .ext .composer), (3, .i32 0)] hpRun {}) =
       some (.returned (.ext .unitObj), endSt) := by
@@ -1108,9 +1123,9 @@ theorem animatedContent_lambda0_normal_equiv (isSeeking inserting : Bool)
     exact hStep4
   refine ⟨endSt, Jvm.runJvmResWithHandlers_of_fast0 _ _ _ _ _ _ _ rfl hFast,
     hInitA, hTgtA, hSpA, hLblA, ?_, ?_, ?_, ?_⟩
-  · simpa [hp569, hp568, hp422, hNode285] using hNodeA
-  · simpa [hp569, hp568, hp422, hCont285] using hContA
-  · simpa [hp569, hp568, hp422, hSnapE285] using hSnapEA
-  · simpa [hp569, hp568, hp422, hSnapR285] using hSnapRA
+  · simpa [hp575, hp574, hp425, hNode285] using hNodeA
+  · simpa [hp575, hp574, hp425, hCont285] using hContA
+  · simpa [hp575, hp574, hp425, hSnapE285] using hSnapEA
+  · simpa [hp575, hp574, hp425, hSnapR285] using hSnapRA
 
 end UiCommon.KotlinJvmVerification

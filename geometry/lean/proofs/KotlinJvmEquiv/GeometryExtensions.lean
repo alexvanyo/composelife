@@ -172,8 +172,7 @@ private theorem dedupJvmVals_boxedLong_nodup (ps : List UInt64) (hnodup : ps.Nod
 
 private theorem packedOffsets_nodup (o : UInt64) (offsets : List (Int32 × Int32)) (hn : offsets.Nodup) :
     (offsets.map fun (dx, dy) => addPackedOffset (packOffset dx dy) o).Nodup := by
-  refine List.Nodup.map ?_ hn
-  intro d1 d2 heq
+  refine List.pairwise_map.mpr (hn.imp fun {d1 d2} hne heq => hne ?_)
   have hx : d1.1 = d2.1 := by simpa [addPackedOffset, offsetX_pack] using congrArg offsetX heq
   have hy : d1.2 = d2.2 := by simpa [addPackedOffset, offsetY_pack] using congrArg offsetY heq
   exact Prod.ext hx hy
@@ -842,12 +841,14 @@ private theorem step_neighbor_iter_tail {fieldName : String} {jh1 : Jvm.JvmHeap 
           (unpackIntOffsetY (packOffset dx dy) + unpackIntOffsetY o) =
         addPackedOffset (packOffset dx dy) o := rfl
   rw [Jvm.runJvmResFast_invokestatic_step geomHooks (by
-    simp [Jvm.stepInvokeStaticGeneric, stepIntOffsetStatic, Jvm.JvmVal.asI64?, hsum]
+    change geomHooks.stepInvokeStatic _ _ _ _ = _
+    simp [stepIntOffsetStatic, Jvm.JvmVal.asI64?, hsum]
     exact ⟨rfl, rfl, rfl⟩)]
   -- pc 37: invokestatic box-impl
   rw [show fuel + 6 = (fuel + 5) + 1 by omega]
   rw [Jvm.runJvmResFast_invokestatic_step geomHooks (by
-    simp [Jvm.stepInvokeStaticGeneric, stepIntOffsetStatic, Jvm.JvmVal.asI64?]
+    change geomHooks.stepInvokeStatic _ _ _ _ = _
+    simp [stepIntOffsetStatic, Jvm.JvmVal.asI64?]
     exact ⟨rfl, rfl, rfl⟩)]
   -- pc 38: aload 12
   rw [show fuel + 5 = (fuel + 4) + 1 by omega]

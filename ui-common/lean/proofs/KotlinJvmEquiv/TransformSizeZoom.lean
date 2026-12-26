@@ -881,34 +881,43 @@ private theorem zoom_step_15_to_19 (curS prevS : Float32) (locs : Nat → GVal)
       (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 19)
       ⟨19, [.i32 cmpCur], setLocal locs' 3 (.f32 prevS), {}, hp⟩ := rfl
 
-private theorem zoom_step_20_to_end (locs : Nat → GVal) (hp : GestureHeap) (f : Nat) :
-    Jvm.runJvmResFast transformMidHooks (f + 5) CustomTransformGestureDetectorKt_calculateZoom_prog 20
-      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 20)
-      ⟨20, [], locs, {}, hp⟩ =
-    some (.f32 (Float32.ofBits 1065353216), ⟨33, [.f32 (Float32.ofBits 1065353216)], locs, {}, hp⟩) := rfl
+private theorem step_ifeq_zoom (fuel : Nat) (prog : List JvmInstr) (pc target : Nat) (tail : List JvmInstr)
+    (v : UInt32) (stk : List GVal) (locs : Nat → GVal) (jh : Jvm.JvmHeap GestureExt) (hp : GestureHeap) :
+    Jvm.runJvmResFast transformMidHooks (fuel + 1) prog pc (.ifeq target :: tail) ⟨pc, .i32 v :: stk, locs, jh, hp⟩ =
+      if v == 0 then Jvm.runJvmResFast transformMidHooks fuel prog target (prog.drop target) ⟨target, stk, locs, jh, hp⟩
+      else Jvm.runJvmResFast transformMidHooks fuel prog (pc + 1) tail ⟨pc + 1, stk, locs, jh, hp⟩ := by
+  conv => lhs; unfold Jvm.runJvmResFast
+  simp only [Jvm.isBranchInstr, Jvm.dispatchBranch, ↓reduceIte]
+  rfl
 
-private theorem zoom_step_22_to_27 (prevS : Float32) (locs : Nat → GVal) (hp : GestureHeap) (f : Nat) :
+private theorem zoom_step_25_to_end (locs : Nat → GVal) (hp : GestureHeap) (f : Nat) :
+    Jvm.runJvmResFast transformMidHooks (f + 5) CustomTransformGestureDetectorKt_calculateZoom_prog 25
+      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 25)
+      ⟨25, [], locs, {}, hp⟩ =
+    some (.f32 (Float32.ofBits 1065353216), ⟨26, [.f32 (Float32.ofBits 1065353216)], locs, {}, hp⟩) := rfl
+
+private theorem zoom_step_20_to_23 (prevS : Float32) (locs : Nat → GVal) (hp : GestureHeap) (f : Nat) :
     let locs' := setLocal locs 3 (.f32 prevS)
     let cmpPrev : UInt32 := if prevS < Float32.ofBits 0 then 4294967295 else if prevS == Float32.ofBits 0 then 0 else 1
-    Jvm.runJvmResFast transformMidHooks (f + 5) CustomTransformGestureDetectorKt_calculateZoom_prog 22
-      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 22)
-      ⟨22, [], locs', {}, hp⟩ =
-    Jvm.runJvmResFast transformMidHooks f CustomTransformGestureDetectorKt_calculateZoom_prog 27
-      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 27)
-      ⟨27, [.i32 cmpPrev], locs', {}, hp⟩ := rfl
+    Jvm.runJvmResFast transformMidHooks (f + 3) CustomTransformGestureDetectorKt_calculateZoom_prog 20
+      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 20)
+      ⟨20, [], locs', {}, hp⟩ =
+    Jvm.runJvmResFast transformMidHooks f CustomTransformGestureDetectorKt_calculateZoom_prog 23
+      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 23)
+      ⟨23, [.i32 cmpPrev], locs', {}, hp⟩ := rfl
 
-private theorem zoom_step_28_to_end (locs : Nat → GVal) (hp : GestureHeap) (f : Nat) :
-    Jvm.runJvmResFast transformMidHooks (f + 5) CustomTransformGestureDetectorKt_calculateZoom_prog 28
-      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 28)
-      ⟨28, [], locs, {}, hp⟩ =
-    some (.f32 (Float32.ofBits 1065353216), ⟨33, [.f32 (Float32.ofBits 1065353216)], locs, {}, hp⟩) := rfl
+private theorem zoom_step_24_to_end (locs : Nat → GVal) (hp : GestureHeap) (f : Nat) :
+    Jvm.runJvmResFast transformMidHooks (f + 5) CustomTransformGestureDetectorKt_calculateZoom_prog 24
+      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 24)
+      ⟨24, [], locs, {}, hp⟩ =
+    some (.f32 (Float32.ofBits 1065353216), ⟨26, [.f32 (Float32.ofBits 1065353216)], locs, {}, hp⟩) := rfl
 
-private theorem zoom_step_30_to_end (curS prevS : Float32) (locs : Nat → GVal) (hp : GestureHeap) (f : Nat) :
+private theorem zoom_step_27_to_end (curS prevS : Float32) (locs : Nat → GVal) (hp : GestureHeap) (f : Nat) :
     let locs' := setLocal (setLocal locs 2 (.f32 curS)) 3 (.f32 prevS)
-    Jvm.runJvmResFast transformMidHooks (f + 6) CustomTransformGestureDetectorKt_calculateZoom_prog 30
-      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 30)
-      ⟨30, [], locs', {}, hp⟩ =
-    some (.f32 (curS / prevS), ⟨37, [.f32 (curS / prevS)], locs', {}, hp⟩) := rfl
+    Jvm.runJvmResFast transformMidHooks (f + 6) CustomTransformGestureDetectorKt_calculateZoom_prog 27
+      (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 27)
+      ⟨27, [], locs', {}, hp⟩ =
+    some (.f32 (curS / prevS), ⟨30, [.f32 (curS / prevS)], locs', {}, hp⟩) := rfl
 
 private theorem calculateZoom_resFast_equiv (changes : List PointerChange) (excluded : List UInt32)
     (hp : GestureHeap) (hlen : changes.length < 2 ^ 31) :
@@ -961,50 +970,50 @@ private theorem calculateZoom_resFast_equiv (changes : List PointerChange) (excl
     rw [show (45 : Nat) = 41 + 4 by omega]
     exact zoom_step_15_to_19 curS prevS st0.locals hp 41
   have hd19 : CustomTransformGestureDetectorKt_calculateZoom_prog.drop 19 =
-      .ifne 22 :: CustomTransformGestureDetectorKt_calculateZoom_prog.drop 20 := rfl
+      .ifeq 25 :: CustomTransformGestureDetectorKt_calculateZoom_prog.drop 20 := rfl
   have hcmpC := fcmpg_eq_zero_iff curS
   unfold calculateZoom; dsimp only
   cases hc0 : (curS == Float32.ofBits 0)
   · simp only [Bool.false_or]
     have hcc : (cmpCur == 0) = false := by rw [hcmpC, hc0]
-    have h19 := step_ifne_resFast transformMidHooks rfl 40 CustomTransformGestureDetectorKt_calculateZoom_prog 19 22
+    have h19 := step_ifeq_zoom 40 CustomTransformGestureDetectorKt_calculateZoom_prog 19 25
       (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 20) cmpCur [] locs19 {} hp
     rw [hcc] at h19
     simp only [Bool.false_eq_true, ↓reduceIte] at h19
     let cmpPrev : UInt32 := if prevS < Float32.ofBits 0 then 4294967295 else if prevS == Float32.ofBits 0 then 0 else 1
-    have hd27 : CustomTransformGestureDetectorKt_calculateZoom_prog.drop 27 =
-        .ifne 30 :: CustomTransformGestureDetectorKt_calculateZoom_prog.drop 28 := rfl
+    have hd23 : CustomTransformGestureDetectorKt_calculateZoom_prog.drop 23 =
+        .ifne 27 :: CustomTransformGestureDetectorKt_calculateZoom_prog.drop 24 := rfl
     have hcmpP := fcmpg_eq_zero_iff prevS
     cases hp0 : (prevS == Float32.ofBits 0)
     · simp only [Bool.false_eq_true, ↓reduceIte]
       have hcp : (cmpPrev == 0) = false := by rw [hcmpP, hp0]
-      have h27 := step_ifne_resFast transformMidHooks rfl 34 CustomTransformGestureDetectorKt_calculateZoom_prog 27 30
-        (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 28) cmpPrev [] locs19 {} hp
-      rw [hcp] at h27
-      simp only [Bool.false_eq_true, ↓reduceIte] at h27
-      refine ⟨⟨37, [.f32 (curS / prevS)], locs19, {}, hp⟩, ?_, rfl⟩
-      rw [hpre19, hd19, h19, show (40 : Nat) = 35 + 5 by omega, zoom_step_22_to_27 prevS locs14 hp 35, hd27, h27]
-      rw [show (34 : Nat) = 28 + 6 by omega]
-      exact zoom_step_30_to_end curS prevS st0.locals hp 28
+      have h23 := step_ifne_resFast transformMidHooks rfl 36 CustomTransformGestureDetectorKt_calculateZoom_prog 23 27
+        (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 24) cmpPrev [] locs19 {} hp
+      rw [hcp] at h23
+      simp only [Bool.false_eq_true, ↓reduceIte] at h23
+      refine ⟨⟨30, [.f32 (curS / prevS)], locs19, {}, hp⟩, ?_, rfl⟩
+      rw [hpre19, hd19, h19, show (40 : Nat) = 37 + 3 by omega, zoom_step_20_to_23 prevS locs14 hp 37, hd23, h23]
+      rw [show (36 : Nat) = 30 + 6 by omega]
+      exact zoom_step_27_to_end curS prevS st0.locals hp 30
     · simp only [↓reduceIte]
       have hcp : (cmpPrev == 0) = true := by rw [hcmpP, hp0]
-      have h27 := step_ifne_resFast transformMidHooks rfl 34 CustomTransformGestureDetectorKt_calculateZoom_prog 27 30
-        (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 28) cmpPrev [] locs19 {} hp
-      rw [hcp] at h27
-      simp only [↓reduceIte] at h27
-      refine ⟨⟨33, [.f32 (Float32.ofBits 1065353216)], locs19, {}, hp⟩, ?_, rfl⟩
-      rw [hpre19, hd19, h19, show (40 : Nat) = 35 + 5 by omega, zoom_step_22_to_27 prevS locs14 hp 35, hd27, h27]
-      rw [show (34 : Nat) = 29 + 5 by omega]
-      exact zoom_step_28_to_end locs19 hp 29
+      have h23 := step_ifne_resFast transformMidHooks rfl 36 CustomTransformGestureDetectorKt_calculateZoom_prog 23 27
+        (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 24) cmpPrev [] locs19 {} hp
+      rw [hcp] at h23
+      simp only [↓reduceIte] at h23
+      refine ⟨⟨26, [.f32 (Float32.ofBits 1065353216)], locs19, {}, hp⟩, ?_, rfl⟩
+      rw [hpre19, hd19, h19, show (40 : Nat) = 37 + 3 by omega, zoom_step_20_to_23 prevS locs14 hp 37, hd23, h23]
+      rw [show (36 : Nat) = 31 + 5 by omega]
+      exact zoom_step_24_to_end locs19 hp 31
   · simp only [Bool.true_or, ↓reduceIte]
     have hcc : (cmpCur == 0) = true := by rw [hcmpC, hc0]
-    have h19 := step_ifne_resFast transformMidHooks rfl 40 CustomTransformGestureDetectorKt_calculateZoom_prog 19 22
+    have h19 := step_ifeq_zoom 40 CustomTransformGestureDetectorKt_calculateZoom_prog 19 25
       (CustomTransformGestureDetectorKt_calculateZoom_prog.drop 20) cmpCur [] locs19 {} hp
     rw [hcc] at h19
     simp only [↓reduceIte] at h19
-    refine ⟨⟨33, [.f32 (Float32.ofBits 1065353216)], locs19, {}, hp⟩, ?_, rfl⟩
+    refine ⟨⟨26, [.f32 (Float32.ofBits 1065353216)], locs19, {}, hp⟩, ?_, rfl⟩
     rw [hpre19, hd19, h19, show (40 : Nat) = 35 + 5 by omega]
-    exact zoom_step_20_to_end locs19 hp 35
+    exact zoom_step_25_to_end locs19 hp 35
 
 theorem customTransform_calculateZoom_equiv (changes : List PointerChange) (excluded : List UInt32)
     (hp : GestureHeap) (hlen : changes.length < 2 ^ 31) :

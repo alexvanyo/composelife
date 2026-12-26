@@ -186,6 +186,12 @@ private def settingsCatValuesLam : String :=
 private def settingsByCatLam : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/settings/SettingsCategoryKt.settingsByCategory_delegate$lambda$0:()Ljava/util/Map;"
 
+def SettingsCategoryKind.serialName (c : SettingsCategoryKind) : String :=
+  "com.alexvanyo.composelife.ui.settings.SettingsCategory." ++ c.toString
+
+def SettingsCategoryKind.serializerLam (c : SettingsCategoryKind) : String :=
+  "REF_invokeStatic " ++ c.className ++ "._init_$_anonymous_:()Lkotlinx/serialization/KSerializer;"
+
 private def settingsCatIsSubtypeOf (a b : String) : Bool :=
   Jvm.defaultClassIsSubtypeOf a b ||
   ((a == SettingsCategoryKind.algorithm.className ||
@@ -193,7 +199,8 @@ private def settingsCatIsSubtypeOf (a b : String) : Bool :=
     a == SettingsCategoryKind.patternCollections.className ||
     a == SettingsCategoryKind.featureFlags.className) && b == settingsCatCls) ||
   (a == settingsCatSealedEnumCls &&
-    (b == "com/livefront/sealedenum/SealedEnum" || b == "java/util/Comparator"))
+    (b == "com/livefront/sealedenum/SealedEnum" || b == "java/util/Comparator")) ||
+  (a == "kotlinx/serialization/internal/ObjectSerializer" && b == "kotlinx/serialization/KSerializer")
 
 def SettingsCatHeap.lookupMap? (hp : SettingsCatHeap) (mapId : Nat) : Option (List (SettingsCategoryKind × Nat)) :=
   (hp.maps.find? (fun (id, _) => id == mapId)).map Prod.snd
@@ -283,6 +290,18 @@ private def settingsCatBaseHooks : Jvm.JvmHooks SettingsCatExt SettingsCatHeap w
         let jh' := st.jvmHeap.set addr (.instance objCls (("message", .str msg) :: fields))
         .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
       | _ => .inr none
+    | "kotlinx/serialization/internal/ObjectSerializer", "<init>",
+        "(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/annotation/Annotation;)V",
+        .heapRef annAddr :: objVal :: .str serialName :: .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr, st.jvmHeap.get? annAddr with
+      | some (.instance "kotlinx/serialization/internal/ObjectSerializer" _),
+        some (.objArray "java/lang/annotation/Annotation" annElems) =>
+        let jh' := st.jvmHeap.set addr
+          (.instance "kotlinx/serialization/internal/ObjectSerializer"
+            [("serialName", .str serialName), ("objectInstance", objVal),
+             ("annotationCount", .i32 annElems.size.toUInt32)])
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+      | _, _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeVirtual := fun st cls method desc =>
     match cls, method, desc, st.stack with
@@ -485,9 +504,48 @@ def settingsCatHooks : Jvm.JvmHooks SettingsCatExt SettingsCatHeap :=
             runCatBaseCall 40 SettingsCategorySealedEnum_values_delegate_lambda_0_prog [] st rest
           else if target == settingsByCatLam then
             runCatBaseCall 1000 SettingsCategoryKt_settingsByCategory_delegate_lambda_0_prog [] st rest
+          else if target == SettingsCategoryKind.algorithm.serializerLam then
+            runCatBaseCall 15 SettingsCategory_Algorithm__init___anonymous__prog [] st rest
+          else if target == SettingsCategoryKind.visual.serializerLam then
+            runCatBaseCall 15 SettingsCategory_Visual__init___anonymous__prog [] st rest
+          else if target == SettingsCategoryKind.patternCollections.serializerLam then
+            runCatBaseCall 15 SettingsCategory_PatternCollections__init___anonymous__prog [] st rest
+          else if target == SettingsCategoryKind.featureFlags.serializerLam then
+            runCatBaseCall 15 SettingsCategory_FeatureFlags__init___anonymous__prog [] st rest
           else .inr none
         | _, _, _, _ => settingsCatBaseHooks.stepInvokeInterface st cls method desc }
   { midHooks with
+    stepInvokeSpecial := fun st cls method desc =>
+      match cls, method, desc, st.stack with
+      | "com/alexvanyo/composelife/ui/settings/SettingsCategory$Algorithm", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        match Jvm.runJvmResFast midHooks 10 SettingsCategory_Algorithm_get_cachedSerializer_prog 0
+            SettingsCategory_Algorithm_get_cachedSerializer_prog
+            (Jvm.initJvmState [(0, self)] .null st.heap st.jvmHeap) with
+        | some (v, endSt) => .inl (some { st with pc := st.pc + 1, stack := v :: rest, jvmHeap := endSt.jvmHeap })
+        | none => .inr none
+      | "com/alexvanyo/composelife/ui/settings/SettingsCategory$Visual", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        match Jvm.runJvmResFast midHooks 10 SettingsCategory_Visual_get_cachedSerializer_prog 0
+            SettingsCategory_Visual_get_cachedSerializer_prog
+            (Jvm.initJvmState [(0, self)] .null st.heap st.jvmHeap) with
+        | some (v, endSt) => .inl (some { st with pc := st.pc + 1, stack := v :: rest, jvmHeap := endSt.jvmHeap })
+        | none => .inr none
+      | "com/alexvanyo/composelife/ui/settings/SettingsCategory$PatternCollections", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        match Jvm.runJvmResFast midHooks 10 SettingsCategory_PatternCollections_get_cachedSerializer_prog 0
+            SettingsCategory_PatternCollections_get_cachedSerializer_prog
+            (Jvm.initJvmState [(0, self)] .null st.heap st.jvmHeap) with
+        | some (v, endSt) => .inl (some { st with pc := st.pc + 1, stack := v :: rest, jvmHeap := endSt.jvmHeap })
+        | none => .inr none
+      | "com/alexvanyo/composelife/ui/settings/SettingsCategory$FeatureFlags", "get$cachedSerializer",
+          "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+        match Jvm.runJvmResFast midHooks 10 SettingsCategory_FeatureFlags_get_cachedSerializer_prog 0
+            SettingsCategory_FeatureFlags_get_cachedSerializer_prog
+            (Jvm.initJvmState [(0, self)] .null st.heap st.jvmHeap) with
+        | some (v, endSt) => .inl (some { st with pc := st.pc + 1, stack := v :: rest, jvmHeap := endSt.jvmHeap })
+        | none => .inr none
+      | _, _, _, _ => midHooks.stepInvokeSpecial st cls method desc
     stepInvokeVirtual := fun st cls method desc =>
       match cls, method, desc, st.stack with
       | "com/alexvanyo/composelife/ui/settings/SettingsCategorySealedEnum",
@@ -589,9 +647,17 @@ def settingsCatInitHeap : Jvm.JvmHeap SettingsCatExt :=
       (settingsCatCompCls, "$$INSTANCE", .heapRef 0),
       (settingsCatCls, "Companion", .heapRef 0),
       (SettingsCategoryKind.algorithm.className, "INSTANCE", .heapRef 1),
+      (SettingsCategoryKind.algorithm.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingsCategoryKind.algorithm.serializerLam)),
       (SettingsCategoryKind.visual.className, "INSTANCE", .heapRef 2),
+      (SettingsCategoryKind.visual.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingsCategoryKind.visual.serializerLam)),
       (SettingsCategoryKind.patternCollections.className, "INSTANCE", .heapRef 3),
+      (SettingsCategoryKind.patternCollections.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingsCategoryKind.patternCollections.serializerLam)),
       (SettingsCategoryKind.featureFlags.className, "INSTANCE", .heapRef 4),
+      (SettingsCategoryKind.featureFlags.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingsCategoryKind.featureFlags.serializerLam)),
       (settingsCatSealedEnumCls, "INSTANCE", .heapRef 5),
       (settingsCatSealedEnumCls, "values$delegate", .ext (.lazy settingsCatValuesLam)),
       (settingsCatKtCls, "settingsByCategory$delegate", .ext (.lazy settingsByCatLam))
@@ -1082,5 +1148,57 @@ theorem settingsCategoryKt_getSettings_equiv (c : SettingsCategoryKind) :
           (v := .ext (.mutList 5)) (hp' := concreteGroupedHeap) rfl rfl
       exact ⟨5, endSt, hRun, by rw [hHp]; rfl⟩
   · cases c <;> jvm_auto_step
+
+/-! ### `@Serializable` `ObjectSerializer` (`_init_$_anonymous_`, `get$cachedSerializer`, `serializer`) -/
+
+private def expectedCatObjSerializer (c : SettingsCategoryKind) : Jvm.HeapObj SettingsCatExt :=
+  .instance "kotlinx/serialization/internal/ObjectSerializer"
+    [("serialName", .str c.serialName),
+     ("objectInstance", .heapRef c.heapAddr),
+     ("annotationCount", .i32 0)]
+
+/-- Verifies all 3 generated `kotlinx.serialization` methods (`_init_$_anonymous_`,
+    `get$cachedSerializer`, and `serializer`) for every `SettingsCategory` data object,
+    confirming the full `serializer -> get$cachedSerializer -> Lazy.getValue -> ObjectSerializer` chain
+    produces an `ObjectSerializer` with the exact serial name, singleton `INSTANCE`, and empty annotations. -/
+theorem settingsCategory_serializers_equiv :
+    (∃ st, Jvm.runJvmRes settingsCatHooks 15 SettingsCategory_Algorithm__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .algorithm)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 10 SettingsCategory_Algorithm_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 1)] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .algorithm)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 10 SettingsCategory_Algorithm_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 1)] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .algorithm)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 15 SettingsCategory_Visual__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .visual)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 10 SettingsCategory_Visual_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 2)] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .visual)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 10 SettingsCategory_Visual_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 2)] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .visual)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 15 SettingsCategory_PatternCollections__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .patternCollections)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 10 SettingsCategory_PatternCollections_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 3)] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .patternCollections)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 10 SettingsCategory_PatternCollections_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 3)] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .patternCollections)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 15 SettingsCategory_FeatureFlags__init___anonymous__prog
+      (Jvm.initJvmState [] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .featureFlags)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 10 SettingsCategory_FeatureFlags_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 4)] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .featureFlags)) ∧
+    (∃ st, Jvm.runJvmRes settingsCatHooks 10 SettingsCategory_FeatureFlags_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 4)] .null {} settingsCatInitHeap) = some (.heapRef 6, st) ∧
+      st.jvmHeap.get? 6 = some (expectedCatObjSerializer .featureFlags)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals (jvm_auto_step; rfl)
 
 end UiSettings.KotlinJvmVerification

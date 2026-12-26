@@ -61,9 +61,9 @@ lean {
         "com/alexvanyo/composelife/ComposableSingletons\$MainKt\$lambda\$-1161379260\$1\$3\$1\$1\$uiGraph\$1\$1.class",
         "com/alexvanyo/composelife/ComposableSingletons\$MainKt\$lambda\$-1161379260\$1\$applicationGraph\$1\$1.class",
         "com/alexvanyo/composelife/" +
-            "ComposableSingletons\$MainKt\$lambda__1161379260\$lambda\$0\$1\$0\$\$inlined\$onDispose\$1.class",
+            "ComposableSingletons\$MainKt\$_get_lambda__1161379260_\$lambda\$0\$1\$0\$\$inlined\$onDispose\$1.class",
         "com/alexvanyo/composelife/" +
-            "ComposableSingletons\$MainKt\$lambda__1161379260\$lambda\$0\$5\$1\$0\$1\$0\$\$inlined\$onDispose\$1.class",
+            "ComposableSingletons\$MainKt\$_get_lambda__1161379260_\$lambda\$0\$5\$1\$0\$1\$0\$\$inlined\$onDispose\$1.class",
     )
 }
 

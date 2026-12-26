@@ -309,6 +309,8 @@ private def ad2sHooks0 : Jvm.JvmHooks Ad2sExt Ad2sHeap where
     | some r => r
     | none =>
       match cls, method, desc, st.stack with
+      | "java/lang/Long", "valueOf", "(J)Ljava/lang/Long;", .i64 v :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := .boxedLong v :: rest })
       | "androidx/compose/runtime/SnapshotStateKt", "mutableStateOf$default",
           "(Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;",
           _ :: _ :: _ :: initVal :: rest =>
@@ -1077,7 +1079,7 @@ theorem anchoredDraggable2DState_settle_equiv (curVal nextVal : String) (velBits
     let expectedTarget : Ad2sVal := if confirm then .str nextVal else .str curVal
     let expectedRet : Ad2sVal := if suspends then .ext .coroutineSuspended else .ext .unitObj
     ∃ endSt,
-      Jvm.runJvmRes ad2sHooks2 80 AnchoredDraggable2DState_settle_prog
+      Jvm.runJvmRes ad2sHooks2 130 AnchoredDraggable2DState_settle_prog
         (initAd2sState [(0, .heapRef 0), (1, .i64 velBits), (3, .ext .continuation)] hp' jh) =
         some (expectedRet, endSt) ∧
       endSt.heap.lastAnimateToTarget = expectedTarget ∧

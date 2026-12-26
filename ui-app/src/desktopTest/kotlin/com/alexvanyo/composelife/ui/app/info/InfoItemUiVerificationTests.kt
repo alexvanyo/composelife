@@ -70,8 +70,8 @@ class InfoItemUiVerificationTests {
 |    UiApp.KotlinJvmBytecode.ComposableSingletons_CellUniverseInfoItemKt_getLambda_1574566822_ComposeLife_ui_app_prog :=
 |    rfl
 |  have heqS2 :
-|    UiApp.RealJvmBytecode.ComposableSingletons_CellUniverseInfoItemKt_lambda_1574566822_lambda_0_prog =
-|    UiApp.KotlinJvmBytecode.ComposableSingletons_CellUniverseInfoItemKt_lambda_1574566822_lambda_0_prog := rfl
+|    UiApp.RealJvmBytecode.ComposableSingletons_CellUniverseInfoItemKt__get_lambda_1574566822__lambda_0_prog =
+|    UiApp.KotlinJvmBytecode.ComposableSingletons_CellUniverseInfoItemKt__get_lambda_1574566822__lambda_0_prog := rfl
 |  have heqS3 : UiApp.RealJvmBytecode.ComposableSingletons_CellUniverseInfoItemKt_clinit_prog =
 |    UiApp.KotlinJvmBytecode.ComposableSingletons_CellUniverseInfoItemKt_clinit_prog := rfl
 |  have _ := And.intro heq2 (And.intro heq3 (And.intro heq4 (And.intro heq5
@@ -101,7 +101,7 @@ class InfoItemUiVerificationTests {
                 "CellUniverseInfoItemKt_InfoItem_lambda_1_prog",
                 "ComposableSingletons_CellUniverseInfoItemKt_init_prog",
                 "ComposableSingletons_CellUniverseInfoItemKt_getLambda_1574566822_ComposeLife_ui_app_prog",
-                "ComposableSingletons_CellUniverseInfoItemKt_lambda_1574566822_lambda_0_prog",
+                "ComposableSingletons_CellUniverseInfoItemKt__get_lambda_1574566822__lambda_0_prog",
                 "ComposableSingletons_CellUniverseInfoItemKt_clinit_prog",
             ),
             defaultImports = listOf(

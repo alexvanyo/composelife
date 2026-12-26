@@ -33,10 +33,10 @@ set_option maxHeartbeats 600000
 /-! ### Target Signatures & Layered Hooks for `EditableSlider` State and Singletons -/
 
 def esSingletonLamNeg705Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$EditableSliderKt.lambda__705699693$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$EditableSliderKt._get_lambda__705699693_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def esSingletonLam264Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$EditableSliderKt.lambda_264578020$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$EditableSliderKt._get_lambda_264578020_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 /-- Layer 0 dispatch: leaf hooks parameterized by caller-supplied pure functions. -/
 def esBaseDisp
@@ -151,10 +151,17 @@ def mkIsFirstHeap (isFirst : Bool) (nextUuid : Nat := 1) : ControlsHeap :=
 
 /-! ### 1. `ComposableSingletons$EditableSliderKt` (7 `*_prog`s) -/
 
+/-- Hooks for `ComposableSingletons$EditableSliderKt.getLambda$1$ComposeLife_ui_mobile`,
+    delegating its virtual call to real lifted `getLambda$-705699693$ComposeLife_ui_mobile`. -/
+def esSingletonHooks : Jvm.JvmHooks ControlsExt ControlsHeap :=
+  mkControlsHooks
+    { runGetSingletonLambdaNeg705 := evalLiftedStatic (esBaseHooks) 20
+        ComposableSingletons_EditableSliderKt_getLambda__705699693_ComposeLife_ui_mobile_prog }
+
 /-- `ComposableSingletons$EditableSliderKt.<init>`, `<clinit>`, all 3 `getLambda$*` accessors,
-    and both empty overlay composable lambdas (`lambda$-705699693$lambda$0` and
-    `lambda$264578020$lambda$0`) initialize the singleton statics and emit `[]` on both active
-    and skipped paths. -/
+    and both empty overlay composable lambdas (`_get_lambda__705699693_$lambda$0` and
+    `_get_lambda_264578020_$lambda$0`) initialize the singleton statics lazily and emit `[]` on
+    both active and skipped paths. -/
 theorem composableSingletons_editableSlider_equiv (changedActive : Bool) :
     let chg : UInt32 := if changedActive then 0 else 2
     let lamNeg705 : ControlsVal := .ext (.composableLambda 3589267603 esSingletonLamNeg705Sig 0 2)
@@ -168,36 +175,42 @@ theorem composableSingletons_editableSlider_equiv (changedActive : Bool) :
       Jvm.runJvmRes (esBaseHooks) 40 ComposableSingletons_EditableSliderKt_clinit_prog
         (initComposeState [] (controlsLambdaInitHeap)) =
         some (.unit, endClinit) ∧
+      let jhLazy : Jvm.JvmHeap ControlsExt :=
+        { endClinit.jvmHeap with
+          statics :=
+            (composableSingletonsEditableSliderClass, "lambda$-705699693", .null) ::
+            (composableSingletonsEditableSliderClass, "lambda$264578020", .null) ::
+            endClinit.jvmHeap.statics }
       (∃ endG1,
-        Jvm.runJvmRes (esBaseHooks) 15
+        Jvm.runJvmRes (esBaseHooks) 20
           ComposableSingletons_EditableSliderKt_getLambda__705699693_ComposeLife_ui_mobile_prog
           (initComposeState [(0, .ext (.user .composableSingletonsEditableSlider))]
-            endClinit.heap endClinit.jvmHeap) =
-          some (lamNeg705, endG1)) ∧
-      (∃ endG2,
-        Jvm.runJvmRes (esBaseHooks) 15
-          ComposableSingletons_EditableSliderKt_getLambda_1_ComposeLife_ui_mobile_prog
-          (initComposeState [(0, .ext (.user .composableSingletonsEditableSlider))]
-            endClinit.heap endClinit.jvmHeap) =
-          some (lamNeg705, endG2)) ∧
-      (∃ endG3,
-        Jvm.runJvmRes (esBaseHooks) 15
-          ComposableSingletons_EditableSliderKt_getLambda_264578020_ComposeLife_ui_mobile_prog
-          (initComposeState [(0, .ext (.user .composableSingletonsEditableSlider))]
-            endClinit.heap endClinit.jvmHeap) =
-          some (lam264, endG3))) ∧
+            endClinit.heap jhLazy) =
+          some (lamNeg705, endG1) ∧
+        (∃ endG2,
+          Jvm.runJvmRes esSingletonHooks 20
+            ComposableSingletons_EditableSliderKt_getLambda_1_ComposeLife_ui_mobile_prog
+            (initComposeState [(0, .ext (.user .composableSingletonsEditableSlider))]
+              endG1.heap endG1.jvmHeap) =
+            some (lamNeg705, endG2)) ∧
+        (∃ endG3,
+          Jvm.runJvmRes (esBaseHooks) 20
+            ComposableSingletons_EditableSliderKt_getLambda_264578020_ComposeLife_ui_mobile_prog
+            (initComposeState [(0, .ext (.user .composableSingletonsEditableSlider))]
+              endG1.heap endG1.jvmHeap) =
+            some (lam264, endG3)))) ∧
     (∃ endL1,
-      Jvm.runJvmRes (esBaseHooks) 60 ComposableSingletons_EditableSliderKt_lambda__705699693_lambda_0_prog
+      Jvm.runJvmRes (esBaseHooks) 60 ComposableSingletons_EditableSliderKt__get_lambda__705699693__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 chg)] (controlsLambdaInitHeap)) =
         some (.ext .unitObj, endL1) ∧
       endL1.heap.rootNodes = []) ∧
     (∃ endL2,
-      Jvm.runJvmRes (esBaseHooks) 60 ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog
+      Jvm.runJvmRes (esBaseHooks) 60 ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 chg)] (controlsLambdaInitHeap)) =
         some (.ext .unitObj, endL2) ∧
       endL2.heap.rootNodes = []) := by
   cases changedActive <;>
-    exact ⟨⟨_, rfl⟩, ⟨_, rfl, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+    exact ⟨⟨_, rfl⟩, ⟨_, rfl, ⟨_, rfl, ⟨_, rfl⟩, ⟨_, rfl⟩⟩⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
 
 /-! ### 2. `EditableSliderKt` State Delegate Lambdas & Accessor Bridges (7 `*_prog`s) -/
 

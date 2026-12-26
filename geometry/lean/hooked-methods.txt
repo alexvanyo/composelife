@@ -5,9 +5,9 @@
 #   project-unverified:   0
 #   project-closed-world: 0
 #   project-cross-module: 0
-#   dependency-verified:  34
+#   dependency-verified:  35
 #   external-runtime:     9
-#   total-hooked:         43
+#   total-hooked:         44
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -19,6 +19,7 @@
 [project-cross-module]
 
 [dependency-verified]
+invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/geometry/Offset div-tuRUvjQ (JF)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/geometry/Offset getDistance-impl (J)F [verified-in:lean-external-deps, lean-dep]

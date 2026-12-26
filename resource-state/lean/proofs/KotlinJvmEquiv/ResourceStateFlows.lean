@@ -48,6 +48,64 @@ theorem HeapExtends.of_alloc (jh : Jvm.JvmHeap RsExt) (obj : Jvm.HeapObj RsExt) 
   have hne : a ≠ jh.objects.size := by omega
   simp [Jvm.JvmHeap.get?, Jvm.JvmHeap.alloc, Array.getElem?_push, hne]
 
+theorem HeapExtends.set_ge {jh jh' : Jvm.JvmHeap RsExt}
+    (hext : HeapExtends jh jh') {addr : Nat} (hge : jh.objects.size ≤ addr) (obj : Jvm.HeapObj RsExt) :
+    HeapExtends jh (jh'.set addr obj) := by
+  refine ⟨?_, ?_, fun a ha => ?_⟩
+  · simp only [Jvm.JvmHeap.set]; split <;> simp [hext.1]
+  · simp only [Jvm.JvmHeap.set]; split <;> exact hext.2.1
+  · have hne : a ≠ addr := by omega
+    rw [Jvm.jvmHeap_get?_set_ne jh' obj hne, hext.2.2 a ha]
+
+private theorem runJvmResFast_aastore_obj {hooks : Jvm.JvmHooks RsExt RsHeap}
+    {f pc pc0 addr : Nat} {prog rest : List JvmInstr}
+    {idx : UInt32} {v : JvmVal} {elems : Array JvmVal}
+    {stk : List JvmVal} {locs : Nat → JvmVal}
+    {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
+    (hs : idx.toBitVec.slt 0#32 = false)
+    (hget : jh.get? addr = some (.objArray "java/lang/Object" elems))
+    (hcompat : Jvm.isArrayElemCompat hooks jh "java/lang/Object" v = true)
+    (hlt : idx.toNat < elems.size) :
+    let jh' := jh.set addr (.objArray "java/lang/Object" (elems.set idx.toNat v hlt))
+    Jvm.runJvmResFast hooks (f + 1) prog pc (.aastore :: rest)
+        ⟨pc0, v :: .i32 idx :: .heapRef addr :: stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh', hp⟩ :=
+  runJvmResFast_of_step _ rfl (by simp) (Jvm.stepInstr_aastore hooks hcompat hget hs hlt) rfl
+
+private theorem runJvmResFast_integer_valueOf {resolveProg : (String × String × String) → Option (List JvmInstr)}
+    {d subFuel f pc pc0 : Nat} {prog rest : List JvmInstr}
+    {n : UInt32} {stk : List JvmVal} {locs : Nat → JvmVal}
+    {jh : Jvm.JvmHeap RsExt} {hp : RsHeap} :
+    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
+        (.invokestatic "java/lang/Integer" "valueOf" "(I)Ljava/lang/Integer;" :: rest)
+        ⟨pc0, .i32 n :: stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
+        ⟨pc + 1, .boxedInt n :: stk, locs, jh, hp⟩ :=
+  runJvmResFast_of_step _ rfl (by simp) rfl rfl
+
+private theorem runJvmResFast_wrapContinuation {resolveProg : (String × String × String) → Option (List JvmInstr)}
+    {d subFuel f pc pc0 arrAddr : Nat} {prog rest : List JvmInstr}
+    {cont : JvmVal} {line : UInt32} {fName mName declCls : String}
+    {stk : List JvmVal} {locs : Nat → JvmVal}
+    {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
+    (hcont : cont.isNull = false) :
+    Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (f + 1) prog pc
+        (.invokestatic "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt" "wrapContinuation"
+          "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;" :: rest)
+        ⟨pc0, cont :: .heapRef arrAddr :: .i32 line :: .str fName :: .str mName :: .str declCls :: stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
+        ⟨pc + 1, cont :: stk, locs, jh, hp⟩ := by
+  refine runJvmResFast_of_step _ rfl (by simp) ?_ rfl
+  have hBase :
+      Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
+        (.invokestatic "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt" "wrapContinuation"
+          "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;")
+        ⟨pc, cont :: .heapRef arrAddr :: .i32 line :: .str fName :: .str mName :: .str declCls :: stk, locs, jh, hp⟩ =
+      (if cont.isNull then .inr none else .inl (some ⟨pc + 1, cont :: stk, locs, jh, hp⟩)) := by
+    set_option maxRecDepth 4096 in rfl
+  rw [hBase, hcont]
+  rfl
+
 theorem jvmHeap_get?_eq_toList (jh : Jvm.JvmHeap RsExt) (a : Nat) :
     jh.get? a = jh.objects.toList[a]? := by
   simp [Jvm.JvmHeap.get?]
@@ -1211,9 +1269,9 @@ theorem transform_1_1_init_equiv (resolveProg : (String × String × String) →
 
 theorem transform_1_1_emit_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
-    (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsub : 30 ≤ subFuel) (hf : 30 ≤ fuel)
+    (d subFuel fuel : Nat) (hd : 2 ≤ d) (hsub : 30 ≤ subFuel) (hf : 80 ≤ fuel)
     (selfAddr : Nat) (fields : List (String × JvmVal))
-    (r : Model.ResourceState RsVal) (contVal : JvmVal)
+    (r : Model.ResourceState RsVal) (contVal : JvmVal) (hcont : contVal.isNull = false)
     (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) (hclean : HasRsStaticsClean jh)
     (hget : jh.get? selfAddr = some (.instance transform11Cls fields))
     (hcol : (fields.find? (fun x => x.fst == "$$this$flow")).map Prod.snd = some (.ext .sinkCollector)) :
@@ -1225,7 +1283,7 @@ theorem transform_1_1_emit_equiv (resolveProg : (String × String × String) →
           ResourceStateKt_successes__inlined_transform_1_1_emit_prog
           (initRsJvmState [(0, .heapRef selfAddr), (1, .ext (.res r)), (2, contVal)] hp jh) =
         some (.ext .unit, endSt) ∧
-      endSt.jvmHeap = jh ∧
+      HeapExtends jh endSt.jvmHeap ∧
       endSt.heap = { hp with emitted := emitted' } := by
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 2 := ⟨d - 2, by omega⟩
   have hLookup :
@@ -1249,76 +1307,175 @@ theorem transform_1_1_emit_equiv (resolveProg : (String × String × String) →
     rw [hjhSub, hhpSub]
   cases r with
   | loading =>
-    apply exists_run_done _ rfl
-    apply runJvmResFast_mono _ hf
-    rs_step_blk
-    rw [runJvmResFast_getfield_rs hget (by decide) hcol]
-    rs_step_blk
-    rw [runJvmResFast_checkcast_res rfl]
-    rs_step_blk
-    rw [runJvmResFast_of_step _ rfl (by simp) (hIsSuccStep _) rfl]
-    simp only [Model.ResourceState.isSuccess, Bool.false_eq_true, ↓reduceIte]
-    rs_branch
-    rw [runJvmResFast_getstatic_unit hclean]
-    rw [runJvmResFast_areturn_rs]
+    have hDone : ∃ endSt,
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) fuel
+            ResourceStateKt_successes__inlined_transform_1_1_emit_prog
+            (initRsJvmState [(0, .heapRef selfAddr), (1, .ext (.res .loading)), (2, contVal)] hp jh) =
+          some (.ext .unit, endSt) ∧
+        endSt.jvmHeap = jh ∧ endSt.heap = hp := by
+      apply exists_run_done _ rfl
+      apply runJvmResFast_mono _ hf
+      rs_step_blk
+      rw [runJvmResFast_getfield_rs hget (by decide) hcol]
+      rs_step_blk
+      rw [runJvmResFast_checkcast_res rfl]
+      rs_step_blk
+      rw [runJvmResFast_of_step _ rfl (by simp) (hIsSuccStep _) rfl]
+      simp only [Model.ResourceState.isSuccess, Bool.false_eq_true, ↓reduceIte]
+      rs_branch
+      rw [runJvmResFast_getstatic_unit hclean]
+      rw [runJvmResFast_areturn_rs]
+    obtain ⟨endSt, hRun, hjhEnd, hhpEnd⟩ := hDone
+    exact ⟨endSt, hRun, hjhEnd ▸ HeapExtends.refl jh, hhpEnd⟩
   | failure t =>
-    apply exists_run_done _ rfl
-    apply runJvmResFast_mono _ hf
-    rs_step_blk
-    rw [runJvmResFast_getfield_rs hget (by decide) hcol]
-    rs_step_blk
-    rw [runJvmResFast_checkcast_res rfl]
-    rs_step_blk
-    rw [runJvmResFast_of_step _ rfl (by simp) (hIsSuccStep _) rfl]
-    simp only [Model.ResourceState.isSuccess, Bool.false_eq_true, ↓reduceIte]
-    rs_branch
-    rw [runJvmResFast_getstatic_unit hclean]
-    rw [runJvmResFast_areturn_rs]
+    have hDone : ∃ endSt,
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) fuel
+            ResourceStateKt_successes__inlined_transform_1_1_emit_prog
+            (initRsJvmState [(0, .heapRef selfAddr), (1, .ext (.res (.failure t))), (2, contVal)] hp jh) =
+          some (.ext .unit, endSt) ∧
+        endSt.jvmHeap = jh ∧ endSt.heap = hp := by
+      apply exists_run_done _ rfl
+      apply runJvmResFast_mono _ hf
+      rs_step_blk
+      rw [runJvmResFast_getfield_rs hget (by decide) hcol]
+      rs_step_blk
+      rw [runJvmResFast_checkcast_res rfl]
+      rs_step_blk
+      rw [runJvmResFast_of_step _ rfl (by simp) (hIsSuccStep _) rfl]
+      simp only [Model.ResourceState.isSuccess, Bool.false_eq_true, ↓reduceIte]
+      rs_branch
+      rw [runJvmResFast_getstatic_unit hclean]
+      rw [runJvmResFast_areturn_rs]
+    obtain ⟨endSt, hRun, hjhEnd, hhpEnd⟩ := hDone
+    exact ⟨endSt, hRun, hjhEnd ▸ HeapExtends.refl jh, hhpEnd⟩
   | success v =>
-    apply exists_run_done _ rfl
-    apply runJvmResFast_mono _ hf
-    rs_step_blk
-    rw [runJvmResFast_getfield_rs hget (by decide) hcol]
-    rs_step_blk
-    rw [runJvmResFast_checkcast_res rfl]
-    rs_step_blk
-    rw [runJvmResFast_of_step _ rfl (by simp) (hIsSuccStep _) rfl]
-    simp only [Model.ResourceState.isSuccess, ↓reduceIte]
-    rs_branch
-    rs_step_blk
-    rw [runJvmResFast_sinkCollector_emit]
-    rs_step_blk
-    rw [runJvmResFast_getCoroutineSuspended]
-    rw [runJvmResFast_if_acmpne_unit_suspended]
-    rs_step_blk
-    rw [runJvmResFast_getstatic_unit hclean]
-    rw [runJvmResFast_areturn_rs]
+    let arrAlloc := jh.alloc (.objArray "java/lang/Object" (Array.replicate (10 : UInt32).toNat .null))
+    have hArrAddr : arrAlloc.1 = jh.objects.size := rfl
+    have hExt0 : HeapExtends jh arrAlloc.2 := HeapExtends.of_alloc jh _
+    have hGet0 : arrAlloc.2.get? arrAlloc.1 =
+        some (.objArray "java/lang/Object" (Array.replicate (10 : UInt32).toNat .null)) :=
+      Jvm.jvmHeap_get?_alloc_self _ _
+    let e0 := (Array.replicate (10 : UInt32).toNat (.null : JvmVal)).set (0 : UInt32).toNat
+      (.str "$i$a$-transform-ResourceStateKt$successes$1") (by simp)
+    let jh1 := arrAlloc.2.set arrAlloc.1 (.objArray "java/lang/Object" e0)
+    have hGet1 : jh1.get? arrAlloc.1 = some (.objArray "java/lang/Object" e0) := Jvm.jvmHeap_get?_set_self hGet0
+    let e1 := e0.set (1 : UInt32).toNat (.boxedInt 0) (by simp [e0])
+    let jh2 := jh1.set arrAlloc.1 (.objArray "java/lang/Object" e1)
+    have hGet2 : jh2.get? arrAlloc.1 = some (.objArray "java/lang/Object" e1) := Jvm.jvmHeap_get?_set_self hGet1
+    let e2 := e1.set (2 : UInt32).toNat (.str "$this$successes_u24lambda_u240") (by simp [e1, e0])
+    let jh3 := jh2.set arrAlloc.1 (.objArray "java/lang/Object" e2)
+    have hGet3 : jh3.get? arrAlloc.1 = some (.objArray "java/lang/Object" e2) := Jvm.jvmHeap_get?_set_self hGet2
+    let e3 := e2.set (3 : UInt32).toNat (.ext .sinkCollector) (by simp [e2, e1, e0])
+    let jh4 := jh3.set arrAlloc.1 (.objArray "java/lang/Object" e3)
+    have hGet4 : jh4.get? arrAlloc.1 = some (.objArray "java/lang/Object" e3) := Jvm.jvmHeap_get?_set_self hGet3
+    let e4 := e3.set (4 : UInt32).toNat (.str "resourceState") (by simp [e3, e2, e1, e0])
+    let jh5 := jh4.set arrAlloc.1 (.objArray "java/lang/Object" e4)
+    have hGet5 : jh5.get? arrAlloc.1 = some (.objArray "java/lang/Object" e4) := Jvm.jvmHeap_get?_set_self hGet4
+    let e5 := e4.set (5 : UInt32).toNat (.ext (.res (.success v))) (by simp [e4, e3, e2, e1, e0])
+    let jh6 := jh5.set arrAlloc.1 (.objArray "java/lang/Object" e5)
+    have hGet6 : jh6.get? arrAlloc.1 = some (.objArray "java/lang/Object" e5) := Jvm.jvmHeap_get?_set_self hGet5
+    let e6 := e5.set (6 : UInt32).toNat (.str "this") (by simp [e5, e4, e3, e2, e1, e0])
+    let jh7 := jh6.set arrAlloc.1 (.objArray "java/lang/Object" e6)
+    have hGet7 : jh7.get? arrAlloc.1 = some (.objArray "java/lang/Object" e6) := Jvm.jvmHeap_get?_set_self hGet6
+    have hExt7 : HeapExtends jh jh7 :=
+      ((((((hExt0.set_ge (by omega) _).set_ge (by omega) _).set_ge (by omega) _).set_ge (by omega) _).set_ge
+        (by omega) _).set_ge (by omega) _).set_ge (by omega) _
+    have hSelfCompat : Jvm.isArrayElemCompat (mkRsHooks resolveProg (d' + 2) subFuel) jh7
+        "java/lang/Object" (.heapRef selfAddr) = true := by
+      simp [Jvm.isArrayElemCompat, hExt7.2.2 selfAddr (get?_some_lt hget), hget]
+    let e7 := e6.set (7 : UInt32).toNat (.heapRef selfAddr) (by simp [e6, e5, e4, e3, e2, e1, e0])
+    let jh8 := jh7.set arrAlloc.1 (.objArray "java/lang/Object" e7)
+    have hGet8 : jh8.get? arrAlloc.1 = some (.objArray "java/lang/Object" e7) := Jvm.jvmHeap_get?_set_self hGet7
+    let e8 := e7.set (8 : UInt32).toNat (.str "value") (by simp [e7, e6, e5, e4, e3, e2, e1, e0])
+    let jh9 := jh8.set arrAlloc.1 (.objArray "java/lang/Object" e8)
+    have hGet9 : jh9.get? arrAlloc.1 = some (.objArray "java/lang/Object" e8) := Jvm.jvmHeap_get?_set_self hGet8
+    let e9 := e8.set (9 : UInt32).toNat (.ext (.res (.success v))) (by simp [e8, e7, e6, e5, e4, e3, e2, e1, e0])
+    let jh10 := jh9.set arrAlloc.1 (.objArray "java/lang/Object" e9)
+    have hExt10 : HeapExtends jh jh10 :=
+      ((hExt7.set_ge (by omega) _).set_ge (by omega) _).set_ge (by omega) _
+    have hClean10 : HasRsStaticsClean jh10 := hExt10.staticsClean hclean
+    have hDone : ∃ endSt,
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 2) subFuel) fuel
+            ResourceStateKt_successes__inlined_transform_1_1_emit_prog
+            (initRsJvmState [(0, .heapRef selfAddr), (1, .ext (.res (.success v))), (2, contVal)] hp jh) =
+          some (.ext .unit, endSt) ∧
+        endSt.jvmHeap = jh10 ∧
+        endSt.heap = { hp with emitted := hp.emitted ++ [.ext (.res (.success v))] } := by
+      apply exists_run_done _ rfl
+      apply runJvmResFast_mono _ hf
+      rs_step_blk
+      rw [runJvmResFast_getfield_rs hget (by decide) hcol]
+      rs_step_blk
+      rw [runJvmResFast_checkcast_res rfl]
+      rs_step_blk
+      rw [runJvmResFast_of_step _ rfl (by simp) (hIsSuccStep _) rfl]
+      simp only [Model.ResourceState.isSuccess, ↓reduceIte]
+      rs_branch
+      rs_step_blk
+      rw [runJvmResFast_anewarray (by decide)]
+      rs_step_blk
+      rw [runJvmResFast_aastore_obj (by decide) hGet0 rfl (by simp)]
+      rs_step_blk
+      rw [runJvmResFast_integer_valueOf]
+      rw [runJvmResFast_aastore_obj (by decide) hGet1 rfl (by simp [e0])]
+      rs_step_blk
+      rw [runJvmResFast_aastore_obj (by decide) hGet2 rfl (by simp [e1, e0])]
+      rs_step_blk
+      rw [runJvmResFast_aastore_obj (by decide) hGet3 rfl (by simp [e2, e1, e0])]
+      rs_step_blk
+      rw [runJvmResFast_aastore_obj (by decide) hGet4 rfl (by simp [e3, e2, e1, e0])]
+      rs_step_blk
+      rw [runJvmResFast_aastore_obj (by decide) hGet5 rfl (by simp [e4, e3, e2, e1, e0])]
+      rs_step_blk
+      rw [runJvmResFast_aastore_obj (by decide) hGet6 rfl (by simp [e5, e4, e3, e2, e1, e0])]
+      rs_step_blk
+      rw [runJvmResFast_aastore_obj (by decide) hGet7 hSelfCompat (by simp [e6, e5, e4, e3, e2, e1, e0])]
+      rs_step_blk
+      rw [runJvmResFast_aastore_obj (by decide) hGet8 rfl (by simp [e7, e6, e5, e4, e3, e2, e1, e0])]
+      rs_step_blk
+      rw [runJvmResFast_aastore_obj (by decide) hGet9 rfl (by simp [e8, e7, e6, e5, e4, e3, e2, e1, e0])]
+      rs_step_blk
+      rw [runJvmResFast_wrapContinuation hcont]
+      rw [runJvmResFast_sinkCollector_emit]
+      rs_step_blk
+      rw [runJvmResFast_getCoroutineSuspended]
+      rw [runJvmResFast_if_acmpne_unit_suspended]
+      rs_step_blk
+      rw [runJvmResFast_getstatic_unit hClean10]
+      rw [runJvmResFast_areturn_rs]
+    obtain ⟨endSt, hRun, hjhEnd, hhpEnd⟩ := hDone
+    exact ⟨endSt, hRun, hjhEnd ▸ hExt10, hhpEnd⟩
 
 theorem emitAll_transform_1_1_sink (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
-    (d subFuel : Nat) (hd : 2 ≤ d) (hsub : 30 ≤ subFuel)
-    (selfAddr : Nat) (fields : List (String × JvmVal)) (contVal : JvmVal)
+    (d subFuel : Nat) (hd : 2 ≤ d) (hsub : 80 ≤ subFuel)
+    (selfAddr : Nat) (fields : List (String × JvmVal)) (contVal : JvmVal) (hcont : contVal.isNull = false)
     (rs : List (Model.ResourceState RsVal))
     (jh : Jvm.JvmHeap RsExt) (hp : RsHeap) (hclean : HasRsStaticsClean jh)
     (hget : jh.get? selfAddr = some (.instance transform11Cls fields))
     (hcol : (fields.find? (fun x => x.fst == "$$this$flow")).map Prod.snd = some (.ext .sinkCollector)) :
-    emitAllWith
-      (emitOneUnit (mkRsHooks resolveProg d subFuel) resolveProg subFuel (.heapRef selfAddr) contVal)
-      (rs.map fun r => (.ext (.res r) : JvmVal)) jh hp =
-      some (jh, { hp with emitted := hp.emitted ++
-        (Model.successesFlow { emissions := rs }).emissions.map (fun r => (.ext (.res r) : JvmVal)) }) := by
+    ∃ jh',
+      emitAllWith
+        (emitOneUnit (mkRsHooks resolveProg d subFuel) resolveProg subFuel (.heapRef selfAddr) contVal)
+        (rs.map fun r => (.ext (.res r) : JvmVal)) jh hp =
+        some (jh', { hp with emitted := hp.emitted ++
+          (Model.successesFlow { emissions := rs }).emissions.map (fun r => (.ext (.res r) : JvmVal)) }) ∧
+      HeapExtends jh jh' := by
   have hEmitLookup :
       resolveProg ("ResourceStateKt$successes$$inlined$transform$1$1", "emit",
         "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;") =
         some ResourceStateKt_successes__inlined_transform_1_1_emit_prog :=
     hext _ _ rfl
-  induction rs generalizing hp with
-  | nil => simp [emitAllWith, Model.successesFlow]
+  induction rs generalizing jh hp with
+  | nil => exact ⟨jh, by simp [emitAllWith, Model.successesFlow], HeapExtends.refl jh⟩
   | cons r rs ih =>
     simp only [List.map_cons, emitAllWith]
+    obtain ⟨endSt, hRun, hExt1, hhpEnd⟩ :=
+      transform_1_1_emit_equiv resolveProg hext d subFuel subFuel hd (by omega) hsub
+        selfAddr fields r contVal hcont hp jh hclean hget hcol
     have hstep : emitOneUnit (mkRsHooks resolveProg d subFuel) resolveProg subFuel
         (.heapRef selfAddr) contVal (.ext (.res r)) jh hp =
-        some (jh, { hp with emitted := match r with
+        some (endSt.jvmHeap, { hp with emitted := match r with
           | .success v => hp.emitted ++ [.ext (.res (.success v))]
           | _ => hp.emitted }) := by
       dsimp only [emitOneUnit, emitRsCollectorWith]
@@ -1327,16 +1484,19 @@ theorem emitAll_transform_1_1_sink (resolveProg : (String × String × String) �
       rw [normalize_transform11]
       rw [hEmitLookup]
       dsimp only
-      obtain ⟨endSt, hRun, hjhEnd, hhpEnd⟩ :=
-        transform_1_1_emit_equiv resolveProg hext d subFuel subFuel hd hsub hsub
-          selfAddr fields r contVal hp jh hclean hget hcol
       rw [hRun]
       dsimp only
-      rw [hjhEnd, hhpEnd]
+      cases r <;> simpa using congrArg (fun h => some (endSt.jvmHeap, h)) hhpEnd
     rw [hstep]
     dsimp only
-    rw [ih]
-    cases r <;> simp [Model.successesFlow, List.append_assoc]
+    have hget1 : endSt.jvmHeap.get? selfAddr = some (.instance transform11Cls fields) :=
+      (hExt1.2.2 selfAddr (get?_some_lt hget)).trans hget
+    obtain ⟨jh2, hRest, hExt2⟩ :=
+      ih endSt.jvmHeap { hp with emitted := match r with
+        | .success v => hp.emitted ++ [.ext (.res (.success v))]
+        | _ => hp.emitted } (hExt1.staticsClean hclean) hget1
+    refine ⟨jh2, ?_, hExt1.trans hExt2⟩
+    cases r <;> simpa [Model.successesFlow, List.append_assoc] using hRest
 
 theorem transform_1_create_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
@@ -1430,7 +1590,7 @@ theorem transform_1_create_equiv (resolveProg : (String × String × String) →
 
 theorem transform_1_invokeSuspend_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
-    (d subFuel fuel : Nat) (hd : 4 ≤ d) (hsub : 30 ≤ subFuel) (hf : 45 ≤ fuel)
+    (d subFuel fuel : Nat) (hd : 4 ≤ d) (hsub : 80 ≤ subFuel) (hf : 45 ≤ fuel)
     (selfAddr : Nat) (tr : Model.FlowTrace (Model.ResourceState RsVal))
     (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) (hclean : HasRsStaticsClean jh)
     (hget : jh.get? selfAddr =
@@ -1514,19 +1674,20 @@ theorem transform_1_invokeSuspend_equiv (resolveProg : (String × String × Stri
     emitted := hp.emitted ++ (Model.successesFlow tr).emissions.map (fun r => (.ext (.res r) : JvmVal))
     pendingFailure? := match tr.terminalFailure? with | some t => some t | none => hp.pendingFailure?
   }
+  obtain ⟨jhEnd, hEmitAll, hExtEmit⟩ :=
+    emitAll_transform_1_1_sink resolveProg hext (d' + 3) subFuel (by omega) hsub
+      innerAlloc.1 [("$$this$flow", .ext .sinkCollector), ("label", .i32 0)] (.heapRef selfAddr) rfl
+      tr.emissions jh3 hp hClean3 hInnerGet3 rfl
+  have hCleanEnd : HasRsStaticsClean jhEnd := hExtEmit.staticsClean hClean3
   have hCollectStep : ∀ (locs : Nat → JvmVal),
       Jvm.stepInstr (mkRsHooks resolveProg (d' + 4) subFuel)
         (.invokeinterface "kotlinx/coroutines/flow/Flow" "collect"
           "(Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
         ⟨27, [.heapRef selfAddr, .heapRef innerAlloc.1, .ext (.resFlow tr)], locs, jh3, hp⟩ =
-      .inl (some ⟨28, [.ext .unit], locs, jh3, hpEnd⟩) := by
+      .inl (some ⟨28, [.ext .unit], locs, jhEnd, hpEnd⟩) := by
     intro locs
     rw [stepInstr_flow_collect resolveProg (d' + 3) subFuel 27, collectRsFlow_succ]
     dsimp only [collectRsFlowWith]
-    have hEmitAll :=
-      emitAll_transform_1_1_sink resolveProg hext (d' + 3) subFuel (by omega) hsub
-        innerAlloc.1 [("$$this$flow", .ext .sinkCollector), ("label", .i32 0)] (.heapRef selfAddr)
-        tr.emissions jh3 hp hClean3 hInnerGet3 rfl
     rw [hEmitAll]
     dsimp only [hpEnd]
     cases htf : tr.terminalFailure? <;> rfl
@@ -1535,21 +1696,21 @@ theorem transform_1_invokeSuspend_equiv (resolveProg : (String × String × Stri
           ResourceStateKt_successes__inlined_transform_1_invokeSuspend_prog 0
           ResourceStateKt_successes__inlined_transform_1_invokeSuspend_prog
           (initRsJvmState [(0, .heapRef selfAddr), (1, .ext .unit)] hp jh) =
-        some (.ext .unit, ⟨38, [.ext .unit],
+        some (.ext .unit, ⟨36, [.ext .unit],
           Jvm.setLocal (Jvm.setLocal
             (initRsJvmState [(0, .heapRef selfAddr), (1, .ext .unit)] hp jh).locals
             2 (.ext .sinkCollector)) 3 (.ext .coroutineSuspended),
-          jh3, hpEnd⟩) := by
+          jhEnd, hpEnd⟩) := by
     rs_step_blk
     rw [runJvmResFast_getfield_rs hget (by decide) rfl]
     rw [runJvmResFast_checkcast_res rfl]
     rs_step_blk
     rw [runJvmResFast_getCoroutineSuspended]
     rs_step_blk
+    rw [runJvmResFast_throwOnFailure_unit]
+    rs_step_blk
     rw [runJvmResFast_getfield_rs hget (by decide) rfl]
     rw [runJvmResFast_tableswitch_zero]
-    rs_step_blk
-    rw [runJvmResFast_throwOnFailure_unit]
     rs_step_blk
     rw [runJvmResFast_getfield_rs hget (by decide) rfl]
     rw [runJvmResFast_newClass_rs (by decide)]
@@ -1567,14 +1728,15 @@ theorem transform_1_invokeSuspend_equiv (resolveProg : (String × String × Stri
     rs_step_blk
     rw [runJvmResFast_if_acmpne_unit_suspended]
     rs_step_blk
-    rw [runJvmResFast_getstatic_unit hClean3]
+    rw [runJvmResFast_getstatic_unit hCleanEnd]
     rw [runJvmResFast_areturn_rs]
     rfl
-  exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl (runJvmResFast_mono _ hf hRun), hInnerStat, rfl⟩
+  exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl (runJvmResFast_mono _ hf hRun),
+    hExtEmit.2.1.trans hInnerStat, rfl⟩
 
 theorem transform_1_invoke_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
-    (d subFuel fuel : Nat) (hd : 5 ≤ d) (hsub : 45 ≤ subFuel) (hf : 20 ≤ fuel)
+    (d subFuel fuel : Nat) (hd : 5 ≤ d) (hsub : 80 ≤ subFuel) (hf : 20 ≤ fuel)
     (selfAddr : Nat) (fields : List (String × JvmVal))
     (tr : Model.FlowTrace (Model.ResourceState RsVal)) (contVal : JvmVal)
     (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) (hclean : HasRsStaticsClean jh)
@@ -1650,7 +1812,7 @@ theorem transform_1_invoke_equiv (resolveProg : (String × String × String) →
 
 theorem transform_1_invoke_1_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
-    (d subFuel fuel : Nat) (hd : 6 ≤ d) (hsub : 45 ≤ subFuel) (hf : 15 ≤ fuel)
+    (d subFuel fuel : Nat) (hd : 6 ≤ d) (hsub : 80 ≤ subFuel) (hf : 15 ≤ fuel)
     (selfAddr : Nat) (fields : List (String × JvmVal))
     (tr : Model.FlowTrace (Model.ResourceState RsVal))
     (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) (hclean : HasRsStaticsClean jh)
@@ -1785,7 +1947,7 @@ theorem successes_equiv (resolveProg : (String × String × String) → Option (
 
 theorem successes_collect_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
-    (d subFuel fuel : Nat) (hd : 7 ≤ d) (hsub : 45 ≤ subFuel) (hf : 20 ≤ fuel)
+    (d subFuel fuel : Nat) (hd : 7 ≤ d) (hsub : 80 ≤ subFuel) (hf : 20 ≤ fuel)
     (tr : Model.FlowTrace (Model.ResourceState RsVal))
     (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) (hclean : HasRsStaticsClean jh) :
     ∃ flowAddr endSt jhCol hpCol,
@@ -1818,7 +1980,7 @@ theorem successes_collect_equiv (resolveProg : (String × String × String) → 
 
 theorem firstSuccess_equiv (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
-    (d subFuel fuel : Nat) (hd : 7 ≤ d) (hsub : 45 ≤ subFuel) (hf : 10 ≤ fuel)
+    (d subFuel fuel : Nat) (hd : 7 ≤ d) (hsub : 80 ≤ subFuel) (hf : 25 ≤ fuel)
     (tr : Model.FlowTrace (Model.ResourceState RsVal))
     (headRes : Model.ResourceState RsVal)
     (hhead : Model.firstSuccessModel tr = some headRes)
@@ -1837,6 +1999,27 @@ theorem firstSuccess_equiv (resolveProg : (String × String × String) → Optio
   obtain ⟨flowAddr, blockAddr, succSt, hSuccRun, hFlowGet, hBlockGet, hExtSucc, hSuccHp⟩ :=
     successes_equiv resolveProg hext (d' + 6) subFuel subFuel (by omega) (by omega) (by omega) tr hp jh
   have hCleanSucc : HasRsStaticsClean succSt.jvmHeap := hExtSucc.staticsClean hclean
+  let arrAlloc := succSt.jvmHeap.alloc (.objArray "java/lang/Object" (Array.replicate (2 : UInt32).toNat .null))
+  have hArrAddr : arrAlloc.1 = succSt.jvmHeap.objects.size := rfl
+  have hExtArr0 : HeapExtends succSt.jvmHeap arrAlloc.2 := HeapExtends.of_alloc succSt.jvmHeap _
+  have hArrGet0 : arrAlloc.2.get? arrAlloc.1 =
+      some (.objArray "java/lang/Object" (Array.replicate (2 : UInt32).toNat .null)) :=
+    Jvm.jvmHeap_get?_alloc_self _ _
+  let e0 := (Array.replicate (2 : UInt32).toNat (.null : JvmVal)).set (0 : UInt32).toNat (.str "$this$firstSuccess") (by simp)
+  let jhArr1 := arrAlloc.2.set arrAlloc.1 (.objArray "java/lang/Object" e0)
+  have hArrGet1 : jhArr1.get? arrAlloc.1 = some (.objArray "java/lang/Object" e0) :=
+    Jvm.jvmHeap_get?_set_self hArrGet0
+  let e1 := e0.set (1 : UInt32).toNat (.ext (.resFlow tr)) (by simp [e0])
+  let jhArr2 := jhArr1.set arrAlloc.1 (.objArray "java/lang/Object" e1)
+  have hExtArr : HeapExtends succSt.jvmHeap jhArr2 :=
+    (hExtArr0.set_ge (by omega) _).set_ge (by omega) _
+  have hCleanArr : HasRsStaticsClean jhArr2 := hExtArr.staticsClean hCleanSucc
+  have hFlowGetArr : jhArr2.get? flowAddr =
+      some (.instance "kotlinx/coroutines/flow/SafeFlow" [("block", .heapRef blockAddr)]) := by
+    rw [hExtArr.2.2 flowAddr (get?_some_lt hFlowGet), hFlowGet]
+  have hBlockGetArr : jhArr2.get? blockAddr =
+      some (.instance transform1Cls [("$this_transform", .ext (.resFlow tr)), ("label", .i32 0)]) := by
+    rw [hExtArr.2.2 blockAddr (get?_some_lt hBlockGet), hBlockGet]
   have hInv1Lookup :
       resolveProg ("ResourceStateKt$successes$$inlined$transform$1", "invoke",
         "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;") =
@@ -1846,7 +2029,7 @@ theorem firstSuccess_equiv (resolveProg : (String × String × String) → Optio
   obtain ⟨colSt, hColRun, hColStat, hColHp⟩ :=
     transform_1_invoke_1_equiv resolveProg hext (d' + 6) subFuel subFuel (by omega) hsub (by omega)
       blockAddr [("$this_transform", .ext (.resFlow tr)), ("label", .i32 0)]
-      tr freshHp succSt.jvmHeap hCleanSucc hBlockGet rfl
+      tr freshHp jhArr2 hCleanArr hBlockGetArr rfl
   have hSuccStep : ∀ (locs : Nat → JvmVal),
       Jvm.stepInstr (mkRsHooks resolveProg (d' + 7) subFuel)
         (.invokestatic "com/alexvanyo/composelife/resourcestate/ResourceStateKt" "successes"
@@ -1871,48 +2054,55 @@ theorem firstSuccess_equiv (resolveProg : (String × String × String) → Optio
   obtain ⟨restEm, hEmittedEq⟩ := hEmittedHead
   have hRestoreEq : { colSt.heap with emitted := hp.emitted, pendingFailure? := hp.pendingFailure? } = hp := by
     cases hp; simp [hColHp, freshHp]
-  have hColEq : collectRsFlow resolveProg (d' + 7) subFuel succSt.jvmHeap freshHp
+  have hColEq : collectRsFlow resolveProg (d' + 7) subFuel jhArr2 freshHp
       (.heapRef flowAddr) (.ext .sinkCollector) (.ext .continuation) =
       some (.ext .unit, colSt.jvmHeap, colSt.heap) := by
-    rw [collectRsFlow_safeFlow hFlowGet rfl hBlockGet, normalize_transform1, hInv1Lookup]
+    rw [collectRsFlow_safeFlow hFlowGetArr rfl hBlockGetArr, normalize_transform1, hInv1Lookup]
     dsimp only
     rw [hColRun]
   have hFirstStep : ∀ (locs : Nat → JvmVal),
       Jvm.stepInstr (mkRsHooks resolveProg (d' + 7) subFuel)
         (.invokestatic "kotlinx/coroutines/flow/FlowKt" "first"
           "(Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
-        ⟨3, [.ext .continuation, .heapRef flowAddr], locs, succSt.jvmHeap, hp⟩ =
-      .inl (some ⟨4, [.ext (.res headRes)], locs, colSt.jvmHeap, hp⟩) := by
+        ⟨18, [.ext .continuation, .heapRef flowAddr], locs, jhArr2, hp⟩ =
+      .inl (some ⟨19, [.ext (.res headRes)], locs, colSt.jvmHeap, hp⟩) := by
     intro locs
-    rw [stepInstr_flow_first resolveProg (d' + 6) subFuel 3, hColEq]
+    rw [stepInstr_flow_first resolveProg (d' + 6) subFuel 18, hColEq]
     dsimp only
     rw [hEmittedEq, hRestoreEq]
   have hRun :
-      Jvm.runJvmResFast (mkRsHooks resolveProg (d' + 7) subFuel) 10
+      Jvm.runJvmResFast (mkRsHooks resolveProg (d' + 7) subFuel) 25
           ResourceStateKt_firstSuccess_prog 0 ResourceStateKt_firstSuccess_prog
           (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh) =
-        some (.ext (.res headRes), ⟨4, [.ext (.res headRes)],
+        some (.ext (.res headRes), ⟨19, [.ext (.res headRes)],
           (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh).locals,
           colSt.jvmHeap, hp⟩) := by
     rs_step_blk
     rw [runJvmResFast_of_step _ rfl (by simp) (hSuccStep _) rfl]
     rs_step_blk
+    rw [runJvmResFast_anewarray (by decide)]
+    rs_step_blk
+    rw [runJvmResFast_aastore_obj (by decide) hArrGet0 rfl (by simp)]
+    rs_step_blk
+    rw [runJvmResFast_aastore_obj (by decide) hArrGet1 rfl (by simp [e0])]
+    rs_step_blk
+    rw [runJvmResFast_wrapContinuation rfl]
     rw [runJvmResFast_of_step _ rfl (by simp) (hFirstStep _) rfl]
     rw [runJvmResFast_areturn_rs]
     rfl
   exact ⟨_, Jvm.runJvmRes_of_runJvmResFast0 _ _ _ _ _ rfl (runJvmResFast_mono _ hf hRun),
-    hColStat.trans hExtSucc.2.1, rfl⟩
+    hColStat.trans (hExtArr.2.1.trans hExtSucc.2.1), rfl⟩
 
 theorem firstSuccess_none_traps (resolveProg : (String × String × String) → Option (List JvmInstr))
     (hext : ExtendsRsProgs resolveProg)
-    (d subFuel fuel : Nat) (hd : 7 ≤ d) (hsub : 45 ≤ subFuel) (hf : 10 ≤ fuel)
+    (d subFuel fuel : Nat) (hd : 7 ≤ d) (hsub : 80 ≤ subFuel) (hf : 25 ≤ fuel)
     (tr : Model.FlowTrace (Model.ResourceState RsVal))
     (hnone : Model.firstSuccessModel tr = none)
     (hp : RsHeap) (jh : Jvm.JvmHeap RsExt) (hclean : HasRsStaticsClean jh) :
     Jvm.runJvmRes (mkRsHooks resolveProg d subFuel) fuel ResourceStateKt_firstSuccess_prog
         (initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh) = none := by
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 7 := ⟨d - 7, by omega⟩
-  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 4 := ⟨fuel - 4, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 20 := ⟨fuel - 20, by omega⟩
   have hSuccLookup :
       resolveProg ("ResourceStateKt", "successes", "(Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;") =
         some ResourceStateKt_successes_prog :=
@@ -1920,6 +2110,27 @@ theorem firstSuccess_none_traps (resolveProg : (String × String × String) → 
   obtain ⟨flowAddr, blockAddr, succSt, hSuccRun, hFlowGet, hBlockGet, hExtSucc, hSuccHp⟩ :=
     successes_equiv resolveProg hext (d' + 6) subFuel subFuel (by omega) (by omega) (by omega) tr hp jh
   have hCleanSucc : HasRsStaticsClean succSt.jvmHeap := hExtSucc.staticsClean hclean
+  let arrAlloc := succSt.jvmHeap.alloc (.objArray "java/lang/Object" (Array.replicate (2 : UInt32).toNat .null))
+  have hArrAddr : arrAlloc.1 = succSt.jvmHeap.objects.size := rfl
+  have hExtArr0 : HeapExtends succSt.jvmHeap arrAlloc.2 := HeapExtends.of_alloc succSt.jvmHeap _
+  have hArrGet0 : arrAlloc.2.get? arrAlloc.1 =
+      some (.objArray "java/lang/Object" (Array.replicate (2 : UInt32).toNat .null)) :=
+    Jvm.jvmHeap_get?_alloc_self _ _
+  let e0 := (Array.replicate (2 : UInt32).toNat (.null : JvmVal)).set (0 : UInt32).toNat (.str "$this$firstSuccess") (by simp)
+  let jhArr1 := arrAlloc.2.set arrAlloc.1 (.objArray "java/lang/Object" e0)
+  have hArrGet1 : jhArr1.get? arrAlloc.1 = some (.objArray "java/lang/Object" e0) :=
+    Jvm.jvmHeap_get?_set_self hArrGet0
+  let e1 := e0.set (1 : UInt32).toNat (.ext (.resFlow tr)) (by simp [e0])
+  let jhArr2 := jhArr1.set arrAlloc.1 (.objArray "java/lang/Object" e1)
+  have hExtArr : HeapExtends succSt.jvmHeap jhArr2 :=
+    (hExtArr0.set_ge (by omega) _).set_ge (by omega) _
+  have hCleanArr : HasRsStaticsClean jhArr2 := hExtArr.staticsClean hCleanSucc
+  have hFlowGetArr : jhArr2.get? flowAddr =
+      some (.instance "kotlinx/coroutines/flow/SafeFlow" [("block", .heapRef blockAddr)]) := by
+    rw [hExtArr.2.2 flowAddr (get?_some_lt hFlowGet), hFlowGet]
+  have hBlockGetArr : jhArr2.get? blockAddr =
+      some (.instance transform1Cls [("$this_transform", .ext (.resFlow tr)), ("label", .i32 0)]) := by
+    rw [hExtArr.2.2 blockAddr (get?_some_lt hBlockGet), hBlockGet]
   have hInv1Lookup :
       resolveProg ("ResourceStateKt$successes$$inlined$transform$1", "invoke",
         "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;") =
@@ -1929,7 +2140,7 @@ theorem firstSuccess_none_traps (resolveProg : (String × String × String) → 
   obtain ⟨colSt, hColRun, _, hColHp⟩ :=
     transform_1_invoke_1_equiv resolveProg hext (d' + 6) subFuel subFuel (by omega) hsub (by omega)
       blockAddr [("$this_transform", .ext (.resFlow tr)), ("label", .i32 0)]
-      tr freshHp succSt.jvmHeap hCleanSucc hBlockGet rfl
+      tr freshHp jhArr2 hCleanArr hBlockGetArr rfl
   have hEmittedNil : colSt.heap.emitted = [] := by
     rw [hColHp]
     cases hs : (Model.successesFlow tr).emissions with
@@ -1937,8 +2148,8 @@ theorem firstSuccess_none_traps (resolveProg : (String × String × String) → 
     | cons _ _ => simp [Model.firstSuccessModel, hs] at hnone
   let st0 := initRsJvmState [(0, .ext (.resFlow tr)), (1, .ext .continuation)] hp jh
   have h0 :
-      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 4) ResourceStateKt_firstSuccess_prog st0 =
-        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 3) ResourceStateKt_firstSuccess_prog
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 20) ResourceStateKt_firstSuccess_prog st0 =
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 19) ResourceStateKt_firstSuccess_prog
           ⟨1, [.ext (.resFlow tr)], st0.locals, jh, hp⟩ := rfl
   rw [h0, runJvmRes_step_instr _ (by rfl)]
   rw [stepInstr_invokestatic_successes resolveProg (d' + 6) subFuel 1, hSuccLookup]
@@ -1946,17 +2157,50 @@ theorem firstSuccess_none_traps (resolveProg : (String × String × String) → 
   rw [hSuccRun]
   dsimp only
   rw [hSuccHp]
+  let metaStk : List JvmVal :=
+    [.i32 119, .str "ResourceState.kt", .str "firstSuccess",
+     .str "com.alexvanyo.composelife.resourcestate.ResourceStateKt", .heapRef flowAddr]
   have h2 :
-      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 2) ResourceStateKt_firstSuccess_prog
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 18) ResourceStateKt_firstSuccess_prog
           ⟨2, [.heapRef flowAddr], st0.locals, succSt.jvmHeap, hp⟩ =
-        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 1) ResourceStateKt_firstSuccess_prog
-          ⟨3, [.ext .continuation, .heapRef flowAddr], st0.locals, succSt.jvmHeap, hp⟩ := rfl
-  rw [h2, runJvmRes_step_instr _ (by rfl)]
-  rw [stepInstr_flow_first resolveProg (d' + 6) subFuel 3]
-  have hColEq : collectRsFlow resolveProg (d' + 7) subFuel succSt.jvmHeap freshHp
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 13) ResourceStateKt_firstSuccess_prog
+          ⟨7, .i32 2 :: metaStk, st0.locals, succSt.jvmHeap, hp⟩ := rfl
+  rw [h2, runJvmRes_step_instr _ (by rfl), Jvm.stepInstr_anewarray _ _ (by decide)]
+  dsimp only
+  change Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 12) ResourceStateKt_firstSuccess_prog
+      ⟨8, .heapRef arrAlloc.1 :: metaStk, st0.locals, arrAlloc.2, hp⟩ = none
+  have h8 :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 12) ResourceStateKt_firstSuccess_prog
+          ⟨8, .heapRef arrAlloc.1 :: metaStk, st0.locals, arrAlloc.2, hp⟩ =
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 9) ResourceStateKt_firstSuccess_prog
+          ⟨11, .str "$this$firstSuccess" :: .i32 0 :: .heapRef arrAlloc.1 :: .heapRef arrAlloc.1 :: metaStk,
+            st0.locals, arrAlloc.2, hp⟩ := rfl
+  rw [h8, runJvmRes_step_instr _ (by rfl), Jvm.stepInstr_aastore _ rfl hArrGet0 (by decide) (by simp)]
+  dsimp only
+  change Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 8) ResourceStateKt_firstSuccess_prog
+      ⟨12, .heapRef arrAlloc.1 :: metaStk, st0.locals, jhArr1, hp⟩ = none
+  have h12 :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 8) ResourceStateKt_firstSuccess_prog
+          ⟨12, .heapRef arrAlloc.1 :: metaStk, st0.locals, jhArr1, hp⟩ =
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 5) ResourceStateKt_firstSuccess_prog
+          ⟨15, .ext (.resFlow tr) :: .i32 1 :: .heapRef arrAlloc.1 :: .heapRef arrAlloc.1 :: metaStk,
+            st0.locals, jhArr1, hp⟩ := rfl
+  rw [h12, runJvmRes_step_instr _ (by rfl), Jvm.stepInstr_aastore _ rfl hArrGet1 (by decide) (by simp [e0])]
+  dsimp only
+  change Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 4) ResourceStateKt_firstSuccess_prog
+      ⟨16, .heapRef arrAlloc.1 :: metaStk, st0.locals, jhArr2, hp⟩ = none
+  have h16 :
+      Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 4) ResourceStateKt_firstSuccess_prog
+          ⟨16, .heapRef arrAlloc.1 :: metaStk, st0.locals, jhArr2, hp⟩ =
+        Jvm.runJvmRes (mkRsHooks resolveProg (d' + 7) subFuel) (f' + 2) ResourceStateKt_firstSuccess_prog
+          ⟨18, [.ext .continuation, .heapRef flowAddr], st0.locals, jhArr2, hp⟩ := by
+    set_option maxRecDepth 4096 in rfl
+  rw [h16, runJvmRes_step_instr _ (by rfl)]
+  rw [stepInstr_flow_first resolveProg (d' + 6) subFuel 18]
+  have hColEq : collectRsFlow resolveProg (d' + 7) subFuel jhArr2 freshHp
       (.heapRef flowAddr) (.ext .sinkCollector) (.ext .continuation) =
       some (.ext .unit, colSt.jvmHeap, colSt.heap) := by
-    rw [collectRsFlow_safeFlow hFlowGet rfl hBlockGet, normalize_transform1, hInv1Lookup]
+    rw [collectRsFlow_safeFlow hFlowGetArr rfl hBlockGetArr, normalize_transform1, hInv1Lookup]
     dsimp only
     rw [hColRun]
   rw [hColEq]
@@ -2527,7 +2771,7 @@ theorem asResourceState_2_invokeSuspend_equiv (resolveProg : (String × String �
           ResourceStateKt_asResourceState_2_invokeSuspend_prog 0
           ResourceStateKt_asResourceState_2_invokeSuspend_prog
           (initRsJvmState [(0, .heapRef selfAddr), (1, .ext .unit)] hp jh) =
-        some (.ext .unit, ⟨44, [.ext .unit],
+        some (.ext .unit, ⟨42, [.ext .unit],
           Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
             (initRsJvmState [(0, .heapRef selfAddr), (1, .ext .unit)] hp jh).locals
             2 (.ext .sinkCollector)) 3 (.ext (.throwable t))) 4 (.ext .coroutineSuspended),
@@ -2541,10 +2785,10 @@ theorem asResourceState_2_invokeSuspend_equiv (resolveProg : (String × String �
     rs_step_blk
     rw [runJvmResFast_getCoroutineSuspended]
     rs_step_blk
+    rw [runJvmResFast_throwOnFailure_unit]
+    rs_step_blk
     rw [runJvmResFast_getfield_rs hget (by decide) rfl]
     rw [runJvmResFast_tableswitch_zero]
-    rs_step_blk
-    rw [runJvmResFast_throwOnFailure_unit]
     rs_step_blk
     rw [runJvmResFast_newClass_rs (by decide)]
     rs_step_blk

@@ -111,13 +111,13 @@ private def fslpUpdateIter (iters : List (Nat × List FslpCategory)) (id : Nat)
   iters.map fun p => if p.1 == id then (id, rest) else p
 
 def fslpSingNeg509Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt.lambda__509788279$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt._get_lambda__509788279_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def fslpSing1457Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt.lambda_1457476407$lambda$0:(Landroidx/compose/material3/TooltipScope;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt._get_lambda_1457476407_$lambda$0:(Landroidx/compose/material3/TooltipScope;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def fslpSing1950Sig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt.lambda_1950515645$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt._get_lambda_1950515645_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def fslpListLam0Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneKt.SettingsCategoryList$lambda$0:(Landroidx/compose/foundation/ScrollState;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
@@ -229,8 +229,12 @@ def fslpHooks
         | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt", "INSTANCE" =>
           some (.ext (.user (.tok 1)))
         | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt",
-            "lambda$-509788279" =>
-          some (.ext (.composableLambda 3785179017 fslpSingNeg509Sig 0 2))
+            "lambda$-509788279"
+        | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt",
+            "lambda$1457476407"
+        | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt",
+            "lambda$1950515645" =>
+          some .null
         | "com/alexvanyo/composelife/ui/settings/SettingsCategory", "Companion" =>
           some (.ext (.user (.tok 2)))
         | "com/alexvanyo/composelife/ui/settings/resources/Strings", "INSTANCE" =>
@@ -336,6 +340,11 @@ def fslpHooks
         | _, _, _ => none
       | 44 =>
         match cls, method, args with
+        | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt",
+            "getLambda$-509788279$ComposeLife_ui_settings", [.ext (.user (.tok 1))] =>
+          match allocLambda st.heap fslpSingNeg509Sig [] with
+          | (id, hp') =>
+            some (some (.ext (.composableLambda 3785179017 fslpSingNeg509Sig id 2)), st.jvmHeap, hp')
         | "com/alexvanyo/composelife/ui/settings/ComposableSingletons$FullscreenSettingsListPaneKt",
             "getLambda$1457476407$ComposeLife_ui_settings", [.ext (.user (.tok 1))] =>
           match allocLambda st.heap fslpSing1457Sig [] with
@@ -595,11 +604,11 @@ def fslpExecUiSlot (target : String) (caps extraArgs : List FslpVal)
     Option (List UiNode × Jvm.JvmHeap FslpExt × FslpHeap) :=
   if target == fslpSingNeg509Sig then
     fslpThreadChild fslpBaseHooks 80
-      ComposableSingletons_FullscreenSettingsListPaneKt_lambda__509788279_lambda_0_prog
+      ComposableSingletons_FullscreenSettingsListPaneKt__get_lambda__509788279__lambda_0_prog
       (argsToLocalSlots (caps ++ extraArgs)) jh hp
   else if target == fslpSing1950Sig then
     fslpThreadChild fslpBaseHooks 80
-      ComposableSingletons_FullscreenSettingsListPaneKt_lambda_1950515645_lambda_0_prog
+      ComposableSingletons_FullscreenSettingsListPaneKt__get_lambda_1950515645__lambda_0_prog
       (argsToLocalSlots (caps ++ extraArgs)) jh hp
   else if target == fslpBtnLam1Sig then
     match caps with
@@ -798,29 +807,29 @@ private theorem fslp_bundle_base (dp : Float32) (cat : FslpCategory)
       Jvm.runJvmRes fslpBaseHooks 60 ComposableSingletons_FullscreenSettingsListPaneKt_clinit_prog
         (initComposeState []) = some (.unit, endSt) ∧
       (∃ st1,
-        Jvm.runJvmRes fslpBaseHooks 10
+        Jvm.runJvmRes fslpBaseHooks 20
           ComposableSingletons_FullscreenSettingsListPaneKt_getLambda__509788279_ComposeLife_ui_settings_prog
           (initComposeState [(0, .ext (.user (.tok 1)))] default endSt.jvmHeap) =
           some (.ext (.composableLambda 3785179017 fslpSingNeg509Sig 0 2), st1)) ∧
       (∃ st2,
-        Jvm.runJvmRes fslpBaseHooks 10
+        Jvm.runJvmRes fslpBaseHooks 20
           ComposableSingletons_FullscreenSettingsListPaneKt_getLambda_1457476407_ComposeLife_ui_settings_prog
           (initComposeState [(0, .ext (.user (.tok 1)))] default endSt.jvmHeap) =
-          some (.ext (.composableLambda 1457476407 fslpSing1457Sig 1 3), st2)) ∧
+          some (.ext (.composableLambda 1457476407 fslpSing1457Sig 0 3), st2)) ∧
       (∃ st3,
-        Jvm.runJvmRes fslpBaseHooks 10
+        Jvm.runJvmRes fslpBaseHooks 20
           ComposableSingletons_FullscreenSettingsListPaneKt_getLambda_1950515645_ComposeLife_ui_settings_prog
           (initComposeState [(0, .ext (.user (.tok 1)))] default endSt.jvmHeap) =
-          some (.ext (.composableLambda 1950515645 fslpSing1950Sig 2 2), st3))) ∧
+          some (.ext (.composableLambda 1950515645 fslpSing1950Sig 0 2), st3))) ∧
     (∃ endSt,
       Jvm.runJvmRes fslpBaseHooks 80
-        ComposableSingletons_FullscreenSettingsListPaneKt_lambda__509788279_lambda_0_prog
+        ComposableSingletons_FullscreenSettingsListPaneKt__get_lambda__509788279__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (fslpLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.text "Back" []]) ∧
     (∃ endSt,
       Jvm.runJvmRes fslpBaseHooks 80
-        ComposableSingletons_FullscreenSettingsListPaneKt_lambda_1950515645_lambda_0_prog
+        ComposableSingletons_FullscreenSettingsListPaneKt__get_lambda_1950515645__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (fslpLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.icon "Icons.AutoMirrored.Filled.ArrowBack" (some "Back") []]) ∧
@@ -930,7 +939,7 @@ private theorem fslp_bundle_base (dp : Float32) (cat : FslpCategory)
 private theorem fslp_bundle_a (cat : FslpCategory) (showSelected isCurrent : Bool) :
     (∃ endSt,
       Jvm.runJvmRes fslpUiHooks 120
-        ComposableSingletons_FullscreenSettingsListPaneKt_lambda_1457476407_lambda_0_prog
+        ComposableSingletons_FullscreenSettingsListPaneKt__get_lambda_1457476407__lambda_0_prog
         (initComposeState [(0, .ext .tooltipScope), (1, .ext .composer), (2, .i32 0)]
           (fslpLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
@@ -975,35 +984,35 @@ theorem fslp_singletons_all_equiv :
       Jvm.runJvmRes fslpBaseHooks 60 ComposableSingletons_FullscreenSettingsListPaneKt_clinit_prog
         (initComposeState []) = some (.unit, endSt) ∧
       (∃ st1,
-        Jvm.runJvmRes fslpBaseHooks 10
+        Jvm.runJvmRes fslpBaseHooks 20
           ComposableSingletons_FullscreenSettingsListPaneKt_getLambda__509788279_ComposeLife_ui_settings_prog
           (initComposeState [(0, .ext (.user (.tok 1)))] default endSt.jvmHeap) =
           some (.ext (.composableLambda 3785179017 fslpSingNeg509Sig 0 2), st1)) ∧
       (∃ st2,
-        Jvm.runJvmRes fslpBaseHooks 10
+        Jvm.runJvmRes fslpBaseHooks 20
           ComposableSingletons_FullscreenSettingsListPaneKt_getLambda_1457476407_ComposeLife_ui_settings_prog
           (initComposeState [(0, .ext (.user (.tok 1)))] default endSt.jvmHeap) =
-          some (.ext (.composableLambda 1457476407 fslpSing1457Sig 1 3), st2)) ∧
+          some (.ext (.composableLambda 1457476407 fslpSing1457Sig 0 3), st2)) ∧
       (∃ st3,
-        Jvm.runJvmRes fslpBaseHooks 10
+        Jvm.runJvmRes fslpBaseHooks 20
           ComposableSingletons_FullscreenSettingsListPaneKt_getLambda_1950515645_ComposeLife_ui_settings_prog
           (initComposeState [(0, .ext (.user (.tok 1)))] default endSt.jvmHeap) =
-          some (.ext (.composableLambda 1950515645 fslpSing1950Sig 2 2), st3))) ∧
+          some (.ext (.composableLambda 1950515645 fslpSing1950Sig 0 2), st3))) ∧
     (∃ endSt,
       Jvm.runJvmRes fslpBaseHooks 80
-        ComposableSingletons_FullscreenSettingsListPaneKt_lambda__509788279_lambda_0_prog
+        ComposableSingletons_FullscreenSettingsListPaneKt__get_lambda__509788279__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (fslpLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.text "Back" []]) ∧
     (∃ endSt,
       Jvm.runJvmRes fslpBaseHooks 80
-        ComposableSingletons_FullscreenSettingsListPaneKt_lambda_1950515645_lambda_0_prog
+        ComposableSingletons_FullscreenSettingsListPaneKt__get_lambda_1950515645__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] (fslpLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [.icon "Icons.AutoMirrored.Filled.ArrowBack" (some "Back") []]) ∧
     (∃ endSt,
       Jvm.runJvmRes fslpUiHooks 120
-        ComposableSingletons_FullscreenSettingsListPaneKt_lambda_1457476407_lambda_0_prog
+        ComposableSingletons_FullscreenSettingsListPaneKt__get_lambda_1457476407__lambda_0_prog
         (initComposeState [(0, .ext .tooltipScope), (1, .ext .composer), (2, .i32 0)]
           (fslpLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧

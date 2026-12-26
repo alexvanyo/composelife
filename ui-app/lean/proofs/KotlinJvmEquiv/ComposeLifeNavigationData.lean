@@ -17,6 +17,7 @@
 import Jvm.Proofs
 import Jvm.Tactics
 import KotlinJvmBytecode
+import ComposeLife.UiSettings.Model
 
 namespace UiApp.KotlinJvmVerification
 open UiApp.KotlinJvmBytecode
@@ -1026,8 +1027,8 @@ theorem deserializationInfo_surrogate_clinit_equiv :
       Jvm.runJvmRes deserInfoHooks 30 ComposeLifeNavigation_DeserializationInfo_Surrogate_clinit_prog (initNavSt []) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.statics = [
-        (deserInfoSurrCls, "$childSerializers", .heapRef 1),
         (deserInfoSurrCls, "$stable", .i32 8),
+        (deserInfoSurrCls, "$childSerializers", .heapRef 1),
         (deserInfoSurrCls, "Companion", .heapRef 0)
       ] ∧
       endSt.jvmHeap.get? 1 =
@@ -1802,8 +1803,8 @@ theorem fullscreenSettingsDetail_surrogate_clinit_equiv :
       Jvm.runJvmRes detailHooks 40 ComposeLifeNavigation_FullscreenSettingsDetail_Surrogate_clinit_prog (initNavSt []) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.statics = [
-        (detailSurrCls, "$childSerializers", .heapRef 1),
         (detailSurrCls, "$stable", .i32 8),
+        (detailSurrCls, "$childSerializers", .heapRef 1),
         (detailSurrCls, "Companion", .heapRef 0)
       ] ∧
       endSt.jvmHeap.get? 1 = some (.objArray "kotlin/Lazy" #[
@@ -2714,5 +2715,362 @@ theorem fullscreenSettingsList_companion_serializer_equiv :
           { objects := #[.instance listSerCls []], statics := [(listSerCls, "INSTANCE", .heapRef 0)] }) =
         some (.heapRef 0, endSt) := by
   jvm_prove
+
+/-! ### `ComposeLifeNavigationKt` browser-fragment serialization & parsing (4 methods, PR #3011) -/
+
+open ComposeLife.UiSettings.Model
+
+private inductive NavFragExt where
+  | cellUniverse
+  | settingsCategory (cat : SettingsCategoryModel)
+  | setting (id : Nat)
+  | deserResult (id : Nat)
+  | entryList (addrs : List Nat)
+  deriving DecidableEq, Repr, Inhabited
+
+private abbrev NavFragVal := Jvm.JvmVal NavFragExt
+private abbrev NavFragState := Jvm.JvmState NavFragExt Unit
+
+private def navFragClsBackstackEntry : String :=
+  "com/alexvanyo/composelife/navigation/BackstackEntry"
+private def navFragClsNav : String :=
+  "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation"
+private def navFragClsCellUniv : String :=
+  "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$CellUniverse"
+private def navFragClsList : String :=
+  "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$FullscreenSettingsList"
+private def navFragClsDetail : String :=
+  "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$FullscreenSettingsDetail"
+private def navFragClsDeser : String :=
+  "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$DeserializationInfo"
+private def navFragClsSettingsCat : String :=
+  "com/alexvanyo/composelife/ui/settings/SettingsCategory"
+
+def navFragExpectedSlug : SettingsCategoryModel → String
+  | .algorithm => "algorithm"
+  | .visual => "visual"
+  | .patternCollections => "pattern-collections"
+  | .featureFlags => "feature-flags"
+
+private def navFragStartsWith (s p : String) : Bool :=
+  p.toList.isPrefixOf s.toList
+
+private def navFragRemovePrefix (s p : String) : String :=
+  if p.toList.isPrefixOf s.toList then
+    String.ofList (s.toList.drop p.toList.length)
+  else s
+
+private def navFragTrimChars (s : String) (chars : Array UInt16) : String :=
+  let dropPred (c : Char) : Bool := chars.any (fun u => u.toNat == c.val.toNat)
+  let l1 := s.toList.dropWhile dropPred
+  let l2 := l1.reverse.dropWhile dropPred
+  String.ofList l2.reverse
+
+private def navFragIsSubtypeOf (subCls supCls : String) : Bool :=
+  match subCls, supCls with
+  | "java/lang/String", "java/lang/CharSequence"
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$CellUniverse",
+      "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation"
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$FullscreenSettingsList",
+      "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation"
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$FullscreenSettingsDetail",
+      "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation"
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$DeserializationInfo",
+      "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation"
+  | "com/alexvanyo/composelife/ui/settings/SettingsCategory$Algorithm",
+      "com/alexvanyo/composelife/ui/settings/SettingsCategory"
+  | "com/alexvanyo/composelife/ui/settings/SettingsCategory$Visual",
+      "com/alexvanyo/composelife/ui/settings/SettingsCategory"
+  | "com/alexvanyo/composelife/ui/settings/SettingsCategory$PatternCollections",
+      "com/alexvanyo/composelife/ui/settings/SettingsCategory"
+  | "com/alexvanyo/composelife/ui/settings/SettingsCategory$FeatureFlags",
+      "com/alexvanyo/composelife/ui/settings/SettingsCategory" => true
+  | _, _ => Jvm.defaultIsSubtypeOf subCls supCls
+
+private def navFragExtInstanceOf (cls : String) (e : NavFragExt) : Bool :=
+  cls == "java/lang/Object" ||
+  match e with
+  | .cellUniverse => cls == navFragClsCellUniv || cls == navFragClsNav
+  | .settingsCategory c =>
+    cls == navFragClsSettingsCat ||
+    match c with
+    | .algorithm => cls == "com/alexvanyo/composelife/ui/settings/SettingsCategory$Algorithm"
+    | .visual => cls == "com/alexvanyo/composelife/ui/settings/SettingsCategory$Visual"
+    | .patternCollections => cls == "com/alexvanyo/composelife/ui/settings/SettingsCategory$PatternCollections"
+    | .featureFlags => cls == "com/alexvanyo/composelife/ui/settings/SettingsCategory$FeatureFlags"
+  | .setting _ => cls == "com/alexvanyo/composelife/ui/settings/Setting"
+  | .deserResult _ => cls == "com/alexvanyo/composelife/model/DeserializationResult"
+  | .entryList _ => cls == "java/util/List"
+
+private def navFragExtCheckCast (cls : String) (e : NavFragExt) : Option NavFragVal :=
+  if navFragExtInstanceOf cls e then some (.ext e) else none
+
+private def navFragResolveStatic (st : NavFragState) (cls field _desc : String) : Option NavFragVal :=
+  match cls, field with
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$CellUniverse", "INSTANCE" =>
+    some (.ext .cellUniverse)
+  | "com/alexvanyo/composelife/ui/settings/SettingsCategory$Algorithm", "INSTANCE" =>
+    some (.ext (.settingsCategory .algorithm))
+  | "com/alexvanyo/composelife/ui/settings/SettingsCategory$Visual", "INSTANCE" =>
+    some (.ext (.settingsCategory .visual))
+  | "com/alexvanyo/composelife/ui/settings/SettingsCategory$PatternCollections", "INSTANCE" =>
+    some (.ext (.settingsCategory .patternCollections))
+  | "com/alexvanyo/composelife/ui/settings/SettingsCategory$FeatureFlags", "INSTANCE" =>
+    some (.ext (.settingsCategory .featureFlags))
+  | _, _ => st.jvmHeap.getStatic? cls field
+
+private def navFragStepNewClass (st : NavFragState) (cls : String) :
+    Option NavFragState ⊕ Option NavFragVal :=
+  let (addr, jh') := st.jvmHeap.alloc (.instance cls [])
+  .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh' })
+
+private def navFragStepInvokeSpecial (st : NavFragState) (cls method desc : String) :
+    Option NavFragState ⊕ Option NavFragVal :=
+  match cls, method, desc, st.stack with
+  | "com/alexvanyo/composelife/navigation/BackstackEntry", "<init>",
+      "(Ljava/lang/Object;Lcom/alexvanyo/composelife/navigation/BackstackEntry;Lkotlin/uuid/Uuid;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+      _marker :: _mask :: _id :: prev :: val :: .heapRef addr :: rest =>
+    let jh' := st.jvmHeap.set addr (.instance navFragClsBackstackEntry [("value", val), ("previous", prev)])
+    .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$FullscreenSettingsList", "<init>",
+      "(Lcom/alexvanyo/composelife/ui/settings/SettingsCategory;)V",
+      cat :: .heapRef addr :: rest =>
+    let jh' := st.jvmHeap.set addr (.instance navFragClsList [("settingsCategory", cat)])
+    .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$FullscreenSettingsDetail", "<init>",
+      "(Lcom/alexvanyo/composelife/ui/settings/SettingsCategory;Lcom/alexvanyo/composelife/ui/settings/Setting;)V",
+      setting :: cat :: .heapRef addr :: rest =>
+    let jh' := st.jvmHeap.set addr
+      (.instance navFragClsDetail [("settingsCategory", cat), ("settingToScrollTo", setting)])
+    .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+  | _, _, _, _ => .inr none
+
+private def navFragStepInvokeVirtual (st : NavFragState) (cls method desc : String) :
+    Option NavFragState ⊕ Option NavFragVal :=
+  match cls, method, desc, st.stack with
+  | "com/alexvanyo/composelife/navigation/BackstackEntry", "getValue", "()Ljava/lang/Object;",
+      .heapRef addr :: rest =>
+    match st.jvmHeap.readField? (.heapRef addr) "value" with
+    | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
+    | none => .inr none
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$FullscreenSettingsDetail",
+      "getSettingsCategory", "()Lcom/alexvanyo/composelife/ui/settings/SettingsCategory;",
+      .heapRef addr :: rest =>
+    match st.jvmHeap.readField? (.heapRef addr) "settingsCategory" with
+    | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
+    | none => .inr none
+  | _, _, _, _ => .inr none
+
+private def navFragStepInvokeInterface (st : NavFragState) (cls method desc : String) :
+    Option NavFragState ⊕ Option NavFragVal :=
+  match cls, method, desc, st.stack with
+  | "java/lang/CharSequence", "length", "()I", .str s :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .i32 (UInt32.ofNat s.toList.length) :: rest })
+  | _, _, _, _ => .inr none
+
+private def navFragBaseHooks : Jvm.JvmHooks NavFragExt Unit where
+  isSubtypeOf := navFragIsSubtypeOf
+  beqExt := fun a b => decide (a = b)
+  beqRefExt := fun a b => some (decide (a = b))
+  extDisjointFromHeap := fun _ => true
+  checkInstanceOf := Jvm.defaultCheckInstanceOf navFragExtInstanceOf
+  checkCast := Jvm.defaultCheckCast navFragExtCheckCast
+  resolveStatic := navFragResolveStatic
+  stepNewClass := navFragStepNewClass
+  stepInvokeSpecial := navFragStepInvokeSpecial
+  stepInvokeVirtual := navFragStepInvokeVirtual
+  stepInvokeInterface := navFragStepInvokeInterface
+
+private def navFragStepInvokeStatic (st : NavFragState) (cls method desc : String) :
+    Option NavFragState ⊕ Option NavFragVal :=
+  match cls, method, desc, st.stack with
+  | "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+      .ext .cellUniverse :: .heapRef _ :: rest
+  | "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+      .heapRef _ :: .ext .cellUniverse :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .bool false :: rest })
+  | "kotlin/text/StringsKt", "removePrefix", "(Ljava/lang/String;Ljava/lang/CharSequence;)Ljava/lang/String;",
+      .str pfx :: .str s :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .str (navFragRemovePrefix s pfx) :: rest })
+  | "kotlin/text/StringsKt", "trim", "(Ljava/lang/String;[C)Ljava/lang/String;",
+      .heapRef arrAddr :: .str s :: rest =>
+    match st.jvmHeap.get? arrAddr with
+    | some (.charArray chars) =>
+      .inl (some { st with pc := st.pc + 1, stack := .str (navFragTrimChars s chars) :: rest })
+    | _ => .inr none
+  | "kotlin/text/StringsKt", "startsWith$default", "(Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Z",
+      _ :: _ :: _ :: .str pfx :: .str s :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .i32 (if navFragStartsWith s pfx then 1 else 0) :: rest })
+  | "kotlin/collections/CollectionsKt", "listOf", "(Ljava/lang/Object;)Ljava/util/List;",
+      .heapRef addr :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .ext (.entryList [addr]) :: rest })
+  | "kotlin/collections/CollectionsKt", "listOf", "([Ljava/lang/Object;)Ljava/util/List;",
+      .heapRef arrAddr :: rest =>
+    match st.jvmHeap.get? arrAddr with
+    | some (.objArray _ elems) =>
+      let addrs? := elems.toList.mapM (fun | .heapRef a => some a | _ => none)
+      match addrs? with
+      | some addrs => .inl (some { st with pc := st.pc + 1, stack := .ext (.entryList addrs) :: rest })
+      | none => .inr none
+    | _ => .inr none
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigationKt", "toUrlSlug",
+      "(Lcom/alexvanyo/composelife/ui/settings/SettingsCategory;)Ljava/lang/String;",
+      catVal :: rest =>
+    match Jvm.runJvmRes navFragBaseHooks 40 ComposeLifeNavigationKt_toUrlSlug_prog
+        (Jvm.initJvmState [(0, catVal)] .null () st.jvmHeap) with
+    | some (res, endSt) =>
+      .inl (some { st with pc := st.pc + 1, stack := res :: rest, jvmHeap := endSt.jvmHeap })
+    | none => .inr none
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigationKt", "settingsCategoryFromUrlSlug",
+      "(Ljava/lang/String;)Lcom/alexvanyo/composelife/ui/settings/SettingsCategory;",
+      slugVal :: rest =>
+    match Jvm.runJvmRes navFragBaseHooks 40 ComposeLifeNavigationKt_settingsCategoryFromUrlSlug_prog
+        (Jvm.initJvmState [(0, slugVal)] .null () st.jvmHeap) with
+    | some (res, endSt) =>
+      .inl (some { st with pc := st.pc + 1, stack := res :: rest, jvmHeap := endSt.jvmHeap })
+    | none => .inr none
+  | _, _, _, _ => .inr none
+
+private def navFragHooks : Jvm.JvmHooks NavFragExt Unit :=
+  { navFragBaseHooks with stepInvokeStatic := navFragStepInvokeStatic }
+
+private def initNavFragSt (slots : List (Nat × NavFragVal))
+    (jh : Jvm.JvmHeap NavFragExt := {}) : NavFragState :=
+  Jvm.initJvmState slots .null () jh
+
+/-- `ComposeLifeNavigationKt.toUrlSlug` maps every `SettingsCategory` singleton to its canonical URL slug. -/
+theorem composeLifeNavigationKt_toUrlSlug_equiv (cat : SettingsCategoryModel) :
+    ∃ endSt,
+      Jvm.runJvmRes navFragHooks 40 ComposeLifeNavigationKt_toUrlSlug_prog
+        (initNavFragSt [(0, .ext (.settingsCategory cat))]) =
+        some (.str (navFragExpectedSlug cat), endSt) := by
+  cases cat <;> jvm_prove
+
+/-- `ComposeLifeNavigationKt.settingsCategoryFromUrlSlug` parses every canonical URL slug back to its
+    `SettingsCategory` singleton via JVM `String.hashCode()` + `lookupswitch` + `String.equals`. -/
+theorem composeLifeNavigationKt_settingsCategoryFromUrlSlug_valid_equiv (cat : SettingsCategoryModel) :
+    ∃ endSt,
+      Jvm.runJvmRes navFragHooks 40 ComposeLifeNavigationKt_settingsCategoryFromUrlSlug_prog
+        (initNavFragSt [(0, .str (navFragExpectedSlug cat))]) =
+        some (.ext (.settingsCategory cat), endSt) := by
+  cases cat <;> jvm_prove
+
+/-- `ComposeLifeNavigationKt.settingsCategoryFromUrlSlug` returns `null` for unrecognized slugs. -/
+theorem composeLifeNavigationKt_settingsCategoryFromUrlSlug_unknown_equiv :
+    (∃ endSt,
+      Jvm.runJvmRes navFragHooks 40 ComposeLifeNavigationKt_settingsCategoryFromUrlSlug_prog
+        (initNavFragSt [(0, .str "")]) = some (.null, endSt)) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navFragHooks 40 ComposeLifeNavigationKt_settingsCategoryFromUrlSlug_prog
+        (initNavFragSt [(0, .str "unknown")]) = some (.null, endSt)) ∧
+    (∃ endSt,
+      Jvm.runJvmRes navFragHooks 40 ComposeLifeNavigationKt_settingsCategoryFromUrlSlug_prog
+        (initNavFragSt [(0, .str "Algorithm")]) = some (.null, endSt)) := by
+  refine ⟨?_, ?_, ?_⟩ <;> jvm_prove
+
+/-- `ComposeLifeNavigationKt.toBrowserFragment` maps every `BackstackEntry<ComposeLifeNavigation>` variant
+    to its browser fragment string, executing lifted `toUrlSlug` for `FullscreenSettingsDetail`. -/
+theorem composeLifeNavigationKt_toBrowserFragment_equiv
+    (cat : SettingsCategoryModel) (settingId deserId : Nat) :
+    (let jh0 : Jvm.JvmHeap NavFragExt :=
+      { objects := #[.instance navFragClsBackstackEntry [("value", .ext .cellUniverse), ("previous", .null)]] }
+     ∃ endSt,
+      Jvm.runJvmRes navFragHooks 50 ComposeLifeNavigationKt_toBrowserFragment_prog
+        (initNavFragSt [(0, .heapRef 0)] jh0) = some (.str "", endSt)) ∧
+    (let jh0 : Jvm.JvmHeap NavFragExt :=
+      { objects := #[
+          .instance navFragClsBackstackEntry [("value", .heapRef 1), ("previous", .null)],
+          .instance navFragClsList [("settingsCategory", .ext (.settingsCategory cat))]] }
+     ∃ endSt,
+      Jvm.runJvmRes navFragHooks 50 ComposeLifeNavigationKt_toBrowserFragment_prog
+        (initNavFragSt [(0, .heapRef 0)] jh0) = some (.str "settings", endSt)) ∧
+    (let jh0 : Jvm.JvmHeap NavFragExt :=
+      { objects := #[
+          .instance navFragClsBackstackEntry [("value", .heapRef 1), ("previous", .null)],
+          .instance navFragClsDetail
+            [("settingsCategory", .ext (.settingsCategory cat)), ("settingToScrollTo", .ext (.setting settingId))]] }
+     ∃ endSt,
+      Jvm.runJvmRes navFragHooks 50 ComposeLifeNavigationKt_toBrowserFragment_prog
+        (initNavFragSt [(0, .heapRef 0)] jh0) =
+        some (.str ("settings/" ++ navFragExpectedSlug cat), endSt)) ∧
+    (let jh0 : Jvm.JvmHeap NavFragExt :=
+      { objects := #[
+          .instance navFragClsBackstackEntry [("value", .heapRef 1), ("previous", .null)],
+          .instance navFragClsDeser [("deserializationResult", .ext (.deserResult deserId))]] }
+     ∃ endSt,
+      Jvm.runJvmRes navFragHooks 50 ComposeLifeNavigationKt_toBrowserFragment_prog
+        (initNavFragSt [(0, .heapRef 0)] jh0) = some (.str "deserialization-info", endSt)) := by
+  cases cat <;> refine ⟨?_, ?_, ?_, ?_⟩ <;> jvm_prove
+
+/-- `ComposeLifeNavigationKt.parseComposeLifeBrowserFragment` normalizes empty/root fragments
+    (`""`, `"#"`, `"/"`, `"#/"`) to a single-entry `[CellUniverse]` backstack. -/
+theorem composeLifeNavigationKt_parseComposeLifeBrowserFragment_root_equiv :
+    ∀ frag ∈ ["", "#", "/", "#/"],
+      ∃ endSt,
+        Jvm.runJvmRes navFragHooks 100 ComposeLifeNavigationKt_parseComposeLifeBrowserFragment_prog
+          (initNavFragSt [(0, .str frag)]) =
+          some (.ext (.entryList [1]), endSt) ∧
+        endSt.jvmHeap.readField? (.heapRef 1) "value" = some (.ext .cellUniverse) ∧
+        endSt.jvmHeap.readField? (.heapRef 1) "previous" = some .null := by
+  intro frag hmem
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+  rcases hmem with rfl | rfl | rfl | rfl <;> jvm_prove
+
+/-- `ComposeLifeNavigationKt.parseComposeLifeBrowserFragment` parses `"settings"` (with optional `#`/`/` wrappers)
+    to `[CellUniverse, FullscreenSettingsList(Algorithm)]` linked via `previous`. -/
+theorem composeLifeNavigationKt_parseComposeLifeBrowserFragment_settings_equiv :
+    ∀ frag ∈ ["settings", "#settings", "#/settings", "#/settings/"],
+      ∃ endSt,
+        Jvm.runJvmRes navFragHooks 100 ComposeLifeNavigationKt_parseComposeLifeBrowserFragment_prog
+          (initNavFragSt [(0, .str frag)]) =
+          some (.heapRef 5, endSt) ∧
+        endSt.jvmHeap.readField? (.heapRef 5) "arr" = some (.heapRef 4) ∧
+        endSt.jvmHeap.get? 4 =
+          some (.objArray navFragClsBackstackEntry #[.heapRef 1, .heapRef 2]) ∧
+        endSt.jvmHeap.readField? (.heapRef 1) "value" = some (.ext .cellUniverse) ∧
+        endSt.jvmHeap.readField? (.heapRef 1) "previous" = some .null ∧
+        endSt.jvmHeap.readField? (.heapRef 2) "value" = some (.heapRef 3) ∧
+        endSt.jvmHeap.readField? (.heapRef 2) "previous" = some (.heapRef 1) ∧
+        endSt.jvmHeap.readField? (.heapRef 3) "settingsCategory" = some (.ext (.settingsCategory .algorithm)) := by
+  intro frag hmem
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+  rcases hmem with rfl | rfl | rfl | rfl <;> jvm_prove
+
+/-- `ComposeLifeNavigationKt.parseComposeLifeBrowserFragment` parses `"settings/<slug>"` and
+    `"#/settings/<slug>/"` for every `SettingsCategoryModel` (executing lifted `settingsCategoryFromUrlSlug`)
+    into `[CellUniverse, FullscreenSettingsList(cat), FullscreenSettingsDetail(cat, null)]`. -/
+theorem composeLifeNavigationKt_parseComposeLifeBrowserFragment_detail_equiv (cat : SettingsCategoryModel) :
+    ∀ frag ∈ ["settings/" ++ navFragExpectedSlug cat, "#/settings/" ++ navFragExpectedSlug cat ++ "/"],
+      ∃ endSt,
+        Jvm.runJvmRes navFragHooks 140 ComposeLifeNavigationKt_parseComposeLifeBrowserFragment_prog
+          (initNavFragSt [(0, .str frag)]) =
+          some (.heapRef 7, endSt) ∧
+        endSt.jvmHeap.readField? (.heapRef 7) "arr" = some (.heapRef 6) ∧
+        endSt.jvmHeap.get? 6 =
+          some (.objArray navFragClsBackstackEntry #[.heapRef 1, .heapRef 2, .heapRef 4]) ∧
+        endSt.jvmHeap.readField? (.heapRef 1) "value" = some (.ext .cellUniverse) ∧
+        endSt.jvmHeap.readField? (.heapRef 1) "previous" = some .null ∧
+        endSt.jvmHeap.readField? (.heapRef 2) "value" = some (.heapRef 3) ∧
+        endSt.jvmHeap.readField? (.heapRef 2) "previous" = some (.heapRef 1) ∧
+        endSt.jvmHeap.readField? (.heapRef 3) "settingsCategory" = some (.ext (.settingsCategory cat)) ∧
+        endSt.jvmHeap.readField? (.heapRef 4) "value" = some (.heapRef 5) ∧
+        endSt.jvmHeap.readField? (.heapRef 4) "previous" = some (.heapRef 2) ∧
+        endSt.jvmHeap.readField? (.heapRef 5) "settingsCategory" = some (.ext (.settingsCategory cat)) ∧
+        endSt.jvmHeap.readField? (.heapRef 5) "settingToScrollTo" = some .null := by
+  cases cat <;>
+  · intro frag hmem
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+    rcases hmem with rfl | rfl <;> jvm_prove
+
+/-- `ComposeLifeNavigationKt.parseComposeLifeBrowserFragment` returns `null` for invalid or
+    unrecognized fragments (including unknown `settings/<slug>` categories and `deserialization-info`). -/
+theorem composeLifeNavigationKt_parseComposeLifeBrowserFragment_invalid_equiv :
+    ∀ frag ∈ ["settings/unknown", "#settings/invalid", "deserialization-info", "unknown"],
+      ∃ endSt,
+        Jvm.runJvmRes navFragHooks 100 ComposeLifeNavigationKt_parseComposeLifeBrowserFragment_prog
+          (initNavFragSt [(0, .str frag)]) = some (.null, endSt) := by
+  intro frag hmem
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+  rcases hmem with rfl | rfl | rfl | rfl <;> jvm_prove
 
 end UiApp.KotlinJvmVerification

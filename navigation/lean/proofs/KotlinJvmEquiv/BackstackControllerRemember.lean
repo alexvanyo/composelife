@@ -397,50 +397,50 @@ theorem controller_remember_restored_recompose_equiv (idA idSaved : String) :
     (restoredState? := some (.heapRef 5))
   let p1 := MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog
   let st0 := initBsSt [(0, .heapRef 2), (1, .ext (.kser "mapSer")), (2, .ext (.composer 0)), (3, .i32 0)] h3
-  let st44 : BsState := { st0 with pc := 44, stack := [.i32 0, .ext (.composer 0), .ext (.kser "mapSer"), .heapRef 2] }
-  have h0_44 : ∀ m, Jvm.runJvmRes hooks (m + 30) p1 st0 = Jvm.runJvmRes hooks m p1 st44 := fun _ => rfl
-  let h45 : Jvm.JvmHeap BsExt := { objects := h3.objects.push (.objArray "java/lang/Object" #[]) }
+  let st41 : BsState := { st0 with pc := 41, stack := [.i32 0, .ext (.composer 0), .ext (.kser "mapSer"), .heapRef 2] }
+  have h0_41 : ∀ m, Jvm.runJvmRes hooks (m + 28) p1 st0 = Jvm.runJvmRes hooks m p1 st41 := fun _ => rfl
+  let h42 : Jvm.JvmHeap BsExt := { objects := h3.objects.push (.objArray "java/lang/Object" #[]) }
   let remMapTag :=
     "REF_invokeStatic com/alexvanyo/composelife/navigation/BackstackStateKt.rememberBackstackMap$lambda$1$0:(Ljava/util/List;)Ljava/util/Map;"
-  let hp45 : BsHeap := { writtenRemembered := [.ext (.fn0 remMapTag [.heapRef 2])] }
+  let hp42 : BsHeap := { writtenRemembered := [.ext (.fn0 remMapTag [.heapRef 2])] }
   have hMap : ∃ endMap,
       Jvm.runJvmRes hooksInner 150 BackstackStateKt_rememberBackstackMap_1_prog st0 =
         some (.heapRef 4, endMap) ∧
-      endMap.jvmHeap = h45 ∧ endMap.heap = hp45 :=
+      endMap.jvmHeap = h42 ∧ endMap.heap = hp42 :=
     ⟨_, rfl, rfl, rfl⟩
   obtain ⟨endMap, hMapRun, hMapJh, hMapHp⟩ := hMap
-  have hStep44 : Jvm.stepInstr hooks
+  have hStep41 : Jvm.stepInstr hooks
       (.invokestatic "com/alexvanyo/composelife/navigation/BackstackStateKt" "rememberBackstackMap"
         "(Ljava/util/List;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Ljava/util/Map;")
-      st44 =
-      .inl (some { st0 with pc := 45, stack := [.heapRef 4], jvmHeap := h45, heap := hp45 }) := by
+      st41 =
+      .inl (some { st0 with pc := 42, stack := [.heapRef 4], jvmHeap := h42, heap := hp42 }) := by
     have hdef : Jvm.stepInstr hooks
         (.invokestatic "com/alexvanyo/composelife/navigation/BackstackStateKt" "rememberBackstackMap"
           "(Ljava/util/List;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Ljava/util/Map;")
-        st44 =
+        st41 =
         match Jvm.runJvmRes hooksInner 150 BackstackStateKt_rememberBackstackMap_1_prog st0 with
         | some (retVal, endSt) =>
-          .inl (some { st0 with pc := 45, stack := [retVal], jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+          .inl (some { st0 with pc := 42, stack := [retVal], jvmHeap := endSt.jvmHeap, heap := endSt.heap })
         | none => .inr none := rfl
     rw [hdef, hMapRun]
     dsimp only
     rw [hMapJh, hMapHp]
-  let st45 : BsState := { st0 with pc := 45, stack := [.heapRef 4], jvmHeap := h45, heap := hp45 }
-  have h45_end : ∃ endSt,
-      Jvm.runJvmResFast hooks 119 p1 45 (p1.drop 45) st45 = some (.heapRef 8, endSt) ∧
+  let st42 : BsState := { st0 with pc := 42, stack := [.heapRef 4], jvmHeap := h42, heap := hp42 }
+  have h42_end : ∃ endSt,
+      Jvm.runJvmResFast hooks 121 p1 42 (p1.drop 42) st42 = some (.heapRef 8, endSt) ∧
       bsHeapGetField? endSt.jvmHeap 8 ctrlImplCls "$backstackMap" = some (.heapRef 4) ∧
       bsHeapGetField? endSt.jvmHeap 8 ctrlImplCls "$currentBackstackEntryId$delegate" = some (.heapRef 5) ∧
       bsHeapGetField? endSt.jvmHeap 5 "androidx/compose/runtime/State" "value" = some (.ext (.uuid idSaved)) :=
     ⟨_, rfl, rfl, rfl, rfl⟩
-  obtain ⟨endSt, hFast, hF1, hF2, hF3⟩ := h45_end
-  have h45_run : Jvm.runJvmRes hooks 119 p1 st45 = some (.heapRef 8, endSt) :=
-    Jvm.runJvmRes_of_runJvmResFast hooks 119 p1 45 (p1.drop 45) st45 (.heapRef 8, endSt) rfl rfl hFast
+  obtain ⟨endSt, hFast, hF1, hF2, hF3⟩ := h42_end
+  have h42_run : Jvm.runJvmRes hooks 121 p1 st42 = some (.heapRef 8, endSt) :=
+    Jvm.runJvmRes_of_runJvmResFast hooks 121 p1 42 (p1.drop 42) st42 (.heapRef 8, endSt) rfl rfl hFast
   refine ⟨8, endSt, ?_, hF1, hF2, hF3⟩
-  have h150 : (150 : Nat) = 120 + 30 := rfl
-  have h120 : (120 : Nat) = 119 + 1 := rfl
+  have h150 : (150 : Nat) = 122 + 28 := rfl
+  have h122 : (122 : Nat) = 121 + 1 := rfl
   change Jvm.runJvmRes hooks 150 p1 st0 = some (.heapRef 8, endSt)
-  rw [h150, h0_44 120, h120, Jvm.runJvmRes_nonbranch hooks 119 p1 _ _ rfl rfl, hStep44]
-  exact h45_run
+  rw [h150, h0_41 122, h122, Jvm.runJvmRes_nonbranch hooks 121 p1 _ _ rfl rfl, hStep41]
+  exact h42_run
 
 /-- Verifies the genuine Compose recomposition cache-hit path for
 `rememberMutableBackstackNavigationController`: with pre-populated `rememberedSlots`
@@ -508,48 +508,48 @@ theorem controller_remember_cache_hit_equiv (idA idSaved : String) :
     (restoredState? := some (.heapRef 5))
   let p1 := MutableBackstackNavigationControllerKt_rememberMutableBackstackNavigationController_1_prog
   let st0 := initBsSt [(0, .heapRef 2), (1, .ext (.kser "mapSer")), (2, .ext (.composer 0)), (3, .i32 0)] h4 hp0
-  let st44 : BsState := { st0 with pc := 44, stack := [.i32 0, .ext (.composer 0), .ext (.kser "mapSer"), .heapRef 2] }
-  have h0_44 : ∀ m, Jvm.runJvmRes hooks (m + 30) p1 st0 = Jvm.runJvmRes hooks m p1 st44 := fun _ => rfl
-  let h45 : Jvm.JvmHeap BsExt := { objects := h4.objects.push (.objArray "java/lang/Object" #[]) }
-  let hp45 : BsHeap := { rememberedSlots := [.ext (.fn0 remStateTag [.heapRef 2]), .heapRef 6] }
+  let st41 : BsState := { st0 with pc := 41, stack := [.i32 0, .ext (.composer 0), .ext (.kser "mapSer"), .heapRef 2] }
+  have h0_41 : ∀ m, Jvm.runJvmRes hooks (m + 28) p1 st0 = Jvm.runJvmRes hooks m p1 st41 := fun _ => rfl
+  let h42 : Jvm.JvmHeap BsExt := { objects := h4.objects.push (.objArray "java/lang/Object" #[]) }
+  let hp42 : BsHeap := { rememberedSlots := [.ext (.fn0 remStateTag [.heapRef 2]), .heapRef 6] }
   have hMap : ∃ endMap,
       Jvm.runJvmRes hooksInner 150 BackstackStateKt_rememberBackstackMap_1_prog st0 =
         some (.heapRef 4, endMap) ∧
-      endMap.jvmHeap = h45 ∧ endMap.heap = hp45 :=
+      endMap.jvmHeap = h42 ∧ endMap.heap = hp42 :=
     ⟨_, rfl, rfl, rfl⟩
   obtain ⟨endMap, hMapRun, hMapJh, hMapHp⟩ := hMap
-  have hStep44 : Jvm.stepInstr hooks
+  have hStep41 : Jvm.stepInstr hooks
       (.invokestatic "com/alexvanyo/composelife/navigation/BackstackStateKt" "rememberBackstackMap"
         "(Ljava/util/List;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Ljava/util/Map;")
-      st44 =
-      .inl (some { st0 with pc := 45, stack := [.heapRef 4], jvmHeap := h45, heap := hp45 }) := by
+      st41 =
+      .inl (some { st0 with pc := 42, stack := [.heapRef 4], jvmHeap := h42, heap := hp42 }) := by
     have hdef : Jvm.stepInstr hooks
         (.invokestatic "com/alexvanyo/composelife/navigation/BackstackStateKt" "rememberBackstackMap"
           "(Ljava/util/List;Lkotlinx/serialization/KSerializer;Landroidx/compose/runtime/Composer;I)Ljava/util/Map;")
-        st44 =
+        st41 =
         match Jvm.runJvmRes hooksInner 150 BackstackStateKt_rememberBackstackMap_1_prog st0 with
         | some (retVal, endSt) =>
-          .inl (some { st0 with pc := 45, stack := [retVal], jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+          .inl (some { st0 with pc := 42, stack := [retVal], jvmHeap := endSt.jvmHeap, heap := endSt.heap })
         | none => .inr none := rfl
     rw [hdef, hMapRun]
     dsimp only
     rw [hMapJh, hMapHp]
-  let st45 : BsState := { st0 with pc := 45, stack := [.heapRef 4], jvmHeap := h45, heap := hp45 }
-  have h45_end : ∃ endSt,
-      Jvm.runJvmResFast hooks 119 p1 45 (p1.drop 45) st45 = some (.heapRef 6, endSt) ∧
+  let st42 : BsState := { st0 with pc := 42, stack := [.heapRef 4], jvmHeap := h42, heap := hp42 }
+  have h42_end : ∃ endSt,
+      Jvm.runJvmResFast hooks 121 p1 42 (p1.drop 42) st42 = some (.heapRef 6, endSt) ∧
       endSt.heap.writtenRemembered = [] ∧
       endSt.heap.rememberedSlots = [] ∧
       bsHeapGetField? endSt.jvmHeap 6 ctrlImplCls "$backstackMap" = some (.heapRef 4) ∧
       bsHeapGetField? endSt.jvmHeap 6 ctrlImplCls "$currentBackstackEntryId$delegate" = some (.heapRef 5) :=
     ⟨_, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨endSt, hFast, hW, hRem, hF1, hF2⟩ := h45_end
-  have h45_run : Jvm.runJvmRes hooks 119 p1 st45 = some (.heapRef 6, endSt) :=
-    Jvm.runJvmRes_of_runJvmResFast hooks 119 p1 45 (p1.drop 45) st45 (.heapRef 6, endSt) rfl rfl hFast
+  obtain ⟨endSt, hFast, hW, hRem, hF1, hF2⟩ := h42_end
+  have h42_run : Jvm.runJvmRes hooks 121 p1 st42 = some (.heapRef 6, endSt) :=
+    Jvm.runJvmRes_of_runJvmResFast hooks 121 p1 42 (p1.drop 42) st42 (.heapRef 6, endSt) rfl rfl hFast
   refine ⟨endSt, ?_, hW, hRem, hF1, hF2⟩
-  have h150 : (150 : Nat) = 120 + 30 := rfl
-  have h120 : (120 : Nat) = 119 + 1 := rfl
+  have h150 : (150 : Nat) = 122 + 28 := rfl
+  have h122 : (122 : Nat) = 121 + 1 := rfl
   change Jvm.runJvmRes hooks 150 p1 st0 = some (.heapRef 6, endSt)
-  rw [h150, h0_44 120, h120, Jvm.runJvmRes_nonbranch hooks 119 p1 _ _ rfl rfl, hStep44]
-  exact h45_run
+  rw [h150, h0_41 122, h122, Jvm.runJvmRes_nonbranch hooks 121 p1 _ _ rfl rfl, hStep41]
+  exact h42_run
 
 end Navigation.KotlinJvmVerification

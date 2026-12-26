@@ -28,7 +28,14 @@ private def navBarExpectedClickHeap : Jvm.JvmHeap NavBarExt :=
   { objects := #[
       .instance speedClickCls [("receiver", .ext (.user (.actionCardState 0)))],
       .instance editClickCls [("receiver", .ext (.user (.actionCardState 0)))],
-      .instance settingsClickCls [("receiver", .ext (.user (.actionCardState 0)))]] }
+      .instance settingsClickCls [("receiver", .ext (.user (.actionCardState 0)))]],
+    statics := [
+      ("com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
+        "lambda$-476556645", .ext (.composableLambda 3818410651 navSingSettingsSig 6)),
+      ("com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
+        "lambda$1605994714", .ext (.composableLambda 1605994714 navSingEditSig 4)),
+      ("com/alexvanyo/composelife/ui/app/action/ComposableSingletons$ActionCardNavigationBarKt",
+        "lambda$1867934115", .ext (.composableLambda 1867934115 navSingSpeedSig 2))] }
 
 private def navBarRunSummary (tab : ActionCardTab) (elev : UInt32) :
     Option (NavBarVal × List UiNode × Jvm.JvmHeap NavBarExt) :=

@@ -1190,7 +1190,7 @@ private def qaLoopHeap (acc : List QuickAccessSettingModel) (rem : List QuickAcc
       |>.push (.instance "Iter" [("rem", .ext (.qaProtoIter rem))]) }
 
 private def qaLoopLocals (p : PreferencesProtoModel) (origQa : List QuickAccessSettingProtoModel)
-    (last10 last11 last13 : PVal) (last15 : PVal) : Nat → PVal :=
+    (last10 last11 last13 last15 last16 : PVal) : Nat → PVal :=
   fun i =>
     if i == 0 then .ext (.prefsProto p)
     else if i == 2 then .ext (.qaList origQa)
@@ -1202,6 +1202,7 @@ private def qaLoopLocals (p : PreferencesProtoModel) (origQa : List QuickAccessS
     else if i == 11 then last11
     else if i == 13 then last13
     else if i == 15 then last15
+    else if i == 16 then last16
     else .i32 0
 
 private theorem runJvmRes_step_locals_eq (hooks : Jvm.JvmHooks PrefExt Unit)
@@ -1212,42 +1213,42 @@ private theorem runJvmRes_step_locals_eq (hooks : Jvm.JvmHooks PrefExt Unit)
   have hfun : l1 = l2 := funext hEq
   rw [hfun]
 
-/-- Induction lemma proving the `mapNotNull` loop (PC 22..99) over arbitrary `rem : List QuickAccessSettingProtoModel`,
+/-- Induction lemma proving the `mapNotNull` loop (PC 22..103) over arbitrary `rem : List QuickAccessSettingProtoModel`,
 covering all 13 `QuickAccessSettingProto` enum variants without unfolding `Jvm.stepInstr` inside `simp`. -/
 private theorem toLoaded_qa_loop
     (rem : List QuickAccessSettingProtoModel) (acc : List QuickAccessSettingModel)
     (p : PreferencesProtoModel) (origQa : List QuickAccessSettingProtoModel)
-    (l10 l11 l13 l15 : PVal) (fuel : Nat) (hf : 37 * rem.length + 5 ≤ fuel) :
-    ∃ (remFuel : Nat) (l10' l11' l13' l15' : PVal),
-      fuel - (37 * rem.length + 5) ≤ remFuel ∧
+    (l10 l11 l13 l15 l16 : PVal) (fuel : Nat) (hf : 38 * rem.length + 5 ≤ fuel) :
+    ∃ (remFuel : Nat) (l10' l11' l13' l15' l16' : PVal),
+      fuel - (38 * rem.length + 5) ≤ remFuel ∧
       Jvm.runJvmRes prefHooks2 fuel DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 22, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15,
+        { pc := 22, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15 l16,
           jvmHeap := qaLoopHeap acc rem, heap := () } =
       Jvm.runJvmRes prefHooks2 remFuel DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 99, stack := [], locals := qaLoopLocals p origQa l10' l11' l13' l15',
+        { pc := 103, stack := [], locals := qaLoopLocals p origQa l10' l11' l13' l15' l16',
           jvmHeap := qaLoopHeap (acc ++ rem.filterMap resolveQuickAccessSetting) [], heap := () } := by
-  induction rem generalizing acc l10 l11 l13 l15 fuel with
+  induction rem generalizing acc l10 l11 l13 l15 l16 fuel with
   | nil =>
     obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
     simp only [List.filterMap_nil, List.append_nil]
-    refine ⟨k + 2, l10, l11, l13, l15, by omega, rfl⟩
+    refine ⟨k + 2, l10, l11, l13, l15, l16, by omega, rfl⟩
   | cons x xs ih =>
-    have hfStep : (37 * xs.length + 5) + 37 ≤ fuel := by simp at hf; omega
+    have hfStep : (38 * xs.length + 5) + 38 ≤ fuel := by simp at hf; omega
     obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hfStep
     rw [← Nat.add_assoc]
     have hStep_nonUnknown : ∀ (n : Nat) (y : QuickAccessSettingProtoModel) (q : QuickAccessSettingModel),
         resolveQuickAccessSetting y = some q →
-        Jvm.runJvmRes prefHooks2 (n + 37)
+        Jvm.runJvmRes prefHooks2 (n + 38)
           DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-          { pc := 22, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15,
+          { pc := 22, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15 l16,
             jvmHeap := qaLoopHeap acc (y :: xs), heap := () } =
         Jvm.runJvmRes prefHooks2 n
           DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
           { pc := 22, stack := [],
-            locals := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal
-              (qaLoopLocals p origQa l10 l11 l13 l15)
+            locals := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal
+              (qaLoopLocals p origQa l10 l11 l13 l15 l16)
               10 (.ext (.qaProto y))) 11 (.ext (.qaProto y))) 12 (.i32 0))
-              13 (.ext (.qaProto y))) 14 (.i32 0)) 15 (.ext (.qa q))) 16 (.i32 0),
+              13 (.ext (.qaProto y))) 14 (.i32 0)) 15 (.ext (.qaProto y))) 16 (.ext (.qa q))) 17 (.i32 0),
             jvmHeap := qaLoopHeap (acc ++ [q]) xs, heap := () } := by
       intro n y q hy
       cases y <;> simp [resolveQuickAccessSetting] at hy <;> subst hy <;> rfl
@@ -1257,142 +1258,142 @@ private theorem toLoaded_qa_loop
         cases x <;> simp [resolveQuickAccessSetting] at hres ⊢
       subst hxUnk
       have hStep :
-          Jvm.runJvmRes prefHooks2 ((k + (37 * xs.length + 5)) + 37)
+          Jvm.runJvmRes prefHooks2 ((k + (38 * xs.length + 5)) + 38)
             DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-            { pc := 22, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15,
+            { pc := 22, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15 l16,
               jvmHeap := qaLoopHeap acc (.unknown :: xs), heap := () } =
-          Jvm.runJvmRes prefHooks2 ((k + (37 * xs.length + 5)) + 8)
+          Jvm.runJvmRes prefHooks2 ((k + (38 * xs.length + 5)) + 8)
             DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
             { pc := 22, stack := [],
-              locals := setLocal (setLocal (setLocal (setLocal (setLocal (qaLoopLocals p origQa l10 l11 l13 l15)
+              locals := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (qaLoopLocals p origQa l10 l11 l13 l15 l16)
                 10 (.ext (.qaProto .unknown))) 11 (.ext (.qaProto .unknown))) 12 (.i32 0))
-                13 (.ext (.qaProto .unknown))) 14 (.i32 0),
+                13 (.ext (.qaProto .unknown))) 14 (.i32 0)) 15 (.ext (.qaProto .unknown)),
               jvmHeap := qaLoopHeap acc xs, heap := () } := rfl
       have hLocEq : ∀ i,
-          setLocal (setLocal (setLocal (setLocal (setLocal (qaLoopLocals p origQa l10 l11 l13 l15)
+          setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (qaLoopLocals p origQa l10 l11 l13 l15 l16)
             10 (.ext (.qaProto .unknown))) 11 (.ext (.qaProto .unknown))) 12 (.i32 0))
-            13 (.ext (.qaProto .unknown))) 14 (.i32 0) i =
-          qaLoopLocals p origQa (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) l15 i := by
+            13 (.ext (.qaProto .unknown))) 14 (.i32 0)) 15 (.ext (.qaProto .unknown)) i =
+          qaLoopLocals p origQa (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) l16 i := by
         intro i
         match i with
-        | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 => rfl
-        | _ + 17 => rfl
+        | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 => rfl
+        | _ + 18 => rfl
       rw [hStep, runJvmRes_step_locals_eq _ _ _ _ _ _ _ _ hLocEq]
-      obtain ⟨remFuel, l10', l11', l13', l15', hRem, hTail⟩ :=
-        ih acc (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) l15
-          ((k + (37 * xs.length + 5)) + 8) (by omega)
-      refine ⟨remFuel, l10', l11', l13', l15', by simp; omega, ?_⟩
+      obtain ⟨remFuel, l10', l11', l13', l15', l16', hRem, hTail⟩ :=
+        ih acc (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) (.ext (.qaProto .unknown)) l16
+          ((k + (38 * xs.length + 5)) + 8) (by omega)
+      refine ⟨remFuel, l10', l11', l13', l15', l16', by simp; omega, ?_⟩
       simpa [List.filterMap, resolveQuickAccessSetting] using hTail
     | some q =>
       have hLocEq : ∀ i,
-          setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal
-            (qaLoopLocals p origQa l10 l11 l13 l15)
+          setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal
+            (qaLoopLocals p origQa l10 l11 l13 l15 l16)
             10 (.ext (.qaProto x))) 11 (.ext (.qaProto x))) 12 (.i32 0))
-            13 (.ext (.qaProto x))) 14 (.i32 0)) 15 (.ext (.qa q))) 16 (.i32 0) i =
-          qaLoopLocals p origQa (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qa q)) i := by
+            13 (.ext (.qaProto x))) 14 (.i32 0)) 15 (.ext (.qaProto x))) 16 (.ext (.qa q))) 17 (.i32 0) i =
+          qaLoopLocals p origQa (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qa q)) i := by
         intro i
         match i with
-        | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 => rfl
-        | _ + 17 => rfl
+        | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 => rfl
+        | _ + 18 => rfl
       rw [hStep_nonUnknown _ x q hres, runJvmRes_step_locals_eq _ _ _ _ _ _ _ _ hLocEq]
-      obtain ⟨remFuel, l10', l11', l13', l15', hRem, hTail⟩ :=
-        ih (acc ++ [q]) (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qa q))
-          (k + (37 * xs.length + 5)) (by omega)
-      refine ⟨remFuel, l10', l11', l13', l15', by simp; omega, ?_⟩
+      obtain ⟨remFuel, l10', l11', l13', l15', l16', hRem, hTail⟩ :=
+        ih (acc ++ [q]) (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qaProto x)) (.ext (.qa q))
+          (k + (38 * xs.length + 5)) (by omega)
+      refine ⟨remFuel, l10', l11', l13', l15', l16', by simp; omega, ?_⟩
       simpa [List.filterMap, hres, List.append_assoc] using hTail
 
 private def toLoadedLoc10 (p : PreferencesProtoModel) (qas : List QuickAccessSettingModel)
-    (origQa : List QuickAccessSettingProtoModel) (l10 l11 l13 l15 : PVal) : Nat → PVal :=
-  let loc0 := qaLoopLocals p origQa l10 l11 l13 l15
+    (origQa : List QuickAccessSettingProtoModel) (l10 l11 l13 l15 l16 : PVal) : Nat → PVal :=
+  let loc0 := qaLoopLocals p origQa l10 l11 l13 l15 l16
   let loc1 := setLocal loc0 1 (.ext (.qaModelSet qas.eraseDups))
-  let loc2 := setLocal loc1 2 (.ext (.alg (resolveAlgorithm p.algorithm)))
-  let loc3 := setLocal loc2 3 (.ext (.shapeType (resolveCurrentShapeType p.currentShapeType)))
-  let loc4 := setLocal loc3 4 (.ext (.dark (resolveDarkThemeConfig p.darkThemeConfig)))
+  let loc2 := setLocal (setLocal loc1 3 (.ext (.algProto p.algorithm))) 2 (.ext (.alg (resolveAlgorithm p.algorithm)))
+  let loc3 := setLocal (setLocal loc2 4 (.ext (.shapeTypeProto p.currentShapeType))) 3 (.ext (.shapeType (resolveCurrentShapeType p.currentShapeType)))
+  let loc4 := setLocal (setLocal loc3 5 (.ext (.darkProto p.darkThemeConfig))) 4 (.ext (.dark (resolveDarkThemeConfig p.darkThemeConfig)))
   let loc7 := setLocal (setLocal (setLocal loc4 5 (.bool p.disableAGSL)) 6 (.bool p.disableOpenGL)) 7 (.bool p.doNotKeepProcess)
-  let loc8 := setLocal loc7 8 (.ext (.tool (resolveTouchToolConfig p.touchToolConfig)))
-  let loc9 := setLocal loc8 9 (.ext (.tool (resolveStylusOrMouseToolConfig p.stylusToolConfig)))
-  setLocal loc9 10 (.ext (.tool (resolveStylusOrMouseToolConfig p.mouseToolConfig)))
+  let loc8 := setLocal (setLocal loc7 9 (.ext (.toolProto p.touchToolConfig))) 8 (.ext (.tool (resolveTouchToolConfig p.touchToolConfig)))
+  let loc9 := setLocal (setLocal loc8 10 (.ext (.toolProto p.stylusToolConfig))) 9 (.ext (.tool (resolveStylusOrMouseToolConfig p.stylusToolConfig)))
+  setLocal (setLocal loc9 11 (.ext (.toolProto p.mouseToolConfig))) 10 (.ext (.tool (resolveStylusOrMouseToolConfig p.mouseToolConfig)))
 
 private theorem toLoaded_body_enums (p : PreferencesProtoModel)
     (qas : List QuickAccessSettingModel) (origQa : List QuickAccessSettingProtoModel)
-    (l10 l11 l13 l15 : PVal) (n : Nat) :
-    Jvm.runJvmRes prefHooks2 (n + 81) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 99, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15,
+    (l10 l11 l13 l15 l16 : PVal) (n : Nat) :
+    Jvm.runJvmRes prefHooks2 (n + 87) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 103, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15 l16,
         jvmHeap := qaLoopHeap qas [], heap := () } =
     Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 255, stack := [], locals := toLoadedLoc10 p qas origQa l10 l11 l13 l15,
+      { pc := 283, stack := [], locals := toLoadedLoc10 p qas origQa l10 l11 l13 l15 l16,
         jvmHeap := qaLoopHeap qas [], heap := () } := by
-  let loc0 := qaLoopLocals p origQa l10 l11 l13 l15
+  let loc0 := qaLoopLocals p origQa l10 l11 l13 l15 l16
   let loc1 := setLocal loc0 1 (.ext (.qaModelSet qas.eraseDups))
   have h1 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 7) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 99, stack := [], locals := loc0, jvmHeap := qaLoopHeap qas [], heap := () } =
+      { pc := 103, stack := [], locals := loc0, jvmHeap := qaLoopHeap qas [], heap := () } =
       Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 106, stack := [], locals := loc1, jvmHeap := qaLoopHeap qas [], heap := () } := fun _ => rfl
-  let loc2 := setLocal loc1 2 (.ext (.alg (resolveAlgorithm p.algorithm)))
-  have h2 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 106, stack := [], locals := loc1, jvmHeap := qaLoopHeap qas [], heap := () } =
+        { pc := 110, stack := [], locals := loc1, jvmHeap := qaLoopHeap qas [], heap := () } := fun _ => rfl
+  let loc2 := setLocal (setLocal loc1 3 (.ext (.algProto p.algorithm))) 2 (.ext (.alg (resolveAlgorithm p.algorithm)))
+  have h2 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 12) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 110, stack := [], locals := loc1, jvmHeap := qaLoopHeap qas [], heap := () } =
       Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 130, stack := [], locals := loc2, jvmHeap := qaLoopHeap qas [], heap := () } := by
+        { pc := 138, stack := [], locals := loc2, jvmHeap := qaLoopHeap qas [], heap := () } := by
     intro m
     cases p with
     | mk alg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => cases alg <;> rfl
-  let loc3 := setLocal loc2 3 (.ext (.shapeType (resolveCurrentShapeType p.currentShapeType)))
-  have h3 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 10) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 130, stack := [], locals := loc2, jvmHeap := qaLoopHeap qas [], heap := () } =
+  let loc3 := setLocal (setLocal loc2 4 (.ext (.shapeTypeProto p.currentShapeType))) 3 (.ext (.shapeType (resolveCurrentShapeType p.currentShapeType)))
+  have h3 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 138, stack := [], locals := loc2, jvmHeap := qaLoopHeap qas [], heap := () } =
       Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 144, stack := [], locals := loc3, jvmHeap := qaLoopHeap qas [], heap := () } := by
+        { pc := 156, stack := [], locals := loc3, jvmHeap := qaLoopHeap qas [], heap := () } := by
     intro m
     cases p with
     | mk _ cst _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => cases cst <;> rfl
-  let loc4 := setLocal loc3 4 (.ext (.dark (resolveDarkThemeConfig p.darkThemeConfig)))
-  have h4 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 144, stack := [], locals := loc3, jvmHeap := qaLoopHeap qas [], heap := () } =
+  let loc4 := setLocal (setLocal loc3 5 (.ext (.darkProto p.darkThemeConfig))) 4 (.ext (.dark (resolveDarkThemeConfig p.darkThemeConfig)))
+  have h4 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 12) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 156, stack := [], locals := loc3, jvmHeap := qaLoopHeap qas [], heap := () } =
       Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 165, stack := [], locals := loc4, jvmHeap := qaLoopHeap qas [], heap := () } := by
+        { pc := 181, stack := [], locals := loc4, jvmHeap := qaLoopHeap qas [], heap := () } := by
     intro m
     cases p with
     | mk _ _ _ _ _ darkCfg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => cases darkCfg <;> rfl
   let loc7 := setLocal (setLocal (setLocal loc4 5 (.bool p.disableAGSL)) 6 (.bool p.disableOpenGL)) 7 (.bool p.doNotKeepProcess)
   have h5 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 9) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 165, stack := [], locals := loc4, jvmHeap := qaLoopHeap qas [], heap := () } =
+      { pc := 181, stack := [], locals := loc4, jvmHeap := qaLoopHeap qas [], heap := () } =
       Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 174, stack := [], locals := loc7, jvmHeap := qaLoopHeap qas [], heap := () } := fun _ => rfl
-  let loc8 := setLocal loc7 8 (.ext (.tool (resolveTouchToolConfig p.touchToolConfig)))
-  have h6 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 174, stack := [], locals := loc7, jvmHeap := qaLoopHeap qas [], heap := () } =
+        { pc := 190, stack := [], locals := loc7, jvmHeap := qaLoopHeap qas [], heap := () } := fun _ => rfl
+  let loc8 := setLocal (setLocal loc7 9 (.ext (.toolProto p.touchToolConfig))) 8 (.ext (.tool (resolveTouchToolConfig p.touchToolConfig)))
+  have h6 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 12) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 190, stack := [], locals := loc7, jvmHeap := qaLoopHeap qas [], heap := () } =
       Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 201, stack := [], locals := loc8, jvmHeap := qaLoopHeap qas [], heap := () } := by
+        { pc := 221, stack := [], locals := loc8, jvmHeap := qaLoopHeap qas [], heap := () } := by
     intro m
     cases p with
     | mk _ _ _ _ _ _ _ _ _ _ tTouch _ _ _ _ _ _ _ _ _ _ _ _ => cases tTouch <;> rfl
-  let loc9 := setLocal loc8 9 (.ext (.tool (resolveStylusOrMouseToolConfig p.stylusToolConfig)))
-  have h7 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 201, stack := [], locals := loc8, jvmHeap := qaLoopHeap qas [], heap := () } =
+  let loc9 := setLocal (setLocal loc8 10 (.ext (.toolProto p.stylusToolConfig))) 9 (.ext (.tool (resolveStylusOrMouseToolConfig p.stylusToolConfig)))
+  have h7 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 12) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 221, stack := [], locals := loc8, jvmHeap := qaLoopHeap qas [], heap := () } =
       Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 228, stack := [], locals := loc9, jvmHeap := qaLoopHeap qas [], heap := () } := by
+        { pc := 252, stack := [], locals := loc9, jvmHeap := qaLoopHeap qas [], heap := () } := by
     intro m
     cases p with
     | mk _ _ _ _ _ _ _ _ _ _ _ tStylus _ _ _ _ _ _ _ _ _ _ _ => cases tStylus <;> rfl
-  let loc10 := setLocal loc9 10 (.ext (.tool (resolveStylusOrMouseToolConfig p.mouseToolConfig)))
-  have h8 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 228, stack := [], locals := loc9, jvmHeap := qaLoopHeap qas [], heap := () } =
+  let loc10 := setLocal (setLocal loc9 11 (.ext (.toolProto p.mouseToolConfig))) 10 (.ext (.tool (resolveStylusOrMouseToolConfig p.mouseToolConfig)))
+  have h8 : ∀ m, Jvm.runJvmRes prefHooks2 (m + 12) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 252, stack := [], locals := loc9, jvmHeap := qaLoopHeap qas [], heap := () } =
       Jvm.runJvmRes prefHooks2 m DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 255, stack := [], locals := loc10, jvmHeap := qaLoopHeap qas [], heap := () } := by
+        { pc := 283, stack := [], locals := loc10, jvmHeap := qaLoopHeap qas [], heap := () } := by
     intro m
     cases p with
     | mk _ _ _ _ _ _ _ _ _ _ _ _ tMouse _ _ _ _ _ _ _ _ _ _ => cases tMouse <;> rfl
-  rw [show n + 81 = (n + 74) + 7 by omega, h1,
-      show n + 74 = (n + 63) + 11 by omega, h2,
-      show n + 63 = (n + 53) + 10 by omega, h3,
-      show n + 53 = (n + 42) + 11 by omega, h4,
-      show n + 42 = (n + 33) + 9 by omega, h5,
-      show n + 33 = (n + 22) + 11 by omega, h6,
-      show n + 22 = (n + 11) + 11 by omega, h7,
+  rw [show n + 87 = (n + 80) + 7 by omega, h1,
+      show n + 80 = (n + 68) + 12 by omega, h2,
+      show n + 68 = (n + 57) + 11 by omega, h3,
+      show n + 57 = (n + 45) + 12 by omega, h4,
+      show n + 45 = (n + 36) + 9 by omega, h5,
+      show n + 36 = (n + 24) + 12 by omega, h6,
+      show n + 24 = (n + 12) + 12 by omega, h7,
       h8]
   rfl
 
 set_option maxHeartbeats 600000 in
-/-- Step through the post-loop straight-line body of `toLoadedComposeLifePreferences` (PC 99..end),
+/-- Step through the post-loop straight-line body of `toLoadedComposeLifePreferences` (PC 103..end),
 quantifying over all enum variants (`alg`, `cst`, `darkCfg`, independent `tTouch`/`tStylus`/`tMouse`)
 and all 7 boolean flags simultaneously. -/
 private theorem toLoaded_body (p : PreferencesProtoModel)
@@ -1406,16 +1407,16 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
     (hsyncSidV : isCanonicalUuid syncSid = true) (hsyncVidV : isCanonicalUuid syncVid = true)
     (hpruneSidV : isCanonicalUuid pruneSid = true) (hpruneVidV : isCanonicalUuid pruneVid = true)
     (qas : List QuickAccessSettingModel) (origQa : List QuickAccessSettingProtoModel)
-    (l10 l11 l13 l15 : PVal) (fuel : Nat) (hf : 130 ≤ fuel) :
+    (l10 l11 l13 l15 l16 : PVal) (fuel : Nat) (hf : 130 ≤ fuel) :
     ∃ endSt,
       Jvm.runJvmRes prefHooks2 fuel DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 99, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15,
+        { pc := 103, stack := [], locals := qaLoopLocals p origQa l10 l11 l13 l15 l16,
           jvmHeap := qaLoopHeap qas [], heap := () } =
       some (.ext (.loadedPrefs {
         expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid with
         quickAccessSettings := qas.eraseDups }), endSt) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hf
-  let loc10 := toLoadedLoc10 p qas origQa l10 l11 l13 l15
+  let loc10 := toLoadedLoc10 p qas origQa l10 l11 l13 l15 l16
   let loc14 := setLocal (setLocal (setLocal (setLocal loc10
     11 (.bool p.completedClipboardWatchingOnboarding))
     12 (.bool p.enableClipboardWatching))
@@ -1428,21 +1429,21 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
      .ext (.alg (resolveAlgorithm p.algorithm)),
      .ext (.qaModelSet qas.eraseDups), .heapRef 7, .heapRef 7]
   have h9 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 19) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 255, stack := [], locals := loc10, jvmHeap := qaLoopHeap qas [], heap := () } =
+      { pc := 283, stack := [], locals := loc10, jvmHeap := qaLoopHeap qas [], heap := () } =
       Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 274, stack := .ext (.prefsProto p) :: stkRR, locals := loc14, jvmHeap := jhA, heap := () } := fun _ => rfl
+        { pc := 302, stack := .ext (.prefsProto p) :: stkRR, locals := loc14, jvmHeap := jhA, heap := () } := fun _ => rfl
   obtain ⟨endRR, hRR, hRRHeap⟩ :=
     runJvmRes_getRoundRectangleSessionValue p rrSid rrVid hrrSid hrrVid hrrSidV hrrVidV jhA 120 (by omega) (.inr rfl)
   let rrSv : PrefSessionValue RoundRectangleModel := ⟨rrSid, rrVid, resolveRoundRectangle p.roundRectangle⟩
-  have h10 : Jvm.runJvmRes prefHooks2 (k + 30) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 274, stack := .ext (.prefsProto p) :: stkRR, locals := loc14, jvmHeap := jhA, heap := () } =
-      Jvm.runJvmRes prefHooks2 (k + 29) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 275, stack := .ext (.svRR rrSv) :: stkRR, locals := loc14, jvmHeap := endRR.jvmHeap, heap := () } := by
-    refine runJvmRes_step_invokestatic prefHooks2 (k + 29) _ _ _ _ _ _ rfl ?_
+  have h10 : Jvm.runJvmRes prefHooks2 (k + 24) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 302, stack := .ext (.prefsProto p) :: stkRR, locals := loc14, jvmHeap := jhA, heap := () } =
+      Jvm.runJvmRes prefHooks2 (k + 23) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 303, stack := .ext (.svRR rrSv) :: stkRR, locals := loc14, jvmHeap := endRR.jvmHeap, heap := () } := by
+    refine runJvmRes_step_invokestatic prefHooks2 (k + 23) _ _ _ _ _ _ rfl ?_
     change (match Jvm.runJvmRes prefHooks 120 DefaultComposeLifePreferencesKt_getRoundRectangleSessionValue_prog
         (initPrefJvmState [(0, .ext (.prefsProto p))] jhA) with
       | some (retVal, endSt) =>
-        Sum.inl (some ({ pc := 275, stack := retVal :: stkRR, locals := loc14, jvmHeap := endSt.jvmHeap, heap := () } : PState))
+        Sum.inl (some ({ pc := 303, stack := retVal :: stkRR, locals := loc14, jvmHeap := endSt.jvmHeap, heap := () } : PState))
       | none => Sum.inr none) = _
     rw [hRR]
   let stkSync : List PVal :=
@@ -1456,52 +1457,52 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
      .ext (.dark (resolveDarkThemeConfig p.darkThemeConfig)),
      .ext (.svRR rrSv)] ++ stkRR
   have h11 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 275, stack := .ext (.svRR rrSv) :: stkRR, locals := loc14, jvmHeap := endRR.jvmHeap, heap := () } =
+      { pc := 303, stack := .ext (.svRR rrSv) :: stkRR, locals := loc14, jvmHeap := endRR.jvmHeap, heap := () } =
       Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 286, stack := .ext (.prefsProto p) :: stkSync, locals := loc14, jvmHeap := endRR.jvmHeap, heap := () } := fun _ => rfl
+        { pc := 314, stack := .ext (.prefsProto p) :: stkSync, locals := loc14, jvmHeap := endRR.jvmHeap, heap := () } := fun _ => rfl
   obtain ⟨endSync, hSync, hSyncHeap⟩ :=
     runJvmRes_getSyncPeriodSessionValue p syncSid syncVid hsyncSid hsyncVid hspValid hsyncSidV hsyncVidV
       endRR.jvmHeap 120 (by omega) (.inr (by rw [hRRHeap]; rfl))
   let syncSv : PrefSessionValue String := ⟨syncSid, syncVid, p.syncPeriod.getD "PT24H"⟩
-  have h12 : Jvm.runJvmRes prefHooks2 (k + 18) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 286, stack := .ext (.prefsProto p) :: stkSync, locals := loc14, jvmHeap := endRR.jvmHeap, heap := () } =
-      Jvm.runJvmRes prefHooks2 (k + 17) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 287, stack := .ext (.svPeriod syncSv) :: stkSync, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } := by
-    refine runJvmRes_step_invokestatic prefHooks2 (k + 17) _ _ _ _ _ _ rfl ?_
+  have h12 : Jvm.runJvmRes prefHooks2 (k + 12) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 314, stack := .ext (.prefsProto p) :: stkSync, locals := loc14, jvmHeap := endRR.jvmHeap, heap := () } =
+      Jvm.runJvmRes prefHooks2 (k + 11) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 315, stack := .ext (.svPeriod syncSv) :: stkSync, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } := by
+    refine runJvmRes_step_invokestatic prefHooks2 (k + 11) _ _ _ _ _ _ rfl ?_
     change (match Jvm.runJvmRes prefHooks 120
         DefaultComposeLifePreferencesKt_getPatternCollectionsSynchronizationPeriodSessionValue_prog
         (initPrefJvmState [(0, .ext (.prefsProto p))] endRR.jvmHeap) with
       | some (retVal, endSt) =>
-        Sum.inl (some ({ pc := 287, stack := retVal :: stkSync, locals := loc14, jvmHeap := endSt.jvmHeap, heap := () } : PState))
+        Sum.inl (some ({ pc := 315, stack := retVal :: stkSync, locals := loc14, jvmHeap := endSt.jvmHeap, heap := () } : PState))
       | none => Sum.inr none) = _
     rw [hSync]
   let stkPrune : List PVal := .bool p.enableWindowShapeClipping :: .ext (.svPeriod syncSv) :: stkSync
   have h13 : ∀ n, Jvm.runJvmRes prefHooks2 (n + 2) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 287, stack := .ext (.svPeriod syncSv) :: stkSync, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } =
+      { pc := 315, stack := .ext (.svPeriod syncSv) :: stkSync, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } =
       Jvm.runJvmRes prefHooks2 n DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 289, stack := .ext (.prefsProto p) :: stkPrune, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } := fun _ => rfl
+        { pc := 317, stack := .ext (.prefsProto p) :: stkPrune, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } := fun _ => rfl
   obtain ⟨endPrune, hPrune, hPruneHeap⟩ :=
     runJvmRes_getPruningPeriodSessionValue p pruneSid pruneVid hpruneSid hpruneVid hppValid hpruneSidV hpruneVidV
       endSync.jvmHeap 120 (by omega) (.inr (by rw [hSyncHeap, hRRHeap]; rfl))
   let pruneSv : PrefSessionValue String := ⟨pruneSid, pruneVid, p.pruningPeriod.getD "PT24H"⟩
-  have h14 : Jvm.runJvmRes prefHooks2 (k + 15) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-      { pc := 289, stack := .ext (.prefsProto p) :: stkPrune, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } =
-      Jvm.runJvmRes prefHooks2 (k + 14) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
-        { pc := 290, stack := .ext (.svPeriod pruneSv) :: stkPrune, locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () } := by
-    refine runJvmRes_step_invokestatic prefHooks2 (k + 14) _ _ _ _ _ _ rfl ?_
+  have h14 : Jvm.runJvmRes prefHooks2 (k + 9) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+      { pc := 317, stack := .ext (.prefsProto p) :: stkPrune, locals := loc14, jvmHeap := endSync.jvmHeap, heap := () } =
+      Jvm.runJvmRes prefHooks2 (k + 8) DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
+        { pc := 318, stack := .ext (.svPeriod pruneSv) :: stkPrune, locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () } := by
+    refine runJvmRes_step_invokestatic prefHooks2 (k + 8) _ _ _ _ _ _ rfl ?_
     change (match Jvm.runJvmRes prefHooks 120
         DefaultComposeLifePreferencesKt_getCellStatePruningPeriodSessionValue_prog
         (initPrefJvmState [(0, .ext (.prefsProto p))] endSync.jvmHeap) with
       | some (retVal, endSt) =>
-        Sum.inl (some ({ pc := 290, stack := retVal :: stkPrune, locals := loc14, jvmHeap := endSt.jvmHeap, heap := () } : PState))
+        Sum.inl (some ({ pc := 318, stack := retVal :: stkPrune, locals := loc14, jvmHeap := endSt.jvmHeap, heap := () } : PState))
       | none => Sum.inr none) = _
     rw [hPrune]
-  rw [show k + 130 = (k + 49) + 81 by omega, toLoaded_body_enums,
-      show k + 49 = (k + 30) + 19 by omega, h9,
+  rw [show k + 130 = (k + 43) + 87 by omega, toLoaded_body_enums,
+      show k + 43 = (k + 24) + 19 by omega, h9,
       h10,
-      show k + 29 = (k + 18) + 11 by omega, h11,
+      show k + 23 = (k + 12) + 11 by omega, h11,
       h12,
-      show k + 17 = (k + 15) + 2 by omega, h13,
+      show k + 11 = (k + 9) + 2 by omega, h13,
       h14]
   have hBool : ∀ (b : Bool), ((if b = true then (1 : UInt32) else 0) != 0) = b := fun b => by cases b <;> rfl
   let expectedLp : LoadedPrefsModel := {
@@ -1523,11 +1524,11 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
     enableWindowShapeClipping := p.enableWindowShapeClipping
     pruningPeriodSessionValue := pruneSv
   }
-  have hStep290_gen : ∀ (desc : String), desc = loadedPrefsInitDesc →
+  have hStep318_gen : ∀ (desc : String), desc = loadedPrefsInitDesc →
       Jvm.stepInstr prefHooks2
         (.invokespecial "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences" "<init>" desc)
-        { pc := 290, stack := .ext (.svPeriod pruneSv) :: stkPrune, locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () } =
-      Sum.inl (some { pc := 291, stack := [.ext (.loadedPrefs expectedLp)], locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () }) := by
+        { pc := 318, stack := .ext (.svPeriod pruneSv) :: stkPrune, locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () } =
+      Sum.inl (some { pc := 319, stack := [.ext (.loadedPrefs expectedLp)], locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () }) := by
     intro desc hDesc
     have hInst7 : endPrune.jvmHeap.get? 7 =
         some (.instance "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences" []) := by
@@ -1535,7 +1536,7 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
     have hraw :
         Jvm.stepInstr prefHooks2
           (.invokespecial "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences" "<init>" desc)
-          { pc := 290, stack := .ext (.svPeriod pruneSv) :: stkPrune, locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () } =
+          { pc := 318, stack := .ext (.svPeriod pruneSv) :: stkPrune, locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () } =
         if ((desc == loadedPrefsInitDesc) && (match endPrune.jvmHeap.get? 7 with
             | some (.instance c _) => c == "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences"
             | _ => false)) = true then
@@ -1558,15 +1559,15 @@ private theorem toLoaded_body (p : PreferencesProtoModel)
             enableWindowShapeClipping := (if p.enableWindowShapeClipping = true then (1 : UInt32) else 0) != 0
             pruningPeriodSessionValue := pruneSv
           }
-          Sum.inl (some { pc := 291, stack := [.ext (.loadedPrefs lp)], locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () })
+          Sum.inl (some { pc := 319, stack := [.ext (.loadedPrefs lp)], locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () })
         else Sum.inr none := rfl
     rw [hraw, hDesc, hInst7]
     simp only [beq_self_eq_true, Bool.and_self, hBool, ↓reduceIte, expectedLp]
   have hDescEq :
       "(Ljava/util/Set;Lcom/alexvanyo/composelife/preferences/AlgorithmType;Lcom/alexvanyo/composelife/preferences/CurrentShapeType;Lcom/alexvanyo/composelife/sessionvalue/SessionValue;Lcom/alexvanyo/composelife/preferences/DarkThemeConfig;ZZZLcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ToolConfig;Lcom/alexvanyo/composelife/preferences/ToolConfig;ZZZLcom/alexvanyo/composelife/sessionvalue/SessionValue;ZLcom/alexvanyo/composelife/sessionvalue/SessionValue;)V" =
       loadedPrefsInitDesc := rfl
-  refine ⟨{ pc := 291, stack := [.ext (.loadedPrefs expectedLp)], locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () }, ?_⟩
-  rw [Jvm.runJvmRes_nonbranch prefHooks2 (k + 13) _ _ _ rfl rfl, hStep290_gen _ hDescEq]
+  refine ⟨{ pc := 319, stack := [.ext (.loadedPrefs expectedLp)], locals := loc14, jvmHeap := endPrune.jvmHeap, heap := () }, ?_⟩
+  rw [Jvm.runJvmRes_nonbranch prefHooks2 (k + 7) _ _ _ rfl rfl, hStep318_gen _ hDescEq]
   rfl
 
 private theorem runJvmRes_toLoadedComposeLifePreferences (p : PreferencesProtoModel)
@@ -1580,15 +1581,15 @@ private theorem runJvmRes_toLoadedComposeLifePreferences (p : PreferencesProtoMo
     (hsyncSidV : isCanonicalUuid syncSid = true) (hsyncVidV : isCanonicalUuid syncVid = true)
     (hpruneSidV : isCanonicalUuid pruneSid = true) (hpruneVidV : isCanonicalUuid pruneVid = true) :
     ∃ endSt,
-      Jvm.runJvmRes prefHooks2 (37 * p.quickAccessSettings.length + 170)
+      Jvm.runJvmRes prefHooks2 (38 * p.quickAccessSettings.length + 170)
         DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
         (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) =
       some (.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid)), endSt) := by
   let st0 := initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap
   have hPrologue :
-      Jvm.runJvmRes prefHooks2 (37 * p.quickAccessSettings.length + 170)
+      Jvm.runJvmRes prefHooks2 (38 * p.quickAccessSettings.length + 170)
         DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog st0 =
-      Jvm.runJvmRes prefHooks2 (37 * p.quickAccessSettings.length + 148)
+      Jvm.runJvmRes prefHooks2 (38 * p.quickAccessSettings.length + 148)
         DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
         { pc := 22, stack := [],
           locals := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal st0.locals
@@ -1599,20 +1600,20 @@ private theorem runJvmRes_toLoadedComposeLifePreferences (p : PreferencesProtoMo
       setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal (setLocal st0.locals
         2 (.ext (.qaList p.quickAccessSettings))) 3 (.i32 0)) 4 (.ext (.qaList p.quickAccessSettings)))
         5 (.heapRef 5)) 6 (.i32 0)) 7 (.ext (.qaList p.quickAccessSettings))) 8 (.i32 0)) 9 (.heapRef 6) i =
-      qaLoopLocals p p.quickAccessSettings (.i32 0) (.i32 0) (.i32 0) (.i32 0) i := by
+      qaLoopLocals p p.quickAccessSettings (.i32 0) (.i32 0) (.i32 0) (.i32 0) (.i32 0) i := by
     intro i
     match i with
-    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 => rfl
-    | _ + 17 => rfl
-  obtain ⟨remFuel, l10', l11', l13', l15', hRem, hLoop⟩ :=
-    toLoaded_qa_loop p.quickAccessSettings [] p p.quickAccessSettings (.i32 0) (.i32 0) (.i32 0) (.i32 0)
-      (37 * p.quickAccessSettings.length + 148) (by omega)
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 => rfl
+    | _ + 18 => rfl
+  obtain ⟨remFuel, l10', l11', l13', l15', l16', hRem, hLoop⟩ :=
+    toLoaded_qa_loop p.quickAccessSettings [] p p.quickAccessSettings (.i32 0) (.i32 0) (.i32 0) (.i32 0) (.i32 0)
+      (38 * p.quickAccessSettings.length + 148) (by omega)
   obtain ⟨endSt, hBody⟩ :=
     toLoaded_body p rrSid rrVid syncSid syncVid pruneSid pruneVid
       hrrSid hrrVid hsyncSid hsyncVid hpruneSid hpruneVid hspValid hppValid
       hrrSidV hrrVidV hsyncSidV hsyncVidV hpruneSidV hpruneVidV
       (p.quickAccessSettings.filterMap resolveQuickAccessSetting) p.quickAccessSettings
-      l10' l11' l13' l15' remFuel (by omega)
+      l10' l11' l13' l15' l16' remFuel (by omega)
   refine ⟨endSt, ?_⟩
   rw [hPrologue, runJvmRes_step_locals_eq _ _ _ _ _ _ _ _ hLocEq, hLoop]
   simpa [expectedLoadedPrefs] using hBody
@@ -1631,7 +1632,7 @@ theorem toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
     (hrrSidV : isCanonicalUuid rrSid = true) (hrrVidV : isCanonicalUuid rrVid = true)
     (hsyncSidV : isCanonicalUuid syncSid = true) (hsyncVidV : isCanonicalUuid syncVid = true)
     (hpruneSidV : isCanonicalUuid pruneSid = true) (hpruneVidV : isCanonicalUuid pruneVid = true) :
-    Jvm.runJvm prefHooks2 (37 * p.quickAccessSettings.length + 170)
+    Jvm.runJvm prefHooks2 (38 * p.quickAccessSettings.length + 170)
       DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) =
     some (.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid))) := by
@@ -1653,7 +1654,7 @@ theorem access_toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
     (hrrSidV : isCanonicalUuid rrSid = true) (hrrVidV : isCanonicalUuid rrVid = true)
     (hsyncSidV : isCanonicalUuid syncSid = true) (hsyncVidV : isCanonicalUuid syncVid = true)
     (hpruneSidV : isCanonicalUuid pruneSid = true) (hpruneVidV : isCanonicalUuid pruneVid = true) :
-    Jvm.runJvm (mkPrefHooks3 prefResolveProg (37 * p.quickAccessSettings.length + 170) 120) 10
+    Jvm.runJvm (mkPrefHooks3 prefResolveProg (38 * p.quickAccessSettings.length + 170) 120) 10
       DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog
       (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) =
     some (.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid))) := by
@@ -1661,7 +1662,7 @@ theorem access_toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
     runJvmRes_toLoadedComposeLifePreferences p rrSid rrVid syncSid syncVid pruneSid pruneVid
       hrrSid hrrVid hsyncSid hsyncVid hpruneSid hpruneVid hspValid hppValid
       hrrSidV hrrVidV hsyncSidV hsyncVidV hpruneSidV hpruneVidV
-  let hooks := mkPrefHooks3 prefResolveProg (37 * p.quickAccessSettings.length + 170) 120
+  let hooks := mkPrefHooks3 prefResolveProg (38 * p.quickAccessSettings.length + 170) 120
   let st0 := initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap
   have hRes :
       Jvm.runJvmRes hooks 10 DefaultComposeLifePreferencesKt_access_toLoadedComposeLifePreferences_prog st0 =
@@ -1682,7 +1683,7 @@ theorem access_toLoadedComposeLifePreferences_equiv (p : PreferencesProtoModel)
             stack := [.ext (.loadedPrefs (expectedLoadedPrefs p rrSid rrVid syncSid syncVid pruneSid pruneVid))]
             jvmHeap := endInner.jvmHeap } := by
       refine runJvmRes_step_invokestatic hooks 8 _ _ _ _ _ _ rfl ?_
-      change (match Jvm.runJvmRes prefHooks2 (37 * p.quickAccessSettings.length + 170)
+      change (match Jvm.runJvmRes prefHooks2 (38 * p.quickAccessSettings.length + 170)
             DefaultComposeLifePreferencesKt_toLoadedComposeLifePreferences_prog
             (initPrefJvmState [(0, .ext (.prefsProto p))] prefWhenMappingsHeap) with
         | some (retVal, endSt) =>
@@ -1855,7 +1856,7 @@ theorem transform_setAlgorithmChoice_equiv (p : PreferencesProtoModel) (a : Algo
   let st0 := initPrefJvmState [(0, .heapRef 0), (1, .ext (.alg a))] (mkTransformHeap p)
   have hPre : ∃ k, (k + 3 ≤ 80) ∧ ∀ n, Jvm.runJvmRes prefBaseHooks (n + (80 - (k + 3))) PreferencesProtoTransform_setAlgorithmChoice_prog st0 =
       Jvm.runJvmRes prefBaseHooks n PreferencesProtoTransform_setAlgorithmChoice_prog
-        ⟨61, copyDefaultStack p 16777214 (vAlg := .ext (.algProto a.toProto)),
+        ⟨64, copyDefaultStack p 16777214 (vAlg := .ext (.algProto a.toProto)),
           setLocal st0.locals 2 (.ext (.alg a)), mkTransformHeap p, ()⟩ := by
     cases a with
     | hashLife => exact ⟨38, by omega, fun _ => rfl⟩
@@ -1864,7 +1865,7 @@ theorem transform_setAlgorithmChoice_equiv (p : PreferencesProtoModel) (a : Algo
     | naive => exact ⟨26, by omega, fun _ => rfl⟩
   obtain ⟨k, hk, hPre⟩ := hPre
   have hSplit : (80 : Nat) = (k + 3) + (80 - (k + 3)) := by omega
-  rw [hSplit, hPre (k + 3), runJvmRes_copyDefault_step prefBaseHooks hStatic_prefBase (k + 2) 61 _ _ _ p
+  rw [hSplit, hPre (k + 3), runJvmRes_copyDefault_step prefBaseHooks hStatic_prefBase (k + 2) 64 _ _ _ p
     { p with algorithm := a.toProto } 16777214 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]
   exact ⟨_, rfl, rfl⟩
 
@@ -1876,11 +1877,11 @@ theorem transform_setCurrentShapeType_equiv (p : PreferencesProtoModel) (c : Cur
       getField? endSt.jvmHeap 0 "newPreferencesProto" = some (.ext (.prefsProto { p with currentShapeType := c.toProto })) := by
   cases c
   let st0 := initPrefJvmState [(0, .heapRef 0), (1, .ext (.shapeType .roundRectangle))] (mkTransformHeap p)
-  have hPre : ∀ n, Jvm.runJvmRes prefBaseHooks (n + 37) PreferencesProtoTransform_setCurrentShapeType_prog st0 =
+  have hPre : ∀ n, Jvm.runJvmRes prefBaseHooks (n + 39) PreferencesProtoTransform_setCurrentShapeType_prog st0 =
       Jvm.runJvmRes prefBaseHooks n PreferencesProtoTransform_setCurrentShapeType_prog
-        ⟨41, copyDefaultStack p 16777213 (vShape := .ext (.shapeTypeProto .roundRectangle)),
-          st0.locals, mkTransformHeap p, ()⟩ := fun _ => rfl
-  rw [hPre 23, runJvmRes_copyDefault_step prefBaseHooks hStatic_prefBase 22 41 _ _ _ p
+        ⟨46, copyDefaultStack p 16777213 (vShape := .ext (.shapeTypeProto .roundRectangle)),
+          setLocal st0.locals 2 (.ext (.shapeType .roundRectangle)), mkTransformHeap p, ()⟩ := fun _ => rfl
+  rw [hPre 21, runJvmRes_copyDefault_step prefBaseHooks hStatic_prefBase 20 46 _ _ _ p
     { p with currentShapeType := .roundRectangle } 16777213 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]
   exact ⟨_, rfl, rfl⟩
 
@@ -1893,7 +1894,7 @@ theorem transform_setDarkThemeConfig_equiv (p : PreferencesProtoModel) (d : Dark
   let st0 := initPrefJvmState [(0, .heapRef 0), (1, .ext (.dark d))] (mkTransformHeap p)
   have hPre : ∃ k, (k + 3 ≤ 80) ∧ ∀ n, Jvm.runJvmRes prefBaseHooks (n + (80 - (k + 3))) PreferencesProtoTransform_setDarkThemeConfig_prog st0 =
       Jvm.runJvmRes prefBaseHooks n PreferencesProtoTransform_setDarkThemeConfig_prog
-        ⟨55, copyDefaultStack p 16777183 (vDark := .ext (.darkProto d.toProto)),
+        ⟨58, copyDefaultStack p 16777183 (vDark := .ext (.darkProto d.toProto)),
           setLocal st0.locals 2 (.ext (.dark d)), mkTransformHeap p, ()⟩ := by
     cases d with
     | followSystem => exact ⟨38, by omega, fun _ => rfl⟩
@@ -1901,7 +1902,7 @@ theorem transform_setDarkThemeConfig_equiv (p : PreferencesProtoModel) (d : Dark
     | light => exact ⟨30, by omega, fun _ => rfl⟩
   obtain ⟨k, hk, hPre⟩ := hPre
   have hSplit : (80 : Nat) = (k + 3) + (80 - (k + 3)) := by omega
-  rw [hSplit, hPre (k + 3), runJvmRes_copyDefault_step prefBaseHooks hStatic_prefBase (k + 2) 55 _ _ _ p
+  rw [hSplit, hPre (k + 3), runJvmRes_copyDefault_step prefBaseHooks hStatic_prefBase (k + 2) 58 _ _ _ p
     { p with darkThemeConfig := d.toProto } 16777183 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]
   exact ⟨_, rfl, rfl⟩
 
@@ -2080,10 +2081,10 @@ private theorem runJvmRes_updateQuickAccessSetting_gen (p : PreferencesProtoMode
       getField? endSt.jvmHeap 0 "newPreferencesProto" =
         some (.ext (.prefsProto { p with quickAccessSettings := updateQuickAccessList p.quickAccessSettings inc q })) := by
   let st0 := initPrefJvmState [(0, .heapRef 0), (1, incVal), (2, .ext (.qa q))] (mkTransformHeap p)
-  have hTo78 : ∃ steps, steps ≤ 52 ∧
+  have hTo81 : ∃ steps, steps ≤ 52 ∧
       ∀ n, Jvm.runJvmRes prefBaseHooks (n + steps) PreferencesProtoTransform_updateQuickAccessSetting_prog st0 =
       Jvm.runJvmRes prefBaseHooks n PreferencesProtoTransform_updateQuickAccessSetting_prog
-        ⟨78, [.ext (.qaProto q.toProto)], setLocal st0.locals 4 (.ext (.qa q)), mkTransformHeap p, ()⟩ := by
+        ⟨81, [.ext (.qaProto q.toProto)], setLocal st0.locals 4 (.ext (.qa q)), mkTransformHeap p, ()⟩ := by
     cases q with
     | algorithmImplementation => exact ⟨8, by omega, fun _ => rfl⟩
     | cellShapeConfig => exact ⟨12, by omega, fun _ => rfl⟩
@@ -2097,26 +2098,26 @@ private theorem runJvmRes_updateQuickAccessSetting_gen (p : PreferencesProtoMode
     | patternCollectionsSynchronizationPeriod => exact ⟨44, by omega, fun _ => rfl⟩
     | enableWindowShapeClipping => exact ⟨48, by omega, fun _ => rfl⟩
     | cellStatePruningPeriod => exact ⟨52, by omega, fun _ => rfl⟩
-  obtain ⟨steps, hSteps, hTo78⟩ := hTo78
+  obtain ⟨steps, hSteps, hTo81⟩ := hTo81
   let newList := updateQuickAccessList p.quickAccessSettings inc q
-  let locs126 := setLocal (setLocal (setLocal (setLocal st0.locals 4 (.ext (.qa q))) 3 (.ext (.qaProto q.toProto)))
+  let locs129 := setLocal (setLocal (setLocal (setLocal st0.locals 4 (.ext (.qa q))) 3 (.ext (.qaProto q.toProto)))
     4 (.ext (.qaSet p.quickAccessSettings.eraseDups))) 5 (.ext (.qaSet newList))
-  have hTo126 : ∃ steps2, steps2 ≤ 45 ∧
+  have hTo129 : ∃ steps2, steps2 ≤ 45 ∧
       ∀ n, Jvm.runJvmRes prefBaseHooks (n + steps2) PreferencesProtoTransform_updateQuickAccessSetting_prog
-        ⟨78, [.ext (.qaProto q.toProto)], setLocal st0.locals 4 (.ext (.qa q)), mkTransformHeap p, ()⟩ =
+        ⟨81, [.ext (.qaProto q.toProto)], setLocal st0.locals 4 (.ext (.qa q)), mkTransformHeap p, ()⟩ =
       Jvm.runJvmRes prefBaseHooks n PreferencesProtoTransform_updateQuickAccessSetting_prog
-        ⟨126, copyDefaultStack p 16777151 (vQA := .ext (.qaList newList)), locs126, mkTransformHeap p, ()⟩ := by
+        ⟨129, copyDefaultStack p 16777151 (vQA := .ext (.qaList newList)), locs129, mkTransformHeap p, ()⟩ := by
     rcases hInc with rfl | rfl <;> cases inc
     · exact ⟨44, by omega, fun _ => rfl⟩
     · exact ⟨45, by omega, fun _ => rfl⟩
     · exact ⟨44, by omega, fun _ => rfl⟩
     · exact ⟨45, by omega, fun _ => rfl⟩
-  obtain ⟨steps2, hSteps2, hTo126⟩ := hTo126
+  obtain ⟨steps2, hSteps2, hTo129⟩ := hTo129
   let rem := 140 - steps - steps2 - 3
   have hSplit1 : (140 : Nat) = (rem + 3 + steps2) + steps := by omega
   have hSplit2 : rem + 3 + steps2 = (rem + 3) + steps2 := by omega
-  rw [hSplit1, hTo78 _, hSplit2, hTo126 _,
-      runJvmRes_copyDefault_step prefBaseHooks hStatic_prefBase (rem + 2) 126 _ _ _ p
+  rw [hSplit1, hTo81 _, hSplit2, hTo129 _,
+      runJvmRes_copyDefault_step prefBaseHooks hStatic_prefBase (rem + 2) 129 _ _ _ p
         { p with quickAccessSettings := newList } 16777151 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]
   exact ⟨_, rfl, rfl⟩
 

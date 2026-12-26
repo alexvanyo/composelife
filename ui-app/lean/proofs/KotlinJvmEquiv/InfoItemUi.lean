@@ -65,7 +65,7 @@ private def infoLam021Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.InfoItem$lambda$0$2$1:(Lcom/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemContent;ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 private def infoSingletonLamSig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt.lambda_1574566822$lambda$0:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt._get_lambda_1574566822_$lambda$0:(ZLandroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 private def infoItemDescArity_len_2 (cls method _ : String) : Option Nat :=
   match method with
@@ -550,10 +550,15 @@ def infoHooks
       | _, _ => none)
     (descArity := infoItemDescArity)
     (userGetStatic := fun st cls field _ =>
-      match cls, field with
-      | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "INSTANCE" =>
-        some (.ext (.user .singletonsObj))
-      | _, _ => st.jvmHeap.getStatic? cls field)
+      match st.jvmHeap.getStatic? cls field with
+      | some v => some v
+      | none =>
+        match cls, field with
+        | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "INSTANCE" =>
+          some (.ext (.user .singletonsObj))
+        | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "lambda$1574566822" =>
+          some .null
+        | _, _ => none)
     (userInvokeSpecial := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt", "<init>", [recv] =>
@@ -573,9 +578,18 @@ def infoHooks
         some (some (.ext (.user .textFn)), st.jvmHeap, st.heap)
       | "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt",
           "getLambda$1574566822$ComposeLife_ui_app", [.ext (.user .singletonsObj)] =>
-        let id := st.heap.nextLambdaId
-        let hp' := { st.heap with lambdas := (id, infoSingletonLamSig, []) :: st.heap.lambdas, nextLambdaId := id + 1 }
-        some (some (.ext (.composableLambda 1574566822 infoSingletonLamSig id 3)), st.jvmHeap, hp')
+        match st.jvmHeap.getStatic?
+            "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt"
+            "lambda$1574566822" with
+        | some v => some (some v, st.jvmHeap, st.heap)
+        | none =>
+          let id := st.heap.nextLambdaId
+          let hp' := { st.heap with lambdas := (id, infoSingletonLamSig, []) :: st.heap.lambdas, nextLambdaId := id + 1 }
+          let v : InfoVal := .ext (.composableLambda 1574566822 infoSingletonLamSig id 3)
+          let jh' := st.jvmHeap.setStatic
+            "com/alexvanyo/composelife/ui/app/info/ComposableSingletons$CellUniverseInfoItemKt"
+            "lambda$1574566822" v
+          some (some v, jh', hp')
       | _, _, _ => none)
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
@@ -662,8 +676,8 @@ def infoExecLeaf (target : String) (caps : List InfoVal) (isEditing : Bool)
   | [] =>
     if target == infoSingletonLamSig then
       match Jvm.runJvmResFast infoBaseHooks 120
-          ComposableSingletons_CellUniverseInfoItemKt_lambda_1574566822_lambda_0_prog 0
-          ComposableSingletons_CellUniverseInfoItemKt_lambda_1574566822_lambda_0_prog
+          ComposableSingletons_CellUniverseInfoItemKt__get_lambda_1574566822__lambda_0_prog 0
+          ComposableSingletons_CellUniverseInfoItemKt__get_lambda_1574566822__lambda_0_prog
           (initComposeState [(0, .i32 (if isEditing then 1 else 0)), (1, .ext .composer), (2, .i32 0)]
             innerHp jh) with
       | some (_, endSt) =>
@@ -706,7 +720,7 @@ def infoExecMid (target : String) (caps : List InfoVal)
 theorem info_singleton_spacer_equiv (isEditing : Bool) :
     ∃ endSt,
       Jvm.runJvmRes infoBaseHooks 120
-        ComposableSingletons_CellUniverseInfoItemKt_lambda_1574566822_lambda_0_prog
+        ComposableSingletons_CellUniverseInfoItemKt__get_lambda_1574566822__lambda_0_prog
         (initComposeState [(0, .i32 (if isEditing then 1 else 0)), (1, .ext .composer), (2, .i32 0)]
           (infoLambdaInitHeap {})) =
         some (.ext .unitObj, endSt) ∧
@@ -997,7 +1011,7 @@ theorem infoItem_semantics_and_updateScope_lambdas_equiv
     (∃ endSt,
       Jvm.runJvmRes infoBaseHooks 30 ComposableSingletons_CellUniverseInfoItemKt_clinit_prog
         (initComposeState []) = some (.unit, endSt) ∧
-      Jvm.runJvm infoBaseHooks 10
+      Jvm.runJvm infoBaseHooks 20
         ComposableSingletons_CellUniverseInfoItemKt_getLambda_1574566822_ComposeLife_ui_app_prog
         (initComposeState [(0, .ext (.user .singletonsObj))] default endSt.jvmHeap) =
         some (.ext (.composableLambda 1574566822 infoSingletonLamSig 0 3))) := by

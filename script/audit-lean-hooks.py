@@ -325,6 +325,7 @@ def parse_jvm_lean_generic_handlers(
     parse_cls_dispatched("stepInvokeVirtualGeneric", "invokevirtual")
     parse_cls_dispatched("stepInvokeSpecialGeneric", "invokespecial")
     parse_cls_dispatched("stepInvokeStaticGeneric", "invokestatic")
+    parse_cls_dispatched("stepInvokeStaticKotlin25", "invokestatic")
 
     iface_body = extract_lean_def_body(text, "stepInvokeInterfaceGeneric")
     for line in iface_body.splitlines():

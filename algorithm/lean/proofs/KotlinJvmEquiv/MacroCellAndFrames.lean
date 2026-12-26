@@ -688,6 +688,17 @@ private theorem mcf_resFast_if_icmpge_fallthrough {f pc target : Nat} {prog rest
   dsimp only [Jvm.evalResBranchInstrCons, Jvm.dispatchBranch, Jvm.JvmVal.asI32?, Jvm.isBranchInstr]
   rw [hsle]; rfl
 
+private theorem mcf_resFast_if_icmpge_taken {f pc target : Nat} {prog rest : List Jvm.JvmInstr}
+    {a b : UInt32} {stk : List McfVal} {locs : Nat → McfVal}
+    {jh : Jvm.JvmHeap McfExt} {hp : McfHeap}
+    (hsle : b.toBitVec.sle a.toBitVec = true) :
+    Jvm.runJvmResFast mcfHooks (f + 1) prog pc (.if_icmpge target :: rest)
+      ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, hp⟩ =
+      Jvm.runJvmResFast mcfHooks f prog target (prog.drop target) ⟨target, stk, locs, jh, hp⟩ := by
+  rw [Jvm.runJvmResFast_at_branch_cons mcfHooks f prog pc (.if_icmpge target) rest _ rfl]
+  dsimp only [Jvm.evalResBranchInstrCons, Jvm.dispatchBranch, Jvm.JvmVal.asI32?, Jvm.isBranchInstr]
+  rw [hsle]; rfl
+
 private theorem mcf_resFast_if_icmplt_fallthrough {f pc target : Nat} {prog rest : List Jvm.JvmInstr}
     {a b : UInt32} {stk : List McfVal} {locs : Nat → McfVal}
     {jh : Jvm.JvmHeap McfExt} {hp : McfHeap}
@@ -1310,11 +1321,11 @@ theorem macroCell_CellNode_init_res_equiv
   apply Jvm.runJvmRes_exists_of_proj mcfHooks _ _ _ _ (fun st => st.jvmHeap.get? 0) _ rfl
   dsimp only [initMcfState, Jvm.initJvmState, List.foldl]
   jvm_auto_step
-  rw [mcf_resFast_if_icmpne_fallthrough]
+  rw [mcf_resFast_if_icmpeq_taken]
   jvm_auto_step
-  rw [mcf_resFast_if_icmpne_fallthrough]
+  rw [mcf_resFast_if_icmpeq_taken]
   jvm_auto_step
-  rw [mcf_resFast_if_icmpne_fallthrough]
+  rw [mcf_resFast_if_icmpeq_taken]
   jvm_auto_step
 
 theorem macroCell_CellNode_getHash_res_equiv (h lvl : UInt32) (nw ne sw se : Nat) (sz : UInt64)
@@ -1876,7 +1887,7 @@ private theorem mcf_leafNode_loop_resFast
     rw [hfuel]
     have h10 : MacroCellKt_LeafNode_prog.drop 10 =
         .aload 4 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" ::
-        .ifeq 81 :: MacroCellKt_LeafNode_prog.drop 13 := rfl
+        .ifeq 67 :: MacroCellKt_LeafNode_prog.drop 13 := rfl
     rw [h10]
     rw [mcf_resFast_step_nb rfl (by simp) (by
       change Sum.inl (some (Jvm.JvmState.mk 11 [locs 4] locs _ hp)) = _; rw [hLocIter])]
@@ -1885,10 +1896,10 @@ private theorem mcf_leafNode_loop_resFast
       rw [hIter])]
     simp only [List.isEmpty, ↓reduceIte]
     rw [mcf_resFast_ifeq_taken]
-    have h81 : MacroCellKt_LeafNode_prog.drop 81 = [.lload 2, .lreturn] := rfl
-    rw [h81]
+    have h67 : MacroCellKt_LeafNode_prog.drop 67 = [.lload 2, .lreturn] := rfl
+    rw [h67]
     rw [mcf_resFast_step_nb rfl (by simp) (by
-      change Sum.inl (some (Jvm.JvmState.mk 82 [locs 2] locs _ hp)) = _; rw [hLocAcc])]
+      change Sum.inl (some (Jvm.JvmState.mk 68 [locs 2] locs _ hp)) = _; rw [hLocAcc])]
     rfl
   | cons p rest ih =>
     have hpValid : (mcfIntOffsetX p).toNat < 8 ∧ (mcfIntOffsetY p).toNat < 8 :=
@@ -1919,7 +1930,7 @@ private theorem mcf_leafNode_loop_resFast
     rw [hfuel]
     have h10 : MacroCellKt_LeafNode_prog.drop 10 =
         .aload 4 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" ::
-        .ifeq 81 :: .aload 4 :: .invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;" ::
+        .ifeq 67 :: .aload 4 :: .invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;" ::
         MacroCellKt_LeafNode_prog.drop 15 := rfl
     rw [h10]
     rw [mcf_resFast_step_nb rfl (by simp) (by
@@ -1954,7 +1965,7 @@ private theorem mcf_leafNode_loop_resFast
               statics := [(mcfMacroCellKtCls, "maskArray", .heapRef 0)] },
             mcfSetIter hp id rest⟩ := fun _ => rfl
     rw [hc1 ((56 * rest.length + 5 + extra) + 34)]
-    have h32 : MacroCellKt_LeafNode_prog.drop 32 = .if_icmpgt 40 :: MacroCellKt_LeafNode_prog.drop 33 := rfl
+    have h32 : MacroCellKt_LeafNode_prog.drop 32 = .if_icmpgt 44 :: MacroCellKt_LeafNode_prog.drop 33 := rfl
     rw [h32, mcf_resFast_if_icmpgt_fallthrough hXSlt0]
     have hc2 : ∀ f,
         Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_LeafNode_prog 33
@@ -1976,10 +1987,10 @@ private theorem mcf_leafNode_loop_resFast
               statics := [(mcfMacroCellKtCls, "maskArray", .heapRef 0)] },
             mcfSetIter hp id rest⟩ := fun _ => rfl
     rw [hc2 ((56 * rest.length + 5 + extra) + 31)]
-    have h35 : MacroCellKt_LeafNode_prog.drop 35 = .if_icmpge 38 :: MacroCellKt_LeafNode_prog.drop 36 := rfl
+    have h35 : MacroCellKt_LeafNode_prog.drop 35 = .if_icmpge 44 :: MacroCellKt_LeafNode_prog.drop 36 := rfl
     rw [h35, mcf_resFast_if_icmpge_fallthrough h8SleX]
     have hc3 : ∀ f,
-        Jvm.runJvmResFast mcfHooks (f + 5) MacroCellKt_LeafNode_prog 36
+        Jvm.runJvmResFast mcfHooks (f + 3) MacroCellKt_LeafNode_prog 36
           (MacroCellKt_LeafNode_prog.drop 36)
           ⟨36, [],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
@@ -1988,79 +1999,79 @@ private theorem mcf_leafNode_loop_resFast
             { objects := #[.longArray maskArr],
               statics := [(mcfMacroCellKtCls, "maskArray", .heapRef 0)] },
             mcfSetIter hp id rest⟩ =
-        Jvm.runJvmResFast mcfHooks f MacroCellKt_LeafNode_prog 44
-          (MacroCellKt_LeafNode_prog.drop 44)
-          ⟨44, [.i32 (mcfIntOffsetY p), .i32 0],
+        Jvm.runJvmResFast mcfHooks f MacroCellKt_LeafNode_prog 39
+          (MacroCellKt_LeafNode_prog.drop 39)
+          ⟨39, [.i32 (mcfIntOffsetY p), .i32 0],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
               locs 5 (.i64 p)) 7 (.i64 p)) 9 (.i32 0)) 10 (.i32 (mcfIntOffsetX p)))
               11 (.i32 (mcfIntOffsetY p))) 12 (.i32 0),
             { objects := #[.longArray maskArr],
               statics := [(mcfMacroCellKtCls, "maskArray", .heapRef 0)] },
             mcfSetIter hp id rest⟩ := fun _ => rfl
-    rw [hc3 ((56 * rest.length + 5 + extra) + 25)]
-    have h44 : MacroCellKt_LeafNode_prog.drop 44 = .if_icmpgt 52 :: MacroCellKt_LeafNode_prog.drop 45 := rfl
-    rw [h44, mcf_resFast_if_icmpgt_fallthrough hYSlt0]
+    rw [hc3 ((56 * rest.length + 5 + extra) + 27)]
+    have h39 : MacroCellKt_LeafNode_prog.drop 39 = .if_icmpgt 44 :: MacroCellKt_LeafNode_prog.drop 40 := rfl
+    rw [h39, mcf_resFast_if_icmpgt_fallthrough hYSlt0]
     have hc4 : ∀ f,
-        Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_LeafNode_prog 45
-          (MacroCellKt_LeafNode_prog.drop 45)
-          ⟨45, [],
+        Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_LeafNode_prog 40
+          (MacroCellKt_LeafNode_prog.drop 40)
+          ⟨40, [],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
               locs 5 (.i64 p)) 7 (.i64 p)) 9 (.i32 0)) 10 (.i32 (mcfIntOffsetX p)))
               11 (.i32 (mcfIntOffsetY p))) 12 (.i32 0),
             { objects := #[.longArray maskArr],
               statics := [(mcfMacroCellKtCls, "maskArray", .heapRef 0)] },
             mcfSetIter hp id rest⟩ =
-        Jvm.runJvmResFast mcfHooks f MacroCellKt_LeafNode_prog 47
-          (MacroCellKt_LeafNode_prog.drop 47)
-          ⟨47, [.i32 8, .i32 (mcfIntOffsetY p)],
+        Jvm.runJvmResFast mcfHooks f MacroCellKt_LeafNode_prog 42
+          (MacroCellKt_LeafNode_prog.drop 42)
+          ⟨42, [.i32 8, .i32 (mcfIntOffsetY p)],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
               locs 5 (.i64 p)) 7 (.i64 p)) 9 (.i32 0)) 10 (.i32 (mcfIntOffsetX p)))
               11 (.i32 (mcfIntOffsetY p))) 12 (.i32 0),
             { objects := #[.longArray maskArr],
               statics := [(mcfMacroCellKtCls, "maskArray", .heapRef 0)] },
             mcfSetIter hp id rest⟩ := fun _ => rfl
-    rw [hc4 ((56 * rest.length + 5 + extra) + 22)]
-    have h47 : MacroCellKt_LeafNode_prog.drop 47 = .if_icmpge 50 :: MacroCellKt_LeafNode_prog.drop 48 := rfl
-    rw [h47, mcf_resFast_if_icmpge_fallthrough h8SleY]
+    rw [hc4 ((56 * rest.length + 5 + extra) + 24)]
+    have h42 : MacroCellKt_LeafNode_prog.drop 42 = .if_icmpge 44 :: MacroCellKt_LeafNode_prog.drop 43 := rfl
+    rw [h42, mcf_resFast_if_icmpge_fallthrough h8SleY]
     have hc5 : ∀ f,
-        Jvm.runJvmResFast mcfHooks (f + 12) MacroCellKt_LeafNode_prog 48
-          (MacroCellKt_LeafNode_prog.drop 48)
-          ⟨48, [],
+        Jvm.runJvmResFast mcfHooks (f + 7) MacroCellKt_LeafNode_prog 43
+          (MacroCellKt_LeafNode_prog.drop 43)
+          ⟨43, [],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
               locs 5 (.i64 p)) 7 (.i64 p)) 9 (.i32 0)) 10 (.i32 (mcfIntOffsetX p)))
               11 (.i32 (mcfIntOffsetY p))) 12 (.i32 0),
             { objects := #[.longArray maskArr],
               statics := [(mcfMacroCellKtCls, "maskArray", .heapRef 0)] },
             mcfSetIter hp id rest⟩ =
-        Jvm.runJvmResFast mcfHooks f MacroCellKt_LeafNode_prog 72
-          (MacroCellKt_LeafNode_prog.drop 72)
-          ⟨72, [.i32 (mcfIntOffsetY p * 8 + mcfIntOffsetX p), .heapRef 0],
+        Jvm.runJvmResFast mcfHooks f MacroCellKt_LeafNode_prog 58
+          (MacroCellKt_LeafNode_prog.drop 58)
+          ⟨58, [.i32 (mcfIntOffsetY p * 8 + mcfIntOffsetX p), .heapRef 0],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
               locs 5 (.i64 p)) 7 (.i64 p)) 9 (.i32 0)) 10 (.i32 (mcfIntOffsetX p)))
               11 (.i32 (mcfIntOffsetY p))) 12 (.i32 0),
             { objects := #[.longArray maskArr],
               statics := [(mcfMacroCellKtCls, "maskArray", .heapRef 0)] },
             mcfSetIter hp id rest⟩ := fun _ => rfl
-    rw [hc5 ((56 * rest.length + 5 + extra) + 9)]
-    have h72 : MacroCellKt_LeafNode_prog.drop 72 =
+    rw [hc5 ((56 * rest.length + 5 + extra) + 16)]
+    have h58 : MacroCellKt_LeafNode_prog.drop 58 =
         .invokestatic "kotlin/ULongArray" "get-s-VKNKU" "([JI)J" ::
-        .nop :: .lstore 7 :: .lload 2 :: MacroCellKt_LeafNode_prog.drop 76 := rfl
-    rw [h72]
+        .nop :: .lstore 7 :: .lload 2 :: MacroCellKt_LeafNode_prog.drop 62 := rfl
+    rw [h58]
     rw [mcf_resFast_step_nb rfl (by simp) (by
       change (if (mcfIntOffsetY p * 8 + mcfIntOffsetX p).toBitVec.slt 0#32 = true then Sum.inr none
         else match maskArr[(mcfIntOffsetY p * 8 + mcfIntOffsetX p).toNat]? with
-        | some v => Sum.inl (some (Jvm.JvmState.mk 73 [.i64 v] _ _ _))
+        | some v => Sum.inl (some (Jvm.JvmState.mk 59 [.i64 v] _ _ _))
         | none => Sum.inr none) = _
       rw [hIdxSlt0, hGetElem]; rfl)]
     rw [mcf_resFast_step_nb rfl (by simp) rfl]
     rw [mcf_resFast_step_nb rfl (by simp) rfl]
     rw [mcf_resFast_step_nb rfl (by simp) (by
-      change Sum.inl (some (Jvm.JvmState.mk 76 [locs 2] _ _ _)) = _
+      change Sum.inl (some (Jvm.JvmState.mk 62 [locs 2] _ _ _)) = _
       rw [hLocAcc])]
     have hc6 : ∀ f,
-        Jvm.runJvmResFast mcfHooks (f + 5) MacroCellKt_LeafNode_prog 76
-          (MacroCellKt_LeafNode_prog.drop 76)
-          ⟨76, [.i64 acc],
+        Jvm.runJvmResFast mcfHooks (f + 5) MacroCellKt_LeafNode_prog 62
+          (MacroCellKt_LeafNode_prog.drop 62)
+          ⟨62, [.i64 acc],
             Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal (Jvm.setLocal
               (Jvm.setLocal locs 5 (.i64 p)) 7 (.i64 p)) 9 (.i32 0))
               10 (.i32 (mcfIntOffsetX p))) 11 (.i32 (mcfIntOffsetY p))) 12 (.i32 0))
@@ -2079,10 +2090,11 @@ private theorem mcf_leafNode_loop_resFast
             { objects := #[.longArray maskArr],
               statics := [(mcfMacroCellKtCls, "maskArray", .heapRef 0)] },
             mcfSetIter hp id rest⟩ := fun _ => rfl
-    rw [hc6 (56 * rest.length + 5 + extra)]
+    rw [show 56 * rest.length + 5 + extra + 12 = (56 * rest.length + 5 + (extra + 7)) + 5 by omega,
+        hc6 (56 * rest.length + 5 + (extra + 7))]
     have hIter' : mcfGetIter (mcfSetIter hp id rest) id = rest := by
       simp [mcfGetIter, mcfSetIter]
-    rw [ih extra (acc ||| maskArr[(mcfIntOffsetY p * 8 + mcfIntOffsetX p).toNat]) _ (mcfSetIter hp id rest)
+    rw [ih (extra + 7) (acc ||| maskArr[(mcfIntOffsetY p * 8 + mcfIntOffsetX p).toNat]) _ (mcfSetIter hp id rest)
       hIter' rfl (by simp [Jvm.setLocal, hLocIter]) hRestValid]
     simp only [mcfLeafBitsOfOffsets, hGetElem, Option.getD_some]
 
@@ -2157,7 +2169,7 @@ theorem macroCellKt_withCell_res_equiv (h lvl x y : UInt32) (alive : Bool)
       Jvm.runJvmResFast mcfHooks f MacroCellKt_withCell_prog 8 (MacroCellKt_withCell_prog.drop 8)
         ⟨8, [.i32 x, .i32 0], locs1, jh0, hp⟩ := fun _ => rfl
   rw [hc0 52]
-  have h8 : MacroCellKt_withCell_prog.drop 8 = .if_icmpgt 18 :: MacroCellKt_withCell_prog.drop 9 := rfl
+  have h8 : MacroCellKt_withCell_prog.drop 8 = .if_icmpgt 24 :: MacroCellKt_withCell_prog.drop 9 := rfl
   rw [h8, mcf_resFast_if_icmpgt_fallthrough hxSlt0]
   have hc1 : ∀ f,
       Jvm.runJvmResFast mcfHooks (f + 4) MacroCellKt_withCell_prog 9 (MacroCellKt_withCell_prog.drop 9)
@@ -2165,24 +2177,24 @@ theorem macroCellKt_withCell_res_equiv (h lvl x y : UInt32) (alive : Bool)
       Jvm.runJvmResFast mcfHooks f MacroCellKt_withCell_prog 13 (MacroCellKt_withCell_prog.drop 13)
         ⟨13, [.i32 ((1 : UInt32) <<< (lvl &&& 31)), .i32 x], locs1, jh0, hp⟩ := fun _ => rfl
   rw [hc1 47]
-  have h13 : MacroCellKt_withCell_prog.drop 13 = .if_icmpge 16 :: MacroCellKt_withCell_prog.drop 14 := rfl
+  have h13 : MacroCellKt_withCell_prog.drop 13 = .if_icmpge 24 :: MacroCellKt_withCell_prog.drop 14 := rfl
   rw [h13, mcf_resFast_if_icmpge_fallthrough hBSleX]
   have hc2 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 5) MacroCellKt_withCell_prog 14 (MacroCellKt_withCell_prog.drop 14)
+      Jvm.runJvmResFast mcfHooks (f + 3) MacroCellKt_withCell_prog 14 (MacroCellKt_withCell_prog.drop 14)
         ⟨14, [], locs1, jh0, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_withCell_prog 22 (MacroCellKt_withCell_prog.drop 22)
-        ⟨22, [.i32 y, .i32 0], locs1, jh0, hp⟩ := fun _ => rfl
-  rw [hc2 41]
-  have h22 : MacroCellKt_withCell_prog.drop 22 = .if_icmpgt 32 :: MacroCellKt_withCell_prog.drop 23 := rfl
-  rw [h22, mcf_resFast_if_icmpgt_fallthrough hySlt0]
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_withCell_prog 17 (MacroCellKt_withCell_prog.drop 17)
+        ⟨17, [.i32 y, .i32 0], locs1, jh0, hp⟩ := fun _ => rfl
+  rw [hc2 43]
+  have h17 : MacroCellKt_withCell_prog.drop 17 = .if_icmpgt 24 :: MacroCellKt_withCell_prog.drop 18 := rfl
+  rw [h17, mcf_resFast_if_icmpgt_fallthrough hySlt0]
   have hc3 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 4) MacroCellKt_withCell_prog 23 (MacroCellKt_withCell_prog.drop 23)
-        ⟨23, [], locs1, jh0, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_withCell_prog 27 (MacroCellKt_withCell_prog.drop 27)
-        ⟨27, [.i32 ((1 : UInt32) <<< (lvl &&& 31)), .i32 y], locs1, jh0, hp⟩ := fun _ => rfl
-  rw [hc3 36]
-  have h27 : MacroCellKt_withCell_prog.drop 27 = .if_icmpge 30 :: MacroCellKt_withCell_prog.drop 28 := rfl
-  rw [h27, mcf_resFast_if_icmpge_fallthrough hBSleY]
+      Jvm.runJvmResFast mcfHooks (f + 4) MacroCellKt_withCell_prog 18 (MacroCellKt_withCell_prog.drop 18)
+        ⟨18, [], locs1, jh0, hp⟩ =
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_withCell_prog 22 (MacroCellKt_withCell_prog.drop 22)
+        ⟨22, [.i32 ((1 : UInt32) <<< (lvl &&& 31)), .i32 y], locs1, jh0, hp⟩ := fun _ => rfl
+  rw [hc3 38]
+  have h22 : MacroCellKt_withCell_prog.drop 22 = .if_icmpge 24 :: MacroCellKt_withCell_prog.drop 23 := rfl
+  rw [h22, mcf_resFast_if_icmpge_fallthrough hBSleY]
   cases alive <;> rfl
 
 theorem macroCellKt_withCell_1_res_equiv (mcAddr : Nat) (offset : UInt64) (alive : Bool)
@@ -2215,9 +2227,9 @@ theorem macroCellKt_createEmptyMacroCell_gt4_res_equiv (lvl : UInt32) (hgt : 4 <
           (sSub + sSub + sSub + sSub)) := by
   apply Jvm.runJvmRes_exists_of_proj mcfHooks _ _ _ _ (fun st => st.jvmHeap.get? 1) _ rfl
   dsimp only [initMcfState, Jvm.initJvmState, List.foldl]
-  have hSlt4 : lvl.toBitVec.slt (4 : UInt32).toBitVec = false := by
-    rw [mcf_u32_slt_of_lt lvl 4 hlt (by decide)]
-    exact decide_eq_false (by change ¬(lvl.toNat < 4); omega)
+  have h4SleLvl : (4 : UInt32).toBitVec.sle lvl.toBitVec = true := by
+    rw [mcf_u32_sle_of_lt 4 lvl (by decide) hlt]
+    exact decide_eq_true (by change 4 ≤ lvl.toNat; omega)
   have hNe4 : (lvl == 4) = false := by
     apply beq_false_of_ne
     intro h; subst h; exact Nat.lt_irrefl 4 hgt
@@ -2236,42 +2248,42 @@ theorem macroCellKt_createEmptyMacroCell_gt4_res_equiv (lvl : UInt32) (hgt : 4 <
         ⟨2, [.i32 4, .i32 lvl], locs0, jh0, hp0⟩ := fun _ => rfl
   rw [hc0 48]
   have h2 : MacroCellKt_createEmptyMacroCell_prog.drop 2 =
-      .if_icmplt 5 :: MacroCellKt_createEmptyMacroCell_prog.drop 3 := rfl
-  rw [h2, mcf_resFast_if_icmplt_fallthrough hSlt4]
+      .if_icmpge 11 :: MacroCellKt_createEmptyMacroCell_prog.drop 3 := rfl
+  rw [h2, mcf_resFast_if_icmpge_taken h4SleLvl]
   have hc1 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 5) MacroCellKt_createEmptyMacroCell_prog 3
-        (MacroCellKt_createEmptyMacroCell_prog.drop 3)
-        ⟨3, [], locs0, jh0, hp0⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_createEmptyMacroCell_prog 17
-        (MacroCellKt_createEmptyMacroCell_prog.drop 17)
-        ⟨17, [.i32 4, .i32 lvl], locs0, jh0, hp0⟩ := fun _ => rfl
-  rw [hc1 42]
-  have h17 : MacroCellKt_createEmptyMacroCell_prog.drop 17 =
-      .if_icmpne 24 :: MacroCellKt_createEmptyMacroCell_prog.drop 18 := rfl
-  rw [h17, mcf_resFast_if_icmpne_taken hNe4]
+      Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_createEmptyMacroCell_prog 11
+        (MacroCellKt_createEmptyMacroCell_prog.drop 11)
+        ⟨11, [], locs0, jh0, hp0⟩ =
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_createEmptyMacroCell_prog 13
+        (MacroCellKt_createEmptyMacroCell_prog.drop 13)
+        ⟨13, [.i32 4, .i32 lvl], locs0, jh0, hp0⟩ := fun _ => rfl
+  rw [hc1 45]
+  have h13 : MacroCellKt_createEmptyMacroCell_prog.drop 13 =
+      .if_icmpne 20 :: MacroCellKt_createEmptyMacroCell_prog.drop 14 := rfl
+  rw [h13, mcf_resFast_if_icmpne_taken hNe4]
   have hc2 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 9) MacroCellKt_createEmptyMacroCell_prog 24
-        (MacroCellKt_createEmptyMacroCell_prog.drop 24)
-        ⟨24, [], locs0, jh0, hp0⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_createEmptyMacroCell_prog 33
-        (MacroCellKt_createEmptyMacroCell_prog.drop 33)
-        ⟨33, [.heapRef 0, .heapRef 0, .heapRef 0, .heapRef 0], locs1, jh0, hp0⟩ := fun _ => rfl
-  rw [hc2 32]
-  have h33 : MacroCellKt_createEmptyMacroCell_prog.drop 33 =
+      Jvm.runJvmResFast mcfHooks (f + 9) MacroCellKt_createEmptyMacroCell_prog 20
+        (MacroCellKt_createEmptyMacroCell_prog.drop 20)
+        ⟨20, [], locs0, jh0, hp0⟩ =
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_createEmptyMacroCell_prog 29
+        (MacroCellKt_createEmptyMacroCell_prog.drop 29)
+        ⟨29, [.heapRef 0, .heapRef 0, .heapRef 0, .heapRef 0], locs1, jh0, hp0⟩ := fun _ => rfl
+  rw [hc2 35]
+  have h29 : MacroCellKt_createEmptyMacroCell_prog.drop 29 =
       [.invokestatic "com/alexvanyo/composelife/model/MacroCellLeanKt" "f_Algorithm_makeCellNode"
         "(Lcom/alexvanyo/composelife/model/MacroCell;Lcom/alexvanyo/composelife/model/MacroCell;Lcom/alexvanyo/composelife/model/MacroCell;Lcom/alexvanyo/composelife/model/MacroCell;)Lcom/alexvanyo/composelife/model/MacroCell;",
        .areturn] := rfl
-  rw [h33]
+  rw [h29]
   have hstep :
       Jvm.stepInstr mcfHooks
         (.invokestatic "com/alexvanyo/composelife/model/MacroCellLeanKt" "f_Algorithm_makeCellNode"
           "(Lcom/alexvanyo/composelife/model/MacroCell;Lcom/alexvanyo/composelife/model/MacroCell;Lcom/alexvanyo/composelife/model/MacroCell;Lcom/alexvanyo/composelife/model/MacroCell;)Lcom/alexvanyo/composelife/model/MacroCell;")
-        ⟨33, [.heapRef 0, .heapRef 0, .heapRef 0, .heapRef 0], locs1, jh0, hp0⟩ =
-      Sum.inl (some ⟨34, [.heapRef 1], locs1, jh1, hp0⟩) := by
+        ⟨29, [.heapRef 0, .heapRef 0, .heapRef 0, .heapRef 0], locs1, jh0, hp0⟩ =
+      Sum.inl (some ⟨30, [.heapRef 1], locs1, jh1, hp0⟩) := by
     change (match (if ((lvl - 1 == lvl - 1) && (lvl - 1 == lvl - 1) && (lvl - 1 == lvl - 1)) = true then
       some (1, jh1) else none) with
-      | some (addr, jh') => Sum.inl (some (Jvm.JvmState.mk 34 [.heapRef addr] locs1 jh' hp0))
-      | none => Sum.inr none) = Sum.inl (some (Jvm.JvmState.mk 34 [.heapRef 1] locs1 jh1 hp0))
+      | some (addr, jh') => Sum.inl (some (Jvm.JvmState.mk 30 [.heapRef addr] locs1 jh' hp0))
+      | none => Sum.inr none) = Sum.inl (some (Jvm.JvmState.mk 30 [.heapRef 1] locs1 jh1 hp0))
     simp only [beq_self_eq_true, Bool.and_true, ↓reduceIte]
   rw [mcf_resFast_step_nb rfl (by simp) hstep]
   rfl
@@ -2305,7 +2317,7 @@ theorem macroCellKt_contains_inBounds_res_equiv (leaf offset : UInt64) (hp : Mcf
       Jvm.runJvmResFast mcfHooks f MacroCellKt_contains_prog 7 (MacroCellKt_contains_prog.drop 7)
         ⟨7, [.i32 (mcfIntOffsetX offset), .i32 0], locs1, jh, hp⟩ := fun _ => rfl
   rw [hc0 53]
-  have h7 : MacroCellKt_contains_prog.drop 7 = .if_icmpgt 15 :: MacroCellKt_contains_prog.drop 8 := rfl
+  have h7 : MacroCellKt_contains_prog.drop 7 = .if_icmpgt 22 :: MacroCellKt_contains_prog.drop 8 := rfl
   rw [h7, mcf_resFast_if_icmpgt_fallthrough hxSlt0]
   have hc1 : ∀ f,
       Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_contains_prog 8 (MacroCellKt_contains_prog.drop 8)
@@ -2313,24 +2325,24 @@ theorem macroCellKt_contains_inBounds_res_equiv (leaf offset : UInt64) (hp : Mcf
       Jvm.runJvmResFast mcfHooks f MacroCellKt_contains_prog 10 (MacroCellKt_contains_prog.drop 10)
         ⟨10, [.i32 8, .i32 (mcfIntOffsetX offset)], locs1, jh, hp⟩ := fun _ => rfl
   rw [hc1 50]
-  have h10 : MacroCellKt_contains_prog.drop 10 = .if_icmpge 13 :: MacroCellKt_contains_prog.drop 11 := rfl
+  have h10 : MacroCellKt_contains_prog.drop 10 = .if_icmpge 22 :: MacroCellKt_contains_prog.drop 11 := rfl
   rw [h10, mcf_resFast_if_icmpge_fallthrough h8SleX]
   have hc2 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 8) MacroCellKt_contains_prog 11 (MacroCellKt_contains_prog.drop 11)
+      Jvm.runJvmResFast mcfHooks (f + 6) MacroCellKt_contains_prog 11 (MacroCellKt_contains_prog.drop 11)
         ⟨11, [], locs1, jh, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_contains_prog 22 (MacroCellKt_contains_prog.drop 22)
-        ⟨22, [.i32 (mcfIntOffsetY offset), .i32 0], locs2, jh, hp⟩ := fun _ => rfl
-  rw [hc2 41]
-  have h22 : MacroCellKt_contains_prog.drop 22 = .if_icmpgt 30 :: MacroCellKt_contains_prog.drop 23 := rfl
-  rw [h22, mcf_resFast_if_icmpgt_fallthrough hySlt0]
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_contains_prog 17 (MacroCellKt_contains_prog.drop 17)
+        ⟨17, [.i32 (mcfIntOffsetY offset), .i32 0], locs2, jh, hp⟩ := fun _ => rfl
+  rw [hc2 43]
+  have h17 : MacroCellKt_contains_prog.drop 17 = .if_icmpgt 22 :: MacroCellKt_contains_prog.drop 18 := rfl
+  rw [h17, mcf_resFast_if_icmpgt_fallthrough hySlt0]
   have hc3 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_contains_prog 23 (MacroCellKt_contains_prog.drop 23)
-        ⟨23, [], locs2, jh, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_contains_prog 25 (MacroCellKt_contains_prog.drop 25)
-        ⟨25, [.i32 8, .i32 (mcfIntOffsetY offset)], locs2, jh, hp⟩ := fun _ => rfl
-  rw [hc3 38]
-  have h25 : MacroCellKt_contains_prog.drop 25 = .if_icmpge 28 :: MacroCellKt_contains_prog.drop 26 := rfl
-  rw [h25, mcf_resFast_if_icmpge_fallthrough h8SleY]
+      Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_contains_prog 18 (MacroCellKt_contains_prog.drop 18)
+        ⟨18, [], locs2, jh, hp⟩ =
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_contains_prog 20 (MacroCellKt_contains_prog.drop 20)
+        ⟨20, [.i32 8, .i32 (mcfIntOffsetY offset)], locs2, jh, hp⟩ := fun _ => rfl
+  rw [hc3 40]
+  have h20 : MacroCellKt_contains_prog.drop 20 = .if_icmpge 22 :: MacroCellKt_contains_prog.drop 21 := rfl
+  rw [h20, mcf_resFast_if_icmpge_fallthrough h8SleY]
   rfl
 
 theorem macroCellKt_contains_1_empty_res_equiv (h lvl x y : UInt32) (nw ne sw se : Nat)
@@ -2414,7 +2426,7 @@ theorem macroCellKt_cellToLeafMask_res_equiv (x y : UInt32) (maskArr : Array UIn
       Jvm.runJvmResFast mcfHooks f MacroCellKt_cellToLeafMask_prog 4 (MacroCellKt_cellToLeafMask_prog.drop 4)
         ⟨4, [.i32 x, .i32 0], locs1, jh0, hp⟩ := fun _ => rfl
   rw [hc0 56]
-  have h4 : MacroCellKt_cellToLeafMask_prog.drop 4 = .if_icmpgt 12 :: MacroCellKt_cellToLeafMask_prog.drop 5 := rfl
+  have h4 : MacroCellKt_cellToLeafMask_prog.drop 4 = .if_icmpgt 16 :: MacroCellKt_cellToLeafMask_prog.drop 5 := rfl
   rw [h4, mcf_resFast_if_icmpgt_fallthrough hxSlt0]
   have hc1 : ∀ f,
       Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_cellToLeafMask_prog 5 (MacroCellKt_cellToLeafMask_prog.drop 5)
@@ -2422,40 +2434,40 @@ theorem macroCellKt_cellToLeafMask_res_equiv (x y : UInt32) (maskArr : Array UIn
       Jvm.runJvmResFast mcfHooks f MacroCellKt_cellToLeafMask_prog 7 (MacroCellKt_cellToLeafMask_prog.drop 7)
         ⟨7, [.i32 8, .i32 x], locs1, jh0, hp⟩ := fun _ => rfl
   rw [hc1 53]
-  have h7 : MacroCellKt_cellToLeafMask_prog.drop 7 = .if_icmpge 10 :: MacroCellKt_cellToLeafMask_prog.drop 8 := rfl
+  have h7 : MacroCellKt_cellToLeafMask_prog.drop 7 = .if_icmpge 16 :: MacroCellKt_cellToLeafMask_prog.drop 8 := rfl
   rw [h7, mcf_resFast_if_icmpge_fallthrough h8SleX]
   have hc2 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 5) MacroCellKt_cellToLeafMask_prog 8 (MacroCellKt_cellToLeafMask_prog.drop 8)
+      Jvm.runJvmResFast mcfHooks (f + 3) MacroCellKt_cellToLeafMask_prog 8 (MacroCellKt_cellToLeafMask_prog.drop 8)
         ⟨8, [], locs1, jh0, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_cellToLeafMask_prog 16 (MacroCellKt_cellToLeafMask_prog.drop 16)
-        ⟨16, [.i32 y, .i32 0], locs1, jh0, hp⟩ := fun _ => rfl
-  rw [hc2 47]
-  have h16 : MacroCellKt_cellToLeafMask_prog.drop 16 = .if_icmpgt 24 :: MacroCellKt_cellToLeafMask_prog.drop 17 := rfl
-  rw [h16, mcf_resFast_if_icmpgt_fallthrough hySlt0]
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_cellToLeafMask_prog 11 (MacroCellKt_cellToLeafMask_prog.drop 11)
+        ⟨11, [.i32 y, .i32 0], locs1, jh0, hp⟩ := fun _ => rfl
+  rw [hc2 49]
+  have h11 : MacroCellKt_cellToLeafMask_prog.drop 11 = .if_icmpgt 16 :: MacroCellKt_cellToLeafMask_prog.drop 12 := rfl
+  rw [h11, mcf_resFast_if_icmpgt_fallthrough hySlt0]
   have hc3 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_cellToLeafMask_prog 17 (MacroCellKt_cellToLeafMask_prog.drop 17)
-        ⟨17, [], locs1, jh0, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_cellToLeafMask_prog 19 (MacroCellKt_cellToLeafMask_prog.drop 19)
-        ⟨19, [.i32 8, .i32 y], locs1, jh0, hp⟩ := fun _ => rfl
-  rw [hc3 44]
-  have h19 : MacroCellKt_cellToLeafMask_prog.drop 19 = .if_icmpge 22 :: MacroCellKt_cellToLeafMask_prog.drop 20 := rfl
-  rw [h19, mcf_resFast_if_icmpge_fallthrough h8SleY]
+      Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_cellToLeafMask_prog 12 (MacroCellKt_cellToLeafMask_prog.drop 12)
+        ⟨12, [], locs1, jh0, hp⟩ =
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_cellToLeafMask_prog 14 (MacroCellKt_cellToLeafMask_prog.drop 14)
+        ⟨14, [.i32 8, .i32 y], locs1, jh0, hp⟩ := fun _ => rfl
+  rw [hc3 46]
+  have h14 : MacroCellKt_cellToLeafMask_prog.drop 14 = .if_icmpge 16 :: MacroCellKt_cellToLeafMask_prog.drop 15 := rfl
+  rw [h14, mcf_resFast_if_icmpge_fallthrough h8SleY]
   have hc4 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 12) MacroCellKt_cellToLeafMask_prog 20 (MacroCellKt_cellToLeafMask_prog.drop 20)
-        ⟨20, [], locs1, jh0, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_cellToLeafMask_prog 44 (MacroCellKt_cellToLeafMask_prog.drop 44)
-        ⟨44, [.i32 (y * 8 + x), .heapRef 0], locs1, jh0, hp⟩ := fun _ => rfl
-  rw [hc4 31]
-  have h44 : MacroCellKt_cellToLeafMask_prog.drop 44 =
+      Jvm.runJvmResFast mcfHooks (f + 7) MacroCellKt_cellToLeafMask_prog 15 (MacroCellKt_cellToLeafMask_prog.drop 15)
+        ⟨15, [], locs1, jh0, hp⟩ =
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_cellToLeafMask_prog 30 (MacroCellKt_cellToLeafMask_prog.drop 30)
+        ⟨30, [.i32 (y * 8 + x), .heapRef 0], locs1, jh0, hp⟩ := fun _ => rfl
+  rw [hc4 38]
+  have h30 : MacroCellKt_cellToLeafMask_prog.drop 30 =
       [.invokestatic "kotlin/ULongArray" "get-s-VKNKU" "([JI)J", .lreturn] := rfl
-  rw [h44]
+  rw [h30]
   have hstep :
       Jvm.stepInstr mcfHooks (.invokestatic "kotlin/ULongArray" "get-s-VKNKU" "([JI)J")
-        ⟨44, [.i32 (y * 8 + x), .heapRef 0], locs1, jh0, hp⟩ =
-      Sum.inl (some ⟨45, [.i64 (maskArr[y.toNat * 8 + x.toNat]'(by omega))], locs1, jh0, hp⟩) := by
+        ⟨30, [.i32 (y * 8 + x), .heapRef 0], locs1, jh0, hp⟩ =
+      Sum.inl (some ⟨31, [.i64 (maskArr[y.toNat * 8 + x.toNat]'(by omega))], locs1, jh0, hp⟩) := by
     change (if (y * 8 + x).toBitVec.slt 0#32 = true then Sum.inr none
       else match maskArr[(y * 8 + x).toNat]? with
-      | some v => Sum.inl (some (Jvm.JvmState.mk 45 [.i64 v] locs1 jh0 hp))
+      | some v => Sum.inl (some (Jvm.JvmState.mk 31 [.i64 v] locs1 jh0 hp))
       | none => Sum.inr none) = _
     rw [hIdxSlt0, hGet]; rfl
   rw [mcf_resFast_step_nb rfl (by simp) hstep]
@@ -2503,7 +2515,7 @@ theorem macroCellKt_toMask_res_equiv (offset : UInt64) (maskArr : Array UInt64)
       Jvm.runJvmResFast mcfHooks f MacroCellKt_toMask_prog 12 (MacroCellKt_toMask_prog.drop 12)
         ⟨12, [.i32 (mcfIntOffsetX offset), .i32 0], locs1, jh0, hp⟩ := fun _ => rfl
   rw [hc0 58]
-  have h12 : MacroCellKt_toMask_prog.drop 12 = .if_icmpgt 20 :: MacroCellKt_toMask_prog.drop 13 := rfl
+  have h12 : MacroCellKt_toMask_prog.drop 12 = .if_icmpgt 24 :: MacroCellKt_toMask_prog.drop 13 := rfl
   rw [h12, mcf_resFast_if_icmpgt_fallthrough hxSlt0]
   have hc1 : ∀ f,
       Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_toMask_prog 13 (MacroCellKt_toMask_prog.drop 13)
@@ -2511,41 +2523,41 @@ theorem macroCellKt_toMask_res_equiv (offset : UInt64) (maskArr : Array UInt64)
       Jvm.runJvmResFast mcfHooks f MacroCellKt_toMask_prog 15 (MacroCellKt_toMask_prog.drop 15)
         ⟨15, [.i32 8, .i32 (mcfIntOffsetX offset)], locs1, jh0, hp⟩ := fun _ => rfl
   rw [hc1 55]
-  have h15 : MacroCellKt_toMask_prog.drop 15 = .if_icmpge 18 :: MacroCellKt_toMask_prog.drop 16 := rfl
+  have h15 : MacroCellKt_toMask_prog.drop 15 = .if_icmpge 24 :: MacroCellKt_toMask_prog.drop 16 := rfl
   rw [h15, mcf_resFast_if_icmpge_fallthrough h8SleX]
   have hc2 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 5) MacroCellKt_toMask_prog 16 (MacroCellKt_toMask_prog.drop 16)
+      Jvm.runJvmResFast mcfHooks (f + 3) MacroCellKt_toMask_prog 16 (MacroCellKt_toMask_prog.drop 16)
         ⟨16, [], locs1, jh0, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_toMask_prog 24 (MacroCellKt_toMask_prog.drop 24)
-        ⟨24, [.i32 (mcfIntOffsetY offset), .i32 0], locs1, jh0, hp⟩ := fun _ => rfl
-  rw [hc2 49]
-  have h24 : MacroCellKt_toMask_prog.drop 24 = .if_icmpgt 32 :: MacroCellKt_toMask_prog.drop 25 := rfl
-  rw [h24, mcf_resFast_if_icmpgt_fallthrough hySlt0]
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_toMask_prog 19 (MacroCellKt_toMask_prog.drop 19)
+        ⟨19, [.i32 (mcfIntOffsetY offset), .i32 0], locs1, jh0, hp⟩ := fun _ => rfl
+  rw [hc2 51]
+  have h19 : MacroCellKt_toMask_prog.drop 19 = .if_icmpgt 24 :: MacroCellKt_toMask_prog.drop 20 := rfl
+  rw [h19, mcf_resFast_if_icmpgt_fallthrough hySlt0]
   have hc3 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_toMask_prog 25 (MacroCellKt_toMask_prog.drop 25)
-        ⟨25, [], locs1, jh0, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_toMask_prog 27 (MacroCellKt_toMask_prog.drop 27)
-        ⟨27, [.i32 8, .i32 (mcfIntOffsetY offset)], locs1, jh0, hp⟩ := fun _ => rfl
-  rw [hc3 46]
-  have h27 : MacroCellKt_toMask_prog.drop 27 = .if_icmpge 30 :: MacroCellKt_toMask_prog.drop 28 := rfl
-  rw [h27, mcf_resFast_if_icmpge_fallthrough h8SleY]
+      Jvm.runJvmResFast mcfHooks (f + 2) MacroCellKt_toMask_prog 20 (MacroCellKt_toMask_prog.drop 20)
+        ⟨20, [], locs1, jh0, hp⟩ =
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_toMask_prog 22 (MacroCellKt_toMask_prog.drop 22)
+        ⟨22, [.i32 8, .i32 (mcfIntOffsetY offset)], locs1, jh0, hp⟩ := fun _ => rfl
+  rw [hc3 48]
+  have h22 : MacroCellKt_toMask_prog.drop 22 = .if_icmpge 24 :: MacroCellKt_toMask_prog.drop 23 := rfl
+  rw [h22, mcf_resFast_if_icmpge_fallthrough h8SleY]
   have hc4 : ∀ f,
-      Jvm.runJvmResFast mcfHooks (f + 12) MacroCellKt_toMask_prog 28 (MacroCellKt_toMask_prog.drop 28)
-        ⟨28, [], locs1, jh0, hp⟩ =
-      Jvm.runJvmResFast mcfHooks f MacroCellKt_toMask_prog 52 (MacroCellKt_toMask_prog.drop 52)
-        ⟨52, [.i32 (mcfIntOffsetY offset * 8 + mcfIntOffsetX offset), .heapRef 0], locs1, jh0, hp⟩ := fun _ => rfl
-  rw [hc4 33]
-  have h52 : MacroCellKt_toMask_prog.drop 52 =
+      Jvm.runJvmResFast mcfHooks (f + 7) MacroCellKt_toMask_prog 23 (MacroCellKt_toMask_prog.drop 23)
+        ⟨23, [], locs1, jh0, hp⟩ =
+      Jvm.runJvmResFast mcfHooks f MacroCellKt_toMask_prog 38 (MacroCellKt_toMask_prog.drop 38)
+        ⟨38, [.i32 (mcfIntOffsetY offset * 8 + mcfIntOffsetX offset), .heapRef 0], locs1, jh0, hp⟩ := fun _ => rfl
+  rw [hc4 40]
+  have h38 : MacroCellKt_toMask_prog.drop 38 =
       [.invokestatic "kotlin/ULongArray" "get-s-VKNKU" "([JI)J", .lreturn] := rfl
-  rw [h52]
+  rw [h38]
   have hstep :
       Jvm.stepInstr mcfHooks (.invokestatic "kotlin/ULongArray" "get-s-VKNKU" "([JI)J")
-        ⟨52, [.i32 (mcfIntOffsetY offset * 8 + mcfIntOffsetX offset), .heapRef 0], locs1, jh0, hp⟩ =
-      Sum.inl (some ⟨53, [.i64 (maskArr[(mcfIntOffsetY offset).toNat * 8 + (mcfIntOffsetX offset).toNat]'(by omega))],
+        ⟨38, [.i32 (mcfIntOffsetY offset * 8 + mcfIntOffsetX offset), .heapRef 0], locs1, jh0, hp⟩ =
+      Sum.inl (some ⟨39, [.i64 (maskArr[(mcfIntOffsetY offset).toNat * 8 + (mcfIntOffsetX offset).toNat]'(by omega))],
         locs1, jh0, hp⟩) := by
     change (if (mcfIntOffsetY offset * 8 + mcfIntOffsetX offset).toBitVec.slt 0#32 = true then Sum.inr none
       else match maskArr[(mcfIntOffsetY offset * 8 + mcfIntOffsetX offset).toNat]? with
-      | some v => Sum.inl (some (Jvm.JvmState.mk 53 [.i64 v] locs1 jh0 hp))
+      | some v => Sum.inl (some (Jvm.JvmState.mk 39 [.i64 v] locs1 jh0 hp))
       | none => Sum.inr none) = _
     rw [hIdxSlt0, hGet]; rfl
   rw [mcf_resFast_step_nb rfl (by simp) hstep]

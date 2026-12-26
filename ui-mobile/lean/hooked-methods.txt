@@ -5,9 +5,9 @@
 #   project-unverified:   2
 #   project-closed-world: 15
 #   project-cross-module: 22
-#   dependency-verified:  30
+#   dependency-verified:  31
 #   external-runtime:     251
-#   total-hooked:         320
+#   total-hooked:         321
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -58,6 +58,7 @@ invokevirtual com/alexvanyo/composelife/ui/util/ContentStatus$Disappearing getMe
 invokevirtual com/alexvanyo/composelife/ui/util/ContentStatus$Disappearing getProgressToNotVisible ()F [verified-in:ui-common, lean-dep]
 
 [dependency-verified]
+invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]

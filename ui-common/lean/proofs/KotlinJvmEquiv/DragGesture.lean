@@ -156,7 +156,7 @@ theorem customDrag_detect_and_lambdas_equiv (suspend : Bool) (useDefaults : Bool
       (initGestureJvmState [] hp {}) = some (.ext .unitObj) ∧
     Jvm.runJvm dragLeafHooks 5 CustomDragGestureDetectorKt_detectDragGestures_lambda_2_prog
       (initGestureJvmState [] hp {}) = some (.ext .unitObj) ∧
-    Jvm.runJvm dragLeafHooks 35 CustomDragGestureDetectorKt_detectDragGestures_prog
+    Jvm.runJvm dragLeafHooks 90 CustomDragGestureDetectorKt_detectDragGestures_prog
       (initGestureJvmState
         [(0, .ext (.pointerInputScope 0)), (1, .ext (.pointerTypeSet [])),
          (2, .ext (.lambda "s")), (3, .ext (.lambda "e")), (4, .ext (.lambda "c")),

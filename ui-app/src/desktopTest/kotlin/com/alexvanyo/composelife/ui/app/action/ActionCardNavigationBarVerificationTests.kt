@@ -81,9 +81,9 @@ class ActionCardNavigationBarVerificationTests {
             "ComposableSingletons_ActionCardNavigationBarKt_getLambda_1867934115_ComposeLife_ui_app_prog",
             "ComposableSingletons_ActionCardNavigationBarKt_getLambda_1605994714_ComposeLife_ui_app_prog",
             "ComposableSingletons_ActionCardNavigationBarKt_getLambda__476556645_ComposeLife_ui_app_prog",
-            "ComposableSingletons_ActionCardNavigationBarKt_lambda_1867934115_lambda_0_prog",
-            "ComposableSingletons_ActionCardNavigationBarKt_lambda_1605994714_lambda_0_prog",
-            "ComposableSingletons_ActionCardNavigationBarKt_lambda__476556645_lambda_0_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt__get_lambda_1867934115__lambda_0_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt__get_lambda_1605994714__lambda_0_prog",
+            "ComposableSingletons_ActionCardNavigationBarKt__get_lambda__476556645__lambda_0_prog",
             "ComposableSingletons_ActionCardNavigationBarKt_clinit_prog",
         )
 

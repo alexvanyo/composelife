@@ -37,7 +37,7 @@ abbrev SelHandleExt := ComposeExt SelHandleUserExt
 abbrev SelHandleHeap := ComposeHeap SelHandleUserExt Unit
 
 def selHandleSingletonLamSig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt.lambda__1272467086$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt._get_lambda__1272467086_$lambda$0:(Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 /-- Active composer heap for standalone composable lambda invocation (inside an active parent group). -/
 def selHandleLambdaInitHeap : SelHandleHeap :=
@@ -64,6 +64,8 @@ def selHandleHooksWith
       match cls, field with
       | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt", "INSTANCE" =>
         some (.ext (.user .singletonsObj))
+      | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt", "lambda$-1272467086" =>
+        some .null
       | _, _ => st.jvmHeap.getStatic? cls field)
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
@@ -128,8 +130,8 @@ def selHandleExecSingleton (target : String)
   let innerHp : SelHandleHeap := { hp with frameStack := [], rootNodes := [] }
   if target == selHandleSingletonLamSig then
     match Jvm.runJvmResFast selHandleBaseHooks 40
-        ComposableSingletons_SelectionHandleKt_lambda__1272467086_lambda_0_prog 0
-        ComposableSingletons_SelectionHandleKt_lambda__1272467086_lambda_0_prog
+        ComposableSingletons_SelectionHandleKt__get_lambda__1272467086__lambda_0_prog 0
+        ComposableSingletons_SelectionHandleKt__get_lambda__1272467086__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] innerHp jh) with
     | some (_, endSt) =>
       let hp' : SelHandleHeap :=
@@ -157,7 +159,7 @@ private def expectedSelectionHandleUi (isActive : Bool) (color : UInt64) : List 
 private theorem selHandle_singleton_empty_equiv :
     ∃ endSt,
       Jvm.runJvmRes selHandleBaseHooks 40
-        ComposableSingletons_SelectionHandleKt_lambda__1272467086_lambda_0_prog
+        ComposableSingletons_SelectionHandleKt__get_lambda__1272467086__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] selHandleLambdaInitHeap) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = [] :=
@@ -370,7 +372,7 @@ theorem selectionHandle_singletons_equiv :
         some (.ext (.composableLambda 3022500210 selHandleSingletonLamSig 0))) ∧
     (∃ endSt,
       Jvm.runJvmRes selHandleBaseHooks 40
-        ComposableSingletons_SelectionHandleKt_lambda__1272467086_lambda_0_prog
+        ComposableSingletons_SelectionHandleKt__get_lambda__1272467086__lambda_0_prog
         (initComposeState [(0, .ext .composer), (1, .i32 0)] selHandleLambdaInitHeap) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = []) :=

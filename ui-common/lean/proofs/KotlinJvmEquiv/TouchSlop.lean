@@ -114,7 +114,7 @@ def dragLeafHooks : Jvm.JvmHooks GestureExt GestureHeap :=
       | "com/alexvanyo/composelife/ui/util/CustomDragGestureDetectorKt", "detectDragGestures",
           "(Landroidx/compose/ui/input/pointer/PointerInputScope;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
           cont :: onDrag :: onCancel :: onEnd :: onStart :: excl :: scope :: rest =>
-        match Jvm.runJvmResFast gestureBaseHooks 35 CustomDragGestureDetectorKt_detectDragGestures_prog 0
+        match Jvm.runJvmResFast gestureBaseHooks 90 CustomDragGestureDetectorKt_detectDragGestures_prog 0
             CustomDragGestureDetectorKt_detectDragGestures_prog
             (initGestureJvmState
               [(0, scope), (1, excl), (2, onStart), (3, onEnd), (4, onCancel), (5, onDrag), (6, cont)]

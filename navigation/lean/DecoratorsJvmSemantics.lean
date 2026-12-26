@@ -753,10 +753,10 @@ def decBaseHooks : Jvm.JvmHooks DecExt DecHeap where
           "(Landroidx/navigation3/runtime/NavEntry;)Lkotlin/jvm/functions/Function2;",
           .ext (.navEntry eid _ _) :: rest =>
         .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda2 bsmArg eid) :: rest })
-      | "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/ComposableSingletons$SceneSetupNavEntryDecoratorKt.lambda_1959066646$lambda$0:(Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;",
+      | "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/ComposableSingletons$SceneSetupNavEntryDecoratorKt._get_lambda_1959066646_$lambda$0:(Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;",
           "()Lkotlin/jvm/functions/Function3;", rest =>
         .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda3 bsmArg none) :: rest })
-      | "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/ComposableSingletons$SharedEntryInSceneNavEntryDecoratorKt.lambda__252068992$lambda$0:(Landroidx/navigation3/runtime/NavEntry;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;",
+      | "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/ComposableSingletons$SharedEntryInSceneNavEntryDecoratorKt._get_lambda__252068992_$lambda$0:(Landroidx/navigation3/runtime/NavEntry;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;",
           "()Lkotlin/jvm/functions/Function3;", rest =>
         .inl (some { st with pc := st.pc + 1, stack := .ext (.lambda3 bsmArg none) :: rest })
       | "REF_invokeStatic com/alexvanyo/composelife/navigation3/scene/SceneSetupNavEntryDecorator._init_$lambda$0:(Ljava/util/Map;Ljava/lang/Object;)Lkotlin/Unit;",

@@ -1317,7 +1317,7 @@ theorem anchoredDraggable2DNode_drag_and_onDragStopped_equiv
     let hp' := { hp with anchoredDragSuspends := suspends }
     let expRet : DragNodeVal := if suspends then .ext .coroutineSuspended else .ext .unitObj
     (∃ endSt,
-      Jvm.runJvmRes dragNodeHooks1 35 AnchoredDraggable2DNode_drag_prog
+      Jvm.runJvmRes dragNodeHooks1 55 AnchoredDraggable2DNode_drag_prog
         (dragNodeInitState [(0, .heapRef 0), (1, .ext (.fn2 "forEach")), (2, .ext (.continuation 1))]
           hp' jh) = some (expRet, endSt) ∧
       endSt.heap.anchoredDragCalls = hp.anchoredDragCalls + 1 ∧
@@ -1888,7 +1888,7 @@ theorem dragGestureNode_initPointerInput_1_init_and_invoke_equiv
         (dragNodeInitState [(0, .heapRef 0), (1, .heapRef 5)] hp jhInit) = some (.unit, endSt) ∧
       endSt.jvmHeap.readField? (.heapRef 0) "this$0" = some (.heapRef 5)) ∧
     (∃ endSt,
-      Jvm.runJvmRes dragNodeHooks1 60 DragGestureNode_initializePointerInputNode_1_invoke_prog
+      Jvm.runJvmRes dragNodeHooks1 135 DragGestureNode_initializePointerInputNode_1_invoke_prog
         (dragNodeInitState [(0, .heapRef 0), (1, .ext (.pointerInputScope 1)),
                             (2, .ext (.continuation 1))] hp' jhInv) = some (expRet, endSt) ∧
       endSt.heap.coroutineScopeCalls = hp.coroutineScopeCalls + 1) := by

@@ -199,7 +199,7 @@ private theorem step_checkNotNullParameter
         ⟨pc0, .str tag :: v :: stk, locs, jh, ()⟩ =
       Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, ()⟩ := by
   refine Jvm.runJvmResFast_invokestatic_step hooks ?_
-  simp [Jvm.stepInvokeStaticGeneric, hn]
+  exact Jvm.stepInvokeStatic_intrinsics_checkNotNullParam hooks hn
 
 private theorem step_intOffsetCtor
     (c : UInt64 → Float32) (d : Float32 → Float32)
@@ -248,7 +248,7 @@ private theorem step_pairGetFirst
         ⟨pc0, .pair a b :: stk, locs, jh, ()⟩ =
       Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, a :: stk, locs, jh, ()⟩ := by
   refine Jvm.runJvmResFast_invokevirtual_step hooks ?_
-  simp [Jvm.stepInvokeVirtualGeneric]
+  rfl
 
 private theorem step_pairGetSecond
     (hooks : Jvm.JvmHooks GeomExt Unit)
@@ -259,7 +259,7 @@ private theorem step_pairGetSecond
         ⟨pc0, .pair a b :: stk, locs, jh, ()⟩ =
       Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, b :: stk, locs, jh, ()⟩ := by
   refine Jvm.runJvmResFast_invokevirtual_step hooks ?_
-  simp [Jvm.stepInvokeVirtualGeneric]
+  rfl
 
 private theorem step_checkcastNumberBoxedInt
     (c : UInt64 → Float32) (d : Float32 → Float32)
@@ -284,7 +284,7 @@ private theorem step_numberIntValueBoxedInt
         ⟨pc0, .boxedInt x :: stk, locs, jh, ()⟩ =
       Jvm.runJvmResFast hooks f prog (pc + 1) rest ⟨pc + 1, .i32 x :: stk, locs, jh, ()⟩ := by
   refine Jvm.runJvmResFast_invokevirtual_step hooks ?_
-  simp [Jvm.stepInvokeVirtualGeneric]
+  rfl
 
 private theorem step_integerValueOf
     (c : UInt64 → Float32) (d : Float32 → Float32)
@@ -295,7 +295,7 @@ private theorem step_integerValueOf
         ⟨pc0, .i32 x :: stk, locs, jh, ()⟩ =
       Jvm.runJvmResFast (mkGeomHooks c d) f prog (pc + 1) rest ⟨pc + 1, .boxedInt x :: stk, locs, jh, ()⟩ := by
   refine Jvm.runJvmResFast_invokestatic_step (mkGeomHooks c d) ?_
-  simp [Jvm.stepInvokeStaticGeneric, JvmVal.asI32?]
+  rfl
 
 private theorem step_tuplesTo
     (c : UInt64 → Float32) (d : Float32 → Float32)
@@ -306,7 +306,7 @@ private theorem step_tuplesTo
         ⟨pc0, b :: a :: stk, locs, jh, ()⟩ =
       Jvm.runJvmResFast (mkGeomHooks c d) f prog (pc + 1) rest ⟨pc + 1, .pair a b :: stk, locs, jh, ()⟩ := by
   refine Jvm.runJvmResFast_invokestatic_step (mkGeomHooks c d) ?_
-  simp [Jvm.stepInvokeStaticGeneric, stepIntOffsetStatic]
+  rfl
 
 private theorem u64_eq_of_toBitVec {a b : UInt64} (h : a.toBitVec = b.toBitVec) : a = b := by
   cases a; cases b; cases h; rfl
@@ -423,7 +423,7 @@ private theorem step_mathAbs
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
         ⟨pc + 1, .i32 (if x.toBitVec.slt 0#32 then -x else x) :: stk, locs, jh, ()⟩ := by
   refine Jvm.runJvmResFast_invokestatic_step geomHooks ?_
-  simp [Jvm.stepInvokeStaticGeneric, JvmVal.asI32?]
+  rfl
 
 private theorem step_mathMax
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {a b : UInt32}
@@ -434,7 +434,7 @@ private theorem step_mathMax
       Jvm.runJvmResFast geomHooks f prog (pc + 1) rest
         ⟨pc + 1, .i32 (if a.toBitVec.slt b.toBitVec then b else a) :: stk, locs, jh, ()⟩ := by
   refine Jvm.runJvmResFast_invokestatic_step geomHooks ?_
-  simp [Jvm.stepInvokeStaticGeneric, JvmVal.asI32?]
+  rfl
 
 private theorem step_idiv4
     {f pc pc0 : Nat} {prog rest : List JvmInstr} {a : UInt32}
@@ -803,7 +803,6 @@ theorem toRingIndex_equiv_of_bounded (x y : Int32)
             (if y.toUInt32.toBitVec.slt 0#32 then -y.toUInt32 else y.toUInt32).toBitVec then
           if y.toUInt32.toBitVec.slt 0#32 then -y.toUInt32 else y.toUInt32
         else if x.toUInt32.toBitVec.slt 0#32 then -x.toUInt32 else x.toUInt32) = ring32 := rfl
-    have h1nz : ((1 : UInt32) == 0) = false := rfl
     apply hold_subst (P := fun z => ∃ st', z = some (JvmVal.i32 idx.toUInt32, st'))
     · geom_step_chunk
       rw [step_getCompanionZero geomHooks rfl hs, step_getZeroVal, step_intOffsetEq0]
@@ -819,14 +818,10 @@ theorem toRingIndex_equiv_of_bounded (x y : Int32)
       geom_step_chunk
       simp only [unpackIntOffsetX_eq, unpackIntOffsetY_eq, hxPack, hyPack]
       rw [hringDef]
-      rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl), Jvm.evalResBranchInstrCons_if_icmpne]
+      rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl), Jvm.evalResBranchInstrCons_if_icmpeq]
       rw [← hMaxU, ← hMinU, ← hQU, ← hQ1U, ← hQ2U, ← hQ3U, ← hChkU]
-      simp only [beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      geom_step_chunk
-      rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl), Jvm.evalResBranchInstrCons_goto]
+      simp only [beq_self_eq_true, ↓reduceIte]
       geom_norm_run_args
-      rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl), Jvm.evalResBranchInstrCons_ifne]
-      simp only [h1nz, Bool.not_false, ↓reduceIte]
       geom_step_chunk
       rw [step_intOffsetGetY]
       simp only [unpackIntOffsetY_eq, hyPack]
@@ -912,14 +907,10 @@ theorem toRingIndex_equiv_of_bounded (x y : Int32)
           rw [step_intOffsetGetX]
           simp only [unpackIntOffsetX_eq, hxPack]
           geom_step_chunk
-          rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl), Jvm.evalResBranchInstrCons_if_icmpne]
+          rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl), Jvm.evalResBranchInstrCons_if_icmpeq]
           rw [← u32_neg, beq_int32_toUInt32, hb4]
-          simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          geom_step_chunk
-          rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl), Jvm.evalResBranchInstrCons_goto]
+          simp only [↓reduceIte]
           geom_norm_run_args
-          rw [Jvm.runJvmResFast_at_branch_cons _ (hbr := rfl), Jvm.evalResBranchInstrCons_ifne]
-          simp only [h1nz, Bool.not_false, ↓reduceIte]
           geom_step_chunk
           rw [step_intOffsetGetY]
           simp only [unpackIntOffsetY_eq, hyPack]
@@ -1074,6 +1065,26 @@ private theorem res_if_icmpne {f pc target : Nat} {prog : List JvmInstr} {a b : 
   rw [hget]
   dsimp only [Jvm.JvmVal.asI32?]
   cases (a == b) <;> rfl
+
+private theorem res_if_icmpeq {f pc target : Nat} {prog : List JvmInstr} {a b : UInt32}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
+    (hget : prog[pc]? = some (.if_icmpeq target)) :
+    Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
+      Jvm.runJvmRes geomHooks f prog ⟨if (a == b) then target else pc + 1, stk, locs, jh, ()⟩ := by
+  conv => lhs; unfold Jvm.runJvmRes
+  rw [hget]
+  dsimp only [Jvm.JvmVal.asI32?]
+  cases (a == b) <;> rfl
+
+private theorem res_if_icmplt {f pc target : Nat} {prog : List JvmInstr} {a b : UInt32}
+    {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
+    (hget : prog[pc]? = some (.if_icmplt target)) :
+    Jvm.runJvmRes geomHooks (f + 1) prog ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, ()⟩ =
+      Jvm.runJvmRes geomHooks f prog ⟨if a.toBitVec.slt b.toBitVec then target else pc + 1, stk, locs, jh, ()⟩ := by
+  conv => lhs; unfold Jvm.runJvmRes
+  rw [hget]
+  dsimp only [Jvm.JvmVal.asI32?]
+  cases a.toBitVec.slt b.toBitVec <;> rfl
 
 private theorem res_if_icmpge {f pc target : Nat} {prog : List JvmInstr} {a b : UInt32}
     {stk : List JvmVal} {locs : Nat → JvmVal} {jh : Jvm.JvmHeap GeomExt}
@@ -1432,128 +1443,112 @@ theorem toRingOffset_equiv (idx : Int32) (jh : Jvm.JvmHeap GeomExt := {})
         else if idx < ringMax then some (packOffset (-ring) (ring - idx + ringQ3))
         else none
       else none).map (JvmVal.i64 : UInt64 → JvmVal)
-    rw [res_if_icmpne (prog := prog) (pc := 75) (target := 78) rfl, beq_int32_toUInt32]
+    rw [res_if_icmpeq (prog := prog) (pc := 75) (target := 81) rfl, beq_int32_toUInt32]
     by_cases hchk : ringMax = ringQ3 + ringQ
     · have hchkB : (ringMax == ringQ3 + ringQ) = true := beq_iff_eq.mpr hchk
-      simp only [hchkB, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      -- pc 76: iconst 1, pc 77: goto 79, pc 79: ifne 85
-      rw [res_iconst (prog := prog) (pc := 76) rfl]
-      rw [res_goto (prog := prog) (pc := 77) (target := 79) rfl]
-      rw [res_ifne (prog := prog) (pc := 79) (target := 85) rfl]
-      simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.not_false, ↓reduceIte]
-      -- pc 85..86: iload 0, iload 5
-      rw [res_iload (prog := prog) (pc := 85) rfl, hl0]
-      rw [res_iload (prog := prog) (pc := 86) rfl, hl5]
-      rw [res_if_icmpge (prog := prog) (pc := 87) (target := 117) rfl, int32_slt_iff_lt]
+      simp only [hchkB, ↓reduceIte]
+      -- pc 81..82: iload 0, iload 5
+      rw [res_iload (prog := prog) (pc := 81) rfl, hl0]
+      rw [res_iload (prog := prog) (pc := 82) rfl, hl5]
+      rw [res_if_icmpge (prog := prog) (pc := 83) (target := 113) rfl, int32_slt_iff_lt]
       by_cases c1 : idx < ringQ1
       · simp only [c1, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        -- pc 88..97 (10 instrs): iload 1, ineg, iload 0, iadd, iload 2, isub, istore 8, iload 1, ineg, istore 9
-        rw [res_iload (prog := prog) (pc := 88) rfl, hl1]
-        rw [res_ineg (prog := prog) (pc := 89) rfl]
-        rw [res_iload (prog := prog) (pc := 90) rfl, hl0]
-        rw [res_iadd (prog := prog) (pc := 91) rfl]
-        rw [res_iload (prog := prog) (pc := 92) rfl, hl2]
-        rw [res_isub (prog := prog) (pc := 93) rfl]
-        rw [res_istore (prog := prog) (pc := 94) rfl]
-        rw [res_iload (prog := prog) (pc := 95) rfl, show Jvm.setLocal locs75 8 _ 1 = .i32 ring.toUInt32 by simp [Jvm.setLocal, hl1]]
-        rw [res_ineg (prog := prog) (pc := 96) rfl]
-        rw [res_istore (prog := prog) (pc := 97) rfl]
-        rw [res_packIntOffset_block (f := 43) (pc := 98) (prog := prog) (tail := prog.drop 116)
+        -- pc 84..93 (10 instrs): iload 1, ineg, iload 0, iadd, iload 2, isub, istore 8, iload 1, ineg, istore 9
+        rw [res_iload (prog := prog) (pc := 84) rfl, hl1]
+        rw [res_ineg (prog := prog) (pc := 85) rfl]
+        rw [res_iload (prog := prog) (pc := 86) rfl, hl0]
+        rw [res_iadd (prog := prog) (pc := 87) rfl]
+        rw [res_iload (prog := prog) (pc := 88) rfl, hl2]
+        rw [res_isub (prog := prog) (pc := 89) rfl]
+        rw [res_istore (prog := prog) (pc := 90) rfl]
+        rw [res_iload (prog := prog) (pc := 91) rfl, show Jvm.setLocal locs75 8 _ 1 = .i32 ring.toUInt32 by simp [Jvm.setLocal, hl1]]
+        rw [res_ineg (prog := prog) (pc := 92) rfl]
+        rw [res_istore (prog := prog) (pc := 93) rfl]
+        rw [res_packIntOffset_block (f := 46) (pc := 94) (prog := prog) (tail := prog.drop 112)
             (x := -ring + idx - ringMin) (y := -ring)
             (by simp [Jvm.setLocal])
             (by simp [Jvm.setLocal]) rfl]
-        rw [res_goto (prog := prog) (pc := 116) (target := 217) rfl,
-          res_lreturn (prog := prog) (pc := 217) rfl]
+        rw [res_goto (prog := prog) (pc := 112) (target := 209) rfl,
+          res_lreturn (prog := prog) (pc := 209) rfl]
         rfl
       · simp only [c1, decide_false, Bool.not_false, ↓reduceIte]
-        -- pc 117..118: iload 0, iload 6
-        rw [res_iload (prog := prog) (pc := 117) rfl, hl0]
-        rw [res_iload (prog := prog) (pc := 118) rfl, hl6]
-        rw [res_if_icmpge (prog := prog) (pc := 119) (target := 148) rfl, int32_slt_iff_lt]
+        -- pc 113..114: iload 0, iload 6
+        rw [res_iload (prog := prog) (pc := 113) rfl, hl0]
+        rw [res_iload (prog := prog) (pc := 114) rfl, hl6]
+        rw [res_if_icmpge (prog := prog) (pc := 115) (target := 144) rfl, int32_slt_iff_lt]
         by_cases c2 : idx < ringQ2
         · simp only [c2, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          -- pc 120..128 (9 instrs): iload 1, istore 8, iload 1, ineg, iload 0, iadd, iload 5, isub, istore 9
-          rw [res_iload (prog := prog) (pc := 120) rfl, hl1]
-          rw [res_istore (prog := prog) (pc := 121) rfl]
-          rw [res_iload (prog := prog) (pc := 122) rfl, show Jvm.setLocal locs75 8 _ 1 = .i32 ring.toUInt32 by simp [Jvm.setLocal, hl1]]
-          rw [res_ineg (prog := prog) (pc := 123) rfl]
-          rw [res_iload (prog := prog) (pc := 124) rfl, show Jvm.setLocal locs75 8 _ 0 = .i32 idx.toUInt32 by simp [Jvm.setLocal, hl0]]
-          rw [res_iadd (prog := prog) (pc := 125) rfl]
-          rw [res_iload (prog := prog) (pc := 126) rfl, show Jvm.setLocal locs75 8 _ 5 = .i32 ringQ1.toUInt32 by simp [Jvm.setLocal, hl5]]
-          rw [res_isub (prog := prog) (pc := 127) rfl]
-          rw [res_istore (prog := prog) (pc := 128) rfl]
-          rw [res_packIntOffset_block (f := 41) (pc := 129) (prog := prog) (tail := prog.drop 147)
+          -- pc 116..124 (9 instrs): iload 1, istore 8, iload 1, ineg, iload 0, iadd, iload 5, isub, istore 9
+          rw [res_iload (prog := prog) (pc := 116) rfl, hl1]
+          rw [res_istore (prog := prog) (pc := 117) rfl]
+          rw [res_iload (prog := prog) (pc := 118) rfl, show Jvm.setLocal locs75 8 _ 1 = .i32 ring.toUInt32 by simp [Jvm.setLocal, hl1]]
+          rw [res_ineg (prog := prog) (pc := 119) rfl]
+          rw [res_iload (prog := prog) (pc := 120) rfl, show Jvm.setLocal locs75 8 _ 0 = .i32 idx.toUInt32 by simp [Jvm.setLocal, hl0]]
+          rw [res_iadd (prog := prog) (pc := 121) rfl]
+          rw [res_iload (prog := prog) (pc := 122) rfl, show Jvm.setLocal locs75 8 _ 5 = .i32 ringQ1.toUInt32 by simp [Jvm.setLocal, hl5]]
+          rw [res_isub (prog := prog) (pc := 123) rfl]
+          rw [res_istore (prog := prog) (pc := 124) rfl]
+          rw [res_packIntOffset_block (f := 44) (pc := 125) (prog := prog) (tail := prog.drop 143)
               (x := ring) (y := -ring + idx - ringQ1)
               (by simp [Jvm.setLocal])
               (by simp [Jvm.setLocal]) rfl]
-          rw [res_goto (prog := prog) (pc := 147) (target := 217) rfl,
-            res_lreturn (prog := prog) (pc := 217) rfl]
+          rw [res_goto (prog := prog) (pc := 143) (target := 209) rfl,
+            res_lreturn (prog := prog) (pc := 209) rfl]
           rfl
         · simp only [c2, decide_false, Bool.not_false, ↓reduceIte]
-          -- pc 148..149: iload 0, iload 7
-          rw [res_iload (prog := prog) (pc := 148) rfl, hl0]
-          rw [res_iload (prog := prog) (pc := 149) rfl, hl7]
-          rw [res_if_icmpge (prog := prog) (pc := 150) (target := 178) rfl, int32_slt_iff_lt]
+          -- pc 144..145: iload 0, iload 7
+          rw [res_iload (prog := prog) (pc := 144) rfl, hl0]
+          rw [res_iload (prog := prog) (pc := 145) rfl, hl7]
+          rw [res_if_icmpge (prog := prog) (pc := 146) (target := 174) rfl, int32_slt_iff_lt]
           by_cases c3 : idx < ringQ3
           · simp only [c3, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-            -- pc 151..158 (8 instrs): iload 1, iload 0, isub, iload 6, iadd, istore 8, iload 1, istore 9
-            rw [res_iload (prog := prog) (pc := 151) rfl, hl1]
-            rw [res_iload (prog := prog) (pc := 152) rfl, hl0]
-            rw [res_isub (prog := prog) (pc := 153) rfl]
-            rw [res_iload (prog := prog) (pc := 154) rfl, hl6]
-            rw [res_iadd (prog := prog) (pc := 155) rfl]
-            rw [res_istore (prog := prog) (pc := 156) rfl]
-            rw [res_iload (prog := prog) (pc := 157) rfl, show Jvm.setLocal locs75 8 _ 1 = .i32 ring.toUInt32 by simp [Jvm.setLocal, hl1]]
-            rw [res_istore (prog := prog) (pc := 158) rfl]
-            rw [res_packIntOffset_block (f := 39) (pc := 159) (prog := prog) (tail := prog.drop 177)
+            -- pc 147..154 (8 instrs): iload 1, iload 0, isub, iload 6, iadd, istore 8, iload 1, istore 9
+            rw [res_iload (prog := prog) (pc := 147) rfl, hl1]
+            rw [res_iload (prog := prog) (pc := 148) rfl, hl0]
+            rw [res_isub (prog := prog) (pc := 149) rfl]
+            rw [res_iload (prog := prog) (pc := 150) rfl, hl6]
+            rw [res_iadd (prog := prog) (pc := 151) rfl]
+            rw [res_istore (prog := prog) (pc := 152) rfl]
+            rw [res_iload (prog := prog) (pc := 153) rfl, show Jvm.setLocal locs75 8 _ 1 = .i32 ring.toUInt32 by simp [Jvm.setLocal, hl1]]
+            rw [res_istore (prog := prog) (pc := 154) rfl]
+            rw [res_packIntOffset_block (f := 42) (pc := 155) (prog := prog) (tail := prog.drop 173)
                 (x := ring - idx + ringQ2) (y := ring)
                 (by simp [Jvm.setLocal])
                 (by simp [Jvm.setLocal]) rfl]
-            rw [res_goto (prog := prog) (pc := 177) (target := 217) rfl,
-              res_lreturn (prog := prog) (pc := 217) rfl]
+            rw [res_goto (prog := prog) (pc := 173) (target := 209) rfl,
+              res_lreturn (prog := prog) (pc := 209) rfl]
             rfl
           · simp only [c3, decide_false, Bool.not_false, ↓reduceIte]
-            -- pc 178..179: iload 0, iload 3
-            rw [res_iload (prog := prog) (pc := 178) rfl, hl0]
-            rw [res_iload (prog := prog) (pc := 179) rfl, hl3]
-            rw [res_if_icmpge (prog := prog) (pc := 180) (target := 183) rfl, int32_slt_iff_lt]
+            -- pc 174..175: iload 0, iload 3
+            rw [res_iload (prog := prog) (pc := 174) rfl, hl0]
+            rw [res_iload (prog := prog) (pc := 175) rfl, hl3]
+            rw [res_if_icmplt (prog := prog) (pc := 176) (target := 182) rfl, int32_slt_iff_lt]
             by_cases c4 : idx < ringMax
-            · simp only [c4, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-              -- pc 181: iconst 1, pc 182: goto 184, pc 184: ifne 190
-              rw [res_iconst (prog := prog) (pc := 181) rfl]
-              rw [res_goto (prog := prog) (pc := 182) (target := 184) rfl]
-              rw [res_ifne (prog := prog) (pc := 184) (target := 190) rfl]
-              simp only [show ((1 : UInt32) == 0) = false from rfl, Bool.not_false, ↓reduceIte]
-              -- pc 190..198 (9 instrs): iload 1, ineg, istore 8, iload 1, iload 0, isub, iload 7, iadd, istore 9
-              rw [res_iload (prog := prog) (pc := 190) rfl, hl1]
-              rw [res_ineg (prog := prog) (pc := 191) rfl]
-              rw [res_istore (prog := prog) (pc := 192) rfl]
-              rw [res_iload (prog := prog) (pc := 193) rfl, show Jvm.setLocal locs75 8 _ 1 = .i32 ring.toUInt32 by simp [Jvm.setLocal, hl1]]
-              rw [res_iload (prog := prog) (pc := 194) rfl, show Jvm.setLocal locs75 8 _ 0 = .i32 idx.toUInt32 by simp [Jvm.setLocal, hl0]]
-              rw [res_isub (prog := prog) (pc := 195) rfl]
-              rw [res_iload (prog := prog) (pc := 196) rfl, show Jvm.setLocal locs75 8 _ 7 = .i32 ringQ3.toUInt32 by simp [Jvm.setLocal, hl7]]
-              rw [res_iadd (prog := prog) (pc := 197) rfl]
-              rw [res_istore (prog := prog) (pc := 198) rfl]
-              rw [res_packIntOffset_block (f := 32) (pc := 199) (prog := prog) (tail := prog.drop 217)
+            · simp only [c4, decide_true, ↓reduceIte]
+              -- pc 182..190 (9 instrs): iload 1, ineg, istore 8, iload 1, iload 0, isub, iload 7, iadd, istore 9
+              rw [res_iload (prog := prog) (pc := 182) rfl, hl1]
+              rw [res_ineg (prog := prog) (pc := 183) rfl]
+              rw [res_istore (prog := prog) (pc := 184) rfl]
+              rw [res_iload (prog := prog) (pc := 185) rfl, show Jvm.setLocal locs75 8 _ 1 = .i32 ring.toUInt32 by simp [Jvm.setLocal, hl1]]
+              rw [res_iload (prog := prog) (pc := 186) rfl, show Jvm.setLocal locs75 8 _ 0 = .i32 idx.toUInt32 by simp [Jvm.setLocal, hl0]]
+              rw [res_isub (prog := prog) (pc := 187) rfl]
+              rw [res_iload (prog := prog) (pc := 188) rfl, show Jvm.setLocal locs75 8 _ 7 = .i32 ringQ3.toUInt32 by simp [Jvm.setLocal, hl7]]
+              rw [res_iadd (prog := prog) (pc := 189) rfl]
+              rw [res_istore (prog := prog) (pc := 190) rfl]
+              rw [res_packIntOffset_block (f := 38) (pc := 191) (prog := prog) (tail := prog.drop 209)
                   (x := -ring) (y := ring - idx + ringQ3)
                   (by simp [Jvm.setLocal])
                   (by simp [Jvm.setLocal]) rfl]
-              rw [res_lreturn (prog := prog) (pc := 217) rfl]
+              rw [res_lreturn (prog := prog) (pc := 209) rfl]
               rfl
-            · simp only [c4, decide_false, Bool.not_false, ↓reduceIte]
-              -- pc 183: iconst 0, pc 184: ifne 190 (fallthrough), pc 185..189: throw IllegalStateException
-              rw [res_iconst (prog := prog) (pc := 183) rfl]
-              rw [res_ifne (prog := prog) (pc := 184) (target := 190) rfl]
-              simp only [beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-              rw [res_newClass_ise_traps (f := 55) (pc := 185) (prog := prog) rfl rfl rfl rfl rfl]
+            · simp only [c4, decide_false, Bool.false_eq_true, ↓reduceIte]
+              -- pc 177..181: throw IllegalStateException
+              rw [res_newClass_ise_traps (f := 60) (pc := 177) (prog := prog) rfl rfl rfl rfl rfl]
               rfl
     · have hchkB : (ringMax == ringQ3 + ringQ) = false := beq_false_of_ne hchk
-      simp only [hchkB, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-      -- pc 78: iconst 0, pc 79: ifne 85 (fallthrough), pc 80..84: throw IllegalStateException
-      rw [res_iconst (prog := prog) (pc := 78) rfl]
-      rw [res_ifne (prog := prog) (pc := 79) (target := 85) rfl]
-      simp only [beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      rw [res_newClass_ise_traps (f := 70) (pc := 80) (prog := prog) rfl rfl rfl rfl rfl]
+      simp only [hchkB, Bool.false_eq_true, ↓reduceIte]
+      -- pc 76..80: throw IllegalStateException
+      rw [res_newClass_ise_traps (f := 72) (pc := 76) (prog := prog) rfl rfl rfl rfl rfl]
       rfl
 
 private theorem toRingOffsetMath_coord_bounds (n : Int) (hn : 0 ≤ n)

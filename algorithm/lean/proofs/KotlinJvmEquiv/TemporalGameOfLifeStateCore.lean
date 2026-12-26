@@ -488,6 +488,9 @@ private def tgsBaseHooks : Jvm.JvmHooks TgsExt TgsHeap where
       .inl (some { st with pc := st.pc + 1, stack := .ext .coroutineSuspended :: rest })
     | "kotlin/ResultKt", "throwOnFailure", "(Ljava/lang/Object;)V", _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "kotlin/coroutines/jvm/internal/SpillingKt", "nullOutSpilledVariable",
+        "(Ljava/lang/Object;)Ljava/lang/Object;", _ :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .null :: rest })
     | "kotlinx/serialization/internal/PluginExceptionsKt", "throwMissingFieldException",
         "(IILkotlinx/serialization/descriptors/SerialDescriptor;)V", _ :: _ :: _ :: _ =>
       .inr none
@@ -2276,8 +2279,15 @@ theorem temporalGameOfLifeStateKt_isRunning_running_equiv (sid : Nat) (avg : Flo
 
 theorem temporalGameOfLifeStateKt_isRunning_unknown_throws (sid : Nat) (hp : TgsHeap) :
     let hp0 : TgsHeap := { hp with statusOf := fun _ => .ext .otherStatus }
+    let throwNoWhen : Jvm.JvmThrowHook TgsExt TgsHeap := fun st instr =>
+      match instr with
+      | .invokestatic "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt"
+          "throwNoWhenBranchMatchedException" "(Ljava/lang/Object;)Ljava/lang/Void;" =>
+        let (exAddr, jh') := st.jvmHeap.alloc (.instance "kotlin/NoWhenBranchMatchedException" [])
+        some (.heapRef exAddr, jh', st.heap)
+      | _ => none
     ∃ endSt,
-      Jvm.runJvmResWithHandlers tgsBaseHooks [] (fun _ _ => none) 30
+      Jvm.runJvmResWithHandlers tgsBaseHooks [] throwNoWhen 30
         TemporalGameOfLifeStateKt_isRunning_prog
         (tgsInitJvmState [(0, .ext (.temporalStateVal sid))] hp0 {}) =
         some (.thrown (.heapRef 0), endSt) ∧
@@ -2777,7 +2787,7 @@ theorem temporalGameOfLifeStateMutator_update_initial_suspends_equiv
     (algId clkId dispId stateId contId : Nat) (hp : TgsHeap) :
     let hp0 : TgsHeap := { hp with evolveResult := .ext .coroutineSuspended }
     ∃ endSt,
-      Jvm.runJvmRes tgsHooks1 80 TemporalGameOfLifeStateMutator_update_prog
+      Jvm.runJvmRes tgsHooks1 100 TemporalGameOfLifeStateMutator_update_prog
         (tgsInitJvmState [(0, .heapRef 0), (1, .ext (.continuationVal contId))]
           hp0 (tgsMkMutatorHeap algId clkId dispId stateId)) =
         some (.ext .coroutineSuspended, endSt) ∧
@@ -2798,10 +2808,11 @@ theorem temporalGameOfLifeStateMutator_update_resume_throws_kotlinNothing
              ("clock", .ext (.clockVal clkId)),
              ("gameOfLifeAlgorithm", .ext (.algorithmVal algId))],
           .instance "com/alexvanyo/composelife/model/TemporalGameOfLifeStateMutator$update$1"
-            [("this$0", .heapRef 0), ("result", .unit), ("label", .i32 0x80000001)]
+            [("this$0", .heapRef 0), ("result", .unit), ("label", .i32 0x80000001),
+             ("L$0", .null), ("L$1", .null), ("L$2", .null)]
         ] }
     ∃ endSt,
-      Jvm.runJvmResWithHandlers tgsHooks1 [] (fun _ _ => none) 60
+      Jvm.runJvmResWithHandlers tgsHooks1 [] (fun _ _ => none) 80
         TemporalGameOfLifeStateMutator_update_prog
         (tgsInitJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh) =
         some (.thrown (.heapRef 2), endSt) ∧

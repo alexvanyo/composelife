@@ -1925,8 +1925,8 @@ theorem currentShape_roundRectangle_clinit_equiv
       Sum.inl (some (⟨pc + 1, rest, locs, jh1, ()⟩ : PState)) else Sum.inr none) = _
     rw [hgetComp]; rfl
   obtain ⟨jh2, hjh2⟩ : ∃ jh2,
-      (jh1.setStatic clsRoundRect "Companion" (.heapRef compAddr)).setStatic clsRoundRect "$stable" (.i32 8) = jh2 := ⟨_, rfl⟩
-  have hsz2 : jh2.objects.size = arrAddr := by rw [← hjh2, jvmHeap_setStatic_size, jvmHeap_setStatic_size, hsz1]
+      jh1.setStatic clsRoundRect "Companion" (.heapRef compAddr) = jh2 := ⟨_, rfl⟩
+  have hsz2 : jh2.objects.size = arrAddr := by rw [← hjh2, jvmHeap_setStatic_size, hsz1]
   obtain ⟨jh3, hjh3⟩ : ∃ jh3,
       (⟨jh2.objects.push (.objArray "kotlin/Lazy" (Array.replicate (UInt32.toNat 3) .null)), jh2.statics⟩ : Jvm.JvmHeap PrefExt) = jh3 := ⟨_, rfl⟩
   have hgetArr0 : jh3.get? arrAddr = some (.objArray "kotlin/Lazy" #[.null, .null, .null]) := by
@@ -1945,8 +1945,7 @@ theorem currentShape_roundRectangle_clinit_equiv
   have hpub5 : jh5.getStatic? "kotlin/LazyThreadSafetyMode" "PUBLICATION" = some pubModeVal := by
     rw [← hjh5, jvmHeap_getStatic_set, ← hjh4, jvmHeap_getStatic_set, ← hjh3]
     change jh2.getStatic? _ _ = _
-    rw [← hjh2, jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide),
-      jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide), ← hjh1]
+    rw [← hjh2, jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide), ← hjh1]
     exact hpub
   let fnObj : Jvm.HeapObj PrefExt := .instance "kotlin/jvm/functions/Function0"
     [("target", .str "REF_invokeStatic com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle._childSerializers$_anonymous_:()Lkotlinx/serialization/KSerializer;")]
@@ -1978,22 +1977,13 @@ theorem currentShape_roundRectangle_clinit_equiv
     change jh5.getStatic? _ _ = _
     rw [← hjh5, jvmHeap_getStatic_set, ← hjh4, jvmHeap_getStatic_set, ← hjh3]
     change jh2.getStatic? _ _ = _
-    rw [← hjh2, jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
-    exact jvmHeap_getStatic_setStatic_same _ _ _ _
-  have hstatStab8 : jh8.getStatic? clsRoundRect "$stable" = some (.i32 8) := by
-    rw [← hjh8, jvmHeap_getStatic_set, ← hjh7]
-    change jh6.getStatic? _ _ = _
-    rw [← hjh6]
-    change jh5.getStatic? _ _ = _
-    rw [← hjh5, jvmHeap_getStatic_set, ← hjh4, jvmHeap_getStatic_set, ← hjh3]
-    change jh2.getStatic? _ _ = _
     rw [← hjh2]
     exact jvmHeap_getStatic_setStatic_same _ _ _ _
   jvm_to_fast
   · dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl]
     jvm_auto_step 3; dsimp only; rw [hjh1]
     rw [Jvm.runJvmResFast_step_of_stepInstr shapeHooks rfl (by simp) (hcompInit _ _ _) rfl]
-    jvm_auto_step 6; simp only [nf_rrComp, nf_I]; rw [hjh2, hsz2, hjh3]
+    jvm_auto_step 4; simp only [nf_rrComp]; rw [hjh2, hsz2, hjh3]
     jvm_auto_step 3; dsimp only [setLocal]; simp only [↓reduceIte]
     rw [Jvm.runJvmResFast_step_of_stepInstr shapeHooks rfl (by simp)
       (Jvm.stepInstr_aastore shapeHooks (v := .null) (idx := 0) (jh := jh3) rfl hgetArr0 (by decide) (by decide)) rfl]
@@ -2014,11 +2004,14 @@ theorem currentShape_roundRectangle_clinit_equiv
     rw [show jh7.set arrAddr (.objArray "kotlin/Lazy"
       (#[.null, .null, .null].set (UInt32.toNat 2) (.heapRef lazyAddr) (by decide))) = jh8 from hjh8]
     jvm_auto_step
-  · simp only [nf_lazyArr]
+  · simp only [nf_lazyArr, nf_I]
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]; exact hstatComp8
-    · rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]; exact hstatStab8
+    · rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide),
+        jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
+      exact hstatComp8
     · exact jvmHeap_getStatic_setStatic_same _ _ _ _
+    · rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
+      exact jvmHeap_getStatic_setStatic_same _ _ _ _
     · rw [← hjh8]; exact Jvm.jvmHeap_get?_set_self hgetArr7
     · have hneLA : lazyAddr ≠ arrAddr := by omega
       change jh8.get? lazyAddr = some lazyObj

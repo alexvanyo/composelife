@@ -81,6 +81,7 @@ inductive AsncExt where
   | deserResult (resultId : Nat)
   | fn1 (lam : AsncLam1)
   | fn2 (lam : AsncLam2)
+  | parsedFragment (fragment : String)
   | otherObj (tag : Nat)
   deriving DecidableEq, Repr, Inhabited
 
@@ -112,9 +113,15 @@ private def asncClsNavEventInfo : String :=
 private def asncClsPrefsHolder : String :=
   "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$preferencesHolder$1$1"
 private def asncClsNavCtrlRef : String :=
-  "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$navController$1"
-private def asncClsAppStateImpl : String :=
+  "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$backstackMapSerializer$1$1"
+private def asncClsToBrowserFragRef : String :=
   "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$1$1"
+private def asncClsParseBrowserFragRef : String :=
+  "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$2$1"
+private def asncClsAppStateImpl : String :=
+  "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$3$1"
+private def asncClsNavKt : String :=
+  "com/alexvanyo/composelife/ui/app/ComposeLifeNavigationKt"
 
 private def asncClsNav : String :=
   "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation"
@@ -170,11 +177,15 @@ private def asncIsSubtypeOf (subCls supCls : String) : Bool :=
       "androidx/navigationevent/NavigationEventInfo"
   | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$preferencesHolder$1$1",
       "com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder"
-  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$navController$1",
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$backstackMapSerializer$1$1",
       "kotlin/jvm/internal/PropertyReference1Impl"
   | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$1$1",
+      "kotlin/jvm/internal/FunctionReferenceImpl"
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$2$1",
+      "kotlin/jvm/internal/FunctionReferenceImpl"
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$3$1",
       "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadedPreferences"
-  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$1$1",
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$3$1",
       "com/alexvanyo/composelife/ui/app/ComposeLifeAppState"
   | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation$CellUniverse",
       "com/alexvanyo/composelife/ui/app/ComposeLifeNavigation"
@@ -241,6 +252,7 @@ private def asncExtInstanceOf (cls : String) (e : AsncExt) : Bool :=
   | .deserResult _ => cls == asncClsDeserResult
   | .fn1 _ => cls == "kotlin/jvm/functions/Function1"
   | .fn2 _ => cls == "kotlin/jvm/functions/Function2"
+  | .parsedFragment _ => cls == "java/util/List"
   | .otherObj _ => false
 
 private def asncExtCheckCast (cls : String) (e : AsncExt) : Option AsncVal :=
@@ -335,6 +347,20 @@ private def asncStepInvokeSpecial (st : AsncState) (cls method desc : String) :
           [("owner", .classRef owner), ("name", .str name), ("signature", .str sig), ("flags", .i32 flags)])
       })
     | _ => .inr none
+  | "kotlin/jvm/internal/FunctionReferenceImpl", "<init>",
+      "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+      .i32 flags :: .str sig :: .str name :: .classRef owner :: .i32 arity :: .heapRef addr :: rest =>
+    match st.jvmHeap.get? addr with
+    | some (.instance objCls _) =>
+      .inl (some {
+        st with
+        pc := st.pc + 1
+        stack := rest
+        jvmHeap := st.jvmHeap.set addr (.instance objCls
+          [("arity", .i32 arity), ("owner", .classRef owner), ("name", .str name),
+           ("signature", .str sig), ("flags", .i32 flags)])
+      })
+    | _ => .inr none
   | "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$LoadingPreferences", "<init>", "()V",
       .heapRef addr :: rest
   | "com/alexvanyo/composelife/ui/app/ComposeLifeAppState$ErrorLoadingPreferences", "<init>", "()V",
@@ -344,7 +370,7 @@ private def asncStepInvokeSpecial (st : AsncState) (cls method desc : String) :
       if objCls == cls then .inl (some { st with pc := st.pc + 1, stack := rest })
       else .inr none
     | _ => .inr none
-  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$navController$1",
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$backstackMapSerializer$1$1",
       "<init>", "()V", .heapRef addr :: rest =>
     match st.jvmHeap.get? addr with
     | some (.instance objCls _) =>
@@ -358,6 +384,42 @@ private def asncStepInvokeSpecial (st : AsncState) (cls method desc : String) :
              ("name", .str "surrogate"),
              ("signature", .str "getSurrogate()Lcom/alexvanyo/composelife/ui/app/ComposeLifeNavigationSurrogate;"),
              ("flags", .i32 0)])
+        })
+      else .inr none
+    | _ => .inr none
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$1$1",
+      "<init>", "()V", .heapRef addr :: rest =>
+    match st.jvmHeap.get? addr with
+    | some (.instance objCls _) =>
+      if objCls == cls then
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := rest
+          jvmHeap := st.jvmHeap.set addr (.instance objCls
+            [("arity", .i32 1),
+             ("owner", .classRef asncClsNavKt),
+             ("name", .str "toBrowserFragment"),
+             ("signature", .str "toBrowserFragment(Lcom/alexvanyo/composelife/navigation/BackstackEntry;)Ljava/lang/String;"),
+             ("flags", .i32 1)])
+        })
+      else .inr none
+    | _ => .inr none
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$2$1",
+      "<init>", "()V", .heapRef addr :: rest =>
+    match st.jvmHeap.get? addr with
+    | some (.instance objCls _) =>
+      if objCls == cls then
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := rest
+          jvmHeap := st.jvmHeap.set addr (.instance objCls
+            [("arity", .i32 1),
+             ("owner", .classRef asncClsNavKt),
+             ("name", .str "parseComposeLifeBrowserFragment"),
+             ("signature", .str "parseComposeLifeBrowserFragment(Ljava/lang/String;)Ljava/util/List;"),
+             ("flags", .i32 1)])
         })
       else .inr none
     | _ => .inr none
@@ -417,6 +479,25 @@ private def asncStepInvokeSpecial (st : AsncState) (cls method desc : String) :
 private def asncStepInvokeStatic (st : AsncState) (cls method desc : String) :
     Option AsncState ⊕ Option AsncVal :=
   match cls, method, desc, st.stack with
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigationKt",
+      "toBrowserFragment",
+      "(Lcom/alexvanyo/composelife/navigation/BackstackEntry;)Ljava/lang/String;",
+      .ext (.navEntry _ entry) :: rest =>
+    let frag : String :=
+      match entry.value with
+      | .cellUniverse => ""
+      | .fullscreenSettingsList _ _ => "settings"
+      | .fullscreenSettingsDetail .algorithm _ => "settings/algorithm"
+      | .fullscreenSettingsDetail .visual _ => "settings/visual"
+      | .fullscreenSettingsDetail .patternCollections _ => "settings/pattern-collections"
+      | .fullscreenSettingsDetail .featureFlags _ => "settings/feature-flags"
+      | .deserializationInfo _ => "deserialization-info"
+    .inl (some { st with pc := st.pc + 1, stack := .str frag :: rest })
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeNavigationKt",
+      "parseComposeLifeBrowserFragment",
+      "(Ljava/lang/String;)Ljava/util/List;",
+      .str frag :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .ext (.parsedFragment frag) :: rest })
   | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt",
       "access$rememberComposeLifeAppState_qbiQJsE$lambda$0",
       "(Landroidx/compose/runtime/State;)Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences;",
@@ -625,6 +706,23 @@ private def asncStepInvokeVirtual (st : AsncState) (cls method desc : String) :
         .inl (some { st with pc := st.pc + 1, stack := .ext (.uuid tdId) :: rest })
       | _ => .inr none
     | none => .inr none
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$1$1",
+      "invoke", "(Lcom/alexvanyo/composelife/navigation/BackstackEntry;)Ljava/lang/String;",
+      .ext (.navEntry _ entry) :: .heapRef _ :: rest =>
+    let frag : String :=
+      match entry.value with
+      | .cellUniverse => ""
+      | .fullscreenSettingsList _ _ => "settings"
+      | .fullscreenSettingsDetail .algorithm _ => "settings/algorithm"
+      | .fullscreenSettingsDetail .visual _ => "settings/visual"
+      | .fullscreenSettingsDetail .patternCollections _ => "settings/pattern-collections"
+      | .fullscreenSettingsDetail .featureFlags _ => "settings/feature-flags"
+      | .deserializationInfo _ => "deserialization-info"
+    .inl (some { st with pc := st.pc + 1, stack := .str frag :: rest })
+  | "com/alexvanyo/composelife/ui/app/ComposeLifeAppKt$rememberComposeLifeAppState$2$1",
+      "invoke", "(Ljava/lang/String;)Ljava/util/List;",
+      .str frag :: .heapRef _ :: rest =>
+    .inl (some { st with pc := st.pc + 1, stack := .ext (.parsedFragment frag) :: rest })
   | _, _, _, _ => .inr none
 
 private def asncStepInvokeInterface (st : AsncState) (cls method desc : String) :
@@ -1321,7 +1419,7 @@ theorem preferencesHolder_getPreferences_equiv (prefs : LoadedPreferencesModel) 
 
 theorem navControllerRef_init_equiv :
     ∃ endSt,
-      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_navController_1_init_prog
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_backstackMapSerializer_1_1_init_prog
         (initAsncSt [(0, .heapRef 0)] { objects := #[.instance asncClsNavCtrlRef []] }) =
         some (.unit, endSt) ∧
       endSt.jvmHeap.get? 0 = some (.instance asncClsNavCtrlRef
@@ -1333,7 +1431,7 @@ theorem navControllerRef_init_equiv :
 
 theorem navControllerRef_get_equiv (dest : AppNavDest) :
     ∃ endSt,
-      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_navController_1_get_prog
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_backstackMapSerializer_1_1_get_prog
         (initAsncSt [(0, .heapRef 0), (1, .ext (.appNavVal dest))]
           { objects := #[.instance asncClsNavCtrlRef []] }) =
         some (.ext (.appNavSurrogate dest), endSt) := by
@@ -1349,16 +1447,129 @@ theorem navControllerRef_get_equiv (dest : AppNavDest) :
 
 theorem navControllerRef_clinit_equiv :
     ∃ endSt,
-      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_navController_1_clinit_prog
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_backstackMapSerializer_1_1_clinit_prog
         (initAsncSt []) = some (.unit, endSt) ∧
       endSt.jvmHeap.getStatic? asncClsNavCtrlRef "INSTANCE" = some (.heapRef 0) := by
   jvm_prove
 
-/-! ### Group 6: `ComposeLifeAppKt$rememberComposeLifeAppState$1$1` — fields, getters, & actor dispatch (9 progs) -/
+/-! ### Group 5b: `ComposeLifeAppKt$rememberComposeLifeAppState$1$1` (`toBrowserFragment` function ref, 4 progs) -/
+
+private def asncExpectedFragment : AppNavDest → String
+  | .cellUniverse => ""
+  | .fullscreenSettingsList _ _ => "settings"
+  | .fullscreenSettingsDetail .algorithm _ => "settings/algorithm"
+  | .fullscreenSettingsDetail .visual _ => "settings/visual"
+  | .fullscreenSettingsDetail .patternCollections _ => "settings/pattern-collections"
+  | .fullscreenSettingsDetail .featureFlags _ => "settings/feature-flags"
+  | .deserializationInfo _ => "deserialization-info"
+
+theorem toBrowserFragmentRef_init_equiv :
+    ∃ endSt,
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_1_1_init_prog
+        (initAsncSt [(0, .heapRef 0)] { objects := #[.instance asncClsToBrowserFragRef []] }) =
+        some (.unit, endSt) ∧
+      endSt.jvmHeap.get? 0 = some (.instance asncClsToBrowserFragRef
+        [("arity", .i32 1),
+         ("owner", .classRef asncClsNavKt),
+         ("name", .str "toBrowserFragment"),
+         ("signature", .str "toBrowserFragment(Lcom/alexvanyo/composelife/navigation/BackstackEntry;)Ljava/lang/String;"),
+         ("flags", .i32 1)]) := by
+  jvm_prove
+
+theorem toBrowserFragmentRef_invoke_equiv (eid : EntryId) (entry : BackstackEntry AppNavDest) :
+    ∃ endSt,
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_1_1_invoke_prog
+        (initAsncSt [(0, .heapRef 0), (1, .ext (.navEntry eid entry))]
+          { objects := #[.instance asncClsToBrowserFragRef []] }) =
+        some (.str (asncExpectedFragment entry.value), endSt) := by
+  cases entry with
+  | root val =>
+    cases val with
+    | cellUniverse => jvm_prove
+    | fullscreenSettingsList cat tdId => jvm_prove
+    | fullscreenSettingsDetail cat target =>
+      cases cat <;> jvm_prove
+    | deserializationInfo rid => jvm_prove
+  | node val prev =>
+    cases val with
+    | cellUniverse => jvm_prove
+    | fullscreenSettingsList cat tdId => jvm_prove
+    | fullscreenSettingsDetail cat target =>
+      cases cat <;> jvm_prove
+    | deserializationInfo rid => jvm_prove
+
+theorem toBrowserFragmentRef_invoke_bridge_equiv (eid : EntryId) (entry : BackstackEntry AppNavDest) :
+    ∃ endSt,
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_1_1_invoke_1_prog
+        (initAsncSt [(0, .heapRef 0), (1, .ext (.navEntry eid entry))]
+          { objects := #[.instance asncClsToBrowserFragRef []] }) =
+        some (.str (asncExpectedFragment entry.value), endSt) := by
+  cases entry with
+  | root val =>
+    cases val with
+    | cellUniverse => jvm_prove
+    | fullscreenSettingsList cat tdId => jvm_prove
+    | fullscreenSettingsDetail cat target =>
+      cases cat <;> jvm_prove
+    | deserializationInfo rid => jvm_prove
+  | node val prev =>
+    cases val with
+    | cellUniverse => jvm_prove
+    | fullscreenSettingsList cat tdId => jvm_prove
+    | fullscreenSettingsDetail cat target =>
+      cases cat <;> jvm_prove
+    | deserializationInfo rid => jvm_prove
+
+theorem toBrowserFragmentRef_clinit_equiv :
+    ∃ endSt,
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_1_1_clinit_prog
+        (initAsncSt []) = some (.unit, endSt) ∧
+      endSt.jvmHeap.getStatic? asncClsToBrowserFragRef "INSTANCE" = some (.heapRef 0) := by
+  jvm_prove
+
+/-! ### Group 5c: `ComposeLifeAppKt$rememberComposeLifeAppState$2$1` (`parseComposeLifeBrowserFragment` function ref, 4 progs) -/
+
+theorem parseBrowserFragmentRef_init_equiv :
+    ∃ endSt,
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_2_1_init_prog
+        (initAsncSt [(0, .heapRef 0)] { objects := #[.instance asncClsParseBrowserFragRef []] }) =
+        some (.unit, endSt) ∧
+      endSt.jvmHeap.get? 0 = some (.instance asncClsParseBrowserFragRef
+        [("arity", .i32 1),
+         ("owner", .classRef asncClsNavKt),
+         ("name", .str "parseComposeLifeBrowserFragment"),
+         ("signature", .str "parseComposeLifeBrowserFragment(Ljava/lang/String;)Ljava/util/List;"),
+         ("flags", .i32 1)]) := by
+  jvm_prove
+
+theorem parseBrowserFragmentRef_invoke_equiv (fragment : String) :
+    ∃ endSt,
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_2_1_invoke_prog
+        (initAsncSt [(0, .heapRef 0), (1, .str fragment)]
+          { objects := #[.instance asncClsParseBrowserFragRef []] }) =
+        some (.ext (.parsedFragment fragment), endSt) := by
+  jvm_prove
+
+theorem parseBrowserFragmentRef_invoke_bridge_equiv (fragment : String) :
+    ∃ endSt,
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_2_1_invoke_1_prog
+        (initAsncSt [(0, .heapRef 0), (1, .str fragment)]
+          { objects := #[.instance asncClsParseBrowserFragRef []] }) =
+        some (.ext (.parsedFragment fragment), endSt) := by
+  jvm_prove
+
+theorem parseBrowserFragmentRef_clinit_equiv :
+    ∃ endSt,
+      Jvm.runJvmRes asncHooks 15 ComposeLifeAppKt_rememberComposeLifeAppState_2_1_clinit_prog
+        (initAsncSt []) = some (.unit, endSt) ∧
+      endSt.jvmHeap.getStatic? asncClsParseBrowserFragRef "INSTANCE" = some (.heapRef 0) := by
+  jvm_prove
+
+/-! ### Group 6: `ComposeLifeAppKt$rememberComposeLifeAppState$3$1` — fields, getters, & actor dispatch (9 progs) -/
 
 theorem appStateImpl_init_equiv (uiId : Nat) (uiDest : AppUiNavDest) (actorEntryId : EntryId) :
     ∃ endSt,
-      Jvm.runJvmRes asncHooks 25 ComposeLifeAppKt_rememberComposeLifeAppState_1_1_init_prog
+      Jvm.runJvmRes asncHooks 25 ComposeLifeAppKt_rememberComposeLifeAppState_3_1_init_prog
         (initAsncSt
           [(0, .heapRef 0),
            (1, .ext (.uiGraph uiId)),
@@ -1378,7 +1589,7 @@ theorem appStateImpl_getComposeLifeAppUiWithLoadedPreferences_equiv
     (uiId : Nat) (uiDest : AppUiNavDest) (actorEntryId : EntryId) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 15
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_getComposeLifeAppUiWithLoadedPreferences_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_getComposeLifeAppUiWithLoadedPreferences_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest actorEntryId)) =
         some (.ext (.loadedUi uiId), endSt) := by
   jvm_prove
@@ -1387,7 +1598,7 @@ theorem appStateImpl_getNavigationState_equiv
     (uiId : Nat) (uiDest : AppUiNavDest) (actorEntryId : EntryId) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 10
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_getNavigationState_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_getNavigationState_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest actorEntryId)) =
         some (.ext (.uiNavState uiDest), endSt) := by
   jvm_prove
@@ -1397,7 +1608,7 @@ theorem appStateImpl_getCanNavigateBack_equiv
     (uiId : Nat) (uiDest : AppUiNavDest) (actorEntryId : EntryId) (s : AppBackstackState) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 15
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_getCanNavigateBack_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_getCanNavigateBack_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest actorEntryId) { navState := s }) =
         some (.i32 (if canNavigateBackModel s.entryMap s.currentEntryId then 1 else 0), endSt) := by
   jvm_prove
@@ -1407,7 +1618,7 @@ theorem appStateImpl_getCanNavigateBack_iff
     (uiId : Nat) (uiDest : AppUiNavDest) (actorEntryId : EntryId) (s : AppBackstackState) :
     (∃ endSt,
       Jvm.runJvmRes asncHooks 15
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_getCanNavigateBack_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_getCanNavigateBack_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest actorEntryId) { navState := s }) =
         some (.i32 1, endSt)) ↔
     canNavigateBackModel s.entryMap s.currentEntryId = true := by
@@ -1432,7 +1643,7 @@ theorem appStateImpl_onBackPressed_dispatch_equiv
     (hhead : mapLookup s.entryMap s.currentEntryId = some head) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 25
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest s.currentEntryId) { navState := s }) =
         some (.unit, endSt) ∧
       endSt.heap.dispatchedActor = some (.onBackPressed uiDest, head) := by
@@ -1449,7 +1660,7 @@ theorem appStateImpl_onBackPressed_staleActor_noop
     (hne : actorEntryId ≠ s.currentEntryId) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 25
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest actorEntryId) { navState := s }) =
         some (.unit, endSt) ∧
       endSt.heap.dispatchedActor = none ∧
@@ -1467,7 +1678,7 @@ theorem appStateImpl_onSeeMoreSettingsClicked_dispatch_equiv
     (hhead : mapLookup s.entryMap s.currentEntryId = some head) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 25
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onSeeMoreSettingsClicked_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onSeeMoreSettingsClicked_prog
         (initAsncSt [(0, .heapRef 0)] (mkAsncAppStateHeap uiId uiDest s.currentEntryId) { navState := s }) =
         some (.unit, endSt) ∧
       endSt.heap.dispatchedActor = some (.onSeeMoreSettingsClicked, head) := by
@@ -1484,7 +1695,7 @@ theorem appStateImpl_onOpenInSettingsClicked_dispatch_equiv
     (setting : SettingModel) (hhead : mapLookup s.entryMap s.currentEntryId = some head) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 25
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onOpenInSettingsClicked_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onOpenInSettingsClicked_prog
         (initAsncSt [(0, .heapRef 0), (1, .ext (.settingVal setting))]
           (mkAsncAppStateHeap uiId uiDest s.currentEntryId) { navState := s }) =
         some (.unit, endSt) ∧
@@ -1502,7 +1713,7 @@ theorem appStateImpl_onSettingsCategoryClicked_dispatch_equiv
     (cat : SettingsCategoryModel) (hhead : mapLookup s.entryMap s.currentEntryId = some head) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 25
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onSettingsCategoryClicked_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onSettingsCategoryClicked_prog
         (initAsncSt [(0, .heapRef 0), (1, .ext (.settingsCat cat))]
           (mkAsncAppStateHeap uiId uiDest s.currentEntryId) { navState := s }) =
         some (.unit, endSt) ∧
@@ -1520,7 +1731,7 @@ theorem appStateImpl_onViewDeserializationInfo_dispatch_equiv
     (resId : Nat) (hhead : mapLookup s.entryMap s.currentEntryId = some head) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 25
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onViewDeserializationInfo_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onViewDeserializationInfo_prog
         (initAsncSt [(0, .heapRef 0), (1, .ext (.deserResult resId))]
           (mkAsncAppStateHeap uiId uiDest s.currentEntryId) { navState := s }) =
         some (.unit, endSt) ∧
@@ -1558,8 +1769,8 @@ private theorem asncOnBackPressed_prefix (fuel : Nat)
     (s : AppBackstackState) (head : BackstackEntry AppNavDest) (uiDest : AppUiNavDest)
     (hhead : mapLookup s.entryMap s.currentEntryId = some head) :
     Jvm.runJvmResFast asncHooks (fuel + 15)
-      ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog 0
-      ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog
+      ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog 0
+      ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog
       (initAsncSt
         [(0, .ext .navController),
          (1, .ext (.uiNavState uiDest)),
@@ -1567,8 +1778,8 @@ private theorem asncOnBackPressed_prefix (fuel : Nat)
          (3, .ext (.navEntry s.currentEntryId head))]
         {} { navState := s }) =
     Jvm.runJvmResFast asncHooks fuel
-      ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog 15
-      (ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog.drop 15)
+      ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog 15
+      (ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog.drop 15)
       ⟨15, [.i32 (if canNavigateBackModel s.entryMap s.currentEntryId then 1 else 0)],
         asncBackPressedLocals uiDest s.currentEntryId head (asncNavEntryVal s.currentEntryId head.value),
         {}, { navState := s }⟩ := by
@@ -1591,17 +1802,17 @@ private theorem asncOnBackPressed_listDetail_stepPop1 (fuel : Nat)
            (∃ c t l d isDlg, uiDest = .fullscreenSettingsDetail c t l d isDlg))
     (hpop1 : popBackstackModel s.entryMap s.currentEntryId = .ok m1 cur1) :
     Jvm.runJvmResFast asncHooks (fuel + 13)
-      ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog 15
-      (ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog.drop 15)
+      ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog 15
+      (ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog.drop 15)
       ⟨15, [.i32 1], asncBackPressedLocals uiDest s.currentEntryId head curVal, {}, { navState := s }⟩ =
     Jvm.runJvmResFast asncHooks fuel
-      ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog 28
-      (ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog.drop 28)
+      ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog 28
+      (ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog.drop 28)
       ⟨28, [],
         Jvm.setLocal (asncBackPressedLocals uiDest s.currentEntryId head curVal) 5 (.ext (.uiNavVal uiDest)),
         {}, ⟨{ s with entryMap := m1, currentEntryId := cur1 }, 1, none⟩⟩ := by
   rcases hui with ⟨c, l, d, isDlg, rfl⟩ | ⟨c, t, l, d, isDlg, rfl⟩ <;>
-  · dsimp only [asncBackPressedLocals, List.drop, ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog]
+  · dsimp only [asncBackPressedLocals, List.drop, ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog]
     jvm_step_n 12
     simp only [Jvm.setLocal, Nat.reduceEqDiff, ↓reduceIte]
     rw [asncStep_popBackstack hpop1]
@@ -1614,7 +1825,7 @@ theorem onBackPressed_lambda0_case1_cannotNavigateBack
     (hcan : canNavigateBackModel s.entryMap s.currentEntryId = false) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 80
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog
         (initAsncSt
           [(0, .ext .navController),
            (1, .ext (.uiNavState uiDest)),
@@ -1628,7 +1839,7 @@ theorem onBackPressed_lambda0_case1_cannotNavigateBack
   · rw [asncOnBackPressed_prefix 65 s head uiDest hhead, hcan]
     simp only [Bool.false_eq_true, ↓reduceIte]
     dsimp only [List.drop,
-      ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog]
+      ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog]
     jvm_auto_step
   · exact ⟨rfl, rfl⟩
 
@@ -1648,7 +1859,7 @@ theorem onBackPressed_lambda0_case2_wideDetailDoublePop
     (hpop2 : popBackstackModel m1 cur1 = .ok m2 cur2) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 80
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog
         (initAsncSt
           [(0, .ext .navController),
            (1, .ext (.uiNavState uiDest)),
@@ -1665,7 +1876,7 @@ theorem onBackPressed_lambda0_case2_wideDetailDoublePop
       rw [asncOnBackPressed_listDetail_stepPop1 52 s head _ _ m1 cur1
         (Or.inl ⟨c, true, true, isDlg, rfl⟩) hpop1]
       dsimp only [asncBackPressedLocals, List.drop,
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog]
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog]
       jvm_step_n 12
       simp only [Jvm.setLocal, Nat.reduceEqDiff, ↓reduceIte]
       rw [asncStep_popBackstack hpop2]
@@ -1677,7 +1888,7 @@ theorem onBackPressed_lambda0_case2_wideDetailDoublePop
       rw [asncOnBackPressed_listDetail_stepPop1 52 s head _ _ m1 cur1
         (Or.inr ⟨c, t, true, true, isDlg, rfl⟩) hpop1]
       dsimp only [asncBackPressedLocals, List.drop,
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog]
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog]
       jvm_step_n 12
       simp only [Jvm.setLocal, Nat.reduceEqDiff, ↓reduceIte]
       rw [asncStep_popBackstack hpop2]
@@ -1700,7 +1911,7 @@ theorem onBackPressed_lambda0_case3_listDetailSinglePop
     (hpop1 : popBackstackModel s.entryMap s.currentEntryId = .ok m1 cur1) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 80
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog
         (initAsncSt
           [(0, .ext .navController),
            (1, .ext (.uiNavState uiDest)),
@@ -1720,7 +1931,7 @@ theorem onBackPressed_lambda0_case3_listDetailSinglePop
           (Or.inl ⟨c, _, _, isDlg, rfl⟩) hpop1]
         rw [hval]
         dsimp only [asncBackPressedLocals, asncNavEntryVal, List.drop,
-          ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog]
+          ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog]
         jvm_auto_step
       · exact ⟨rfl, rfl⟩
     | fullscreenSettingsDetail cat target =>
@@ -1736,7 +1947,7 @@ theorem onBackPressed_lambda0_case3_listDetailSinglePop
              (Or.inl ⟨c, _, _, isDlg, rfl⟩) hpop1]
            rw [hval]
            dsimp only [asncBackPressedLocals, asncNavEntryVal, List.drop,
-             ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog]
+             ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog]
            jvm_auto_step
          · exact ⟨rfl, rfl⟩)
   · cases l <;> cases d <;> cases hval : head.value with
@@ -1748,7 +1959,7 @@ theorem onBackPressed_lambda0_case3_listDetailSinglePop
           (Or.inr ⟨c, t, _, _, isDlg, rfl⟩) hpop1]
         rw [hval]
         dsimp only [asncBackPressedLocals, asncNavEntryVal, List.drop,
-          ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog]
+          ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog]
         jvm_auto_step
       · exact ⟨rfl, rfl⟩
     | fullscreenSettingsDetail cat target =>
@@ -1764,7 +1975,7 @@ theorem onBackPressed_lambda0_case3_listDetailSinglePop
              (Or.inr ⟨c, t, _, _, isDlg, rfl⟩) hpop1]
            rw [hval]
            dsimp only [asncBackPressedLocals, asncNavEntryVal, List.drop,
-             ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog]
+             ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog]
            jvm_auto_step
          · exact ⟨rfl, rfl⟩)
 
@@ -1780,7 +1991,7 @@ theorem onBackPressed_lambda0_case4_nonListDetailSinglePop
     (hpop1 : popBackstackModel s.entryMap s.currentEntryId = .ok m1 cur1) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 80
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog
         (initAsncSt
           [(0, .ext .navController),
            (1, .ext (.uiNavState uiDest)),
@@ -1795,7 +2006,7 @@ theorem onBackPressed_lambda0_case4_nonListDetailSinglePop
     · rw [asncOnBackPressed_prefix 65 s head _ hhead, hcan]
       simp only [↓reduceIte]
       dsimp only [asncBackPressedLocals, List.drop,
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog]
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog]
       jvm_step_n 12
       simp only [Jvm.setLocal, Nat.reduceEqDiff, ↓reduceIte]
       rw [asncStep_popBackstack hpop1]
@@ -1813,7 +2024,7 @@ theorem onBackPressed_lambda0_matches_stepAppNav
     (hstep : stepAppNav s (.onBackPressed w) = some s') :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 80
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onBackPressed_lambda_0_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onBackPressed_lambda_0_prog
         (initAsncSt
           [(0, .ext .navController),
            (1, .ext (.uiNavState uiDest)),
@@ -1930,7 +2141,7 @@ theorem onSeeMoreSettingsClicked_lambda1_equiv
     ∃ endSt s',
       stepAppNav s .onSeeMoreSettings = some s' ∧
       Jvm.runJvmRes asncHooks 30
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onSeeMoreSettingsClicked_lambda_1_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onSeeMoreSettingsClicked_lambda_1_prog
         (initAsncSt
           [(0, .ext .navController),
            (1, .ext .navController),
@@ -1957,7 +2168,7 @@ theorem onSeeMoreSettingsClicked_lambda1_equiv
   have hrun :
       ∃ endSt,
         Jvm.runJvmRes asncHooks 30
-          ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onSeeMoreSettingsClicked_lambda_1_prog
+          ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onSeeMoreSettingsClicked_lambda_1_prog
           (initAsncSt
             [(0, .ext .navController),
              (1, .ext .navController),
@@ -1992,7 +2203,7 @@ theorem onOpenInSettingsClicked_lambda2_equiv
     ∃ endSt s',
       stepAppNav s (.onOpenInSettings setting) = some s' ∧
       Jvm.runJvmRes asncHooks 50
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onOpenInSettingsClicked_lambda_2_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onOpenInSettingsClicked_lambda_2_prog
         (initAsncSt
           [(0, .ext .navController),
            (1, .ext (.settingVal setting)),
@@ -2028,7 +2239,7 @@ theorem onOpenInSettingsClicked_lambda2_equiv
   have hrun :
       ∃ endSt,
         Jvm.runJvmRes asncHooks 50
-          ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onOpenInSettingsClicked_lambda_2_prog
+          ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onOpenInSettingsClicked_lambda_2_prog
           (initAsncSt
             [(0, .ext .navController),
              (1, .ext (.settingVal setting)),
@@ -2059,7 +2270,7 @@ theorem onOpenInSettingsClicked_lambda2_equiv
 theorem onSettingsCategoryClicked_lambda3_0_equiv (dest : AppNavDest) :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 15
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onSettingsCategoryClicked_lambda_3_0_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onSettingsCategoryClicked_lambda_3_0_prog
         (initAsncSt [(0, .ext (.appNavVal dest))]) =
         some (.i32 (if asncIsFullscreenSettingsList dest then 1 else 0), endSt) := by
   cases dest with
@@ -2080,7 +2291,7 @@ theorem onSettingsCategoryClicked_lambda3_equiv
     (hstep : stepAppNav s (.onSettingsCategoryClicked cat) = some s') :
     ∃ endSt,
       Jvm.runJvmRes asncHooks 60
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onSettingsCategoryClicked_lambda_3_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onSettingsCategoryClicked_lambda_3_prog
         (initAsncSt
           [(0, .ext .navController),
            (1, .ext (.settingsCat cat)),
@@ -2156,7 +2367,7 @@ theorem onViewDeserializationInfo_lambda4_equiv
     ∃ endSt s',
       stepAppNav s (.onViewDeserializationInfo resId) = some s' ∧
       Jvm.runJvmRes asncHooks 30
-        ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onViewDeserializationInfo_lambda_4_prog
+        ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onViewDeserializationInfo_lambda_4_prog
         (initAsncSt
           [(0, .ext .navController),
            (1, .ext (.deserResult resId)),
@@ -2181,7 +2392,7 @@ theorem onViewDeserializationInfo_lambda4_equiv
   have hrun :
       ∃ endSt,
         Jvm.runJvmRes asncHooks 30
-          ComposeLifeAppKt_rememberComposeLifeAppState_1_1_onViewDeserializationInfo_lambda_4_prog
+          ComposeLifeAppKt_rememberComposeLifeAppState_3_1_onViewDeserializationInfo_lambda_4_prog
           (initAsncSt
             [(0, .ext .navController),
              (1, .ext (.deserResult resId)),

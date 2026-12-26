@@ -143,22 +143,22 @@ private val singletonsLeanBody = """
     |      KotlinJvmBytecode.ComposableSingletons_EditableSliderKt_getLambda_264578020_ComposeLife_ui_mobile_prog ∧
     |    (∃ endL1,
     |      Jvm.runJvmRes (esBaseHooks) 60
-    |        RealJvmBytecode.ComposableSingletons_EditableSliderKt_lambda__705699693_lambda_0_prog
+    |        RealJvmBytecode.ComposableSingletons_EditableSliderKt__get_lambda__705699693__lambda_0_prog
     |        (initComposeState [(0, .ext .composer), (1, .i32 chg)] (controlsLambdaInitHeap)) =
     |        some (.ext .unitObj, endL1) ∧
     |      endL1.heap.rootNodes = []) ∧
     |    (∃ endL2,
     |      Jvm.runJvmRes (esBaseHooks) 60
-    |        RealJvmBytecode.ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog
+    |        RealJvmBytecode.ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog
     |        (initComposeState [(0, .ext .composer), (1, .i32 chg)] (controlsLambdaInitHeap)) =
     |        some (.ext .unitObj, endL2) ∧
     |      endL2.heap.rootNodes = []) := by
     |  have hl1 :
-    |      RealJvmBytecode.ComposableSingletons_EditableSliderKt_lambda__705699693_lambda_0_prog =
-    |      KotlinJvmBytecode.ComposableSingletons_EditableSliderKt_lambda__705699693_lambda_0_prog := rfl
+    |      RealJvmBytecode.ComposableSingletons_EditableSliderKt__get_lambda__705699693__lambda_0_prog =
+    |      KotlinJvmBytecode.ComposableSingletons_EditableSliderKt__get_lambda__705699693__lambda_0_prog := rfl
     |  have hl2 :
-    |      RealJvmBytecode.ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog =
-    |      KotlinJvmBytecode.ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog := rfl
+    |      RealJvmBytecode.ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog =
+    |      KotlinJvmBytecode.ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog := rfl
     |  rw [hl1, hl2]
     |  rcases composableSingletons_editableSlider_equiv changedActive with
     |    ⟨_, _, hL1, hL2⟩
@@ -362,8 +362,8 @@ private val singletonsSpec = JvmBytecodeVerificationSpec(
         "ComposableSingletons_EditableSliderKt_getLambda__705699693_ComposeLife_ui_mobile_prog",
         "ComposableSingletons_EditableSliderKt_getLambda_1_ComposeLife_ui_mobile_prog",
         "ComposableSingletons_EditableSliderKt_getLambda_264578020_ComposeLife_ui_mobile_prog",
-        "ComposableSingletons_EditableSliderKt_lambda__705699693_lambda_0_prog",
-        "ComposableSingletons_EditableSliderKt_lambda_264578020_lambda_0_prog",
+        "ComposableSingletons_EditableSliderKt__get_lambda__705699693__lambda_0_prog",
+        "ComposableSingletons_EditableSliderKt__get_lambda_264578020__lambda_0_prog",
         "ComposableSingletons_EditableSliderKt_clinit_prog",
     ),
     defaultImports = editableSliderImports,

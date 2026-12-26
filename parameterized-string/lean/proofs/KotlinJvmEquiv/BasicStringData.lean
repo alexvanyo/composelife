@@ -585,7 +585,7 @@ theorem basicString_clinit_equiv
   let compAddr := jh.objects.size
   let jh1 := (jh.alloc (.instance clsBasicStringCompanion [])).2
   have hgetComp : jh1.get? compAddr = some (.instance clsBasicStringCompanion []) := Jvm.jvmHeap_get?_alloc_self jh _
-  let jh2 := (jh1.setStatic clsBasicString "Companion" (.heapRef compAddr)).setStatic clsBasicString "$stable" (.i32 8)
+  let jh2 := jh1.setStatic clsBasicString "Companion" (.heapRef compAddr)
   let arrAddr := jh2.objects.size
   let jh3 := (jh2.alloc (.objArray "kotlin/Lazy" (Array.replicate 2 .null))).2
   let locs0 := setLocal locs 0 (.heapRef arrAddr)
@@ -597,8 +597,7 @@ theorem basicString_clinit_equiv
   have hpub : jh4.getStatic? "kotlin/LazyThreadSafetyMode" "PUBLICATION" = none := by
     rw [jvmHeap_getStatic_set]
     change jh2.getStatic? "kotlin/LazyThreadSafetyMode" "PUBLICATION" = none
-    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide),
-      jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
+    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
     exact hclean.1
   let lazyVal : PsVal := .ext (.lazyObj "PUBLICATION"
     "REF_invokeStatic com/alexvanyo/composelife/parameterizedstring/ParameterizedString$BasicString._childSerializers$_anonymous_:()Lkotlinx/serialization/KSerializer;")
@@ -608,29 +607,29 @@ theorem basicString_clinit_equiv
   have hgetArr2 : jh5.get? arrAddr = some (.objArray "kotlin/Lazy" #[.null, lazyVal]) := by
     rw [← hrepl2]
     exact Jvm.jvmHeap_get?_set_self hgetArr1
-  let jh6 := jh5.setStatic clsBasicString "$childSerializers" (.heapRef arrAddr)
+  let jh6 := (jh5.setStatic clsBasicString "$childSerializers" (.heapRef arrAddr)).setStatic clsBasicString "$stable" (.i32 8)
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 30 _ ⟨0, [], locs, jh, hp⟩ = _ ∧ _
   step_rfl; step_rfl; step_rfl
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 27 _ ⟨3, [.null, .heapRef compAddr, .heapRef compAddr], locs, jh1, hp⟩ = _ ∧ _
   rw [runJvmRes_step_inl rfl rfl (step_companion_init (by decide) hgetComp)]
-  step_rfl; step_rfl; step_rfl; step_rfl
-  change ∃ endSt, Jvm.runJvmRes psBaseHooks 22 _ ⟨8, [.i32 2], locs, jh2, hp⟩ = _ ∧ _
+  step_rfl; step_rfl
+  change ∃ endSt, Jvm.runJvmRes psBaseHooks 24 _ ⟨6, [.i32 2], locs, jh2, hp⟩ = _ ∧ _
   rw [runJvmRes_step_inl rfl rfl (Jvm.stepInstr_anewarray psBaseHooks "kotlin/Lazy" (by decide))]
   step_rfl; step_rfl; step_rfl; step_rfl
-  change ∃ endSt, Jvm.runJvmRes psBaseHooks 17 _ ⟨13, [.null, .i32 0, .heapRef arrAddr], locs0, jh3, hp⟩ = _ ∧ _
+  change ∃ endSt, Jvm.runJvmRes psBaseHooks 19 _ ⟨11, [.null, .i32 0, .heapRef arrAddr], locs0, jh3, hp⟩ = _ ∧ _
   rw [runJvmRes_step_inl rfl rfl (Jvm.stepInstr_aastore psBaseHooks (by rfl) hgetArr0 (by decide) (by decide))]
   step_rfl; step_rfl
-  change ∃ endSt, Jvm.runJvmRes psBaseHooks 14 _ ⟨16, [.i32 1, .heapRef arrAddr], locs0, jh4, hp⟩ = _ ∧ _
+  change ∃ endSt, Jvm.runJvmRes psBaseHooks 16 _ ⟨14, [.i32 1, .heapRef arrAddr], locs0, jh4, hp⟩ = _ ∧ _
   rw [runJvmRes_step_inl rfl rfl (step_getstatic_resolve hpub rfl)]
   step_rfl; step_rfl
   rw [runJvmRes_step_inl rfl rfl (Jvm.stepInstr_aastore psBaseHooks (by rfl) hgetArr1 (by decide) (by decide))]
-  step_rfl; step_rfl
+  step_rfl; step_rfl; step_rfl; step_rfl
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 8 _ ⟨22, [], locs0, jh6, hp⟩ = _ ∧ _
   refine ⟨_, runJvmRes_step_inr rfl rfl rfl, ?_, arrAddr, ?_, hgetArr2⟩
-  · change jh6.getStatic? clsBasicString "$stable" = some (.i32 8)
-    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide), jvmHeap_getStatic_set, jvmHeap_getStatic_set]
-    exact jvmHeap_getStatic_setStatic_same _ _ _ _
   · exact jvmHeap_getStatic_setStatic_same _ _ _ _
+  · change jh6.getStatic? clsBasicString "$childSerializers" = some (.heapRef arrAddr)
+    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
+    exact jvmHeap_getStatic_setStatic_same _ _ _ _
 
 /-! ### `ParameterizedStringArgument$ParameterizedStringArg` (13 methods) -/
 
@@ -976,11 +975,7 @@ theorem paramStrArg_clinit_equiv
   let compAddr := jh.objects.size
   let jh1 := (jh.alloc (.instance clsParamStrArgCompanion [])).2
   have hgetComp : jh1.get? compAddr = some (.instance clsParamStrArgCompanion []) := Jvm.jvmHeap_get?_alloc_self jh _
-  let jh1s := jh1.setStatic clsParamStrArg "Companion" (.heapRef compAddr)
-  have hst0 : jh1s.getStatic? clsParameterizedString "$stable" = none := by
-    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
-    exact hclean.2.2.2.1
-  let jh2 := jh1s.setStatic clsParamStrArg "$stable" (.i32 8)
+  let jh2 := jh1.setStatic clsParamStrArg "Companion" (.heapRef compAddr)
   let arrAddr := jh2.objects.size
   let jh3 := (jh2.alloc (.objArray "kotlin/Lazy" (Array.replicate 1 .null))).2
   let locs0 := setLocal locs 0 (.heapRef arrAddr)
@@ -988,8 +983,7 @@ theorem paramStrArg_clinit_equiv
     Jvm.jvmHeap_get?_alloc_self jh2 _
   have hpub : jh3.getStatic? "kotlin/LazyThreadSafetyMode" "PUBLICATION" = none := by
     change jh2.getStatic? "kotlin/LazyThreadSafetyMode" "PUBLICATION" = none
-    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide),
-      jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
+    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
     exact hclean.1
   let lazyVal : PsVal := .ext (.lazyObj "PUBLICATION"
     "REF_invokeStatic com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument$ParameterizedStringArg._childSerializers$_anonymous_:()Lkotlinx/serialization/KSerializer;")
@@ -998,29 +992,35 @@ theorem paramStrArg_clinit_equiv
   have hgetArr1 : jh4.get? arrAddr = some (.objArray "kotlin/Lazy" #[lazyVal]) := by
     rw [← hrepl1]
     exact Jvm.jvmHeap_get?_set_self hgetArr0
-  let jh5 := jh4.setStatic clsParamStrArg "$childSerializers" (.heapRef arrAddr)
+  let jh4s := jh4.setStatic clsParamStrArg "$childSerializers" (.heapRef arrAddr)
+  have hst0 : jh4s.getStatic? clsParameterizedString "$stable" = none := by
+    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide), jvmHeap_getStatic_set]
+    change jh2.getStatic? clsParameterizedString "$stable" = none
+    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
+    exact hclean.2.2.2.1
+  let jh5 := jh4s.setStatic clsParamStrArg "$stable" (.i32 8)
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 25 _ ⟨0, [], locs, jh, hp⟩ = _ ∧ _
   step_rfl; step_rfl; step_rfl
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 22 _ ⟨3, [.null, .heapRef compAddr, .heapRef compAddr], locs, jh1, hp⟩ = _ ∧ _
   rw [runJvmRes_step_inl rfl rfl (step_companion_init (by decide) hgetComp)]
-  step_rfl
-  change ∃ endSt, Jvm.runJvmRes psBaseHooks 20 _ ⟨5, [], locs, jh1s, hp⟩ = _ ∧ _
-  rw [runJvmRes_step_inl rfl rfl (step_getstatic_resolve hst0 rfl)]
   step_rfl; step_rfl
-  change ∃ endSt, Jvm.runJvmRes psBaseHooks 17 _ ⟨8, [.i32 1], locs, jh2, hp⟩ = _ ∧ _
+  change ∃ endSt, Jvm.runJvmRes psBaseHooks 19 _ ⟨6, [.i32 1], locs, jh2, hp⟩ = _ ∧ _
   rw [runJvmRes_step_inl rfl rfl (Jvm.stepInstr_anewarray psBaseHooks "kotlin/Lazy" (by decide))]
   step_rfl; step_rfl; step_rfl
-  change ∃ endSt, Jvm.runJvmRes psBaseHooks 13 _ ⟨12, [.i32 0, .heapRef arrAddr], locs0, jh3, hp⟩ = _ ∧ _
+  change ∃ endSt, Jvm.runJvmRes psBaseHooks 15 _ ⟨10, [.i32 0, .heapRef arrAddr], locs0, jh3, hp⟩ = _ ∧ _
   rw [runJvmRes_step_inl rfl rfl (step_getstatic_resolve hpub rfl)]
   step_rfl; step_rfl
   rw [runJvmRes_step_inl rfl rfl (Jvm.stepInstr_aastore psBaseHooks (by rfl) hgetArr0 (by decide) (by decide))]
   step_rfl; step_rfl
+  change ∃ endSt, Jvm.runJvmRes psBaseHooks 9 _ ⟨16, [], locs0, jh4s, hp⟩ = _ ∧ _
+  rw [runJvmRes_step_inl rfl rfl (step_getstatic_resolve hst0 rfl)]
+  step_rfl
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 7 _ ⟨18, [], locs0, jh5, hp⟩ = _ ∧ _
   refine ⟨_, runJvmRes_step_inr rfl rfl rfl, ?_, arrAddr, ?_, hgetArr1⟩
-  · change jh5.getStatic? clsParamStrArg "$stable" = some (.i32 8)
-    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide), jvmHeap_getStatic_set]
-    exact jvmHeap_getStatic_setStatic_same _ _ _ _
   · exact jvmHeap_getStatic_setStatic_same _ _ _ _
+  · change jh5.getStatic? clsParamStrArg "$childSerializers" = some (.heapRef arrAddr)
+    rw [jvmHeap_getStatic_setStatic_ne _ _ _ _ _ _ (by decide)]
+    exact jvmHeap_getStatic_setStatic_same _ _ _ _
 
 /-! ### `ParameterizedStringArgument$StringArg` (11 methods) -/
 

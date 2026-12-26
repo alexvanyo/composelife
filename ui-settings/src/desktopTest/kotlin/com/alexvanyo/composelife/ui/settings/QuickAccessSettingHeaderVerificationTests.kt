@@ -84,14 +84,14 @@ class QuickAccessSettingHeaderVerificationTests {
                 |      UiSettings.RealJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_getLambda_994310481_ComposeLife_ui_settings_prog =
                 |      UiSettings.KotlinJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_getLambda_994310481_ComposeLife_ui_settings_prog := rfl
                 |  have heqS4 :
-                |      UiSettings.RealJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_lambda_1125326365_lambda_0_prog =
-                |      UiSettings.KotlinJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_lambda_1125326365_lambda_0_prog := rfl
+                |      UiSettings.RealJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_1125326365__lambda_0_prog =
+                |      UiSettings.KotlinJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_1125326365__lambda_0_prog := rfl
                 |  have heqS5 :
-                |      UiSettings.RealJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_lambda__768061621_lambda_0_prog =
-                |      UiSettings.KotlinJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_lambda__768061621_lambda_0_prog := rfl
+                |      UiSettings.RealJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda__768061621__lambda_0_prog =
+                |      UiSettings.KotlinJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda__768061621__lambda_0_prog := rfl
                 |  have heqS6 :
-                |      UiSettings.RealJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_lambda_994310481_lambda_0_prog =
-                |      UiSettings.KotlinJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_lambda_994310481_lambda_0_prog := rfl
+                |      UiSettings.RealJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_994310481__lambda_0_prog =
+                |      UiSettings.KotlinJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_994310481__lambda_0_prog := rfl
                 |  have heqS7 :
                 |      UiSettings.RealJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_clinit_prog =
                 |      UiSettings.KotlinJvmBytecode.ComposableSingletons_QuickAccessSettingHeaderKt_clinit_prog := rfl
@@ -126,9 +126,9 @@ class QuickAccessSettingHeaderVerificationTests {
                 "ComposableSingletons_QuickAccessSettingHeaderKt_getLambda_1125326365_ComposeLife_ui_settings_prog",
                 "ComposableSingletons_QuickAccessSettingHeaderKt_getLambda__768061621_ComposeLife_ui_settings_prog",
                 "ComposableSingletons_QuickAccessSettingHeaderKt_getLambda_994310481_ComposeLife_ui_settings_prog",
-                "ComposableSingletons_QuickAccessSettingHeaderKt_lambda_1125326365_lambda_0_prog",
-                "ComposableSingletons_QuickAccessSettingHeaderKt_lambda__768061621_lambda_0_prog",
-                "ComposableSingletons_QuickAccessSettingHeaderKt_lambda_994310481_lambda_0_prog",
+                "ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_1125326365__lambda_0_prog",
+                "ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda__768061621__lambda_0_prog",
+                "ComposableSingletons_QuickAccessSettingHeaderKt__get_lambda_994310481__lambda_0_prog",
                 "ComposableSingletons_QuickAccessSettingHeaderKt_clinit_prog",
             ),
             defaultImports = listOf(

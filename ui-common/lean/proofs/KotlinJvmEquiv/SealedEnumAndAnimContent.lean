@@ -458,6 +458,19 @@ private theorem resFast_step_if_icmpne (prog : List JvmInstr) (pc target f : Nat
   dsimp only [Jvm.isBranchInstr, Jvm.dispatchBranch, Jvm.JvmVal.asI32?, ↓reduceIte]
   cases a == b <;> rfl
 
+private theorem resFast_step_if_icmpeq (prog : List JvmInstr) (pc target f : Nat)
+    (rest : List JvmInstr) (a b : UInt32) (stk : List RVal) (locs : Nat → RVal)
+    (jh : Jvm.JvmHeap RuntimeExt) (hp : RuntimeHeap) :
+    Jvm.runJvmResFast seacHooks1 (f + 1) prog pc (.if_icmpeq target :: rest)
+      ⟨pc, .i32 b :: .i32 a :: stk, locs, jh, hp⟩ =
+    if a == b then
+      Jvm.runJvmResFast seacHooks1 f prog target (prog.drop target) ⟨target, stk, locs, jh, hp⟩
+    else
+      Jvm.runJvmResFast seacHooks1 f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ := by
+  conv => lhs; unfold Jvm.runJvmResFast
+  dsimp only [Jvm.isBranchInstr, Jvm.dispatchBranch, Jvm.JvmVal.asI32?, ↓reduceIte]
+  cases a == b <;> rfl
+
 private theorem measure_step_0_to_31 (enumVals : List String) (ms : List (String × String))
     (constraints : UInt64) (hp : RuntimeHeap) (f : Nat) :
     let jh : Jvm.JvmHeap RuntimeExt :=
@@ -503,21 +516,21 @@ private theorem measure_step_62_to_68 (enumVals : List String) (ms : List (Strin
       ⟨68, [.i32 (UInt32.ofNat enumVals.length), .i32 (UInt32.ofNat (associateByMap ms).length)],
         locs62, mkMeasureLoopHeap enumVals (associateByMap ms) [], hp⟩ := rfl
 
-private theorem measure_step_71_to_none (enumVals : List String) (entries : List (String × String))
+private theorem measure_step_69_to_none (enumVals : List String) (entries : List (String × String))
     (locs : Nat → RVal) (hp : RuntimeHeap) (f : Nat) :
-    Jvm.runJvmResFast seacHooks1 (f + 10) SealedEnumLayoutKt_Layout_1_1_measure_prog 71
-      (SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 71)
-      ⟨71, [], locs, mkMeasureLoopHeap enumVals entries [], hp⟩ = none := rfl
+    Jvm.runJvmResFast seacHooks1 (f + 10) SealedEnumLayoutKt_Layout_1_1_measure_prog 69
+      (SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 69)
+      ⟨69, [], locs, mkMeasureLoopHeap enumVals entries [], hp⟩ = none := rfl
 
-private theorem measure_step_69_to_end (enumVals : List String) (ms : List (String × String))
+private theorem measure_step_74_to_end (enumVals : List String) (ms : List (String × String))
     (constraints : UInt64) (hp : RuntimeHeap) (extra : Nat → RVal) (f : Nat) :
-    let locs69 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal extra
+    let locs74 := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal extra
       0 (.heapRef 0)) 1 (.ext .measureScope)) 2 (.ext (.measurableList ms)))
       3 (.i64 constraints)) 10 (.heapRef 1)) 5 (.heapRef 1)
     ∃ endSt,
-      Jvm.runJvmResFast seacHooks1 (f + 23) SealedEnumLayoutKt_Layout_1_1_measure_prog 69
-        (SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 69)
-        ⟨69, [], locs69, mkMeasureLoopHeap enumVals (associateByMap ms) [], hp⟩ =
+      Jvm.runJvmResFast seacHooks1 (f + 23) SealedEnumLayoutKt_Layout_1_1_measure_prog 74
+        (SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 74)
+        ⟨74, [], locs74, mkMeasureLoopHeap enumVals (associateByMap ms) [], hp⟩ =
       some (.ext (.measureResult (associateByMap ms).length constraints), endSt) :=
   ⟨_, rfl⟩
 
@@ -613,9 +626,9 @@ theorem sealedEnumLayout_measure_equiv (enumVals : List String) (ms : List (Stri
     · have heq : (associateByMap ms).length = enumVals.length := eq_of_beq hb
       rw [heq]; exact beq_self_eq_true _
   have hd61 : SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 61 =
-      .if_icmpne 71 :: SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 62 := rfl
+      .if_icmpne 69 :: SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 62 := rfl
   have hd68 : SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 68 =
-      .if_icmpne 71 :: SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 69 := rfl
+      .if_icmpeq 74 :: SealedEnumLayoutKt_Layout_1_1_measure_prog.drop 69 := rfl
   have hNoI2l : SealedEnumLayoutKt_Layout_1_1_measure_prog.all notI2l = true := rfl
   unfold checkSealedEnumBijection
   cases hLen : (ms.length == enumVals.length)
@@ -629,7 +642,7 @@ theorem sealedEnumLayout_measure_equiv (enumVals : List String) (ms : List (Stri
     rw [hEq1, hLen]
     simp only [Bool.not_false, ↓reduceIte]
     rw [show m + 30 = (m + 20) + 10 by omega]
-    exact measure_step_71_to_none enumVals (associateByMap ms) _ hp (m + 20)
+    exact measure_step_69_to_none enumVals (associateByMap ms) _ hp (m + 20)
   · simp only [Bool.true_and]
     cases hMap : ((associateByMap ms).length == enumVals.length)
     · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -643,14 +656,14 @@ theorem sealedEnumLayout_measure_equiv (enumVals : List String) (ms : List (Stri
       simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       rw [show m + 30 = (m + 24) + 6 by omega,
         measure_step_62_to_68 enumVals ms constraints hp locs52 (m + 24), hd68]
-      rw [show m + 24 = (m + 23) + 1 by omega, resFast_step_if_icmpne]
+      rw [show m + 24 = (m + 23) + 1 by omega, resFast_step_if_icmpeq]
       rw [hEq2, hMap]
-      simp only [Bool.not_false, ↓reduceIte]
+      simp only [Bool.false_eq_true, ↓reduceIte]
       rw [show m + 23 = (m + 13) + 10 by omega]
-      exact measure_step_71_to_none enumVals (associateByMap ms) _ hp (m + 13)
+      exact measure_step_69_to_none enumVals (associateByMap ms) _ hp (m + 13)
     · simp only [↓reduceIte]
       have hMapLenEq : (associateByMap ms).length = enumVals.length := eq_of_beq hMap
-      obtain ⟨endSt, h69⟩ := measure_step_69_to_end enumVals ms constraints hp locs52 m
+      obtain ⟨endSt, h74⟩ := measure_step_74_to_end enumVals ms constraints hp locs52 m
       refine ⟨endSt, ?_⟩
       rw [runJvmRes_eq_runJvmResFast0 seacHooks1 _ hNoI2l _ _ rfl]
       change Jvm.runJvmResFast seacHooks1 (21 * ms.length + 80)
@@ -662,10 +675,10 @@ theorem sealedEnumLayout_measure_equiv (enumVals : List String) (ms : List (Stri
       simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       rw [show m + 30 = (m + 24) + 6 by omega,
         measure_step_62_to_68 enumVals ms constraints hp locs52 (m + 24), hd68]
-      rw [show m + 24 = (m + 23) + 1 by omega, resFast_step_if_icmpne]
+      rw [show m + 24 = (m + 23) + 1 by omega, resFast_step_if_icmpeq]
       rw [hEq2, hMap]
-      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      rw [h69, hMapLenEq]
+      simp only [↓reduceIte]
+      rw [h74, hMapLenEq]
 
 /-- Direct positive-branch corollary of `sealedEnumLayout_measure_equiv` with a top-level
     `∃ endSt, Jvm.runJvmRes ... = some (...)` conclusion for `#audit_jvm_equiv_axioms`. -/
@@ -729,7 +742,7 @@ private theorem comp_single_0_to_43 (c a b : String) (hp : RuntimeHeap) (f : Nat
       (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 43)
       ⟨43, [.bool (a == c)], locs43, mkSingleCompHeap c, hp⟩ := rfl
 
-private theorem comp_single_43_to_99 (c a b : String) (hp : RuntimeHeap)
+private theorem comp_single_43_to_102 (c a b : String) (hp : RuntimeHeap)
     (fa : Bool) (pa : Float32) (hpa : pa = if fa then 1.0 else 2.0) (f : Nat) :
     let st0 := initRuntimeJvmState [(0, .heapRef 1), (1, .str a), (2, .str b)] hp (mkSingleCompHeap c)
     let locs43 := setLocal (setLocal (setLocal st0.locals 3 (.str a)) 4 (.i32 0)) 5 (.heapRef 0)
@@ -738,19 +751,19 @@ private theorem comp_single_43_to_99 (c a b : String) (hp : RuntimeHeap)
       (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 43)
       ⟨43, [.bool fa], locs43, mkSingleCompHeap c, hp⟩ =
     Jvm.runJvmValFast seacHooks1 f
-      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 99
-      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 99)
-      ⟨99, [.bool (b == c)],
+      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 102
+      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 102)
+      ⟨102, [.bool (b == c)],
         setLocal (setLocal (setLocal (setLocal locs43 3 (.str b)) 7 (.ext (.boxedFloat pa))) 4 (.i32 0))
           5 (.heapRef 0), mkSingleCompHeap c, hp⟩ := by
   cases fa <;> subst hpa <;> rfl
 
-private theorem comp_single_99_to_end (c : String) (pa : Float32) (fb : Bool)
+private theorem comp_single_102_to_end (c : String) (pa : Float32) (fb : Bool)
     (locs : Nat → RVal) (hp : RuntimeHeap) (f : Nat) :
     Jvm.runJvmValFast seacHooks1 (f + 15)
-      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 99
-      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 99)
-      ⟨99, [.bool fb], setLocal locs 7 (.ext (.boxedFloat pa)), mkSingleCompHeap c, hp⟩ =
+      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 102
+      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 102)
+      ⟨102, [.bool fb], setLocal locs 7 (.ext (.boxedFloat pa)), mkSingleCompHeap c, hp⟩ =
     some (.i32 (javaFloatCompare pa (if fb then 1.0 else 2.0)).toUInt32) := by
   cases fb <;> rfl
 
@@ -779,76 +792,76 @@ private theorem comp_inProg_18_false_to_27 (c p a b : String) (hp : RuntimeHeap)
       (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 27)
       ⟨27, [.bool (a == p)], locs18, mkInProgCompHeap c p, hp⟩ := rfl
 
-private theorem comp_inProg_18_true_to_74 (c p a b : String) (hp : RuntimeHeap) (f : Nat) :
+private theorem comp_inProg_18_true_to_77 (c p a b : String) (hp : RuntimeHeap) (f : Nat) :
     let st0 := initRuntimeJvmState [(0, .heapRef 1), (1, .str a), (2, .str b)] hp (mkInProgCompHeap c p)
     let locs18 := setLocal (setLocal (setLocal (setLocal st0.locals 3 (.str a)) 4 (.i32 0))
       5 (.heapRef 0)) 6 (.str a)
-    let locs74 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
+    let locs77 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
       7 (.ext (.boxedFloat 1.0))) 4 (.i32 0)) 5 (.heapRef 0)) 6 (.str b)
     Jvm.runJvmValFast seacHooks1 (f + 26)
       AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 18
       (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 18)
       ⟨18, [.bool true], locs18, mkInProgCompHeap c p, hp⟩ =
     Jvm.runJvmValFast seacHooks1 f
-      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 74
-      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 74)
-      ⟨74, [.bool (b == c)], locs74, mkInProgCompHeap c p, hp⟩ := rfl
+      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 77
+      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 77)
+      ⟨77, [.bool (b == c)], locs77, mkInProgCompHeap c p, hp⟩ := rfl
 
-private theorem comp_inProg_27_to_74 (c p a b : String) (hp : RuntimeHeap)
+private theorem comp_inProg_27_to_77 (c p a b : String) (hp : RuntimeHeap)
     (fap : Bool) (pa : Float32) (hpa : pa = if fap then 0.0 else 2.0) (f : Nat) :
     let st0 := initRuntimeJvmState [(0, .heapRef 1), (1, .str a), (2, .str b)] hp (mkInProgCompHeap c p)
     let locs18 := setLocal (setLocal (setLocal (setLocal st0.locals 3 (.str a)) 4 (.i32 0))
       5 (.heapRef 0)) 6 (.str a)
-    let locs74 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
+    let locs77 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
       7 (.ext (.boxedFloat pa))) 4 (.i32 0)) 5 (.heapRef 0)) 6 (.str b)
     Jvm.runJvmValFast seacHooks1 (f + (if fap then 26 else 25))
       AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 27
       (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 27)
       ⟨27, [.bool fap], locs18, mkInProgCompHeap c p, hp⟩ =
     Jvm.runJvmValFast seacHooks1 f
-      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 74
-      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 74)
-      ⟨74, [.bool (b == c)], locs74, mkInProgCompHeap c p, hp⟩ := by
+      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 77
+      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 77)
+      ⟨77, [.bool (b == c)], locs77, mkInProgCompHeap c p, hp⟩ := by
   cases fap <;> subst hpa <;> rfl
 
-private theorem comp_inProg_74_false_to_83 (c p a b : String) (pa : Float32) (hp : RuntimeHeap) (f : Nat) :
+private theorem comp_inProg_77_false_to_86 (c p a b : String) (pa : Float32) (hp : RuntimeHeap) (f : Nat) :
     let st0 := initRuntimeJvmState [(0, .heapRef 1), (1, .str a), (2, .str b)] hp (mkInProgCompHeap c p)
     let locs18 := setLocal (setLocal (setLocal (setLocal st0.locals 3 (.str a)) 4 (.i32 0))
       5 (.heapRef 0)) 6 (.str a)
-    let locs74 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
+    let locs77 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
       7 (.ext (.boxedFloat pa))) 4 (.i32 0)) 5 (.heapRef 0)) 6 (.str b)
     Jvm.runJvmValFast seacHooks1 (f + 7)
-      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 74
-      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 74)
-      ⟨74, [.bool false], locs74, mkInProgCompHeap c p, hp⟩ =
+      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 77
+      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 77)
+      ⟨77, [.bool false], locs77, mkInProgCompHeap c p, hp⟩ =
     Jvm.runJvmValFast seacHooks1 f
-      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 83
-      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 83)
-      ⟨83, [.bool (b == p)], locs74, mkInProgCompHeap c p, hp⟩ := rfl
+      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 86
+      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 86)
+      ⟨86, [.bool (b == p)], locs77, mkInProgCompHeap c p, hp⟩ := rfl
 
-private theorem comp_inProg_74_true_to_end (c p a b : String) (pa : Float32) (hp : RuntimeHeap) (f : Nat) :
+private theorem comp_inProg_77_true_to_end (c p a b : String) (pa : Float32) (hp : RuntimeHeap) (f : Nat) :
     let st0 := initRuntimeJvmState [(0, .heapRef 1), (1, .str a), (2, .str b)] hp (mkInProgCompHeap c p)
     let locs18 := setLocal (setLocal (setLocal (setLocal st0.locals 3 (.str a)) 4 (.i32 0))
       5 (.heapRef 0)) 6 (.str a)
-    let locs74 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
+    let locs77 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
       7 (.ext (.boxedFloat pa))) 4 (.i32 0)) 5 (.heapRef 0)) 6 (.str b)
     Jvm.runJvmValFast seacHooks1 (f + 20)
-      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 74
-      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 74)
-      ⟨74, [.bool true], locs74, mkInProgCompHeap c p, hp⟩ =
+      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 77
+      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 77)
+      ⟨77, [.bool true], locs77, mkInProgCompHeap c p, hp⟩ =
     some (.i32 (javaFloatCompare pa 1.0).toUInt32) := rfl
 
-private theorem comp_inProg_83_to_end (c p a b : String) (pa : Float32) (fbp : Bool)
+private theorem comp_inProg_86_to_end (c p a b : String) (pa : Float32) (fbp : Bool)
     (hp : RuntimeHeap) (f : Nat) :
     let st0 := initRuntimeJvmState [(0, .heapRef 1), (1, .str a), (2, .str b)] hp (mkInProgCompHeap c p)
     let locs18 := setLocal (setLocal (setLocal (setLocal st0.locals 3 (.str a)) 4 (.i32 0))
       5 (.heapRef 0)) 6 (.str a)
-    let locs74 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
+    let locs77 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
       7 (.ext (.boxedFloat pa))) 4 (.i32 0)) 5 (.heapRef 0)) 6 (.str b)
     Jvm.runJvmValFast seacHooks1 (f + 20)
-      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 83
-      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 83)
-      ⟨83, [.bool fbp], locs74, mkInProgCompHeap c p, hp⟩ =
+      AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 86
+      (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 86)
+      ⟨86, [.bool fbp], locs77, mkInProgCompHeap c p, hp⟩ =
     some (.i32 (javaFloatCompare pa (if fbp then 0.0 else 2.0)).toUInt32) := by
   cases fbp <;> rfl
 
@@ -885,13 +898,13 @@ theorem defaultTargetRenderingComparator_compare_equiv (ts : TargetState String 
     have hEnd : ∀ (pa : Float32) (f : Nat) (locs : Nat → RVal),
         locs = setLocal locs 7 (.ext (.boxedFloat pa)) →
         Jvm.runJvmValFast seacHooks1 (f + 15)
-          AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 99
-          (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 99)
-          ⟨99, [.bool (b == c)], locs, mkSingleCompHeap c, hp⟩ =
+          AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 102
+          (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 102)
+          ⟨102, [.bool (b == c)], locs, mkSingleCompHeap c, hp⟩ =
         some (.i32 (javaFloatCompare pa (if b == c then 1.0 else 2.0)).toUInt32) := by
       intro pa f locs hloc
       rw [hloc]
-      exact comp_single_99_to_end c pa (b == c) locs hp f
+      exact comp_single_102_to_end c pa (b == c) locs hp f
     have hloc7 : ∀ (pa : Float32) (locs : Nat → RVal),
         setLocal (setLocal (setLocal (setLocal locs 3 (.str b)) 7 (.ext (.boxedFloat pa))) 4 (.i32 0)) 5 (.heapRef 0) =
         setLocal (setLocal (setLocal (setLocal (setLocal locs 3 (.str b)) 7 (.ext (.boxedFloat pa))) 4 (.i32 0))
@@ -901,11 +914,11 @@ theorem defaultTargetRenderingComparator_compare_equiv (ts : TargetState String 
       · subst h7; simp
       · simp [h7]
     cases ha : (a == c)
-    · rw [show (101 : Nat) = 75 + (if false then 27 else 26) by rfl, comp_single_43_to_99 c a b hp false 2.0 rfl 75]
+    · rw [show (101 : Nat) = 75 + (if false then 27 else 26) by rfl, comp_single_43_to_102 c a b hp false 2.0 rfl 75]
       rw [show (75 : Nat) = 60 + 15 by rfl, hEnd 2.0 60 _ (hloc7 2.0 _)]
       cases hb : (b == c) <;>
         (simp only [defaultTargetRenderingCompare, targetRenderingPriority, ha, hb]; rfl)
-    · rw [show (101 : Nat) = 74 + (if true then 27 else 26) by rfl, comp_single_43_to_99 c a b hp true 1.0 rfl 74]
+    · rw [show (101 : Nat) = 74 + (if true then 27 else 26) by rfl, comp_single_43_to_102 c a b hp true 1.0 rfl 74]
       rw [show (74 : Nat) = 59 + 15 by rfl, hEnd 1.0 59 _ (hloc7 1.0 _)]
       cases hb : (b == c) <;>
         (simp only [defaultTargetRenderingCompare, targetRenderingPriority, ha, hb]; rfl)
@@ -920,34 +933,34 @@ theorem defaultTargetRenderingComparator_compare_equiv (ts : TargetState String 
         let st0 := initRuntimeJvmState [(0, .heapRef 1), (1, .str a), (2, .str b)] hp (mkInProgCompHeap c p)
         let locs18 := setLocal (setLocal (setLocal (setLocal st0.locals 3 (.str a)) 4 (.i32 0))
           5 (.heapRef 0)) 6 (.str a)
-        let locs74 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
+        let locs77 := setLocal (setLocal (setLocal (setLocal (setLocal locs18 3 (.str b))
           7 (.ext (.boxedFloat pa))) 4 (.i32 0)) 5 (.heapRef 0)) 6 (.str b)
         Jvm.runJvmValFast seacHooks1 (f + 27)
-          AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 74
-          (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 74)
-          ⟨74, [.bool (b == c)], locs74, mkInProgCompHeap c p, hp⟩ =
+          AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog 77
+          (AnimatedContentKt_defaultTargetRenderingComparator__inlined_compareBy_1_compare_prog.drop 77)
+          ⟨77, [.bool (b == c)], locs77, mkInProgCompHeap c p, hp⟩ =
         some (.i32 (javaFloatCompare pa (if b == c then 1.0 else if b == p then 0.0 else 2.0)).toUInt32) := by
       intro pa f
       dsimp only
       cases hbc : (b == c)
-      · rw [show f + 27 = (f + 20) + 7 by omega, comp_inProg_74_false_to_83 c p a b pa hp (f + 20)]
-        exact comp_inProg_83_to_end c p a b pa (b == p) hp f
+      · rw [show f + 27 = (f + 20) + 7 by omega, comp_inProg_77_false_to_86 c p a b pa hp (f + 20)]
+        exact comp_inProg_86_to_end c p a b pa (b == p) hp f
       · rw [show f + 27 = (f + 7) + 20 by omega]
-        exact comp_inProg_74_true_to_end c p a b pa hp (f + 7)
+        exact comp_inProg_77_true_to_end c p a b pa hp (f + 7)
     cases hac : (a == c)
     · rw [show (102 : Nat) = 95 + 7 by rfl, comp_inProg_18_false_to_27 c p a b hp 95]
       cases hap : (a == p)
       · rw [show (95 : Nat) = 70 + (if false then 26 else 25) by rfl,
-          comp_inProg_27_to_74 c p a b hp false 2.0 rfl 70]
+          comp_inProg_27_to_77 c p a b hp false 2.0 rfl 70]
         rw [show (70 : Nat) = 43 + 27 by rfl, hTail 2.0 43]
         cases hbc : (b == c) <;> cases hbp : (b == p) <;>
           (simp only [defaultTargetRenderingCompare, targetRenderingPriority, hac, hap, hbc, hbp]; rfl)
       · rw [show (95 : Nat) = 69 + (if true then 26 else 25) by rfl,
-          comp_inProg_27_to_74 c p a b hp true 0.0 rfl 69]
+          comp_inProg_27_to_77 c p a b hp true 0.0 rfl 69]
         rw [show (69 : Nat) = 42 + 27 by rfl, hTail 0.0 42]
         cases hbc : (b == c) <;> cases hbp : (b == p) <;>
           (simp only [defaultTargetRenderingCompare, targetRenderingPriority, hac, hap, hbc, hbp]; rfl)
-    · rw [show (102 : Nat) = 76 + 26 by rfl, comp_inProg_18_true_to_74 c p a b hp 76]
+    · rw [show (102 : Nat) = 76 + 26 by rfl, comp_inProg_18_true_to_77 c p a b hp 76]
       rw [show (76 : Nat) = 49 + 27 by rfl, hTail 1.0 49]
       cases hbc : (b == c) <;> cases hbp : (b == p) <;>
         (simp only [defaultTargetRenderingCompare, targetRenderingPriority, hac, hbc, hbp]; rfl)

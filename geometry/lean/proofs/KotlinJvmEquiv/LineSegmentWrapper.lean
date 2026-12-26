@@ -1269,7 +1269,7 @@ theorem lineSegmentPath_init_nonempty_equiv (elems : Array LineSegVal) (hne : el
         .instance pathCls []], statics := [] }
   have hrun : Jvm.runJvmRes lineSegHooks 40 LineSegmentPath_init_prog
       (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1) =
-      some (.unit, ⟨28, [], (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals,
+      some (.unit, ⟨25, [], (initLineSegState [(0, .heapRef 2), (1, .heapRef 1)] h1).locals,
         { objects := #[.objArray "java/lang/Object" elems,
             .instance "java/util/List" [("arr", .heapRef 0)],
             .instance pathCls [("points", .heapRef 1)]], statics := [] }, ()⟩) := by

@@ -34,7 +34,7 @@ def settingsCtrlInnerHooksWith (suspendResult : Bool := false) : Jvm.JvmHooks Se
     | "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$1$1", "invoke",
         "(Lcom/alexvanyo/composelife/preferences/AlgorithmType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
         cont :: argVal :: recv :: rest =>
-      match Jvm.runJvmRes base 30 AlgorithmImplementationUiKt_AlgorithmImplementationUi_1_1_invoke_prog
+      match Jvm.runJvmRes base 60 AlgorithmImplementationUiKt_AlgorithmImplementationUi_1_1_invoke_prog
           (initComposeState [(0, recv), (1, argVal), (2, cont)] st.heap st.jvmHeap) with
       | some (ret, endSt) =>
         .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
@@ -42,7 +42,7 @@ def settingsCtrlInnerHooksWith (suspendResult : Bool := false) : Jvm.JvmHooks Se
     | "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$1$1", "invoke",
         "(Lcom/alexvanyo/composelife/preferences/DarkThemeConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
         cont :: argVal :: recv :: rest =>
-      match Jvm.runJvmRes base 30 DarkThemeConfigUiKt_DarkThemeConfigUi_1_1_invoke_prog
+      match Jvm.runJvmRes base 60 DarkThemeConfigUiKt_DarkThemeConfigUi_1_1_invoke_prog
           (initComposeState [(0, recv), (1, argVal), (2, cont)] st.heap st.jvmHeap) with
       | some (ret, endSt) =>
         .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
@@ -50,7 +50,7 @@ def settingsCtrlInnerHooksWith (suspendResult : Bool := false) : Jvm.JvmHooks Se
     | "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$1$1", "invoke",
         "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;",
         cont :: argVal :: recv :: rest =>
-      match Jvm.runJvmRes base 30 EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_1_1_invoke_prog
+      match Jvm.runJvmRes base 60 EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_1_1_invoke_prog
           (initComposeState [(0, recv), (1, argVal), (2, cont)] st.heap st.jvmHeap) with
       | some (ret, endSt) =>
         .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
@@ -256,7 +256,7 @@ theorem algorithmImplementationUi_inner_bridges_equiv (choice : AlgorithmChoice)
           .instance "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationUiKt$AlgorithmImplementationUi$3$1$1"
             [("$setAlgorithmChoice", .heapRef 0), ("$option", .ext (.user (.algOption choice))), ("label", .i32 0)]
         ] }
-    (∃ st, Jvm.runJvmRes settingsCtrlCoroutineHooks 30 AlgorithmImplementationUiKt_AlgorithmImplementationUi_1_1_invoke_prog
+    (∃ st, Jvm.runJvmRes settingsCtrlCoroutineHooks 60 AlgorithmImplementationUiKt_AlgorithmImplementationUi_1_1_invoke_prog
         (initComposeState [(0, .heapRef 0), (1, .ext (.user (.algType choice))), (2, .ext (.user .continuation))] default jh0) =
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setAlgorithmChoice" ∧
         st.heap.user.appliedArg = some choice.optionName) ∧
@@ -288,7 +288,7 @@ theorem darkThemeConfigUi_inner_bridges_equiv (choice : DarkThemeChoice) :
           .instance "com/alexvanyo/composelife/ui/settings/DarkThemeConfigUiKt$DarkThemeConfigUi$3$1$1$1"
             [("$setDarkThemeConfig", .heapRef 0), ("$option", .ext (.user (.darkOption choice))), ("label", .i32 0)]
         ] }
-    (∃ st, Jvm.runJvmRes settingsCtrlCoroutineHooks 30 DarkThemeConfigUiKt_DarkThemeConfigUi_1_1_invoke_prog
+    (∃ st, Jvm.runJvmRes settingsCtrlCoroutineHooks 60 DarkThemeConfigUiKt_DarkThemeConfigUi_1_1_invoke_prog
         (initComposeState [(0, .heapRef 0), (1, .ext (.user (.darkType choice))), (2, .ext (.user .continuation))] default jh0) =
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setDarkThemeConfig" ∧
         st.heap.user.appliedArg = some choice.optionName) ∧
@@ -320,7 +320,7 @@ theorem enableClipboardWatchingUi_inner_bridges_equiv (enabled : Bool) :
           .instance "com/alexvanyo/composelife/ui/settings/EnableClipboardWatchingUiKt$EnableClipboardWatchingUi$3$1$1"
             [("$setEnableClipboardWatching", .heapRef 0), ("$disabled", .i32 (if enabled then 1 else 0)), ("label", .i32 0)]
         ] }
-    (∃ st, Jvm.runJvmRes settingsCtrlCoroutineHooks 30 EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_1_1_invoke_prog
+    (∃ st, Jvm.runJvmRes settingsCtrlCoroutineHooks 60 EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_1_1_invoke_prog
         (initComposeState [(0, .heapRef 0), (1, .i32 (if enabled then 1 else 0)), (2, .ext (.user .continuation))] default jh0) =
         some (.ext .unitObj, st) ∧ st.heap.user.appliedSetter = some "setEnableClipboardWatching") ∧
     (∃ st, Jvm.runJvmRes settingsCtrlCoroutineHooks 30 EnableClipboardWatchingUiKt_EnableClipboardWatchingUi_1_1_invoke_1_prog

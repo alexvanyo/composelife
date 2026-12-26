@@ -1198,14 +1198,14 @@ private theorem csia_steps1_invokeSuspend_loop :
     rw [h39_40]
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl5)]
     let locs2 := Jvm.setLocal locs1 3 (.ext (.cellState nxtCs))
-    have h41_53 :
+    have h41_51 :
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 24)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
           ⟨41, [.ext .suspended, .ext (.cellState nxtCs), .ext (.cellState nxtCs)], locs1, jh1, hp1⟩ =
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 21)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨53, [], locs2, jh1, hp1⟩ := rfl
-    rw [h41_53]
+          ⟨51, [], locs2, jh1, hp1⟩ := rfl
+    rw [h41_51]
     have hl2_0 : locs2 0 = .heapRef 0 := by simp [locs2, Jvm.setLocal, hl0]
     have hl2_2 : locs2 2 = .ext (.flowCollector fcId) := by simp [locs2, Jvm.setLocal, hl2]
     have hl2_3 : locs2 3 = .ext (.cellState nxtCs) := by simp [locs2, Jvm.setLocal]
@@ -1213,14 +1213,14 @@ private theorem csia_steps1_invokeSuspend_loop :
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl2_2)]
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl2_3)]
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl2_0)]
-    have h56_57 :
+    have h54_55 :
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 18)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨56, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)], locs2, jh1, hp1⟩ =
+          ⟨54, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)], locs2, jh1, hp1⟩ =
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 17)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨57, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)], locs2, jh1, hp1⟩ := rfl
-    rw [h56_57]
+          ⟨55, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)], locs2, jh1, hp1⟩ := rfl
+    rw [h54_55]
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl2_0)]
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl2_2)]
     let jh1a : Jvm.JvmHeap CsiaExt :=
@@ -1228,16 +1228,16 @@ private theorem csia_steps1_invokeSuspend_loop :
           [("L$0", .ext (.flowCollector fcId)), ("label", .i32 1), ("L$1", .null),
            ("$originalCellState", .ext (.cellState origCs)),
            ("this$0", .ext (.algo algId)), ("$step", .i32 step)]] }
-    have h59_60 :
+    have h57_58 :
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 15)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨59, [.ext (.flowCollector fcId), .heapRef 0, .heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
+          ⟨57, [.ext (.flowCollector fcId), .heapRef 0, .heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
             locs2, jh1, hp1⟩ =
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 14)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨60, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
+          ⟨58, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
             locs2, jh1a, hp1⟩ := rfl
-    rw [h59_60]
+    rw [h57_58]
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl2_0)]
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl2_3)]
     let jh1b : Jvm.JvmHeap CsiaExt :=
@@ -1246,36 +1246,36 @@ private theorem csia_steps1_invokeSuspend_loop :
            ("$originalCellState", .ext (.cellState origCs)),
            ("this$0", .ext (.algo algId)), ("$step", .i32 step)]] }
     let jh2 := csiaSteps1Heap origCs algId step (.ext (.flowCollector fcId)) (.ext (.cellState nxtCs)) 2
-    have h62_63 :
+    have h60_61 :
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 12)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨62, [.ext (.cellState nxtCs), .heapRef 0, .heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
+          ⟨60, [.ext (.cellState nxtCs), .heapRef 0, .heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
             locs2, jh1a, hp1⟩ =
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 11)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨63, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
+          ⟨61, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
             locs2, jh1b, hp1⟩ := rfl
-    rw [h62_63]
+    rw [h60_61]
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl2_0)]
-    have h64_66 :
+    have h62_64 :
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 10)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨64, [.heapRef 0, .heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
+          ⟨62, [.heapRef 0, .heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
             locs2, jh1b, hp1⟩ =
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 8)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨66, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
+          ⟨64, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)],
             locs2, jh2, hp1⟩ := rfl
-    rw [h64_66]
+    rw [h62_64]
     let hp2 : CsiaHeap := { hp1 with emitted := emitted ++ [nxtCs] }
     have hemit :
         Jvm.stepInstr csiaHooks
           (.invokeinterface "kotlinx/coroutines/flow/FlowCollector" "emit"
             "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
-          ⟨66, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)], locs2, jh2, hp1⟩ =
-        Sum.inl (some ⟨67, [.ext .unitObj], locs2, jh2, hp2⟩) := by
+          ⟨64, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)], locs2, jh2, hp1⟩ =
+        Sum.inl (some ⟨65, [.ext .unitObj], locs2, jh2, hp2⟩) := by
       change csiaHooks.stepInvokeInterface
-        ⟨66, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)], locs2, jh2, hp1⟩
+        ⟨64, [.heapRef 0, .ext (.cellState nxtCs), .ext (.flowCollector fcId)], locs2, jh2, hp1⟩
         "kotlinx/coroutines/flow/FlowCollector" "emit"
         "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;" = _
       unfold csiaHooks
@@ -1289,23 +1289,23 @@ private theorem csia_steps1_invokeSuspend_loop :
         have hem1 : hp1.emitted = emitted := hem
         simp only [hse1, hem1, Bool.false_eq_true, ↓reduceIte, hp2]
     rw [csia_runRes_nonbranch (by rfl) rfl hemit]
-    have h67_68 :
+    have h65_66 :
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 7)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨67, [.ext .unitObj], locs2, jh2, hp2⟩ =
+          ⟨65, [.ext .unitObj], locs2, jh2, hp2⟩ =
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 6)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨68, [.ext .unitObj, .ext .unitObj], locs2, jh2, hp2⟩ := rfl
-    rw [h67_68]
+          ⟨66, [.ext .unitObj, .ext .unitObj], locs2, jh2, hp2⟩ := rfl
+    rw [h65_66]
     rw [csia_runRes_nonbranch (by rfl) rfl (csia_step_aload hl2_5)]
-    have h69_14 :
+    have h67_14 :
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 5)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
-          ⟨69, [.ext .suspended, .ext .unitObj, .ext .unitObj], locs2, jh2, hp2⟩ =
+          ⟨67, [.ext .suspended, .ext .unitObj, .ext .unitObj], locs2, jh2, hp2⟩ =
         Jvm.runJvmRes csiaHooks ((52 * n + 10 + (extra + 1)) + 2)
           GameOfLifeAlgorithm_computeGenerationsWithStep_1_invokeSuspend_prog
           ⟨14, [], locs2, jh2, hp2⟩ := rfl
-    rw [h69_14]
+    rw [h67_14]
     have hfuel' : (52 * n + 10 + (extra + 1)) + 2 = 52 * n + 10 + (extra + 3) := by omega
     rw [hfuel']
     obtain ⟨endSt, hrun, hemEnd⟩ :=

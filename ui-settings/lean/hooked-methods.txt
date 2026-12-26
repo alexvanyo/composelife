@@ -5,9 +5,9 @@
 #   project-unverified:   1
 #   project-closed-world: 4
 #   project-cross-module: 25
-#   dependency-verified:  25
-#   external-runtime:     117
-#   total-hooked:         172
+#   dependency-verified:  26
+#   external-runtime:     118
+#   total-hooked:         174
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -49,6 +49,7 @@ invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences
 invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences getEnableWindowShapeClipping ()Z [verified-in:preferences, lean-dep]
 
 [dependency-verified]
+invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
@@ -109,6 +110,7 @@ invokespecial java/util/LinkedHashMap <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlin/jvm/internal/FunctionReferenceImpl <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 invokespecial kotlinx/serialization/SealedClassSerializer <init> (Ljava/lang/String;Lkotlin/reflect/KClass;[Lkotlin/reflect/KClass;[Lkotlinx/serialization/KSerializer;[Ljava/lang/annotation/Annotation;)V
+invokespecial kotlinx/serialization/internal/ObjectSerializer <init> (Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/annotation/Annotation;)V
 invokestatic androidx/compose/animation/core/AnimateAsStateKt animateDpAsState-AjpBEmI (FLandroidx/compose/animation/core/AnimationSpec;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;
 invokestatic androidx/compose/foundation/ScrollKt rememberScrollState (ILandroidx/compose/runtime/Composer;II)Landroidx/compose/foundation/ScrollState;
 invokestatic androidx/compose/foundation/ScrollKt verticalScroll$default (Landroidx/compose/ui/Modifier;Landroidx/compose/foundation/ScrollState;ZLandroidx/compose/foundation/gestures/FlingBehavior;ZILjava/lang/Object;)Landroidx/compose/ui/Modifier;

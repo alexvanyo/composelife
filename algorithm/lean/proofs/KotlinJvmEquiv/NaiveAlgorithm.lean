@@ -15,6 +15,7 @@
  -/
 
 import Jvm.Proofs
+import Jvm.Tactics
 import KotlinJvmBytecode
 import models.NaiveAlgorithmModel
 import theorems.NaiveAlgorithmModelTheorems
@@ -313,11 +314,11 @@ theorem naiveAlgo_computeGenerationWithStep_dispatch_equiv
     (d : Nat) (cells : List UInt64) (step : UInt32) (cont : Nat) (hp : NaiveHeap) :
     let (selfAddr, jh) := ({} : Jvm.JvmHeap NaiveExt).alloc
       (.instance naiveCls [("dispatchers", .ext (.dispatchers d))])
-    Jvm.runJvm naiveBaseHooks 20 NaiveGameOfLifeAlgorithm_computeGenerationWithStep_prog
+    Jvm.runJvm naiveBaseHooks 50 NaiveGameOfLifeAlgorithm_computeGenerationWithStep_prog
       (initNaiveState
         [(0, .heapRef selfAddr), (1, .ext (.cellState cells)), (2, .i32 step), (3, .ext (.continuation cont))]
         hp jh) =
-    some (.ext (.cellState (hp.withContextFn d cells step))) := rfl
+    some (.ext (.cellState (hp.withContextFn d cells step))) := by dsimp only; jvm_rfl
 
 theorem naiveAlgo_computeGenerationsWithStep_equiv
     (cells : List UInt64) (step : UInt32) (hp : NaiveHeap) (jh : Jvm.JvmHeap NaiveExt) :
@@ -484,7 +485,7 @@ theorem naiveAlgo_computeGenerationWithStep_equiv
     (d : Nat) (cells : List UInt64) (step : UInt32) (cont : Nat) (hp : NaiveHeap) :
     let (selfAddr, jh) := ({} : Jvm.JvmHeap NaiveExt).alloc
       (.instance naiveCls [("dispatchers", .ext (.dispatchers d))])
-    Jvm.runJvm (naiveWithContextHooks (20 * step.toNat + 15)) 20
+    Jvm.runJvm (naiveWithContextHooks (20 * step.toNat + 15)) 50
       NaiveGameOfLifeAlgorithm_computeGenerationWithStep_prog
       (initNaiveState
         [(0, .heapRef selfAddr), (1, .ext (.cellState cells)), (2, .i32 step), (3, .ext (.continuation cont))]
@@ -495,37 +496,40 @@ theorem naiveAlgo_computeGenerationWithStep_equiv
   let jh1 : Jvm.JvmHeap NaiveExt :=
     { objects := #[.instance naiveCls [("dispatchers", .ext (.dispatchers d))],
                    .instance "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm$computeGenerationWithStep$2"
-                     [("this$0", .heapRef 0), ("$cellState", .ext (.cellState cells)), ("$step", .i32 step)]] }
+                     [("this$0", .heapRef 0), ("$cellState", .ext (.cellState cells)), ("$step", .i32 step)],
+                   .objArray "java/lang/Object"
+                     #[.str "this", .heapRef 0, .str "cellState", .ext (.cellState cells),
+                       .str "step", .boxedInt step]] }
   let st0 := initNaiveState
     [(0, .heapRef 0), (1, .ext (.cellState cells)), (2, .i32 step), (3, .ext (.continuation cont))] hp jh0
   have hpre :
-      Jvm.runJvm (naiveWithContextHooks (20 * step.toNat + 15)) 20
+      Jvm.runJvm (naiveWithContextHooks (20 * step.toNat + 15)) 50
         NaiveGameOfLifeAlgorithm_computeGenerationWithStep_prog st0 =
-      Jvm.runJvm (naiveWithContextHooks (20 * step.toNat + 15)) 8
+      Jvm.runJvm (naiveWithContextHooks (20 * step.toNat + 15)) 6
         NaiveGameOfLifeAlgorithm_computeGenerationWithStep_prog
         { st0 with
-          pc := 12
+          pc := 44
           stack := [.ext (.continuation cont), .heapRef 1, .ext (.coroutineCtx d)]
-          jvmHeap := jh1 } := rfl
-  change Jvm.runJvm (naiveWithContextHooks (20 * step.toNat + 15)) 20
+          jvmHeap := jh1 } := by jvm_rfl
+  change Jvm.runJvm (naiveWithContextHooks (20 * step.toNat + 15)) 50
       NaiveGameOfLifeAlgorithm_computeGenerationWithStep_prog st0 = _
   rw [hpre, Jvm.runJvm]
   dsimp only [NaiveGameOfLifeAlgorithm_computeGenerationWithStep_prog,
     List.getElem?_cons_zero, List.getElem?_cons_succ]
-  have hstep12 :
+  have hstep44 :
       Jvm.stepInstr (naiveWithContextHooks (20 * step.toNat + 15))
         (.invokestatic "kotlinx/coroutines/BuildersKt" "withContext"
           "(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
         { st0 with
-          pc := 12
+          pc := 44
           stack := [.ext (.continuation cont), .heapRef 1, .ext (.coroutineCtx d)]
           jvmHeap := jh1 } =
       match Jvm.runJvm naiveBaseHooks (20 * step.toNat + 15)
           NaiveGameOfLifeAlgorithm_computeGenerationWithStepImpl_prog
           (initNaiveState [(0, .heapRef 0), (1, .ext (.cellState cells)), (2, .i32 step)] hp jh1) with
-      | some res => .inl (some { st0 with pc := 13, stack := [res], jvmHeap := jh1 })
+      | some res => .inl (some { st0 with pc := 45, stack := [res], jvmHeap := jh1 })
       | none => .inr none := rfl
-  rw [hstep12]
+  rw [hstep44]
   have hlt : step.toNat < 4294967296 := step.toBitVec.isLt
   have hof : UInt32.ofNat step.toNat = step := UInt32.ofNat_toNat
   have heval := naiveAlgo_computeGenerationWithStepImpl_equiv step.toNat hlt (.heapRef 0) cells hp jh1

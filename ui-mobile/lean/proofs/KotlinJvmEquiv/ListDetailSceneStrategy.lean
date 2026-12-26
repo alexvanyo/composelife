@@ -35,7 +35,7 @@ set_option maxHeartbeats 600000
 /-! ### Target Lambda Signatures for `ListDetailPaneScene` & `ComposableSingletons` -/
 
 def csLdLamSig : String :=
-  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$ListDetailSceneStrategyKt.lambda__1588483373$lambda$0:(Landroidx/navigation3/runtime/NavEntry;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
+  "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons$ListDetailSceneStrategyKt._get_lambda__1588483373_$lambda$0:(Landroidx/navigation3/runtime/NavEntry;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
 
 def ldsLam0Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScene.content$lambda$0:(Lcom/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScene;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;"
@@ -49,7 +49,19 @@ def ldsLam01Sig : String :=
 def ldsLam0100Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScene.content$lambda$0$1$0$0:(Landroidx/navigation3/runtime/NavEntry;)Ljava/lang/Object;"
 
-/-- Post-`<clinit>` static fields of `ComposableSingletons$ListDetailSceneStrategyKt`. -/
+/-- Post-`<clinit>` static fields of `ComposableSingletons$ListDetailSceneStrategyKt`
+    (Compose 1.14 initializes `INSTANCE` eagerly and `lambda$-1588483373` lazily). -/
+def singletonListDetailClinitStatics : List (String × String × SceneVal) :=
+  [ (composableSingletonsListDetailClassName, "INSTANCE",
+      .ext (.user .composableSingletonsListDetail)) ]
+
+/-- Pre-lazy-init static fields of `ComposableSingletons$ListDetailSceneStrategyKt`. -/
+def singletonListDetailLazyStatics : List (String × String × SceneVal) :=
+  [ (composableSingletonsListDetailClassName, "lambda$-1588483373", .null),
+    (composableSingletonsListDetailClassName, "INSTANCE",
+      .ext (.user .composableSingletonsListDetail)) ]
+
+/-- Post-lazy-init cached static fields of `ComposableSingletons$ListDetailSceneStrategyKt`. -/
 def singletonListDetailStatics : List (String × String × SceneVal) :=
   [ (composableSingletonsListDetailClassName, "lambda$-1588483373",
       .ext (.composableLambda 2706483923 csLdLamSig 0 3)),
@@ -118,8 +130,8 @@ def listDetailContentL1Hooks : Jvm.JvmHooks SceneExt SceneHeap :=
           | [entryVal, comp, .i32 chg] =>
             let st0 := initComposeState [(0, entryVal), (1, comp), (2, .i32 chg)] hp jh
             match Jvm.runJvmResFast listDetailBaseHooks 80
-                ComposableSingletons_ListDetailSceneStrategyKt_lambda__1588483373_lambda_0_prog 0
-                ComposableSingletons_ListDetailSceneStrategyKt_lambda__1588483373_lambda_0_prog st0 with
+                ComposableSingletons_ListDetailSceneStrategyKt__get_lambda__1588483373__lambda_0_prog 0
+                ComposableSingletons_ListDetailSceneStrategyKt__get_lambda__1588483373__lambda_0_prog st0 with
             | some (_, endSt) => some (endSt.jvmHeap, endSt.heap)
             | none => none
           | _ => none
@@ -160,6 +172,12 @@ theorem composableSingletons_listDetail_equiv (detailEntry : NavEntryModel) :
     (∃ endSt,
       Jvm.runJvmRes listDetailBaseHooks 30 ComposableSingletons_ListDetailSceneStrategyKt_clinit_prog
         (initComposeState []) = some (.unit, endSt) ∧
+      endSt.jvmHeap.statics = singletonListDetailClinitStatics) ∧
+    (∃ endSt,
+      Jvm.runJvmRes listDetailBaseHooks 20
+        ComposableSingletons_ListDetailSceneStrategyKt_getLambda__1588483373_ComposeLife_ui_mobile_prog
+        (initComposeState [] default { objects := #[], statics := singletonListDetailLazyStatics }) =
+        some (.ext (.composableLambda 2706483923 csLdLamSig 0 3), endSt) ∧
       endSt.jvmHeap.statics = singletonListDetailStatics) ∧
     (∃ endSt,
       Jvm.runJvmRes listDetailBaseHooks 10
@@ -168,13 +186,14 @@ theorem composableSingletons_listDetail_equiv (detailEntry : NavEntryModel) :
         some (.ext (.composableLambda 2706483923 csLdLamSig 0 3), endSt)) ∧
     (∃ endSt,
       Jvm.runJvmRes listDetailBaseHooks 80
-        ComposableSingletons_ListDetailSceneStrategyKt_lambda__1588483373_lambda_0_prog
+        ComposableSingletons_ListDetailSceneStrategyKt__get_lambda__1588483373__lambda_0_prog
         (initComposeState [(0, .ext (.user (.navEntry detailEntry))), (1, .ext .composer), (2, .i32 0)]
           sceneLambdaInitHeap) =
         some (.ext .unitObj, endSt) ∧
       endSt.heap.rootNodes = detailEntry.contentUi) := by
   exact ⟨
     exists_runJvmRes_val _ _ _ _ _ rfl rfl,
+    exists_runJvmRes_of_map _ _ _ _ (fun (st : Jvm.JvmState SceneExt SceneHeap) => st.jvmHeap.statics) _ _ rfl rfl,
     exists_runJvmRes_of_map _ _ _ _ (fun (st : Jvm.JvmState SceneExt SceneHeap) => st.jvmHeap.statics) _ _ rfl rfl,
     exists_runJvmRes_val _ _ _ _ _ rfl rfl,
     exists_runJvmRes_of_map _ _ _ _ (fun (st : Jvm.JvmState SceneExt SceneHeap) => st.heap.rootNodes) _ _ rfl rfl⟩

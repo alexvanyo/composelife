@@ -248,21 +248,18 @@ private def failureBranchInstrs
   [.aload failSlot,
    .checkcast "java/util/Collection",
    .invokeinterface "java/util/Collection" "isEmpty" "()Z",
-   .ifne (pc0 + 6),
-   .iconst 1,
-   .goto (pc0 + 7),
-   .iconst 0,
-   .ifeq pcEmpty,
+   .ifne pcEmpty,
+   .goto (pc0 + 5),
    .aload failSlot,
    .invokeinterface "java/util/List" "size" "()I",
    .iconst 1,
-   .if_icmpne (pc0 + 17),
+   .if_icmpne (pc0 + 14),
    .aload failSlot,
    .invokestatic "kotlin/collections/CollectionsKt" "first" "(Ljava/util/List;)Ljava/lang/Object;",
    .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState$Failure",
    .invokevirtual "com/alexvanyo/composelife/resourcestate/ResourceState$Failure" "getThrowable"
      "()Ljava/lang/Throwable;",
-   .goto (pc0 + 66),
+   .goto (pc0 + 63),
    .aload failSlot,
    .checkcast "java/lang/Iterable",
    .astore m1,
@@ -283,7 +280,7 @@ private def failureBranchInstrs
    .aload m3,
    .invokeinterface "java/lang/Iterable" "iterator" "()Ljava/util/Iterator;",
    .astore m6] ++
-  mapFailureLoopInstrs (pc0 + 37) (pc0 + 57) m6 m4 m7 m8 m9 m10
+  mapFailureLoopInstrs (pc0 + 34) (pc0 + 54) m6 m4 m7 m8 m9 m10
     [.aload m4,
      .checkcast "java/util/List",
      .nop,
@@ -332,31 +329,20 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
       ⟨pc0, [], locs, jh, hp⟩ = some p ∧ P p := by
   cases ts with
   | nil =>
-    rw [show fFuel = (fFuel - 8) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hBlk]
+    rw [show fFuel = (fFuel - 4) + 1 + 1 + 1 + 1 by omega, hBlk]
     dsimp only [failureBranchInstrs, List.cons_append, List.nil_append]
     rw [runJvmResFast_aload hLocFail]
     rw [runJvmResFast_checkcast_arrayList hFail (Or.inl rfl)]
     rw [runJvmResFast_collection_isEmpty hFail]
     simp only [List.map_nil, Array.isEmpty, List.size_toArray, List.length_nil, decide_true, ↓reduceIte]
     rw [Jvm.runJvmResFast_ifne_branch (hooks := mkRsHooks resolveProg (d + 1) subFuel) (by decide)]
-    have hD6 : prog.drop (pc0 + 6) = [.iconst 0, .ifeq pcEmpty] ++
-        ((failureBranchInstrs pc0 pcEmpty pcRet failSlot m1 m2 m3 m4 m5 m6 m7 m8 m9 m10 c1 c2
-          (prog.drop pcEmpty)).drop 8) := by
-      have ht := congrArg (List.drop 6) hBlk
-      simp only [List.drop_drop, failureBranchInstrs, List.cons_append, List.nil_append] at ht
-      rw [ht]
-      rfl
-    rw [hD6]
-    dsimp only [List.cons_append, List.nil_append]
-    rw [runJvmResFast_iconst]
-    rw [Jvm.runJvmResFast_ifeq_branch (hooks := mkRsHooks resolveProg (d + 1) subFuel) rfl]
     obtain ⟨p, hpRun, hP⟩ := hEmpty rfl
     exact ⟨p, runJvmResFast_mono _ (by omega) hpRun, hP⟩
   | cons t1 rest =>
     cases rest with
     | nil =>
-      rw [show fFuel = (fFuel - 23) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
-          1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hBlk]
+      rw [show fFuel = (fFuel - 21) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
+          1 + 1 + 1 + 1 + 1 + 1 by omega, hBlk]
       dsimp only [failureBranchInstrs, List.cons_append, List.nil_append]
       rw [runJvmResFast_aload hLocFail]
       rw [runJvmResFast_checkcast_arrayList hFail (Or.inl rfl)]
@@ -365,26 +351,24 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
           then (1 : UInt32) else 0) = 0 := rfl
       rw [hZero1]
       rw [Jvm.runJvmResFast_ifne_fallthrough (hooks := mkRsHooks resolveProg (d + 1) subFuel) rfl]
-      rw [runJvmResFast_iconst]
       rw [Jvm.runJvmResFast_goto]
-      have hD7 : prog.drop (pc0 + 7) =
-          [.ifeq pcEmpty, .aload failSlot,
+      have hD5 : prog.drop (pc0 + 5) =
+          [.aload failSlot,
            .invokeinterface "java/util/List" "size" "()I", .iconst 1,
-           .if_icmpne (pc0 + 17), .aload failSlot,
+           .if_icmpne (pc0 + 14), .aload failSlot,
            .invokestatic "kotlin/collections/CollectionsKt" "first" "(Ljava/util/List;)Ljava/lang/Object;",
            .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState$Failure",
            .invokevirtual "com/alexvanyo/composelife/resourcestate/ResourceState$Failure" "getThrowable"
              "()Ljava/lang/Throwable;",
-           .goto (pc0 + 66)] ++
+           .goto (pc0 + 63)] ++
           ((failureBranchInstrs pc0 pcEmpty pcRet failSlot m1 m2 m3 m4 m5 m6 m7 m8 m9 m10 c1 c2
-            (prog.drop pcEmpty)).drop 17) := by
-        have ht := congrArg (List.drop 7) hBlk
+            (prog.drop pcEmpty)).drop 14) := by
+        have ht := congrArg (List.drop 5) hBlk
         simp only [List.drop_drop, failureBranchInstrs, List.cons_append, List.nil_append] at ht
         rw [ht]
         rfl
-      rw [hD7]
+      rw [hD5]
       dsimp only [List.cons_append, List.nil_append]
-      rw [Jvm.runJvmResFast_ifeq_fallthrough (hooks := mkRsHooks resolveProg (d + 1) subFuel) (by decide)]
       rw [runJvmResFast_aload hLocFail]
       rw [runJvmResFast_list_size hFail]
       rw [runJvmResFast_iconst]
@@ -396,7 +380,7 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
       rw [runJvmResFast_checkcast_res rfl]
       rw [runJvmResFast_failure_getThrowable]
       rw [Jvm.runJvmResFast_goto]
-      have hD66 : prog.drop (pc0 + 66) =
+      have hD63 : prog.drop (pc0 + 63) =
           [.astore c2,
            .newClass "com/alexvanyo/composelife/resourcestate/ResourceState$Failure",
            .dup,
@@ -405,11 +389,11 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
              "(Ljava/lang/Throwable;)V",
            .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState",
            .goto pcRet] ++ prog.drop pcEmpty := by
-        have ht := congrArg (List.drop 66) hBlk
+        have ht := congrArg (List.drop 63) hBlk
         simp only [List.drop_drop, failureBranchInstrs, mapFailureLoopInstrs, List.cons_append, List.nil_append,
           List.drop_succ_cons, List.drop_zero] at ht
         exact ht
-      rw [hD66]
+      rw [hD63]
       dsimp only [List.cons_append, List.nil_append]
       rw [runJvmResFast_astore]
       rw [runJvmResFast_newClass_rs (by decide)]
@@ -418,15 +402,16 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
       rw [runJvmResFast_failure_init]
       rw [runJvmResFast_checkcast_res rfl]
       rw [Jvm.runJvmResFast_goto]
-      exact hSingle t1 rfl
+      obtain ⟨p, hpRun, hP⟩ := hSingle t1 rfl
+      exact ⟨p, runJvmResFast_mono _ (by omega) hpRun, hP⟩
     | cons t2 ts' =>
       let ts := t1 :: t2 :: ts'
       have htsLen : ts.length = ts'.length + 2 := by simp [ts]
       have hFuelGe : 20 * (ts'.length + 2) + 52 ≤ fFuel := by simpa [ts, htsLen] using hf
       have hfSplit : fFuel =
-          (20 * (ts'.length + 2) + 3 + (16 + (fFuel - (20 * ts.length + 52)))) +
+          (20 * (ts'.length + 2) + 3 + (16 + (fFuel - (20 * ts.length + 49)))) +
           1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
-          1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 := by omega
+          1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 := by omega
       rw [hfSplit, hBlk]
       dsimp only [failureBranchInstrs, List.cons_append, List.nil_append]
       rw [runJvmResFast_aload hLocFail]
@@ -437,21 +422,19 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
         simp [ts, Array.isEmpty]
       rw [hZero2]
       rw [Jvm.runJvmResFast_ifne_fallthrough (hooks := mkRsHooks resolveProg (d + 1) subFuel) rfl]
-      rw [runJvmResFast_iconst]
       rw [Jvm.runJvmResFast_goto]
-      have hD7 : prog.drop (pc0 + 7) =
-          [.ifeq pcEmpty, .aload failSlot,
+      have hD5 : prog.drop (pc0 + 5) =
+          [.aload failSlot,
            .invokeinterface "java/util/List" "size" "()I", .iconst 1,
-           .if_icmpne (pc0 + 17)] ++
+           .if_icmpne (pc0 + 14)] ++
           ((failureBranchInstrs pc0 pcEmpty pcRet failSlot m1 m2 m3 m4 m5 m6 m7 m8 m9 m10 c1 c2
-            (prog.drop pcEmpty)).drop 12) := by
-        have ht := congrArg (List.drop 7) hBlk
+            (prog.drop pcEmpty)).drop 9) := by
+        have ht := congrArg (List.drop 5) hBlk
         simp only [List.drop_drop, failureBranchInstrs, List.cons_append, List.nil_append] at ht
         rw [ht]
         rfl
-      rw [hD7]
+      rw [hD5]
       dsimp only [List.cons_append, List.nil_append]
-      rw [Jvm.runJvmResFast_ifeq_fallthrough (hooks := mkRsHooks resolveProg (d + 1) subFuel) (by decide)]
       rw [runJvmResFast_aload hLocFail]
       rw [runJvmResFast_list_size hFail]
       rw [runJvmResFast_iconst]
@@ -462,7 +445,7 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
         rw [Jvm.ui32_ofNat_toNat_of_lt _ (by simpa [ts] using hlenLt)] at hv
         simp at hv
       rw [Jvm.runJvmResFast_if_icmpne_branch (hooks := mkRsHooks resolveProg (d + 1) subFuel) hNeOne]
-      have hD17 : prog.drop (pc0 + 17) =
+      have hD14 : prog.drop (pc0 + 14) =
           [.aload failSlot, .checkcast "java/lang/Iterable",
            .astore m1, .iconst 0, .istore m2, .aload m1, .astore m3,
            .newClass "java/util/ArrayList", .dup, .aload m1, .iconst 10,
@@ -471,12 +454,12 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
            .checkcast "java/util/Collection", .astore m4, .iconst 0, .istore m5,
            .aload m3, .invokeinterface "java/lang/Iterable" "iterator" "()Ljava/util/Iterator;", .astore m6] ++
           ((failureBranchInstrs pc0 pcEmpty pcRet failSlot m1 m2 m3 m4 m5 m6 m7 m8 m9 m10 c1 c2
-            (prog.drop pcEmpty)).drop 37) := by
-        have ht := congrArg (List.drop 17) hBlk
+            (prog.drop pcEmpty)).drop 34) := by
+        have ht := congrArg (List.drop 14) hBlk
         simp only [List.drop_drop, failureBranchInstrs, List.cons_append, List.nil_append] at ht
         rw [ht]
         rfl
-      rw [hD17]
+      rw [hD14]
       dsimp only [List.cons_append, List.nil_append]
       have hm3m1 : m3 ≠ m1 := fun h => by simp [h] at hNodup
       have hm3m2 : m3 ≠ m2 := fun h => by simp [h] at hNodup
@@ -532,7 +515,7 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
       have hItOld : ∀ a, a < listAlloc.2.objects.size → itAlloc.2.get? a = listAlloc.2.get? a := hIt.2.2.2.2
       have hItSz : itAlloc.2.objects.size = jh.objects.size + 3 := by rw [hItSz1, hListSz]
       rw [runJvmResFast_astore]
-      have hD57 : prog.drop (pc0 + 57) =
+      have hD54 : prog.drop (pc0 + 54) =
           [.aload m4, .checkcast "java/util/List", .nop, .astore c1,
            .newClass "com/alexvanyo/composelife/resourcestate/CompositeException", .dup, .aload c1,
            .invokespecial "com/alexvanyo/composelife/resourcestate/CompositeException" "<init>" "(Ljava/util/List;)V",
@@ -542,16 +525,16 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
              "(Ljava/lang/Throwable;)V",
            .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState", .goto pcRet] ++
           prog.drop pcEmpty := by
-        have ht2 := congrArg (List.drop 57) hBlk
+        have ht2 := congrArg (List.drop 54) hBlk
         simp only [List.drop_drop, failureBranchInstrs, mapFailureLoopInstrs, List.cons_append, List.nil_append,
           List.drop_succ_cons, List.drop_zero] at ht2
         exact ht2
-      have hD37 : prog.drop (pc0 + 37) =
-          mapFailureLoopInstrs (pc0 + 37) (pc0 + 57) m6 m4 m7 m8 m9 m10 (prog.drop (pc0 + 57)) := by
-        have ht := congrArg (List.drop 37) hBlk
+      have hD34 : prog.drop (pc0 + 34) =
+          mapFailureLoopInstrs (pc0 + 34) (pc0 + 54) m6 m4 m7 m8 m9 m10 (prog.drop (pc0 + 54)) := by
+        have ht := congrArg (List.drop 34) hBlk
         simp only [List.drop_drop, failureBranchInstrs, List.cons_append, List.nil_append,
           List.drop_succ_cons, List.drop_zero] at ht
-        rw [ht, hD57]
+        rw [ht, hD54]
         rfl
       have hOutNew : ListBackedBy itAlloc.2 (jh.objects.size + 1) jh.objects.size #[] := by
         have h0 := hInitB
@@ -572,8 +555,8 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
       have hm910 : m9 ≠ m10 := fun h => by simp [h] at hNodup
       rw [← htsLen]
       have hLoop := runJvmResFast_mapFailure_loop
-        (fRest := 16 + (fFuel - (20 * ts.length + 52)))
-        (pcLoop := pc0 + 37) (pcDone := pc0 + 57)
+        (fRest := 16 + (fFuel - (20 * ts.length + 49)))
+        (pcLoop := pc0 + 34) (pcDone := pc0 + 54)
         (iterSlot := m6) (outListSlot := m4) (tmp1 := m7) (failSlot := m8) (tmpOutSlot := m9) (dummySlot := m10)
         (itAddr := jh.objects.size + 2) (srcArrAddr := failArrAddr)
         (outListAddr := jh.objects.size + 1) (outArrAddr := jh.objects.size)
@@ -582,7 +565,7 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
           m1 (.heapRef failListAddr)) m2 (.i32 0)) m3 (.heapRef failListAddr)) m4 (.heapRef listAlloc.1))
           m5 (.i32 0)) m6 (.heapRef itAlloc.1))
         (jh := itAlloc.2) (hp := hp) (resolveProg := resolveProg) (d := d) (subFuel := subFuel)
-        hD37 hlenLt
+        hD34 hlenLt
         (by have := hFail.2.1; omega)
         (by omega)
         (by omega)
@@ -597,20 +580,20 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
         (by simpa [List.take_zero] using hOutNew)
         (fun _ _ _ => rfl) rfl rfl
       simp only [Nat.sub_zero] at hLoop
-      have hD37' : List.drop 37 (failureBranchInstrs pc0 pcEmpty pcRet failSlot m1 m2 m3 m4 m5 m6 m7 m8 m9 m10
-          c1 c2 (prog.drop pcEmpty)) = prog.drop (pc0 + 37) := by
+      have hD34' : List.drop 34 (failureBranchInstrs pc0 pcEmpty pcRet failSlot m1 m2 m3 m4 m5 m6 m7 m8 m9 m10
+          c1 c2 (prog.drop pcEmpty)) = prog.drop (pc0 + 34) := by
         rw [← hBlk, List.drop_drop, Nat.add_comm]
-      rw [hD37', show pc0 + 17 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 =
-        pc0 + 37 by omega]
+      rw [hD34', show pc0 + 14 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 =
+        pc0 + 34 by omega]
       refine (fun ⟨p, hpRun, hP⟩ => ⟨p, runJvmResFast_mono _ (by omega) hpRun, hP⟩) (hLoop ?_)
       intro endLocs endJh hOtherLoc hOutEnd _ _ hStat
       have hm4notin : m4 ∉ [m7, m8, m9, m10] := by simp [hm47, hm48, hm49, hm410]
       have hEndM4 : endLocs m4 = .heapRef (jh.objects.size + 1) := by
         rw [hOtherLoc m4 hm4notin]
         simp [Jvm.setLocal, hm6m4.symm, hm5m4.symm, hInitL]
-      rw [show 16 + (fFuel - (20 * ts.length + 52)) =
-          (fFuel - (20 * ts.length + 52)) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
-          1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD57]
+      rw [show 16 + (fFuel - (20 * ts.length + 49)) =
+          (fFuel - (20 * ts.length + 49)) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
+          1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD54]
       dsimp only [List.cons_append, List.nil_append]
       rw [runJvmResFast_aload hEndM4]
       rw [runJvmResFast_checkcast_arrayList hOutEnd (Or.inr (Or.inl rfl))]
@@ -628,8 +611,8 @@ private theorem runJvmResFast_failureBranch {resolveProg : (String × String × 
       rw [runJvmResFast_failure_init]
       rw [runJvmResFast_checkcast_res rfl]
       rw [Jvm.runJvmResFast_goto]
-      refine hMany t1 t2 ts' rfl _ endJh ?_
-      rw [hStat, hItSt, hInitSt]
+      obtain ⟨p, hpRun, hP⟩ := hMany t1 t2 ts' rfl _ endJh (by rw [hStat, hItSt, hInitSt])
+      exact ⟨p, runJvmResFast_mono _ (Nat.sub_le_sub_left (by simp [ts]) fFuel) hpRun, hP⟩
 
 private def loadingAndSuccCheckInstrs
     (pcEmpty pcRet loadSlot arrSlot succSlot : Nat)
@@ -637,11 +620,8 @@ private def loadingAndSuccCheckInstrs
   [.aload loadSlot,
    .checkcast "java/util/Collection",
    .invokeinterface "java/util/Collection" "isEmpty" "()Z",
-   .ifne (pcEmpty + 6),
-   .iconst 1,
-   .goto (pcEmpty + 7),
-   .iconst 0,
-   .ifeq (pcEmpty + 11),
+   .ifne (pcEmpty + 8),
+   .goto (pcEmpty + 5),
    .getstatic "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE"
      "Lcom/alexvanyo/composelife/resourcestate/ResourceState$Loading;",
    .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState",
@@ -650,11 +630,7 @@ private def loadingAndSuccCheckInstrs
    .arraylength,
    .aload succSlot,
    .invokeinterface "java/util/List" "size" "()I",
-   .if_icmpne (pcEmpty + 18),
-   .iconst 1,
-   .goto (pcEmpty + 19),
-   .iconst 0,
-   .ifne (pcEmpty + 25),
+   .if_icmpeq (pcEmpty + 18),
    .newClass "java/lang/IllegalStateException",
    .dup,
    .ldcStr "Check failed.",
@@ -668,7 +644,7 @@ private theorem runJvmResFast_loadingAndSuccCheck {resolveProg : (String × Stri
     {locs : Nat → JvmVal} {jh : Jvm.JvmHeap RsExt} {hp : RsHeap}
     {P : JvmVal × JvmState → Prop}
     (hBlk : prog.drop pcEmpty =
-      loadingAndSuccCheckInstrs pcEmpty pcRet loadSlot arrSlot succSlot (prog.drop (pcEmpty + 25)))
+      loadingAndSuccCheckInstrs pcEmpty pcRet loadSlot arrSlot succSlot (prog.drop (pcEmpty + 18)))
     (hSrc : jh.get? srcArrAddr = some (.objArray "com/alexvanyo/composelife/resourcestate/ResourceState"
       (states.map fun r => (.ext (.res r) : JvmVal)).toArray))
     (hLoad : ListBackedBy jh loadListAddr loadArrAddr
@@ -688,14 +664,14 @@ private theorem runJvmResFast_loadingAndSuccCheck {resolveProg : (String × Stri
       Model.hasLoading states = false →
       states = vs.map Model.ResourceState.success →
       ∃ p, Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) (fFuel - 18)
-        prog (pcEmpty + 25) (prog.drop (pcEmpty + 25))
-        ⟨pcEmpty + 25, [], locs, jh, hp⟩ = some p ∧ P p) :
+        prog (pcEmpty + 18) (prog.drop (pcEmpty + 18))
+        ⟨pcEmpty + 18, [], locs, jh, hp⟩ = some p ∧ P p) :
     ∃ p, Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) fFuel prog pcEmpty (prog.drop pcEmpty)
       ⟨pcEmpty, [], locs, jh, hp⟩ = some p ∧ P p := by
   by_cases hhl : Model.hasLoading states = true
   · have hEmptyFalse : (states.filter Model.ResourceState.isLoading).isEmpty = false :=
       filter_isLoading_not_empty states hhl
-    rw [show fFuel = (fFuel - 11) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hBlk]
+    rw [show fFuel = (fFuel - 8) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hBlk]
     dsimp only [loadingAndSuccCheckInstrs, List.cons_append, List.nil_append]
     rw [runJvmResFast_aload hLocLoad]
     rw [runJvmResFast_checkcast_arrayList hLoad (Or.inl rfl)]
@@ -707,22 +683,19 @@ private theorem runJvmResFast_loadingAndSuccCheck {resolveProg : (String × Stri
       | cons _ _ => simp [Array.isEmpty]
     rw [hZeroLoad]
     rw [Jvm.runJvmResFast_ifne_fallthrough (hooks := mkRsHooks resolveProg (d + 1) subFuel) rfl]
-    rw [runJvmResFast_iconst]
     rw [Jvm.runJvmResFast_goto]
-    have hD7 : prog.drop (pcEmpty + 7) =
-        [.ifeq (pcEmpty + 11),
-         .getstatic "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE"
+    have hD5 : prog.drop (pcEmpty + 5) =
+        [.getstatic "com/alexvanyo/composelife/resourcestate/ResourceState$Loading" "INSTANCE"
            "Lcom/alexvanyo/composelife/resourcestate/ResourceState$Loading;",
          .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState",
          .goto pcRet] ++
-        ((loadingAndSuccCheckInstrs pcEmpty pcRet loadSlot arrSlot succSlot (prog.drop (pcEmpty + 25))).drop 11) := by
-      have ht := congrArg (List.drop 7) hBlk
+        ((loadingAndSuccCheckInstrs pcEmpty pcRet loadSlot arrSlot succSlot (prog.drop (pcEmpty + 18))).drop 8) := by
+      have ht := congrArg (List.drop 5) hBlk
       simp only [List.drop_drop, loadingAndSuccCheckInstrs, List.cons_append, List.nil_append] at ht
       rw [ht]
       rfl
-    rw [hD7]
+    rw [hD5]
     dsimp only [List.cons_append, List.nil_append]
-    rw [Jvm.runJvmResFast_ifeq_fallthrough (hooks := mkRsHooks resolveProg (d + 1) subFuel) (by decide)]
     rw [runJvmResFast_getstatic_loading hClean]
     rw [runJvmResFast_checkcast_res rfl]
     rw [Jvm.runJvmResFast_goto]
@@ -749,8 +722,7 @@ private theorem runJvmResFast_loadingAndSuccCheck {resolveProg : (String × Stri
       rw [hvs, filter_isSuccess_map_eq]
     have hLenEq : (states.filter Model.ResourceState.isSuccess).length = states.length := by
       rw [hFilterSucc, hvs]
-    rw [show fFuel = (fFuel - 18) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
-        1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hBlk]
+    rw [show fFuel = (fFuel - 9) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hBlk]
     dsimp only [loadingAndSuccCheckInstrs, List.cons_append, List.nil_append]
     rw [runJvmResFast_aload hLocLoad]
     rw [runJvmResFast_checkcast_arrayList hLoad (Or.inl rfl)]
@@ -761,47 +733,22 @@ private theorem runJvmResFast_loadingAndSuccCheck {resolveProg : (String × Stri
       rfl
     rw [hOneLoad]
     rw [Jvm.runJvmResFast_ifne_branch (hooks := mkRsHooks resolveProg (d + 1) subFuel) (by decide)]
-    have hD6 : prog.drop (pcEmpty + 6) =
-        [.iconst 0, .ifeq (pcEmpty + 11)] ++
-        ((loadingAndSuccCheckInstrs pcEmpty pcRet loadSlot arrSlot succSlot (prog.drop (pcEmpty + 25))).drop 8) := by
-      have ht := congrArg (List.drop 6) hBlk
-      simp only [List.drop_drop, loadingAndSuccCheckInstrs, List.cons_append, List.nil_append] at ht
-      rw [ht]
-      rfl
-    rw [hD6]
-    dsimp only [List.cons_append, List.nil_append]
-    rw [runJvmResFast_iconst]
-    rw [Jvm.runJvmResFast_ifeq_branch (hooks := mkRsHooks resolveProg (d + 1) subFuel) rfl]
-    have hD11 : prog.drop (pcEmpty + 11) =
+    have hD8 : prog.drop (pcEmpty + 8) =
         [.aload arrSlot, .arraylength, .aload succSlot, .invokeinterface "java/util/List" "size" "()I",
-         .if_icmpne (pcEmpty + 18), .iconst 1, .goto (pcEmpty + 19), .iconst 0, .ifne (pcEmpty + 25)] ++
-        ((loadingAndSuccCheckInstrs pcEmpty pcRet loadSlot arrSlot succSlot (prog.drop (pcEmpty + 25))).drop 20) := by
-      have ht := congrArg (List.drop 11) hBlk
+         .if_icmpeq (pcEmpty + 18)] ++
+        ((loadingAndSuccCheckInstrs pcEmpty pcRet loadSlot arrSlot succSlot (prog.drop (pcEmpty + 18))).drop 13) := by
+      have ht := congrArg (List.drop 8) hBlk
       simp only [List.drop_drop, loadingAndSuccCheckInstrs, List.cons_append, List.nil_append] at ht
       rw [ht]
       rfl
-    rw [hD11]
+    rw [hD8]
     dsimp only [List.cons_append, List.nil_append]
     rw [runJvmResFast_aload hLocArr]
     rw [runJvmResFast_arraylength hSrc]
     rw [runJvmResFast_aload hLocSucc]
     rw [runJvmResFast_list_size hSucc]
     simp only [List.size_toArray, List.length_map, hLenEq]
-    rw [Jvm.runJvmResFast_if_icmpne_fallthrough (hooks := mkRsHooks resolveProg (d + 1) subFuel) rfl]
-    rw [runJvmResFast_iconst]
-    rw [Jvm.runJvmResFast_goto]
-    have hD19 : prog.drop (pcEmpty + 19) =
-        [.ifne (pcEmpty + 25),
-         .newClass "java/lang/IllegalStateException", .dup, .ldcStr "Check failed.",
-         .invokespecial "java/lang/IllegalStateException" "<init>" "(Ljava/lang/String;)V",
-         .athrow] ++ prog.drop (pcEmpty + 25) := by
-      have ht := congrArg (List.drop 19) hBlk
-      simp only [List.drop_drop, loadingAndSuccCheckInstrs, List.cons_append, List.nil_append] at ht
-      rw [ht]
-      rfl
-    rw [hD19]
-    dsimp only [List.cons_append, List.nil_append]
-    rw [Jvm.runJvmResFast_ifne_branch (hooks := mkRsHooks resolveProg (d + 1) subFuel) (by decide)]
+    rw [Jvm.runJvmResFast_if_icmpeq_branch (hooks := mkRsHooks resolveProg (d + 1) subFuel) rfl]
     obtain ⟨p, hpRun, hP⟩ := hSuccBranch vs hhlFalse hvs
     exact ⟨p, runJvmResFast_mono _ (by omega) hpRun, hP⟩
 
@@ -1083,23 +1030,23 @@ theorem combineMany_equiv (resolveProg : (String × String × String) → Option
             "com/alexvanyo/composelife/resourcestate/ResourceState$Success" [] by rfl]
       simp [filterBlockInstrs, filterLoopInstrs]
     have hD123 : ResourceStateKt_combine_2_prog.drop 123 =
-        failureBranchInstrs 123 196 275 4 6 7 8 9 10 11 12 13 17 14 18 19
-          (ResourceStateKt_combine_2_prog.drop 196) := by
-      rw [drop_eq_take_drop ResourceStateKt_combine_2_prog 123 196 (by decide),
-        show (ResourceStateKt_combine_2_prog.drop 123).take (196 - 123) =
-          failureBranchInstrs 123 196 275 4 6 7 8 9 10 11 12 13 17 14 18 19 [] by rfl]
+        failureBranchInstrs 123 193 265 4 6 7 8 9 10 11 12 13 17 14 18 19
+          (ResourceStateKt_combine_2_prog.drop 193) := by
+      rw [drop_eq_take_drop ResourceStateKt_combine_2_prog 123 193 (by decide),
+        show (ResourceStateKt_combine_2_prog.drop 123).take (193 - 123) =
+          failureBranchInstrs 123 193 265 4 6 7 8 9 10 11 12 13 17 14 18 19 [] by rfl]
       simp [failureBranchInstrs, mapFailureLoopInstrs]
-    have hD196 : ResourceStateKt_combine_2_prog.drop 196 =
-        loadingAndSuccCheckInstrs 196 275 3 0 5 (ResourceStateKt_combine_2_prog.drop 221) := by
-      rw [drop_eq_take_drop ResourceStateKt_combine_2_prog 196 221 (by decide),
-        show (ResourceStateKt_combine_2_prog.drop 196).take (221 - 196) =
-          loadingAndSuccCheckInstrs 196 275 3 0 5 [] by rfl]
+    have hD193 : ResourceStateKt_combine_2_prog.drop 193 =
+        loadingAndSuccCheckInstrs 193 265 3 0 5 (ResourceStateKt_combine_2_prog.drop 211) := by
+      rw [drop_eq_take_drop ResourceStateKt_combine_2_prog 193 211 (by decide),
+        show (ResourceStateKt_combine_2_prog.drop 193).take (211 - 193) =
+          loadingAndSuccCheckInstrs 193 265 3 0 5 [] by rfl]
       simp [loadingAndSuccCheckInstrs]
-    have hD226 : ResourceStateKt_combine_2_prog.drop 226 =
-        mapSuccessCoreInstrs 226 6 7 8 9 10 11 12 13 16 14 (ResourceStateKt_combine_2_prog.drop 266) := by
-      rw [drop_eq_take_drop ResourceStateKt_combine_2_prog 226 266 (by decide),
-        show (ResourceStateKt_combine_2_prog.drop 226).take (266 - 226) =
-          mapSuccessCoreInstrs 226 6 7 8 9 10 11 12 13 16 14 [] by rfl]
+    have hD216 : ResourceStateKt_combine_2_prog.drop 216 =
+        mapSuccessCoreInstrs 216 6 7 8 9 10 11 12 13 16 14 (ResourceStateKt_combine_2_prog.drop 256) := by
+      rw [drop_eq_take_drop ResourceStateKt_combine_2_prog 216 256 (by decide),
+        show (ResourceStateKt_combine_2_prog.drop 216).take (256 - 216) =
+          mapSuccessCoreInstrs 216 6 7 8 9 10 11 12 13 16 14 [] by rfl]
       simp [mapSuccessCoreInstrs, mapSuccessLoopInstrs]
     have hD0 : ResourceStateKt_combine_2_prog =
         [.aload 0, .ldcStr "resourceStates",
@@ -1183,13 +1130,13 @@ theorem combineMany_equiv (resolveProg : (String × String × String) → Option
     refine runJvmResFast_failureBranch hD123 (by decide) hFailLenLt hFail3
       (by rw [hLocs3 4 (by decide), hFailLoc]) hFuelFail ?_ ?_ ?_
     · intro hNoFail
-      have hD196' := hD196
-      refine runJvmResFast_loadingAndSuccCheck hD196' hSrc3 hLoad3 hSuccBacked
+      have hD193' := hD193
+      refine runJvmResFast_loadingAndSuccCheck hD193' hSrc3 hLoad3 hSuccBacked
         (by rw [hLocs3 3 (by decide), hLocs2 3 (by decide), hLoadLoc])
         (by rw [hLocs3 0 (by decide), hLocs2 0 (by decide), hLocs1 0 (by decide)]; rfl)
         hSuccLoc hClean3 hNoFail (by omega) ?_ ?_
       · intro hHasLoad
-        rw [show ResourceStateKt_combine_2_prog.drop 275 = [.areturn] by rfl]
+        rw [show ResourceStateKt_combine_2_prog.drop 265 = [.areturn] by rfl]
         refine exists_areturn_rs (by omega) ⟨?_, hClean3, rfl⟩
         simp [Model.combineMany, hNoFail, hHasLoad]
       · intro vs hHasLoadFalse hStatesEq
@@ -1201,11 +1148,11 @@ theorem combineMany_equiv (resolveProg : (String × String × String) → Option
           rw [hStatesEq, filter_isSuccess_map_eq, List.map_map]
           rfl
         rw [hSuccEq] at hSuccBacked
-        have hD221 : ResourceStateKt_combine_2_prog.drop 221 =
+        have hD211 : ResourceStateKt_combine_2_prog.drop 211 =
             [.aload 1, .aload 5, .checkcast "java/lang/Iterable", .astore 6, .astore 15] ++
-            ResourceStateKt_combine_2_prog.drop 226 := by rfl
+            ResourceStateKt_combine_2_prog.drop 216 := by rfl
         rw [show 96 + 20 * states.length - 8 - 18 =
-            (20 * vs.length + 23 + 42) + 1 + 1 + 1 + 1 + 1 by omega, hD221]
+            (20 * vs.length + 23 + 42) + 1 + 1 + 1 + 1 + 1 by omega, hD211]
         dsimp only [List.cons_append, List.nil_append]
         rw [runJvmResFast_aload (v := .ext (.closureRef 1 cid)) (by
           rw [hLocs3 1 (by decide), hLocs2 1 (by decide), hLocs1 1 (by decide)]; rfl)]
@@ -1213,10 +1160,10 @@ theorem combineMany_equiv (resolveProg : (String × String × String) → Option
         rw [runJvmResFast_checkcast_arrayList hSuccBacked (Or.inr (Or.inr rfl))]
         rw [runJvmResFast_astore]
         rw [runJvmResFast_astore]
-        refine runJvmResFast_mapSuccessCore (fRest := 42) hD226 (by decide) hVsLenLt hSuccBacked ?hk1 ?_
+        refine runJvmResFast_mapSuccessCore (fRest := 42) hD216 (by decide) hVsLenLt hSuccBacked ?hk1 ?_
         case hk1 => simp [Jvm.setLocal]
         intro endLocs endJh hEndLocs hEndOut _ _ hEndStat
-        have hD266 : ResourceStateKt_combine_2_prog.drop 266 =
+        have hD256 : ResourceStateKt_combine_2_prog.drop 256 =
             [.aload 15, .swap,
              .invokeinterface "kotlin/jvm/functions/Function1" "invoke"
                "(Ljava/lang/Object;)Ljava/lang/Object;",
@@ -1227,7 +1174,7 @@ theorem combineMany_equiv (resolveProg : (String × String × String) → Option
                "(Ljava/lang/Object;)V",
              .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState",
              .areturn] := by rfl
-        rw [show (42 : Nat) = 32 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD266]
+        rw [show (42 : Nat) = 32 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD256]
         have hEnd15 : endLocs 15 = .ext (.closureRef 1 cid) := by
           rw [hEndLocs 15 (by decide)]
           simp [Jvm.setLocal]
@@ -1246,11 +1193,11 @@ theorem combineMany_equiv (resolveProg : (String × String × String) → Option
           exact extractSuccesses_map_success vs
         simp [Model.combineMany, hNoFail, hHasLoadFalse, hExSucc]
     · intro t hFailSingle
-      rw [show ResourceStateKt_combine_2_prog.drop 275 = [.areturn] by rfl]
+      rw [show ResourceStateKt_combine_2_prog.drop 265 = [.areturn] by rfl]
       refine exists_areturn_rs (by omega) ⟨?_, hClean3, rfl⟩
       simp [Model.combineMany, hFailSingle]
     · intro t1 t2 ts' hFailMany endLocs endJh hEndStat
-      rw [show ResourceStateKt_combine_2_prog.drop 275 = [.areturn] by rfl]
+      rw [show ResourceStateKt_combine_2_prog.drop 265 = [.areturn] by rfl]
       refine exists_areturn_rs (by omega) ⟨?_, hStatClean (by rw [hEndStat, hStat3, hStat2, hStat1]), rfl⟩
       simp [Model.combineMany, hFailMany]
   rcases hCore with ⟨p, hRun, hVal, hStat, hHp⟩
@@ -1318,23 +1265,23 @@ theorem combine2_equiv (resolveProg : (String × String × String) → Option (L
             "com/alexvanyo/composelife/resourcestate/ResourceState$Success" [] by rfl]
       simp [filterBlockInstrs, filterLoopInstrs]
     have hD142 : ResourceStateKt_combine_prog.drop 142 =
-        failureBranchInstrs 142 215 306 6 8 9 10 11 12 13 15 16 18 19 22 23
-          (ResourceStateKt_combine_prog.drop 215) := by
-      rw [drop_eq_take_drop ResourceStateKt_combine_prog 142 215 (by decide),
-        show (ResourceStateKt_combine_prog.drop 142).take (215 - 142) =
-          failureBranchInstrs 142 215 306 6 8 9 10 11 12 13 15 16 18 19 22 23 [] by rfl]
+        failureBranchInstrs 142 212 296 6 8 9 10 11 12 13 15 16 18 19 22 23
+          (ResourceStateKt_combine_prog.drop 212) := by
+      rw [drop_eq_take_drop ResourceStateKt_combine_prog 142 212 (by decide),
+        show (ResourceStateKt_combine_prog.drop 142).take (212 - 142) =
+          failureBranchInstrs 142 212 296 6 8 9 10 11 12 13 15 16 18 19 22 23 [] by rfl]
       simp [failureBranchInstrs, mapFailureLoopInstrs]
-    have hD215 : ResourceStateKt_combine_prog.drop 215 =
-        loadingAndSuccCheckInstrs 215 306 14 4 7 (ResourceStateKt_combine_prog.drop 240) := by
-      rw [drop_eq_take_drop ResourceStateKt_combine_prog 215 240 (by decide),
-        show (ResourceStateKt_combine_prog.drop 215).take (240 - 215) =
-          loadingAndSuccCheckInstrs 215 306 14 4 7 [] by rfl]
+    have hD212 : ResourceStateKt_combine_prog.drop 212 =
+        loadingAndSuccCheckInstrs 212 296 14 4 7 (ResourceStateKt_combine_prog.drop 230) := by
+      rw [drop_eq_take_drop ResourceStateKt_combine_prog 212 230 (by decide),
+        show (ResourceStateKt_combine_prog.drop 212).take (230 - 212) =
+          loadingAndSuccCheckInstrs 212 296 14 4 7 [] by rfl]
       simp [loadingAndSuccCheckInstrs]
-    have hD243 : ResourceStateKt_combine_prog.drop 243 =
-        mapSuccessCoreInstrs 243 8 9 10 11 12 13 15 16 17 19 (ResourceStateKt_combine_prog.drop 283) := by
-      rw [drop_eq_take_drop ResourceStateKt_combine_prog 243 283 (by decide),
-        show (ResourceStateKt_combine_prog.drop 243).take (283 - 243) =
-          mapSuccessCoreInstrs 243 8 9 10 11 12 13 15 16 17 19 [] by rfl]
+    have hD233 : ResourceStateKt_combine_prog.drop 233 =
+        mapSuccessCoreInstrs 233 8 9 10 11 12 13 15 16 17 19 (ResourceStateKt_combine_prog.drop 273) := by
+      rw [drop_eq_take_drop ResourceStateKt_combine_prog 233 273 (by decide),
+        show (ResourceStateKt_combine_prog.drop 233).take (273 - 233) =
+          mapSuccessCoreInstrs 233 8 9 10 11 12 13 15 16 17 19 [] by rfl]
       simp [mapSuccessCoreInstrs, mapSuccessLoopInstrs]
     have hD0 : ResourceStateKt_combine_prog =
         [.aload 0, .ldcStr "resourceState1",
@@ -1458,13 +1405,13 @@ theorem combine2_equiv (resolveProg : (String × String × String) → Option (L
     refine runJvmResFast_failureBranch hD142 (by decide) (by omega) hFail3
       (by rw [hLocs3 6 (by decide), hFailLoc]) (by omega) ?_ ?_ ?_
     · intro hNoFail
-      refine runJvmResFast_loadingAndSuccCheck hD215 hSrc3 hLoad3 hSuccBacked
+      refine runJvmResFast_loadingAndSuccCheck hD212 hSrc3 hLoad3 hSuccBacked
         (by rw [hLocs3 14 (by decide), hLocs2 14 (by decide), hLoadLoc])
         (by rw [hLocs3 4 (by decide), hLocs2 4 (by decide), hLocs1 4 (by decide)]; simp [Jvm.setLocal])
         hSuccLoc hClean3 hNoFail (by omega) ?_ ?_
       · intro hHasLoad
-        have hD306 : ResourceStateKt_combine_prog.drop 306 = [.nop, .areturn] := by rfl
-        rw [hD306]
+        have hD296 : ResourceStateKt_combine_prog.drop 296 = [.nop, .areturn] := by rfl
+        rw [hD296]
         refine exists_nop_areturn_rs (by omega) ⟨?_, hClean3, rfl⟩
         have h1 : Model.extractFailures [r1, r2] = [] := hNoFail
         have h2 : Model.hasLoading [r1, r2] = true := hHasLoad
@@ -1479,18 +1426,18 @@ theorem combine2_equiv (resolveProg : (String × String × String) → Option (L
           rw [hStatesEq, filter_isSuccess_map_eq, List.map_map]
           rfl
         rw [hSuccEq] at hSuccBacked
-        have hD240 : ResourceStateKt_combine_prog.drop 240 =
-            [.aload 7, .checkcast "java/lang/Iterable", .astore 8] ++ ResourceStateKt_combine_prog.drop 243 := by
+        have hD230 : ResourceStateKt_combine_prog.drop 230 =
+            [.aload 7, .checkcast "java/lang/Iterable", .astore 8] ++ ResourceStateKt_combine_prog.drop 233 := by
               set_option maxRecDepth 16384 in rfl
-        rw [show 201 - 8 - 18 = (20 * [a, b].length + 23 + 109) + 1 + 1 + 1 by rfl, hD240]
+        rw [show 201 - 8 - 18 = (20 * [a, b].length + 23 + 109) + 1 + 1 + 1 by rfl, hD230]
         dsimp only [List.cons_append, List.nil_append]
         rw [runJvmResFast_aload hSuccLoc]
         rw [runJvmResFast_checkcast_arrayList hSuccBacked (Or.inr (Or.inr rfl))]
         rw [runJvmResFast_astore]
-        refine runJvmResFast_mapSuccessCore (fRest := 109) hD243 (by decide) (by simp) hSuccBacked ?hk1 ?_
+        refine runJvmResFast_mapSuccessCore (fRest := 109) hD233 (by decide) (by simp) hSuccBacked ?hk1 ?_
         case hk1 => simp [Jvm.setLocal]
         intro endLocs endJh hEndLocs hEndOut _ _ hEndStat
-        have hD283 : ResourceStateKt_combine_prog.drop 283 =
+        have hD273 : ResourceStateKt_combine_prog.drop 273 =
             [.astore 20, .iconst 0, .istore 21, .aload 2,
              .aload 20, .iconst 0, .invokeinterface "java/util/List" "get" "(I)Ljava/lang/Object;",
              .dup, .ldcStr "null cannot be cast to non-null type T1 of com.alexvanyo.composelife.resourcestate.ResourceStateKt.combine",
@@ -1508,7 +1455,7 @@ theorem combine2_equiv (resolveProg : (String × String × String) → Option (L
              .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState",
              .nop, .areturn] := by rfl
         rw [show (109 : Nat) = 84 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
-            1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD283]
+            1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD273]
         have hEnd2 : (Jvm.setLocal (Jvm.setLocal endLocs 20 (.heapRef (jh3.objects.size + 1))) 21 (.i32 0)) 2 =
             .ext (.closureRef 2 cid) := by
           simp only [Jvm.setLocal, (by decide : (2 : Nat) ≠ 21), (by decide : (2 : Nat) ≠ 20), ↓reduceIte]
@@ -1548,14 +1495,14 @@ theorem combine2_equiv (resolveProg : (String × String × String) → Option (L
         refine exists_areturn_rs (by omega) ⟨?_, hStatClean (by rw [hEndStat, hStat3, hStat2, hStat1, hStat0]), rfl⟩
         simp [Model.combine2]
     · intro t hFailSingle
-      have hD306 : ResourceStateKt_combine_prog.drop 306 = [.nop, .areturn] := by rfl
-      rw [hD306]
+      have hD296 : ResourceStateKt_combine_prog.drop 296 = [.nop, .areturn] := by rfl
+      rw [hD296]
       refine exists_nop_areturn_rs (by omega) ⟨?_, hClean3, rfl⟩
       have h1 : Model.extractFailures [r1, r2] = [t] := hFailSingle
       cases r1 <;> cases r2 <;> simp [Model.extractFailures, Model.combine2] at h1 ⊢ <;> simp [h1]
     · intro t1 t2 ts' hFailMany endLocs endJh hEndStat
-      have hD306 : ResourceStateKt_combine_prog.drop 306 = [.nop, .areturn] := by rfl
-      rw [hD306]
+      have hD296 : ResourceStateKt_combine_prog.drop 296 = [.nop, .areturn] := by rfl
+      rw [hD296]
       refine exists_nop_areturn_rs (by omega) ⟨?_, hStatClean (by rw [hEndStat, hStat3, hStat2, hStat1, hStat0]), rfl⟩
       have h1 : Model.extractFailures [r1, r2] = t1 :: t2 :: ts' := hFailMany
       rw [show Model.extractFailures states = t1 :: t2 :: ts' from hFailMany]
@@ -1627,23 +1574,23 @@ theorem combine3_equiv (resolveProg : (String × String × String) → Option (L
             "com/alexvanyo/composelife/resourcestate/ResourceState$Success" [] by rfl]
       simp [filterBlockInstrs, filterLoopInstrs]
     have hD149 : ResourceStateKt_combine_1_prog.drop 149 =
-        failureBranchInstrs 149 222 319 7 9 10 11 12 13 14 16 17 19 20 23 24
-          (ResourceStateKt_combine_1_prog.drop 222) := by
-      rw [drop_eq_take_drop ResourceStateKt_combine_1_prog 149 222 (by decide),
-        show (ResourceStateKt_combine_1_prog.drop 149).take (222 - 149) =
-          failureBranchInstrs 149 222 319 7 9 10 11 12 13 14 16 17 19 20 23 24 [] by rfl]
+        failureBranchInstrs 149 219 309 7 9 10 11 12 13 14 16 17 19 20 23 24
+          (ResourceStateKt_combine_1_prog.drop 219) := by
+      rw [drop_eq_take_drop ResourceStateKt_combine_1_prog 149 219 (by decide),
+        show (ResourceStateKt_combine_1_prog.drop 149).take (219 - 149) =
+          failureBranchInstrs 149 219 309 7 9 10 11 12 13 14 16 17 19 20 23 24 [] by rfl]
       simp [failureBranchInstrs, mapFailureLoopInstrs]
-    have hD222 : ResourceStateKt_combine_1_prog.drop 222 =
-        loadingAndSuccCheckInstrs 222 319 15 5 8 (ResourceStateKt_combine_1_prog.drop 247) := by
-      rw [drop_eq_take_drop ResourceStateKt_combine_1_prog 222 247 (by decide),
-        show (ResourceStateKt_combine_1_prog.drop 222).take (247 - 222) =
-          loadingAndSuccCheckInstrs 222 319 15 5 8 [] by rfl]
+    have hD219 : ResourceStateKt_combine_1_prog.drop 219 =
+        loadingAndSuccCheckInstrs 219 309 15 5 8 (ResourceStateKt_combine_1_prog.drop 237) := by
+      rw [drop_eq_take_drop ResourceStateKt_combine_1_prog 219 237 (by decide),
+        show (ResourceStateKt_combine_1_prog.drop 219).take (237 - 219) =
+          loadingAndSuccCheckInstrs 219 309 15 5 8 [] by rfl]
       simp [loadingAndSuccCheckInstrs]
-    have hD250 : ResourceStateKt_combine_1_prog.drop 250 =
-        mapSuccessCoreInstrs 250 9 10 11 12 13 14 16 17 18 20 (ResourceStateKt_combine_1_prog.drop 290) := by
-      rw [drop_eq_take_drop ResourceStateKt_combine_1_prog 250 290 (by decide),
-        show (ResourceStateKt_combine_1_prog.drop 250).take (290 - 250) =
-          mapSuccessCoreInstrs 250 9 10 11 12 13 14 16 17 18 20 [] by rfl]
+    have hD240 : ResourceStateKt_combine_1_prog.drop 240 =
+        mapSuccessCoreInstrs 240 9 10 11 12 13 14 16 17 18 20 (ResourceStateKt_combine_1_prog.drop 280) := by
+      rw [drop_eq_take_drop ResourceStateKt_combine_1_prog 240 280 (by decide),
+        show (ResourceStateKt_combine_1_prog.drop 240).take (280 - 240) =
+          mapSuccessCoreInstrs 240 9 10 11 12 13 14 16 17 18 20 [] by rfl]
       simp [mapSuccessCoreInstrs, mapSuccessLoopInstrs]
     have hD0 : ResourceStateKt_combine_1_prog =
         [.aload 0, .ldcStr "resourceState1",
@@ -1785,13 +1732,13 @@ theorem combine3_equiv (resolveProg : (String × String × String) → Option (L
     refine runJvmResFast_failureBranch hD149 (by decide) (by omega) hFail3
       (by rw [hLocs3 7 (by decide), hFailLoc]) (by omega) ?_ ?_ ?_
     · intro hNoFail
-      refine runJvmResFast_loadingAndSuccCheck hD222 hSrc3 hLoad3 hSuccBacked
+      refine runJvmResFast_loadingAndSuccCheck hD219 hSrc3 hLoad3 hSuccBacked
         (by rw [hLocs3 15 (by decide), hLocs2 15 (by decide), hLoadLoc])
         (by rw [hLocs3 5 (by decide), hLocs2 5 (by decide), hLocs1 5 (by decide)]; simp [Jvm.setLocal])
         hSuccLoc hClean3 hNoFail (by omega) ?_ ?_
       · intro hHasLoad
-        have hD319 : ResourceStateKt_combine_1_prog.drop 319 = [.nop, .areturn] := by rfl
-        rw [hD319]
+        have hD309 : ResourceStateKt_combine_1_prog.drop 309 = [.nop, .areturn] := by rfl
+        rw [hD309]
         refine exists_nop_areturn_rs (by omega) ⟨?_, hClean3, rfl⟩
         have h1 : Model.extractFailures [r1, r2, r3] = [] := hNoFail
         have h2 : Model.hasLoading [r1, r2, r3] = true := hHasLoad
@@ -1807,18 +1754,18 @@ theorem combine3_equiv (resolveProg : (String × String × String) → Option (L
           rw [hStatesEq, filter_isSuccess_map_eq, List.map_map]
           rfl
         rw [hSuccEq] at hSuccBacked
-        have hD247 : ResourceStateKt_combine_1_prog.drop 247 =
-            [.aload 8, .checkcast "java/lang/Iterable", .astore 9] ++ ResourceStateKt_combine_1_prog.drop 250 := by
+        have hD237 : ResourceStateKt_combine_1_prog.drop 237 =
+            [.aload 8, .checkcast "java/lang/Iterable", .astore 9] ++ ResourceStateKt_combine_1_prog.drop 240 := by
               set_option maxRecDepth 16384 in rfl
-        rw [show 246 - 8 - 18 = (20 * [a, b, c].length + 23 + 134) + 1 + 1 + 1 by rfl, hD247]
+        rw [show 246 - 8 - 18 = (20 * [a, b, c].length + 23 + 134) + 1 + 1 + 1 by rfl, hD237]
         dsimp only [List.cons_append, List.nil_append]
         rw [runJvmResFast_aload hSuccLoc]
         rw [runJvmResFast_checkcast_arrayList hSuccBacked (Or.inr (Or.inr rfl))]
         rw [runJvmResFast_astore]
-        refine runJvmResFast_mapSuccessCore (fRest := 134) hD250 (by decide) (by simp) hSuccBacked ?hk1 ?_
+        refine runJvmResFast_mapSuccessCore (fRest := 134) hD240 (by decide) (by simp) hSuccBacked ?hk1 ?_
         case hk1 => simp [Jvm.setLocal]
         intro endLocs endJh hEndLocs hEndOut _ _ hEndStat
-        have hD290 : ResourceStateKt_combine_1_prog.drop 290 =
+        have hD280 : ResourceStateKt_combine_1_prog.drop 280 =
             [.astore 21, .iconst 0, .istore 22, .aload 3,
              .aload 21, .iconst 0, .invokeinterface "java/util/List" "get" "(I)Ljava/lang/Object;",
              .dup, .ldcStr "null cannot be cast to non-null type T1 of com.alexvanyo.composelife.resourcestate.ResourceStateKt.combine",
@@ -1838,7 +1785,7 @@ theorem combine3_equiv (resolveProg : (String × String × String) → Option (L
                "(Ljava/lang/Object;)V",
              .checkcast "com/alexvanyo/composelife/resourcestate/ResourceState",
              .nop, .areturn] := by rfl
-        rw [show (134 : Nat) = 104 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD290]
+        rw [show (134 : Nat) = 104 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega, hD280]
         have hEnd3 : (Jvm.setLocal (Jvm.setLocal endLocs 21 (.heapRef (jh3.objects.size + 1))) 22 (.i32 0)) 3 =
             .ext (.closureRef 3 cid) := by
           simp only [Jvm.setLocal, (by decide : (3 : Nat) ≠ 22), (by decide : (3 : Nat) ≠ 21), ↓reduceIte]
@@ -1886,15 +1833,15 @@ theorem combine3_equiv (resolveProg : (String × String × String) → Option (L
         refine exists_areturn_rs (by omega) ⟨?_, hStatClean (by rw [hEndStat, hStat3, hStat2, hStat1, hStat0]), rfl⟩
         simp [Model.combine3]
     · intro t hFailSingle
-      have hD319 : ResourceStateKt_combine_1_prog.drop 319 = [.nop, .areturn] := by rfl
-      rw [hD319]
+      have hD309 : ResourceStateKt_combine_1_prog.drop 309 = [.nop, .areturn] := by rfl
+      rw [hD309]
       refine exists_nop_areturn_rs (by omega) ⟨?_, hClean3, rfl⟩
       have h1 : Model.extractFailures [r1, r2, r3] = [t] := hFailSingle
       cases r1 <;> cases r2 <;> cases r3 <;>
         simp [Model.extractFailures, Model.combine3] at h1 ⊢ <;> simp [h1]
     · intro t1 t2 ts' hFailMany endLocs endJh hEndStat
-      have hD319 : ResourceStateKt_combine_1_prog.drop 319 = [.nop, .areturn] := by rfl
-      rw [hD319]
+      have hD309 : ResourceStateKt_combine_1_prog.drop 309 = [.nop, .areturn] := by rfl
+      rw [hD309]
       refine exists_nop_areturn_rs (by omega) ⟨?_, hStatClean (by rw [hEndStat, hStat3, hStat2, hStat1, hStat0]), rfl⟩
       have h1 : Model.extractFailures [r1, r2, r3] = t1 :: t2 :: ts' := hFailMany
       rw [show Model.extractFailures states = t1 :: t2 :: ts' from hFailMany]

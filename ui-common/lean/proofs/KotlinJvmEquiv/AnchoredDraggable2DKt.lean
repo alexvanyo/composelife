@@ -414,6 +414,8 @@ private def ad2dKtHooks0 : Jvm.JvmHooks Ad2dKtExt Ad2dKtHeap where
     | some r => r
     | none =>
       match cls, method, desc, st.stack with
+      | "java/lang/Long", "valueOf", "(J)Ljava/lang/Long;", .i64 v :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := .boxedLong v :: rest })
       | "kotlin/jvm/internal/InlineMarker", "mark", "(I)V", _ :: rest =>
         .inl (some { st with pc := st.pc + 1, stack := rest })
       | "java/lang/Float", "isNaN", "(F)Z", .f32 f :: rest =>
@@ -830,7 +832,7 @@ private def ad2dKtHooks2 : Jvm.JvmHooks Ad2dKtExt Ad2dKtHeap :=
       | "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt", "animateTo-ZYB5eno",
           "(Lcom/alexvanyo/composelife/ui/util/AnchoredDraggable2DState;Ljava/lang/Object;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;",
           cont :: vel :: tgt :: stateV :: rest =>
-        ad2dKtCallVal ad2dKtHooks1 35 AnchoredDraggable2DKt_animateTo_prog
+        ad2dKtCallVal ad2dKtHooks1 65 AnchoredDraggable2DKt_animateTo_prog
           [(0, stateV), (1, tgt), (2, vel), (4, cont)] st rest
       | "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DKt", "restartable",
           "(Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
@@ -1033,7 +1035,7 @@ theorem anchoredDraggable2DKt_snapTo_equiv
     let hp' := { hp with anchoredDragSuspends := suspends }
     let expRet : Ad2dKtVal := if suspends then .ext .coroutineSuspended else .ext .unitObj
     ∃ endSt,
-      Jvm.runJvmRes ad2dKtHooks1 30 AnchoredDraggable2DKt_snapTo_prog
+      Jvm.runJvmRes ad2dKtHooks1 55 AnchoredDraggable2DKt_snapTo_prog
         (ad2dKtInitState
           [(0, .ext (.stateHandle stateId)), (1, .str targetVal), (2, .ext (.continuation cid))]
           hp' {}) = some (expRet, endSt) ∧
@@ -1095,7 +1097,7 @@ theorem anchoredDraggable2DKt_animateTo_equiv
     let mask : UInt32 := if useDefaultVel then 2 else 0
     let effVel : UInt64 := if useDefaultVel then lastVelBits else velBits
     (∃ endSt,
-      Jvm.runJvmRes ad2dKtHooks1 35 AnchoredDraggable2DKt_animateTo_prog
+      Jvm.runJvmRes ad2dKtHooks1 65 AnchoredDraggable2DKt_animateTo_prog
         (ad2dKtInitState
           [(0, .ext (.stateHandle stateId)), (1, .str targetVal), (2, .i64 velBits),
            (4, .ext (.continuation cid))] hp' {}) = some (expRet, endSt) ∧
@@ -1654,7 +1656,7 @@ theorem anchoredDraggable2DKt_detectDragGestures_equiv
     let hp' := { hp with awaitEachGestureSuspends := suspends }
     let expRet : Ad2dKtVal := if suspends then .ext .coroutineSuspended else .ext .unitObj
     ∃ endSt,
-      Jvm.runJvmRes ad2dKtHooks1 40 AnchoredDraggable2DKt_detectDragGestures_prog
+      Jvm.runJvmRes ad2dKtHooks1 115 AnchoredDraggable2DKt_detectDragGestures_prog
         (ad2dKtInitState
           [(0, .ext .pointerInputScope), (1, .ext (.fn3 "onDragStart")),
            (2, .ext .fn1OnDragEnd), (3, .ext .fn0OnDragCancel),
@@ -1875,7 +1877,7 @@ private def ad2dKtCoroStartSnapTo? (targetVal : String) (specified : Bool) :
   let hp0 : Ad2dKtHeap := { anchorPosBits := posBits, anchoredDragSuspends := true }
   let st0 := ad2dKtInitState
     [(0, .ext (.stateHandle 1)), (1, .str targetVal), (2, .ext (.continuation 1))] hp0 {}
-  match Jvm.runJvmResFast ad2dKtCoroStartHooks 35 AnchoredDraggable2DKt_snapTo_prog 0
+  match Jvm.runJvmResFast ad2dKtCoroStartHooks 55 AnchoredDraggable2DKt_snapTo_prog 0
       AnchoredDraggable2DKt_snapTo_prog st0 with
   | some (.ext .coroutineSuspended, endSt) =>
     some {
@@ -1952,12 +1954,12 @@ private def ad2dKtCoroStartAnimateTo? (targetVal : String) (velBits : UInt64) :
   let st0 := ad2dKtInitState
     [(0, .ext (.stateHandle 1)), (1, .str targetVal), (2, .i64 velBits), (4, .ext (.continuation 1))]
     hp0 {}
-  match Jvm.runJvmResFast ad2dKtCoroStartHooks 35 AnchoredDraggable2DKt_animateTo_prog 0
+  match Jvm.runJvmResFast ad2dKtCoroStartHooks 65 AnchoredDraggable2DKt_animateTo_prog 0
       AnchoredDraggable2DKt_animateTo_prog st0 with
   | some (.ext .coroutineSuspended, endSt) =>
     some {
       tasks := [
-        { id := 1, parent? := some 0, contRef := 1, programKey := "animateTo", status := .suspended },
+        { id := 1, parent? := some 0, contRef := 2, programKey := "animateTo", status := .suspended },
         { id := 0, parent? := none, contRef := 99, programKey := "parentUiJob", status := .suspended }
       ]
       jvmHeap := endSt.jvmHeap
@@ -1972,11 +1974,11 @@ once and parks the `$animateTo$2` continuation at `label = 1`. -/
 theorem anchoredDraggable2DKt_animateTo_coro_initialSuspend (targetVal : String) (velBits : UInt64) :
     ∃ s0,
       ad2dKtCoroStartAnimateTo? targetVal velBits = some s0 ∧
-      s0.jvmHeap.readField? (.heapRef 1) "label" = some (.i32 1) ∧
+      s0.jvmHeap.readField? (.heapRef 2) "label" = some (.i32 1) ∧
       s0.heap.animateCalls = 1 ∧
       s0.heap.anchoredDragCalls = 1 := by
   let proj := fun s0 : Jvm.Coroutines.SchedulerState Ad2dKtExt Ad2dKtHeap =>
-    (s0.jvmHeap.readField? (.heapRef 1) "label", s0.heap.animateCalls, s0.heap.anchoredDragCalls)
+    (s0.jvmHeap.readField? (.heapRef 2) "label", s0.heap.animateCalls, s0.heap.anchoredDragCalls)
   have ⟨s0, hs0, hp⟩ :=
     ad2dKtCoro_exists_of_map (ad2dKtCoroStartAnimateTo? targetVal velBits) proj
       (some (.i32 1), 1, 1) (by jvm_rfl)

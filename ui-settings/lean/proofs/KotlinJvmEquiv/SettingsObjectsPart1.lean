@@ -224,13 +224,34 @@ private def settingObj1IsQuickAccessClass (a : String) : Bool :=
   a == s1QaAlgCls || a == s1QaShapeCls || a == s1QaPruningCls ||
   a == s1QaOnboardCls || a == s1QaDarkCls || a == s1QaAgslCls
 
+def SettingSealedEnumKind.serialName (k : SettingSealedEnumKind) : String :=
+  match k with
+  | .algorithmImplementation => "com.alexvanyo.composelife.ui.settings.Setting.AlgorithmImplementation"
+  | .cellStatePreview => "com.alexvanyo.composelife.ui.settings.Setting.CellStatePreview"
+  | .darkThemeConfig => "com.alexvanyo.composelife.ui.settings.Setting.DarkThemeConfig"
+  | .cellShapeConfig => "com.alexvanyo.composelife.ui.settings.Setting.CellShapeConfig"
+  | .synchronizePatternCollectionsOnMeteredNetwork => "com.alexvanyo.composelife.ui.settings.Setting.SynchronizePatternCollectionsOnMeteredNetwork"
+  | .patternCollectionsSynchronizationPeriod => "com.alexvanyo.composelife.ui.settings.Setting.PatternCollectionsSynchronizationPeriod"
+  | .patternCollectionSources => "com.alexvanyo.composelife.ui.settings.Setting.PatternCollectionSources"
+  | .disableAGSL => "com.alexvanyo.composelife.ui.settings.Setting.DisableAGSL"
+  | .disableOpenGL => "com.alexvanyo.composelife.ui.settings.Setting.DisableOpenGL"
+  | .doNotKeepProcess => "com.alexvanyo.composelife.ui.settings.Setting.DoNotKeepProcess"
+  | .enableClipboardWatching => "com.alexvanyo.composelife.ui.settings.Setting.EnableClipboardWatching"
+  | .clipboardWatchingOnboardingCompleted => "com.alexvanyo.composelife.ui.settings.Setting.ClipboardWatchingOnboardingCompleted"
+  | .enableWindowShapeClipping => "com.alexvanyo.composelife.ui.settings.Setting.EnableWindowShapeClipping"
+  | .cellStatePruningPeriod => "com.alexvanyo.composelife.ui.settings.Setting.CellStatePruningPeriod"
+
+def SettingSealedEnumKind.serializerLam (k : SettingSealedEnumKind) : String :=
+  "REF_invokeStatic " ++ k.className ++ "._init_$_anonymous_:()Lkotlinx/serialization/KSerializer;"
+
 private def settingObj1IsSubtypeOf (a b : String) : Bool :=
   Jvm.defaultClassIsSubtypeOf a b ||
   (settingObj1IsSettingClass a && b == s1SettingCls) ||
   (a == s1SettingSealedEnumCls &&
     (b == "com/livefront/sealedenum/SealedEnum" || b == "java/util/Comparator")) ||
   (settingObj1IsCategoryClass a && b == s1SettingsCatCls) ||
-  (settingObj1IsQuickAccessClass a && b == s1QuickAccessCls)
+  (settingObj1IsQuickAccessClass a && b == s1QuickAccessCls) ||
+  (a == "kotlinx/serialization/internal/ObjectSerializer" && b == "kotlinx/serialization/KSerializer")
 
 /-- Base hooks for leaf `Setting*` programs (no intra-family dispatch). -/
 private def settingObj1BaseHooks : Jvm.JvmHooks SettingObj1Ext Unit where
@@ -259,6 +280,18 @@ private def settingObj1BaseHooks : Jvm.JvmHooks SettingObj1Ext Unit where
         let jh' := st.jvmHeap.set addr (.instance objCls (("message", .str msg) :: fields))
         .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
       | _ => .inr none
+    | "kotlinx/serialization/internal/ObjectSerializer", "<init>",
+        "(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/annotation/Annotation;)V",
+        .heapRef annAddr :: objVal :: .str serialName :: .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr, st.jvmHeap.get? annAddr with
+      | some (.instance "kotlinx/serialization/internal/ObjectSerializer" _),
+        some (.objArray "java/lang/annotation/Annotation" annElems) =>
+        let jh' := st.jvmHeap.set addr
+          (.instance "kotlinx/serialization/internal/ObjectSerializer"
+            [("serialName", .str serialName), ("objectInstance", objVal),
+             ("annotationCount", .i32 annElems.size.toUInt32)])
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+      | _, _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeVirtual := fun st cls method desc =>
     match cls, method, desc, st.stack with
@@ -337,6 +370,20 @@ private def settingObj1MidHooks : Jvm.JvmHooks SettingObj1Ext Unit :=
       | "kotlin/Lazy", "getValue", "()Ljava/lang/Object;", .ext (.lazy target) :: rest =>
         if target == s1ValuesLam then
           runS1Call settingObj1BaseHooks 80 SettingSealedEnum_values_delegate_lambda_0_prog [] st rest
+        else if target == SettingSealedEnumKind.algorithmImplementation.serializerLam then
+          runS1Call settingObj1BaseHooks 15 Setting_AlgorithmImplementation__init___anonymous__prog [] st rest
+        else if target == SettingSealedEnumKind.cellShapeConfig.serializerLam then
+          runS1Call settingObj1BaseHooks 15 Setting_CellShapeConfig__init___anonymous__prog [] st rest
+        else if target == SettingSealedEnumKind.cellStatePreview.serializerLam then
+          runS1Call settingObj1BaseHooks 15 Setting_CellStatePreview__init___anonymous__prog [] st rest
+        else if target == SettingSealedEnumKind.cellStatePruningPeriod.serializerLam then
+          runS1Call settingObj1BaseHooks 15 Setting_CellStatePruningPeriod__init___anonymous__prog [] st rest
+        else if target == SettingSealedEnumKind.clipboardWatchingOnboardingCompleted.serializerLam then
+          runS1Call settingObj1BaseHooks 15 Setting_ClipboardWatchingOnboardingCompleted__init___anonymous__prog [] st rest
+        else if target == SettingSealedEnumKind.darkThemeConfig.serializerLam then
+          runS1Call settingObj1BaseHooks 15 Setting_DarkThemeConfig__init___anonymous__prog [] st rest
+        else if target == SettingSealedEnumKind.disableAGSL.serializerLam then
+          runS1Call settingObj1BaseHooks 15 Setting_DisableAGSL__init___anonymous__prog [] st rest
         else .inr none
       | _, _, _, _ => settingObj1BaseHooks.stepInvokeInterface st cls method desc }
 
@@ -345,6 +392,30 @@ private def settingObj1MidHooks : Jvm.JvmHooks SettingObj1Ext Unit :=
 def settingObj1Hooks : Jvm.JvmHooks SettingObj1Ext Unit :=
   let virtualHooks : Jvm.JvmHooks SettingObj1Ext Unit :=
     { settingObj1MidHooks with
+      stepInvokeSpecial := fun st cls method desc =>
+        match cls, method, desc, st.stack with
+        | "com/alexvanyo/composelife/ui/settings/Setting$AlgorithmImplementation", "get$cachedSerializer",
+            "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+          runS1Call settingObj1MidHooks 10 Setting_AlgorithmImplementation_get_cachedSerializer_prog [(0, self)] st rest
+        | "com/alexvanyo/composelife/ui/settings/Setting$CellShapeConfig", "get$cachedSerializer",
+            "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+          runS1Call settingObj1MidHooks 10 Setting_CellShapeConfig_get_cachedSerializer_prog [(0, self)] st rest
+        | "com/alexvanyo/composelife/ui/settings/Setting$CellStatePreview", "get$cachedSerializer",
+            "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+          runS1Call settingObj1MidHooks 10 Setting_CellStatePreview_get_cachedSerializer_prog [(0, self)] st rest
+        | "com/alexvanyo/composelife/ui/settings/Setting$CellStatePruningPeriod", "get$cachedSerializer",
+            "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+          runS1Call settingObj1MidHooks 10 Setting_CellStatePruningPeriod_get_cachedSerializer_prog [(0, self)] st rest
+        | "com/alexvanyo/composelife/ui/settings/Setting$ClipboardWatchingOnboardingCompleted", "get$cachedSerializer",
+            "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+          runS1Call settingObj1MidHooks 10 Setting_ClipboardWatchingOnboardingCompleted_get_cachedSerializer_prog [(0, self)] st rest
+        | "com/alexvanyo/composelife/ui/settings/Setting$DarkThemeConfig", "get$cachedSerializer",
+            "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+          runS1Call settingObj1MidHooks 10 Setting_DarkThemeConfig_get_cachedSerializer_prog [(0, self)] st rest
+        | "com/alexvanyo/composelife/ui/settings/Setting$DisableAGSL", "get$cachedSerializer",
+            "()Lkotlinx/serialization/KSerializer;", self :: rest =>
+          runS1Call settingObj1MidHooks 10 Setting_DisableAGSL_get_cachedSerializer_prog [(0, self)] st rest
+        | _, _, _, _ => settingObj1MidHooks.stepInvokeSpecial st cls method desc
       stepInvokeVirtual := fun st cls method desc =>
         match cls, method, desc, st.stack with
         | "com/alexvanyo/composelife/ui/settings/SettingSealedEnum",
@@ -510,21 +581,35 @@ def settingObj1InitHeap : Jvm.JvmHeap SettingObj1Ext :=
       (s1QaOnboardCls, "INSTANCE", .heapRef 23),
       (s1QaDarkCls, "INSTANCE", .heapRef 24),
       (s1QaAgslCls, "INSTANCE", .heapRef 25),
-      -- Static category and quickAccessSetting fields for the 7 Part 1 Setting objects
+      -- Static category, quickAccessSetting, and $cachedSerializer$delegate fields for the 7 Part 1 Setting objects
       (SettingSealedEnumKind.algorithmImplementation.className, "category", .heapRef 16),
       (SettingSealedEnumKind.algorithmImplementation.className, "quickAccessSetting", .heapRef 20),
+      (SettingSealedEnumKind.algorithmImplementation.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingSealedEnumKind.algorithmImplementation.serializerLam)),
       (SettingSealedEnumKind.cellShapeConfig.className, "category", .heapRef 17),
       (SettingSealedEnumKind.cellShapeConfig.className, "quickAccessSetting", .heapRef 21),
+      (SettingSealedEnumKind.cellShapeConfig.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingSealedEnumKind.cellShapeConfig.serializerLam)),
       (SettingSealedEnumKind.cellStatePreview.className, "category", .heapRef 17),
       (SettingSealedEnumKind.cellStatePreview.className, "quickAccessSetting", .null),
+      (SettingSealedEnumKind.cellStatePreview.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingSealedEnumKind.cellStatePreview.serializerLam)),
       (SettingSealedEnumKind.cellStatePruningPeriod.className, "category", .heapRef 19),
       (SettingSealedEnumKind.cellStatePruningPeriod.className, "quickAccessSetting", .heapRef 22),
+      (SettingSealedEnumKind.cellStatePruningPeriod.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingSealedEnumKind.cellStatePruningPeriod.serializerLam)),
       (SettingSealedEnumKind.clipboardWatchingOnboardingCompleted.className, "category", .heapRef 19),
       (SettingSealedEnumKind.clipboardWatchingOnboardingCompleted.className, "quickAccessSetting", .heapRef 23),
+      (SettingSealedEnumKind.clipboardWatchingOnboardingCompleted.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingSealedEnumKind.clipboardWatchingOnboardingCompleted.serializerLam)),
       (SettingSealedEnumKind.darkThemeConfig.className, "category", .heapRef 17),
       (SettingSealedEnumKind.darkThemeConfig.className, "quickAccessSetting", .heapRef 24),
+      (SettingSealedEnumKind.darkThemeConfig.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingSealedEnumKind.darkThemeConfig.serializerLam)),
       (SettingSealedEnumKind.disableAGSL.className, "category", .heapRef 19),
-      (SettingSealedEnumKind.disableAGSL.className, "quickAccessSetting", .heapRef 25)
+      (SettingSealedEnumKind.disableAGSL.className, "quickAccessSetting", .heapRef 25),
+      (SettingSealedEnumKind.disableAGSL.className, "$cachedSerializer$delegate",
+        .ext (.lazy SettingSealedEnumKind.disableAGSL.serializerLam))
     ] }
 
 /-! ### 1. Class initializers (`<clinit>`) and constructors (`<init>`) (16 programs) -/
@@ -943,7 +1028,11 @@ private theorem s1StepInstr_ireturn (hooks : Jvm.JvmHooks SettingObj1Ext Unit)
     Jvm.stepInstr hooks .ireturn ⟨pc, v :: rest, locs, jh, ()⟩ = .inr (some (hooks.ireturnVal v)) := rfl
 
 private theorem settingSealedEnum_compare_with_hooks (hooks : Jvm.JvmHooks SettingObj1Ext Unit)
-    (hSpec : hooks.stepInvokeSpecial = settingObj1MidHooks.stepInvokeSpecial)
+    (hSpec : ∀ st,
+      hooks.stepInvokeSpecial st "com/livefront/sealedenum/SealedEnum" "compare"
+        "(Ljava/lang/Object;Ljava/lang/Object;)I" =
+      settingObj1MidHooks.stepInvokeSpecial st "com/livefront/sealedenum/SealedEnum" "compare"
+        "(Ljava/lang/Object;Ljava/lang/Object;)I")
     (hRet : ∀ x, hooks.ireturnVal (.i32 x) = .i32 x)
     (s1 s2 : SettingSealedEnumKind) :
     ∃ st,
@@ -983,11 +1072,11 @@ theorem settingSealedEnum_compare_equiv (s1 s2 : SettingSealedEnumKind) :
       (Jvm.initJvmState [(0, .heapRef 15), (1, .heapRef s1.heapAddr), (2, .heapRef s2.heapAddr)]
         .null () settingObj1InitHeap) =
       some (.i32 (s1.ordinal - s2.ordinal), st)) := by
-  obtain ⟨stMid, hMid⟩ := settingSealedEnum_compare_with_hooks settingObj1MidHooks rfl (fun _ => rfl) s1 s2
+  obtain ⟨stMid, hMid⟩ := settingSealedEnum_compare_with_hooks settingObj1MidHooks (fun _ => rfl) (fun _ => rfl) s1 s2
   have hc1 := settingSealedEnum_checkCast_setting s1
   have hc2 := settingSealedEnum_checkCast_setting s2
   constructor
-  · exact settingSealedEnum_compare_with_hooks settingObj1Hooks rfl (fun _ => rfl) s1 s2
+  · exact settingSealedEnum_compare_with_hooks settingObj1Hooks (fun _ => rfl) (fun _ => rfl) s1 s2
   · apply Exists.intro
     change Jvm.runJvmRes settingObj1Hooks 40 SettingSealedEnum_compare_1_prog
       ⟨0, [], s1CompareLocs s1 s2, settingObj1InitHeap, ()⟩ = _
@@ -1200,5 +1289,84 @@ theorem settingSealedEnum_valueOf_invalid_throws (name : String)
     · exact ⟨stA, (settingValueOf_arm_to_120 name _ 63 114 _ rfl (hNeq .enableWindowShapeClipping)).trans hRunA, hMsgA⟩
     · exact ⟨stA, (settingValueOf_arm_to_120 name _ 48 99 _ rfl (hNeq .disableAGSL)).trans hRunA, hMsgA⟩
     · exact ⟨stA, (settingValueOf_arm_to_120 name _ 13 81 _ rfl (hNeq .cellStatePreview)).trans hRunA, hMsgA⟩
+
+/-! ### `@Serializable` `ObjectSerializer` (`_init_$_anonymous_`, `get$cachedSerializer`, `serializer`) -/
+
+private def expectedS1ObjSerializer (k : SettingSealedEnumKind) : Jvm.HeapObj SettingObj1Ext :=
+  .instance "kotlinx/serialization/internal/ObjectSerializer"
+    [("serialName", .str k.serialName),
+     ("objectInstance", .heapRef k.heapAddr),
+     ("annotationCount", .i32 0)]
+
+/-- Verifies all 3 generated `kotlinx.serialization` methods (`_init_$_anonymous_`,
+    `get$cachedSerializer`, and `serializer`) for every Part 1 `Setting` data object,
+    confirming the full `serializer -> get$cachedSerializer -> Lazy.getValue -> ObjectSerializer` chain
+    produces an `ObjectSerializer` with the exact serial name, singleton `INSTANCE`, and empty annotations. -/
+theorem settingObjectsPart1_serializers_equiv :
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 15 Setting_AlgorithmImplementation__init___anonymous__prog
+      (Jvm.initJvmState [] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .algorithmImplementation)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_AlgorithmImplementation_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 1)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .algorithmImplementation)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_AlgorithmImplementation_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 1)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .algorithmImplementation)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 15 Setting_CellShapeConfig__init___anonymous__prog
+      (Jvm.initJvmState [] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .cellShapeConfig)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_CellShapeConfig_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 4)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .cellShapeConfig)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_CellShapeConfig_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 4)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .cellShapeConfig)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 15 Setting_CellStatePreview__init___anonymous__prog
+      (Jvm.initJvmState [] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .cellStatePreview)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_CellStatePreview_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 2)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .cellStatePreview)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_CellStatePreview_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 2)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .cellStatePreview)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 15 Setting_CellStatePruningPeriod__init___anonymous__prog
+      (Jvm.initJvmState [] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .cellStatePruningPeriod)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_CellStatePruningPeriod_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 14)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .cellStatePruningPeriod)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_CellStatePruningPeriod_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 14)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .cellStatePruningPeriod)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 15 Setting_ClipboardWatchingOnboardingCompleted__init___anonymous__prog
+      (Jvm.initJvmState [] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .clipboardWatchingOnboardingCompleted)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_ClipboardWatchingOnboardingCompleted_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 12)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .clipboardWatchingOnboardingCompleted)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_ClipboardWatchingOnboardingCompleted_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 12)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .clipboardWatchingOnboardingCompleted)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 15 Setting_DarkThemeConfig__init___anonymous__prog
+      (Jvm.initJvmState [] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .darkThemeConfig)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_DarkThemeConfig_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 3)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .darkThemeConfig)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_DarkThemeConfig_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 3)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .darkThemeConfig)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 15 Setting_DisableAGSL__init___anonymous__prog
+      (Jvm.initJvmState [] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .disableAGSL)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_DisableAGSL_get_cachedSerializer_prog
+      (Jvm.initJvmState [(0, .heapRef 8)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .disableAGSL)) ∧
+    (∃ st, Jvm.runJvmRes settingObj1Hooks 10 Setting_DisableAGSL_serializer_prog
+      (Jvm.initJvmState [(0, .heapRef 8)] .null () settingObj1InitHeap) = some (.heapRef 26, st) ∧
+      st.jvmHeap.get? 26 = some (expectedS1ObjSerializer .disableAGSL)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals (jvm_auto_step; rfl)
 
 end UiSettings.KotlinJvmVerification

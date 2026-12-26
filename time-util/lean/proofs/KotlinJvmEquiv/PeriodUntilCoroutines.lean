@@ -1283,9 +1283,9 @@ private theorem periodUntil_2_1_created_to88
       Jvm.runJvmResFast (mkTimeCoroHooks 3 160) 160 PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog 0
         PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog
         (initCoroState [(0, .heapRef 1), (1, .ext .unit)] hp0 jhCreated) =
-      Jvm.runJvmResFast (mkTimeCoroHooks 3 160) f88 PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog 88
-        (PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog.drop 88)
-        { pc := 88, stack := [.ext (.period (nextTargetPeriod pInit u))],
+      Jvm.runJvmResFast (mkTimeCoroHooks 3 160) f88 PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog 91
+        (PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog.drop 91)
+        { pc := 91, stack := [.ext (.period (nextTargetPeriod pInit u))],
           locals := locs88, jvmHeap := jhCreated, heap := { hp0 with activeSteps := 0 } } ∧
       80 ≤ f88 := by
   dsimp only
@@ -1588,9 +1588,9 @@ private theorem periodUntil_2_1_from145
        .invokespecial "java/lang/IllegalStateException" "<init>" "(Ljava/lang/String;)V",
        .athrow]) :
     ∃ endSt,
-      Jvm.runJvmResFast (mkTimeCoroHooks 2 160) f PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog 145
+      Jvm.runJvmResFast (mkTimeCoroHooks 2 160) f PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog 146
         tail
-        { pc := 145
+        { pc := 146
           stack := [.ext (.timeZone tz), .ext (.timeUnit u), .ext (.instant now1),
                     .ext (.instant start), .ext .produceStateScope]
           locals := locs
@@ -1613,8 +1613,8 @@ private theorem periodUntil_2_1_from145
           ⟨.ext (.period pNew), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩) := by
       dsimp only [Jvm.stepInstr]; rw [hL2]
     have hgs : Jvm.stepInstr (mkTimeCoroHooks 2 160) (.getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;")
-        ⟨148, [], locs, jh, ⟨.ext (.period pNew), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩ =
-        .inl (some ⟨149, [.ext .unit], locs, jh,
+        ⟨149, [], locs, jh, ⟨.ext (.period pNew), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩ =
+        .inl (some ⟨150, [.ext .unit], locs, jh,
           ⟨.ext (.period pNew), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩) := by
       dsimp only [Jvm.stepInstr]; rw [hUnit]; rfl
     conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) hl rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_drop; rw [coro_step_nonbranch rfl (by simp) hgs rfl]; coro_done
@@ -1646,9 +1646,9 @@ private theorem periodUntil_2_1_to88
       Jvm.runJvmResFast (mkTimeCoroHooks 2 160) 160 PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog 0
         PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog
         (initCoroState [(0, .heapRef 0), (1, .ext .unit)] hp0 jh0) =
-      Jvm.runJvmResFast (mkTimeCoroHooks 2 160) f88 PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog 88
-        (PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog.drop 88)
-        { pc := 88, stack := [.ext (.period (nextTargetPeriod pInit u))],
+      Jvm.runJvmResFast (mkTimeCoroHooks 2 160) f88 PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog 91
+        (PeriodUntilKt_periodUntil_2_1_invokeSuspend_prog.drop 91)
+        { pc := 91, stack := [.ext (.period (nextTargetPeriod pInit u))],
           locals := locs88, jvmHeap := jh0, heap := { hp0 with activeSteps := 0 } } ∧
       80 ≤ f88 := by
   dsimp only
@@ -1830,9 +1830,9 @@ private theorem periodUntil_4_1_from66
        .invokespecial "java/lang/IllegalStateException" "<init>" "(Ljava/lang/String;)V",
        .athrow]) :
     ∃ endSt,
-      Jvm.runJvmResFast (mkTimeCoroHooks 2 120) f PeriodUntilKt_periodUntil_4_1_invokeSuspend_prog 66
+      Jvm.runJvmResFast (mkTimeCoroHooks 2 120) f PeriodUntilKt_periodUntil_4_1_invokeSuspend_prog 64
         tail
-        { pc := 66
+        { pc := 64
           stack := [.ext (.timeUnit (.timeBased tu)), .ext (.instant now1),
                     .ext (.instant start), .ext .produceStateScope]
           locals := locs
@@ -1855,8 +1855,8 @@ private theorem periodUntil_4_1_from66
           ⟨.ext (.period pNew), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩) := by
       dsimp only [Jvm.stepInstr]; rw [hL2]
     have hgs : Jvm.stepInstr (mkTimeCoroHooks 2 120) (.getstatic "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;")
-        ⟨69, [], locs, jh, ⟨.ext (.period pNew), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩ =
-        .inl (some ⟨70, [.ext .unit], locs, jh,
+        ⟨67, [], locs, jh, ⟨.ext (.period pNew), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩ =
+        .inl (some ⟨68, [.ext .unit], locs, jh,
           ⟨.ext (.period pNew), 0, sd, ld, cr, cn, pt, ut, utt⟩⟩) := by
       dsimp only [Jvm.stepInstr]; rw [hUnit]; rfl
     conv => arg 1; intro _; arg 1; lhs; rw [coro_step_nonbranch rfl (by simp) hl rfl]; coro_chunk; rw [Jvm.runJvmResFast_ifeq_branch _ rfl]; coro_drop; rw [coro_step_nonbranch rfl (by simp) hgs rfl]; coro_done

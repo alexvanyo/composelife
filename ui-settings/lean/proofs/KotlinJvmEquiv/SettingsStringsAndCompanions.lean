@@ -39,20 +39,29 @@ inductive SscExt where
   | paramArg (arg : SscParamArg)
   | paramStr (fmt : String) (args : List SscParamArg)
   | kClass (cls : String)
+  | singletonObj (cls : String)
   deriving Inhabited
+
+/-- Recorded constructor arguments for `kotlinx.serialization.internal.ObjectSerializer`. -/
+structure SscObjectSerializerSpec where
+  serialName : String
+  singletonClass : String
+  annotationCount : Nat
+  deriving DecidableEq, Repr, Inhabited
 
 /-- Recorded constructor arguments for `kotlinx.serialization.SealedClassSerializer`. -/
 structure SscSealedSerializerSpec where
   serialName : String
   baseClass : String
-  subclassCount : Nat
-  subSerializerCount : Nat
+  subclasses : List String
+  subSerializers : List SscObjectSerializerSpec
   annotationCount : Nat
   deriving DecidableEq, Repr, Inhabited
 
-/-- Domain heap recording constructed `SealedClassSerializer` metadata keyed by heap address. -/
+/-- Domain heap recording constructed `SealedClassSerializer` and `ObjectSerializer` metadata keyed by heap address. -/
 structure SscHeap where
   serializers : List (Nat × SscSealedSerializerSpec) := []
+  objectSerializers : List (Nat × SscObjectSerializerSpec) := []
   deriving DecidableEq, Repr, Inhabited
 
 abbrev SscVal := Jvm.JvmVal SscExt
@@ -71,16 +80,39 @@ private def sscExtractParamArgs : List SscVal → Option (List SscParamArg)
   | .ext (.paramArg a) :: rest => (sscExtractParamArgs rest).map (a :: ·)
   | _ :: _ => none
 
+private def sscExtractKClasses : List SscVal → Option (List String)
+  | [] => some []
+  | .ext (.kClass c) :: rest => (sscExtractKClasses rest).map (c :: ·)
+  | _ :: _ => none
+
+private def sscExtractObjSerializers (objSers : List (Nat × SscObjectSerializerSpec)) :
+    List SscVal → Option (List SscObjectSerializerSpec)
+  | [] => some []
+  | .heapRef addr :: rest =>
+    match objSers.find? (fun p => p.1 == addr), sscExtractObjSerializers objSers rest with
+    | some (_, spec), some specs => some (spec :: specs)
+    | _, _ => none
+  | _ :: _ => none
+
 private def sscIsSubtypeOf (sub sup : String) : Bool :=
   Jvm.defaultClassIsSubtypeOf sub sup ||
-  (sub == "kotlinx/serialization/SealedClassSerializer" && sup == "kotlinx/serialization/KSerializer")
+  ((sub == "kotlinx/serialization/SealedClassSerializer" ||
+    sub == "kotlinx/serialization/internal/ObjectSerializer") &&
+    sup == "kotlinx/serialization/KSerializer")
 
 private def sscBaseHooks : Jvm.JvmHooks SscExt SscHeap where
   isSubtypeOf := sscIsSubtypeOf
   checkInstanceOf := Jvm.defaultCheckInstanceOf fun cls e =>
     match cls, e with
     | "com/alexvanyo/composelife/parameterizedstring/ParameterizedStringArgument", .paramArg _ => true
+    | "kotlin/reflect/KClass", .kClass _ => true
     | _, _ => false
+  resolveStatic := fun _ cls field _ =>
+    if field == "INSTANCE" &&
+        (cls.startsWith "com/alexvanyo/composelife/ui/settings/Setting$" ||
+         cls.startsWith "com/alexvanyo/composelife/ui/settings/SettingsCategory$") then
+      some (.ext (.singletonObj cls))
+    else none
   stepNewClass := fun st cls =>
     let (addr, jh') := st.jvmHeap.alloc (.instance cls [])
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := jh' })
@@ -88,6 +120,20 @@ private def sscBaseHooks : Jvm.JvmHooks SscExt SscHeap where
     match cls, method, desc, st.stack with
     | "java/lang/Object", "<init>", "()V", .heapRef _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "kotlinx/serialization/internal/ObjectSerializer", "<init>",
+        "(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/annotation/Annotation;)V",
+        .heapRef annAddr :: .ext (.singletonObj objCls) :: .str serialName :: .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr, st.jvmHeap.get? annAddr with
+      | some (.instance "kotlinx/serialization/internal/ObjectSerializer" _),
+        some (.objArray "java/lang/annotation/Annotation" annElems) =>
+        let spec : SscObjectSerializerSpec := {
+          serialName := serialName
+          singletonClass := objCls
+          annotationCount := annElems.size
+        }
+        let hp' := { st.heap with objectSerializers := (addr, spec) :: st.heap.objectSerializers }
+        .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
+      | _, _ => .inr none
     | "kotlinx/serialization/SealedClassSerializer", "<init>",
         "(Ljava/lang/String;Lkotlin/reflect/KClass;[Lkotlin/reflect/KClass;[Lkotlinx/serialization/KSerializer;[Ljava/lang/annotation/Annotation;)V",
         .heapRef annAddr :: .heapRef serAddr :: .heapRef subAddr :: .ext (.kClass baseCls) ::
@@ -97,15 +143,19 @@ private def sscBaseHooks : Jvm.JvmHooks SscExt SscHeap where
         some (.objArray "kotlin/reflect/KClass" subElems),
         some (.objArray "kotlinx/serialization/KSerializer" serElems),
         some (.objArray "java/lang/annotation/Annotation" annElems) =>
-        let spec : SscSealedSerializerSpec := {
-          serialName := serialName
-          baseClass := baseCls
-          subclassCount := subElems.size
-          subSerializerCount := serElems.size
-          annotationCount := annElems.size
-        }
-        let hp' := { st.heap with serializers := (addr, spec) :: st.heap.serializers }
-        .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
+        match sscExtractKClasses subElems.toList,
+              sscExtractObjSerializers st.heap.objectSerializers serElems.toList with
+        | some subClsList, some serSpecs =>
+          let spec : SscSealedSerializerSpec := {
+            serialName := serialName
+            baseClass := baseCls
+            subclasses := subClsList
+            subSerializers := serSpecs
+            annotationCount := annElems.size
+          }
+          let hp' := { st.heap with serializers := (addr, spec) :: st.heap.serializers }
+          .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
+        | _, _ => .inr none
       | _, _, _, _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic := fun st cls method desc =>
@@ -286,8 +336,18 @@ theorem setting_companion_clinit_equiv :
       st.jvmHeap.get? 0 = some (.instance sscSettingCompCls []) := by
   jvm_prove
 
+private def sscSettingSubNames : List String :=
+  ["AlgorithmImplementation", "CellShapeConfig", "CellStatePreview", "CellStatePruningPeriod",
+   "ClipboardWatchingOnboardingCompleted", "DarkThemeConfig", "DisableAGSL", "DisableOpenGL",
+   "DoNotKeepProcess", "EnableClipboardWatching", "EnableWindowShapeClipping",
+   "PatternCollectionSources", "PatternCollectionsSynchronizationPeriod",
+   "SynchronizePatternCollectionsOnMeteredNetwork"]
+
+private def sscSettingsCatSubNames : List String :=
+  ["Algorithm", "FeatureFlags", "PatternCollections", "Visual"]
+
 theorem setting_companion_serializer_equiv :
-    ∃ st, Jvm.runJvmRes sscHooks 25 Setting_Companion_serializer_prog
+    ∃ st, Jvm.runJvmRes sscHooks 300 Setting_Companion_serializer_prog
       (Jvm.initJvmState [(0, .heapRef 0)] .null {}
         { objects := #[.instance sscSettingCompCls []] }) =
       some (.heapRef 1, st) ∧
@@ -295,8 +355,12 @@ theorem setting_companion_serializer_equiv :
       st.heap.serializers = [(1, {
         serialName := "com.alexvanyo.composelife.ui.settings.Setting"
         baseClass := "com/alexvanyo/composelife/ui/settings/Setting"
-        subclassCount := 0
-        subSerializerCount := 0
+        subclasses := sscSettingSubNames.map (fun n => "com/alexvanyo/composelife/ui/settings/Setting$" ++ n)
+        subSerializers := sscSettingSubNames.map fun n => {
+          serialName := "com.alexvanyo.composelife.ui.settings.Setting." ++ n
+          singletonClass := "com/alexvanyo/composelife/ui/settings/Setting$" ++ n
+          annotationCount := 0
+        }
         annotationCount := 0
       })] := by
   jvm_prove
@@ -316,7 +380,7 @@ theorem settingsCategory_companion_clinit_equiv :
   jvm_prove
 
 theorem settingsCategory_companion_serializer_equiv :
-    ∃ st, Jvm.runJvmRes sscHooks 25 SettingsCategory_Companion_serializer_prog
+    ∃ st, Jvm.runJvmRes sscHooks 120 SettingsCategory_Companion_serializer_prog
       (Jvm.initJvmState [(0, .heapRef 0)] .null {}
         { objects := #[.instance sscSettingsCatCompCls []] }) =
       some (.heapRef 1, st) ∧
@@ -324,8 +388,12 @@ theorem settingsCategory_companion_serializer_equiv :
       st.heap.serializers = [(1, {
         serialName := "com.alexvanyo.composelife.ui.settings.SettingsCategory"
         baseClass := "com/alexvanyo/composelife/ui/settings/SettingsCategory"
-        subclassCount := 0
-        subSerializerCount := 0
+        subclasses := sscSettingsCatSubNames.map (fun n => "com/alexvanyo/composelife/ui/settings/SettingsCategory$" ++ n)
+        subSerializers := sscSettingsCatSubNames.map fun n => {
+          serialName := "com.alexvanyo.composelife.ui.settings.SettingsCategory." ++ n
+          singletonClass := "com/alexvanyo/composelife/ui/settings/SettingsCategory$" ++ n
+          annotationCount := 0
+        }
         annotationCount := 0
       })] := by
   jvm_prove

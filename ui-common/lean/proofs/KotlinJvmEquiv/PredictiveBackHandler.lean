@@ -43,7 +43,7 @@ private def mkHandlerHeap6 (id : String) (isCompleted : Bool) : Jvm.JvmHeap Runt
         [("bsm", .str "REF_invokeStatic com/alexvanyo/composelife/ui/util/PredictiveBackHandlerKt.CompletablePredictiveBackStateHandler$lambda$1$0:(Lcom/alexvanyo/composelife/ui/util/CompletablePredictiveBackStateHolder;Landroidx/compose/runtime/State;)Lkotlin/Unit;"),
          ("c0", .heapRef 2), ("c1", .heapRef 3)]) }
 
-private theorem handler_step_0_to_123 (id : String) (enabled isCompleted : Bool)
+private theorem handler_step_0_to_128 (id : String) (enabled isCompleted : Bool)
     (chArg : UInt32) (hchArg : chArg = 0 ∨ chArg = 1)
     (hp : RuntimeHeap) (hExec : hp.composerShouldExecute = true) (hChanged : hp.composerChanged = true)
     (f : Nat) :
@@ -51,14 +51,14 @@ private theorem handler_step_0_to_123 (id : String) (enabled isCompleted : Bool)
     let st0 := initRuntimeJvmState [(0, .heapRef 2), (1, .bool enabled), (2, .ext (.callback "onBack")),
       (3, .ext .composer), (4, .i32 chArg)] hp jh
     let dirty : UInt32 := if chArg == 0 then 292 else 293
-    ∃ locs123,
-      locs123 0 = .heapRef 2 ∧ locs123 1 = .bool enabled ∧ locs123 2 = .ext (.callback "onBack") ∧
-      locs123 3 = .ext .composer ∧ locs123 4 = .i32 chArg ∧ locs123 5 = .i32 dirty ∧ locs123 6 = .heapRef 3 ∧
-      Jvm.runJvmResFast pbHooks2 (f + 107) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 0
+    ∃ locs128,
+      locs128 0 = .heapRef 2 ∧ locs128 1 = .bool enabled ∧ locs128 2 = .ext (.callback "onBack") ∧
+      locs128 3 = .ext .composer ∧ locs128 4 = .i32 chArg ∧ locs128 5 = .i32 dirty ∧ locs128 6 = .heapRef 3 ∧
+      Jvm.runJvmResFast pbHooks2 (f + 109) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 0
         PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog st0 =
-      Jvm.runJvmResFast pbHooks2 f PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 123
-        (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 123)
-        ⟨123, [.bool enabled, .ext (.navEventState id)], locs123, mkHandlerHeap5 id isCompleted, hp⟩ := by
+      Jvm.runJvmResFast pbHooks2 f PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 128
+        (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 128)
+        ⟨128, [.bool enabled, .ext (.navEventState id)], locs128, mkHandlerHeap5 id isCompleted, hp⟩ := by
   cases hp with
   | mk _ _ _ _ _ shouldExec _ changed _ _ _ _ _ _ _ _ _ _ _ =>
     dsimp only at hExec hChanged; subst hExec hChanged
@@ -66,68 +66,68 @@ private theorem handler_step_0_to_123 (id : String) (enabled isCompleted : Bool)
       (refine ⟨_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩ <;>
         (simp [initRuntimeJvmState, Jvm.initJvmState, setLocal, mkHolderHeap]; try rfl))
 
-private theorem handler_step_123_to_131 (id : String) (enabled isCompleted : Bool)
+private theorem handler_step_128_to_136 (id : String) (enabled isCompleted : Bool)
     (hp : RuntimeHeap) (locs : Nat → RVal) (f : Nat) :
     let locsIn := setLocal locs 0 (.heapRef 2)
     let expFlag : UInt32 := if isHandlerBackEnabled enabled (holderValue isCompleted .notRunning) then 1 else 0
     let steps : Nat := if enabled then (if isCompleted then 6 else 7) else 2
-    Jvm.runJvmResFast pbHooks2 (f + steps) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 123
-      (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 123)
-      ⟨123, [.bool enabled, .ext (.navEventState id)], locsIn, mkHandlerHeap5 id isCompleted, hp⟩ =
-    Jvm.runJvmResFast pbHooks2 f PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 131
-      (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 131)
-      ⟨131, [.i32 expFlag, .ext (.navEventState id)], locsIn, mkHandlerHeap5 id isCompleted, hp⟩ := by
+    Jvm.runJvmResFast pbHooks2 (f + steps) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 128
+      (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 128)
+      ⟨128, [.bool enabled, .ext (.navEventState id)], locsIn, mkHandlerHeap5 id isCompleted, hp⟩ =
+    Jvm.runJvmResFast pbHooks2 f PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 136
+      (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 136)
+      ⟨136, [.i32 expFlag, .ext (.navEventState id)], locsIn, mkHandlerHeap5 id isCompleted, hp⟩ := by
   cases enabled <;> cases isCompleted <;> rfl
 
-private theorem handler_step_131_to_157 (id : String) (enabled isCompleted expEnabled : Bool)
+private theorem handler_step_136_to_162 (id : String) (enabled isCompleted expEnabled : Bool)
     (dirty : UInt32) (hdirty : dirty = 292 ∨ dirty = 293)
     (hp : RuntimeHeap) (hChanged : hp.composerChanged = true) (locs : Nat → RVal) (f : Nat) :
     let locsIn := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal locs
       0 (.heapRef 2)) 1 (.bool enabled)) 2 (.ext (.callback "onBack"))) 3 (.ext .composer))
       5 (.i32 dirty)) 6 (.heapRef 3)
     let expFlag : UInt32 := if expEnabled then 1 else 0
-    let locs157 := setLocal locsIn 8 (.ext .composer)
-    Jvm.runJvmResFast pbHooks2 (f + 17) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 131
-      (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 131)
-      ⟨131, [.i32 expFlag, .ext (.navEventState id)], locsIn, mkHandlerHeap5 id isCompleted, hp⟩ =
-    Jvm.runJvmResFast pbHooks2 f PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 157
-      (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 157)
-      ⟨157, [.bool true, .i32 1, .null, .i32 expFlag, .ext (.navEventState id)], locs157,
+    let locs162 := setLocal locsIn 8 (.ext .composer)
+    Jvm.runJvmResFast pbHooks2 (f + 17) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 136
+      (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 136)
+      ⟨136, [.i32 expFlag, .ext (.navEventState id)], locsIn, mkHandlerHeap5 id isCompleted, hp⟩ =
+    Jvm.runJvmResFast pbHooks2 f PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 162
+      (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 162)
+      ⟨162, [.bool true, .i32 1, .null, .i32 expFlag, .ext (.navEventState id)], locs162,
         mkHandlerHeap5 id isCompleted, hp⟩ := by
   cases hp with
   | mk _ _ _ _ _ _ _ changed _ _ _ _ _ _ _ _ _ _ _ =>
     dsimp only at hChanged; subst hChanged
     rcases hdirty with rfl | rfl <;> cases expEnabled <;> rfl
 
-private theorem handler_step_157_to_212 (id : String) (enabled isCompleted expEnabled : Bool)
+private theorem handler_step_162_to_217 (id : String) (enabled isCompleted expEnabled : Bool)
     (dirty : UInt32) (hp : RuntimeHeap) (locs : Nat → RVal) (f : Nat) :
     let locsIn := setLocal (setLocal (setLocal (setLocal (setLocal (setLocal locs
       0 (.heapRef 2)) 1 (.bool enabled)) 2 (.ext (.callback "onBack"))) 3 (.ext .composer))
       5 (.i32 dirty)) 6 (.heapRef 3)
-    let locs157 := setLocal locsIn 8 (.ext .composer)
+    let locs162 := setLocal locsIn 8 (.ext .composer)
     let expFlag : UInt32 := if expEnabled then 1 else 0
-    ∃ locs212,
-      locs212 0 = .heapRef 2 ∧ locs212 1 = .bool enabled ∧ locs212 2 = .ext (.callback "onBack") ∧
-      locs212 3 = .ext .composer ∧ locs212 4 = locs 4 ∧
-      Jvm.runJvmResFast pbHooks2 (f + 46) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 157
-        (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 157)
-        ⟨157, [.bool true, .i32 1, .null, .i32 expFlag, .ext (.navEventState id)], locs157,
+    ∃ locs217,
+      locs217 0 = .heapRef 2 ∧ locs217 1 = .bool enabled ∧ locs217 2 = .ext (.callback "onBack") ∧
+      locs217 3 = .ext .composer ∧ locs217 4 = locs 4 ∧
+      Jvm.runJvmResFast pbHooks2 (f + 46) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 162
+        (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 162)
+        ⟨162, [.bool true, .i32 1, .null, .i32 expFlag, .ext (.navEventState id)], locs162,
           mkHandlerHeap5 id isCompleted, hp⟩ =
-      Jvm.runJvmResFast pbHooks2 f PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 212
-        (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 212)
-        ⟨212, [.ext .composer], locs212, mkHandlerHeap6 id isCompleted,
+      Jvm.runJvmResFast pbHooks2 f PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 217
+        (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 217)
+        ⟨217, [.ext .composer], locs217, mkHandlerHeap6 id isCompleted,
           { hp with rememberedUpdates := hp.rememberedUpdates + 1,
                     navBackHandlerCalls := hp.navBackHandlerCalls ++ [(id, expEnabled)] }⟩ := by
   cases expEnabled <;> (refine ⟨_, ?_, ?_, ?_, ?_, ?_, rfl⟩ <;> simp [setLocal])
 
-private theorem handler_step_212_to_end (id : String) (enabled isCompleted : Bool)
+private theorem handler_step_217_to_end (id : String) (enabled isCompleted : Bool)
     (chArg : UInt32) (hp : RuntimeHeap) (locs : Nat → RVal) (f : Nat) :
     let locsIn := setLocal (setLocal (setLocal (setLocal (setLocal locs 0 (.heapRef 2)) 1 (.bool enabled))
       2 (.ext (.callback "onBack"))) 3 (.ext .composer)) 4 (.i32 chArg)
     ∃ endSt,
-      Jvm.runJvmResFast pbHooks2 (f + 18) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 212
-        (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 212)
-        ⟨212, [.ext .composer], locsIn, mkHandlerHeap6 id isCompleted, hp⟩ =
+      Jvm.runJvmResFast pbHooks2 (f + 18) PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog 217
+        (PredictiveBackHandlerKt_CompletablePredictiveBackStateHandler_prog.drop 217)
+        ⟨217, [.ext .composer], locsIn, mkHandlerHeap6 id isCompleted, hp⟩ =
         some (.unit, endSt) ∧
       endSt.heap.navBackHandlerCalls = hp.navBackHandlerCalls ∧
       endSt.jvmHeap.statics = [] := by
@@ -151,61 +151,61 @@ private theorem handler_fast_equiv (id : String) (enabled isCompleted : Bool)
   have hdirty : dirty = 292 ∨ dirty = 293 := by rcases hchArg with rfl | rfl <;> simp [dirty]
   let steps : Nat := if enabled then (if isCompleted then 6 else 7) else 2
   have hstepsLe : steps ≤ 7 := by dsimp only [steps]; cases enabled <;> cases isCompleted <;> decide
-  obtain ⟨locs123, h123_0, h123_1, h123_2, h123_3, h123_4, h123_5, h123_6, h0⟩ :=
-    handler_step_0_to_123 id enabled isCompleted chArg hchArg hp hExec hChanged 153
-  have hLocs0 : locs123 = setLocal locs123 0 (.heapRef 2) := by
+  obtain ⟨locs128, h128_0, h128_1, h128_2, h128_3, h128_4, h128_5, h128_6, h0⟩ :=
+    handler_step_0_to_128 id enabled isCompleted chArg hchArg hp hExec hChanged 151
+  have hLocs0 : locs128 = setLocal locs128 0 (.heapRef 2) := by
     funext i; unfold setLocal
     by_cases hi0 : i = 0
-    · subst hi0; exact h123_0
+    · subst hi0; exact h128_0
     · simp [hi0]
-  have hLocs131 : setLocal locs123 0 (.heapRef 2) =
-      setLocal (setLocal (setLocal (setLocal (setLocal (setLocal locs123
+  have hLocs136 : setLocal locs128 0 (.heapRef 2) =
+      setLocal (setLocal (setLocal (setLocal (setLocal (setLocal locs128
         0 (.heapRef 2)) 1 (.bool enabled)) 2 (.ext (.callback "onBack"))) 3 (.ext .composer))
         5 (.i32 dirty)) 6 (.heapRef 3) := by
     funext i; unfold setLocal
     by_cases h6 : i = 6
-    · subst h6; exact h123_6
+    · subst h6; exact h128_6
     · by_cases h5 : i = 5
-      · subst h5; exact h123_5
+      · subst h5; exact h128_5
       · by_cases h3 : i = 3
-        · subst h3; exact h123_3
+        · subst h3; exact h128_3
         · by_cases h2 : i = 2
-          · subst h2; exact h123_2
+          · subst h2; exact h128_2
           · by_cases h1 : i = 1
-            · subst h1; exact h123_1
+            · subst h1; exact h128_1
             · by_cases h0' : i = 0
               · subst h0'; simp
               · simp [h6, h5, h3, h2, h1, h0']
-  have h123 := handler_step_123_to_131 id enabled isCompleted hp locs123 (153 - steps)
+  have h128 := handler_step_128_to_136 id enabled isCompleted hp locs128 (151 - steps)
   let expEn := isHandlerBackEnabled enabled (holderValue isCompleted .notRunning)
-  have h131_157 :=
-    handler_step_131_to_157 id enabled isCompleted expEn dirty hdirty hp hChanged locs123 (153 - steps - 17)
-  obtain ⟨locs212, h212_0, h212_1, h212_2, h212_3, h212_4, h157_212⟩ :=
-    handler_step_157_to_212 id enabled isCompleted expEn dirty hp locs123 (153 - steps - 17 - 46)
-  have hLocs212 : locs212 = setLocal (setLocal (setLocal (setLocal (setLocal locs212
+  have h136_162 :=
+    handler_step_136_to_162 id enabled isCompleted expEn dirty hdirty hp hChanged locs128 (151 - steps - 17)
+  obtain ⟨locs217, h217_0, h217_1, h217_2, h217_3, h217_4, h162_217⟩ :=
+    handler_step_162_to_217 id enabled isCompleted expEn dirty hp locs128 (151 - steps - 17 - 46)
+  have hLocs217 : locs217 = setLocal (setLocal (setLocal (setLocal (setLocal locs217
       0 (.heapRef 2)) 1 (.bool enabled)) 2 (.ext (.callback "onBack"))) 3 (.ext .composer)) 4 (.i32 chArg) := by
     funext i; unfold setLocal
     by_cases h4 : i = 4
-    · subst h4; simp [h212_4, h123_4]
+    · subst h4; simp [h217_4, h128_4]
     · by_cases h3 : i = 3
-      · subst h3; exact h212_3
+      · subst h3; exact h217_3
       · by_cases h2 : i = 2
-        · subst h2; exact h212_2
+        · subst h2; exact h217_2
         · by_cases h1 : i = 1
-          · subst h1; exact h212_1
+          · subst h1; exact h217_1
           · by_cases h0' : i = 0
-            · subst h0'; exact h212_0
+            · subst h0'; exact h217_0
             · simp [h4, h3, h2, h1, h0']
   let hp2 := { hp with rememberedUpdates := hp.rememberedUpdates + 1,
                        navBackHandlerCalls := hp.navBackHandlerCalls ++ [(id, expEn)] }
-  obtain ⟨endSt, h212, hcalls, hstat⟩ :=
-    handler_step_212_to_end id enabled isCompleted chArg hp2 locs212 (153 - steps - 17 - 46 - 18)
+  obtain ⟨endSt, h217, hcalls, hstat⟩ :=
+    handler_step_217_to_end id enabled isCompleted chArg hp2 locs217 (151 - steps - 17 - 46 - 18)
   refine ⟨endSt, ?_, hcalls, hstat⟩
-  rw [show (260 : Nat) = 153 + 107 by rfl, h0]
-  rw [show (153 : Nat) = (153 - steps) + steps by omega, hLocs0, h123]
-  rw [show 153 - steps = (153 - steps - 17) + 17 by omega, hLocs131, h131_157]
-  rw [show 153 - steps - 17 = (153 - steps - 17 - 46) + 46 by omega, h157_212]
-  rw [show 153 - steps - 17 - 46 = (153 - steps - 17 - 46 - 18) + 18 by omega, hLocs212, h212]
+  rw [show (260 : Nat) = 151 + 109 by rfl, h0]
+  rw [show (151 : Nat) = (151 - steps) + steps by omega, hLocs0, h128]
+  rw [show 151 - steps = (151 - steps - 17) + 17 by omega, hLocs136, h136_162]
+  rw [show 151 - steps - 17 = (151 - steps - 17 - 46) + 46 by omega, h162_217]
+  rw [show 151 - steps - 17 - 46 = (151 - steps - 17 - 46 - 18) + 18 by omega, hLocs217, h217]
 
 private theorem lambda2_step_0_to_8 (id : String) (enabled isCompleted : Bool) (hp : RuntimeHeap) (f : Nat) :
     let jh := mkHolderHeap id isCompleted (.ext .backStateNotRunning)
