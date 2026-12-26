@@ -67,6 +67,7 @@ lean {
         "com/alexvanyo/composelife/navigation/ValueAsSurrogate\$Companion.class",
         "com/alexvanyo/composelife/navigation/ValueAsSurrogate\$\$serializer.class",
         "com/alexvanyo/composelife/navigation/NavigationStateKt.class",
+        "com/alexvanyo/composelife/navigation/BrowserHistory_desktopKt.class",
     )
 }
 

@@ -20,6 +20,8 @@ import JvmSemantics
 import KotlinJvmBytecode
 import ComposeLife.DesktopApp.Model
 import ComposeLife.UiApp.Contract
+import proofs.KotlinJvmEquiv.DesktopMainHelpers
+import proofs.KotlinJvmEquiv.DesktopUpdatableLaunchers
 
 namespace DesktopApp.KotlinJvmVerification
 
@@ -971,5 +973,148 @@ theorem composableSingletons_lambda_0_skip_equiv (scopeId : Nat) :
       endSt.heap.skippedToGroupEnd = true ∧
       endSt.heap.windowOpened = none := by
   jvm_prove
+
+/-! ### 6. Master End-to-End Desktop Lifecycle, Updatables Launch & Exit Theorem -/
+
+/-- Master end-to-end `:desktop-app` lifecycle theorem composing the real lifted JVM bytecode of
+    `MainKt.main`, the `application { Window(...) { ... } }` composition tree, the `appUpdatables`
+    and `uiUpdatables` `supervisorScope` loops, EVERY individual launched `Updatable` coroutine
+    body (`..._1_2_1_1_1_1_invoke_prog` and `..._1_3_1_1_2_1_1_1_1_invoke_prog`, transitioning
+    `label: 0 → 1` and dispatching `Updatable.update`), Layer-5 back-button exit, and graph
+    `onDispose` cleanup. -/
+theorem desktopApp_endToEnd_updatables_and_exit_equiv
+    (appScopeId uiScopeId appGraphId wsId storeId cbId contId : Nat)
+    (winSz : UInt64)
+    (appUpds uiUpds : List Nat)
+    (prefsRes : ResourceState LoadedPreferencesModel)
+    (systemDark traceEnabled : Bool)
+    (h0 : DesktopHostState) :
+    -- 1. Entry point launches Compose Desktop `application` with `lambda$-1161379260`.
+    (∃ stMain,
+      Jvm.runJvmRes dmHooks 25 MainKt_main_prog (dmInit []) = some (.unit, stMain) ∧
+      stMain.heap.applicationLaunched =
+        some (0, .ext (.composableLambda 3133588036 false .appEntry), 1)) ∧
+    -- 2. Top-level `application` body creates `applicationGraph`, launches `appUpdatables`,
+    --    and opens `Window("ComposeLife")`.
+    (∃ stApp,
+      Jvm.runJvmResWithHandlers dmHooks
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_handlers
+        (fun _ _ => none) 500
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_prog
+        (dmInit [(0, .ext (.applicationScope appScopeId)), (1, .ext .composer), (2, .i32 0)] {}
+          { traceEnabled := traceEnabled
+            initialAppGraphId := appGraphId
+            initialWindowStateId := wsId
+            initialWindowSize := winSz
+            initialRetainedStoreId := storeId }) =
+        some (.returned .unit, stApp) ∧
+      stApp.heap.host.appUpdatablesLaunched = true ∧
+      stApp.heap.host.windowTitle = initialDesktopHostState.windowTitle) ∧
+    -- 3. `appUpdatables` supervisorScope loop schedules every `uid ∈ appUpds`, and for each one
+    --    the real lifted launcher bytecode transitions `label: 0 → 1` and calls `Updatable.update`.
+    (let jhInnerApp := (({} : Jvm.JvmHeap DmhExt).allocFast
+      (.instance dmhClsAppUpdInner
+        [("$appUpdatables", .ext (.updatablesSet appUpds)),
+         ("L$0", .ext (.coroutineScope appScopeId)),
+         ("label", .i32 0)])).2
+      ∃ stAppLoop,
+        Jvm.runJvmRes dmhHooks (26 * appUpds.length + 26)
+          ComposableSingletons_MainKt_lambda__1161379260_1_2_1_1_invokeSuspend_prog
+          (dmhInit [(0, .heapRef 0), (1, .unit)] jhInnerApp) =
+          some (.unit, stAppLoop) ∧
+        stAppLoop.heap.launchedUpdatables = appUpds.map (fun uid => (appScopeId, uid, 3))) ∧
+    (∀ uid ∈ appUpds,
+      let jhLaunch := (({} : Jvm.JvmHeap DulExt).allocFast
+        (.instance dulClsAppUpdLauncher [("$updatable", .ext (.updatable uid)), ("label", .i32 0)])).2
+      ∃ stUpd,
+        Jvm.runJvmRes dulHooks 25
+          ComposableSingletons_MainKt_lambda__1161379260_1_2_1_1_1_1_invoke_prog
+          (dulInit [(0, .heapRef 0), (1, .ext (.coroutineScope appScopeId)),
+            (2, .ext (.continuation contId))] jhLaunch) =
+          some (.ext .coroSuspended, stUpd) ∧
+        stUpd.jvmHeap.readField? (.heapRef 1) "label" = some (.i32 1) ∧
+        stUpd.heap.updatablesUpdated = [(uid, .heapRef 1)]) ∧
+    -- 4. Window UI scope creates `uiGraph`, launches `uiUpdatables`, and renders themed UI.
+    (∃ stUi,
+      Jvm.runJvmRes dmHooks 300
+        ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_5_1_0_prog
+        (dmInit [(0, .ext (.applicationGraph appGraphId)), (1, .ext (.windowState wsId winSz)),
+          (2, .ext .composer), (3, .i32 0)] {}
+          { prefsRes := prefsRes, systemDark := systemDark, clipboardId := cbId }) =
+        some (.unit, stUi) ∧
+      stUi.heap.host.uiUpdatablesLaunched = true ∧
+      stUi.heap.themeRendered =
+        some (desktopThemeDark prefsRes systemDark,
+          .ext (.composableLambda 2835513341 true (.themeContent appGraphId wsId)))) ∧
+    -- 5. `uiUpdatables` supervisorScope loop schedules every `uid ∈ uiUpds`, and for each one
+    --    the real lifted launcher bytecode transitions `label: 0 → 1` and calls `Updatable.update`.
+    (let jhInnerUi := (({} : Jvm.JvmHeap DmhExt).allocFast
+      (.instance dmhClsUiUpdInner
+        [("$uiUpdatables", .ext (.updatablesSet uiUpds)),
+         ("L$0", .ext (.coroutineScope uiScopeId)),
+         ("label", .i32 0)])).2
+      ∃ stUiLoop,
+        Jvm.runJvmRes dmhHooks (26 * uiUpds.length + 26)
+          ComposableSingletons_MainKt_lambda__1161379260_1_3_1_1_2_1_1_invokeSuspend_prog
+          (dmhInit [(0, .heapRef 0), (1, .unit)] jhInnerUi) =
+          some (.unit, stUiLoop) ∧
+        stUiLoop.heap.launchedUpdatables = uiUpds.map (fun uid => (uiScopeId, uid, 3))) ∧
+    (∀ uid ∈ uiUpds,
+      let jhLaunch := (({} : Jvm.JvmHeap DulExt).allocFast
+        (.instance dulClsUiUpdLauncher [("$updatable", .ext (.updatable uid)), ("label", .i32 0)])).2
+      ∃ stUpd,
+        Jvm.runJvmRes dulHooks 25
+          ComposableSingletons_MainKt_lambda__1161379260_1_3_1_1_2_1_1_1_1_invoke_prog
+          (dulInit [(0, .heapRef 0), (1, .ext (.coroutineScope uiScopeId)),
+            (2, .ext (.continuation contId))] jhLaunch) =
+          some (.ext .coroSuspended, stUpd) ∧
+        stUpd.jvmHeap.readField? (.heapRef 1) "label" = some (.i32 1) ∧
+        stUpd.heap.updatablesUpdated = [(uid, .heapRef 1)]) ∧
+    -- 6. Layer-5 exit + `uiGraph`/`appGraph` disposal match `desktopDisposeGraphs (desktopExitApplication h0)`.
+    (let jhExit := (({} : Jvm.JvmHeap DmExt).allocFast
+      (.instance dmClsExitAppRef [("receiver", .ext (.applicationScope appScopeId))])).2
+      let jhUiDisp := (({} : Jvm.JvmHeap DmhExt).allocFast
+        (.instance dmhClsUiGraphDispose [("$uiGraph$inlined", .ext (.uiGraph appGraphId))])).2
+      let jhAppDisp := (({} : Jvm.JvmHeap DmhExt).allocFast
+        (.instance dmhClsAppGraphDispose [("$applicationGraph$inlined", .ext (.appGraph appGraphId))])).2
+      ∃ stExit stUiDisp stAppDisp,
+        Jvm.runJvmRes dmHooks 20
+          ComposableSingletons_MainKt_lambda__1161379260_1_3_navigationEventDispatcherOwner_1_1_navigationEventDispatcher_lambda_0_prog
+          (dmInit [(0, .ext (.stateOfRef 0))] jhExit { host := h0 }) =
+          some (.unit, stExit) ∧
+        Jvm.runJvmRes dmhHooks 15
+          ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_5_1_0_1_0__inlined_onDispose_1_dispose_prog
+          (dmhInit [(0, .heapRef 0)] jhUiDisp { host := stExit.heap.host }) =
+          some (.unit, stUiDisp) ∧
+        Jvm.runJvmRes dmhHooks 15
+          ComposableSingletons_MainKt__get_lambda__1161379260__lambda_0_1_0__inlined_onDispose_1_dispose_prog
+          (dmhInit [(0, .heapRef 0)] jhAppDisp { host := stUiDisp.heap.host }) =
+          some (.unit, stAppDisp) ∧
+        stAppDisp.heap.host = desktopDisposeGraphs (desktopExitApplication h0)) := by
+  refine ⟨mainKt_main_equiv, ?_, appUpdatablesInner_invokeSuspend_equiv appScopeId appUpds, ?_, ?_,
+    uiUpdatablesInner_invokeSuspend_equiv uiScopeId uiUpds, ?_, ?_⟩
+  · obtain ⟨stApp, hrun, _, _, _, _, _, _, happ, htitle, _, _⟩ :=
+      composableSingletons_lambda_0_equiv appScopeId appGraphId wsId storeId winSz traceEnabled
+    exact ⟨stApp, hrun, happ, htitle⟩
+  · intro uid _
+    obtain ⟨stUpd, hrun, _, hlbl, _, hupd⟩ :=
+      appUpdatableLauncher_invoke_equiv uid appScopeId contId
+    exact ⟨stUpd, hrun, hlbl, hupd⟩
+  · obtain ⟨stUi, hrun, _, hui, _, htheme, _⟩ :=
+      composableSingletons_lambda_0_5_1_0_equiv appGraphId wsId cbId winSz prefsRes systemDark true
+    exact ⟨stUi, hrun, hui, htheme⟩
+  · intro uid _
+    obtain ⟨stUpd, hrun, _, hlbl, _, hupd⟩ :=
+      uiUpdatableLauncher_invoke_equiv uid uiScopeId contId
+    exact ⟨stUpd, hrun, hlbl, hupd⟩
+  · obtain ⟨stExit, hExitRun, hExitHost, _⟩ :=
+      navigationEventDispatcherOwner_1_1_fallback_lambda_equiv appScopeId h0
+    obtain ⟨stUiDisp, hUiDispRun, hUiDispHost, _⟩ :=
+      uiGraphOnDispose_1_dispose_equiv appGraphId stExit.heap.host
+    obtain ⟨stAppDisp, hAppDispRun, hAppDispHost, _⟩ :=
+      appGraphOnDispose_1_dispose_equiv appGraphId stUiDisp.heap.host
+    refine ⟨stExit, stUiDisp, stAppDisp, hExitRun, hUiDispRun, hAppDispRun, ?_⟩
+    rw [hAppDispHost, hUiDispHost, hExitHost]
+    rfl
 
 end DesktopApp.KotlinJvmVerification

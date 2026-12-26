@@ -30,6 +30,7 @@ import proofs.KotlinJvmEquiv.ComposeOffsetVelocityColorCompanionEquiv
 import proofs.KotlinJvmEquiv.KotlinMathLazyResultStateMutexEquiv
 import proofs.KotlinJvmEquiv.KotlinUnsignedAndComparisonsEquiv
 import proofs.KotlinJvmEquiv.ComposeLayoutMeasureAndModifiersEquiv
+import proofs.KotlinJvmEquiv.ComposeLayoutUniversalBoundsEquiv
 import proofs.KotlinJvmEquiv.ScDrfLazyAndMutexImplEquiv
 import proofs.KotlinJvmEquiv.ScDrfComposeSnapshotsEquiv
 

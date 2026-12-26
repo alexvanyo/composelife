@@ -27,6 +27,7 @@ import proofs.KotlinJvmEquiv.NavEntryDecorators
 import proofs.KotlinJvmEquiv.DecoratedNavEntries
 import proofs.KotlinJvmEquiv.SurrogatesAndNavState
 import proofs.KotlinJvmEquiv.SceneStateHelper
+import proofs.KotlinJvmEquiv.BrowserHistoryDesktop
 
 namespace Navigation.KotlinJvmVerification
 

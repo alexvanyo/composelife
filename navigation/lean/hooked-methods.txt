@@ -5,9 +5,9 @@
 #   project-unverified:   0
 #   project-closed-world: 7
 #   project-cross-module: 2
-#   dependency-verified:  14
-#   external-runtime:     126
-#   total-hooked:         149
+#   dependency-verified:  15
+#   external-runtime:     129
+#   total-hooked:         153
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -28,6 +28,7 @@ invokestatic com/alexvanyo/composelife/serialization/UuidSaverKt getUuidSaver ()
 invokestatic com/alexvanyo/composelife/ui/util/CompositionLocalSharedTransitionScopeKt trySharedElement (Landroidx/compose/ui/Modifier;Ljava/lang/Object;Landroidx/compose/animation/BoundsTransform;Landroidx/compose/animation/SharedTransitionScope$PlaceholderSize;ZFLandroidx/compose/animation/SharedTransitionScope$OverlayClip;Landroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier; [verified-in:ui-common, lean-dep]
 
 [dependency-verified]
+invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V [verified-in:lean-external-deps, lean-dep]
@@ -51,6 +52,7 @@ invokeinterface androidx/compose/runtime/Composer createNode (Lkotlin/jvm/functi
 invokeinterface androidx/compose/runtime/Composer endMovableGroup ()V
 invokeinterface androidx/compose/runtime/Composer endNode ()V
 invokeinterface androidx/compose/runtime/Composer endReplaceGroup ()V
+invokeinterface androidx/compose/runtime/Composer endRestartGroup ()Landroidx/compose/runtime/ScopeUpdateScope;
 invokeinterface androidx/compose/runtime/Composer getApplier ()Landroidx/compose/runtime/Applier;
 invokeinterface androidx/compose/runtime/Composer getCurrentCompositionLocalMap ()Landroidx/compose/runtime/CompositionLocalMap;
 invokeinterface androidx/compose/runtime/Composer getInserting ()Z
@@ -59,10 +61,12 @@ invokeinterface androidx/compose/runtime/Composer shouldExecute (ZI)Z
 invokeinterface androidx/compose/runtime/Composer skipToGroupEnd ()V
 invokeinterface androidx/compose/runtime/Composer startMovableGroup (ILjava/lang/Object;)V
 invokeinterface androidx/compose/runtime/Composer startReplaceGroup (I)V
+invokeinterface androidx/compose/runtime/Composer startRestartGroup (I)Landroidx/compose/runtime/Composer;
 invokeinterface androidx/compose/runtime/Composer startReusableNode ()V
 invokeinterface androidx/compose/runtime/Composer updateRememberedValue (Ljava/lang/Object;)V
 invokeinterface androidx/compose/runtime/Composer useNode ()V
 invokeinterface androidx/compose/runtime/MutableState setValue (Ljava/lang/Object;)V
+invokeinterface androidx/compose/runtime/ScopeUpdateScope updateScope (Lkotlin/jvm/functions/Function2;)V
 invokeinterface androidx/compose/runtime/State getValue ()Ljava/lang/Object;
 invokeinterface androidx/navigation3/scene/OverlayScene getOverlaidEntries ()Ljava/util/List;
 invokeinterface androidx/navigation3/scene/Scene getPreviousEntries ()Ljava/util/List;
