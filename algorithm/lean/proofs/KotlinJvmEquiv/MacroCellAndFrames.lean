@@ -576,27 +576,15 @@ private theorem mcf_u32_toNat_lt_256_signExtend (v : UInt32) (hlt : v.toNat < 25
     rw [h1, h2]
 
 private theorem mcfBitCount64_lt_256 (w : UInt64) : (mcfBitCount64 w).toNat < 256 := by
-  unfold mcfBitCount64
+  unfold mcfBitCount64 Jvm.longBitCount
   dsimp only
-  let m1 : UInt64 := 0x5555555555555555
-  let m2 : UInt64 := 0x3333333333333333
-  let m4 : UInt64 := 0x0F0F0F0F0F0F0F0F
-  let h01 : UInt64 := 0x0101010101010101
-  let x1 := w - ((w >>> 1) &&& m1)
-  let x2 := (x1 &&& m2) + ((x1 >>> 2) &&& m2)
-  let x3 := (x2 + (x2 >>> 4)) &&& m4
-  let p := x3 * h01
-  change (p >>> 56).toUInt32.toNat < 256
-  have hp : p.toNat < 2 ^ 64 := p.toBitVec.isLt
-  have hsr : (p >>> 56).toNat = p.toNat / 2 ^ 56 := by
-    have h1 : (p >>> 56).toNat = p.toNat >>> (56 % 64) := by
-      simp [UInt64.toNat_shiftRight]
-    rw [h1]
-    exact Nat.shiftRight_eq_div_pow p.toNat 56
-  have hlt256 : (p >>> 56).toNat < 256 := by omega
-  have hconv : (p >>> 56).toUInt32.toNat = (p >>> 56).toNat % 2 ^ 32 :=
-    UInt64.toNat_toUInt32 (p >>> 56)
-  omega
+  have hand : ∀ a : UInt64, ((a &&& (0x7F : UInt64)).toUInt32).toNat < 256 := by
+    intro a
+    rw [UInt64.toNat_toUInt32, UInt64.toNat_and]
+    have hle : a.toNat &&& (0x7F : UInt64).toNat ≤ (0x7F : UInt64).toNat := Nat.and_le_right
+    have h7f : (0x7F : UInt64).toNat = 127 := rfl
+    omega
+  exact hand _
 
 private theorem mcfBitCount64_signExtend (w : UInt64) :
     UInt64.ofBitVec ((mcfBitCount64 w).toBitVec.signExtend 64) = (mcfBitCount64 w).toUInt64 :=

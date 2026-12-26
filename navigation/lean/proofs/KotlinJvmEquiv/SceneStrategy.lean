@@ -617,10 +617,10 @@ private theorem singlePaneSceneStrategy_calculateScene_run (scopeId eid ck : Nat
       rw [h0_10, Jvm.runJvmRes_nonbranch sceneBaseHooks (n + 2) SinglePaneScene_init_prog _ _ rfl rfl]
       have hs10 : Jvm.stepInstr sceneBaseHooks (.invokespecial "java/lang/Object" "<init>" "()V")
           ⟨10, [.heapRef outAddr], locsI, mkH [], hp⟩ =
-          match (mkH []).get? outAddr with
-          | some (.instance _ _) => .inl (some ⟨11, [], locsI, mkH [], hp⟩)
-          | _ => .inr none := rfl
-      rw [hs10, hGet []]
+          .inl (some ⟨11, [], locsI, mkH [], hp⟩) := by
+        conv => lhs; whnf
+        rw [hGet []]
+      rw [hs10]
       rfl
     have h14_16 : ∀ n jhX,
         Jvm.runJvmRes sceneBaseHooks (n + 2) SinglePaneScene_init_prog ⟨14, [], locsI, jhX, hp⟩ =

@@ -5,8 +5,8 @@
 #   project-unverified:   0
 #   project-closed-world: 23
 #   project-cross-module: 11
-#   dependency-verified:  4
-#   external-runtime:     116
+#   dependency-verified:  7
+#   external-runtime:     113
 #   total-hooked:         154
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -53,10 +53,13 @@ invokevirtual com/alexvanyo/composelife/sessionvalue/SessionValue getValueId ()L
 invokevirtual com/alexvanyo/composelife/sessionvalue/SessionValue hashCode ()I [verified-in:session-value, lean-dep]
 
 [dependency-verified]
+invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/Boxing boxBoolean (Z)Ljava/lang/Boolean; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlinx/coroutines/sync/MutexKt Mutex$default (ZILjava/lang/Object;)Lkotlinx/coroutines/sync/Mutex; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/MutableState setValue (Ljava/lang/Object;)V
@@ -96,7 +99,6 @@ invokespecial com/squareup/wire/Message <init> (Lcom/squareup/wire/ProtoAdapter;
 invokespecial com/squareup/wire/ProtoAdapter <init> (Lcom/squareup/wire/FieldEncoding;Lkotlin/reflect/KClass;Ljava/lang/String;Lcom/squareup/wire/Syntax;Ljava/lang/Object;Ljava/lang/String;)V
 invokespecial java/lang/AssertionError <init> (Ljava/lang/Object;)V
 invokespecial java/lang/Enum <init> (Ljava/lang/String;I)V
-invokespecial kotlin/KotlinNothingValueException <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/ContinuationImpl <init> (Lkotlin/coroutines/Continuation;)V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlin/jvm/internal/PropertyReference0Impl <init> (Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
@@ -117,7 +119,6 @@ invokestatic com/squareup/wire/internal/Internal sanitize (Ljava/lang/String;)Lj
 invokestatic java/lang/Enum valueOf (Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
 invokestatic java/lang/Long valueOf (J)Ljava/lang/Long;
-invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
 invokestatic kotlin/collections/CollectionsKt emptyList ()Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt joinToString$default (Ljava/lang/Iterable;Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;ILjava/lang/CharSequence;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/String;
 invokestatic kotlin/collections/CollectionsKt listOf (Ljava/lang/Object;)Ljava/util/List;
@@ -134,7 +135,6 @@ invokestatic kotlinx/coroutines/DelayKt awaitCancellation (Lkotlin/coroutines/Co
 invokestatic kotlinx/coroutines/flow/FlowKt collect (Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 invokestatic kotlinx/coroutines/flow/FlowKt onEach (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function2;)Lkotlinx/coroutines/flow/Flow;
 invokestatic kotlinx/coroutines/flow/FlowKt retry$default (Lkotlinx/coroutines/flow/Flow;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-invokestatic kotlinx/coroutines/sync/MutexKt Mutex$default (ZILjava/lang/Object;)Lkotlinx/coroutines/sync/Mutex;
 invokestatic kotlinx/datetime/DateTimePeriodKt DateTimePeriod$default (IIIIIIJILjava/lang/Object;)Lkotlinx/datetime/DateTimePeriod;
 invokestatic kotlinx/serialization/internal/PluginExceptionsKt throwMissingFieldException (IILkotlinx/serialization/descriptors/SerialDescriptor;)V
 invokevirtual androidx/compose/runtime/snapshots/MutableSnapshot apply ()Landroidx/compose/runtime/snapshots/SnapshotApplyResult;

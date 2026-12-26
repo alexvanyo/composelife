@@ -5,8 +5,8 @@
 #   project-unverified:   10
 #   project-closed-world: 0
 #   project-cross-module: 2
-#   dependency-verified:  3
-#   external-runtime:     49
+#   dependency-verified:  4
+#   external-runtime:     48
 #   total-hooked:         64
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -31,6 +31,7 @@ invokestatic com/alexvanyo/composelife/ui/mobile/ThemeKt ComposeLifeTheme (ZLkot
 invokestatic com/alexvanyo/composelife/ui/mobile/ThemeKt shouldUseDarkTheme (Lcom/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider;Landroidx/compose/runtime/Composer;I)Z [verified-in:ui-mobile, lean-dep]
 
 [dependency-verified]
+invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
@@ -51,7 +52,6 @@ invokeinterface kotlin/jvm/functions/Function0 invoke ()Ljava/lang/Object;
 invokespecial androidx/navigationevent/NavigationEventDispatcher <init> (Landroidx/navigationevent/OnBackCompletedFallback;)V
 invokespecial androidx/tracing/wire/TraceDriver <init> (Landroidx/tracing/AbstractTraceSink;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial java/io/File <init> (Ljava/lang/String;)V
-invokespecial kotlin/KotlinNothingValueException <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlin/jvm/internal/FunctionReferenceImpl <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 invokestatic androidx/compose/material3/adaptive/WindowAdaptiveInfoKt currentWindowAdaptiveInfoV2 (Landroidx/compose/runtime/Composer;I)Landroidx/compose/material3/adaptive/WindowAdaptiveInfo;

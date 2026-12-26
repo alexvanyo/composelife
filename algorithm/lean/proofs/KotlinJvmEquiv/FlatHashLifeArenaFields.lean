@@ -341,7 +341,7 @@ private theorem fhaf_prim_setter_spec (prog : List Jvm.JvmInstr) (field desc : S
 private theorem fhaf_init_prog_generic (hooks : Jvm.JvmHooks Empty FhafHeap)
     (addr : Nat) (a : FhafInitArgs) (hp : FhafHeap) (jh : Jvm.JvmHeap Empty)
     (hget : jh.get? addr = some (.instance fhafArenaCls []))
-    (hobj : ∀ locs : Nat → FhafVal,
+    (_hobj : ∀ locs : Nat → FhafVal,
       hooks.stepInvokeSpecial ⟨58, [.heapRef addr], locs, jh, hp⟩ "java/lang/Object" "<init>" "()V" =
         .inl (some ⟨59, [], locs, jh, hp⟩)) :
     Jvm.runJvmRes hooks 132 FlatHashLifeArena_init_prog (fhafInitState (fhafInitSlots addr a) hp jh) =

@@ -25,16 +25,25 @@ lean {
     target = "ExternalDeps:static"
     packageName = "com.alexvanyo.composelife.externaldeps"
     dependencyBytecodeClassPaths.addAll(
+        "androidx/compose/foundation/layout/BoxMeasurePolicy.class",
+        "androidx/compose/foundation/layout/ColumnMeasurePolicy.class",
+        "androidx/compose/foundation/layout/PaddingNode.class",
+        "androidx/compose/foundation/layout/RowColumnMeasurePolicyKt.class",
+        "androidx/compose/foundation/layout/RowMeasurePolicy.class",
+        "androidx/compose/foundation/layout/SizeNode.class",
         "androidx/compose/runtime/Composer\$Companion.class",
         "androidx/compose/runtime/RecomposeScopeImplKt.class",
         "androidx/compose/runtime/Updater.class",
+        "androidx/compose/runtime/snapshots/StateObjectImpl.class",
         "androidx/compose/ui/Alignment\$Companion.class",
         "androidx/compose/ui/BiasAlignment.class",
+        "androidx/compose/ui/geometry/Offset.class",
         "androidx/compose/ui/geometry/Offset\$Companion.class",
         "androidx/compose/ui/geometry/OffsetKt.class",
         "androidx/compose/ui/geometry/Rect.class",
         "androidx/compose/ui/geometry/RectKt.class",
         "androidx/compose/ui/graphics/Color.class",
+        "androidx/compose/ui/graphics/Color\$Companion.class",
         "androidx/compose/ui/graphics/ColorKt.class",
         "androidx/compose/ui/node/ComposeUiNode\$Companion.class",
         "androidx/compose/ui/unit/Constraints.class",
@@ -50,15 +59,34 @@ lean {
         "androidx/compose/ui/unit/IntSize\$Companion.class",
         "androidx/compose/ui/unit/IntSizeKt.class",
         "androidx/compose/ui/unit/LayoutDirection.class",
+        "androidx/compose/ui/unit/Velocity.class",
+        "androidx/compose/ui/unit/Velocity\$Companion.class",
+        "androidx/compose/ui/unit/VelocityKt.class",
         "androidx/compose/ui/util/MathHelpersKt.class",
+        "kotlin/InitializedLazyImpl.class",
+        "kotlin/KotlinNothingValueException.class",
+        "kotlin/LazyKt.class",
+        "kotlin/LazyKt__LazyJVMKt.class",
+        "kotlin/NotImplementedError.class",
         "kotlin/Pair.class",
+        "kotlin/Result.class",
+        "kotlin/Result\$Failure.class",
         "kotlin/ResultKt.class",
+        "kotlin/SafePublicationLazyImpl.class",
         "kotlin/Triple.class",
         "kotlin/TuplesKt.class",
+        "kotlin/UInt.class",
+        "kotlin/ULong.class",
+        "kotlin/UnsignedKt.class",
+        "kotlin/comparisons/ComparisonsKt.class",
+        "kotlin/comparisons/ComparisonsKt__ComparisonsKt.class",
         "kotlin/coroutines/intrinsics/IntrinsicsKt.class",
         "kotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsKt.class",
         "kotlin/coroutines/jvm/internal/Boxing.class",
         "kotlin/coroutines/jvm/internal/SpillingKt.class",
+        "kotlin/math/MathKt.class",
+        "kotlin/math/MathKt__MathJVMKt.class",
+        "kotlinx/coroutines/sync/MutexKt.class",
     )
 }
 
@@ -68,10 +96,12 @@ kotlin {
     sourceSets {
         val desktopMain = getByName("desktopMain") {
             dependencies {
+                implementation(libs.jetbrains.compose.foundation)
                 implementation(libs.jetbrains.compose.ui)
                 implementation(libs.jetbrains.compose.uiGeometry)
                 implementation(libs.jetbrains.compose.uiUnit)
                 implementation(libs.jetbrains.compose.uiUtil)
+                implementation(libs.kotlinx.coroutines.core)
             }
         }
         val desktopTest = getByName("desktopTest") {

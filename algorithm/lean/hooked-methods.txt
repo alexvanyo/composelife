@@ -5,8 +5,8 @@
 #   project-unverified:   0
 #   project-closed-world: 7
 #   project-cross-module: 9
-#   dependency-verified:  33
-#   external-runtime:     181
+#   dependency-verified:  38
+#   external-runtime:     176
 #   total-hooked:         230
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -36,6 +36,7 @@ invokevirtual com/alexvanyo/composelife/parameterizedstring/ParameterizedString$
 
 [dependency-verified]
 invokespecial androidx/compose/ui/unit/IntRect <init> (IIII)V [verified-in:lean-external-deps, lean-dep]
+invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I [verified-in:lean-external-deps, lean-dep]
@@ -45,10 +46,14 @@ invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J [verified-in:
 invokestatic androidx/compose/ui/unit/IntOffset unaryMinus-nOcc-ac (J)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntRectKt IntRect-VbeCjmY (JJ)Landroidx/compose/ui/unit/IntRect; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntSize constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/UInt toString-impl (I)Ljava/lang/String; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ULong equals-impl (JLjava/lang/Object;)Z [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlinx/coroutines/sync/MutexKt Mutex$default (ZILjava/lang/Object;)Lkotlinx/coroutines/sync/Mutex; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/unit/IntOffset$Companion getZero-nOcc-ac ()J [verified-in:lean-external-deps, lean-dep]
@@ -131,7 +136,6 @@ invokespecial java/util/HashSet <init> (I)V
 invokespecial java/util/LinkedHashMap <init> ()V
 invokespecial java/util/LinkedHashSet <init> ()V
 invokespecial java/util/NoSuchElementException <init> ()V
-invokespecial kotlin/KotlinNothingValueException <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/ContinuationImpl <init> (Lkotlin/coroutines/Continuation;)V
 invokespecial kotlin/coroutines/jvm/internal/RestrictedSuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
@@ -158,10 +162,7 @@ invokestatic androidx/compose/runtime/snapshots/Snapshot$Companion takeMutableSn
 invokestatic java/lang/Double valueOf (D)Ljava/lang/Double;
 invokestatic java/lang/Long valueOf (J)Ljava/lang/Long;
 invokestatic java/util/Arrays copyOf ([II)[I
-invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
-invokestatic kotlin/UInt toString-impl (I)Ljava/lang/String;
 invokestatic kotlin/UIntArray constructor-impl ([I)[I
-invokestatic kotlin/ULong equals-impl (JLjava/lang/Object;)Z
 invokestatic kotlin/ULongArray constructor-impl (I)[J
 invokestatic kotlin/ULongArray get-s-VKNKU ([JI)J
 invokestatic kotlin/ULongArray getSize-impl ([J)I
@@ -227,7 +228,6 @@ invokestatic kotlinx/coroutines/flow/FlowKt produceIn (Lkotlinx/coroutines/flow/
 invokestatic kotlinx/coroutines/flow/FlowKt receiveAsFlow (Lkotlinx/coroutines/channels/ReceiveChannel;)Lkotlinx/coroutines/flow/Flow;
 invokestatic kotlinx/coroutines/flow/FlowKt transformLatest (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function3;)Lkotlinx/coroutines/flow/Flow;
 invokestatic kotlinx/coroutines/flow/FlowKt zip (Lkotlinx/coroutines/flow/Flow;Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function3;)Lkotlinx/coroutines/flow/Flow;
-invokestatic kotlinx/coroutines/sync/MutexKt Mutex$default (ZILjava/lang/Object;)Lkotlinx/coroutines/sync/Mutex;
 invokestatic kotlinx/serialization/internal/PluginExceptionsKt throwMissingFieldException (IILkotlinx/serialization/descriptors/SerialDescriptor;)V
 invokevirtual androidx/compose/runtime/snapshots/MutableSnapshot apply ()Landroidx/compose/runtime/snapshots/SnapshotApplyResult;
 invokevirtual androidx/compose/runtime/snapshots/MutableSnapshot dispose ()V

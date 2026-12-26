@@ -122,7 +122,7 @@ theorem viewport_equals_hashCode_toString_equiv (off : UInt64) (sc : Float32) (h
     Jvm.runJvm sdBaseHooks 15 CellWindowViewport_equals_prog (initSdJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jhWrong) =
       some (.i32 0) ∧
     Jvm.runJvm sdBaseHooks 25 CellWindowViewport_hashCode_prog (initSdJvmState [(0, .heapRef 0)] hp jh) =
-      some (.i32 (viewportHashCode hp.offsetHash hp.floatHash ⟨off, sc⟩)) ∧
+      some (.i32 (viewportHashCode hp.offsetHash Jvm.floatToIntBits ⟨off, sc⟩)) ∧
     Jvm.runJvm sdBaseHooks 20 CellWindowViewport_toString_prog (initSdJvmState [(0, .heapRef 0)] hp jh) =
       some (.str ("CellWindowViewport(offset=" ++ hp.offsetToString off ++ ", scale=" ++ hp.floatToString sc ++ ")")) :=
   ⟨rfl, rfl, rfl, rfl, by

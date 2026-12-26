@@ -1,24 +1,31 @@
 # Lean JVM Verification Burndown: Next Steps Report
 
-This report inventories what remains in ComposeLife's Lean JVM hooked-methods boundary after **Wave 7** (`project-unverified = 32` across 19 classes, down **93.0%** from 455; `project-closed-world = 99` across 47 types; `dependency-verified = 288`; `jvm-lean` generic semantics = **390** (+95); `external-runtime` = **1,953** (−95); `898` lifted classes total; `11 / 17` modules at **0** `project-unverified`), and lays out a concrete, sequenced engineering plan to continue burning down both first-party and third-party hooks.
+This report inventories what remains in ComposeLife's Lean JVM hooked-methods boundary after **Wave 8A** (`project-unverified = 32` across 19 classes, down **93.0%** from 455; `project-closed-world = 99` across 47 types; `dependency-verified = 352` (+64); `jvm-lean` generic semantics = **408**; `926` lifted classes total including **62 external JAR classes / 1,062 programs** in `:lean-external-deps`; `11 / 17` modules at **0** `project-unverified`), and lays out a concrete, sequenced engineering plan to continue burning down both first-party and third-party hooks.
 
 ---
 
-## 1. Current State After Wave 7
+## 1. Current State After Wave 8A
 
-| Metric | After Wave 6 | After Wave 7 | Delta |
+| Metric | After Wave 7 | After Wave 8A | Delta |
 |---|---:|---:|---:|
-| **Lifted & verified classes** | 898 | **898** | 0 |
-| **Self-lifted calls (verified in-module)** | 3,323 | **3,323** | 0 |
-| **`jvm-lean` generic semantics** | 295 | **390** | **+95 (+32.2%)** |
+| **Lifted & verified classes** | 898 | **926** | **+28 external JARs** |
+| **Self-lifted calls (verified in-module)** | 3,323 | **3,439** | **+116** |
+| **`jvm-lean` generic semantics** | 390 | **408** | **+18** |
 | **`project-unverified` (primary target)** | 32 (29 uniq, 19 cls) | **32 (29 uniq, 19 cls)** | 0 (−93.0% from 455) |
 | **`project-closed-world` (guarded in `:desktop-app`)** | 99 (47 types) | **99 (47 types)** | 0 |
 | **`project-cross-module` (verified upstream)** | 184 | **184** | 0 |
-| **`dependency-verified` (lifted JAR upstream)** | 288 (117 uniq) | **288 (117 uniq)** | 0 |
-| **`external-runtime`** | 2,048 | **1,953** | **−95** |
+| **`dependency-verified` (lifted JAR upstream)** | 288 (117 uniq) | **352 (150 uniq)** | **+64 (+33 uniq)** |
+| **`external-runtime`** | 1,953 | **2,030** | +77 *(−64 retired across 16 downstream modules; +141 new leaf calls inside 28 newly lifted external JARs in `:lean-external-deps`)* |
 
 Per-module `project-unverified` remaining (**11 / 17 modules are at 0**):
 - `:ui-app`: **17** | `:desktop-app`: **10** | `:ui-mobile`: **2** | `:ui-common`: **1** | `:ui-settings`: **1** | `:ui-cells`: **1**
+
+### Wave 8A Highlights (Completed)
+- **`:lean-external-deps` (34 → 62 classes, 516 → 1,062 verified programs, 1,254 theorems)**: Promoted **28 pure external JAR classes** (+546 methods, 6,961 JVM instructions), retiring **64** downstream `external-runtime` call sites (`dependency-verified`: **288 → 352**):
+  - **`ComposeOffsetVelocityColorCompanionEquiv.lean` (95 methods)**: `Offset`, `Velocity`, `Velocity$Companion`, `VelocityKt`, `Color$Companion` (exercising bit-exact Wave 7 `Jvm.frem32` in `Offset.rem`, `Velocity.rem`, `Color$Companion.hsvToRgbComponent`/`hslToRgbComponent`).
+  - **`KotlinMathLazyResultStateMutexEquiv.lean` (167 methods + 3 exception handler tables)**: `MathKt`, `MathKt__MathJVMKt`, `InitializedLazyImpl`, `LazyKt`, `LazyKt__LazyJVMKt`, `SafePublicationLazyImpl`, `Result`, `Result$Failure`, `KotlinNothingValueException`, `NotImplementedError`, `StateObjectImpl` (inductive lock-free CAS retry loop proof), `MutexKt` (`withLock` normal + exception `finally`-unlock paths across all 3 lifted handler tables).
+  - **`KotlinUnsignedAndComparisonsEquiv.lean` (185 methods)**: `UInt`, `ULong`, `UnsignedKt`, `ComparisonsKt`, `ComparisonsKt__ComparisonsKt` (including inductive loop invariant for `compareValuesByImpl`).
+  - **`ComposeLayoutMeasureAndModifiersEquiv.lean` (99 methods)**: Real Compose Foundation layout measure policies & modifier nodes — `RowColumnMeasurePolicyKt` (579-instruction weighted + unweighted Row/Column measure algorithm), `BoxMeasurePolicy`, `RowMeasurePolicy`, `ColumnMeasurePolicy`, `PaddingNode`, and `SizeNode`.
 
 ### Wave 7 Highlights (Completed)
 - **Bit-exact IEEE 754 `frem` / `drem` opcodes (`jvm-lean` + `script/jvm-bytecode2lean.py`)**: Added kernel-reducible `frem32` / `drem64` operational semantics matching HotSpot `fmodf`/`fmod` (verified against HotSpot in `JvmSemanticsDifferentialTests`), immediately unblocking `Offset`, `Velocity*`, and `Color$Companion` lifting.
@@ -132,6 +139,7 @@ To progressively shrink the layout modeling boundary in [ComposeLayout.lean](fil
 |---|---|---|---:|
 | **Wave 6 (Done)** | **UI Modifier/Gesture & Scaffold/Pane Closures**: `SizeAnimationModifier*` + `AnchoredDraggable2DNode`/`DragGestureNode` (`:ui-common`), full `ListDetailPaneScaffold*` (`:ui-mobile`), `DeserializationInfoPane*` + `CellUniverseInfoCard*` (`:ui-app`), `DeserializationResult` closed-world (`:desktop-app`) | `project-unverified`: **39 → 32** (**−93.0%** from 455; `:ui-common` → 1, `:ui-mobile` → 2, `:ui-settings` → 1, `:ui-app` → 17); **+59 lifted classes** | Done |
 | **Wave 7 (Done)** | **Batched `jvm-lean` Semantics Upgrade (`frem`/`drem` + pure `Object`/`Float`/`Double`/`Integer`/`Boolean`/`Character`/`Long`/`Math`/`String` generics + `audit-lean-hooks.py` parser fix) + `allowConcurrency` in `LeanConventionPlugin`** | `jvm-lean` generic: **295 → 390 (+95)**; `external-runtime`: **2,048 → 1,953 (−95)**; unlocks `Offset`/`Velocity`/`Color$Companion` & SC-DRF JAR promotion | Done |
-| **Wave 8 (Next)** | **Promote Unlocked & SC-DRF / Pure Layout Modifier JARs into `:lean-external-deps`** (`Offset`, `Velocity*`, `Color$Companion`, `MathKt*`, `SynchronizedLazyImpl`, `SafePublicationLazyImpl`, `Snapshot*`, `MutexKt`, `DoubleCheck`, `RowColumnMeasurePolicyKt`, `Box`/`Row`/`ColumnMeasurePolicy`, `PaddingNode`, `SizeNode`) | **+100–150 `dependency-verified`**; closes pure Compose layout/concurrency TCB | Medium-High |
+| **Wave 8A (Done)** | **Promote 28 Unlocked Pure & Compose Layout Measure/Modifier JARs into `:lean-external-deps`** (`Offset`, `Velocity*`, `Color$Companion`, `MathKt*`, `UInt`/`ULong`/`UnsignedKt`, `ComparisonsKt*`, `Result*`, `LazyKt*`/`InitializedLazyImpl`/`SafePublicationLazyImpl`, `StateObjectImpl`, `MutexKt`, `RowColumnMeasurePolicyKt`, `Box`/`Row`/`ColumnMeasurePolicy`, `PaddingNode`, `SizeNode`) | **+64 `dependency-verified`** (`288 → 352`, 150 uniq); **+28 lifted external JARs** (1,062 verified programs in `:lean-external-deps`); closes pure Compose layout measure/modifier TCB | Done |
+| **Wave 8B (Next)** | **SC-DRF Concurrency Audit (`Jvm/Audit.lean` `.mt` support) + Synchronized External JARs** (`SynchronizedLazyImpl`, `SnapshotMutableIntStateImpl`, `SnapshotIdSet`, `MutexImpl`, `DoubleCheck`) | Unlocks first-class `#audit_jvm_equiv_axioms` auditing for `monitorenter`/`monitorexit`/`ACC_SYNCHRONIZED` bytecode | Medium |
 | **Wave 9** | **Closed-World Interfaces (`CellStateRepository`, `Updatable`, `ClipboardReaderWriter`) + Metro DI Bottom-Up Automation + Remaining UI Clusters** (`prove_metro_factory` tactic → leaf `$MetroFactory`s → `DesktopApplicationGraph$Impl` / `DesktopUiGraphImpl`; `SelectionOverlayKt` to take `:ui-cells` → 0; `AnimatedContentKt`, `NavDisplayKt`) | `project-unverified`: **32 → < 10** (`:ui-cells` → 0, `:desktop-app` → 0) | High |
 | **Wave 10 (Refinement)** | **Compose Coordinator Runtime (`LayoutNode` / `NodeCoordinator` / `MeasurePassDelegate`) + Headless Skiko `ParagraphBuilder` Text Differential Oracle** | Removes `LayoutNode`/`NodeCoordinator` modeling boundary and validates real SkParagraph/HarfBuzz text metrics | Very High |

@@ -5,8 +5,8 @@
 #   project-unverified:   1
 #   project-closed-world: 2
 #   project-cross-module: 24
-#   dependency-verified:  49
-#   external-runtime:     175
+#   dependency-verified:  63
+#   external-runtime:     161
 #   total-hooked:         251
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -50,6 +50,15 @@ invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset box-impl (J)Landroidx/compose/ui/geometry/Offset; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset div-tuRUvjQ (JF)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset equals-impl0 (JJ)Z [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset hashCode-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset minus-MK-Hz9U (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset plus-MK-Hz9U (JJ)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset times-tuRUvjQ (JF)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset toString-impl (J)Ljava/lang/String; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/graphics/Color equals-impl0 (JJ)Z [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/graphics/Color getAlpha-impl (J)F [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/graphics/Color getBlue-impl (J)F [verified-in:lean-external-deps, lean-dep]
@@ -69,11 +78,13 @@ invokestatic androidx/compose/ui/unit/IntOffset minus-qkQi6aY (JJ)J [verified-in
 invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset toString-impl (J)Ljava/lang/String; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffsetKt round-k-4lQ0M (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/geometry/Offset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Offset$Companion getZero-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Rect getBottomCenter-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Rect getBottomLeft-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
@@ -84,6 +95,9 @@ invokevirtual androidx/compose/ui/geometry/Rect getTopCenter-F1C5BW0 ()J [verifi
 invokevirtual androidx/compose/ui/geometry/Rect getTopLeft-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Rect getTopRight-F1C5BW0 ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Rect hashCode ()I [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/graphics/Color$Companion getTransparent-0d7_KjU ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/graphics/Color$Companion getUnspecified-0d7_KjU ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/graphics/Color$Companion getWhite-0d7_KjU ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getApplyOnDeactivatedNodeAssertion ()Lkotlin/jvm/functions/Function1; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getConstructor ()Lkotlin/jvm/functions/Function0; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/node/ComposeUiNode$Companion getSetCompositeKeyHash ()Lkotlin/jvm/functions/Function2; [verified-in:lean-external-deps, lean-dep]
@@ -193,15 +207,6 @@ invokestatic androidx/compose/runtime/saveable/RememberSerializableKt rememberSe
 invokestatic androidx/compose/ui/ComposedModifierKt materializeModifier (Landroidx/compose/runtime/Composer;Landroidx/compose/ui/Modifier;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/draw/DrawModifierKt drawWithCache (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/geometry/CornerRadius constructor-impl (J)J
-invokestatic androidx/compose/ui/geometry/Offset box-impl (J)Landroidx/compose/ui/geometry/Offset;
-invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J
-invokestatic androidx/compose/ui/geometry/Offset div-tuRUvjQ (JF)J
-invokestatic androidx/compose/ui/geometry/Offset equals-impl0 (JJ)Z
-invokestatic androidx/compose/ui/geometry/Offset hashCode-impl (J)I
-invokestatic androidx/compose/ui/geometry/Offset minus-MK-Hz9U (JJ)J
-invokestatic androidx/compose/ui/geometry/Offset plus-MK-Hz9U (JJ)J
-invokestatic androidx/compose/ui/geometry/Offset times-tuRUvjQ (JF)J
-invokestatic androidx/compose/ui/geometry/Offset toString-impl (J)Ljava/lang/String;
 invokestatic androidx/compose/ui/geometry/Size constructor-impl (J)J
 invokestatic androidx/compose/ui/geometry/Size times-7Ah8Wj8 (JF)J
 invokestatic androidx/compose/ui/geometry/SizeKt toRect-uvyYCjk (J)Landroidx/compose/ui/geometry/Rect;
@@ -223,7 +228,6 @@ invokestatic androidx/compose/ui/state/ToggleableStateKt ToggleableState (Z)Land
 invokestatic coil3/compose/AsyncImageKt AsyncImage-sKDTAoQ (Ljava/lang/Object;Ljava/lang/String;Lcoil3/ImageLoader;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Alignment;Landroidx/compose/ui/layout/ContentScale;FLandroidx/compose/ui/graphics/ColorFilter;IZLandroidx/compose/runtime/Composer;III)V
 invokestatic coil3/compose/LocalPlatformContext_nonAndroidKt getLocalPlatformContext ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
-invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
 invokestatic kotlin/collections/CollectionsKt emptyList ()Ljava/util/List;
 invokestatic kotlin/jvm/internal/Reflection getOrCreateKotlinClass (Ljava/lang/Class;)Lkotlin/reflect/KClass;
 invokestatic kotlin/ranges/RangesKt coerceIn (Ljava/lang/Comparable;Lkotlin/ranges/ClosedRange;)Ljava/lang/Comparable;
@@ -240,10 +244,6 @@ invokevirtual androidx/compose/material3/MaterialTheme getColorScheme (Landroidx
 invokevirtual androidx/compose/runtime/snapshots/SnapshotStateMap get (Ljava/lang/Object;)Ljava/lang/Object;
 invokevirtual androidx/compose/ui/draw/CacheDrawScope getSize-NH-jbRc ()J
 invokevirtual androidx/compose/ui/draw/CacheDrawScope onDrawWithContent (Lkotlin/jvm/functions/Function1;)Landroidx/compose/ui/draw/DrawResult;
-invokevirtual androidx/compose/ui/geometry/Offset unbox-impl ()J
-invokevirtual androidx/compose/ui/graphics/Color$Companion getTransparent-0d7_KjU ()J
-invokevirtual androidx/compose/ui/graphics/Color$Companion getUnspecified-0d7_KjU ()J
-invokevirtual androidx/compose/ui/graphics/Color$Companion getWhite-0d7_KjU ()J
 invokevirtual androidx/compose/ui/graphics/ImageBitmapConfig$Companion getArgb8888-_sVssgQ ()I
 invokevirtual androidx/compose/ui/graphics/PathEffect$Companion dashPathEffect ([FF)Landroidx/compose/ui/graphics/PathEffect;
 invokevirtual androidx/compose/ui/graphics/drawscope/DrawScope$Companion getDefaultBlendMode-0nO6VwU ()I

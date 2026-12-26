@@ -5,8 +5,8 @@
 #   project-unverified:   1
 #   project-closed-world: 4
 #   project-cross-module: 25
-#   dependency-verified:  22
-#   external-runtime:     120
+#   dependency-verified:  25
+#   external-runtime:     117
 #   total-hooked:         172
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -55,9 +55,12 @@ invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/
 invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/graphics/Color copy-wmQWz5c$default (JFFFFILjava/lang/Object;)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/LazyKt lazy (Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/Boxing boxBoolean (Z)Ljava/lang/Boolean; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/math/MathKt log2 (D)D [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenterHorizontally ()Landroidx/compose/ui/Alignment$Horizontal; [verified-in:lean-external-deps, lean-dep]
@@ -167,12 +170,9 @@ invokestatic androidx/compose/ui/semantics/SemanticsModifierKt semantics$default
 invokestatic androidx/compose/ui/semantics/SemanticsPropertiesKt setSelected (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Z)V
 invokestatic java/lang/Double valueOf (D)Ljava/lang/Double;
 invokestatic java/lang/Math pow (DD)D
-invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
-invokestatic kotlin/LazyKt lazy (Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
 invokestatic kotlin/collections/CollectionsKt emptyList ()Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt listOf (Ljava/lang/Object;)Ljava/util/List;
 invokestatic kotlin/jvm/internal/Reflection getOrCreateKotlinClass (Ljava/lang/Class;)Lkotlin/reflect/KClass;
-invokestatic kotlin/math/MathKt log2 (D)D
 invokestatic kotlinx/collections/immutable/ExtensionsKt toImmutableList (Ljava/lang/Iterable;)Lkotlinx/collections/immutable/ImmutableList;
 invokestatic kotlinx/coroutines/BuildersKt launch$default (Lkotlinx/coroutines/CoroutineScope;Lkotlin/coroutines/CoroutineContext;Lkotlinx/coroutines/CoroutineStart;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
 invokevirtual androidx/compose/foundation/ScrollState getCanScrollBackward ()Z

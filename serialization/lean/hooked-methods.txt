@@ -5,8 +5,8 @@
 #   project-unverified:   0
 #   project-closed-world: 0
 #   project-cross-module: 0
-#   dependency-verified:  10
-#   external-runtime:     29
+#   dependency-verified:  13
+#   external-runtime:     26
 #   total-hooked:         39
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -20,10 +20,13 @@
 
 [dependency-verified]
 invokespecial androidx/compose/ui/geometry/Rect <init> (FFFF)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset box-impl (J)Landroidx/compose/ui/geometry/Offset; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui/unit/IntOffset; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/ui/geometry/Offset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Rect getBottom ()F [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Rect getLeft ()F [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Rect getRight ()F [verified-in:lean-external-deps, lean-dep]
@@ -44,8 +47,6 @@ invokeinterface kotlinx/serialization/encoding/Decoder decodeLong ()J
 invokeinterface kotlinx/serialization/encoding/Encoder encodeLong (J)V
 invokespecial kotlin/jvm/internal/FunctionReferenceImpl <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 invokestatic androidx/compose/runtime/saveable/SaverKt Saver (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Landroidx/compose/runtime/saveable/Saver;
-invokestatic androidx/compose/ui/geometry/Offset box-impl (J)Landroidx/compose/ui/geometry/Offset;
-invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J
 invokestatic androidx/savedstate/serialization/SavedStateDecoderKt decodeFromSavedStateNullable (Lkotlinx/serialization/DeserializationStrategy;Landroidx/savedstate/SavedState;Landroidx/savedstate/serialization/SavedStateConfiguration;)Ljava/lang/Object;
 invokestatic androidx/savedstate/serialization/SavedStateEncoderKt encodeToSavedStateNullable (Lkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;Landroidx/savedstate/serialization/SavedStateConfiguration;)Landroidx/savedstate/SavedState;
 invokestatic kotlin/jvm/internal/Intrinsics needClassReification ()V
@@ -56,7 +57,6 @@ invokestatic kotlinx/serialization/SerializersKt serializer (Lkotlin/reflect/KTy
 invokestatic kotlinx/serialization/builtins/BuiltinSerializersKt FloatArraySerializer ()Lkotlinx/serialization/KSerializer;
 invokestatic kotlinx/serialization/descriptors/SerialDescriptorsKt PrimitiveSerialDescriptor (Ljava/lang/String;Lkotlinx/serialization/descriptors/PrimitiveKind;)Lkotlinx/serialization/descriptors/SerialDescriptor;
 invokestatic kotlinx/serialization/descriptors/SerialDescriptorsKt SerialDescriptor (Ljava/lang/String;Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/descriptors/SerialDescriptor;
-invokevirtual androidx/compose/ui/geometry/Offset unbox-impl ()J
 invokevirtual java/lang/Number floatValue ()F
 invokevirtual kotlin/uuid/Uuid toString ()Ljava/lang/String;
 invokevirtual kotlin/uuid/Uuid$Companion parse (Ljava/lang/String;)Lkotlin/uuid/Uuid;

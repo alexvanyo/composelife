@@ -4367,7 +4367,7 @@ theorem flat_cursor_next_clearsLowestBit_equiv (mask x0 y0 cnt : UInt64)
     ∃ endSt,
       Jvm.runJvmRes fbHooks 60 CellCursorIterator_next_prog
         (initFBState [(0, .heapRef addr)] { leafChunkKeyFn := leafFn } jh) =
-        some (.i64 (keyCellModel (leafFn x0 y0 (ctz64 mask))), endSt) ∧
+        some (.i64 (keyCellModel (leafFn x0 y0 (Jvm.longNumberOfTrailingZeros mask))), endSt) ∧
       fbGetField? endSt.jvmHeap addr "mask" = some (.i64 (clearLowestBit64 mask)) ∧
       fbGetField? endSt.jvmHeap addr "count" = some (.i64 (cnt + 1)) := by
   dsimp only
@@ -4406,7 +4406,7 @@ theorem flat_cursor_next_clearsLowestBit_equiv (mask x0 y0 cnt : UInt64)
       simp [hne, stAtHasNext]
     exact stepInvokeVirtual_cursorHasNext stAtHasNext 0 (.i32 1) jh hp rfl hhn
   change ∃ endSt, Jvm.runJvmRes fbHooks 60 CellCursorIterator_next_prog st0 =
-      some (.i64 (keyCellModel (leafFn x0 y0 (ctz64 mask))), endSt) ∧
+      some (.i64 (keyCellModel (leafFn x0 y0 (Jvm.longNumberOfTrailingZeros mask))), endSt) ∧
     fbGetField? endSt.jvmHeap 0 "mask" = some (.i64 (clearLowestBit64 mask)) ∧
     fbGetField? endSt.jvmHeap 0 "count" = some (.i64 (cnt + 1))
   rw [h0, h1]

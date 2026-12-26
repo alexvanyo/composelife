@@ -5,8 +5,8 @@
 #   project-unverified:   17
 #   project-closed-world: 33
 #   project-cross-module: 76
-#   dependency-verified:  36
-#   external-runtime:     290
+#   dependency-verified:  44
+#   external-runtime:     282
 #   total-hooked:         452
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -145,10 +145,14 @@ invokevirtual com/alexvanyo/composelife/ui/settings/SettingsCategory$Companion s
 invokevirtual com/alexvanyo/composelife/ui/util/TargetState$Single getCurrent ()Ljava/lang/Object; [verified-in:ui-common, lean-dep]
 
 [dependency-verified]
+invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset div-tuRUvjQ (JF)J [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset minus-MK-Hz9U (JJ)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/Constraints copy-Zbe2FdA$default (JIIIIILjava/lang/Object;)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/Constraints getMaxHeight-impl (J)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/Constraints getMaxWidth-impl (J)I [verified-in:lean-external-deps, lean-dep]
@@ -159,11 +163,15 @@ invokestatic androidx/compose/ui/unit/IntOffset minus-qkQi6aY (JJ)J [verified-in
 invokestatic androidx/compose/ui/unit/IntOffset plus-qkQi6aY (JJ)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffsetKt round-k-4lQ0M (J)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/util/MathHelpersKt lerp (IIF)I [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/Boxing boxFloat (F)Ljava/lang/Float; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/math/MathKt log2 (D)D [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/math/MathKt log2 (F)F [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/math/MathKt roundToInt (D)I [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenterEnd ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
@@ -261,7 +269,6 @@ invokespecial com/livefront/sealedenum/SealedEnum compare (Ljava/lang/Object;Lja
 invokespecial java/util/LinkedHashMap <init> ()V
 invokespecial java/util/LinkedHashMap <init> (I)V
 invokespecial java/util/LinkedHashSet <init> ()V
-invokespecial kotlin/KotlinNothingValueException <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/ContinuationImpl <init> (Lkotlin/coroutines/Continuation;)V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlin/jvm/internal/AdaptedFunctionReference <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
@@ -367,9 +374,6 @@ invokestatic androidx/compose/runtime/saveable/RememberSerializableKt rememberSe
 invokestatic androidx/compose/runtime/saveable/RememberSerializableKt rememberSerializableNullable ([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/MutableState;
 invokestatic androidx/compose/ui/ComposedModifierKt materializeModifier (Landroidx/compose/runtime/Composer;Landroidx/compose/ui/Modifier;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/focus/FocusRequester requestFocus-3ESFkO8$default (Landroidx/compose/ui/focus/FocusRequester;IILjava/lang/Object;)Z
-invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J
-invokestatic androidx/compose/ui/geometry/Offset div-tuRUvjQ (JF)J
-invokestatic androidx/compose/ui/geometry/Offset minus-MK-Hz9U (JJ)J
 invokestatic androidx/compose/ui/graphics/RectangleShapeKt getRectangleShape ()Landroidx/compose/ui/graphics/Shape;
 invokestatic androidx/compose/ui/input/key/Key equals-impl0 (JJ)Z
 invokestatic androidx/compose/ui/input/key/KeyEventType equals-impl0 (II)Z
@@ -395,15 +399,11 @@ invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rem
 invokestatic java/lang/Double valueOf (D)Ljava/lang/Double;
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
 invokestatic java/lang/Math pow (DD)D
-invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
 invokestatic kotlin/collections/CollectionsKt getOrNull (Ljava/util/List;I)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt listOf (Ljava/lang/Object;)Ljava/util/List;
 invokestatic kotlin/collections/MapsKt getValue (Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;
 invokestatic kotlin/collections/MapsKt mapCapacity (I)I
 invokestatic kotlin/jvm/internal/Reflection getOrCreateKotlinClass (Ljava/lang/Class;)Lkotlin/reflect/KClass;
-invokestatic kotlin/math/MathKt log2 (D)D
-invokestatic kotlin/math/MathKt log2 (F)F
-invokestatic kotlin/math/MathKt roundToInt (D)I
 invokestatic kotlin/ranges/RangesKt coerceAtLeast (II)I
 invokestatic kotlin/sequences/SequencesKt generateSequence (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lkotlin/sequences/Sequence;
 invokestatic kotlin/time/DurationKt toDuration (ILkotlin/time/DurationUnit;)J

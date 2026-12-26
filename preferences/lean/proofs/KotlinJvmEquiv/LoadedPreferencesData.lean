@@ -352,7 +352,7 @@ private theorem setLocal_ne (locs : Nat → PVal) {k j : Nat} (v : PVal) (hne : 
   dsimp [setLocal]; simp [hne]
 
 private theorem step_pref_object_init {hooks : Jvm.JvmHooks PrefExt Unit}
-    (hspecial : ∀ st, hooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V" =
+    (_hspecial : ∀ st, hooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V" =
       prefBaseHooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V")
     {pc addr : Nat} {cls : String} {fields : List (String × PVal)}
     {rest : List PVal} {locs : Nat → PVal} {jh : Jvm.JvmHeap PrefExt}
@@ -360,13 +360,8 @@ private theorem step_pref_object_init {hooks : Jvm.JvmHooks PrefExt Unit}
     Jvm.stepInstr hooks (.invokespecial "java/lang/Object" "<init>" "()V")
       ⟨pc, .heapRef addr :: rest, locs, jh, ()⟩ =
       .inl (some ⟨pc + 1, rest, locs, jh, ()⟩) := by
-  unfold Jvm.stepInstr Jvm.stepInvokeSpecialGeneric
-  dsimp only
-  rw [hspecial]
-  change (if (match jh.get? addr with | some (.instance _ _) => true | _ => false) = true then
-      Sum.inl (some (⟨pc + 1, rest, locs, jh, ()⟩ : PState))
-    else Sum.inr none) = _
-  rw [hget]; rfl
+  conv => lhs; whnf
+  rw [hget]
 
 private theorem step_pref_getfield (hooks : Jvm.JvmHooks PrefExt Unit)
     {pc addr : Nat} {cls : String} (field desc : String) {fields : List (String × PVal)} {v : PVal}

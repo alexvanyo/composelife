@@ -435,10 +435,8 @@ private theorem tcp_init_with_prefix (lp : LoadedPrefsModel) (prefObjs : List (J
   have h0 : locs 0 = .heapRef 0 := rfl; have h1 : locs 1 = .ext (.loadedPrefs lp) := rfl
   have hObj0 : Jvm.stepInstr tcpLeafHooks (.invokespecial "java/lang/Object" "<init>" "()V") ⟨4, [.heapRef 0], locs, { objects := Array.mk (.instance tcpClsPrefs [] :: prefObjs), statics := statics }, ()⟩ =
       .inl (some ⟨5, [], locs, { objects := Array.mk (.instance tcpClsPrefs [] :: (prefObjs ++ [])), statics := statics }, ()⟩) := by
-    have hGet0 : ({ objects := Array.mk (.instance tcpClsPrefs [] :: prefObjs), statics := statics } : Jvm.JvmHeap PrefExt).get? 0 = some (.instance tcpClsPrefs []) := by
-      change (Array.mk (.instance tcpClsPrefs [] :: prefObjs))[0]? = _; rw [List.getElem?_toArray]; rfl
-    change (if (match ({ objects := Array.mk (.instance tcpClsPrefs [] :: prefObjs), statics := statics } : Jvm.JvmHeap PrefExt).get? 0 with | some (.instance _ _) => true | _ => false) then Sum.inl (some (Jvm.JvmState.mk 5 [] locs _ ())) else Sum.inr none) = _
-    rw [hGet0]; simp only [↓reduceIte, List.append_nil]
+    simp only [List.append_nil]
+    rfl
   dsimp only; jvm_to_fast
   · dsimp only [initPrefJvmState, Jvm.initJvmState, List.foldl, TestComposeLifePreferences_init_prog]
     jvm_auto_step 4; simp only [setLocal, Nat.reduceEqDiff, ↓reduceIte]; rw [tcpLeafStep rfl (by simp) hObj0]

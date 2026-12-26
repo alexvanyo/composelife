@@ -974,9 +974,8 @@ theorem currentShapeType_Companion_init_equiv
   let locs := (initPrefJvmState [(0, .heapRef selfAddr)] jh).locals
   have h1 : stepInstr prefBaseHooks (.invokespecial "java/lang/Object" "<init>" "()V")
       ⟨1, [.heapRef selfAddr], locs, jh, ()⟩ = .inl (some ⟨2, [], locs, jh, ()⟩) := by
-    change (if (match jh.get? selfAddr with | some (.instance _ _) => true | _ => false) = true then
-      Sum.inl (some (JvmState.mk 2 [] locs jh ())) else Sum.inr none) = _
-    rw [hget]; rfl
+    conv => lhs; whnf
+    rw [hget]
   refine ⟨⟨2, [], locs, jh, ()⟩, ?_, rfl⟩
   change runJvmRes prefBaseHooks 10 CurrentShapeType_Companion_init_prog ⟨0, [], locs, jh, ()⟩ = _
   rw [clpe_step_aload (fuel := 9) (pc' := 1) (locs := locs) (v := .heapRef selfAddr) rfl rfl]

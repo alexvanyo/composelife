@@ -5,8 +5,8 @@
 #   project-unverified:   2
 #   project-closed-world: 15
 #   project-cross-module: 22
-#   dependency-verified:  27
-#   external-runtime:     254
+#   dependency-verified:  30
+#   external-runtime:     251
 #   total-hooked:         320
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -62,6 +62,7 @@ invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater set-impl (Landroidx/compose/runtime/Composer;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/graphics/Color box-impl (J)Landroidx/compose/ui/graphics/Color; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/graphics/Color copy-wmQWz5c$default (JFFFFILjava/lang/Object;)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/Constraints copy-Zbe2FdA$default (JIIIIILjava/lang/Object;)J [verified-in:lean-external-deps, lean-dep]
@@ -70,8 +71,10 @@ invokestatic androidx/compose/ui/unit/Constraints getMaxWidth-impl (J)I [verifie
 invokestatic androidx/compose/ui/unit/Dp box-impl (F)Landroidx/compose/ui/unit/Dp; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/Dp constructor-impl (F)F [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/util/MathHelpersKt lerp (FFF)F [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/math/MathKt roundToInt (F)I [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenterVertically ()Landroidx/compose/ui/Alignment$Vertical; [verified-in:lean-external-deps, lean-dep]
@@ -254,7 +257,6 @@ invokestatic androidx/compose/ui/focus/FocusChangedModifierKt onFocusChanged (La
 invokestatic androidx/compose/ui/focus/FocusRequester requestFocus-3ESFkO8$default (Landroidx/compose/ui/focus/FocusRequester;IILjava/lang/Object;)Z
 invokestatic androidx/compose/ui/focus/FocusRequesterModifierKt focusRequester (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/focus/FocusRequester;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/geometry/CornerRadius constructor-impl (J)J
-invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J
 invokestatic androidx/compose/ui/graphics/GraphicsLayerModifierKt graphicsLayer (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/ui/graphics/TransformOriginKt TransformOrigin (FF)J
 invokestatic androidx/compose/ui/graphics/drawscope/DrawScope drawRoundRect-u-Aw5IA$default (Landroidx/compose/ui/graphics/drawscope/DrawScope;JJJJLandroidx/compose/ui/graphics/drawscope/DrawStyle;FLandroidx/compose/ui/graphics/ColorFilter;IILjava/lang/Object;)V
@@ -272,7 +274,6 @@ invokestatic androidx/compose/ui/unit/DpKt lerp-Md-fbLM (FFF)F
 invokestatic androidx/navigationevent/compose/NavigationEventHandlerKt NavigationBackHandler (Landroidx/navigationevent/compose/NavigationEventState;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rememberNavigationEventState (Landroidx/navigationevent/NavigationEventInfo;Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Landroidx/navigationevent/compose/NavigationEventState;
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
-invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
 invokestatic kotlin/collections/CollectionsKt dropLast (Ljava/util/List;I)Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt emptyList ()Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt getOrNull (Ljava/util/List;I)Ljava/lang/Object;
@@ -280,7 +281,6 @@ invokestatic kotlin/collections/CollectionsKt lastOrNull (Ljava/util/List;)Ljava
 invokestatic kotlin/collections/MapsKt getValue (Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;
 invokestatic kotlin/collections/MapsKt mapCapacity (I)I
 invokestatic kotlin/jvm/internal/Intrinsics reifiedOperationMarker (ILjava/lang/String;)V
-invokestatic kotlin/math/MathKt roundToInt (F)I
 invokestatic kotlin/ranges/RangesKt coerceAtLeast (FF)F
 invokestatic kotlin/ranges/RangesKt coerceAtLeast (II)I
 invokestatic kotlin/ranges/RangesKt coerceIn (FFF)F

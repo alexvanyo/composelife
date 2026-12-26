@@ -1913,10 +1913,7 @@ private theorem ppmCompanionInit_run (oracle : PpmOracle) (selfAddr : Nat)
   let locs := (ppmInitState [(0, .heapRef selfAddr)] jh hp).locals
   have hs1 : Jvm.stepInstr (ppmBaseHooks oracle) (.invokespecial "java/lang/Object" "<init>" "()V")
       ⟨1, [.heapRef selfAddr], locs, jh, hp⟩ = .inl (some ⟨2, [], locs, jh, hp⟩) := by
-    unfold Jvm.stepInstr Jvm.stepInvokeSpecialGeneric
-    change (match jh.get? selfAddr with
-      | some (.instance _ _) => Sum.inl (some (⟨2, [], locs, jh, hp⟩ : PpmState))
-      | _ => Sum.inr none) = _
+    conv => lhs; whnf
     rw [hget]
   change Jvm.runJvmRes (ppmBaseHooks oracle) 10 PreferencesProto_Companion_init_prog ⟨0, [], locs, jh, hp⟩ = _
   rw [ppmStep_aload (fuel := 9) (locs := locs) (v := .heapRef selfAddr) rfl rfl]

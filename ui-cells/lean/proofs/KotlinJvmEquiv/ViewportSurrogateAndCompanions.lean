@@ -696,7 +696,7 @@ def vscSurrogateToStr (hp : VscHeap) (off : UInt64) (sc : Float32) (sr : Nat) : 
 
 /-- Standalone model of `MutableCellWindowViewportStateImpl$Surrogate.hashCode()`. -/
 def vscSurrogateHash (hp : VscHeap) (off : UInt64) (sc : Float32) (sr : Nat) : UInt32 :=
-  (hp.offsetHash off * 31 + hp.floatHash sc) * 31 + hp.scaleRangeHash sr
+  (hp.offsetHash off * 31 + Jvm.floatToIntBits sc) * 31 + hp.scaleRangeHash sr
 
 theorem viewportSurrogate_inits_and_clinit_equiv
     (off : UInt64) (sc : Float32) (sr : Nat) (hp : VscHeap) :
@@ -896,7 +896,7 @@ theorem viewportSurrogate_equals_equiv
     (∃ endSt,
       Jvm.runJvmRes vscHooks 50 MutableCellWindowViewportStateImpl_Surrogate_equals_prog
         (initVscState [(0, .heapRef 0), (1, .heapRef 1)] hp jh) =
-        some (.i32 (if (off0 == off1) && (hp.floatCmp sc0 sc1 == 0) && (sr0 == sr1) then 1 else 0), endSt)) := by
+        some (.i32 (if (off0 == off1) && (Jvm.floatCompare sc0 sc1 == 0) && (sr0 == sr1) then 1 else 0), endSt)) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_⟩
   · jvm_to_fast; dsimp only [initVscState, Jvm.initJvmState, List.foldl]; rfl
@@ -908,7 +908,7 @@ theorem viewportSurrogate_equals_equiv
       jvm_auto_step
       simp only [hoff]
       jvm_auto_step
-    · cases hcmp : (hp.floatCmp sc0 sc1 == 0)
+    · cases hcmp : (Jvm.floatCompare sc0 sc1 == 0)
       · jvm_to_fast
         dsimp only [initVscState, Jvm.initJvmState, List.foldl]
         jvm_auto_step
