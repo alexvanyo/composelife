@@ -62,11 +62,18 @@ open Lean in
 private inductive JvmExecKind where
   | standard (progArgIdx fuelArgIdx stateArgIdx : Nat) (handlersArgIdx? : Option Nat := none)
   | fast (fuelArgIdx progArgIdx pcArgIdx instrsArgIdx : Nat) (handlersArgIdx? : Option Nat := none)
+  | mt (schedArgIdx stateArgIdx : Nat) (isBursts : Bool)
+  deriving DecidableEq
+
+private inductive ExecOutcomeMode where
+  | plain
+  | withHandlers
+  | mtStepped
   deriving DecidableEq
 
 open Lean in
-/-- Resolve `fn` (following thin local alias definitions) to a canonical `Jvm.runJvm*` executor.
-Rejects suffix spoofing (e.g., `fake_runJvm`). -/
+/-- Resolve `fn` (following thin local alias definitions) to a canonical `Jvm.runJvm*` or
+`Jvm.Concurrency.runMt*` executor. Rejects suffix spoofing (e.g., `fake_runJvm`). -/
 private def resolveJvmExecKind (env : Environment) (fn : Name) (depth : Nat := 4) : Option JvmExecKind :=
   match fn with
   | `Jvm.runJvm | `Jvm.runJvmRes =>
@@ -77,6 +84,10 @@ private def resolveJvmExecKind (env : Environment) (fn : Name) (depth : Nat := 4
     some (.fast (fuelArgIdx := 3) (progArgIdx := 4) (pcArgIdx := 5) (instrsArgIdx := 6) (handlersArgIdx? := none))
   | `Jvm.runJvmResWithHandlersFast =>
     some (.fast (fuelArgIdx := 5) (progArgIdx := 6) (pcArgIdx := 7) (instrsArgIdx := 8) (handlersArgIdx? := some 3))
+  | `Jvm.Concurrency.runMtSchedule =>
+    some (.mt (schedArgIdx := 5) (stateArgIdx := 6) (isBursts := false))
+  | `Jvm.Concurrency.runMtBursts =>
+    some (.mt (schedArgIdx := 5) (stateArgIdx := 6) (isBursts := true))
   | _ =>
     match depth with
     | 0 => none
@@ -111,6 +122,10 @@ private def resolveJvmExecKind (env : Environment) (fn : Name) (depth : Nat := 4
             match mapArg fIdx, mapArg pIdx, mapArg pcIdx, mapArg iIdx, mapOptArg hIdx? with
             | some f', some p', some pc', some i', some h' => return some (.fast f' p' pc' i' h')
             | _, _, _, _, _ => return none
+          | some (.mt scIdx stIdx isB) =>
+            match mapArg scIdx, mapArg stIdx with
+            | some sc', some st' => return some (.mt sc' st' isB)
+            | _, _ => return none
           | none => return none
         | none => return none
       | _ => none
@@ -194,7 +209,9 @@ private def isJvmStepperConst (c : Name) : Bool :=
   c == `Jvm.afterBlockChunk ||
   c == `Jvm.stepResBlockChunk ||
   c == `Jvm.stepResBlockChunkWith ||
-  c == `Jvm.afterResBlockChunk
+  c == `Jvm.afterResBlockChunk ||
+  c == `Jvm.Concurrency.stepMtThread ||
+  c == `Jvm.Concurrency.dispatchMtException
 
 open Lean in
 private def isJvmExecOrStepper (env : Environment) (c : Name) : Bool :=
@@ -865,11 +882,106 @@ private def handlersArgMatchesM (env : Environment) (progName : Name) (args : Ar
       return false
 
 open Lean Meta in
+/-- Checks whether an `MtJvmState` thread entry starts at `pc = 0`, `.running`, with exact `progName`
+and exact companion `_handlers` (either directly or wrapped via `Jvm.Concurrency.wrapSynchronizedInstanceMethod`). -/
+private def mtThreadMatchesProgM (env : Environment) (thExpr : Expr) (progName : Name) : MetaM Bool := do
+  let thW := (← whnfSafeNoExec env thExpr).consumeMData
+  let (pcExpr, progRaw, hRaw, stExpr) : Expr × Expr × Expr × Expr :=
+    if thW.isAppOf `Jvm.Concurrency.ThreadState.mk && thW.getAppNumArgs ≥ 9 then
+      let args := thW.getAppArgs
+      -- `ThreadState.mk (Ext) id pc stack locals prog handlers clock status`
+      (args[2]!, args[5]!, args[6]!, args[8]!)
+    else
+      (.proj `Jvm.Concurrency.ThreadState 1 thW,
+       .proj `Jvm.Concurrency.ThreadState 4 thW,
+       .proj `Jvm.Concurrency.ThreadState 5 thW,
+       .proj `Jvm.Concurrency.ThreadState 7 thW)
+  let pcOk ← isZeroNatM env pcExpr
+  if !pcOk then return false
+  let stW := (← whnfSafeNoExec env stExpr).consumeMData
+  if !stW.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.ThreadStatus.running then return false
+  let progReduced := (← Meta.reduceProj? progRaw).getD progRaw
+  let hReduced := (← Meta.reduceProj? hRaw).getD hRaw
+  let progArg ← stripTrivialWrappers progReduced
+  let hArg ← stripTrivialWrappers hReduced
+  let hMatches (hExpr : Expr) : MetaM Bool := do
+    match expectedHandlersConst? env progName with
+    | some expectedH => isExactProgConstM hExpr expectedH
+    | none =>
+      let hW ← whnfSafeNoExec env hExpr
+      return hW.isAppOfArity ``List.nil 1
+  -- Case 1: direct `(prog := progName, handlers := expectedH / [])`.
+  if ← isExactProgConstM progArg progName then
+    if ← hMatches hArg then return true
+  -- Case 2: `ACC_SYNCHRONIZED` wrapper `wrapSynchronizedInstanceMethod progName expectedH`.
+  let unwrapSyncPair (e : Expr) (wantFst : Bool) : MetaM (Option (Expr × Expr)) := do
+    let e' ← stripTrivialWrappers e
+    let projIdx := if wantFst then 0 else 1
+    let inner? : Option Expr :=
+      match e'.consumeMData with
+      | .proj ``Prod idx s => if idx == projIdx then some s else none
+      | _ =>
+        if wantFst && e'.isAppOfArity ``Prod.fst 3 then some (e'.getArg! 2)
+        else if !wantFst && e'.isAppOfArity ``Prod.snd 3 then some (e'.getArg! 2)
+        else none
+    match inner? with
+    | some s =>
+      let s' ← stripTrivialWrappers s
+      if s'.isAppOfArity `Jvm.Concurrency.wrapSynchronizedInstanceMethod 2 then
+        return some (s'.getArg! 0, s'.getArg! 1)
+      else return none
+    | none => return none
+  if let some (wp, wh) ← unwrapSyncPair progArg true then
+    if let some (wp2, wh2) ← unwrapSyncPair hArg false then
+      if (← isExactProgConstM wp progName) && (← isExactProgConstM wp2 progName) &&
+         (← hMatches wh) && (← hMatches wh2) then
+        return true
+  return false
+
+open Lean Meta in
+/-- Checks whether an SC-DRF multithreaded schedule (or burst list) has at least `minSteps` steps. -/
+private def mtScheduleNonEmptyM (env : Environment) (schedExpr : Expr) (isBursts : Bool)
+    (minSteps : Nat) : MetaM Bool := do
+  let sW ← whnfSafeNoExec env schedExpr
+  if sW.isAppOfArity ``List.nil 1 then return false
+  if !isBursts then
+    let rec countElems (cur : Expr) (acc : Nat) (fuel : Nat) : MetaM Bool := do
+      if minSteps ≤ acc then return true
+      match fuel with
+      | 0 => return false
+      | f + 1 =>
+        let cW ← whnfSafeNoExec env cur
+        if cW.isAppOfArity ``List.cons 3 then
+          countElems (cW.getArg! 2) (acc + 1) f
+        else
+          return minSteps ≤ acc
+    if minSteps ≤ 1 then
+      return sW.isAppOfArity ``List.cons 3 || !sW.isAppOfArity ``List.nil 1
+    else
+      countElems sW 0 256
+  else
+    let rec checkBursts (cur : Expr) (acc : Nat) (fuel : Nat) : MetaM Bool := do
+      if minSteps ≤ acc then return true
+      match fuel with
+      | 0 => return false
+      | f + 1 =>
+        let cW ← whnfSafeNoExec env cur
+        if cW.isAppOfArity ``List.cons 3 then
+          let pairW ← whnfSafeNoExec env (cW.getArg! 1)
+          let n? ←
+            if pairW.isAppOfArity ``Prod.mk 4 then extractGroundNatM env (pairW.getArg! 3)
+            else extractGroundNatM env (.proj ``Prod 1 pairW)
+          let add := n?.getD 0
+          checkBursts (cW.getArg! 2) (acc + add) f
+        else
+          return minSteps ≤ acc
+    checkBursts sW 0 256
+
+open Lean Meta in
 /-- Checks whether `e` is a direct PC-0 execution of `progName` (with exact companion `_handlers`
-when present). Returns `some true` for `*WithHandlers` executors, `some false` for plain executors,
-and `none` otherwise. -/
+when present). Returns the `ExecOutcomeMode` (`.plain`, `.withHandlers`, or `.mtStepped`) on match. -/
 private def directExecHandlersModeM (env : Environment) (e : Expr) (progName : Name)
-    (minFuel : Nat := 1) (allowFast : Bool := true) : MetaM (Option Bool) := do
+    (minFuel : Nat := 1) (allowFast : Bool := true) : MetaM (Option ExecOutcomeMode) := do
   let e' ← stripTrivialWrappers e
   if !e'.isApp then return none
   let fuelOk (fuelExpr : Expr) : MetaM Bool := do
@@ -888,7 +1000,7 @@ private def directExecHandlersModeM (env : Environment) (e : Expr) (progName : N
     if !(← handlersArgMatchesM env progName args hIdx?) then return none
     if !(← fuelOk args[fuelIdx]!) then return none
     if !(← stateStartsAtPcZeroM env args[stateIdx]!) then return none
-    return some hIdx?.isSome
+    return some (if hIdx?.isSome then .withHandlers else .plain)
   | some (.fast fuelIdx progIdx pcIdx instrsIdx hIdx?) =>
     if !allowFast then return none
     let args := e'.getAppArgs
@@ -899,7 +1011,24 @@ private def directExecHandlersModeM (env : Environment) (e : Expr) (progName : N
     if !(← isZeroNatM env args[pcIdx]!) then return none
     if !(← isExactProgConstM args[progIdx]! progName) then return none
     if !(← isExactProgConstM args[instrsIdx]! progName) then return none
-    return some hIdx?.isSome
+    return some (if hIdx?.isSome then .withHandlers else .plain)
+  | some (.mt schedIdx stateIdx isBursts) =>
+    let args := e'.getAppArgs
+    if !(schedIdx < args.size && stateIdx < args.size) then return none
+    if !(← mtScheduleNonEmptyM env args[schedIdx]! isBursts minFuel) then return none
+    let rec checkThreads (cur : Expr) (fuel : Nat) : MetaM Bool := do
+      match fuel with
+      | 0 => return false
+      | f + 1 =>
+        let cW ← whnfSafeNoExec env cur
+        if cW.isAppOfArity ``List.cons 3 then
+          if ← mtThreadMatchesProgM env (cW.getArg! 1) progName then return true
+          checkThreads (cW.getArg! 2) f
+        else
+          return false
+    let threadsExpr := .proj `Jvm.Concurrency.MtJvmState 0 args[stateIdx]!
+    if !(← checkThreads threadsExpr 32) then return none
+    return some .mtStepped
 
 open Lean Meta in
 private def isDirectExecOfM (env : Environment) (e : Expr) (progName : Name)
@@ -1098,7 +1227,7 @@ private def isNonConstOptionMapExecOfM (env : Environment) (e : Expr) (progName 
     let fn := e'.getArg! 2
     let inner := e'.getArg! 3
     if !(← fnUsesItsArgM env fn) then return false
-    return (← directExecHandlersModeM env inner progName) == some false
+    return (← directExecHandlersModeM env inner progName) == some .plain
   else
     return false
 
@@ -1549,7 +1678,7 @@ private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (prog
         if ← isNonTrivialTrapExecOfM env execSide progName minFuel then
           let resW ← whnfSafeNoExec env resSide
           if isOptionNoneExpr resW then return true
-          if (← directExecHandlersModeM env execSide progName minFuel (allowFast := false)) == some true then
+          if (← directExecHandlersModeM env execSide progName minFuel (allowFast := false)) == some .withHandlers then
             let (allOut, _) ← isDefinitelySomeOutcomeM env resW exFVars
             return allOut
           return false
@@ -1610,6 +1739,31 @@ private partial def isDefinitelySomeM (env : Environment) (e : Expr)
       | none => return false
 
 open Lean Meta in
+/-- Positive structural check that an `MtStepOutcome` expression is definitely `.stepped _`
+along every branch (rejecting `.blocked`, `.dataRace`, `.illegalMonitorState`, `.trapped`, and
+bare existential `fvar`s). -/
+private partial def isDefinitelyMtSteppedM (env : Environment) (e : Expr)
+    (exFVars : Array FVarId := #[]) (depth : Nat := 6) : MetaM Bool := do
+  let eW ← whnfSafeNoExec env e
+  if isBareExistentialFVar eW exFVars then return false
+  if eW.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.MtStepOutcome.stepped then return true
+  match depth with
+  | 0 => return false
+  | d + 1 =>
+    if eW.isAppOfArity ``ite 5 then
+      return (← isDefinitelyMtSteppedM env (eW.getArg! 3) exFVars d) &&
+        (← isDefinitelyMtSteppedM env (eW.getArg! 4) exFVars d)
+    else if eW.isAppOfArity ``dite 5 then
+      let okT ← lambdaBoundedTelescope (eW.getArg! 3) 1 fun _ b => isDefinitelyMtSteppedM env b exFVars d
+      let okE ← lambdaBoundedTelescope (eW.getArg! 4) 1 fun _ b => isDefinitelyMtSteppedM env b exFVars d
+      return okT && okE
+    else if eW.isAppOfArity ``cond 4 then
+      return (← isDefinitelyMtSteppedM env (eW.getArg! 2) exFVars d) &&
+        (← isDefinitelyMtSteppedM env (eW.getArg! 3) exFVars d)
+    else
+      return false
+
+open Lean Meta in
 /-- Checks whether a conclusion expression proves a non-trivial, non-`none` execution equation for `progName`.
 Rejects `True`, `Or`, reflexive `Eq x x` (including `id`-wrapped), `= none` (including `if b then none else none`),
 `fuel = 0` (including `0 + 0`), non-zero initial `pc`, single/multi-binder `∃ r, exec = r` (including `r <|> none`),
@@ -1644,22 +1798,28 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
       let lhs ← stripTrivialWrappers (e.getArg! 1)
       let rhs ← stripTrivialWrappers (e.getArg! 2)
       if lhs == rhs then return false
-      else if let some withHandlers ← directExecHandlersModeM env lhs progName then
+      else if let some mode ← directExecHandlersModeM env lhs progName then
         let rhsW ← whnfSafeNoExec env rhs
         if rhsW == lhs then return false
-        if withHandlers then
+        match mode with
+        | .withHandlers =>
           let (allOut, anyRet) ← isDefinitelySomeOutcomeM env rhsW exFVars
           return allOut && anyRet
-        else
+        | .plain =>
           isDefinitelySomeM env rhsW exFVars
-      else if let some withHandlers ← directExecHandlersModeM env rhs progName then
+        | .mtStepped =>
+          isDefinitelyMtSteppedM env rhsW exFVars
+      else if let some mode ← directExecHandlersModeM env rhs progName then
         let lhsW ← whnfSafeNoExec env lhs
         if lhsW == rhs then return false
-        if withHandlers then
+        match mode with
+        | .withHandlers =>
           let (allOut, anyRet) ← isDefinitelySomeOutcomeM env lhsW exFVars
           return allOut && anyRet
-        else
+        | .plain =>
           isDefinitelySomeM env lhsW exFVars
+        | .mtStepped =>
+          isDefinitelyMtSteppedM env lhsW exFVars
       else if ← isNonConstOptionMapExecOfM env lhs progName then
         isDefinitelySomeM env rhs exFVars
       else if ← isNonConstOptionMapExecOfM env rhs progName then

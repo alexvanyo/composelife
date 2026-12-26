@@ -24,10 +24,10 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 | **Project closed-world (interfaces/abstract classes guarded in `:desktop-app`)** | 99 | 92 (47 manifested types) |
 | **Project cross-module (verified upstream)** | 184 | 159 |
 | **Dependency verified (lifted JAR upstream)** | 352 | 150 |
-| **External runtime hooks** | 2030 | 1166 |
-| **Total hooked call sites** | 2697 | 1596 |
-| Self-lifted (verified in-module) | 3439 | — |
-| `jvm-lean` generic semantics | 408 | — |
+| **External runtime hooks** | 2077 | 1210 |
+| **Total hooked call sites** | 2744 | 1640 |
+| Self-lifted (verified in-module) | 3483 | — |
+| `jvm-lean` generic semantics | 418 | — |
 
 ## Per-Module Breakdown
 
@@ -37,7 +37,7 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 | `:database` | [`hooked-methods.txt`](../database/lean/hooked-methods.txt) | 24 | 101 | 8 | **0** | 0 | 0 | 5 | 33 | 38 |
 | `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 13 | 38 | 6 | **10** | 0 | 2 | 4 | 48 | 64 |
 | `:geometry` | [`hooked-methods.txt`](../geometry/lean/hooked-methods.txt) | 11 | 12 | 32 | **0** | 0 | 0 | 34 | 9 | 43 |
-| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 62 | 243 | 47 | **0** | 0 | 0 | 0 | 223 | 223 |
+| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 67 | 287 | 57 | **0** | 0 | 0 | 0 | 270 | 270 |
 | `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 31 | 109 | 17 | **0** | 7 | 2 | 14 | 126 | 149 |
 | `:parameterized-string` | [`hooked-methods.txt`](../parameterized-string/lean/hooked-methods.txt) | 28 | 98 | 20 | **0** | 0 | 0 | 2 | 46 | 48 |
 | `:preferences` | [`hooked-methods.txt`](../preferences/lean/hooked-methods.txt) | 99 | 362 | 21 | **0** | 23 | 11 | 7 | 113 | 154 |
@@ -50,7 +50,7 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 | `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 107 | 357 | 33 | **1** | 8 | 12 | 55 | 293 | 369 |
 | `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 52 | 182 | 28 | **2** | 15 | 22 | 30 | 251 | 320 |
 | `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 85 | 271 | 16 | **1** | 4 | 25 | 25 | 117 | 172 |
-| **Total** | 17 modules | **926** | 3439 | 408 | **32** | 99 | 184 | 352 | 2030 | **2697** |
+| **Total** | 17 modules | **931** | 3483 | 418 | **32** | 99 | 184 | 352 | 2077 | **2744** |
 
 ## Top Unverified First-Party Classes (Burndown Queue)
 
@@ -88,14 +88,14 @@ All cross-module verified project calls have their owning module declared in `le
 |---|---:|
 | `androidx/compose/ui` | 221 |
 | `androidx/compose/foundation` | 153 |
-| `androidx/compose/runtime` | 106 |
-| `java/lang` | 82 |
+| `androidx/compose/runtime` | 135 |
+| `java/lang` | 85 |
+| `kotlinx/coroutines` | 61 |
 | `androidx/compose/material3` | 55 |
-| `kotlinx/coroutines` | 52 |
 | `androidx/compose/animation` | 49 |
+| `java/util` | 48 |
 | `kotlinx/serialization` | 47 |
-| `java/util` | 46 |
-| `kotlin/collections` | 45 |
+| `kotlin/collections` | 46 |
 | `androidx/compose/material` | 30 |
 | `kotlin/jvm` | 27 |
 | `com/squareup` | 26 |
@@ -107,14 +107,14 @@ All cross-module verified project calls have their owning module declared in `le
 | `androidx/navigationevent` | 16 |
 | `org/jetbrains/skia` | 13 |
 | `kotlin/comparisons` | 12 |
+| `kotlin/sequences` | 8 |
 | `androidx/tracing` | 7 |
 | `co/touchlab` | 7 |
 | `coil3/request` | 7 |
-| `kotlin/sequences` | 7 |
 | `kotlin/text` | 7 |
 | `androidx/datastore` | 6 |
+| `kotlin/coroutines` | 6 |
 | `androidx/savedstate` | 5 |
-| `kotlin/coroutines` | 5 |
 | `kotlin/ULongArray` | 4 |
 | `kotlin/uuid` | 4 |
 | `coil3/compose` | 3 |
@@ -122,7 +122,6 @@ All cross-module verified project calls have their owning module declared in `le
 | `androidx/lifecycle` | 2 |
 | `androidx/window` | 2 |
 | `java/io` | 2 |
-| `kotlin/SynchronizedLazyImpl` | 2 |
 | `kotlinx/collections` | 2 |
 | `okio/ByteString` | 2 |
 | `coil3/memory` | 1 |

@@ -1,24 +1,30 @@
 # Lean JVM Verification Burndown: Next Steps Report
 
-This report inventories what remains in ComposeLife's Lean JVM hooked-methods boundary after **Wave 8A** (`project-unverified = 32` across 19 classes, down **93.0%** from 455; `project-closed-world = 99` across 47 types; `dependency-verified = 352` (+64); `jvm-lean` generic semantics = **408**; `926` lifted classes total including **62 external JAR classes / 1,062 programs** in `:lean-external-deps`; `11 / 17` modules at **0** `project-unverified`), and lays out a concrete, sequenced engineering plan to continue burning down both first-party and third-party hooks.
+This report inventories what remains in ComposeLife's Lean JVM hooked-methods boundary after **Wave 8B** (`project-unverified = 32` across 19 classes, down **93.0%** from 455; `project-closed-world = 99` across 47 types; `dependency-verified = 352`; `jvm-lean` generic semantics = **409**; **931** lifted classes total including **67 external JAR classes / 1,141 programs / 1,401 theorems** in `:lean-external-deps`, now with first-class `#audit_jvm_equiv_axioms` + `LeanReplayAuditor` SC-DRF multithreaded audit support; `11 / 17` modules at **0** `project-unverified`), and lays out a concrete, sequenced engineering plan to continue burning down both first-party and third-party hooks.
 
 ---
 
-## 1. Current State After Wave 8A
+## 1. Current State After Wave 8B
 
-| Metric | After Wave 7 | After Wave 8A | Delta |
+| Metric | After Wave 8A | After Wave 8B | Delta |
 |---|---:|---:|---:|
-| **Lifted & verified classes** | 898 | **926** | **+28 external JARs** |
-| **Self-lifted calls (verified in-module)** | 3,323 | **3,439** | **+116** |
-| **`jvm-lean` generic semantics** | 390 | **408** | **+18** |
+| **Lifted & verified classes** | 926 | **931** | **+5 SC-DRF external JARs** |
+| **Self-lifted calls (verified in-module)** | 3,439 | **3,489** | **+50** |
+| **`jvm-lean` generic semantics** | 408 | **409** | **+1** |
 | **`project-unverified` (primary target)** | 32 (29 uniq, 19 cls) | **32 (29 uniq, 19 cls)** | 0 (−93.0% from 455) |
 | **`project-closed-world` (guarded in `:desktop-app`)** | 99 (47 types) | **99 (47 types)** | 0 |
 | **`project-cross-module` (verified upstream)** | 184 | **184** | 0 |
-| **`dependency-verified` (lifted JAR upstream)** | 288 (117 uniq) | **352 (150 uniq)** | **+64 (+33 uniq)** |
-| **`external-runtime`** | 1,953 | **2,030** | +77 *(−64 retired across 16 downstream modules; +141 new leaf calls inside 28 newly lifted external JARs in `:lean-external-deps`)* |
+| **`dependency-verified` (lifted JAR upstream)** | 352 (150 uniq) | **352 (150 uniq)** | 0 |
+| **`external-runtime`** | 2,030 | **2,077** | +47 *(new leaf runtime calls inside 5 newly lifted synchronized/CAS external JARs in `:lean-external-deps`)* |
 
 Per-module `project-unverified` remaining (**11 / 17 modules are at 0**):
 - `:ui-app`: **17** | `:desktop-app`: **10** | `:ui-mobile`: **2** | `:ui-common`: **1** | `:ui-settings`: **1** | `:ui-cells`: **1**
+
+### Wave 8B Highlights (Completed)
+- **First-class SC-DRF multithreaded audit (`jvm-lean/Jvm/Audit.lean` + `LeanReplayAuditor`)**: Extended `resolveJvmExecKind`, `directExecHandlersModeM`, and `conclusionProvesExecOfM` with fail-closed `.mtStepped` support for `Jvm.Concurrency.runMtSchedule` / `runMtBursts` (verifying non-empty schedule/bursts, PC-0 `.running` thread matching exact lifted `*_prog` and companion `*_handlers` or `wrapSynchronizedInstanceMethod`, and concrete `.stepped _` outcome). Verified against `LeanVerificationAuditTests` and full `LeanReplayAuditor` kernel replay.
+- **`:lean-external-deps` (`allowConcurrency = true`, 62 → 67 classes, 1,062 → 1,141 programs, 1,401 theorems)**: Promoted **5 core concurrent external JAR classes** (+79 methods, 3,462 JVM instructions, 4 exception handler tables):
+  - **`ScDrfLazyAndMutexImplEquiv.lean` (29 methods + 2 handler tables)**: `kotlin.SynchronizedLazyImpl` (2-thread DCL contention/blocking, single-init race-freedom, volatile fast path, and exception-table `monitorexit` release) and `kotlinx.coroutines.sync.MutexImpl` (lock-free CAS race, unlock→tryLock handoff, spin-retry across `NO_OWNER`, `lockSuspend` catch-handler cleanup).
+  - **`ScDrfComposeSnapshotsEquiv.lean` (50 methods + 2 handler tables)**: `androidx.compose.runtime.SnapshotMutableIntStateImpl` and `SnapshotMutableStateImpl` (2-thread monitor-protected snapshot writes, contention blocking, no-op equality short-circuit, and exception-table `monitorexit` cleanup) plus `androidx.compose.runtime.snapshots.SnapshotIdSet` (full 20-method persistent bitset algebra).
 
 ### Wave 8A Highlights (Completed)
 - **`:lean-external-deps` (34 → 62 classes, 516 → 1,062 verified programs, 1,254 theorems)**: Promoted **28 pure external JAR classes** (+546 methods, 6,961 JVM instructions), retiring **64** downstream `external-runtime` call sites (`dependency-verified`: **288 → 352**):
@@ -140,6 +146,6 @@ To progressively shrink the layout modeling boundary in [ComposeLayout.lean](fil
 | **Wave 6 (Done)** | **UI Modifier/Gesture & Scaffold/Pane Closures**: `SizeAnimationModifier*` + `AnchoredDraggable2DNode`/`DragGestureNode` (`:ui-common`), full `ListDetailPaneScaffold*` (`:ui-mobile`), `DeserializationInfoPane*` + `CellUniverseInfoCard*` (`:ui-app`), `DeserializationResult` closed-world (`:desktop-app`) | `project-unverified`: **39 → 32** (**−93.0%** from 455; `:ui-common` → 1, `:ui-mobile` → 2, `:ui-settings` → 1, `:ui-app` → 17); **+59 lifted classes** | Done |
 | **Wave 7 (Done)** | **Batched `jvm-lean` Semantics Upgrade (`frem`/`drem` + pure `Object`/`Float`/`Double`/`Integer`/`Boolean`/`Character`/`Long`/`Math`/`String` generics + `audit-lean-hooks.py` parser fix) + `allowConcurrency` in `LeanConventionPlugin`** | `jvm-lean` generic: **295 → 390 (+95)**; `external-runtime`: **2,048 → 1,953 (−95)**; unlocks `Offset`/`Velocity`/`Color$Companion` & SC-DRF JAR promotion | Done |
 | **Wave 8A (Done)** | **Promote 28 Unlocked Pure & Compose Layout Measure/Modifier JARs into `:lean-external-deps`** (`Offset`, `Velocity*`, `Color$Companion`, `MathKt*`, `UInt`/`ULong`/`UnsignedKt`, `ComparisonsKt*`, `Result*`, `LazyKt*`/`InitializedLazyImpl`/`SafePublicationLazyImpl`, `StateObjectImpl`, `MutexKt`, `RowColumnMeasurePolicyKt`, `Box`/`Row`/`ColumnMeasurePolicy`, `PaddingNode`, `SizeNode`) | **+64 `dependency-verified`** (`288 → 352`, 150 uniq); **+28 lifted external JARs** (1,062 verified programs in `:lean-external-deps`); closes pure Compose layout measure/modifier TCB | Done |
-| **Wave 8B (Next)** | **SC-DRF Concurrency Audit (`Jvm/Audit.lean` `.mt` support) + Synchronized External JARs** (`SynchronizedLazyImpl`, `SnapshotMutableIntStateImpl`, `SnapshotIdSet`, `MutexImpl`, `DoubleCheck`) | Unlocks first-class `#audit_jvm_equiv_axioms` auditing for `monitorenter`/`monitorexit`/`ACC_SYNCHRONIZED` bytecode | Medium |
+| **Wave 8B (Done)** | **SC-DRF Concurrency Audit (`Jvm/Audit.lean` `.mtStepped` support) + 5 Concurrent External JARs** (`SynchronizedLazyImpl`, `SnapshotMutableIntStateImpl`, `SnapshotMutableStateImpl`, `SnapshotIdSet`, `MutexImpl`) | First-class `#audit_jvm_equiv_axioms` + `LeanReplayAuditor` support for `monitorenter`/`monitorexit`/`ACC_SYNCHRONIZED` bytecode; **+5 SC-DRF JARs** (`1,141` verified programs / `1,401` theorems in `:lean-external-deps`) | Done |
 | **Wave 9** | **Closed-World Interfaces (`CellStateRepository`, `Updatable`, `ClipboardReaderWriter`) + Metro DI Bottom-Up Automation + Remaining UI Clusters** (`prove_metro_factory` tactic → leaf `$MetroFactory`s → `DesktopApplicationGraph$Impl` / `DesktopUiGraphImpl`; `SelectionOverlayKt` to take `:ui-cells` → 0; `AnimatedContentKt`, `NavDisplayKt`) | `project-unverified`: **32 → < 10** (`:ui-cells` → 0, `:desktop-app` → 0) | High |
 | **Wave 10 (Refinement)** | **Compose Coordinator Runtime (`LayoutNode` / `NodeCoordinator` / `MeasurePassDelegate`) + Headless Skiko `ParagraphBuilder` Text Differential Oracle** | Removes `LayoutNode`/`NodeCoordinator` modeling boundary and validates real SkParagraph/HarfBuzz text metrics | Very High |

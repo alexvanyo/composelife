@@ -24,6 +24,7 @@ plugins {
 lean {
     target = "ExternalDeps:static"
     packageName = "com.alexvanyo.composelife.externaldeps"
+    allowConcurrency = true
     dependencyBytecodeClassPaths.addAll(
         "androidx/compose/foundation/layout/BoxMeasurePolicy.class",
         "androidx/compose/foundation/layout/ColumnMeasurePolicy.class",
@@ -33,7 +34,10 @@ lean {
         "androidx/compose/foundation/layout/SizeNode.class",
         "androidx/compose/runtime/Composer\$Companion.class",
         "androidx/compose/runtime/RecomposeScopeImplKt.class",
+        "androidx/compose/runtime/SnapshotMutableIntStateImpl.class",
+        "androidx/compose/runtime/SnapshotMutableStateImpl.class",
         "androidx/compose/runtime/Updater.class",
+        "androidx/compose/runtime/snapshots/SnapshotIdSet.class",
         "androidx/compose/runtime/snapshots/StateObjectImpl.class",
         "androidx/compose/ui/Alignment\$Companion.class",
         "androidx/compose/ui/BiasAlignment.class",
@@ -73,6 +77,7 @@ lean {
         "kotlin/Result\$Failure.class",
         "kotlin/ResultKt.class",
         "kotlin/SafePublicationLazyImpl.class",
+        "kotlin/SynchronizedLazyImpl.class",
         "kotlin/Triple.class",
         "kotlin/TuplesKt.class",
         "kotlin/UInt.class",
@@ -86,6 +91,7 @@ lean {
         "kotlin/coroutines/jvm/internal/SpillingKt.class",
         "kotlin/math/MathKt.class",
         "kotlin/math/MathKt__MathJVMKt.class",
+        "kotlinx/coroutines/sync/MutexImpl.class",
         "kotlinx/coroutines/sync/MutexKt.class",
     )
 }

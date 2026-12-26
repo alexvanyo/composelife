@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  0
-#   external-runtime:     223
-#   total-hooked:         223
+#   external-runtime:     270
+#   total-hooked:         270
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -34,6 +34,8 @@ invokeinterface androidx/compose/runtime/Composer apply (Ljava/lang/Object;Lkotl
 invokeinterface androidx/compose/runtime/Composer getInserting ()Z
 invokeinterface androidx/compose/runtime/Composer rememberedValue ()Ljava/lang/Object;
 invokeinterface androidx/compose/runtime/Composer updateRememberedValue (Ljava/lang/Object;)V
+invokeinterface androidx/compose/runtime/SnapshotMutationPolicy equivalent (Ljava/lang/Object;Ljava/lang/Object;)Z
+invokeinterface androidx/compose/runtime/SnapshotMutationPolicy merge (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 invokeinterface androidx/compose/ui/Alignment$Horizontal align (IILandroidx/compose/ui/unit/LayoutDirection;)I
 invokeinterface androidx/compose/ui/Alignment$Vertical align (II)I
 invokeinterface androidx/compose/ui/graphics/colorspace/DoubleFunction invoke (D)D
@@ -61,10 +63,17 @@ invokeinterface java/util/List isEmpty ()Z
 invokeinterface java/util/List size ()I
 invokeinterface kotlin/jvm/functions/Function0 invoke ()Ljava/lang/Object;
 invokeinterface kotlin/jvm/functions/Function1 invoke (Ljava/lang/Object;)Ljava/lang/Object;
+invokeinterface kotlin/jvm/functions/Function2 invoke (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+invokeinterface kotlin/sequences/Sequence iterator ()Ljava/util/Iterator;
+invokeinterface kotlinx/coroutines/selects/SelectInstance selectInRegistrationPhase (Ljava/lang/Object;)V
 invokeinterface kotlinx/coroutines/sync/Mutex lock (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 invokeinterface kotlinx/coroutines/sync/Mutex unlock (Ljava/lang/Object;)V
 invokespecial androidx/compose/runtime/Composer$Companion$Empty$1 <init> ()V
+invokespecial androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord <init> (JI)V
+invokespecial androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord <init> (JLjava/lang/Object;)V
 invokespecial androidx/compose/runtime/internal/AtomicInt <init> (I)V
+invokespecial androidx/compose/runtime/snapshots/SnapshotIdSet$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial androidx/compose/runtime/snapshots/SnapshotIdSet$iterator$1 <init> (Landroidx/compose/runtime/snapshots/SnapshotIdSet;Lkotlin/coroutines/Continuation;)V
 invokespecial androidx/compose/ui/BiasAlignment$Horizontal <init> (F)V
 invokespecial androidx/compose/ui/BiasAlignment$Vertical <init> (F)V
 invokespecial androidx/compose/ui/Modifier$Node <init> ()V
@@ -75,6 +84,7 @@ invokespecial androidx/compose/ui/unit/Dp$Companion <init> (Lkotlin/jvm/internal
 invokespecial androidx/compose/ui/unit/DpOffset$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/ui/unit/IntRect$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial java/io/InvalidObjectException <init> (Ljava/lang/String;)V
+invokespecial java/lang/AssertionError <init> ()V
 invokespecial java/lang/Character <init> (C)V
 invokespecial java/lang/Double <init> (D)V
 invokespecial java/lang/Enum <init> (Ljava/lang/String;I)V
@@ -82,14 +92,13 @@ invokespecial java/lang/Error <init> (Ljava/lang/String;)V
 invokespecial java/lang/Float <init> (F)V
 invokespecial java/lang/Integer <init> (I)V
 invokespecial java/lang/Long <init> (J)V
+invokespecial java/lang/Object toString ()Ljava/lang/String;
 invokespecial java/lang/RuntimeException <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 invokespecial java/lang/RuntimeException <init> (Ljava/lang/Throwable;)V
 invokespecial java/lang/Short <init> (S)V
 invokespecial kotlin/LazyKt__LazyKt <init> ()V
 invokespecial kotlin/Result$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlin/SafePublicationLazyImpl$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-invokespecial kotlin/SynchronizedLazyImpl <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/Object;)V
-invokespecial kotlin/SynchronizedLazyImpl <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/Object;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlin/UInt$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlin/ULong$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlin/UnsafeLazyImpl <init> (Lkotlin/jvm/functions/Function0;)V
@@ -110,8 +119,11 @@ invokespecial kotlin/math/MathKt__MathHKt <init> ()V
 invokespecial kotlin/ranges/UIntRange <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlin/ranges/ULongRange <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlinx/coroutines/internal/Symbol <init> (Ljava/lang/String;)V
-invokespecial kotlinx/coroutines/sync/MutexImpl <init> (Z)V
+invokespecial kotlinx/coroutines/selects/SelectClause2Impl <init> (Ljava/lang/Object;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;)V
+invokespecial kotlinx/coroutines/sync/MutexImpl$CancellableContinuationWithOwner <init> (Lkotlinx/coroutines/sync/MutexImpl;Lkotlinx/coroutines/CancellableContinuationImpl;Ljava/lang/Object;)V
+invokespecial kotlinx/coroutines/sync/MutexImpl$SelectInstanceWithOwner <init> (Lkotlinx/coroutines/sync/MutexImpl;Lkotlinx/coroutines/selects/SelectInstanceInternal;Ljava/lang/Object;)V
 invokespecial kotlinx/coroutines/sync/MutexKt$withLock$1 <init> (Lkotlin/coroutines/Continuation;)V
+invokespecial kotlinx/coroutines/sync/SemaphoreAndMutexImpl <init> (II)V
 invokestatic androidx/compose/foundation/layout/BoxKt access$getMatchesParentSize (Landroidx/compose/ui/layout/IntrinsicMeasurable;)Z
 invokestatic androidx/compose/foundation/layout/BoxKt access$placeInBox (Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;Landroidx/compose/ui/layout/Measurable;Landroidx/compose/ui/unit/LayoutDirection;IILandroidx/compose/ui/Alignment;)V
 invokestatic androidx/compose/foundation/layout/ColumnKt createColumnConstraints (ZIIII)J
@@ -126,7 +138,20 @@ invokestatic androidx/compose/foundation/layout/RowKt createRowConstraints (ZIII
 invokestatic androidx/compose/foundation/layout/internal/InlineClassHelperKt throwIllegalStateException (Ljava/lang/String;)V
 invokestatic androidx/compose/runtime/ComposerKt access$setCompositionTracer$p (Landroidx/compose/runtime/CompositionTracer;)V
 invokestatic androidx/compose/runtime/ComposerKt setComposeStackTraceMode-76WK1J0 (I)V
+invokestatic androidx/compose/runtime/SnapshotStateKt structuralEqualityPolicy ()Landroidx/compose/runtime/SnapshotMutationPolicy;
+invokestatic androidx/compose/runtime/snapshots/ListUtilsKt fastJoinToString$default (Ljava/util/List;Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;ILjava/lang/CharSequence;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/String;
 invokestatic androidx/compose/runtime/snapshots/ReaderKind constructor-impl (I)I
+invokestatic androidx/compose/runtime/snapshots/SnapshotId_jvmKt binarySearch ([JJ)I
+invokestatic androidx/compose/runtime/snapshots/SnapshotId_jvmKt snapshotIdArrayWithCapacity (I)[J
+invokestatic androidx/compose/runtime/snapshots/SnapshotId_jvmKt toSnapshotId (I)J
+invokestatic androidx/compose/runtime/snapshots/SnapshotId_jvmKt withIdInsertedAt ([JIJ)[J
+invokestatic androidx/compose/runtime/snapshots/SnapshotId_jvmKt withIdRemovedAt ([JI)[J
+invokestatic androidx/compose/runtime/snapshots/SnapshotKt current (Landroidx/compose/runtime/snapshots/StateRecord;Landroidx/compose/runtime/snapshots/StateObject;)Landroidx/compose/runtime/snapshots/StateRecord;
+invokestatic androidx/compose/runtime/snapshots/SnapshotKt currentSnapshot ()Landroidx/compose/runtime/snapshots/Snapshot;
+invokestatic androidx/compose/runtime/snapshots/SnapshotKt getLock ()Landroidx/compose/runtime/SynchronizedObject;
+invokestatic androidx/compose/runtime/snapshots/SnapshotKt notifyWrite (Landroidx/compose/runtime/snapshots/Snapshot;Landroidx/compose/runtime/snapshots/StateObject;)V
+invokestatic androidx/compose/runtime/snapshots/SnapshotKt overwritableRecord (Landroidx/compose/runtime/snapshots/StateRecord;Landroidx/compose/runtime/snapshots/StateObject;Landroidx/compose/runtime/snapshots/Snapshot;Landroidx/compose/runtime/snapshots/StateRecord;)Landroidx/compose/runtime/snapshots/StateRecord;
+invokestatic androidx/compose/runtime/snapshots/SnapshotKt readable (Landroidx/compose/runtime/snapshots/StateRecord;Landroidx/compose/runtime/snapshots/StateObject;)Landroidx/compose/runtime/snapshots/StateRecord;
 invokestatic androidx/compose/ui/geometry/GeometryUtilsKt toStringAsFixed (FI)Ljava/lang/String;
 invokestatic androidx/compose/ui/geometry/Size constructor-impl (J)J
 invokestatic androidx/compose/ui/graphics/Float16Kt access$getFp32DenormalFloat$p ()F
@@ -148,6 +173,7 @@ invokestatic java/lang/Long divideUnsigned (JJ)J
 invokestatic java/lang/Long remainderUnsigned (JJ)J
 invokestatic java/lang/Long signum (J)I
 invokestatic java/lang/Long toString (JI)Ljava/lang/String;
+invokestatic java/lang/Long valueOf (J)Ljava/lang/Long;
 invokestatic java/lang/Math IEEEremainder (DD)D
 invokestatic java/lang/Math abs (D)D
 invokestatic java/lang/Math acos (D)D
@@ -189,6 +215,8 @@ invokestatic java/lang/String valueOf (J)Ljava/lang/String;
 invokestatic java/lang/String valueOf (Ljava/lang/Object;)Ljava/lang/String;
 invokestatic java/util/concurrent/atomic/AtomicReferenceFieldUpdater newUpdater (Ljava/lang/Class;Ljava/lang/Class;Ljava/lang/String;)Ljava/util/concurrent/atomic/AtomicReferenceFieldUpdater;
 invokestatic kotlin/UShort constructor-impl (S)S
+invokestatic kotlin/collections/ArraysKt copyInto$default ([J[JIIIILjava/lang/Object;)[J
+invokestatic kotlin/coroutines/jvm/internal/DebugProbesKt probeCoroutineSuspended (Lkotlin/coroutines/Continuation;)V
 invokestatic kotlin/enums/EnumEntriesKt enumEntries ([Ljava/lang/Enum;)Lkotlin/enums/EnumEntries;
 invokestatic kotlin/jvm/internal/InlineMarker finallyEnd (I)V
 invokestatic kotlin/jvm/internal/InlineMarker finallyStart (I)V
@@ -197,8 +225,12 @@ invokestatic kotlin/jvm/internal/Intrinsics checkNotNull (Ljava/lang/Object;)V
 invokestatic kotlin/jvm/internal/Intrinsics compare (JJ)I
 invokestatic kotlin/ranges/URangesKt until-J1ME1BU (II)Lkotlin/ranges/UIntRange;
 invokestatic kotlin/ranges/URangesKt until-eb3DHEI (JJ)Lkotlin/ranges/ULongRange;
+invokestatic kotlin/sequences/SequencesKt sequence (Lkotlin/jvm/functions/Function2;)Lkotlin/sequences/Sequence;
 invokestatic kotlin/text/CharsKt checkRadix (I)I
 invokestatic kotlin/text/StringsKt trimIndent (Ljava/lang/String;)Ljava/lang/String;
+invokestatic kotlinx/coroutines/CancellableContinuationKt getOrCreateCancellableContinuation (Lkotlin/coroutines/Continuation;)Lkotlinx/coroutines/CancellableContinuationImpl;
+invokestatic kotlinx/coroutines/DebugKt getASSERTIONS_ENABLED ()Z
+invokestatic kotlinx/coroutines/DebugStringsKt getHexAddress (Ljava/lang/Object;)Ljava/lang/String;
 invokevirtual androidx/compose/foundation/layout/CrossAxisAlignment align$org_jetbrains_compose_foundation_foundation_layout (IILandroidx/compose/ui/unit/LayoutDirection;Landroidx/compose/ui/layout/Placeable;I)I
 invokevirtual androidx/compose/foundation/layout/CrossAxisAlignment calculateAlignmentLinePosition$org_jetbrains_compose_foundation_foundation_layout (Landroidx/compose/ui/layout/Placeable;)Ljava/lang/Integer;
 invokevirtual androidx/compose/foundation/layout/FlowLayoutData getFillCrossAxisFraction ()F
@@ -212,8 +244,18 @@ invokevirtual androidx/compose/foundation/layout/IntrinsicMeasureBlocks Vertical
 invokevirtual androidx/compose/foundation/layout/IntrinsicMeasureBlocks VerticalMinWidth (Ljava/util/List;II)I
 invokevirtual androidx/compose/foundation/layout/RowColumnParentData getCrossAxisAlignment ()Landroidx/compose/foundation/layout/CrossAxisAlignment;
 invokevirtual androidx/compose/foundation/layout/RowColumnParentData getFlowLayoutData ()Landroidx/compose/foundation/layout/FlowLayoutData;
+invokevirtual androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord getValue ()I
+invokevirtual androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord setNext$androidx_compose_runtime_runtime (Landroidx/compose/runtime/snapshots/StateRecord;)V
+invokevirtual androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord setValue (I)V
+invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord create (J)Landroidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord;
+invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord getSnapshotId$androidx_compose_runtime_runtime ()J
+invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord getValue ()Ljava/lang/Object;
+invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord setNext$androidx_compose_runtime_runtime (Landroidx/compose/runtime/snapshots/StateRecord;)V
+invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord setValue (Ljava/lang/Object;)V
 invokevirtual androidx/compose/runtime/internal/AtomicInt compareAndSet (II)Z
 invokevirtual androidx/compose/runtime/internal/AtomicInt get ()I
+invokevirtual androidx/compose/runtime/snapshots/Snapshot getSnapshotId ()J
+invokevirtual androidx/compose/runtime/snapshots/Snapshot$Companion getCurrent ()Landroidx/compose/runtime/snapshots/Snapshot;
 invokevirtual androidx/compose/runtime/tooling/ComposeStackTraceMode$Companion getNone-MD5MrJc ()I
 invokevirtual androidx/compose/runtime/tooling/ComposeStackTraceMode$Companion getSourceInformation-MD5MrJc ()I
 invokevirtual androidx/compose/ui/graphics/colorspace/ColorModel$Companion getRgb-xdoWZVw ()J
@@ -240,7 +282,12 @@ invokevirtual androidx/compose/ui/unit/Dp$Companion getUnspecified-D9Ej5fM ()F
 invokevirtual java/lang/Object clone ()Ljava/lang/Object;
 invokevirtual java/lang/Object hashCode ()I
 invokevirtual java/lang/StringBuilder append (Ljava/lang/Object;)Ljava/lang/StringBuilder;
+invokevirtual java/lang/StringBuilder append (Z)Ljava/lang/StringBuilder;
 invokevirtual java/lang/Throwable hashCode ()I
 invokevirtual java/util/concurrent/atomic/AtomicReferenceFieldUpdater compareAndSet (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
+invokevirtual java/util/concurrent/atomic/AtomicReferenceFieldUpdater get (Ljava/lang/Object;)Ljava/lang/Object;
+invokevirtual java/util/concurrent/atomic/AtomicReferenceFieldUpdater set (Ljava/lang/Object;Ljava/lang/Object;)V
 invokevirtual kotlin/LazyThreadSafetyMode ordinal ()I
 invokevirtual kotlin/comparisons/ReversedComparator getComparator ()Ljava/util/Comparator;
+invokevirtual kotlinx/coroutines/CancellableContinuationImpl getResult ()Ljava/lang/Object;
+invokevirtual kotlinx/coroutines/CancellableContinuationImpl releaseClaimedReusableContinuation$kotlinx_coroutines_core ()V

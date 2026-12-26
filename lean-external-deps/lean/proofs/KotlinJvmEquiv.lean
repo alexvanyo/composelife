@@ -30,7 +30,9 @@ import proofs.KotlinJvmEquiv.ComposeOffsetVelocityColorCompanionEquiv
 import proofs.KotlinJvmEquiv.KotlinMathLazyResultStateMutexEquiv
 import proofs.KotlinJvmEquiv.KotlinUnsignedAndComparisonsEquiv
 import proofs.KotlinJvmEquiv.ComposeLayoutMeasureAndModifiersEquiv
+import proofs.KotlinJvmEquiv.ScDrfLazyAndMutexImplEquiv
+import proofs.KotlinJvmEquiv.ScDrfComposeSnapshotsEquiv
 
-set_option maxHeartbeats 1600000 in
+set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms ExternalDeps.KotlinJvmVerification ExternalDeps.KotlinJvmBytecode
