@@ -69,6 +69,65 @@ lean {
         "com/alexvanyo/composelife/ui/mobile/Theme_nonAndroidKt.class",
         // Wave 4C: SealedEnumMeasurePolicy impl
         "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScaffoldKt\$ListDetailPaneScaffold\$1\$2\$1.class",
+        // Wave 6: ListDetailPaneScaffold full closure
+        "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScaffoldKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ListDetailPaneScaffoldKt\$ListDetailPaneScaffold\$lambda\$6\$\$inlined\$Layout\$1.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScaffold_desktopKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ComposableSingletons\$ListDetailPaneScaffoldKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateDp\$1.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateDp\$2.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateDp\$3.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateDp\$4.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateDp\$5.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateDp\$6.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$1.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$2.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$3.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$4.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$5.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$6.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$7.class",
+        "com/alexvanyo/composelife/ui/mobile/component/" +
+            "ComposableSingletons\$ListDetailPaneScaffoldKt\$lambda__1041211975\$lambda\$0" +
+            "\$\$inlined\$animateFloat\$8.class",
+        "com/alexvanyo/composelife/ui/mobile/component/LocalBackgroundColorKt.class",
+        "com/alexvanyo/composelife/ui/mobile/component/LocalBackgroundColorKt\$LocalBackgroundColor\$1.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes\$Companion.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes\$Detail.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes\$Divider.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes\$EndInsets.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes\$List.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes\$StartInsets.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypesSealedEnum.class",
+        "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes_SealedEnumKt.class",
     )
 }
 

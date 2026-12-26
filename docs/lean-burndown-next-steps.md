@@ -1,22 +1,29 @@
 # Lean JVM Verification Burndown: Next Steps Report
 
-This report inventories what remains in ComposeLife's Lean JVM hooked-methods boundary after **Wave 5** (`project-unverified = 39` across 24 classes, down **91.4%** from 455; `dependency-verified = 275` across 34 lifted external JAR classes; `839` lifted classes total; `11 / 17` modules at **0** `project-unverified`), and lays out a concrete, sequenced engineering plan to continue burning down both first-party and third-party hooks.
+This report inventories what remains in ComposeLife's Lean JVM hooked-methods boundary after **Wave 6** (`project-unverified = 32` across 19 classes, down **93.0%** from 455; `project-closed-world = 99` across 47 types; `dependency-verified = 288`; `898` lifted classes total; `11 / 17` modules at **0** `project-unverified`), and lays out a concrete, sequenced engineering plan to continue burning down both first-party and third-party hooks.
 
 ---
 
-## 1. Current State After Wave 5
+## 1. Current State After Wave 6
 
-| Metric | Before Wave 5 | After Wave 5 | Delta |
+| Metric | After Wave 5 | After Wave 6 | Delta |
 |---|---:|---:|---:|
-| **Lifted & verified classes** | 814 | **839** | **+25** |
-| **Self-lifted calls (verified in-module)** | 2,969 | **3,065** | **+96** |
-| **`project-unverified` (primary target)** | 44 (40 uniq, 26 cls) | **39 (35 uniq, 24 cls)** | **−5 (−91.4% from 455)** |
-| **`project-closed-world` (guarded in `:desktop-app`)** | 97 | **97** | 0 (46 types) |
-| **`dependency-verified` (lifted JAR upstream)** | 232 (82 uniq) | **275 (107 uniq)** | **+43 (+25 uniq)** |
-| **`external-runtime`** | 1,842 | **1,850** | +8 *(net of new leaf calls inside the 11 newly lifted JAR classes & 14 new first-party coroutine classes minus 43 retired sites across 11 modules)* |
+| **Lifted & verified classes** | 839 | **898** | **+59** |
+| **Self-lifted calls (verified in-module)** | 3,065 | **3,323** | **+258** |
+| **`project-unverified` (primary target)** | 39 (35 uniq, 24 cls) | **32 (29 uniq, 19 cls)** | **−7 (−93.0% from 455)** |
+| **`project-closed-world` (guarded in `:desktop-app`)** | 97 (46 types) | **99 (47 types)** | **+2 (+1 type)** |
+| **`project-cross-module` (verified upstream)** | 173 | **184** | **+11** |
+| **`dependency-verified` (lifted JAR upstream)** | 275 (107 uniq) | **288 (117 uniq)** | **+13 (+10 uniq)** |
+| **`external-runtime`** | 1,850 | **2,048** | +198 *(new leaf Compose/Foundation calls inside 59 newly lifted UI classes: `SizeAnimationModifier*`, `AnchoredDraggable2DNode`/`DragGestureNode`, full `ListDetailPaneScaffold*`, `DeserializationInfoPane*`, `CellUniverseInfoCard*`)* |
 
 Per-module `project-unverified` remaining (**11 / 17 modules are at 0**):
-- `:ui-app`: **19** | `:desktop-app`: **10** | `:ui-common`: **4** | `:ui-mobile`: **3** | `:ui-settings`: **2** | `:ui-cells`: **1**
+- `:ui-app`: **17** (down from 19) | `:desktop-app`: **10** | `:ui-mobile`: **2** (down from 3) | `:ui-common`: **1** (down from 4) | `:ui-settings`: **1** (down from 2) | `:ui-cells`: **1**
+
+### Wave 6 Highlights (Completed)
+- **`:ui-common` (4 → 1 `project-unverified`, +22 classes)**: Lifted & proved the complete `SizeAnimationModifier*` (6 classes, 61 methods) and `AnchoredDraggable2DNode` / `DragGestureNode` / `DragEvent*` (16 classes, 98 methods + exception handlers) closures including `Jvm.Coroutines` cancellation proofs. Only `AnimatedContentKt` remains in `:ui-common`.
+- **`:ui-mobile` (3 → 2 `project-unverified`) & `:ui-settings` (2 → 1 `project-unverified`, +29 classes)**: Lifted & proved the full `ListDetailPaneScaffoldKt*` / `ComposableSingletons$ListDetailPaneScaffoldKt*` (including 14 `$$inlined$animateDp`/`animateFloat` classes, 3,221-instruction transition lambda + exception handlers, `ListDetailPaneScaffold_desktopKt`, `LocalBackgroundColorKt*`, `ListAndDetailLayoutTypes*`, 132 methods total).
+- **`:ui-app` (19 → 17 `project-unverified`, +8 classes)**: Lifted & proved the full `DeserializationInfoPaneKt*` (5 classes) and `CellUniverseInfoCardKt*` / `CellUniverseInfoItemStateKt` (3 classes, 54 methods total).
+- **`:desktop-app` `ClosedWorld.lean` (46 → 47 types)**: Closed `com/alexvanyo/composelife/model/DeserializationResult` (`Successful`, `Unsuccessful`, both verified in `:algorithm`).
 
 ---
 
@@ -117,8 +124,8 @@ To progressively shrink the layout modeling boundary in [ComposeLayout.lean](fil
 
 | Wave | Scope | Expected Burndown Impact | Effort |
 |---|---|---|---:|
-| **Wave 6** | **Closed-World Interfaces + Suspend Lambdas**: `:data` `CellStateRepositoryImpl`, `Updatable` + `:desktop-app` 2 lambdas, `ClipboardReaderWriter` + `:ui-app` `onCopy`/`onPaste` + `SizeAnimationModifier` & `AnchoredDraggable2DNode` in `:ui-common` | `project-unverified`: **39 → ~27** (`:ui-common` → 1, `:desktop-app` → 8) | Medium |
-| **Wave 7** | **Batched `jvm-lean` Semantics Upgrade (`frem`/`drem` + pure `Object`/`Float`/`Double`/`Math` generics) + `allowConcurrency` in `LeanConventionPlugin`** | Unlocks `Offset`/`Velocity`/`Color$Companion` (**40 sites**) + SC-DRF JAR promotion (**60+ sites**) + ~85 `java/lang` generic sites (**~185 `external-runtime` sites total**) | Medium |
-| **Wave 8** | **Promote SC-DRF & Pure Layout Modifier JARs into `:lean-external-deps`** (`SynchronizedLazyImpl`, `SafePublicationLazyImpl`, `Snapshot*`, `MutexImpl`, `SingleProcessCoordinator`, `DoubleCheck`, `RowColumnMeasurePolicyKt`, `Box`/`Row`/`ColumnMeasurePolicy`, `PaddingNode`, `SizeNode`) | **+100–130 `dependency-verified`**; closes pure Compose layout/concurrency TCB | Medium-High |
-| **Wave 9** | **Metro DI Bottom-Up Automation + Remaining UI Clusters** (`prove_metro_factory` tactic → leaf `$MetroFactory`s → `DesktopApplicationGraph$Impl` / `DesktopUiGraphImpl`; `SelectionOverlayKt` to take `:ui-cells` → 0; `ListDetailPaneScaffold` + `CellUniverseInfoCard` + `DeserializationInfoPane`) | `project-unverified`: **~27 → < 10** (`:ui-cells` → 0, `:desktop-app` → 0) | High |
+| **Wave 6 (Done)** | **UI Modifier/Gesture & Scaffold/Pane Closures**: `SizeAnimationModifier*` + `AnchoredDraggable2DNode`/`DragGestureNode` (`:ui-common`), full `ListDetailPaneScaffold*` (`:ui-mobile`), `DeserializationInfoPane*` + `CellUniverseInfoCard*` (`:ui-app`), `DeserializationResult` closed-world (`:desktop-app`) | `project-unverified`: **39 → 32** (**−93.0%** from 455; `:ui-common` → 1, `:ui-mobile` → 2, `:ui-settings` → 1, `:ui-app` → 17); **+59 lifted classes** | Done |
+| **Wave 7 (Next)** | **Batched `jvm-lean` Semantics Upgrade (`frem`/`drem` + pure `Object`/`Float`/`Double`/`Integer`/`Boolean`/`Math`/`String` generics + `audit-lean-hooks.py` `StringBuilder` parser fix) + `allowConcurrency` in `LeanConventionPlugin`** | Unlocks `Offset`/`Velocity`/`Color$Companion` (**40 sites**) + SC-DRF JAR promotion (**60+ sites**) + ~70+ `java/lang` generic sites | Medium |
+| **Wave 8** | **Promote Unlocked & SC-DRF / Pure Layout Modifier JARs into `:lean-external-deps`** (`Offset`, `Velocity`, `Color$Companion`, `SynchronizedLazyImpl`, `SafePublicationLazyImpl`, `Snapshot*`, `MutexImpl`, `SingleProcessCoordinator`, `DoubleCheck`, `RowColumnMeasurePolicyKt`, `Box`/`Row`/`ColumnMeasurePolicy`, `PaddingNode`, `SizeNode`) | **+100–150 `dependency-verified`**; closes pure Compose layout/concurrency TCB | Medium-High |
+| **Wave 9** | **Closed-World Interfaces (`CellStateRepository`, `Updatable`, `ClipboardReaderWriter`) + Metro DI Bottom-Up Automation + Remaining UI Clusters** (`prove_metro_factory` tactic → leaf `$MetroFactory`s → `DesktopApplicationGraph$Impl` / `DesktopUiGraphImpl`; `SelectionOverlayKt` to take `:ui-cells` → 0; `AnimatedContentKt`, `NavDisplayKt`) | `project-unverified`: **32 → < 10** (`:ui-cells` → 0, `:desktop-app` → 0) | High |
 | **Wave 10 (Refinement)** | **Compose Coordinator Runtime (`LayoutNode` / `NodeCoordinator` / `MeasurePassDelegate`) + Headless Skiko `ParagraphBuilder` Text Differential Oracle** | Removes `LayoutNode`/`NodeCoordinator` modeling boundary and validates real SkParagraph/HarfBuzz text metrics | Very High |

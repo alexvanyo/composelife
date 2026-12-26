@@ -36,6 +36,7 @@ import proofs.KotlinJvmEquiv.EditableSliderLambdas
 import proofs.KotlinJvmEquiv.ListDetailMeasurePolicy
 import proofs.KotlinJvmEquiv.ListDetailLayoutBounds
 import proofs.KotlinJvmEquiv.ThemeContrastDisplay
+import proofs.KotlinJvmEquiv.ListDetailPaneScaffoldFull
 
 namespace UiMobile.KotlinJvmVerification
 

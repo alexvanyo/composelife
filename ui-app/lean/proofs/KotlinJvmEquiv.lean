@@ -37,6 +37,7 @@ import proofs.KotlinJvmEquiv.AppHelpersAndInfoItem
 import proofs.KotlinJvmEquiv.OverlayAndMeasurePolicies
 import proofs.KotlinJvmEquiv.OverlayAndActionCardLayoutBounds
 import proofs.KotlinJvmEquiv.CellUniverseTransformFlow
+import proofs.KotlinJvmEquiv.DeserializationAndInfoCard
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

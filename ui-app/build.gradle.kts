@@ -226,6 +226,19 @@ lean {
         "com/alexvanyo/composelife/ui/app/" +
             "CellUniversePaneStateKt\$rememberCellUniversePaneState\$3\$1\$invokeSuspend" +
             "\$\$inlined\$transform\$1\$1\$1.class",
+        // Wave 6: DeserializationInfoPane + CellUniverseInfoCard closures
+        "com/alexvanyo/composelife/ui/app/DeserializationInfoPaneKt.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "DeserializationInfoPaneKt\$deserializationSection\$\$inlined\$items\$default\$1.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "DeserializationInfoPaneKt\$deserializationSection\$\$inlined\$items\$default\$2.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "DeserializationInfoPaneKt\$deserializationSection\$\$inlined\$items\$default\$3.class",
+        "com/alexvanyo/composelife/ui/app/" +
+            "DeserializationInfoPaneKt\$deserializationSection\$\$inlined\$items\$default\$4.class",
+        "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardKt.class",
+        "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardKt\$CellUniverseInfoCard\$6\$1\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemStateKt.class",
     )
 }
 

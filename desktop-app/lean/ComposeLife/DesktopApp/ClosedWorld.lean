@@ -67,6 +67,10 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/logging/Logger", [
     "com/alexvanyo/composelife/logging/SystemLogger",
   ]),
+  ("com/alexvanyo/composelife/model/DeserializationResult", [
+    "com/alexvanyo/composelife/model/DeserializationResult$Successful",
+    "com/alexvanyo/composelife/model/DeserializationResult$Unsuccessful",
+  ]),
   ("com/alexvanyo/composelife/model/FixedFormatCellStateSerializer", [
     "com/alexvanyo/composelife/model/Life105CellStateSerializer",
     "com/alexvanyo/composelife/model/Life106CellStateSerializer",
