@@ -121,6 +121,17 @@ lean {
         // Wave 4C: close CellWindowViewportState interface
         "com/alexvanyo/composelife/ui/cells/CellWindowViewportStateKt.class",
         "com/alexvanyo/composelife/ui/cells/CellWindowViewportStateKt\$CellWindowViewportState\$1.class",
+        // Wave 4D: CellWindowKt + tiny CellWindow helpers + SelectionOverlayKt + inner classes
+        "com/alexvanyo/composelife/ui/cells/CellWindow.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowInteractionStateKt.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowInteractionStateKt\$CellWindowInteractionState\$1.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowKt.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowUiState\$ImmutableCellWindowUiState\$InteractableState.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowUiState\$ImmutableCellWindowUiState\$ThumbnailState.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowUiState\$MutableState.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionOverlayKt.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionOverlayKt\$SelectionOverlay\$6\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionOverlayKt\$SelectionOverlay\$6\$5\$1.class",
     )
 }
 

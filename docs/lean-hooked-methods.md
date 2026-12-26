@@ -20,22 +20,23 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 
 | Metric | Sum Across Modules | Unique Signatures Repo-Wide |
 |---|---:|---:|
-| **Project unverified (burndown target)** | 64 | 61 (54 classes) |
-| **Project closed-world (interfaces/abstract classes guarded in `:desktop-app`)** | 111 | 104 (50 manifested types) |
-| **Project cross-module (verified upstream)** | 189 | 164 |
-| **Dependency verified (lifted JAR upstream)** | 412 | 182 |
-| **External runtime hooks** | 2134 | 1268 |
-| **Total hooked call sites** | 2910 | 1779 |
-| Self-lifted (verified in-module) | 3595 | — |
-| `jvm-lean` generic semantics | 427 | — |
+| **Project unverified (burndown target)** | 97 | 93 (61 classes) |
+| **Project closed-world (interfaces/abstract classes guarded in `:desktop-app`)** | 117 | 108 (55 manifested types) |
+| **Project cross-module (verified upstream)** | 257 | 217 |
+| **Dependency verified (lifted JAR upstream)** | 435 | 187 |
+| **External runtime hooks** | 2295 | 1351 |
+| **Total hooked call sites** | 3201 | 1956 |
+| Self-lifted (verified in-module) | 3913 | — |
+| `jvm-lean` generic semantics | 462 | — |
 
 ## Per-Module Breakdown
 
 | Module | Baseline | Lifted Classes | Self-Lifted | `jvm-lean` Generic | Project Unverified | Closed-World | Project Cross-Module | Dep Verified | External Runtime | Total Hooked |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `:algorithm` | [`hooked-methods.txt`](../algorithm/lean/hooked-methods.txt) | 138 | 796 | 80 | **0** | 7 | 9 | 40 | 174 | 230 |
+| `:algorithm` | [`hooked-methods.txt`](../algorithm/lean/hooked-methods.txt) | 144 | 813 | 80 | **0** | 8 | 9 | 40 | 180 | 237 |
+| `:data` | [`hooked-methods.txt`](../data/lean/hooked-methods.txt) | 42 | 147 | 22 | **24** | 4 | 31 | 7 | 81 | 147 |
 | `:database` | [`hooked-methods.txt`](../database/lean/hooked-methods.txt) | 24 | 101 | 9 | **0** | 0 | 0 | 5 | 33 | 38 |
-| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 20 | 53 | 6 | **40** | 12 | 4 | 19 | 59 | 134 |
+| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 20 | 53 | 6 | **38** | 12 | 6 | 19 | 59 | 134 |
 | `:geometry` | [`hooked-methods.txt`](../geometry/lean/hooked-methods.txt) | 11 | 12 | 32 | **0** | 0 | 0 | 35 | 9 | 44 |
 | `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 74 | 316 | 58 | **0** | 0 | 0 | 0 | 340 | 340 |
 | `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 32 | 113 | 17 | **0** | 7 | 2 | 16 | 128 | 153 |
@@ -45,12 +46,13 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 | `:serialization` | [`hooked-methods.txt`](../serialization/lean/hooked-methods.txt) | 10 | 21 | 6 | **0** | 0 | 0 | 14 | 25 | 39 |
 | `:session-value` | [`hooked-methods.txt`](../session-value/lean/hooked-methods.txt) | 21 | 90 | 15 | **0** | 0 | 1 | 9 | 56 | 66 |
 | `:time-util` | [`hooked-methods.txt`](../time-util/lean/hooked-methods.txt) | 5 | 26 | 13 | **0** | 0 | 0 | 8 | 47 | 55 |
-| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 170 | 531 | 29 | **19** | 33 | 79 | 51 | 281 | 463 |
-| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 65 | 203 | 22 | **1** | 2 | 24 | 69 | 156 | 252 |
-| `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 107 | 357 | 34 | **1** | 8 | 12 | 59 | 291 | 371 |
+| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 175 | 572 | 29 | **21** | 33 | 99 | 51 | 298 | 502 |
+| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 75 | 248 | 26 | **10** | 3 | 39 | 80 | 179 | 311 |
+| `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 132 | 399 | 34 | **1** | 8 | 12 | 59 | 301 | 381 |
 | `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 52 | 183 | 28 | **2** | 15 | 22 | 42 | 240 | 321 |
 | `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 85 | 309 | 18 | **1** | 4 | 25 | 31 | 113 | 174 |
-| **Total** | 17 modules | **954** | 3595 | 427 | **64** | 111 | 189 | 412 | 2134 | **2910** |
+| `:updatable` | [`hooked-methods.txt`](../updatable/lean/hooked-methods.txt) | 14 | 26 | 9 | **0** | 0 | 0 | 5 | 24 | 29 |
+| **Total** | 19 modules | **1056** | 3913 | 462 | **97** | 117 | 257 | 435 | 2295 | **3201** |
 
 ## Top Unverified First-Party Classes (Burndown Queue)
 
@@ -58,66 +60,70 @@ First-party classes with hooked calls from verified bytecode, ranked by unique h
 
 | Rank | Unverified Class | Unique Hooked Methods | Calling Modules |
 |---:|---|---:|---|
-| 1 | `com/alexvanyo/composelife/ui/app/__GENERATED__CALLABLES__Kt` | 4 | `:desktop-app`, `:ui-app` |
-| 2 | `com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt` | 4 | `:ui-app` |
-| 3 | `com/alexvanyo/composelife/data/CellStateRepository` | 2 | `:ui-app` |
-| 4 | `com/alexvanyo/composelife/ui/util/AnimatedContentKt` | 1 | `:ui-app`, `:ui-common`, `:ui-mobile` |
-| 5 | `com/alexvanyo/composelife/ui/settings/__GENERATED__CALLABLES__Kt` | 1 | `:ui-app`, `:ui-settings` |
-| 6 | `com/alexvanyo/composelife/DesktopApplicationGraph$Factory` | 1 | `:desktop-app` |
-| 7 | `com/alexvanyo/composelife/DesktopApplicationGraph$Impl$DesktopUiGraphImpl$UiWithLoadedPreferencesGraphImpl` | 1 | `:desktop-app` |
-| 8 | `com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm$MetroFactory$Companion` | 1 | `:desktop-app` |
-| 9 | `com/alexvanyo/composelife/algorithm/HashLifeAlgorithm$MetroFactory$Companion` | 1 | `:desktop-app` |
-| 10 | `com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm$MetroFactory$Companion` | 1 | `:desktop-app` |
-| 11 | `com/alexvanyo/composelife/clock/di/ClockBindings$Companion$ProvidesClockMetroFactory` | 1 | `:desktop-app` |
-| 12 | `com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl$MetroFactory` | 1 | `:desktop-app` |
-| 13 | `com/alexvanyo/composelife/database/CellStateIdAdapter$MetroFactory` | 1 | `:desktop-app` |
-| 14 | `com/alexvanyo/composelife/database/CellStateQueriesWrapper$MetroFactory` | 1 | `:desktop-app` |
-| 15 | `com/alexvanyo/composelife/database/DesktopComposeLifeDriver$MetroFactory` | 1 | `:desktop-app` |
-| 16 | `com/alexvanyo/composelife/database/InstantAdapter$MetroFactory` | 1 | `:desktop-app` |
-| 17 | `com/alexvanyo/composelife/database/PatternCollectionIdAdapter$MetroFactory` | 1 | `:desktop-app` |
-| 18 | `com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper$MetroFactory` | 1 | `:desktop-app` |
-| 19 | `com/alexvanyo/composelife/database/di/AdapterBindings$Companion$ProvidesCellStateAdapterMetroFactory` | 1 | `:desktop-app` |
-| 20 | `com/alexvanyo/composelife/database/di/AdapterBindings$Companion$ProvidesPatternCollectionAdapterMetroFactory` | 1 | `:desktop-app` |
-| 21 | `com/alexvanyo/composelife/database/di/DatabaseBindings$Companion$ProvidesDatabaseMetroFactory` | 1 | `:desktop-app` |
-| 22 | `com/alexvanyo/composelife/database/di/DriverBindings$Companion$ProvidesDriverMetroFactory` | 1 | `:desktop-app` |
-| 23 | `com/alexvanyo/composelife/database/di/QueriesBindings$Companion$ProvidesCellStateQueriesMetroFactory` | 1 | `:desktop-app` |
-| 24 | `com/alexvanyo/composelife/database/di/QueriesBindings$Companion$ProvidesPatternCollectionQueriesMetroFactory` | 1 | `:desktop-app` |
-| 25 | `com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers$MetroFactory` | 1 | `:desktop-app` |
-| 26 | `com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem$MetroFactory` | 1 | `:desktop-app` |
-| 27 | `com/alexvanyo/composelife/filesystem/di/FileSystemBindings$Companion$ProvidesFileSystemMetroFactory` | 1 | `:desktop-app` |
-| 28 | `com/alexvanyo/composelife/filesystem/di/PersistedDataPathBindings$Companion$ProvidesPersistedDataPathMetroFactory` | 1 | `:desktop-app` |
-| 29 | `com/alexvanyo/composelife/imageloader/di/ImageLoaderBindings$Companion$ProvidesImageLoaderMetroFactory` | 1 | `:desktop-app` |
-| 30 | `com/alexvanyo/composelife/imageloader/di/ImageLoaderBindings$Companion$ProvidesMemoryCacheMetroFactory` | 1 | `:desktop-app` |
-| 31 | `com/alexvanyo/composelife/imageloader/di/ImageLoaderDiskCacheBindings$Companion$ProvidesDiskCacheMetroFactory` | 1 | `:desktop-app` |
-| 32 | `com/alexvanyo/composelife/imageloader/di/ImageLoaderDiskCacheBindings$Companion$ProvidesDiskCacheShutdownIntoUpdatableMetroFactory` | 1 | `:desktop-app` |
-| 33 | `com/alexvanyo/composelife/imageloader/di/PlatformContextBindings$Companion$ProvidesPlatformContextMetroFactory` | 1 | `:desktop-app` |
-| 34 | `com/alexvanyo/composelife/logging/di/LoggerBindings$Companion$ProvidesLoggerMetroFactory` | 1 | `:desktop-app` |
-| 35 | `com/alexvanyo/composelife/model/CellStateParserKt` | 1 | `:ui-app` |
-| 36 | `com/alexvanyo/composelife/navigation/NavDisplayKt` | 1 | `:ui-app` |
-| 37 | `com/alexvanyo/composelife/network/di/EngineFactoryBindings$Companion$ProvidesEngineFactoryWithConfigBlockMetroFactory` | 1 | `:desktop-app` |
-| 38 | `com/alexvanyo/composelife/network/di/NetworkBindings$Companion$ProvidesHttpClientMetroFactory` | 1 | `:desktop-app` |
-| 39 | `com/alexvanyo/composelife/preferences/DefaultComposeLifePreferences$MetroFactory` | 1 | `:desktop-app` |
-| 40 | `com/alexvanyo/composelife/preferences/OkioDiskPreferencesDataStore$MetroFactory` | 1 | `:desktop-app` |
+| 1 | `com/alexvanyo/composelife/filesystem/AsyncFileSystem` | 10 | `:data` |
+| 2 | `com/alexvanyo/composelife/database/CellState` | 9 | `:data` |
+| 3 | `com/alexvanyo/composelife/database/PatternCollection` | 5 | `:data` |
+| 4 | `com/alexvanyo/composelife/ui/app/__GENERATED__CALLABLES__Kt` | 4 | `:desktop-app`, `:ui-app` |
+| 5 | `com/alexvanyo/composelife/ui/util/FullscreenModeManager` | 4 | `:ui-app` |
+| 6 | `com/alexvanyo/composelife/ui/cells/__GENERATED__CALLABLES__Kt` | 3 | `:ui-app`, `:ui-cells` |
+| 7 | `com/alexvanyo/composelife/ui/mobile/SpatialController` | 3 | `:ui-app` |
+| 8 | `com/alexvanyo/composelife/patterns/OscillatorPattern` | 2 | `:ui-app` |
+| 9 | `com/alexvanyo/composelife/ui/util/AnimatedContentKt` | 1 | `:ui-app`, `:ui-cells`, `:ui-common`, `:ui-mobile` |
+| 10 | `com/alexvanyo/composelife/ui/settings/__GENERATED__CALLABLES__Kt` | 1 | `:ui-app`, `:ui-settings` |
+| 11 | `com/alexvanyo/composelife/DesktopApplicationGraph$Factory` | 1 | `:desktop-app` |
+| 12 | `com/alexvanyo/composelife/DesktopApplicationGraph$Impl$DesktopUiGraphImpl$UiWithLoadedPreferencesGraphImpl` | 1 | `:desktop-app` |
+| 13 | `com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm$MetroFactory$Companion` | 1 | `:desktop-app` |
+| 14 | `com/alexvanyo/composelife/algorithm/HashLifeAlgorithm$MetroFactory$Companion` | 1 | `:desktop-app` |
+| 15 | `com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm$MetroFactory$Companion` | 1 | `:desktop-app` |
+| 16 | `com/alexvanyo/composelife/clock/di/ClockBindings$Companion$ProvidesClockMetroFactory` | 1 | `:desktop-app` |
+| 17 | `com/alexvanyo/composelife/database/CellStateIdAdapter$MetroFactory` | 1 | `:desktop-app` |
+| 18 | `com/alexvanyo/composelife/database/CellStateQueriesWrapper$MetroFactory` | 1 | `:desktop-app` |
+| 19 | `com/alexvanyo/composelife/database/DesktopComposeLifeDriver$MetroFactory` | 1 | `:desktop-app` |
+| 20 | `com/alexvanyo/composelife/database/InstantAdapter$MetroFactory` | 1 | `:desktop-app` |
+| 21 | `com/alexvanyo/composelife/database/PatternCollectionIdAdapter$MetroFactory` | 1 | `:desktop-app` |
+| 22 | `com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper$MetroFactory` | 1 | `:desktop-app` |
+| 23 | `com/alexvanyo/composelife/database/di/AdapterBindings$Companion$ProvidesCellStateAdapterMetroFactory` | 1 | `:desktop-app` |
+| 24 | `com/alexvanyo/composelife/database/di/AdapterBindings$Companion$ProvidesPatternCollectionAdapterMetroFactory` | 1 | `:desktop-app` |
+| 25 | `com/alexvanyo/composelife/database/di/DatabaseBindings$Companion$ProvidesDatabaseMetroFactory` | 1 | `:desktop-app` |
+| 26 | `com/alexvanyo/composelife/database/di/DriverBindings$Companion$ProvidesDriverMetroFactory` | 1 | `:desktop-app` |
+| 27 | `com/alexvanyo/composelife/database/di/QueriesBindings$Companion$ProvidesCellStateQueriesMetroFactory` | 1 | `:desktop-app` |
+| 28 | `com/alexvanyo/composelife/database/di/QueriesBindings$Companion$ProvidesPatternCollectionQueriesMetroFactory` | 1 | `:desktop-app` |
+| 29 | `com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers$MetroFactory` | 1 | `:desktop-app` |
+| 30 | `com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem$MetroFactory` | 1 | `:desktop-app` |
+| 31 | `com/alexvanyo/composelife/filesystem/di/FileSystemBindings$Companion$ProvidesFileSystemMetroFactory` | 1 | `:desktop-app` |
+| 32 | `com/alexvanyo/composelife/filesystem/di/PersistedDataPathBindings$Companion$ProvidesPersistedDataPathMetroFactory` | 1 | `:desktop-app` |
+| 33 | `com/alexvanyo/composelife/imageloader/di/ImageLoaderBindings$Companion$ProvidesImageLoaderMetroFactory` | 1 | `:desktop-app` |
+| 34 | `com/alexvanyo/composelife/imageloader/di/ImageLoaderBindings$Companion$ProvidesMemoryCacheMetroFactory` | 1 | `:desktop-app` |
+| 35 | `com/alexvanyo/composelife/imageloader/di/ImageLoaderDiskCacheBindings$Companion$ProvidesDiskCacheMetroFactory` | 1 | `:desktop-app` |
+| 36 | `com/alexvanyo/composelife/imageloader/di/ImageLoaderDiskCacheBindings$Companion$ProvidesDiskCacheShutdownIntoUpdatableMetroFactory` | 1 | `:desktop-app` |
+| 37 | `com/alexvanyo/composelife/imageloader/di/PlatformContextBindings$Companion$ProvidesPlatformContextMetroFactory` | 1 | `:desktop-app` |
+| 38 | `com/alexvanyo/composelife/logging/di/LoggerBindings$Companion$ProvidesLoggerMetroFactory` | 1 | `:desktop-app` |
+| 39 | `com/alexvanyo/composelife/navigation/NavDisplayKt` | 1 | `:ui-app` |
+| 40 | `com/alexvanyo/composelife/network/di/EngineFactoryBindings$Companion$ProvidesEngineFactoryWithConfigBlockMetroFactory` | 1 | `:desktop-app` |
 
-_Showing top 40 of 54 unverified first-party classes. See individual `<module>/lean/hooked-methods.txt` files for the complete list._
+_Showing top 40 of 61 unverified first-party classes. See individual `<module>/lean/hooked-methods.txt` files for the complete list._
 
 ## Cross-Module `leanDependencies` Coverage
 
-All cross-module verified project calls have their owning module declared in `leanDependencies`.
+Cross-module calls where the callee is verified in another module that is **not yet listed** in the caller's `leanDependencies`:
+
+| Caller Module | Verified Callee Module | Cross-Module Call Count |
+|---|---|---:|
+| `:data` | `:resource-state` | 4 |
 
 ## External Runtime Hooks by Package
 
 | Package Prefix | Unique Hooked Methods |
 |---|---:|
-| `androidx/compose/ui` | 224 |
-| `androidx/compose/foundation` | 167 |
-| `androidx/compose/runtime` | 135 |
+| `androidx/compose/ui` | 244 |
+| `androidx/compose/foundation` | 168 |
+| `androidx/compose/runtime` | 137 |
 | `java/lang` | 85 |
-| `kotlinx/coroutines` | 61 |
+| `kotlinx/coroutines` | 75 |
+| `androidx/compose/material3` | 56 |
 | `java/util` | 56 |
-| `androidx/compose/material3` | 55 |
+| `kotlin/collections` | 50 |
 | `androidx/compose/animation` | 49 |
-| `kotlin/collections` | 48 |
 | `kotlinx/serialization` | 47 |
 | `androidx/compose/material` | 30 |
 | `kotlin/jvm` | 27 |
@@ -125,29 +131,37 @@ All cross-module verified project calls have their owning module declared in `le
 | `dev/zacsweers/metro` | 25 |
 | `app/cash/sqldelight` | 23 |
 | `kotlin/ranges` | 22 |
+| `kotlin/time` | 18 |
 | `androidx/navigation3` | 17 |
-| `kotlin/time` | 17 |
 | `kotlinx/datetime` | 17 |
 | `androidx/navigationevent` | 16 |
 | `org/jetbrains/skia` | 13 |
 | `kotlin/comparisons` | 12 |
-| `kotlin/text` | 10 |
-| `kotlin/sequences` | 9 |
+| `kotlin/text` | 12 |
+| `kotlin/sequences` | 10 |
 | `androidx/tracing` | 8 |
+| `io/ktor` | 8 |
 | `co/touchlab` | 7 |
 | `coil3/request` | 7 |
+| `kotlin/coroutines` | 7 |
 | `androidx/datastore` | 6 |
-| `kotlin/coroutines` | 6 |
+| `okio/Path` | 6 |
 | `androidx/savedstate` | 5 |
 | `kotlin/ULongArray` | 4 |
 | `kotlin/uuid` | 4 |
+| `okio/Okio` | 4 |
+| `androidx/lifecycle` | 3 |
 | `coil3/compose` | 3 |
 | `com/livefront` | 3 |
-| `androidx/lifecycle` | 2 |
+| `java/awt` | 3 |
+| `java/io` | 3 |
+| `okio/BufferedSource` | 3 |
 | `androidx/window` | 2 |
-| `java/io` | 2 |
+| `kotlin/io` | 2 |
 | `kotlinx/collections` | 2 |
+| `okio/BufferedSink` | 2 |
 | `okio/ByteString` | 2 |
+| `okio/FileMetadata` | 2 |
 | `coil3/memory` | 1 |
 | `kotlin/ExceptionsKt` | 1 |
 | `kotlin/Lazy` | 1 |
@@ -162,6 +176,12 @@ All cross-module verified project calls have their owning module declared in `le
 | `kotlin/UnsafeLazyImpl` | 1 |
 | `kotlin/enums` | 1 |
 | `kotlin/math` | 1 |
+| `kotlin/random` | 1 |
+| `kotlinx/io` | 1 |
+| `okio/ByteString$Companion` | 1 |
+| `okio/HashingSink` | 1 |
+| `okio/HashingSink$Companion` | 1 |
+| `okio/Path$Companion` | 1 |
 
 ## Workflow: Auditing & Burning Down Hooks
 

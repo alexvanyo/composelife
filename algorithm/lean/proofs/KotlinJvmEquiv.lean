@@ -42,5 +42,6 @@ import proofs.KotlinJvmEquiv.FlatHashLifeArenaOps
 import proofs.KotlinJvmEquiv.TemporalGameOfLifeStateCore
 import proofs.KotlinJvmEquiv.TemporalGameOfLifeStateImpl
 import proofs.KotlinJvmEquiv.TemporalCoroutineCancellation
+import proofs.KotlinJvmEquiv.CellStateParserKtEquiv
 
 #audit_jvm_equiv_axioms Algorithm.KotlinJvmVerification Algorithm.KotlinJvmBytecode

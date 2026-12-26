@@ -190,6 +190,13 @@ lean {
         "com/alexvanyo/composelife/model/TemporalGameOfLifeStateKt.class",
         "com/alexvanyo/composelife/model/TemporalGameOfLifeStateMutator.class",
         "com/alexvanyo/composelife/model/TemporalGameOfLifeStateMutator\$update\$1.class",
+        // CellStateParser & FlexibleCellStateSerializer
+        "com/alexvanyo/composelife/model/CellStateParser.class",
+        "com/alexvanyo/composelife/model/CellStateParserKt.class",
+        "com/alexvanyo/composelife/model/FlexibleCellStateSerializer.class",
+        "com/alexvanyo/composelife/model/FlexibleCellStateSerializer\$deserializeToCellState\$2.class",
+        "com/alexvanyo/composelife/model/FlexibleCellStateSerializer\$deserializeToCellState\$2\$1.class",
+        "com/alexvanyo/composelife/model/FlexibleCellStateSerializer\$deserializeToCellState\$2\$1\$1\$1.class",
     )
     entries {
         register("algorithm") {

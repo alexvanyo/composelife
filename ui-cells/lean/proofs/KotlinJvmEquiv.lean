@@ -29,6 +29,9 @@ import proofs.KotlinJvmEquiv.ViewportSurrogateAndCompanions
 import proofs.KotlinJvmEquiv.NonInteractableCellsRenderers
 import proofs.KotlinJvmEquiv.CellWindowViewportState
 import proofs.KotlinJvmEquiv.CellsRendererDisplayProofs
+import proofs.KotlinJvmEquiv.CellWindowEquiv
+import proofs.KotlinJvmEquiv.SelectionOverlayCoreEquiv
+import proofs.KotlinJvmEquiv.SelectionOverlayUiEquiv
 
 namespace UiCells.KotlinJvmVerification
 
@@ -62,6 +65,27 @@ theorem uiCells_satisfies_contract (hp : SelDataHeap) :
         (selContractSelectionGetOffset hp)
         (selContractHolderGetSessionState hp)) :=
   ⟨interactableCell_satisfies_contract, selectionState_satisfies_contract hp⟩
+
+/-- Cross-module contract discharge for `CellWindowKt.getSelectedCellState` and
+    `SelectionOverlayKt.isDraggingOrAnimating`. -/
+theorem uiCells_cellWindow_and_selectionOverlay_satisfy_contracts :
+    ComposeLife.UiCells.Contract.CellWindowGetSelectedCellStateContract
+      (fun (v : CwDataVal) => match v with | .ext (.cellState cs) => some cs | _ => none)
+      (fun board tlX tlY w h =>
+        let jh0 : Jvm.JvmHeap CwDataExt :=
+          { objects := #[.instance
+              "com/alexvanyo/composelife/ui/cells/SelectionState$SelectingBox$FixedSelectingBox"
+              [("topLeft", .i64 (cwPackIntOffset tlX tlY)),
+               ("width", .i32 w.toUInt32),
+               ("height", .i32 h.toUInt32)]] }
+        (Jvm.runJvmRes cwDataHooks1 120 CellWindowKt_getSelectedCellState_prog
+          (initCwDataState [(0, .ext (.cellState board)), (1, .heapRef 0)] {} jh0)).map Prod.fst) ∧
+    ComposeLife.UiCells.Contract.SelectionOverlayIsDraggingContract
+      (fun anchorPos currentOffset =>
+        (Jvm.runJvmRes soCoreBaseHooks 25 SelectionOverlayKt_isDraggingOrAnimating_prog
+          (initSoCoreState [(0, .ext (.draggableState anchorPos currentOffset 0))])).map Prod.fst) :=
+  ⟨cellWindowGetSelectedCellState_satisfies_contract,
+   selectionOverlayIsDragging_satisfies_contract⟩
 
 end UiCells.KotlinJvmVerification
 

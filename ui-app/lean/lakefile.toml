@@ -69,6 +69,16 @@ srcDir = "../../database/lean"
 roots = ["ComposeLife.Database.Model", "ComposeLife.Database.Contract"]
 
 [[lean_lib]]
+name = "ComposeLifeUpdatable"
+srcDir = "../../updatable/lean"
+roots = ["ComposeLife.Updatable.Model", "ComposeLife.Updatable.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeData"
+srcDir = "../../data/lean"
+roots = ["ComposeLife.Data.Model", "ComposeLife.Data.Contract"]
+
+[[lean_lib]]
 name = "ComposeLifeNavigation"
 srcDir = "../../navigation/lean"
 roots = ["ComposeLife.Navigation.Model", "ComposeLife.Navigation.Theorems", "ComposeLife.Navigation.Contract"]

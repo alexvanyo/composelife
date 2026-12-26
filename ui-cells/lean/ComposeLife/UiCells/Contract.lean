@@ -122,4 +122,64 @@ structure SelectionStateCalleeContract {Ext : Type}
 def UiCellsCalleeContract (interactableCellContract selectionStateContract : Prop) : Prop :=
   interactableCellContract ∧ selectionStateContract
 
+/-- Exact JVM class, method, and descriptor strings for `CellWindowKt.getSelectedCellState`
+    and `SelectionOverlayKt.isDraggingOrAnimating`. -/
+def cellWindowKtClass : String :=
+  "com/alexvanyo/composelife/ui/cells/CellWindowKt"
+def getSelectedCellStateMethod : String := "getSelectedCellState"
+def getSelectedCellStateDesc : String :=
+  "(Lcom/alexvanyo/composelife/model/CellState;Lcom/alexvanyo/composelife/ui/cells/SelectionState$SelectingBox$FixedSelectingBox;)Lcom/alexvanyo/composelife/model/CellState;"
+
+def selectionOverlayKtClass : String :=
+  "com/alexvanyo/composelife/ui/cells/SelectionOverlayKt"
+def isDraggingOrAnimatingMethod : String := "isDraggingOrAnimating"
+def isDraggingOrAnimatingDesc : String :=
+  "(Lcom/alexvanyo/composelife/ui/util/AnchoredDraggable2DState;)Z"
+
+/-- Exact Kotlin `CellWindowKt.getSelectedCellState` signed-box normalization `(left, top, right, bottom)`:
+    - `width < 0` → `left = tlX + width + 1`, `right = tlX + 1`; otherwise `left = tlX`, `right = tlX + width`
+    - `height < 0` → `top = tlY + height + 1`, `bottom = tlY + 1`; otherwise `top = tlY`, `bottom = tlY + height`. -/
+def fixedBoxNormalizedBounds (tlX tlY w h : Int) : Int × Int × Int × Int :=
+  let left := if w < 0 then tlX + w + 1 else tlX
+  let right := if w < 0 then tlX + 1 else tlX + w
+  let top := if h < 0 then tlY + h + 1 else tlY
+  let bottom := if h < 0 then tlY + 1 else tlY + h
+  (left, top, right, bottom)
+
+/-- Whether cell coordinate `c` lies inside the half-open `CellWindow` produced by
+    `CellWindowKt.getSelectedCellState` for a `FixedSelectingBox(topLeft = (tlX, tlY), width = w, height = h)`. -/
+def inNormalizedFixedBox (tlX tlY w h : Int) (c : Coord) : Bool :=
+  let (left, top, right, bottom) := fixedBoxNormalizedBounds tlX tlY w h
+  decide (left ≤ c.1 ∧ c.1 < right ∧ top ≤ c.2 ∧ c.2 < bottom)
+
+/-- Cross-module assume-guarantee contract for `CellWindowKt.getSelectedCellState`:
+    for any board `cells` and non-overflowing signed 32-bit `FixedSelectingBox` `(tlX, tlY, w, h)`,
+    invoking `getSelectedCellState` succeeds and returns the exact cropped `CellState` containing
+    every live cell inside `inNormalizedFixedBox tlX tlY w h` with coordinates preserved verbatim. -/
+def CellWindowGetSelectedCellStateContract {Ext : Type}
+    (extractCells : Jvm.JvmVal Ext → Option (List Coord))
+    (invokeGetSelectedCellState : List Coord → Int32 → Int32 → Int32 → Int32 → Option (Jvm.JvmVal Ext)) :
+    Prop :=
+  ∀ (board : List Coord) (tlX tlY w h : Int32),
+    (-2147483648 : Int) ≤ tlX.toInt + w.toInt + 1 ∧ tlX.toInt + w.toInt + 1 ≤ 2147483647 →
+    (-2147483648 : Int) ≤ tlX.toInt + 1 ∧ tlX.toInt + 1 ≤ 2147483647 →
+    (-2147483648 : Int) ≤ tlX.toInt + w.toInt ∧ tlX.toInt + w.toInt ≤ 2147483647 →
+    (-2147483648 : Int) ≤ tlY.toInt + h.toInt + 1 ∧ tlY.toInt + h.toInt + 1 ≤ 2147483647 →
+    (-2147483648 : Int) ≤ tlY.toInt + 1 ∧ tlY.toInt + 1 ≤ 2147483647 →
+    (-2147483648 : Int) ≤ tlY.toInt + h.toInt ∧ tlY.toInt + h.toInt ≤ 2147483647 →
+    ∃ ret cropped,
+      invokeGetSelectedCellState board tlX tlY w h = some ret ∧
+      extractCells ret = some cropped ∧
+      ∀ c : Coord,
+        gridOfCells cropped c =
+          (gridOfCells board c && inNormalizedFixedBox tlX.toInt tlY.toInt w.toInt h.toInt c)
+
+/-- Cross-module assume-guarantee contract for `SelectionOverlayKt.isDraggingOrAnimating`:
+    returns `true` (`.i32 1`) iff `anchors.positionOf(currentValue) ≠ requireOffset()`. -/
+def SelectionOverlayIsDraggingContract {Ext : Type}
+    (invokeIsDragging : UInt64 → UInt64 → Option (Jvm.JvmVal Ext)) : Prop :=
+  ∀ (anchorPos currentOffset : UInt64),
+    invokeIsDragging anchorPos currentOffset =
+      some (.i32 (if anchorPos != currentOffset then 1 else 0))
+
 end ComposeLife.UiCells.Contract

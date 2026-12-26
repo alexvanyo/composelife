@@ -26,8 +26,31 @@ plugins {
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "Updatable:static"
+    packageName = "com.alexvanyo.composelife.updatable"
+    leanDependencies.add(":lean-external-deps")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/updatable/Updatable.class",
+        "com/alexvanyo/composelife/updatable/PowerableUpdatable.class",
+        "com/alexvanyo/composelife/updatable/PowerableUpdatable\$press\$1.class",
+        "com/alexvanyo/composelife/updatable/PowerableUpdatable\$update\$1.class",
+        "com/alexvanyo/composelife/updatable/PowerableUpdatable\$update\$2\$1.class",
+        "com/alexvanyo/composelife/updatable/PowerableUpdatable\$update\$2\$1\$1\$2.class",
+        "com/alexvanyo/composelife/updatable/PowerableUpdatable\$update\$2\$1\$2\$1.class",
+        "com/alexvanyo/composelife/updatable/PowerableUpdatable\$update\$2\$1\$2\$2\$1.class",
+        "com/alexvanyo/composelife/updatable/di/AppUpdatableBindings.class",
+        "com/alexvanyo/composelife/updatable/di/AppUpdatableBindings\$DefaultImpls.class",
+        "com/alexvanyo/composelife/updatable/di/UiUpdatableBindings.class",
+        "com/alexvanyo/composelife/updatable/di/UiUpdatableBindings\$DefaultImpls.class",
+        "metro/hints/ComAlexvanyoComposelifeUpdatableDiAppUpdatableBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/ComAlexvanyoComposelifeUpdatableDiUiUpdatableBindingsCom_alexvanyo_composelife_scopes_UiScopeKt.class",
+    )
 }
 
 kotlin {

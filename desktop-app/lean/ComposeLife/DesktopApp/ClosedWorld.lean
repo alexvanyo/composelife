@@ -70,6 +70,12 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/DesktopUiGraph$Factory", [
     "com/alexvanyo/composelife/DesktopApplicationGraph$Impl",
   ]),
+  ("com/alexvanyo/composelife/data/CellStateRepository", [
+    "com/alexvanyo/composelife/data/CellStateRepositoryImpl",
+  ]),
+  ("com/alexvanyo/composelife/data/PatternCollectionRepository", [
+    "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl",
+  ]),
   ("com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers", [
     "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers",
   ]),
@@ -240,6 +246,20 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ]),
   ("com/alexvanyo/composelife/ui/util/AnchoredDrag2DScope", [
     "com/alexvanyo/composelife/ui/util/AnchoredDraggable2DState$anchoredDragScope$1",
+  ]),
+  ("com/alexvanyo/composelife/ui/util/ClipboardReader", [
+    "com/alexvanyo/composelife/ui/util/ClipboardReaderWriterImpl",
+    "com/alexvanyo/composelife/ui/util/DesktopClipboardReader",
+    "com/alexvanyo/composelife/ui/util/NonAndroidFakeClipboardReaderWriter",
+  ]),
+  ("com/alexvanyo/composelife/ui/util/ClipboardReaderWriter", [
+    "com/alexvanyo/composelife/ui/util/ClipboardReaderWriterImpl",
+    "com/alexvanyo/composelife/ui/util/NonAndroidFakeClipboardReaderWriter",
+  ]),
+  ("com/alexvanyo/composelife/ui/util/ClipboardWriter", [
+    "com/alexvanyo/composelife/ui/util/ClipboardReaderWriterImpl",
+    "com/alexvanyo/composelife/ui/util/DesktopClipboardWriter",
+    "com/alexvanyo/composelife/ui/util/NonAndroidFakeClipboardReaderWriter",
   ]),
   ("com/alexvanyo/composelife/ui/util/CompletablePredictiveBackStateHolder", [
     "com/alexvanyo/composelife/ui/util/PredictiveBackHandlerKt$rememberCompletablePredictiveBackStateHolder$1$1",

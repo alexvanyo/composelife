@@ -159,6 +159,48 @@ lean {
         "com/alexvanyo/composelife/ui/util/DragGestureNode\$processDragStop\$1.class",
         "com/alexvanyo/composelife/ui/util/DragGestureNode\$startListeningForEvents\$1.class",
         "com/alexvanyo/composelife/ui/util/DragGestureNode\$startListeningForEvents\$1\$1.class",
+        // Desktop clipboard interfaces, concrete impls, and Metro DI factories/contributions
+        "com/alexvanyo/composelife/ui/util/ClipboardReader.class",
+        "com/alexvanyo/composelife/ui/util/ClipboardWriter.class",
+        "com/alexvanyo/composelife/ui/util/ClipboardReaderWriter.class",
+        "com/alexvanyo/composelife/ui/util/ClipboardReaderWriterImpl.class",
+        "com/alexvanyo/composelife/ui/util/DesktopClipboardReader.class",
+        "com/alexvanyo/composelife/ui/util/DesktopClipboardWriter.class",
+        "com/alexvanyo/composelife/ui/util/NonAndroidFakeClipboardReaderWriter.class",
+        "com/alexvanyo/composelife/ui/util/ClipboardState_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/util/ClipboardReaderWriterImpl\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/util/ClipboardReaderWriterImpl\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "ClipboardReaderWriterImpl\$MetroContributionToComalexvanyocomposelifescopesuiScopeh3014.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "ClipboardReaderWriterImpl\$MetroContributionToComalexvanyocomposelifescopesuiScopeh3014" +
+            "\$DefaultImpls.class",
+        "com/alexvanyo/composelife/ui/util/DesktopClipboardReader\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/util/DesktopClipboardReader\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "DesktopClipboardReader\$MetroContributionToComalexvanyocomposelifescopesuiScopeh3014.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "DesktopClipboardReader\$MetroContributionToComalexvanyocomposelifescopesuiScopeh3014" +
+            "\$DefaultImpls.class",
+        "com/alexvanyo/composelife/ui/util/DesktopClipboardWriter\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/util/DesktopClipboardWriter\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "DesktopClipboardWriter\$MetroContributionToComalexvanyocomposelifescopesuiScopeh3014.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "DesktopClipboardWriter\$MetroContributionToComalexvanyocomposelifescopesuiScopeh3014" +
+            "\$DefaultImpls.class",
+        "com/alexvanyo/composelife/ui/util/NonAndroidFakeClipboardReaderWriter\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "NonAndroidFakeClipboardReaderWriter\$MetroFactory\$Companion.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeUiUtilClipboardReaderWriterImpl" +
+            "Com_alexvanyo_composelife_scopes_UiScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeUiUtilDesktopClipboardReader" +
+            "Com_alexvanyo_composelife_scopes_UiScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeUiUtilDesktopClipboardWriter" +
+            "Com_alexvanyo_composelife_scopes_UiScopeKt.class",
     )
 }
 

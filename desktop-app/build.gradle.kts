@@ -37,6 +37,8 @@ lean {
         ":session-value",
         ":resource-state",
         ":database",
+        ":updatable",
+        ":data",
         ":navigation",
         ":preferences",
         ":algorithm",

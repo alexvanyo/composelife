@@ -6,8 +6,8 @@
 #   project-closed-world: 8
 #   project-cross-module: 12
 #   dependency-verified:  59
-#   external-runtime:     291
-#   total-hooked:         371
+#   external-runtime:     301
+#   total-hooked:         381
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -163,10 +163,12 @@ invokeinterface androidx/compose/ui/layout/LayoutCoordinates getSize-YbymL2g ()J
 invokeinterface androidx/compose/ui/layout/Measurable measure-BRTryo0 (J)Landroidx/compose/ui/layout/Placeable;
 invokeinterface androidx/compose/ui/layout/MeasureScope getLayoutDirection ()Landroidx/compose/ui/unit/LayoutDirection;
 invokeinterface androidx/compose/ui/layout/MeasureScope isLookingAhead ()Z
+invokeinterface androidx/compose/ui/platform/Clipboard setClipEntry (Landroidx/compose/ui/platform/ClipEntry;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 invokeinterface androidx/compose/ui/platform/ViewConfiguration getMaximumFlingVelocity ()F
 invokeinterface androidx/compose/ui/platform/ViewConfiguration getTouchSlop ()F
 invokeinterface androidx/navigationevent/NavigationEventDispatcherOwner getNavigationEventDispatcher ()Landroidx/navigationevent/NavigationEventDispatcher;
 invokeinterface com/livefront/sealedenum/SealedEnum getValues ()Ljava/util/List;
+invokeinterface dev/zacsweers/metro/Provider invoke ()Ljava/lang/Object;
 invokeinterface java/lang/Appendable append (C)Ljava/lang/Appendable;
 invokeinterface java/lang/CharSequence charAt (I)C
 invokeinterface java/lang/CharSequence length ()I
@@ -217,8 +219,10 @@ invokespecial androidx/compose/ui/node/PointerInputModifierNode interceptOutOfBo
 invokespecial androidx/compose/ui/node/PointerInputModifierNode onDensityChange ()V
 invokespecial androidx/compose/ui/node/PointerInputModifierNode onViewConfigurationChange ()V
 invokespecial androidx/compose/ui/node/PointerInputModifierNode sharePointerInputWithSiblings ()Z
+invokespecial androidx/compose/ui/platform/ClipEntry <init> (Ljava/lang/Object;)V
 invokespecial androidx/compose/ui/window/DialogProperties <init> (ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/navigationevent/NavigationEventInfo <init> ()V
+invokespecial java/awt/datatransfer/StringSelection <init> (Ljava/lang/String;)V
 invokespecial java/util/LinkedHashMap <init> ()V
 invokespecial java/util/LinkedHashMap <init> (I)V
 invokespecial java/util/concurrent/CancellationException <init> (Ljava/lang/String;)V
@@ -299,6 +303,7 @@ invokestatic androidx/compose/ui/layout/OnPlacedModifierKt onPlaced (Landroidx/c
 invokestatic androidx/compose/ui/layout/Placeable$PlacementScope place-70tqf50$default (Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;JFILjava/lang/Object;)V
 invokestatic androidx/compose/ui/node/CompositionLocalConsumerModifierNodeKt currentValueOf (Landroidx/compose/ui/node/CompositionLocalConsumerModifierNode;Landroidx/compose/runtime/CompositionLocal;)Ljava/lang/Object;
 invokestatic androidx/compose/ui/platform/CompositionLocalsKt getLocalViewConfiguration ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+invokestatic androidx/compose/ui/platform/PlatformClipboard_desktopKt getAwtClipboard (Landroidx/compose/ui/platform/Clipboard;)Ljava/awt/datatransfer/Clipboard;
 invokestatic androidx/compose/ui/text/TextRange getCollapsed-impl (J)Z
 invokestatic androidx/compose/ui/text/TextRange getMax-impl (J)I
 invokestatic androidx/compose/ui/text/TextRange getMin-impl (J)I
@@ -319,7 +324,10 @@ invokestatic kotlin/collections/MapsKt emptyMap ()Ljava/util/Map;
 invokestatic kotlin/collections/MapsKt mapCapacity (I)I
 invokestatic kotlin/collections/MapsKt putAll (Ljava/util/Map;[Lkotlin/Pair;)V
 invokestatic kotlin/collections/SetsKt emptySet ()Ljava/util/Set;
+invokestatic kotlin/io/CloseableKt closeFinally (Ljava/io/Closeable;Ljava/lang/Throwable;)V
+invokestatic kotlin/io/TextStreamsKt readText (Ljava/io/Reader;)Ljava/lang/String;
 invokestatic kotlin/jvm/internal/InlineMarker mark (I)V
+invokestatic kotlin/jvm/internal/Intrinsics checkNotNull (Ljava/lang/Object;)V
 invokestatic kotlin/text/CharsKt isWhitespace (C)Z
 invokestatic kotlin/text/StringsKt toDoubleOrNull (Ljava/lang/String;)Ljava/lang/Double;
 invokestatic kotlin/text/StringsKt toLongOrNull (Ljava/lang/String;)Ljava/lang/Long;
@@ -387,6 +395,8 @@ invokevirtual androidx/navigationevent/NavigationEventHistory getCurrentIndex ()
 invokevirtual androidx/navigationevent/NavigationEventHistory getMergedHistory ()Ljava/util/List;
 invokevirtual androidx/navigationevent/NavigationEventTransitionState$InProgress getLatestEvent ()Landroidx/navigationevent/NavigationEvent;
 invokevirtual androidx/navigationevent/compose/LocalNavigationEventDispatcherOwner getCurrent (Landroidx/compose/runtime/Composer;I)Landroidx/navigationevent/NavigationEventDispatcherOwner;
+invokevirtual java/awt/datatransfer/Clipboard getContents (Ljava/lang/Object;)Ljava/awt/datatransfer/Transferable;
+invokevirtual java/awt/datatransfer/DataFlavor getReaderForText (Ljava/awt/datatransfer/Transferable;)Ljava/io/Reader;
 invokevirtual java/lang/Double doubleValue ()D
 invokevirtual java/lang/Number floatValue ()F
 invokevirtual java/lang/Object hashCode ()I

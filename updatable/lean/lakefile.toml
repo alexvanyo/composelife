@@ -1,0 +1,27 @@
+name = "Updatable"
+version = "0.1.0"
+defaultTargets = ["Updatable"]
+moreLeanArgs = ["-M4096", "-j2"]
+
+[[lean_lib]]
+name = "Updatable"
+roots = [
+  "ComposeLife.Updatable.Model",
+  "ComposeLife.Updatable.Contract",
+  "models.UpdatableModel",
+  "proofs.UpdatableModelProofs",
+  "theorems.UpdatableModelTheorems",
+  "proofs.Mutations",
+  "JvmSemantics",
+  "AxiomAudit",
+]
+
+[[lean_lib]]
+name = "Jvm"
+srcDir = "../../jvm-lean"
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit", "Jvm.Coroutines"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]

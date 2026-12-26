@@ -32,7 +32,6 @@ import proofs.KotlinJvmEquiv.SettingsAndPreferencesWiringEquiv
 import proofs.KotlinJvmEquiv.CellUniversePaneEquiv
 import proofs.KotlinJvmEquiv.ComposeLifeAppEntryEquiv
 import proofs.KotlinJvmEquiv.AppStrings
-import proofs.KotlinJvmEquiv.DataModels
 import proofs.KotlinJvmEquiv.AppHelpersAndInfoItem
 import proofs.KotlinJvmEquiv.OverlayAndMeasurePolicies
 import proofs.KotlinJvmEquiv.OverlayAndActionCardLayoutBounds
@@ -40,6 +39,8 @@ import proofs.KotlinJvmEquiv.CellUniverseTransformFlow
 import proofs.KotlinJvmEquiv.DeserializationAndInfoCard
 import proofs.KotlinJvmEquiv.Wave9ACallablesClipboardAndBehavioralEquiv
 import proofs.KotlinJvmEquiv.Wave9BClipboardParserAndProgressIndicatorEquiv
+import proofs.KotlinJvmEquiv.Wave9CInteractiveCellUniverseStateEquiv
+import proofs.KotlinJvmEquiv.Wave9CGameOfLifeProgressIndicatorEquiv
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

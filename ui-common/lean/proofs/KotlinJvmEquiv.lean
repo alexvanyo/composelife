@@ -47,5 +47,6 @@ import proofs.KotlinJvmEquiv.AnchoredDragCoroutineCancellation
 import proofs.KotlinJvmEquiv.AnchoredDraggable2DKt
 import proofs.KotlinJvmEquiv.DragGestureAndNode
 import proofs.KotlinJvmEquiv.SizeAnimationModifier
+import proofs.KotlinJvmEquiv.ClipboardImpls
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode

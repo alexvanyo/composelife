@@ -27,8 +27,68 @@ plugins {
     alias(libs.plugins.convention.androidLibraryJacoco)
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "Data:static"
+    packageName = "com.alexvanyo.composelife.data"
+    leanDependencies.addAll(
+        ":lean-external-deps",
+        ":database",
+        ":algorithm",
+        ":updatable",
+    )
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/data/CellStateRepository.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImpl\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImpl\$MetroFactory.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImpl\$autosaveCellState\$2.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImpl\$convertCellStateToSaveableCellState\$2.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImpl\$getAutosavedCellState\$1.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImpl\$getAutosavedCellStates\$1.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImpl\$getCellStates\$1.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImpl\$pruneUnusedAutosavedCellStates\$2.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImpl.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImplBindings\$DefaultImpls.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImplBindings.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImplKt\$readCellStateFromFile\$2\$1\$1.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImplKt\$readCellStateFromFile\$2.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImplKt\$writeCellStateToFile\$2.class",
+        "com/alexvanyo/composelife/data/CellStateRepositoryImplKt.class",
+        "com/alexvanyo/composelife/data/OpenZip_jvmKt.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepository.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$MetroFactory.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$deletePatternCollection\$2.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$observePatternCollections\$1.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$powerableUpdatable\$1\$1.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$powerableUpdatable\$1\$2.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$powerableUpdatable\$1.class",
+        "com/alexvanyo/composelife/data/" +
+            "PatternCollectionRepositoryImpl\$synchronizeCellStateWithPatternCollection\$2.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$synchronizePatternCollection\$2\$1\$1.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$synchronizePatternCollection\$2\$2.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$synchronizePatternCollection\$2.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$synchronizePatternCollections\$1.class",
+        "com/alexvanyo/composelife/data/" +
+            "PatternCollectionRepositoryImpl\$synchronizePatternCollections\$2\$2\$1\$1.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$synchronizePatternCollections\$2\$2.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl\$update\$1.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImplBindings\$DefaultImpls.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImplBindings.class",
+        "com/alexvanyo/composelife/data/PatternCollectionRepositoryImplKt.class",
+        "com/alexvanyo/composelife/data/model/CellStateMetadata.class",
+        "com/alexvanyo/composelife/data/model/PatternCollection.class",
+        "com/alexvanyo/composelife/data/model/SaveableCellState.class",
+        "metro/hints/ComAlexvanyoComposelifeDataCellStateRepositoryImplBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeDataPatternCollectionRepositoryImplBindings" +
+            "Dev_zacsweers_metro_AppScopeKt.class",
+    )
 }
 
 metro {

@@ -43,6 +43,8 @@ lean {
         ":session-value",
         ":resource-state",
         ":database",
+        ":updatable",
+        ":data",
         ":lean-external-deps",
         ":navigation",
         ":parameterized-string",
@@ -52,10 +54,6 @@ lean {
         ":ui-mobile",
         ":ui-cells",
         ":ui-settings",
-    )
-    dependencyBytecodeClassPaths.addAll(
-        "com/alexvanyo/composelife/data/model/CellStateMetadata.class",
-        "com/alexvanyo/composelife/data/model/SaveableCellState.class",
     )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemKt.class",
@@ -251,6 +249,19 @@ lean {
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardKt.class",
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardKt\$CellUniverseInfoCard\$6\$1\$1\$2\$1.class",
         "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoItemStateKt.class",
+        // Wave 9C: InteractiveCellUniverseStateKt, ClipboardCellStateParser_nonAndroidKt$parseCellState$1,
+        // and GameOfLifeProgressIndicatorKt (+ coroutine closures)
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt.class",
+        "com/alexvanyo/composelife/ui/app/ClipboardCellStateParser_nonAndroidKt\$parseCellState\$1.class",
+        "com/alexvanyo/composelife/ui/app/component/GameOfLifeProgressIndicatorKt.class",
+        "com/alexvanyo/composelife/ui/app/component/" +
+            "GameOfLifeProgressIndicatorKt\$GameOfLifeProgressIndicator\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/component/" +
+            "GameOfLifeProgressIndicatorKt\$GameOfLifeProgressIndicatorForegroundEffect\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/component/" +
+            "GameOfLifeProgressIndicatorKt\$GameOfLifeProgressIndicatorForegroundEffect\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/component/" +
+            "GameOfLifeProgressIndicatorKt\$GameOfLifeProgressIndicatorForegroundEffect\$1\$1\$1\$1.class",
     )
 }
 
