@@ -19,6 +19,7 @@ plugins {
     alias(libs.plugins.convention.detekt)
     alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
+    alias(libs.plugins.metro)
 }
 
 lean {
@@ -31,6 +32,7 @@ lean {
         "androidx/compose/foundation/layout/PaddingNode.class",
         "androidx/compose/foundation/layout/RowColumnMeasurePolicyKt.class",
         "androidx/compose/foundation/layout/RowMeasurePolicy.class",
+        "androidx/compose/foundation/layout/SizeKt.class",
         "androidx/compose/foundation/layout/SizeNode.class",
         "androidx/compose/runtime/Composer\$Companion.class",
         "androidx/compose/runtime/RecomposeScopeImplKt.class",
@@ -67,6 +69,10 @@ lean {
         "androidx/compose/ui/unit/Velocity\$Companion.class",
         "androidx/compose/ui/unit/VelocityKt.class",
         "androidx/compose/ui/util/MathHelpersKt.class",
+        "dev/zacsweers/metro/internal/DoubleCheck.class",
+        "dev/zacsweers/metro/internal/GraphLifecycleState.class",
+        "dev/zacsweers/metro/internal/SetFactory.class",
+        "dev/zacsweers/metro/internal/SetFactory\$Builder.class",
         "kotlin/InitializedLazyImpl.class",
         "kotlin/KotlinNothingValueException.class",
         "kotlin/LazyKt.class",
@@ -91,6 +97,8 @@ lean {
         "kotlin/coroutines/jvm/internal/SpillingKt.class",
         "kotlin/math/MathKt.class",
         "kotlin/math/MathKt__MathJVMKt.class",
+        "kotlin/ranges/RangesKt.class",
+        "kotlin/ranges/RangesKt__RangesKt.class",
         "kotlinx/coroutines/sync/MutexImpl.class",
         "kotlinx/coroutines/sync/MutexKt.class",
     )

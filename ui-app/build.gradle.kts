@@ -150,6 +150,8 @@ lean {
             "InteractiveCellUniverseStateKt\$rememberInteractiveCellUniverseStateInternal" +
             "\$editingState\$1\$1\$onPaste\$1.class",
         "com/alexvanyo/composelife/ui/app/component/__GENERATED__CALLABLES__Kt.class",
+        "com/alexvanyo/composelife/ui/app/component/GameOfLifeProgressIndicator.class",
+        "com/alexvanyo/composelife/ui/app/ClipboardCellStateParser_nonAndroidKt.class",
         "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt\$rememberInteractiveCellUniverseStateInternal\$actionCardState\$4\$1.class",
         "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt\$rememberInteractiveCellUniverseStateInternal\$infoCardState\$1\$1.class",
         "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt\$rememberInteractiveCellUniverseStateInternal\$3\$1.class",

@@ -39,6 +39,7 @@ import proofs.KotlinJvmEquiv.OverlayAndActionCardLayoutBounds
 import proofs.KotlinJvmEquiv.CellUniverseTransformFlow
 import proofs.KotlinJvmEquiv.DeserializationAndInfoCard
 import proofs.KotlinJvmEquiv.Wave9ACallablesClipboardAndBehavioralEquiv
+import proofs.KotlinJvmEquiv.Wave9BClipboardParserAndProgressIndicatorEquiv
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

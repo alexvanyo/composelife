@@ -61,6 +61,15 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/parameterizedstring/ParameterizedString$BasicString",
   ]),
   -- Interfaces
+  ("com/alexvanyo/composelife/DesktopApplicationGraph", [
+    "com/alexvanyo/composelife/DesktopApplicationGraph$Impl",
+  ]),
+  ("com/alexvanyo/composelife/DesktopUiGraph", [
+    "com/alexvanyo/composelife/DesktopApplicationGraph$Impl$DesktopUiGraphImpl",
+  ]),
+  ("com/alexvanyo/composelife/DesktopUiGraph$Factory", [
+    "com/alexvanyo/composelife/DesktopApplicationGraph$Impl",
+  ]),
   ("com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers", [
     "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers",
   ]),

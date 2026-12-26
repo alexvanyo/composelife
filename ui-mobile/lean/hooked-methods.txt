@@ -5,8 +5,8 @@
 #   project-unverified:   2
 #   project-closed-world: 15
 #   project-cross-module: 22
-#   dependency-verified:  31
-#   external-runtime:     251
+#   dependency-verified:  42
+#   external-runtime:     240
 #   total-hooked:         321
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -59,6 +59,11 @@ invokevirtual com/alexvanyo/composelife/ui/util/ContentStatus$Disappearing getPr
 
 [dependency-verified]
 invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt fillMaxHeight$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt fillMaxSize$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt fillMaxWidth$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt height-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt size-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
@@ -76,6 +81,12 @@ invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functi
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/math/MathKt roundToInt (F)I [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt coerceAtLeast (FF)F [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt coerceAtLeast (II)I [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt coerceIn (FFF)F [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt coerceIn (Ljava/lang/Comparable;Lkotlin/ranges/ClosedRange;)Ljava/lang/Comparable; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt rangeTo (FF)Lkotlin/ranges/ClosedFloatingPointRange; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt rangeTo (Ljava/lang/Comparable;Ljava/lang/Comparable;)Lkotlin/ranges/ClosedRange; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenterVertically ()Landroidx/compose/ui/Alignment$Vertical; [verified-in:lean-external-deps, lean-dep]
@@ -203,11 +214,6 @@ invokestatic androidx/compose/foundation/layout/PaddingKt padding-qDBjuR0 (Landr
 invokestatic androidx/compose/foundation/layout/PaddingKt padding-qDBjuR0$default (Landroidx/compose/ui/Modifier;FFFFILjava/lang/Object;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/foundation/layout/RowKt rowMeasurePolicy (Landroidx/compose/foundation/layout/Arrangement$Horizontal;Landroidx/compose/ui/Alignment$Vertical;Landroidx/compose/runtime/Composer;I)Landroidx/compose/ui/layout/MeasurePolicy;
 invokestatic androidx/compose/foundation/layout/RowScope weight$default (Landroidx/compose/foundation/layout/RowScope;Landroidx/compose/ui/Modifier;FZILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt fillMaxHeight$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt fillMaxSize$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt fillMaxWidth$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt height-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt size-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/foundation/layout/SpacerKt Spacer (Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;I)V
 invokestatic androidx/compose/foundation/layout/WindowInsetsKt only-bOOhFvg (Landroidx/compose/foundation/layout/WindowInsets;I)Landroidx/compose/foundation/layout/WindowInsets;
 invokestatic androidx/compose/foundation/layout/WindowInsetsPaddingKt consumeWindowInsets (Landroidx/compose/ui/Modifier;Landroidx/compose/foundation/layout/WindowInsets;)Landroidx/compose/ui/Modifier;
@@ -282,12 +288,6 @@ invokestatic kotlin/collections/CollectionsKt lastOrNull (Ljava/util/List;)Ljava
 invokestatic kotlin/collections/MapsKt getValue (Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;
 invokestatic kotlin/collections/MapsKt mapCapacity (I)I
 invokestatic kotlin/jvm/internal/Intrinsics reifiedOperationMarker (ILjava/lang/String;)V
-invokestatic kotlin/ranges/RangesKt coerceAtLeast (FF)F
-invokestatic kotlin/ranges/RangesKt coerceAtLeast (II)I
-invokestatic kotlin/ranges/RangesKt coerceIn (FFF)F
-invokestatic kotlin/ranges/RangesKt coerceIn (Ljava/lang/Comparable;Lkotlin/ranges/ClosedRange;)Ljava/lang/Comparable;
-invokestatic kotlin/ranges/RangesKt rangeTo (FF)Lkotlin/ranges/ClosedFloatingPointRange;
-invokestatic kotlin/ranges/RangesKt rangeTo (Ljava/lang/Comparable;Ljava/lang/Comparable;)Lkotlin/ranges/ClosedRange;
 invokestatic kotlinx/coroutines/flow/FlowKt buffer$default (Lkotlinx/coroutines/flow/Flow;ILkotlinx/coroutines/channels/BufferOverflow;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 invokestatic kotlinx/coroutines/flow/FlowKt filterNotNull (Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;
 invokestatic kotlinx/serialization/SerializersKt serializer (Lkotlin/reflect/KType;)Lkotlinx/serialization/KSerializer;

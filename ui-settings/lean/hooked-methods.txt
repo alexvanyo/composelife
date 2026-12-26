@@ -5,8 +5,8 @@
 #   project-unverified:   1
 #   project-closed-world: 4
 #   project-cross-module: 25
-#   dependency-verified:  26
-#   external-runtime:     118
+#   dependency-verified:  31
+#   external-runtime:     113
 #   total-hooked:         174
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -50,6 +50,11 @@ invokevirtual com/alexvanyo/composelife/preferences/LoadedComposeLifePreferences
 
 [dependency-verified]
 invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt fillMaxSize$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt fillMaxWidth$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt height-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt sizeIn-qDBjuR0$default (Landroidx/compose/ui/Modifier;FFFFILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt width-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
@@ -121,11 +126,6 @@ invokestatic androidx/compose/foundation/layout/PaddingKt padding-3ABfNKs (Landr
 invokestatic androidx/compose/foundation/layout/PaddingKt padding-VpY3zN4$default (Landroidx/compose/ui/Modifier;FFILjava/lang/Object;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/foundation/layout/RowKt rowMeasurePolicy (Landroidx/compose/foundation/layout/Arrangement$Horizontal;Landroidx/compose/ui/Alignment$Vertical;Landroidx/compose/runtime/Composer;I)Landroidx/compose/ui/layout/MeasurePolicy;
 invokestatic androidx/compose/foundation/layout/RowScope weight$default (Landroidx/compose/foundation/layout/RowScope;Landroidx/compose/ui/Modifier;FZILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt fillMaxSize$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt fillMaxWidth$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt height-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt sizeIn-qDBjuR0$default (Landroidx/compose/ui/Modifier;FFFFILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt width-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/foundation/layout/WindowInsetsKt only-bOOhFvg (Landroidx/compose/foundation/layout/WindowInsets;I)Landroidx/compose/foundation/layout/WindowInsets;
 invokestatic androidx/compose/foundation/layout/WindowInsetsPaddingKt consumeWindowInsets (Landroidx/compose/ui/Modifier;Landroidx/compose/foundation/layout/PaddingValues;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/foundation/layout/WindowInsetsPaddingKt windowInsetsPadding (Landroidx/compose/ui/Modifier;Landroidx/compose/foundation/layout/WindowInsets;)Landroidx/compose/ui/Modifier;

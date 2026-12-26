@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  0
-#   external-runtime:     270
-#   total-hooked:         270
+#   external-runtime:     340
+#   total-hooked:         340
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -38,6 +38,7 @@ invokeinterface androidx/compose/runtime/SnapshotMutationPolicy equivalent (Ljav
 invokeinterface androidx/compose/runtime/SnapshotMutationPolicy merge (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 invokeinterface androidx/compose/ui/Alignment$Horizontal align (IILandroidx/compose/ui/unit/LayoutDirection;)I
 invokeinterface androidx/compose/ui/Alignment$Vertical align (II)I
+invokeinterface androidx/compose/ui/Modifier then (Landroidx/compose/ui/Modifier;)Landroidx/compose/ui/Modifier;
 invokeinterface androidx/compose/ui/graphics/colorspace/DoubleFunction invoke (D)D
 invokeinterface androidx/compose/ui/layout/IntrinsicMeasurable maxIntrinsicHeight (I)I
 invokeinterface androidx/compose/ui/layout/IntrinsicMeasurable maxIntrinsicWidth (I)I
@@ -55,19 +56,44 @@ invokeinterface androidx/compose/ui/node/ComposeUiNode setMeasurePolicy (Landroi
 invokeinterface androidx/compose/ui/node/ComposeUiNode setModifier (Landroidx/compose/ui/Modifier;)V
 invokeinterface androidx/compose/ui/node/ComposeUiNode setViewConfiguration (Landroidx/compose/ui/platform/ViewConfiguration;)V
 invokeinterface androidx/compose/ui/unit/Density roundToPx-0680j_4 (F)I
+invokeinterface dev/zacsweers/metro/Provider invoke ()Ljava/lang/Object;
+invokeinterface java/lang/AutoCloseable close ()V
 invokeinterface java/lang/Comparable compareTo (Ljava/lang/Object;)I
 invokeinterface java/util/Collection size ()I
 invokeinterface java/util/Comparator compare (Ljava/lang/Object;Ljava/lang/Object;)I
+invokeinterface java/util/List add (Ljava/lang/Object;)Z
 invokeinterface java/util/List get (I)Ljava/lang/Object;
 invokeinterface java/util/List isEmpty ()Z
+invokeinterface java/util/List iterator ()Ljava/util/Iterator;
 invokeinterface java/util/List size ()I
+invokeinterface java/util/Set add (Ljava/lang/Object;)Z
+invokeinterface java/util/Set addAll (Ljava/util/Collection;)Z
 invokeinterface kotlin/jvm/functions/Function0 invoke ()Ljava/lang/Object;
 invokeinterface kotlin/jvm/functions/Function1 invoke (Ljava/lang/Object;)Ljava/lang/Object;
 invokeinterface kotlin/jvm/functions/Function2 invoke (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+invokeinterface kotlin/ranges/ClosedRange contains (Ljava/lang/Comparable;)Z
+invokeinterface kotlin/ranges/OpenEndRange contains (Ljava/lang/Comparable;)Z
 invokeinterface kotlin/sequences/Sequence iterator ()Ljava/util/Iterator;
 invokeinterface kotlinx/coroutines/selects/SelectInstance selectInRegistrationPhase (Ljava/lang/Object;)V
 invokeinterface kotlinx/coroutines/sync/Mutex lock (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 invokeinterface kotlinx/coroutines/sync/Mutex unlock (Ljava/lang/Object;)V
+invokespecial androidx/compose/foundation/layout/SizeElement <init> (FFFFZLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial androidx/compose/foundation/layout/SizeElement <init> (FFFFZLkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial androidx/compose/foundation/layout/SizeKt$height-3ABfNKs$$inlined$debugInspectorInfo$1 <init> (F)V
+invokespecial androidx/compose/foundation/layout/SizeKt$heightIn-VpY3zN4$$inlined$debugInspectorInfo$1 <init> (FF)V
+invokespecial androidx/compose/foundation/layout/SizeKt$requiredHeight-3ABfNKs$$inlined$debugInspectorInfo$1 <init> (F)V
+invokespecial androidx/compose/foundation/layout/SizeKt$requiredHeightIn-VpY3zN4$$inlined$debugInspectorInfo$1 <init> (FF)V
+invokespecial androidx/compose/foundation/layout/SizeKt$requiredSize-3ABfNKs$$inlined$debugInspectorInfo$1 <init> (F)V
+invokespecial androidx/compose/foundation/layout/SizeKt$requiredSize-VpY3zN4$$inlined$debugInspectorInfo$1 <init> (FF)V
+invokespecial androidx/compose/foundation/layout/SizeKt$requiredSizeIn-qDBjuR0$$inlined$debugInspectorInfo$1 <init> (FFFF)V
+invokespecial androidx/compose/foundation/layout/SizeKt$requiredWidth-3ABfNKs$$inlined$debugInspectorInfo$1 <init> (F)V
+invokespecial androidx/compose/foundation/layout/SizeKt$requiredWidthIn-VpY3zN4$$inlined$debugInspectorInfo$1 <init> (FF)V
+invokespecial androidx/compose/foundation/layout/SizeKt$size-3ABfNKs$$inlined$debugInspectorInfo$1 <init> (F)V
+invokespecial androidx/compose/foundation/layout/SizeKt$size-VpY3zN4$$inlined$debugInspectorInfo$1 <init> (FF)V
+invokespecial androidx/compose/foundation/layout/SizeKt$sizeIn-qDBjuR0$$inlined$debugInspectorInfo$1 <init> (FFFF)V
+invokespecial androidx/compose/foundation/layout/SizeKt$width-3ABfNKs$$inlined$debugInspectorInfo$1 <init> (F)V
+invokespecial androidx/compose/foundation/layout/SizeKt$widthIn-VpY3zN4$$inlined$debugInspectorInfo$1 <init> (FF)V
+invokespecial androidx/compose/foundation/layout/UnspecifiedConstraintsElement <init> (FFLkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/runtime/Composer$Companion$Empty$1 <init> ()V
 invokespecial androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord <init> (JI)V
 invokespecial androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord <init> (JLjava/lang/Object;)V
@@ -83,6 +109,10 @@ invokespecial androidx/compose/ui/unit/Constraints$Companion <init> (Lkotlin/jvm
 invokespecial androidx/compose/ui/unit/Dp$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/ui/unit/DpOffset$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/ui/unit/IntRect$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial dev/zacsweers/metro/internal/BaseDoubleCheck <init> (Ldev/zacsweers/metro/Provider;)V
+invokespecial dev/zacsweers/metro/internal/DoubleCheck$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial dev/zacsweers/metro/internal/GraphChildren <init> ()V
+invokespecial dev/zacsweers/metro/internal/SetFactory$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial java/io/InvalidObjectException <init> (Ljava/lang/String;)V
 invokespecial java/lang/AssertionError <init> ()V
 invokespecial java/lang/Character <init> (C)V
@@ -96,6 +126,8 @@ invokespecial java/lang/Object toString ()Ljava/lang/String;
 invokespecial java/lang/RuntimeException <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 invokespecial java/lang/RuntimeException <init> (Ljava/lang/Throwable;)V
 invokespecial java/lang/Short <init> (S)V
+invokespecial java/util/concurrent/atomic/AtomicBoolean <init> (Z)V
+invokespecial java/util/concurrent/atomic/AtomicReference <init> (Ljava/lang/Object;)V
 invokespecial kotlin/LazyKt__LazyKt <init> ()V
 invokespecial kotlin/Result$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlin/SafePublicationLazyImpl$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -116,6 +148,13 @@ invokespecial kotlin/comparisons/ReversedComparator <init> (Ljava/util/Comparato
 invokespecial kotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsJvmKt <init> ()V
 invokespecial kotlin/jvm/internal/Ref$IntRef <init> ()V
 invokespecial kotlin/math/MathKt__MathHKt <init> ()V
+invokespecial kotlin/ranges/ClosedDoubleRange <init> (DD)V
+invokespecial kotlin/ranges/ClosedFloatRange <init> (FF)V
+invokespecial kotlin/ranges/ComparableOpenEndRange <init> (Ljava/lang/Comparable;Ljava/lang/Comparable;)V
+invokespecial kotlin/ranges/ComparableRange <init> (Ljava/lang/Comparable;Ljava/lang/Comparable;)V
+invokespecial kotlin/ranges/OpenEndDoubleRange <init> (DD)V
+invokespecial kotlin/ranges/OpenEndFloatRange <init> (FF)V
+invokespecial kotlin/ranges/RangesKt___RangesKt <init> ()V
 invokespecial kotlin/ranges/UIntRange <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlin/ranges/ULongRange <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlinx/coroutines/internal/Symbol <init> (Ljava/lang/String;)V
@@ -163,7 +202,13 @@ invokestatic androidx/compose/ui/internal/InlineClassHelperKt throwIllegalStateE
 invokestatic androidx/compose/ui/layout/MeasureScope layout$default (Landroidx/compose/ui/layout/MeasureScope;IILjava/util/Map;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Landroidx/compose/ui/layout/MeasureResult;
 invokestatic androidx/compose/ui/layout/Placeable$PlacementScope place$default (Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;IIFILjava/lang/Object;)V
 invokestatic androidx/compose/ui/layout/Placeable$PlacementScope placeRelative$default (Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;IIFILjava/lang/Object;)V
+invokestatic androidx/compose/ui/platform/InspectableValueKt getNoInspectorInfo ()Lkotlin/jvm/functions/Function1;
+invokestatic androidx/compose/ui/platform/InspectableValueKt isDebugInspectorInfoEnabled ()Z
+invokestatic androidx/compose/ui/unit/DpSize getHeight-D9Ej5fM (J)F
+invokestatic androidx/compose/ui/unit/DpSize getWidth-D9Ej5fM (J)F
 invokestatic androidx/compose/ui/unit/InlineClassHelperKt throwIllegalArgumentException (Ljava/lang/String;)V
+invokestatic dev/zacsweers/metro/internal/InstanceFactory box-impl (Ljava/lang/Object;)Ldev/zacsweers/metro/internal/InstanceFactory;
+invokestatic dev/zacsweers/metro/internal/MetroCollectionsKt presizedList (I)Ljava/util/List;
 invokestatic java/lang/Byte valueOf (B)Ljava/lang/Byte;
 invokestatic java/lang/Double isInfinite (D)Z
 invokestatic java/lang/Enum valueOf (Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
@@ -214,8 +259,13 @@ invokestatic java/lang/Math ulp (F)F
 invokestatic java/lang/String valueOf (J)Ljava/lang/String;
 invokestatic java/lang/String valueOf (Ljava/lang/Object;)Ljava/lang/String;
 invokestatic java/util/concurrent/atomic/AtomicReferenceFieldUpdater newUpdater (Ljava/lang/Class;Ljava/lang/Class;Ljava/lang/String;)Ljava/util/concurrent/atomic/AtomicReferenceFieldUpdater;
+invokestatic kotlin/ExceptionsKt addSuppressed (Ljava/lang/Throwable;Ljava/lang/Throwable;)V
 invokestatic kotlin/UShort constructor-impl (S)S
 invokestatic kotlin/collections/ArraysKt copyInto$default ([J[JIIIILjava/lang/Object;)[J
+invokestatic kotlin/collections/CollectionsKt addAll (Ljava/util/Collection;Ljava/lang/Iterable;)Z
+invokestatic kotlin/collections/SetsKt build (Ljava/util/Set;)Ljava/util/Set;
+invokestatic kotlin/collections/SetsKt createSetBuilder (I)Ljava/util/Set;
+invokestatic kotlin/collections/SetsKt emptySet ()Ljava/util/Set;
 invokestatic kotlin/coroutines/jvm/internal/DebugProbesKt probeCoroutineSuspended (Lkotlin/coroutines/Continuation;)V
 invokestatic kotlin/enums/EnumEntriesKt enumEntries ([Ljava/lang/Enum;)Lkotlin/enums/EnumEntries;
 invokestatic kotlin/jvm/internal/InlineMarker finallyEnd (I)V
@@ -233,6 +283,9 @@ invokestatic kotlinx/coroutines/DebugKt getASSERTIONS_ENABLED ()Z
 invokestatic kotlinx/coroutines/DebugStringsKt getHexAddress (Ljava/lang/Object;)Ljava/lang/String;
 invokevirtual androidx/compose/foundation/layout/CrossAxisAlignment align$org_jetbrains_compose_foundation_foundation_layout (IILandroidx/compose/ui/unit/LayoutDirection;Landroidx/compose/ui/layout/Placeable;I)I
 invokevirtual androidx/compose/foundation/layout/CrossAxisAlignment calculateAlignmentLinePosition$org_jetbrains_compose_foundation_foundation_layout (Landroidx/compose/ui/layout/Placeable;)Ljava/lang/Integer;
+invokevirtual androidx/compose/foundation/layout/FillElement$Companion height (F)Landroidx/compose/foundation/layout/FillElement;
+invokevirtual androidx/compose/foundation/layout/FillElement$Companion size (F)Landroidx/compose/foundation/layout/FillElement;
+invokevirtual androidx/compose/foundation/layout/FillElement$Companion width (F)Landroidx/compose/foundation/layout/FillElement;
 invokevirtual androidx/compose/foundation/layout/FlowLayoutData getFillCrossAxisFraction ()F
 invokevirtual androidx/compose/foundation/layout/IntrinsicMeasureBlocks HorizontalMaxHeight (Ljava/util/List;II)I
 invokevirtual androidx/compose/foundation/layout/IntrinsicMeasureBlocks HorizontalMaxWidth (Ljava/util/List;II)I
@@ -244,6 +297,9 @@ invokevirtual androidx/compose/foundation/layout/IntrinsicMeasureBlocks Vertical
 invokevirtual androidx/compose/foundation/layout/IntrinsicMeasureBlocks VerticalMinWidth (Ljava/util/List;II)I
 invokevirtual androidx/compose/foundation/layout/RowColumnParentData getCrossAxisAlignment ()Landroidx/compose/foundation/layout/CrossAxisAlignment;
 invokevirtual androidx/compose/foundation/layout/RowColumnParentData getFlowLayoutData ()Landroidx/compose/foundation/layout/FlowLayoutData;
+invokevirtual androidx/compose/foundation/layout/WrapContentElement$Companion height (Landroidx/compose/ui/Alignment$Vertical;Z)Landroidx/compose/foundation/layout/WrapContentElement;
+invokevirtual androidx/compose/foundation/layout/WrapContentElement$Companion size (Landroidx/compose/ui/Alignment;Z)Landroidx/compose/foundation/layout/WrapContentElement;
+invokevirtual androidx/compose/foundation/layout/WrapContentElement$Companion width (Landroidx/compose/ui/Alignment$Horizontal;Z)Landroidx/compose/foundation/layout/WrapContentElement;
 invokevirtual androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord getValue ()I
 invokevirtual androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord setNext$androidx_compose_runtime_runtime (Landroidx/compose/runtime/snapshots/StateRecord;)V
 invokevirtual androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord setValue (I)V
@@ -279,11 +335,25 @@ invokevirtual androidx/compose/ui/node/LayoutNode isDeactivated ()Z
 invokevirtual androidx/compose/ui/node/LayoutNode$Companion getConstructor$org_jetbrains_compose_ui_ui ()Lkotlin/jvm/functions/Function0;
 invokevirtual androidx/compose/ui/unit/Constraints$Companion fixed-JhjzzOo (II)J
 invokevirtual androidx/compose/ui/unit/Dp$Companion getUnspecified-D9Ej5fM ()F
+invokevirtual dev/zacsweers/metro/internal/DoubleCheck$Companion lazy (Ldev/zacsweers/metro/Provider;)Lkotlin/Lazy;
+invokevirtual dev/zacsweers/metro/internal/DoubleCheck$Companion provider (Ldev/zacsweers/metro/Provider;)Ldev/zacsweers/metro/Provider;
+invokevirtual dev/zacsweers/metro/internal/GraphChildren put (Ldev/zacsweers/metro/internal/GraphLifecycleState;Ljava/lang/Object;)V
+invokevirtual dev/zacsweers/metro/internal/GraphChildren remove (Ldev/zacsweers/metro/internal/GraphLifecycleState;)Ljava/lang/Object;
+invokevirtual dev/zacsweers/metro/internal/GraphChildren removeAll ()Ljava/util/List;
+invokevirtual dev/zacsweers/metro/internal/InstanceFactory$Companion invoke-NsuZmIE (Ljava/lang/Object;)Ljava/lang/Object;
+invokevirtual dev/zacsweers/metro/internal/SetFactory$Companion builder (II)Ldev/zacsweers/metro/internal/SetFactory$Builder;
+invokevirtual dev/zacsweers/metro/internal/SetFactory$Companion empty ()Ldev/zacsweers/metro/internal/Factory;
+invokevirtual dev/zacsweers/metro/internal/SetFactory$Companion singleton (Ldev/zacsweers/metro/Provider;)Ldev/zacsweers/metro/internal/Factory;
 invokevirtual java/lang/Object clone ()Ljava/lang/Object;
 invokevirtual java/lang/Object hashCode ()I
 invokevirtual java/lang/StringBuilder append (Ljava/lang/Object;)Ljava/lang/StringBuilder;
 invokevirtual java/lang/StringBuilder append (Z)Ljava/lang/StringBuilder;
 invokevirtual java/lang/Throwable hashCode ()I
+invokevirtual java/util/concurrent/atomic/AtomicBoolean compareAndSet (ZZ)Z
+invokevirtual java/util/concurrent/atomic/AtomicBoolean get ()Z
+invokevirtual java/util/concurrent/atomic/AtomicReference compareAndSet (Ljava/lang/Object;Ljava/lang/Object;)Z
+invokevirtual java/util/concurrent/atomic/AtomicReference get ()Ljava/lang/Object;
+invokevirtual java/util/concurrent/atomic/AtomicReference getAndSet (Ljava/lang/Object;)Ljava/lang/Object;
 invokevirtual java/util/concurrent/atomic/AtomicReferenceFieldUpdater compareAndSet (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
 invokevirtual java/util/concurrent/atomic/AtomicReferenceFieldUpdater get (Ljava/lang/Object;)Ljava/lang/Object;
 invokevirtual java/util/concurrent/atomic/AtomicReferenceFieldUpdater set (Ljava/lang/Object;Ljava/lang/Object;)V

@@ -66,6 +66,11 @@ lean {
             "ComposableSingletons\$MainKt\$_get_lambda__1161379260_\$lambda\$0\$1\$0\$\$inlined\$onDispose\$1.class",
         "com/alexvanyo/composelife/" +
             "ComposableSingletons\$MainKt\$_get_lambda__1161379260_\$lambda\$0\$5\$1\$0\$1\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/DesktopApplicationGraph\$DefaultImpls.class",
+        "com/alexvanyo/composelife/DesktopApplicationGraph\$Factory\$Impl.class",
+        "com/alexvanyo/composelife/DesktopApplicationGraph\$Impl.class",
+        "com/alexvanyo/composelife/DesktopApplicationGraph\$Impl\$DesktopUiGraphImpl.class",
+        "com/alexvanyo/composelife/DesktopUiGraph\$DefaultImpls.class",
     )
 }
 

@@ -5,8 +5,8 @@
 #   project-unverified:   1
 #   project-closed-world: 8
 #   project-cross-module: 12
-#   dependency-verified:  56
-#   external-runtime:     294
+#   dependency-verified:  59
+#   external-runtime:     291
 #   total-hooked:         371
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -41,6 +41,8 @@ invokestatic com/alexvanyo/composelife/geometry/RectExtensionsKt topStart (Landr
 
 [dependency-verified]
 invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt fillMaxSize$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/foundation/layout/SizeKt fillMaxWidth$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
@@ -79,6 +81,7 @@ invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()
 invokestatic kotlin/coroutines/jvm/internal/Boxing boxFloat (F)Ljava/lang/Float; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/Boxing boxInt (I)Ljava/lang/Integer; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt coerceAtLeast (II)I [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getTopStart ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
@@ -246,8 +249,6 @@ invokestatic androidx/compose/foundation/gestures/ForEachGestureKt awaitEachGest
 invokestatic androidx/compose/foundation/gestures/TapGestureDetectorKt awaitFirstDown (Landroidx/compose/ui/input/pointer/AwaitPointerEventScope;ZLandroidx/compose/ui/input/pointer/PointerEventPass;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 invokestatic androidx/compose/foundation/gestures/TapGestureDetectorKt awaitFirstDown$default (Landroidx/compose/ui/input/pointer/AwaitPointerEventScope;ZLandroidx/compose/ui/input/pointer/PointerEventPass;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 invokestatic androidx/compose/foundation/layout/BoxKt maybeCachedBoxMeasurePolicy (Landroidx/compose/ui/Alignment;Z)Landroidx/compose/ui/layout/MeasurePolicy;
-invokestatic androidx/compose/foundation/layout/SizeKt fillMaxSize$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-invokestatic androidx/compose/foundation/layout/SizeKt fillMaxWidth$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/foundation/layout/SpacerKt Spacer (Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;I)V
 invokestatic androidx/compose/foundation/layout/WindowInsetsKt WindowInsets (IIII)Landroidx/compose/foundation/layout/WindowInsets;
 invokestatic androidx/compose/foundation/layout/WindowInsetsKt WindowInsets-a9UjIt4 (FFFF)Landroidx/compose/foundation/layout/WindowInsets;
@@ -319,7 +320,6 @@ invokestatic kotlin/collections/MapsKt mapCapacity (I)I
 invokestatic kotlin/collections/MapsKt putAll (Ljava/util/Map;[Lkotlin/Pair;)V
 invokestatic kotlin/collections/SetsKt emptySet ()Ljava/util/Set;
 invokestatic kotlin/jvm/internal/InlineMarker mark (I)V
-invokestatic kotlin/ranges/RangesKt coerceAtLeast (II)I
 invokestatic kotlin/text/CharsKt isWhitespace (C)Z
 invokestatic kotlin/text/StringsKt toDoubleOrNull (Ljava/lang/String;)Ljava/lang/Double;
 invokestatic kotlin/text/StringsKt toLongOrNull (Ljava/lang/String;)Ljava/lang/Long;

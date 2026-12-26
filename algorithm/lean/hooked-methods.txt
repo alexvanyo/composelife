@@ -5,8 +5,8 @@
 #   project-unverified:   0
 #   project-closed-world: 7
 #   project-cross-module: 9
-#   dependency-verified:  38
-#   external-runtime:     176
+#   dependency-verified:  40
+#   external-runtime:     174
 #   total-hooked:         230
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -53,6 +53,8 @@ invokestatic kotlin/UInt toString-impl (I)Ljava/lang/String; [verified-in:lean-e
 invokestatic kotlin/ULong equals-impl (JLjava/lang/Object;)Z [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt coerceAtLeast (Ljava/lang/Comparable;Ljava/lang/Comparable;)Ljava/lang/Comparable; [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt until (II)Lkotlin/ranges/IntRange; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlinx/coroutines/sync/MutexKt Mutex$default (ZILjava/lang/Object;)Lkotlinx/coroutines/sync/Mutex; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/unit/IntOffset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
@@ -192,8 +194,6 @@ invokestatic kotlin/jvm/internal/CollectionToArray toArray (Ljava/util/Collectio
 invokestatic kotlin/jvm/internal/CollectionToArray toArray (Ljava/util/Collection;[Ljava/lang/Object;)[Ljava/lang/Object;
 invokestatic kotlin/jvm/internal/InlineMarker mark (I)V
 invokestatic kotlin/jvm/internal/Reflection getOrCreateKotlinClass (Ljava/lang/Class;)Lkotlin/reflect/KClass;
-invokestatic kotlin/ranges/RangesKt coerceAtLeast (Ljava/lang/Comparable;Ljava/lang/Comparable;)Ljava/lang/Comparable;
-invokestatic kotlin/ranges/RangesKt until (II)Lkotlin/ranges/IntRange;
 invokestatic kotlin/ranges/URangesKt coerceAtMost-eb3DHEI (JJ)J
 invokestatic kotlin/sequences/SequencesKt iterator (Lkotlin/jvm/functions/Function2;)Ljava/util/Iterator;
 invokestatic kotlin/sequences/SequencesKt map (Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function1;)Lkotlin/sequences/Sequence;

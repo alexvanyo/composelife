@@ -33,6 +33,8 @@ import proofs.KotlinJvmEquiv.ComposeLayoutMeasureAndModifiersEquiv
 import proofs.KotlinJvmEquiv.ComposeLayoutUniversalBoundsEquiv
 import proofs.KotlinJvmEquiv.ScDrfLazyAndMutexImplEquiv
 import proofs.KotlinJvmEquiv.ScDrfComposeSnapshotsEquiv
+import proofs.KotlinJvmEquiv.MetroRuntimeScDrfEquiv
+import proofs.KotlinJvmEquiv.ComposeSizeKtAndRangesEquiv
 
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 2048 in

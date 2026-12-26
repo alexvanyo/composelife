@@ -5,8 +5,8 @@
 #   project-unverified:   0
 #   project-closed-world: 0
 #   project-cross-module: 0
-#   dependency-verified:  13
-#   external-runtime:     26
+#   dependency-verified:  14
+#   external-runtime:     25
 #   total-hooked:         39
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -26,6 +26,7 @@ invokestatic androidx/compose/ui/unit/IntOffset box-impl (J)Landroidx/compose/ui
 invokestatic androidx/compose/ui/unit/IntOffset constructor-impl (J)J [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset getX-impl (J)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/ui/unit/IntOffset getY-impl (J)I [verified-in:lean-external-deps, lean-dep]
+invokestatic kotlin/ranges/RangesKt rangeTo (FF)Lkotlin/ranges/ClosedFloatingPointRange; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Offset unbox-impl ()J [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Rect getBottom ()F [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/geometry/Rect getLeft ()F [verified-in:lean-external-deps, lean-dep]
@@ -52,7 +53,6 @@ invokestatic androidx/savedstate/serialization/SavedStateEncoderKt encodeToSaved
 invokestatic kotlin/jvm/internal/Intrinsics needClassReification ()V
 invokestatic kotlin/jvm/internal/Intrinsics reifiedOperationMarker (ILjava/lang/String;)V
 invokestatic kotlin/jvm/internal/MagicApiIntrinsics voidMagicApiCall (Ljava/lang/Object;)V
-invokestatic kotlin/ranges/RangesKt rangeTo (FF)Lkotlin/ranges/ClosedFloatingPointRange;
 invokestatic kotlinx/serialization/SerializersKt serializer (Lkotlin/reflect/KType;)Lkotlinx/serialization/KSerializer;
 invokestatic kotlinx/serialization/builtins/BuiltinSerializersKt FloatArraySerializer ()Lkotlinx/serialization/KSerializer;
 invokestatic kotlinx/serialization/descriptors/SerialDescriptorsKt PrimitiveSerialDescriptor (Ljava/lang/String;Lkotlinx/serialization/descriptors/PrimitiveKind;)Lkotlinx/serialization/descriptors/SerialDescriptor;

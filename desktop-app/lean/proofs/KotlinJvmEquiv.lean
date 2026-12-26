@@ -18,6 +18,7 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.DesktopMainEquiv
 import proofs.KotlinJvmEquiv.DesktopMainHelpers
+import proofs.KotlinJvmEquiv.DesktopMetroDiGraphs
 import proofs.KotlinJvmEquiv.DesktopUpdatableLaunchers
 import proofs.KotlinJvmEquiv.DesktopUpdatablesAllCalled
 
