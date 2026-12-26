@@ -6,8 +6,8 @@
 #   project-closed-world: 15
 #   project-cross-module: 22
 #   dependency-verified:  27
-#   external-runtime:     261
-#   total-hooked:         327
+#   external-runtime:     254
+#   total-hooked:         320
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -168,7 +168,6 @@ invokespecial androidx/navigation3/scene/OverlayScene getMetadata ()Ljava/util/M
 invokespecial androidx/navigation3/scene/OverlayScene onRemove (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 invokespecial androidx/navigation3/scene/Scene getMetadata ()Ljava/util/Map;
 invokespecial com/livefront/sealedenum/SealedEnum compare (Ljava/lang/Object;Ljava/lang/Object;)I
-invokespecial java/lang/Object <init> ()V
 invokespecial java/util/LinkedHashMap <init> (I)V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlin/jvm/internal/FunctionReferenceImpl <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
@@ -272,12 +271,8 @@ invokestatic androidx/compose/ui/unit/DpKt DpSize-YgX7TsA (FF)J
 invokestatic androidx/compose/ui/unit/DpKt lerp-Md-fbLM (FFF)F
 invokestatic androidx/navigationevent/compose/NavigationEventHandlerKt NavigationBackHandler (Landroidx/navigationevent/compose/NavigationEventState;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rememberNavigationEventState (Landroidx/navigationevent/NavigationEventInfo;Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Landroidx/navigationevent/compose/NavigationEventState;
-invokestatic java/lang/Float compare (FF)I
-invokestatic java/lang/Float hashCode (F)I
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
-invokestatic java/lang/Math abs (F)F
 invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
-invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt dropLast (Ljava/util/List;I)Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt emptyList ()Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt getOrNull (Ljava/util/List;I)Ljava/lang/Object;
@@ -344,7 +339,5 @@ invokevirtual androidx/navigationevent/compose/LocalNavigationEventDispatcherOwn
 invokevirtual java/lang/Float floatValue ()F
 invokevirtual java/lang/Number floatValue ()F
 invokevirtual java/lang/Object hashCode ()I
-invokevirtual java/lang/String equals (Ljava/lang/Object;)Z
-invokevirtual java/lang/String hashCode ()I
 invokevirtual java/util/ArrayList add (Ljava/lang/Object;)Z
 invokevirtual kotlin/uuid/Uuid$Companion random ()Lkotlin/uuid/Uuid;

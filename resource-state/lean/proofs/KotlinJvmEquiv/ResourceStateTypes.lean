@@ -153,9 +153,7 @@ private theorem step_object_init_rs {hashObj fmtT collectRes emitRes}
       (.invokespecial "java/lang/Object" "<init>" "()V")
       ⟨pc, .heapRef addr :: rest, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, rest, locs, jh, hp⟩) := by
-  change (match jh.get? addr with
-    | some (.instance _ _) => Sum.inl (some (⟨pc + 1, rest, locs, jh, hp⟩ : JvmState))
-    | _ => Sum.inr none) = _
+  conv => lhs; whnf
   rw [hget]
 
 private theorem step_loading_init_rs {hashObj fmtT collectRes emitRes}

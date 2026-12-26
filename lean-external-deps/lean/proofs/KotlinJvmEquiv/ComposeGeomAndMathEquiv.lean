@@ -73,18 +73,14 @@ def cgmOffsetIsSpecified (packed : UInt64) : Bool :=
 def cgmOffsetIsUnspecified (packed : UInt64) : Bool :=
   (packed &&& 9223372034707292159) == 9205357640488583168
 
-def cgmJavaMathMinF32 (a b : Float32) : Float32 :=
-  if a.isNaN then a
-  else if a == 0.0 && b == 0.0 && b.toBits == 0x80000000 then b
-  else if a ≤ b then a else b
+abbrev cgmJavaMathMinF32 (a b : Float32) : Float32 :=
+  Jvm.mathMinF32 a b
 
-def cgmJavaMathMaxF32 (a b : Float32) : Float32 :=
-  if a.isNaN then a
-  else if a == 0.0 && b == 0.0 && a.toBits == 0x80000000 then b
-  else if a ≥ b then a else b
+abbrev cgmJavaMathMaxF32 (a b : Float32) : Float32 :=
+  Jvm.mathMaxF32 a b
 
-def cgmJavaMathAbsF32 (a : Float32) : Float32 :=
-  Float32.ofBits (a.toBits &&& 0x7FFFFFFF)
+abbrev cgmJavaMathAbsF32 (a : Float32) : Float32 :=
+  Jvm.mathAbsF32 a
 
 def cgmJavaMathRound (d : Float) : UInt64 :=
   if d.isNaN then 0 else Jvm.floatToI64 (d + 0.5).floor

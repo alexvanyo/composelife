@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  7
-#   external-runtime:     48
-#   total-hooked:         55
+#   external-runtime:     47
+#   total-hooked:         54
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -50,7 +50,6 @@ invokestatic androidx/compose/runtime/ComposerKt sourceInformationMarkerStart (L
 invokestatic androidx/compose/runtime/ComposerKt traceEventEnd ()V
 invokestatic androidx/compose/runtime/ComposerKt traceEventStart (IIILjava/lang/String;)V
 invokestatic androidx/compose/runtime/SnapshotStateKt produceState (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;
-invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt last (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/time/Duration getInWholeNanoseconds-impl (J)J
 invokestatic kotlin/time/Duration plus-LRDsOJo (JJ)J

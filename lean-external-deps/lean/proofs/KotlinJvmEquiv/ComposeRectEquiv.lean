@@ -60,35 +60,24 @@ def rectPosInf : Float32 := Float32.ofBits 2139095040
 def rectTwo : Float32 := Float32.ofBits 1073741824
 
 /-- Exact model of `java.lang.Float.floatToIntBits` (collapses all NaNs to `0x7fc00000`). -/
-def rectFloatToIntBits (f : Float32) : UInt32 :=
-  if f.isNaN then (0x7fc00000 : UInt32) else f.toBits
+abbrev rectFloatToIntBits (f : Float32) : UInt32 :=
+  Jvm.floatToIntBits f
 
 /-- Exact model of `java.lang.Float.compare(float, float)`. -/
-def rectFloatCompare (a b : Float32) : UInt32 :=
-  if a < b then (4294967295 : UInt32)
-  else if a > b then 1
-  else
-    let ba := rectFloatToIntBits a
-    let bb := rectFloatToIntBits b
-    if ba == bb then 0
-    else if ba.toBitVec.slt bb.toBitVec then (4294967295 : UInt32)
-    else 1
+abbrev rectFloatCompare (a b : Float32) : UInt32 :=
+  Jvm.floatCompare a b
 
 /-- Exact model of `java.lang.Math.min(float, float)`. -/
-def rectJavaMathMinF32 (a b : Float32) : Float32 :=
-  if a.isNaN then a
-  else if a == 0.0 && b == 0.0 && b.toBits == 0x80000000 then b
-  else if a ≤ b then a else b
+abbrev rectJavaMathMinF32 (a b : Float32) : Float32 :=
+  Jvm.mathMinF32 a b
 
 /-- Exact model of `java.lang.Math.max(float, float)`. -/
-def rectJavaMathMaxF32 (a b : Float32) : Float32 :=
-  if a.isNaN then a
-  else if a == 0.0 && b == 0.0 && a.toBits == 0x80000000 then b
-  else if a ≥ b then a else b
+abbrev rectJavaMathMaxF32 (a b : Float32) : Float32 :=
+  Jvm.mathMaxF32 a b
 
 /-- Exact model of `java.lang.Math.abs(float)`. -/
-def rectJavaMathAbsF32 (a : Float32) : Float32 :=
-  Float32.ofBits (a.toBits &&& 0x7FFFFFFF)
+abbrev rectJavaMathAbsF32 (a : Float32) : Float32 :=
+  Jvm.mathAbsF32 a
 
 /-- Fast finiteness predicate `(floatToRawIntBits(f) & 0x7FFFFFFF) < 0x7F800000`. -/
 def rectFastIsFinite (f : Float32) : Bool :=

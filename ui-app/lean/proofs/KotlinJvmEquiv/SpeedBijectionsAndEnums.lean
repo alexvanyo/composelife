@@ -27,8 +27,8 @@ set_option maxRecDepth 8000
 set_option maxHeartbeats 400000
 
 /-- Java `String.hashCode()` (`s[0]*31^(n-1) + ... + s[n-1]` mod 2^32). -/
-private def sbeStringHashCode (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0
+private abbrev sbeStringHashCode (s : String) : UInt32 :=
+  Jvm.javaStringHashCode s
 
 /-! ### Part 1: Slider Bijections (`GenerationsPerStepSliderBijection`,
     `TargetStepsPerSecondSliderBijection`) & `EditableSlider$1` (16 methods) -/

@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 2
 #   dependency-verified:  3
-#   external-runtime:     50
-#   total-hooked:         65
+#   external-runtime:     49
+#   total-hooked:         64
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -51,7 +51,6 @@ invokeinterface kotlin/jvm/functions/Function0 invoke ()Ljava/lang/Object;
 invokespecial androidx/navigationevent/NavigationEventDispatcher <init> (Landroidx/navigationevent/OnBackCompletedFallback;)V
 invokespecial androidx/tracing/wire/TraceDriver <init> (Landroidx/tracing/AbstractTraceSink;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial java/io/File <init> (Ljava/lang/String;)V
-invokespecial java/lang/Object <init> ()V
 invokespecial kotlin/KotlinNothingValueException <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlin/jvm/internal/FunctionReferenceImpl <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V

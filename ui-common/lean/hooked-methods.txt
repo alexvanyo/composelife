@@ -6,8 +6,8 @@
 #   project-closed-world: 8
 #   project-cross-module: 12
 #   dependency-verified:  37
-#   external-runtime:     321
-#   total-hooked:         379
+#   external-runtime:     311
+#   total-hooked:         369
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -197,8 +197,6 @@ invokespecial androidx/compose/ui/node/PointerInputModifierNode onViewConfigurat
 invokespecial androidx/compose/ui/node/PointerInputModifierNode sharePointerInputWithSiblings ()Z
 invokespecial androidx/compose/ui/window/DialogProperties <init> (ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/navigationevent/NavigationEventInfo <init> ()V
-invokespecial java/lang/Object <init> ()V
-invokespecial java/lang/UnsupportedOperationException <init> (Ljava/lang/String;)V
 invokespecial java/util/LinkedHashMap <init> ()V
 invokespecial java/util/LinkedHashMap <init> (I)V
 invokespecial java/util/concurrent/CancellationException <init> (Ljava/lang/String;)V
@@ -302,17 +300,10 @@ invokestatic androidx/compose/ui/unit/VelocityKt Velocity (FF)J
 invokestatic androidx/compose/ui/window/Dialog_skikoKt Dialog (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/NavigationEventHandlerKt NavigationBackHandler (Landroidx/navigationevent/compose/NavigationEventState;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rememberNavigationEventState (Landroidx/navigationevent/NavigationEventInfo;Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Landroidx/navigationevent/compose/NavigationEventState;
-invokestatic java/lang/Boolean hashCode (Z)I
-invokestatic java/lang/Double isNaN (D)Z
-invokestatic java/lang/Float compare (FF)I
-invokestatic java/lang/Float hashCode (F)I
-invokestatic java/lang/Float isNaN (F)Z
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
-invokestatic java/lang/Math abs (F)F
 invokestatic java/lang/Math atan2 (DD)D
 invokestatic kotlin/collections/ArraysKt sortedWith ([Ljava/lang/Object;Ljava/util/Comparator;)Ljava/util/List;
 invokestatic kotlin/collections/ArraysKt toList ([Ljava/lang/Object;)Ljava/util/List;
-invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt getOrNull (Ljava/util/List;I)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt toList (Ljava/lang/Iterable;)Ljava/util/List;
 invokestatic kotlin/collections/MapsKt build (Ljava/util/Map;)Ljava/util/Map;
@@ -397,6 +388,5 @@ invokevirtual androidx/navigationevent/compose/LocalNavigationEventDispatcherOwn
 invokevirtual java/lang/Double doubleValue ()D
 invokevirtual java/lang/Number floatValue ()F
 invokevirtual java/lang/Object hashCode ()I
-invokevirtual java/lang/StringBuilder toString ()Ljava/lang/String;
 invokevirtual kotlin/uuid/Uuid hashCode ()I
 invokevirtual kotlin/uuid/Uuid$Companion random ()Lkotlin/uuid/Uuid;

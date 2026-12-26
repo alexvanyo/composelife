@@ -114,9 +114,9 @@ def lookupGroupedSettings (grouped : List (SettingsCategoryKind × List Nat))
   | some (_, vs) => vs
   | none => []
 
-/-- Java `String.hashCode()` for ASCII/BMP strings (`h = h * 31 + c`). -/
-def javaStringHashCodeRaw (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0
+/-- Java `String.hashCode()` over UTF-16 code units. -/
+abbrev javaStringHashCodeRaw (s : String) : UInt32 :=
+  Jvm.javaStringHashCode s
 
 /-- Fast-path equivalent of `javaStringHashCodeRaw` for the 4 `SettingsCategory` sealed-enum names,
     avoiding repeated kernel `foldl` reduction during symbolic bytecode stepping. -/
@@ -828,6 +828,9 @@ private theorem valueOf_step_0_to_7 (name : String) :
       ⟨tgt, [], valueOfLocs name, settingsCatInitHeap, {}⟩ := by
   jvm_step_n 7
   rw [lookupswitch_step_with_handlers]
+  have hsh : Jvm.javaStringHashCode name = javaStringHashCode name := (javaStringHashCode_eq_raw name).symm
+  dsimp only [Jvm.stepInvokeVirtualGeneric]
+  rw [hsh]
   rfl
 
 private theorem valueOf_arm_8_to_40 (name : String) (h : (name == "SettingsCategory_FeatureFlags") = false) :

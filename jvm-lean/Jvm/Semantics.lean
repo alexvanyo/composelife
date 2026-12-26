@@ -513,6 +513,170 @@ def jvmI64Div (a b : UInt64) : Option UInt64 :=
 def jvmI64Rem (a b : UInt64) : Option UInt64 :=
   if b == 0 then none else some (UInt64.ofBitVec (a.toBitVec.srem b.toBitVec))
 
+/-- Computes `(r * 2^n) % b` via iterated doubling modulo `b`, keeping intermediate values `< 2 * b`. -/
+def mulPow2Mod (r b : Nat) : Nat → Nat
+  | 0 => r % b
+  | n + 1 => mulPow2Mod ((r % b) <<< 1) b n
+
+/-- Normalizes a nonzero positive remainder `(exp, rem)` (`0 < rem < 2^(mantBits + 1)`) back into
+IEEE 754 `(biasedExp, frac)` fields (`exp ≥ 1`, `bias` implicit). -/
+def normalizeRem (mantBits : Nat) : Nat → Nat → Nat × Nat
+  | exp, rem =>
+    if _ : exp ≤ 1 then
+      if rem ≥ (1 <<< mantBits) then (exp, rem &&& ((1 <<< mantBits) - 1))
+      else (0, rem)
+    else if rem ≥ (1 <<< mantBits) then
+      (exp, rem &&& ((1 <<< mantBits) - 1))
+    else
+      normalizeRem mantBits (exp - 1) (rem <<< 1)
+termination_by exp => exp
+
+/-- Exact JVMS §6.5 `frem` (`float` remainder, matching HotSpot / IEEE 754 truncated remainder `fmodf`). -/
+def frem32 (a b : Float32) : Float32 :=
+  if a.isNaN || b.isNaN || !a.isFinite || b == 0.0 then
+    Float32.ofBits 0x7FC00000
+  else if !b.isFinite || a == 0.0 then
+    a
+  else
+    let ba := a.toBits
+    let bb := b.toBits
+    let signA : UInt32 := ba >>> 31
+    let eA : Nat := ((ba >>> 23) &&& 0xFF).toNat
+    let fA : Nat := (ba &&& 0x7FFFFF).toNat
+    let eB : Nat := ((bb >>> 23) &&& 0xFF).toNat
+    let fB : Nat := (bb &&& 0x7FFFFF).toNat
+    let expA : Nat := if eA == 0 then 1 else eA
+    let sigA : Nat := if eA == 0 then fA else (1 <<< 23) ||| fA
+    let expB : Nat := if eB == 0 then 1 else eB
+    let sigB : Nat := if eB == 0 then fB else (1 <<< 23) ||| fB
+    if expA < expB then
+      a
+    else
+      let rem := mulPow2Mod sigA sigB (expA - expB)
+      if rem == 0 then
+        Float32.ofBits (signA <<< 31)
+      else
+        let (resE, resF) := normalizeRem 23 expB rem
+        Float32.ofBits ((signA <<< 31) ||| (UInt32.ofNat resE <<< 23) ||| UInt32.ofNat resF)
+
+/-- Exact JVMS §6.5 `drem` (`double` remainder, matching HotSpot / IEEE 754 truncated remainder `fmod`). -/
+def drem64 (a b : Float) : Float :=
+  if a.isNaN || b.isNaN || !a.isFinite || b == 0.0 then
+    Float.ofBits 0x7FF8000000000000
+  else if !b.isFinite || a == 0.0 then
+    a
+  else
+    let ba := a.toBits
+    let bb := b.toBits
+    let signA : UInt64 := ba >>> 63
+    let eA : Nat := ((ba >>> 52) &&& 0x7FF).toNat
+    let fA : Nat := (ba &&& 0xFFFFFFFFFFFFF).toNat
+    let eB : Nat := ((bb >>> 52) &&& 0x7FF).toNat
+    let fB : Nat := (bb &&& 0xFFFFFFFFFFFFF).toNat
+    let expA : Nat := if eA == 0 then 1 else eA
+    let sigA : Nat := if eA == 0 then fA else (1 <<< 52) ||| fA
+    let expB : Nat := if eB == 0 then 1 else eB
+    let sigB : Nat := if eB == 0 then fB else (1 <<< 52) ||| fB
+    if expA < expB then
+      a
+    else
+      let rem := mulPow2Mod sigA sigB (expA - expB)
+      if rem == 0 then
+        Float.ofBits (signA <<< 63)
+      else
+        let (resE, resF) := normalizeRem 52 expB rem
+        Float.ofBits ((signA <<< 63) ||| (UInt64.ofNat resE <<< 52) ||| UInt64.ofNat resF)
+
+/-- Exact `java.lang.Float.floatToIntBits` / `Float.hashCode(float)` (canonicalizes NaN to `0x7FC00000`). -/
+def floatToIntBits (f : Float32) : UInt32 :=
+  if f.isNaN then 0x7FC00000 else f.toBits
+
+/-- Exact `java.lang.Float.compare(float, float)` total ordering (`-1`, `0`, `1`). -/
+def floatCompare (a b : Float32) : UInt32 :=
+  if a < b then 4294967295
+  else if a > b then 1
+  else
+    let ba := floatToIntBits a
+    let bb := floatToIntBits b
+    if ba == bb then 0
+    else if ba.toBitVec.slt bb.toBitVec then 4294967295
+    else 1
+
+/-- Exact `java.lang.Double.doubleToLongBits` (canonicalizes NaN to `0x7FF8000000000000`). -/
+def doubleToLongBits (d : Float) : UInt64 :=
+  if d.isNaN then 0x7FF8000000000000 else d.toBits
+
+/-- Exact `java.lang.Double.hashCode(double)`. -/
+def doubleHashCode (d : Float) : UInt32 :=
+  let bits := doubleToLongBits d
+  (bits ^^^ (bits >>> 32)).toUInt32
+
+/-- Exact `java.lang.Double.compare(double, double)` total ordering (`-1`, `0`, `1`). -/
+def doubleCompare (a b : Float) : UInt32 :=
+  if a < b then 4294967295
+  else if a > b then 1
+  else
+    let ba := doubleToLongBits a
+    let bb := doubleToLongBits b
+    if ba == bb then 0
+    else if ba.toBitVec.slt bb.toBitVec then 4294967295
+    else 1
+
+/-- Exact `java.lang.Math.abs(float)` (clears IEEE 754 sign bit). -/
+def mathAbsF32 (a : Float32) : Float32 :=
+  Float32.ofBits (a.toBits &&& 0x7FFFFFFF)
+
+/-- Exact `java.lang.Math.min(float, float)` (propagates NaN and prefers `-0.0f` over `+0.0f`). -/
+def mathMinF32 (a b : Float32) : Float32 :=
+  if a.isNaN then a
+  else if b.isNaN then b
+  else if a == 0.0 && b == 0.0 && b.toBits == 0x80000000 then b
+  else if a <= b then a
+  else b
+
+/-- Exact `java.lang.Math.max(float, float)` (propagates NaN and prefers `+0.0f` over `-0.0f`). -/
+def mathMaxF32 (a b : Float32) : Float32 :=
+  if a.isNaN then a
+  else if b.isNaN then b
+  else if a == 0.0 && b == 0.0 && a.toBits == 0x80000000 then b
+  else if a >= b then a
+  else b
+
+/-- Exact `java.lang.Long.bitCount(long)` (SWAR population count). -/
+def longBitCount (v : UInt64) : UInt32 :=
+  let i : UInt64 := v - ((v >>> 1) &&& (0x5555555555555555 : UInt64))
+  let i : UInt64 := (i &&& (0x3333333333333333 : UInt64)) + ((i >>> 2) &&& (0x3333333333333333 : UInt64))
+  let i : UInt64 := (i + (i >>> 4)) &&& (0x0F0F0F0F0F0F0F0F : UInt64)
+  let i : UInt64 := i + (i >>> 8)
+  let i : UInt64 := i + (i >>> 16)
+  let i : UInt64 := i + (i >>> 32)
+  (i &&& (0x7F : UInt64)).toUInt32
+
+/-- Exact `java.lang.Long.numberOfTrailingZeros(long)`. -/
+def longNumberOfTrailingZeros (v : UInt64) : UInt32 :=
+  if v == 0 then 64
+  else
+    let (n, x) : Nat × UInt64 := if (v &&& (0xFFFFFFFF : UInt64)) == 0 then (32, v >>> 32) else (0, v)
+    let (n, x) : Nat × UInt64 := if (x &&& (0xFFFF : UInt64)) == 0 then (n + 16, x >>> 16) else (n, x)
+    let (n, x) : Nat × UInt64 := if (x &&& (0xFF : UInt64)) == 0 then (n + 8, x >>> 8) else (n, x)
+    let (n, x) : Nat × UInt64 := if (x &&& (0xF : UInt64)) == 0 then (n + 4, x >>> 4) else (n, x)
+    let (n, x) : Nat × UInt64 := if (x &&& (0x3 : UInt64)) == 0 then (n + 2, x >>> 2) else (n, x)
+    let n : Nat := if (x &&& (0x1 : UInt64)) == 0 then n + 1 else n
+    UInt32.ofNat n
+
+/-- Exact `java.lang.String.hashCode()` over UTF-16 code units (`h = 31 * h + u`), encoding
+supplementary Unicode scalar values as surrogate pairs. -/
+def javaStringHashCode (s : String) : UInt32 :=
+  s.toList.foldl (fun h c =>
+    let cp := c.toNat
+    if cp < 0x10000 then
+      h * 31 + UInt32.ofNat cp
+    else
+      let v := cp - 0x10000
+      let hi := 0xD800 + v / 0x400
+      let lo := 0xDC00 + v % 0x400
+      (h * 31 + UInt32.ofNat hi) * 31 + UInt32.ofNat lo) 0
+
 def tableswitchTarget (key : UInt32) (low : Int32) (targets : List Nat) (defaultTarget : Nat) : Nat :=
   let offset := key.toBitVec.toInt - low.toInt
   if 0 ≤ offset ∧ offset < targets.length then targets[offset.toNat]! else defaultTarget
@@ -949,6 +1113,14 @@ def stepInvokeVirtualGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
         .inl (some { st with pc := st.pc + 1, stack := .str buf :: rest })
       | _ => .inr none
     | _, _, _ => hooks.stepInvokeVirtual st cls method desc
+  | "java/lang/String" =>
+    match method, desc, st.stack with
+    | "hashCode", "()I", .str s :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i32 (javaStringHashCode s) :: rest })
+    | "equals", "(Ljava/lang/Object;)Z", other :: .str s :: rest =>
+      let eq := match other with | .str t => s == t | _ => false
+      .inl (some { st with pc := st.pc + 1, stack := .i32 (if eq then 1 else 0) :: rest })
+    | _, _, _ => hooks.stepInvokeVirtual st cls method desc
   | "java/lang/Object" =>
     match method, desc, st.stack with
     | "toString", "()Ljava/lang/String;", .str s :: rest =>
@@ -992,6 +1164,36 @@ def stepInvokeSpecialGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     | "<init>", _msg :: .uninit :: .uninit :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .allocRef "java/lang/IllegalStateException" :: rest })
     | _, _ => hooks.stepInvokeSpecial st cls method desc
+  | "java/lang/Object" =>
+    match method, desc, st.stack with
+    | "<init>", "()V", .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance _ _) => .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _ => hooks.stepInvokeSpecial st cls method desc
+    | "<init>", "()V", .allocRef _ :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | _, _, _ => hooks.stepInvokeSpecial st cls method desc
+  | "java/lang/UnsupportedOperationException" =>
+    match method, desc, st.stack with
+    | "<init>", "(Ljava/lang/String;)V",
+        _msg :: .allocRef "java/lang/UnsupportedOperationException" :: .allocRef "java/lang/UnsupportedOperationException" :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .allocRef "java/lang/UnsupportedOperationException" :: rest })
+    | "<init>", "(Ljava/lang/String;)V", _msg :: .uninit :: .uninit :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .allocRef "java/lang/UnsupportedOperationException" :: rest })
+    | _, _, _ => hooks.stepInvokeSpecial st cls method desc
+  | "java/lang/RuntimeException" =>
+    match method, desc, st.stack with
+    | "<init>", "()V",
+        .allocRef "java/lang/RuntimeException" :: .allocRef "java/lang/RuntimeException" :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .allocRef "java/lang/RuntimeException" :: rest })
+    | "<init>", "()V", .uninit :: .uninit :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .allocRef "java/lang/RuntimeException" :: rest })
+    | "<init>", "(Ljava/lang/String;)V",
+        _msg :: .allocRef "java/lang/RuntimeException" :: .allocRef "java/lang/RuntimeException" :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .allocRef "java/lang/RuntimeException" :: rest })
+    | "<init>", "(Ljava/lang/String;)V", _msg :: .uninit :: .uninit :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .allocRef "java/lang/RuntimeException" :: rest })
+    | _, _, _ => hooks.stepInvokeSpecial st cls method desc
   | "java/lang/StringBuilder" =>
     match method, desc, st.stack with
     | "<init>", "()V", .heapRef addr :: rest =>
@@ -1109,6 +1311,17 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
       match a.asI32? with
       | some va => .inl (some { st with pc := st.pc + 1, stack := .i32 (nlz32 va) :: rest })
       | none => .inr none
+    | "hashCode", "(I)I", a :: rest =>
+      match a.asI32? with
+      | some va => .inl (some { st with pc := st.pc + 1, stack := .i32 va :: rest })
+      | none => .inr none
+    | _, _, _ => hooks.stepInvokeStatic st cls method desc
+  | "java/lang/Character" =>
+    match method, desc, st.stack with
+    | "hashCode", "(C)I", a :: rest =>
+      match a.asI32? with
+      | some va => .inl (some { st with pc := st.pc + 1, stack := .i32 (va &&& 0xFFFF) :: rest })
+      | none => .inr none
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "java/lang/Long" =>
     match method, desc, st.stack with
@@ -1123,6 +1336,14 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
       | some va =>
         .inl (some { st with pc := st.pc + 1, stack := .i32 (va ^^^ (va >>> 32)).toUInt32 :: rest })
       | none => .inr none
+    | "bitCount", "(J)I", a :: rest =>
+      match a.asI64? with
+      | some va => .inl (some { st with pc := st.pc + 1, stack := .i32 (longBitCount va) :: rest })
+      | none => .inr none
+    | "numberOfTrailingZeros", "(J)I", a :: rest =>
+      match a.asI64? with
+      | some va => .inl (some { st with pc := st.pc + 1, stack := .i32 (longNumberOfTrailingZeros va) :: rest })
+      | none => .inr none
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "java/lang/Float" =>
     match method, desc, st.stack with
@@ -1134,6 +1355,37 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
       match a.asI32? with
       | some bits => .inl (some { st with pc := st.pc + 1, stack := .f32 (Float32.ofBits bits) :: rest })
       | none => .inr none
+    | "isNaN", "(F)Z", a :: rest =>
+      match a.asF32? with
+      | some f => .inl (some { st with pc := st.pc + 1, stack := .i32 (if f.isNaN then 1 else 0) :: rest })
+      | none => .inr none
+    | "hashCode", "(F)I", a :: rest =>
+      match a.asF32? with
+      | some f => .inl (some { st with pc := st.pc + 1, stack := .i32 (floatToIntBits f) :: rest })
+      | none => .inr none
+    | "compare", "(FF)I", b :: a :: rest =>
+      match a.asF32?, b.asF32? with
+      | some va, some vb => .inl (some { st with pc := st.pc + 1, stack := .i32 (floatCompare va vb) :: rest })
+      | _, _ => .inr none
+    | _, _, _ => hooks.stepInvokeStatic st cls method desc
+  | "java/lang/Double" =>
+    match method, desc, st.stack with
+    | "doubleToRawLongBits", "(D)J", a :: rest =>
+      match a.asF64? with
+      | some d => .inl (some { st with pc := st.pc + 1, stack := .i64 d.toBits :: rest })
+      | none => .inr none
+    | "isNaN", "(D)Z", a :: rest =>
+      match a.asF64? with
+      | some d => .inl (some { st with pc := st.pc + 1, stack := .i32 (if d.isNaN then 1 else 0) :: rest })
+      | none => .inr none
+    | "hashCode", "(D)I", a :: rest =>
+      match a.asF64? with
+      | some d => .inl (some { st with pc := st.pc + 1, stack := .i32 (doubleHashCode d) :: rest })
+      | none => .inr none
+    | "compare", "(DD)I", b :: a :: rest =>
+      match a.asF64?, b.asF64? with
+      | some va, some vb => .inl (some { st with pc := st.pc + 1, stack := .i32 (doubleCompare va vb) :: rest })
+      | _, _ => .inr none
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "java/lang/Math" =>
     match method, desc, st.stack with
@@ -1149,11 +1401,29 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
         let res : UInt64 := if va.toBitVec.slt 0#64 then -va else va
         .inl (some { st with pc := st.pc + 1, stack := .i64 res :: rest })
       | none => .inr none
+    | "abs", "(F)F", a :: rest =>
+      match a.asF32? with
+      | some va => .inl (some { st with pc := st.pc + 1, stack := .f32 (mathAbsF32 va) :: rest })
+      | none => .inr none
+    | "min", "(II)I", b :: a :: rest =>
+      match a.asI32?, b.asI32? with
+      | some va, some vb =>
+        let res : UInt32 := if va.toBitVec.slt vb.toBitVec then va else vb
+        .inl (some { st with pc := st.pc + 1, stack := .i32 res :: rest })
+      | _, _ => .inr none
     | "max", "(II)I", b :: a :: rest =>
       match a.asI32?, b.asI32? with
       | some va, some vb =>
         let res : UInt32 := if va.toBitVec.slt vb.toBitVec then vb else va
         .inl (some { st with pc := st.pc + 1, stack := .i32 res :: rest })
+      | _, _ => .inr none
+    | "min", "(FF)F", b :: a :: rest =>
+      match a.asF32?, b.asF32? with
+      | some va, some vb => .inl (some { st with pc := st.pc + 1, stack := .f32 (mathMinF32 va vb) :: rest })
+      | _, _ => .inr none
+    | "max", "(FF)F", b :: a :: rest =>
+      match a.asF32?, b.asF32? with
+      | some va, some vb => .inl (some { st with pc := st.pc + 1, stack := .f32 (mathMaxF32 va vb) :: rest })
       | _, _ => .inr none
     | "floor", "(D)D", a :: rest =>
       match a.asF64? with
@@ -1276,6 +1546,11 @@ def stepInvokeStaticGeneric {Ext Heap : Type} (hooks : JvmHooks Ext Heap)
     | "valueOf", "(Z)Ljava/lang/Boolean;", v :: rest =>
       match v.asI32? with
       | some x => .inl (some { st with pc := st.pc + 1, stack := .boxedBool (x != 0) :: rest })
+      | none => .inr none
+    | "hashCode", "(Z)I", a :: rest =>
+      match a.asI32? with
+      | some va =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 (if va != 0 then 1231 else 1237) :: rest })
       | none => .inr none
     | _, _, _ => hooks.stepInvokeStatic st cls method desc
   | "java/lang/String" =>
@@ -1858,6 +2133,13 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
       | some va, some vb => .inl (some { st with pc := st.pc + 1, stack := .f32 (va / vb) :: rest })
       | _, _ => .inr none
     | _ => .inr none
+  | .frem =>
+    match st.stack with
+    | b :: a :: rest =>
+      match a.asF32?, b.asF32? with
+      | some va, some vb => .inl (some { st with pc := st.pc + 1, stack := .f32 (frem32 va vb) :: rest })
+      | _, _ => .inr none
+    | _ => .inr none
   | .fneg =>
     match st.stack with
     | a :: rest =>
@@ -1915,6 +2197,13 @@ def stepInstr {Ext Heap : Type} (hooks : JvmHooks Ext Heap) (instr : JvmInstr) (
     | b :: a :: rest =>
       match a.asF64?, b.asF64? with
       | some va, some vb => .inl (some { st with pc := st.pc + 1, stack := .f64 (va / vb) :: rest })
+      | _, _ => .inr none
+    | _ => .inr none
+  | .drem =>
+    match st.stack with
+    | b :: a :: rest =>
+      match a.asF64?, b.asF64? with
+      | some va, some vb => .inl (some { st with pc := st.pc + 1, stack := .f64 (drem64 va vb) :: rest })
       | _, _ => .inr none
     | _ => .inr none
   | .dneg =>

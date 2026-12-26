@@ -77,6 +77,13 @@ abstract class LeanExtension @Inject constructor(objects: ObjectFactory) {
      */
     abstract val leanDependencies: ListProperty<String>
 
+    /**
+     * Enables SC-DRF concurrency lifting (`--allow-concurrency` on `script/jvm-bytecode2lean.py`),
+     * permitting `monitorenter`/`monitorexit` and `ACC_SYNCHRONIZED` methods and emitting
+     * volatile/final/synchronized field metadata into `KotlinJvmBytecode.lean`.
+     */
+    abstract val allowConcurrency: Property<Boolean>
+
     val entries: NamedDomainObjectContainer<LeanCodegenEntry> =
         objects.domainObjectContainer(LeanCodegenEntry::class.java)
 
@@ -683,6 +690,9 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
     @get:Input
     abstract val kotlinUnliftedMethods: ListProperty<String>
 
+    @get:Input
+    abstract val allowConcurrency: Property<Boolean>
+
     /** Extra-project dependency `.class` paths extracted from [dependencyClasspath] JARs. */
     @get:Input
     abstract val dependencyClassPathSpecs: ListProperty<String>
@@ -771,6 +781,18 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
         )
         check(existingClassFiles.isNotEmpty() || allKotlinClassFiles.isNotEmpty()) {
             "Expected compiled JVM .class files in classFiles, kotlinClassFiles, or dependencyBytecodeClassPaths."
+        }
+
+        // Rebuild all `Jvm.*` roots (including optional ones like `Jvm.Coroutines` and `Jvm.Concurrency` that may
+        // not be imported by the module's default `verifyLean` target) so proof submodules never load stale oleans.
+        val lakefileToml = File(workDir, "lakefile.toml")
+        if (lakefileToml.isFile && lakefileToml.readText().contains("""name = "Jvm"""")) {
+            execOperations.exec {
+                workingDir = workDir
+                environment("ELAN_NO_OVERRIDE_NOTICE", "1")
+                environment("LEAN_NUM_THREADS", leanThreads.get().toString())
+                commandLine("lake", "build", "--wfail", "Jvm")
+            }
         }
 
         if (existingClassFiles.isNotEmpty()) {
@@ -907,6 +929,7 @@ abstract class VerifyLeanJvmBytecodeTask @Inject constructor(private val execOpe
                 add(method)
             }
             if (target.qualifyNames) add("--qualify-names")
+            if (allowConcurrency.getOrElse(false)) add("--allow-concurrency")
             add("-o")
             add(liftedLeanFile.absolutePath)
         }

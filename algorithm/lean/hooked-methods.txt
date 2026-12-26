@@ -6,8 +6,8 @@
 #   project-closed-world: 7
 #   project-cross-module: 9
 #   dependency-verified:  33
-#   external-runtime:     202
-#   total-hooked:         251
+#   external-runtime:     181
+#   total-hooked:         230
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -126,9 +126,6 @@ invokeinterface kotlinx/serialization/encoding/CompositeEncoder encodeSerializab
 invokeinterface kotlinx/serialization/encoding/CompositeEncoder endStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)V
 invokeinterface kotlinx/serialization/encoding/Decoder beginStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeDecoder;
 invokeinterface kotlinx/serialization/encoding/Encoder beginStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeEncoder;
-invokespecial java/lang/Object <init> ()V
-invokespecial java/lang/RuntimeException <init> (Ljava/lang/String;)V
-invokespecial java/lang/UnsupportedOperationException <init> (Ljava/lang/String;)V
 invokespecial java/util/HashSet <init> ()V
 invokespecial java/util/HashSet <init> (I)V
 invokespecial java/util/LinkedHashMap <init> ()V
@@ -158,22 +155,12 @@ invokestatic androidx/compose/runtime/SnapshotStateKt referentialEqualityPolicy 
 invokestatic androidx/compose/runtime/SnapshotStateKt snapshotFlow (Lkotlin/jvm/functions/Function0;)Lkotlinx/coroutines/flow/Flow;
 invokestatic androidx/compose/runtime/saveable/RememberSerializableKt rememberSerializable ([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;
 invokestatic androidx/compose/runtime/snapshots/Snapshot$Companion takeMutableSnapshot$default (Landroidx/compose/runtime/snapshots/Snapshot$Companion;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Landroidx/compose/runtime/snapshots/MutableSnapshot;
-invokestatic java/lang/Boolean hashCode (Z)I
-invokestatic java/lang/Double compare (DD)I
-invokestatic java/lang/Double hashCode (D)I
 invokestatic java/lang/Double valueOf (D)Ljava/lang/Double;
-invokestatic java/lang/Integer hashCode (I)I
-invokestatic java/lang/Long bitCount (J)I
-invokestatic java/lang/Long numberOfTrailingZeros (J)I
 invokestatic java/lang/Long valueOf (J)Ljava/lang/Long;
 invokestatic java/util/Arrays copyOf ([II)[I
 invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
-invokestatic kotlin/UByteArray getSize-impl ([B)I
-invokestatic kotlin/UByteArray set-VurrAj0 ([BIB)V
 invokestatic kotlin/UInt toString-impl (I)Ljava/lang/String;
 invokestatic kotlin/UIntArray constructor-impl ([I)[I
-invokestatic kotlin/UIntArray getSize-impl ([I)I
-invokestatic kotlin/UIntArray set-VXSXFK8 ([III)V
 invokestatic kotlin/ULong equals-impl (JLjava/lang/Object;)Z
 invokestatic kotlin/ULongArray constructor-impl (I)[J
 invokestatic kotlin/ULongArray get-s-VKNKU ([JI)J
@@ -183,7 +170,6 @@ invokestatic kotlin/collections/ArraysKt asSequence ([Ljava/lang/Object;)Lkotlin
 invokestatic kotlin/collections/ArraysKt copyInto ([I[IIII)[I
 invokestatic kotlin/collections/CollectionsKt addAll (Ljava/util/Collection;Ljava/lang/Iterable;)Z
 invokestatic kotlin/collections/CollectionsKt asSequence (Ljava/lang/Iterable;)Lkotlin/sequences/Sequence;
-invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt drop (Ljava/lang/Iterable;I)Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt emptyList ()Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt first (Ljava/util/List;)Ljava/lang/Object;
@@ -197,7 +183,6 @@ invokestatic kotlin/collections/CollectionsKt plus (Ljava/util/Collection;Ljava/
 invokestatic kotlin/collections/CollectionsKt subtract (Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/Set;
 invokestatic kotlin/collections/CollectionsKt throwCountOverflow ()V
 invokestatic kotlin/collections/CollectionsKt throwIndexOverflow ()V
-invokestatic kotlin/collections/CollectionsKt toSet (Ljava/lang/Iterable;)Ljava/util/Set;
 invokestatic kotlin/collections/CollectionsKt union (Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/Set;
 invokestatic kotlin/collections/SetsKt emptySet ()Ljava/util/Set;
 invokestatic kotlin/collections/SetsKt minus (Ljava/util/Set;Ljava/lang/Object;)Ljava/util/Set;
@@ -212,8 +197,6 @@ invokestatic kotlin/ranges/URangesKt coerceAtMost-eb3DHEI (JJ)J
 invokestatic kotlin/sequences/SequencesKt iterator (Lkotlin/jvm/functions/Function2;)Ljava/util/Iterator;
 invokestatic kotlin/sequences/SequencesKt map (Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function1;)Lkotlin/sequences/Sequence;
 invokestatic kotlin/sequences/SequencesKt toList (Lkotlin/sequences/Sequence;)Ljava/util/List;
-invokestatic kotlin/text/StringsKt decodeToString ([B)Ljava/lang/String;
-invokestatic kotlin/text/StringsKt encodeToByteArray (Ljava/lang/String;)[B
 invokestatic kotlin/text/StringsKt split$default (Ljava/lang/CharSequence;[Ljava/lang/String;ZIILjava/lang/Object;)Ljava/util/List;
 invokestatic kotlin/text/StringsKt trimMargin$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
 invokestatic kotlin/time/Duration box-impl (J)Lkotlin/time/Duration;
@@ -254,10 +237,6 @@ invokevirtual androidx/compose/runtime/snapshots/SnapshotApplyResult check ()V
 invokevirtual androidx/compose/ui/unit/IntRect$Companion getZero ()Landroidx/compose/ui/unit/IntRect;
 invokevirtual java/lang/Number doubleValue ()D
 invokevirtual java/lang/Object hashCode ()I
-invokevirtual java/lang/String equals (Ljava/lang/Object;)Z
-invokevirtual java/lang/String hashCode ()I
-invokevirtual java/lang/StringBuilder append (I)Ljava/lang/StringBuilder;
-invokevirtual java/lang/StringBuilder toString ()Ljava/lang/String;
 invokevirtual java/util/ArrayList add (Ljava/lang/Object;)Z
 invokevirtual java/util/HashSet add (Ljava/lang/Object;)Z
 invokevirtual kotlin/collections/IntIterator nextInt ()I

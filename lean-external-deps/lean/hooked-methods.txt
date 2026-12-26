@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  0
-#   external-runtime:     94
-#   total-hooked:         94
+#   external-runtime:     82
+#   total-hooked:         82
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -51,7 +51,6 @@ invokespecial java/lang/Enum <init> (Ljava/lang/String;I)V
 invokespecial java/lang/Float <init> (F)V
 invokespecial java/lang/Integer <init> (I)V
 invokespecial java/lang/Long <init> (J)V
-invokespecial java/lang/Object <init> ()V
 invokespecial java/lang/Short <init> (S)V
 invokespecial kotlin/KotlinNothingValueException <init> ()V
 invokespecial kotlin/NotImplementedError <init> (Ljava/lang/String;)V
@@ -70,16 +69,7 @@ invokestatic androidx/compose/ui/graphics/colorspace/ColorSpaceKt connect-YBCOT_
 invokestatic androidx/compose/ui/internal/InlineClassHelperKt throwIllegalStateException (Ljava/lang/String;)V
 invokestatic androidx/compose/ui/unit/InlineClassHelperKt throwIllegalArgumentException (Ljava/lang/String;)V
 invokestatic java/lang/Byte valueOf (B)Ljava/lang/Byte;
-invokestatic java/lang/Double doubleToRawLongBits (D)J
 invokestatic java/lang/Enum valueOf (Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
-invokestatic java/lang/Float compare (FF)I
-invokestatic java/lang/Float hashCode (F)I
-invokestatic java/lang/Float isNaN (F)Z
-invokestatic java/lang/Integer hashCode (I)I
-invokestatic java/lang/Math abs (F)F
-invokestatic java/lang/Math max (FF)F
-invokestatic java/lang/Math min (FF)F
-invokestatic java/lang/Math min (II)I
 invokestatic java/lang/Math round (D)J
 invokestatic java/lang/Math round (F)I
 invokestatic kotlin/Result constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
@@ -112,6 +102,4 @@ invokevirtual androidx/compose/ui/node/LayoutNode isDeactivated ()Z
 invokevirtual androidx/compose/ui/node/LayoutNode$Companion getConstructor$org_jetbrains_compose_ui_ui ()Lkotlin/jvm/functions/Function0;
 invokevirtual java/lang/Object clone ()Ljava/lang/Object;
 invokevirtual java/lang/Object hashCode ()I
-invokevirtual java/lang/StringBuilder append (C)Ljava/lang/StringBuilder;
 invokevirtual java/lang/StringBuilder append (Ljava/lang/Object;)Ljava/lang/StringBuilder;
-invokevirtual java/lang/StringBuilder toString ()Ljava/lang/String;

@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  10
-#   external-runtime:     30
-#   total-hooked:         40
+#   external-runtime:     29
+#   total-hooked:         39
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -42,7 +42,6 @@ invokeinterface kotlinx/serialization/KSerializer getDescriptor ()Lkotlinx/seria
 invokeinterface kotlinx/serialization/KSerializer serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
 invokeinterface kotlinx/serialization/encoding/Decoder decodeLong ()J
 invokeinterface kotlinx/serialization/encoding/Encoder encodeLong (J)V
-invokespecial java/lang/Object <init> ()V
 invokespecial kotlin/jvm/internal/FunctionReferenceImpl <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 invokestatic androidx/compose/runtime/saveable/SaverKt Saver (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Landroidx/compose/runtime/saveable/Saver;
 invokestatic androidx/compose/ui/geometry/Offset box-impl (J)Landroidx/compose/ui/geometry/Offset;

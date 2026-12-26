@@ -862,6 +862,124 @@ private fun addExtendedJvmCases(cases: MutableList<DiffCase>) {
             expected = ExpectedOutcome.I64(diffF32ToLong(f.toRawBits())),
         )
     }
+    addWave7FremAndBuiltinsCases(cases)
+}
+
+private data class PrimitiveLongSample(val i: Int, val b: Boolean, val c: Int, val x: Long, val y: Int)
+
+private fun addWave7FremAndBuiltinsCases(cases: MutableList<DiffCase>) {
+    for ((a, b) in listOf(
+        5.5f to 2.0f,
+        -5.5f to 2.0f,
+        5.5f to -2.0f,
+        -2.0f to 2.0f,
+        1.0f to 3.0f,
+        2.5f to 3.0f,
+        Float.MAX_VALUE to Float.MIN_VALUE,
+        Float.MAX_VALUE to 3.0f,
+        (3.0f * Float.MIN_VALUE) to (2.0f * Float.MIN_VALUE),
+        -0.0f to 2.0f,
+        1.0f to Float.POSITIVE_INFINITY,
+        -1.0f to Float.NEGATIVE_INFINITY,
+        1.0f to 0.0f,
+        1.0f to -0.0f,
+        Float.POSITIVE_INFINITY to 2.0f,
+        Float.NaN to 2.0f,
+        2.0f to Float.NaN,
+    )) {
+        cases += DiffCase(
+            label = "frem($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffFremBits_prog",
+            args = listOf(LeanVal.I32(a.toRawBits()), LeanVal.I32(b.toRawBits())),
+            expected = f32BitsOutcome(diffFremBits(a.toRawBits(), b.toRawBits())),
+        )
+    }
+    for ((a, b) in listOf(
+        5.5 to 2.0,
+        -5.5 to 2.0,
+        -2.0 to 2.0,
+        1.0 to 3.0,
+        Double.MAX_VALUE to Double.MIN_VALUE,
+        Double.MAX_VALUE to 3.0,
+        (3.0 * Double.MIN_VALUE) to (2.0 * Double.MIN_VALUE),
+        -0.0 to 2.0,
+        1.0 to Double.POSITIVE_INFINITY,
+        1.0 to 0.0,
+        Double.POSITIVE_INFINITY to 2.0,
+        Double.NaN to 2.0,
+    )) {
+        val res = diffDrem(a, b)
+        cases += DiffCase(
+            label = "drem($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffDrem_prog",
+            args = listOf(LeanVal.F64(a), LeanVal.F64(b)),
+            expected = ExpectedOutcome.F64Bits(res.toRawBits(), res.isNaN()),
+        )
+    }
+    for ((a, b) in listOf(
+        0.0f to -0.0f,
+        -0.0f to 0.0f,
+        -1.5f to 2.5f,
+        Float.NaN to Float.POSITIVE_INFINITY,
+        Float.NaN to Float.NaN,
+        Float.NEGATIVE_INFINITY to Float.NaN,
+        java.lang.Float.intBitsToFloat(0x7FC00001) to 0.0f,
+    )) {
+        cases += DiffCase(
+            label = "floatBuiltins($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffFloatBuiltins_prog",
+            args = listOf(LeanVal.I32(a.toRawBits()), LeanVal.I32(b.toRawBits())),
+            expected = ExpectedOutcome.I32(diffFloatBuiltins(a.toRawBits(), b.toRawBits())),
+        )
+    }
+    for ((a, b) in listOf(
+        0.0 to -0.0,
+        -0.0 to 0.0,
+        -1.5 to 2.5,
+        Double.NaN to Double.POSITIVE_INFINITY,
+        Double.NaN to Double.NaN,
+        Double.NEGATIVE_INFINITY to Double.NaN,
+    )) {
+        cases += DiffCase(
+            label = "doubleBuiltins($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffDoubleBuiltins_prog",
+            args = listOf(LeanVal.F64(a), LeanVal.F64(b)),
+            expected = ExpectedOutcome.I32(diffDoubleBuiltins(a, b)),
+        )
+    }
+    for (s in listOf(
+        PrimitiveLongSample(42, true, 'A'.code, 0L, -10),
+        PrimitiveLongSample(Int.MIN_VALUE, false, 0xFFFF, -1L, Int.MAX_VALUE),
+        PrimitiveLongSample(0, true, 0, 0x0000000800000000L, 0),
+        PrimitiveLongSample(-7, false, 'z'.code, Long.MIN_VALUE, -9),
+    )) {
+        cases += DiffCase(
+            label = "primitiveAndLongBuiltins(${s.i},${s.b},${s.c},${s.x},${s.y})",
+            progName = "JvmDifferentialFixturesKt_diffPrimitiveAndLongBuiltins_prog",
+            args = listOf(
+                LeanVal.I32(s.i),
+                LeanVal.I32(if (s.b) 1 else 0),
+                LeanVal.I32(s.c),
+                LeanVal.I64(s.x),
+                LeanVal.I32(s.y),
+            ),
+            expected = ExpectedOutcome.I32(diffPrimitiveAndLongBuiltins(s.i, s.b, s.c, s.x, s.y)),
+        )
+    }
+    for ((a, b) in listOf(
+        "" to "",
+        "ComposeLife" to "ComposeLife",
+        "ComposeLife" to "Other",
+        "Hello, λ! 😀" to "Hello, λ! 😀",
+        "Hello, λ! 😀" to "Hello, λ!",
+    )) {
+        cases += DiffCase(
+            label = "stringHashAndEquals($a,$b)",
+            progName = "JvmDifferentialFixturesKt_diffStringHashAndEquals_prog",
+            args = listOf(LeanVal.Str(a), LeanVal.Str(b)),
+            expected = ExpectedOutcome.I32(diffStringHashAndEquals(a, b)),
+        )
+    }
 }
 
 private fun buildDifferentialLeanDriver(cases: List<DiffCase>): String = buildString {

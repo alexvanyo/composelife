@@ -6,8 +6,8 @@
 #   project-closed-world: 2
 #   project-cross-module: 24
 #   dependency-verified:  49
-#   external-runtime:     180
-#   total-hooked:         256
+#   external-runtime:     175
+#   total-hooked:         251
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -159,7 +159,6 @@ invokeinterface kotlinx/serialization/encoding/CompositeEncoder endStructure (Lk
 invokeinterface kotlinx/serialization/encoding/Decoder beginStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeDecoder;
 invokeinterface kotlinx/serialization/encoding/Encoder beginStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeEncoder;
 invokespecial coil3/request/ImageRequest$Builder <init> (Lcoil3/PlatformContext;)V
-invokespecial java/lang/Object <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlinx/serialization/SealedClassSerializer <init> (Ljava/lang/String;Lkotlin/reflect/KClass;[Lkotlin/reflect/KClass;[Lkotlinx/serialization/KSerializer;[Ljava/lang/annotation/Annotation;)V
 invokespecial kotlinx/serialization/UnknownFieldException <init> (I)V
@@ -223,11 +222,7 @@ invokestatic androidx/compose/ui/semantics/SemanticsPropertiesKt setToggleableSt
 invokestatic androidx/compose/ui/state/ToggleableStateKt ToggleableState (Z)Landroidx/compose/ui/state/ToggleableState;
 invokestatic coil3/compose/AsyncImageKt AsyncImage-sKDTAoQ (Ljava/lang/Object;Ljava/lang/String;Lcoil3/ImageLoader;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Alignment;Landroidx/compose/ui/layout/ContentScale;FLandroidx/compose/ui/graphics/ColorFilter;IZLandroidx/compose/runtime/Composer;III)V
 invokestatic coil3/compose/LocalPlatformContext_nonAndroidKt getLocalPlatformContext ()Landroidx/compose/runtime/ProvidableCompositionLocal;
-invokestatic java/lang/Float compare (FF)I
-invokestatic java/lang/Float hashCode (F)I
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
-invokestatic java/lang/Integer hashCode (I)I
-invokestatic java/lang/Math min (II)I
 invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
 invokestatic kotlin/collections/CollectionsKt emptyList ()Ljava/util/List;
 invokestatic kotlin/jvm/internal/Reflection getOrCreateKotlinClass (Ljava/lang/Class;)Lkotlin/reflect/KClass;

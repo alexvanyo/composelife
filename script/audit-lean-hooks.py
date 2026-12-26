@@ -296,12 +296,12 @@ def parse_jvm_lean_generic_handlers(
             stripped = line.strip()
             if stripped.startswith("--"):
                 continue
-            cls_match = re.match(r'^\|\s*"([^"]+)"\s*=>\s*$', stripped)
+            cls_match = re.match(r'^  \|\s*"([^"]+)"\s*=>\s*$', line)
             if cls_match:
                 current_cls = cls_match.group(1)
                 matches_desc = False
                 continue
-            if re.match(r"^\|\s*_\s*=>", stripped):
+            if re.match(r"^  \|\s*_\s*=>", line):
                 current_cls = None
                 matches_desc = False
                 continue

@@ -73,19 +73,12 @@ def cdpPlainObjHeap : Jvm.JvmHeap CdpExt :=
   { objects := #[.instance "java/lang/Object" []] }
 
 /-- Exact model of `java.lang.Float.floatToIntBits` (collapses all NaNs to `0x7fc00000`). -/
-def cdpFloatToIntBits (f : Float32) : UInt32 :=
-  if f.isNaN then (0x7fc00000 : UInt32) else f.toBits
+abbrev cdpFloatToIntBits (f : Float32) : UInt32 :=
+  Jvm.floatToIntBits f
 
 /-- Exact model of `java.lang.Float.compare(float, float)`. -/
-def cdpFloatCompare (a b : Float32) : UInt32 :=
-  if a < b then (4294967295 : UInt32)
-  else if a > b then 1
-  else
-    let ba := cdpFloatToIntBits a
-    let bb := cdpFloatToIntBits b
-    if ba == bb then 0
-    else if ba.toBitVec.slt bb.toBitVec then (4294967295 : UInt32)
-    else 1
+abbrev cdpFloatCompare (a b : Float32) : UInt32 :=
+  Jvm.floatCompare a b
 
 /-- Compose `Dp.compareTo-0680j_4`: returns `0` if either operand is `NaN`, else `Float.compare`. -/
 def cdpDpCompare (a b : Float32) : UInt32 :=

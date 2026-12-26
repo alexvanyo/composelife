@@ -6,8 +6,8 @@
 #   project-closed-world: 33
 #   project-cross-module: 76
 #   dependency-verified:  36
-#   external-runtime:     296
-#   total-hooked:         458
+#   external-runtime:     290
+#   total-hooked:         452
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -258,7 +258,6 @@ invokespecial androidx/compose/ui/layout/MeasurePolicy minIntrinsicWidth (Landro
 invokespecial androidx/navigationevent/NavigationEventInfo <init> ()V
 invokespecial androidx/savedstate/compose/serialization/serializers/SnapshotStateMapSerializer <init> (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;)V
 invokespecial com/livefront/sealedenum/SealedEnum compare (Ljava/lang/Object;Ljava/lang/Object;)I
-invokespecial java/lang/Object <init> ()V
 invokespecial java/util/LinkedHashMap <init> ()V
 invokespecial java/util/LinkedHashMap <init> (I)V
 invokespecial java/util/LinkedHashSet <init> ()V
@@ -393,15 +392,12 @@ invokestatic androidx/compose/ui/unit/DpSize getWidth-D9Ej5fM (J)F
 invokestatic androidx/compose/ui/unit/TextUnitKt getSp (I)J
 invokestatic androidx/navigationevent/compose/NavigationEventHandlerKt NavigationBackHandler (Landroidx/navigationevent/compose/NavigationEventState;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rememberNavigationEventState (Landroidx/navigationevent/NavigationEventInfo;Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Landroidx/navigationevent/compose/NavigationEventState;
-invokestatic java/lang/Boolean hashCode (Z)I
 invokestatic java/lang/Double valueOf (D)Ljava/lang/Double;
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
 invokestatic java/lang/Math pow (DD)D
 invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
-invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt getOrNull (Ljava/util/List;I)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt listOf (Ljava/lang/Object;)Ljava/util/List;
-invokestatic kotlin/collections/CollectionsKt toSet (Ljava/lang/Iterable;)Ljava/util/Set;
 invokestatic kotlin/collections/MapsKt getValue (Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;
 invokestatic kotlin/collections/MapsKt mapCapacity (I)I
 invokestatic kotlin/jvm/internal/Reflection getOrCreateKotlinClass (Ljava/lang/Class;)Lkotlin/reflect/KClass;
@@ -474,8 +470,6 @@ invokevirtual java/lang/Number doubleValue ()D
 invokevirtual java/lang/Number floatValue ()F
 invokevirtual java/lang/Object getClass ()Ljava/lang/Class;
 invokevirtual java/lang/Object hashCode ()I
-invokevirtual java/lang/String equals (Ljava/lang/Object;)Z
-invokevirtual java/lang/String hashCode ()I
 invokevirtual kotlin/uuid/Uuid$Companion parse (Ljava/lang/String;)Lkotlin/uuid/Uuid;
 invokevirtual kotlin/uuid/Uuid$Companion random ()Lkotlin/uuid/Uuid;
 invokevirtual kotlinx/serialization/internal/PluginGeneratedSerialDescriptor addElement (Ljava/lang/String;Z)V

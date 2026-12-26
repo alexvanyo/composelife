@@ -6,8 +6,8 @@
 #   project-closed-world: 7
 #   project-cross-module: 2
 #   dependency-verified:  14
-#   external-runtime:     128
-#   total-hooked:         151
+#   external-runtime:     126
+#   total-hooked:         149
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -101,7 +101,6 @@ invokespecial androidx/navigation3/runtime/NavEntry <init> (Ljava/lang/Object;Lj
 invokespecial androidx/navigation3/runtime/NavEntryDecorator <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;)V
 invokespecial androidx/navigation3/runtime/NavEntryDecorator <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/navigation3/scene/Scene getMetadata ()Ljava/util/Map;
-invokespecial java/lang/Object <init> ()V
 invokespecial java/util/HashSet <init> ()V
 invokespecial java/util/LinkedHashMap <init> (I)V
 invokespecial kotlin/coroutines/jvm/internal/RestrictedSuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
@@ -133,7 +132,6 @@ invokestatic androidx/lifecycle/compose/RememberLifecycleOwnerKt rememberLifecyc
 invokestatic androidx/navigation3/runtime/DecoratedNavEntriesKt rememberDecoratedNavEntries (Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Ljava/util/List;
 invokestatic androidx/navigation3/runtime/SaveableStateHolderNavEntryDecoratorKt rememberSaveableStateHolderNavEntryDecorator (Landroidx/compose/runtime/saveable/SaveableStateHolder;Landroidx/compose/runtime/Composer;II)Landroidx/navigation3/runtime/SaveableStateHolderNavEntryDecorator;
 invokestatic kotlin/collections/CollectionsKt build (Ljava/util/List;)Ljava/util/List;
-invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt createListBuilder ()Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt dropLast (Ljava/util/List;I)Ljava/util/List;
 invokestatic kotlin/collections/CollectionsKt first (Ljava/lang/Iterable;)Ljava/lang/Object;

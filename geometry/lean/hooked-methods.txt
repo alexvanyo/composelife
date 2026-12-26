@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  29
-#   external-runtime:     17
-#   total-hooked:         46
+#   external-runtime:     14
+#   total-hooked:         43
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -55,14 +55,11 @@ invokeinterface java/util/Collection isEmpty ()Z
 invokeinterface java/util/List get (I)Ljava/lang/Object;
 invokeinterface java/util/List size ()I
 invokeinterface java/util/Set add (Ljava/lang/Object;)Z
-invokespecial java/lang/Object <init> ()V
 invokestatic androidx/compose/ui/geometry/Offset constructor-impl (J)J
 invokestatic androidx/compose/ui/geometry/Offset div-tuRUvjQ (JF)J
 invokestatic androidx/compose/ui/geometry/Offset getDistance-impl (J)F
 invokestatic androidx/compose/ui/geometry/Offset times-tuRUvjQ (JF)J
-invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt first (Ljava/util/List;)Ljava/lang/Object;
-invokestatic kotlin/collections/CollectionsKt toSet (Ljava/lang/Iterable;)Ljava/util/Set;
 invokestatic kotlin/collections/SetsKt build (Ljava/util/Set;)Ljava/util/Set;
 invokestatic kotlin/collections/SetsKt createSetBuilder ()Ljava/util/Set;
 invokevirtual androidx/compose/ui/geometry/Offset unbox-impl ()J

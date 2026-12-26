@@ -355,3 +355,49 @@ internal fun diffClassLiteralAndInstanceOf(same: Boolean): Int {
     if (c1 is java.io.Serializable) mask = mask or 16
     return mask
 }
+
+internal fun diffFremBits(aBits: Int, bBits: Int): Int {
+    val a = java.lang.Float.intBitsToFloat(aBits)
+    val b = java.lang.Float.intBitsToFloat(bBits)
+    return (a % b).toRawBits()
+}
+
+internal fun diffDrem(a: Double, b: Double): Double = a % b
+
+internal fun diffFloatBuiltins(aBits: Int, bBits: Int): Int {
+    val a = java.lang.Float.intBitsToFloat(aBits)
+    val b = java.lang.Float.intBitsToFloat(bBits)
+    val h = java.lang.Float.hashCode(a)
+    val cmp = java.lang.Float.compare(a, b)
+    val nan = if (java.lang.Float.isNaN(a)) 1 else 0
+    val absBits = java.lang.Float.hashCode(Math.abs(a))
+    val minBits = java.lang.Float.hashCode(Math.min(a, b))
+    val maxBits = java.lang.Float.hashCode(Math.max(a, b))
+    return h xor (cmp * 31) xor (nan * 17) xor absBits xor (minBits * 7) xor (maxBits * 13)
+}
+
+internal fun diffDoubleBuiltins(a: Double, b: Double): Int {
+    val h = java.lang.Double.hashCode(a)
+    val cmp = java.lang.Double.compare(a, b)
+    val nan = if (java.lang.Double.isNaN(a)) 1 else 0
+    val raw = java.lang.Double.doubleToRawLongBits(a)
+    return h xor (cmp * 31) xor (nan * 17) xor raw.toInt() xor (raw ushr 32).toInt()
+}
+
+internal fun diffPrimitiveAndLongBuiltins(i: Int, b: Boolean, c: Int, x: Long, y: Int): Int {
+    val ih = Integer.hashCode(i)
+    val bh = java.lang.Boolean.hashCode(b)
+    val ch = Character.hashCode(c.toChar())
+    val bc = java.lang.Long.bitCount(x)
+    val ntz = java.lang.Long.numberOfTrailingZeros(x)
+    val mn = Math.min(i, y)
+    return ih xor (bh * 3) xor (ch * 5) xor (bc * 7) xor (ntz * 11) xor (mn * 13)
+}
+
+internal fun diffStringHashAndEquals(a: String, b: String): Int {
+    val ha = a.hashCode()
+    val eq = if (a.equals(b)) 1 else 0
+    val other: Any? = null
+    val eqNull = if (a.equals(other)) 2 else 0
+    return ha xor eq xor eqNull
+}

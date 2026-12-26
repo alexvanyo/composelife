@@ -273,9 +273,7 @@ private theorem stepInstr_object_init
     Jvm.stepInstr serBaseHooks (.invokespecial "java/lang/Object" "<init>" "()V")
       ⟨pc, .heapRef selfAddr :: rest, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, rest, locs, jh, hp⟩) := by
-  change (match jh.get? selfAddr with
-    | some (.instance _ _) => Sum.inl (some (⟨pc + 1, rest, locs, jh, hp⟩ : SerState))
-    | _ => Sum.inr none) = _
+  conv => lhs; whnf
   rw [hget]
 
 /-! ### ClosedFloatRangeSerializer -/

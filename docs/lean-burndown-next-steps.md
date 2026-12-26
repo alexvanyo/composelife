@@ -1,23 +1,29 @@
 # Lean JVM Verification Burndown: Next Steps Report
 
-This report inventories what remains in ComposeLife's Lean JVM hooked-methods boundary after **Wave 6** (`project-unverified = 32` across 19 classes, down **93.0%** from 455; `project-closed-world = 99` across 47 types; `dependency-verified = 288`; `898` lifted classes total; `11 / 17` modules at **0** `project-unverified`), and lays out a concrete, sequenced engineering plan to continue burning down both first-party and third-party hooks.
+This report inventories what remains in ComposeLife's Lean JVM hooked-methods boundary after **Wave 7** (`project-unverified = 32` across 19 classes, down **93.0%** from 455; `project-closed-world = 99` across 47 types; `dependency-verified = 288`; `jvm-lean` generic semantics = **390** (+95); `external-runtime` = **1,953** (−95); `898` lifted classes total; `11 / 17` modules at **0** `project-unverified`), and lays out a concrete, sequenced engineering plan to continue burning down both first-party and third-party hooks.
 
 ---
 
-## 1. Current State After Wave 6
+## 1. Current State After Wave 7
 
-| Metric | After Wave 5 | After Wave 6 | Delta |
+| Metric | After Wave 6 | After Wave 7 | Delta |
 |---|---:|---:|---:|
-| **Lifted & verified classes** | 839 | **898** | **+59** |
-| **Self-lifted calls (verified in-module)** | 3,065 | **3,323** | **+258** |
-| **`project-unverified` (primary target)** | 39 (35 uniq, 24 cls) | **32 (29 uniq, 19 cls)** | **−7 (−93.0% from 455)** |
-| **`project-closed-world` (guarded in `:desktop-app`)** | 97 (46 types) | **99 (47 types)** | **+2 (+1 type)** |
-| **`project-cross-module` (verified upstream)** | 173 | **184** | **+11** |
-| **`dependency-verified` (lifted JAR upstream)** | 275 (107 uniq) | **288 (117 uniq)** | **+13 (+10 uniq)** |
-| **`external-runtime`** | 1,850 | **2,048** | +198 *(new leaf Compose/Foundation calls inside 59 newly lifted UI classes: `SizeAnimationModifier*`, `AnchoredDraggable2DNode`/`DragGestureNode`, full `ListDetailPaneScaffold*`, `DeserializationInfoPane*`, `CellUniverseInfoCard*`)* |
+| **Lifted & verified classes** | 898 | **898** | 0 |
+| **Self-lifted calls (verified in-module)** | 3,323 | **3,323** | 0 |
+| **`jvm-lean` generic semantics** | 295 | **390** | **+95 (+32.2%)** |
+| **`project-unverified` (primary target)** | 32 (29 uniq, 19 cls) | **32 (29 uniq, 19 cls)** | 0 (−93.0% from 455) |
+| **`project-closed-world` (guarded in `:desktop-app`)** | 99 (47 types) | **99 (47 types)** | 0 |
+| **`project-cross-module` (verified upstream)** | 184 | **184** | 0 |
+| **`dependency-verified` (lifted JAR upstream)** | 288 (117 uniq) | **288 (117 uniq)** | 0 |
+| **`external-runtime`** | 2,048 | **1,953** | **−95** |
 
 Per-module `project-unverified` remaining (**11 / 17 modules are at 0**):
-- `:ui-app`: **17** (down from 19) | `:desktop-app`: **10** | `:ui-mobile`: **2** (down from 3) | `:ui-common`: **1** (down from 4) | `:ui-settings`: **1** (down from 2) | `:ui-cells`: **1**
+- `:ui-app`: **17** | `:desktop-app`: **10** | `:ui-mobile`: **2** | `:ui-common`: **1** | `:ui-settings`: **1** | `:ui-cells`: **1**
+
+### Wave 7 Highlights (Completed)
+- **Bit-exact IEEE 754 `frem` / `drem` opcodes (`jvm-lean` + `script/jvm-bytecode2lean.py`)**: Added kernel-reducible `frem32` / `drem64` operational semantics matching HotSpot `fmodf`/`fmod` (verified against HotSpot in `JvmSemanticsDifferentialTests`), immediately unblocking `Offset`, `Velocity*`, and `Color$Companion` lifting.
+- **Pure `java/lang/*` generic semantics (`jvm-lean/Jvm/Semantics.lean` + `audit-lean-hooks.py` parser fix)**: Added HotSpot-differential-tested generic handlers for `Object.<init>`, `String.{hashCode,equals}`, `Float.{isNaN,hashCode,compare}`, `Double.{doubleToRawLongBits,isNaN,hashCode,compare}`, `Math.{abs(F),min(II),min(FF),max(FF)}`, `Integer/Boolean/Character.hashCode`, `Long.{bitCount,numberOfTrailingZeros}`, and `RuntimeException`/`UnsupportedOperationException.<init>`, and anchored `parse_jvm_lean_generic_handlers` so inner `StringBuilder` wildcards no longer hide `append`/`toString` (**66 → 101** generic handlers; **−95** `external-runtime` sites across all 17 modules).
+- **Gradle `allowConcurrency` + fresh `Jvm` build hygiene (`build-logic`)**: Wired `lean.allowConcurrency` into `LeanConventionPlugin` / `VerifyLeanJvmBytecodeTask` (`--allow-concurrency`), and ensured `VerifyLeanJvmBytecodeTask` runs `lake build --wfail Jvm` before compiling bytecode proofs so optional `Jvm.Coroutines` / `Jvm.Concurrency` oleans never go stale.
 
 ### Wave 6 Highlights (Completed)
 - **`:ui-common` (4 → 1 `project-unverified`, +22 classes)**: Lifted & proved the complete `SizeAnimationModifier*` (6 classes, 61 methods) and `AnchoredDraggable2DNode` / `DragGestureNode` / `DragEvent*` (16 classes, 98 methods + exception handlers) closures including `Jvm.Coroutines` cancellation proofs. Only `AnimatedContentKt` remains in `:ui-common`.
@@ -125,7 +131,7 @@ To progressively shrink the layout modeling boundary in [ComposeLayout.lean](fil
 | Wave | Scope | Expected Burndown Impact | Effort |
 |---|---|---|---:|
 | **Wave 6 (Done)** | **UI Modifier/Gesture & Scaffold/Pane Closures**: `SizeAnimationModifier*` + `AnchoredDraggable2DNode`/`DragGestureNode` (`:ui-common`), full `ListDetailPaneScaffold*` (`:ui-mobile`), `DeserializationInfoPane*` + `CellUniverseInfoCard*` (`:ui-app`), `DeserializationResult` closed-world (`:desktop-app`) | `project-unverified`: **39 → 32** (**−93.0%** from 455; `:ui-common` → 1, `:ui-mobile` → 2, `:ui-settings` → 1, `:ui-app` → 17); **+59 lifted classes** | Done |
-| **Wave 7 (Next)** | **Batched `jvm-lean` Semantics Upgrade (`frem`/`drem` + pure `Object`/`Float`/`Double`/`Integer`/`Boolean`/`Math`/`String` generics + `audit-lean-hooks.py` `StringBuilder` parser fix) + `allowConcurrency` in `LeanConventionPlugin`** | Unlocks `Offset`/`Velocity`/`Color$Companion` (**40 sites**) + SC-DRF JAR promotion (**60+ sites**) + ~70+ `java/lang` generic sites | Medium |
-| **Wave 8** | **Promote Unlocked & SC-DRF / Pure Layout Modifier JARs into `:lean-external-deps`** (`Offset`, `Velocity`, `Color$Companion`, `SynchronizedLazyImpl`, `SafePublicationLazyImpl`, `Snapshot*`, `MutexImpl`, `SingleProcessCoordinator`, `DoubleCheck`, `RowColumnMeasurePolicyKt`, `Box`/`Row`/`ColumnMeasurePolicy`, `PaddingNode`, `SizeNode`) | **+100–150 `dependency-verified`**; closes pure Compose layout/concurrency TCB | Medium-High |
+| **Wave 7 (Done)** | **Batched `jvm-lean` Semantics Upgrade (`frem`/`drem` + pure `Object`/`Float`/`Double`/`Integer`/`Boolean`/`Character`/`Long`/`Math`/`String` generics + `audit-lean-hooks.py` parser fix) + `allowConcurrency` in `LeanConventionPlugin`** | `jvm-lean` generic: **295 → 390 (+95)**; `external-runtime`: **2,048 → 1,953 (−95)**; unlocks `Offset`/`Velocity`/`Color$Companion` & SC-DRF JAR promotion | Done |
+| **Wave 8 (Next)** | **Promote Unlocked & SC-DRF / Pure Layout Modifier JARs into `:lean-external-deps`** (`Offset`, `Velocity*`, `Color$Companion`, `MathKt*`, `SynchronizedLazyImpl`, `SafePublicationLazyImpl`, `Snapshot*`, `MutexKt`, `DoubleCheck`, `RowColumnMeasurePolicyKt`, `Box`/`Row`/`ColumnMeasurePolicy`, `PaddingNode`, `SizeNode`) | **+100–150 `dependency-verified`**; closes pure Compose layout/concurrency TCB | Medium-High |
 | **Wave 9** | **Closed-World Interfaces (`CellStateRepository`, `Updatable`, `ClipboardReaderWriter`) + Metro DI Bottom-Up Automation + Remaining UI Clusters** (`prove_metro_factory` tactic → leaf `$MetroFactory`s → `DesktopApplicationGraph$Impl` / `DesktopUiGraphImpl`; `SelectionOverlayKt` to take `:ui-cells` → 0; `AnimatedContentKt`, `NavDisplayKt`) | `project-unverified`: **32 → < 10** (`:ui-cells` → 0, `:desktop-app` → 0) | High |
 | **Wave 10 (Refinement)** | **Compose Coordinator Runtime (`LayoutNode` / `NodeCoordinator` / `MeasurePassDelegate`) + Headless Skiko `ParagraphBuilder` Text Differential Oracle** | Removes `LayoutNode`/`NodeCoordinator` modeling boundary and validates real SkParagraph/HarfBuzz text metrics | Very High |

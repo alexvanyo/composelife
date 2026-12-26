@@ -6,8 +6,8 @@
 #   project-closed-world: 4
 #   project-cross-module: 25
 #   dependency-verified:  22
-#   external-runtime:     123
-#   total-hooked:         175
+#   external-runtime:     120
+#   total-hooked:         172
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -102,7 +102,6 @@ invokeinterface kotlin/Lazy getValue ()Ljava/lang/Object;
 invokeinterface kotlin/jvm/functions/Function1 invoke (Ljava/lang/Object;)Ljava/lang/Object;
 invokeinterface kotlin/jvm/functions/Function2 invoke (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 invokespecial com/livefront/sealedenum/SealedEnum compare (Ljava/lang/Object;Ljava/lang/Object;)I
-invokespecial java/lang/Object <init> ()V
 invokespecial java/util/LinkedHashMap <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlin/jvm/internal/FunctionReferenceImpl <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
@@ -194,5 +193,3 @@ invokevirtual androidx/compose/material3/Typography getTitleLarge ()Landroidx/co
 invokevirtual androidx/compose/material3/Typography getTitleMedium ()Landroidx/compose/ui/text/TextStyle;
 invokevirtual androidx/compose/ui/Modifier$Companion then (Landroidx/compose/ui/Modifier;)Landroidx/compose/ui/Modifier;
 invokevirtual java/lang/Number doubleValue ()D
-invokevirtual java/lang/String equals (Ljava/lang/Object;)Z
-invokevirtual java/lang/String hashCode ()I

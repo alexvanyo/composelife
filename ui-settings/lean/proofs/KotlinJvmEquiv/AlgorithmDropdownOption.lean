@@ -82,8 +82,8 @@ def AlgorithmOptKind.heapAddr : AlgorithmOptKind → Nat
   | .naive => 4
 
 /-- Java `String.hashCode()` for ASCII/BMP strings (`h = h * 31 + c`). -/
-private def algOptJavaStringHashCodeRaw (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0
+private abbrev algOptJavaStringHashCodeRaw (s : String) : UInt32 :=
+  Jvm.javaStringHashCode s
 
 /-- Fast-path equivalent of `algOptJavaStringHashCodeRaw` for the 4 `AlgorithmImplementationDropdownOption`
     sealed-enum names, avoiding repeated kernel `foldl` reduction during symbolic bytecode stepping. -/
@@ -619,6 +619,9 @@ private theorem algOpt_valueOf_step_0_to_7 (name : String) :
       ⟨tgt, [], algOptValueOfLocs name, algOptInitHeap, ()⟩ := by
   jvm_step_n 7
   rw [algOpt_lookupswitch_step_with_handlers]
+  have hsh : Jvm.javaStringHashCode name = algOptJavaStringHashCode name := (algOptJavaStringHashCode_eq_raw name).symm
+  dsimp only [Jvm.stepInvokeVirtualGeneric]
+  rw [hsh]
   rfl
 
 private theorem algOpt_valueOf_arm_8_to_40 (name : String)

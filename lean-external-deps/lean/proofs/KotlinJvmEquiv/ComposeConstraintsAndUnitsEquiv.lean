@@ -127,19 +127,12 @@ def cstUnitUnpackLoF32 (p : UInt64) : Float32 :=
   Float32.ofBits (cstUnitUnpackLoI32 p)
 
 /-- Java `Float.floatToIntBits(float)` (collapses NaN to canonical `0x7fc00000`). -/
-def cstUnitFloatToIntBits (f : Float32) : UInt32 :=
-  if f.isNaN then (0x7fc00000 : UInt32) else f.toBits
+abbrev cstUnitFloatToIntBits (f : Float32) : UInt32 :=
+  Jvm.floatToIntBits f
 
 /-- Java `Float.compare(float, float)`. -/
-def cstUnitFloatCompare (a b : Float32) : UInt32 :=
-  if a < b then (4294967295 : UInt32)
-  else if a > b then 1
-  else
-    let ba := cstUnitFloatToIntBits a
-    let bb := cstUnitFloatToIntBits b
-    if ba == bb then 0
-    else if ba.toBitVec.slt bb.toBitVec then (4294967295 : UInt32)
-    else 1
+abbrev cstUnitFloatCompare (a b : Float32) : UInt32 :=
+  Jvm.floatCompare a b
 
 /-- Java `Math.round(float)`. -/
 def cstUnitMathRoundF32 (a : Float32) : UInt32 :=

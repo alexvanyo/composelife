@@ -74,8 +74,8 @@ def DarkThemeOptKind.heapAddr : DarkThemeOptKind → Nat
   | .light => 3
 
 /-- Java `String.hashCode()` for ASCII/BMP strings (`h = h * 31 + c`). -/
-private def darkOptJavaStringHashCodeRaw (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0
+private abbrev darkOptJavaStringHashCodeRaw (s : String) : UInt32 :=
+  Jvm.javaStringHashCode s
 
 /-- Fast-path equivalent of `darkOptJavaStringHashCodeRaw` for the 3 `DarkThemeConfigDropdownOption`
     sealed-enum names, avoiding repeated kernel `foldl` reduction during symbolic bytecode stepping. -/
@@ -564,6 +564,9 @@ private theorem darkOpt_valueOf_step_0_to_7 (name : String) :
       ⟨tgt, [], darkOptValueOfLocs name, darkOptInitHeap, ()⟩ := by
   jvm_step_n 7
   rw [darkOpt_lookupswitch_step_with_handlers]
+  have hsh : Jvm.javaStringHashCode name = darkOptJavaStringHashCode name := (darkOptJavaStringHashCode_eq_raw name).symm
+  dsimp only [Jvm.stepInvokeVirtualGeneric]
+  rw [hsh]
   rfl
 
 private theorem darkOpt_valueOf_arm_8_to_32 (name : String)

@@ -601,13 +601,8 @@ private theorem stepInstr_objectInit_cw {rp : String → Option (List JvmInstr)}
     Jvm.stepInstr (mkAlgKotlinHooks rp d sf) (.invokespecial "java/lang/Object" "<init>" "()V")
         ⟨pc, .heapRef a :: stkRest, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, stkRest, locs, jh, hp⟩) := by
-  have h : Jvm.stepInstr (mkAlgKotlinHooks rp d sf) (.invokespecial "java/lang/Object" "<init>" "()V")
-        ⟨pc, .heapRef a :: stkRest, locs, jh, hp⟩ =
-      match jh.get? a with
-      | some (.instance _ _) => .inl (some ⟨pc + 1, stkRest, locs, jh, hp⟩)
-      | _ => .inr none := by
-    cases d <;> rfl
-  rw [h, ha]
+  conv => lhs; whnf
+  rw [ha]
 
 private theorem stepInstr_areEqual_cw {rp : String → Option (List JvmInstr)} {d sf pc : Nat}
     {w1 w2 : CellWindowModel} {stkRest : List JvmVal} {locs : Nat → JvmVal}

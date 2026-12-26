@@ -229,7 +229,7 @@ def closestAnchorScan (hp : LayHeap) (pos : UInt64) (bestK : Nat) (bestDist : Fl
   | [] => bestK
   | (k, o) :: rest =>
     let d := hp.offsetDistSq (hp.offsetMinus pos o)
-    let cmp := hp.floatCmp bestDist d
+    let cmp := Jvm.floatCompare bestDist d
     if cmp.toBitVec.sle 0#32 then
       closestAnchorScan hp pos bestK bestDist rest
     else
@@ -280,7 +280,7 @@ private theorem closestAnchor_step_body (hp : LayHeap) (pos : UInt64) (origXs re
     Jvm.runJvm layBaseHooks (f + 19) MapDraggableAnchors2D_closestAnchor_prog
       ⟨34, [], locs, mkIterHeap origXs ((k, o) :: rest), hp⟩ =
     Jvm.runJvm layBaseHooks f MapDraggableAnchors2D_closestAnchor_prog
-      ⟨53, [.i32 (hp.floatCmp bestDist d)], locs1, mkIterHeap origXs rest, hp⟩ := rfl
+      ⟨53, [.i32 (Jvm.floatCompare bestDist d)], locs1, mkIterHeap origXs rest, hp⟩ := rfl
 
 private theorem layRunJvm_ifle (f pc target : Nat) (cmp : UInt32) (stk : List LVal)
     (locs : Nat → LVal) (jh : Jvm.JvmHeap LayExt) (hp : LayHeap)
@@ -377,7 +377,7 @@ private theorem closestAnchor_loop_equiv (hp : LayHeap) (pos : UInt64) (origXs :
       10 (.i32 0)) 9 (.f32 d)
     have hsplit : m + (28 * (List.length ([] : List (Nat × UInt64)) + 1) + 12) = (m + 21) + 19 := by simp
     rw [hsplit, closestAnchor_step_body]
-    cases hcmp : (hp.floatCmp bestDist d).toBitVec.sle 0#32
+    cases hcmp : (Jvm.floatCompare bestDist d).toBitVec.sle 0#32
     · simp only [Bool.false_eq_true, ↓reduceIte]
       have hsplit2 : m + 21 = (m + 16) + 5 := by omega
       rw [hsplit2, closestAnchor_step_branch_gt hp origXs [] _ hcmp k o d locs (m + 16)]
@@ -409,7 +409,7 @@ private theorem closestAnchor_loop_equiv (hp : LayHeap) (pos : UInt64) (origXs :
     have hsplit : m + (28 * (((k2, o2) :: tl).length + 1) + 12) = (m + (28 * (tl.length + 1) + 21)) + 19 := by
       simp; omega
     rw [hsplit, closestAnchor_step_body]
-    cases hcmp : (hp.floatCmp bestDist d).toBitVec.sle 0#32
+    cases hcmp : (Jvm.floatCompare bestDist d).toBitVec.sle 0#32
     · simp only [Bool.false_eq_true, ↓reduceIte]
       have hsplit2 : m + (28 * (tl.length + 1) + 21) = (m + (28 * (tl.length + 1) + 16)) + 5 := by omega
       rw [hsplit2, closestAnchor_step_branch_gt hp origXs ((k2, o2) :: tl) _ hcmp k o d locs _]

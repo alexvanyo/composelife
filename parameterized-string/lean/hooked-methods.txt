@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  1
-#   external-runtime:     56
-#   total-hooked:         57
+#   external-runtime:     47
+#   total-hooked:         48
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -46,7 +46,6 @@ invokeinterface kotlinx/serialization/encoding/CompositeEncoder encodeStringElem
 invokeinterface kotlinx/serialization/encoding/CompositeEncoder endStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)V
 invokeinterface kotlinx/serialization/encoding/Decoder beginStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeDecoder;
 invokeinterface kotlinx/serialization/encoding/Encoder beginStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeEncoder;
-invokespecial java/lang/Object <init> ()V
 invokespecial kotlinx/serialization/SealedClassSerializer <init> (Ljava/lang/String;Lkotlin/reflect/KClass;[Lkotlin/reflect/KClass;[Lkotlinx/serialization/KSerializer;[Ljava/lang/annotation/Annotation;)V
 invokespecial kotlinx/serialization/UnknownFieldException <init> (I)V
 invokespecial kotlinx/serialization/internal/ArrayListSerializer <init> (Lkotlinx/serialization/KSerializer;)V
@@ -58,23 +57,15 @@ invokestatic androidx/compose/runtime/ComposerKt sourceInformationMarkerStart (L
 invokestatic androidx/compose/runtime/ComposerKt traceEventEnd ()V
 invokestatic androidx/compose/runtime/ComposerKt traceEventStart (IIILjava/lang/String;)V
 invokestatic androidx/compose/ui/platform/CompositionLocalsKt getLocalLocale ()Landroidx/compose/runtime/CompositionLocal;
-invokestatic java/lang/Character hashCode (C)I
 invokestatic java/lang/Character valueOf (C)Ljava/lang/Character;
-invokestatic java/lang/Double compare (DD)I
-invokestatic java/lang/Double hashCode (D)I
 invokestatic java/lang/Double valueOf (D)Ljava/lang/Double;
-invokestatic java/lang/Float compare (FF)I
-invokestatic java/lang/Float hashCode (F)I
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
-invokestatic java/lang/Integer hashCode (I)I
 invokestatic java/lang/String format (Ljava/util/Locale;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;
 invokestatic java/util/Locale forLanguageTag (Ljava/lang/String;)Ljava/util/Locale;
 invokestatic kotlin/LazyKt lazy (Lkotlin/LazyThreadSafetyMode;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;
 invokestatic kotlin/collections/ArraysKt toList ([Ljava/lang/Object;)Ljava/util/List;
-invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/jvm/internal/Reflection getOrCreateKotlinClass (Ljava/lang/Class;)Lkotlin/reflect/KClass;
 invokestatic kotlinx/serialization/internal/PluginExceptionsKt throwMissingFieldException (IILkotlinx/serialization/descriptors/SerialDescriptor;)V
 invokevirtual androidx/compose/ui/text/intl/Locale toLanguageTag ()Ljava/lang/String;
 invokevirtual java/lang/Object hashCode ()I
-invokevirtual java/lang/String hashCode ()I
 invokevirtual kotlinx/serialization/internal/PluginGeneratedSerialDescriptor addElement (Ljava/lang/String;Z)V

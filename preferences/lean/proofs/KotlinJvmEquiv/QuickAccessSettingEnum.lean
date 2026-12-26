@@ -182,8 +182,8 @@ private def qaStepInvokeStatic (st : PState) (cls method desc : String) :
     .inl (some { st with pc := st.pc + 1, stack := .i32 (qaSealedEnumOrdinal q) :: rest })
   | _, _, _, _ => prefBaseHooks.stepInvokeStatic st cls method desc
 
-private def javaStringHashCode (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0
+private abbrev javaStringHashCode (s : String) : UInt32 :=
+  Jvm.javaStringHashCode s
 
 private def qaStepInvokeVirtual (st : PState) (cls method desc : String) :
     Sum (Option PState) (Option PVal) :=

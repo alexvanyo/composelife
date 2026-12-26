@@ -1455,7 +1455,7 @@ theorem temporalGameOfLifeStateEvolutionStatusRunning_hashCode_equiv (avg : Floa
     ∃ endSt,
       Jvm.runJvmRes tgsBaseHooks 10 TemporalGameOfLifeState_EvolutionStatus_Running_hashCode_prog
         (tgsInitJvmState [(0, .heapRef 0)] hp (tgsMkRunningHeap avg)) =
-        some (.i32 (hp.doubleHash avg), endSt) := by
+        some (.i32 (Jvm.doubleHashCode avg), endSt) := by
   jvm_prove
 
 theorem temporalGameOfLifeStateEvolutionStatusRunning_equals_refl_equiv (avg : Float) (hp : TgsHeap) :
@@ -1498,7 +1498,7 @@ theorem temporalGameOfLifeStateEvolutionStatusRunning_equals_fields_equiv
     ∃ endSt,
       Jvm.runJvmRes tgsBaseHooks 30 TemporalGameOfLifeState_EvolutionStatus_Running_equals_prog
         (tgsInitJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh) =
-        some (.i32 (if hp.doubleCompare d1 d2 == 0 then 1 else 0), endSt) := by
+        some (.i32 (if Jvm.doubleCompare d1 d2 == 0 then 1 else 0), endSt) := by
   intro jh
   refine Jvm.runJvmRes_exists_of_fast _ _ _ _ _ rfl ?_
   let locs2 := setLocal (tgsInitJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh).locals 2 (.heapRef 1)
@@ -1510,9 +1510,9 @@ theorem temporalGameOfLifeStateEvolutionStatusRunning_equals_fields_equiv
       Jvm.runJvmResFast tgsBaseHooks k
         TemporalGameOfLifeState_EvolutionStatus_Running_equals_prog 18
         (.ifeq 21 :: TemporalGameOfLifeState_EvolutionStatus_Running_equals_prog.drop 19)
-        ⟨18, [.i32 (hp.doubleCompare d1 d2)], locs2, jh, hp⟩ := fun _ => by jvm_rfl
+        ⟨18, [.i32 (Jvm.doubleCompare d1 d2)], locs2, jh, hp⟩ := fun _ => by jvm_rfl
   rw [h0to18 16]
-  refine Or.elim (Or.symm (Bool.eq_false_or_eq_true (hp.doubleCompare d1 d2 == 0)))
+  refine Or.elim (Or.symm (Bool.eq_false_or_eq_true (Jvm.doubleCompare d1 d2 == 0)))
     (fun hc => ?_) (fun hc => ?_)
   · rw [tgsRunJvmResFast_ifeq_i32, hc]; jvm_rfl
   · rw [tgsRunJvmResFast_ifeq_i32, hc]; jvm_rfl
@@ -1813,7 +1813,7 @@ theorem temporalGameOfLifeStateImplSurrogate_hashCode_equiv
       Jvm.runJvmRes tgsBaseHooks 40 TemporalGameOfLifeStateImpl_Surrogate_hashCode_prog
         (tgsInitJvmState [(0, .heapRef 0)] hp (tgsMkSurrogateHeap c run gen sps)) =
         some (.i32 ((((hp.cellStateHash c * 31 + (if run != 0 then 1231 else 1237)) * 31) + gen) * 31 +
-          hp.doubleHash sps), endSt) := by
+          Jvm.doubleHashCode sps), endSt) := by
   jvm_prove
 
 theorem temporalGameOfLifeStateImplSurrogate_equals_refl_equiv
@@ -1861,7 +1861,7 @@ theorem temporalGameOfLifeStateImplSurrogate_equals_fields_equiv
     ∃ endSt,
       Jvm.runJvmRes tgsBaseHooks 55 TemporalGameOfLifeStateImpl_Surrogate_equals_prog
         (tgsInitJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh) =
-        some (.i32 (if c1 == c2 && r1 == r2 && g1 == g2 && (hp.doubleCompare s1 s2 == 0) then 1 else 0), endSt) := by
+        some (.i32 (if c1 == c2 && r1 == r2 && g1 == g2 && (Jvm.doubleCompare s1 s2 == 0) then 1 else 0), endSt) := by
   intro jh
   refine Jvm.runJvmRes_exists_of_fast _ _ _ _ _ rfl ?_
   let locs2 := setLocal (tgsInitJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh).locals 2 (.heapRef 1)
@@ -1914,9 +1914,9 @@ theorem temporalGameOfLifeStateImplSurrogate_equals_fields_equiv
               ⟨35, [], locs2, jh, hp⟩ =
             Jvm.runJvmResFast tgsBaseHooks k TemporalGameOfLifeStateImpl_Surrogate_equals_prog 40
               (.ifeq 43 :: TemporalGameOfLifeStateImpl_Surrogate_equals_prog.drop 41)
-              ⟨40, [.i32 (hp.doubleCompare s1 s2)], locs2, jh, hp⟩ := fun _ => by jvm_rfl
+              ⟨40, [.i32 (Jvm.doubleCompare s1 s2)], locs2, jh, hp⟩ := fun _ => by jvm_rfl
         rw [h35to40 25]
-        refine Or.elim (Or.symm (Bool.eq_false_or_eq_true (hp.doubleCompare s1 s2 == 0)))
+        refine Or.elim (Or.symm (Bool.eq_false_or_eq_true (Jvm.doubleCompare s1 s2 == 0)))
           (fun hs => ?_) (fun hs => ?_)
         · rw [tgsRunJvmResFast_ifeq_i32, hs]; jvm_rfl
         · rw [tgsRunJvmResFast_ifeq_i32, hs]; jvm_rfl

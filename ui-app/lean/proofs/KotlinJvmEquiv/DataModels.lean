@@ -46,8 +46,8 @@ private def dmodSaveableCellStateCls : String :=
   "com/alexvanyo/composelife/data/model/SaveableCellState"
 
 /-- Java `String.hashCode()` (`s[0]*31^(n-1) + ... + s[n-1]` mod 2^32). -/
-def dmodStringHashCode (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0
+abbrev dmodStringHashCode (s : String) : UInt32 :=
+  Jvm.javaStringHashCode s
 
 /-- Java `Long.hashCode(v)` (`(int)(v ^ (v >>> 32))`). -/
 def dmodLongHashCode (v : UInt64) : UInt32 :=

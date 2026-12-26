@@ -63,16 +63,8 @@ def initMcfState (slots : List (Nat × McfVal)) (hp : McfHeap := {})
   Jvm.initJvmState slots (.i32 0) hp jh
 
 /-- Exact SWAR 64-bit population count matching `java.lang.Long.bitCount(long)`. -/
-def mcfBitCount64 (x : UInt64) : UInt32 :=
-  let m1 : UInt64 := 0x5555555555555555
-  let m2 : UInt64 := 0x3333333333333333
-  let m4 : UInt64 := 0x0F0F0F0F0F0F0F0F
-  let h01 : UInt64 := 0x0101010101010101
-  let x1 := x - ((x >>> 1) &&& m1)
-  let x2 := (x1 &&& m2) + ((x1 >>> 2) &&& m2)
-  let x3 := (x2 + (x2 >>> 4)) &&& m4
-  let x4 := (x3 * h01) >>> 56
-  x4.toUInt32
+abbrev mcfBitCount64 (x : UInt64) : UInt32 :=
+  Jvm.longBitCount x
 
 /-- Morton (Z-order) bit index for coordinates `(x, y)` in `[0, 8) × [0, 8)`. -/
 def mcfCellToLeafBit (x y : UInt32) : UInt32 :=

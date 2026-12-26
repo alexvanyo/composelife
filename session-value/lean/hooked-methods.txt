@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 1
 #   dependency-verified:  8
-#   external-runtime:     59
-#   total-hooked:         68
+#   external-runtime:     56
+#   total-hooked:         65
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -54,8 +54,6 @@ invokeinterface kotlinx/serialization/encoding/CompositeEncoder endStructure (Lk
 invokeinterface kotlinx/serialization/encoding/Decoder beginStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeDecoder;
 invokeinterface kotlinx/serialization/encoding/Encoder beginStructure (Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeEncoder;
 invokespecial androidx/savedstate/compose/serialization/serializers/SnapshotStateListSerializer <init> (Lkotlinx/serialization/KSerializer;)V
-invokespecial java/lang/Object <init> ()V
-invokespecial java/lang/UnsupportedOperationException <init> (Ljava/lang/String;)V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokespecial kotlinx/serialization/UnknownFieldException <init> (I)V
 invokespecial kotlinx/serialization/internal/PluginGeneratedSerialDescriptor <init> (Ljava/lang/String;Lkotlinx/serialization/internal/GeneratedSerializer;I)V
@@ -69,7 +67,6 @@ invokestatic androidx/compose/runtime/SnapshotStateKt mutableStateListOf ()Landr
 invokestatic androidx/compose/runtime/SnapshotStateKt mutableStateOf$default (Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;
 invokestatic androidx/compose/runtime/SnapshotStateKt snapshotFlow (Lkotlin/jvm/functions/Function0;)Lkotlinx/coroutines/flow/Flow;
 invokestatic androidx/compose/runtime/saveable/RememberSerializableKt rememberSerializable ([Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;
-invokestatic java/lang/Boolean hashCode (Z)I
 invokestatic kotlin/collections/CollectionsKt first (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt firstOrNull (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlin/collections/CollectionsKt lastOrNull (Ljava/util/List;)Ljava/lang/Object;

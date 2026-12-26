@@ -49,7 +49,9 @@ theorem float32_ofBits_zero : Float32.ofBits 0 = (0.0 : Float32) := by decide
 
 theorem sortedBy_init_equiv (resolveProg : String → Option (List JvmInstr))
     (d sf fuel : Nat) (hf : 3 ≤ fuel) (addr : Nat)
-    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
+    {cls : String} {fields : List (String × JvmVal)}
+    (hget : jh.get? addr = some (.instance cls fields)) :
     ∃ st',
       Jvm.runJvmRes (mkUiCommonHooks resolveProg d sf) fuel
           EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog
@@ -62,7 +64,7 @@ theorem sortedBy_init_equiv (resolveProg : String → Option (List JvmInstr))
   simp only [initUiJvmState, Jvm.initJvmState, List.foldl_cons, List.foldl_nil]
   conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog]
   ui_step_blk
-  rw [Jvm.runJvmResFast_invokespecial_step _ (by cases d <;> rfl)]
+  rw [Jvm.runJvmResFast_invokespecial_step _ (by conv => lhs; whnf; rw [hget])]
   rw [Jvm.runJvmResFast_step_nonbranch _ _ _ _ .vreturn _ _ rfl (by simp)]
   rfl
 
@@ -396,7 +398,9 @@ theorem runFast_newClass_sortedBy :
   simp [mkUiCommonHooks_stepNewClass_sortedBy]
   rfl
 
-theorem runFast_sortedByInit {addr : Nat} (hext : ExtendsUiProgs r) (hsf : 3 ≤ sf) :
+theorem runFast_sortedByInit {addr : Nat} {cls : String} {fields : List (String × JvmVal)}
+    (hext : ExtendsUiProgs r) (hsf : 3 ≤ sf)
+    (hget : jh.get? addr = some (.instance cls fields)) :
     Jvm.runJvmResFast (mkUiCommonHooks r (d + 1) sf) (f + 1) prog pc
         (.invokespecial "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1"
           "<init>" "()V" :: rest)
@@ -407,7 +411,7 @@ theorem runFast_sortedByInit {addr : Nat} (hext : ExtendsUiProgs r) (hsf : 3 ≤
   have hprog := hext "EasingPiecewiseKt$Easing$$inlined$sortedBy$1.<init>"
     EasingPiecewiseKt_Easing__inlined_sortedBy_1_init_prog rfl
   have ht : Jvm.parseMethodParamTags "(Ljava/lang/Object;)V" = ['L'] := by decide
-  obtain ⟨st', hrun, hjh, hhp⟩ := sortedBy_init_equiv r d sf sf hsf addr jh hp
+  obtain ⟨st', hrun, hjh, hhp⟩ := sortedBy_init_equiv r d sf sf hsf addr jh hp hget
   change (mkUiCommonHooks r (d + 1) sf).stepInvokeSpecial
       ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩
       "com/alexvanyo/composelife/ui/util/EasingPiecewiseKt$Easing$$inlined$sortedBy$1" "<init>" "()V" = _
@@ -527,14 +531,14 @@ theorem u32_ofNat_inj {a b : Nat} (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) (h : UInt3
 /-! ### `Easing(easing, vararg easings)` -/
 
 /-- Steps `Easing` from its entry up to the `ifne` that tests `sortedBy { it.first } == toList()`. -/
-macro "easing_prefix " hext:ident hsf:ident hcmpSelf:ident hcmpIface:ident hget':ident hdec:ident : tactic => `(tactic| (
+macro "easing_prefix " hext:ident hsf:ident hgetCmp:ident hcmpSelf:ident hcmpIface:ident hget':ident hdec:ident : tactic => `(tactic| (
   conv => lhs; arg 5; dsimp only [EasingPiecewiseKt_Easing_prog]
   ui_step_blk
   ui_rfl_step
   ui_rfl_step
   rw [runFast_newClass_sortedBy]
   ui_step_blk
-  rw [runFast_sortedByInit $hext (by omega)]
+  rw [runFast_sortedByInit $hext (by omega) $hgetCmp]
   rw [runFast_checkcast_comparator $hcmpIface]
   rw [runFast_sortedWith $hext $hsf $hcmpSelf $hget' $hdec]
   ui_step_blk
@@ -608,7 +612,7 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
   by_cases hs : isSortedByKeyframe ps = false
   · have hm : validateEasingKeyframes e0 ps = none := by simp [validateEasingKeyframes, hs]
     rw [hm, Option.map_none, Option.map_eq_none_iff]
-    easing_prefix hext hsf hcmpSelf hcmpIface hget' hdec
+    easing_prefix hext hsf hgetCmp hcmpSelf hcmpIface hget' hdec
     rw [runFast_ifne_bool_fallthrough hs]
     easing_throw d
   have hs' : isSortedByKeyframe ps = true := by simpa using hs
@@ -629,7 +633,7 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
     rw [hm, Option.map_some, Option.map_eq_some_iff]
     apply Exists.intro
     refine ⟨?_, ?_⟩
-    · easing_prefix hext hsf hcmpSelf hcmpIface hget' hdec
+    · easing_prefix hext hsf hgetCmp hcmpSelf hcmpIface hget' hdec
       rw [runFast_ifne_bool_branch hs']
       easing_build d hget' hdec hm1 hm2 hm3
       rw [Jvm.runJvmResFast_if_icmpne_fallthrough _ hab]
@@ -655,7 +659,7 @@ theorem Easing_equiv (resolveProg : String → Option (List JvmInstr)) (d sf fue
       apply u32_ofNat_inj (by omega) (by omega)
       rw [h]; simp [UInt32.ofNat_add]
     rw [hm, Option.map_none, Option.map_eq_none_iff]
-    easing_prefix hext hsf hcmpSelf hcmpIface hget' hdec
+    easing_prefix hext hsf hgetCmp hcmpSelf hcmpIface hget' hdec
     rw [runFast_ifne_bool_branch hs']
     easing_build d hget' hdec hm1 hm2 hm3
     rw [Jvm.runJvmResFast_if_icmpne_branch _ hab]

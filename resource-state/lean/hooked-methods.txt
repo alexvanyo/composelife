@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  3
-#   external-runtime:     26
-#   total-hooked:         29
+#   external-runtime:     23
+#   total-hooked:         26
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -32,8 +32,6 @@ invokeinterface kotlin/jvm/functions/Function2 invoke (Ljava/lang/Object;Ljava/l
 invokeinterface kotlin/jvm/functions/Function3 invoke (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 invokeinterface kotlinx/coroutines/flow/Flow collect (Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 invokeinterface kotlinx/coroutines/flow/FlowCollector emit (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-invokespecial java/lang/Object <init> ()V
-invokespecial java/lang/RuntimeException <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/ContinuationImpl <init> (Lkotlin/coroutines/Continuation;)V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokestatic androidx/compose/runtime/ComposerKt isTraceInProgress ()Z
@@ -43,7 +41,6 @@ invokestatic androidx/compose/runtime/ComposerKt traceEventEnd ()V
 invokestatic androidx/compose/runtime/ComposerKt traceEventStart (IIILjava/lang/String;)V
 invokestatic androidx/compose/runtime/SnapshotStateKt collectAsState (Lkotlinx/coroutines/flow/Flow;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;
 invokestatic kotlin/collections/ArraysKt toList ([Ljava/lang/Object;)Ljava/util/List;
-invokestatic kotlin/collections/CollectionsKt collectionSizeOrDefault (Ljava/lang/Iterable;I)I
 invokestatic kotlin/collections/CollectionsKt first (Ljava/util/List;)Ljava/lang/Object;
 invokestatic kotlinx/coroutines/flow/FlowKt catch (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function3;)Lkotlinx/coroutines/flow/Flow;
 invokestatic kotlinx/coroutines/flow/FlowKt first (Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

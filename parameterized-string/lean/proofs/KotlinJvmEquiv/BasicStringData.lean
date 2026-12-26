@@ -293,25 +293,25 @@ theorem basicString_hashCode_equiv
     (hargs : jh.get? argsAddr = some argsObj) :
     Jvm.runJvm psBaseHooks 20 ParameterizedString_BasicString_hashCode_prog
       (initPsJvmState [(0, .heapRef selfAddr)] hp jh) =
-      some (.i32 (hp.strHashCode valStr * 31 + hp.objHashCode argsAddr)) := by
+      some (.i32 (Jvm.javaStringHashCode valStr * 31 + hp.objHashCode argsAddr)) := by
   let locs := (initPsJvmState [(0, .heapRef selfAddr)] hp jh).locals
-  let locs1 := setLocal locs 1 (.i32 (hp.strHashCode valStr))
-  let locs2 := setLocal locs1 1 (.i32 (hp.strHashCode valStr * 31 + hp.objHashCode argsAddr))
+  let locs1 := setLocal locs 1 (.i32 (Jvm.javaStringHashCode valStr))
+  let locs2 := setLocal locs1 1 (.i32 (Jvm.javaStringHashCode valStr * 31 + hp.objHashCode argsAddr))
   have hoh : Jvm.stepInstr psBaseHooks (.invokevirtual "java/lang/Object" "hashCode" "()I")
-      ⟨9, [.heapRef argsAddr, .i32 (hp.strHashCode valStr * 31)], locs1, jh, hp⟩ =
-      .inl (some ⟨10, [.i32 (hp.objHashCode argsAddr), .i32 (hp.strHashCode valStr * 31)], locs1, jh, hp⟩) := by
+      ⟨9, [.heapRef argsAddr, .i32 (Jvm.javaStringHashCode valStr * 31)], locs1, jh, hp⟩ =
+      .inl (some ⟨10, [.i32 (hp.objHashCode argsAddr), .i32 (Jvm.javaStringHashCode valStr * 31)], locs1, jh, hp⟩) := by
     change (if (jh.get? argsAddr).isSome then
-      Sum.inl (some (⟨10, [.i32 (hp.objHashCode argsAddr), .i32 (hp.strHashCode valStr * 31)], locs1, jh, hp⟩ : PsState))
+      Sum.inl (some (⟨10, [.i32 (hp.objHashCode argsAddr), .i32 (Jvm.javaStringHashCode valStr * 31)], locs1, jh, hp⟩ : PsState))
       else Sum.inr none) = _
     rw [hargs]; rfl
   apply runJvm_eq_of_runJvmRes psBaseHooks_iteZero psBaseHooks_iteNonZero
-    (endSt := ⟨13, [.i32 (hp.strHashCode valStr * 31 + hp.objHashCode argsAddr)], locs2, jh, hp⟩)
+    (endSt := ⟨13, [.i32 (Jvm.javaStringHashCode valStr * 31 + hp.objHashCode argsAddr)], locs2, jh, hp⟩)
   change Jvm.runJvmRes psBaseHooks 20 _ ⟨0, [], locs, jh, hp⟩ = _
   step_rfl
   change Jvm.runJvmRes psBaseHooks 19 _ ⟨1, [.heapRef selfAddr], locs, jh, hp⟩ = _
   rw [runJvmRes_step_inl rfl rfl (step_getfield_exact hobj rfl)]
   step_rfl; step_rfl; step_rfl; step_rfl; step_rfl; step_rfl
-  change Jvm.runJvmRes psBaseHooks 12 _ ⟨8, [.heapRef selfAddr, .i32 (hp.strHashCode valStr * 31)], locs1, jh, hp⟩ = _
+  change Jvm.runJvmRes psBaseHooks 12 _ ⟨8, [.heapRef selfAddr, .i32 (Jvm.javaStringHashCode valStr * 31)], locs1, jh, hp⟩ = _
   rw [runJvmRes_step_inl rfl rfl (step_getfield_exact hobj rfl)]
   rw [runJvmRes_step_inl rfl rfl hoh]
   step_rfl; step_rfl; step_rfl
@@ -1171,10 +1171,10 @@ theorem stringArg_hashCode_equiv
     (selfAddr : Nat) (s : String) (hp : PsHeap) (jh : Jvm.JvmHeap PsExt)
     (hobj : jh.get? selfAddr = some (.instance clsStringArg [("value", .str s)])) :
     Jvm.runJvm psBaseHooks 10 ParameterizedStringArgument_StringArg_hashCode_prog
-      (initPsJvmState [(0, .heapRef selfAddr)] hp jh) = some (.i32 (hp.strHashCode s)) := by
+      (initPsJvmState [(0, .heapRef selfAddr)] hp jh) = some (.i32 (Jvm.javaStringHashCode s)) := by
   let locs := (initPsJvmState [(0, .heapRef selfAddr)] hp jh).locals
   apply runJvm_eq_of_runJvmRes psBaseHooks_iteZero psBaseHooks_iteNonZero
-    (endSt := ⟨3, [.i32 (hp.strHashCode s)], locs, jh, hp⟩)
+    (endSt := ⟨3, [.i32 (Jvm.javaStringHashCode s)], locs, jh, hp⟩)
   change Jvm.runJvmRes psBaseHooks 10 _ ⟨0, [], locs, jh, hp⟩ = _
   step_rfl
   change Jvm.runJvmRes psBaseHooks 9 _ ⟨1, [.heapRef selfAddr], locs, jh, hp⟩ = _

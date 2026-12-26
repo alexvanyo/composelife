@@ -44,16 +44,8 @@ private def drSetField (h : Jvm.JvmHeap Empty) (addr : Nat) (cls field : String)
 
 /-- Java `String.hashCode()` over UTF-16 code units (`h = 31 * h + u`), encoding supplementary code points
 as surrogate pairs `(0xD800 + (cp - 0x10000) / 0x400, 0xDC00 + (cp - 0x10000) % 0x400)`. -/
-def javaStringHashCode (s : String) : UInt32 :=
-  s.toList.foldl (fun h c =>
-    let cp := c.toNat
-    if cp < 0x10000 then
-      h * 31 + UInt32.ofNat cp
-    else
-      let v := cp - 0x10000
-      let hi := 0xD800 + v / 0x400
-      let lo := 0xDC00 + v % 0x400
-      (h * 31 + UInt32.ofNat hi) * 31 + UInt32.ofNat lo) 0
+abbrev javaStringHashCode (s : String) : UInt32 :=
+  Jvm.javaStringHashCode s
 
 private def deserCls : String := "com/alexvanyo/composelife/model/DeserializationResult"
 private def succCls : String := "com/alexvanyo/composelife/model/DeserializationResult$Successful"

@@ -57,6 +57,7 @@ class LeanConventionPlugin :
 
         leanExtension.leanDirectory.convention(layout.projectDirectory.dir("lean"))
         leanExtension.leanBinary.convention(defaultLeanBinaryProvider)
+        leanExtension.allowConcurrency.convention(false)
 
         val generatedSourcesDir = layout.buildDirectory.dir("generated/sources/lean/kotlin/commonMain")
 
@@ -278,6 +279,7 @@ class LeanConventionPlugin :
             kotlinClassPathSpecs.set(leanExtension.kotlinBytecodeClassPaths)
             this.desktopClassesDir.set(desktopClassesDir)
             kotlinUnliftedMethods.set(leanExtension.kotlinBytecodeUnliftedMethods)
+            allowConcurrency.set(leanExtension.allowConcurrency)
             dependencyClassPathSpecs.set(leanExtension.dependencyBytecodeClassPaths)
             kotlinClassFiles.from(
                 provider {

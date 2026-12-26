@@ -458,7 +458,7 @@ private theorem running_eq_step_0_to_18 (tx1 ty1 pr1 tx2 ty2 pr2 : Float32)
       CompletablePredictiveBackState_Running_equals_prog st0 =
     Jvm.runJvmValFast pbHooks1 f CompletablePredictiveBackState_Running_equals_prog 18
       (CompletablePredictiveBackState_Running_equals_prog.drop 18)
-      ⟨18, [.i32 (javaFloatCompare tx1 tx2).toUInt32], locs12, jh, hp⟩ := rfl
+      ⟨18, [.i32 (Jvm.floatCompare tx1 tx2)], locs12, jh, hp⟩ := rfl
 
 private theorem running_eq_step_21_to_26 (tx1 ty1 pr1 tx2 ty2 pr2 : Float32)
     (e1 e2 : BackEventEdge) (hp : RuntimeHeap) (f : Nat) :
@@ -470,7 +470,7 @@ private theorem running_eq_step_21_to_26 (tx1 ty1 pr1 tx2 ty2 pr2 : Float32)
       ⟨21, [], locs12, jh, hp⟩ =
     Jvm.runJvmValFast pbHooks1 f CompletablePredictiveBackState_Running_equals_prog 26
       (CompletablePredictiveBackState_Running_equals_prog.drop 26)
-      ⟨26, [.i32 (javaFloatCompare ty1 ty2).toUInt32], locs12, jh, hp⟩ := rfl
+      ⟨26, [.i32 (Jvm.floatCompare ty1 ty2)], locs12, jh, hp⟩ := rfl
 
 private theorem running_eq_step_29_to_34 (tx1 ty1 pr1 tx2 ty2 pr2 : Float32)
     (e1 e2 : BackEventEdge) (hp : RuntimeHeap) (f : Nat) :
@@ -482,7 +482,7 @@ private theorem running_eq_step_29_to_34 (tx1 ty1 pr1 tx2 ty2 pr2 : Float32)
       ⟨29, [], locs12, jh, hp⟩ =
     Jvm.runJvmValFast pbHooks1 f CompletablePredictiveBackState_Running_equals_prog 34
       (CompletablePredictiveBackState_Running_equals_prog.drop 34)
-      ⟨34, [.i32 (javaFloatCompare pr1 pr2).toUInt32], locs12, jh, hp⟩ := rfl
+      ⟨34, [.i32 (Jvm.floatCompare pr1 pr2)], locs12, jh, hp⟩ := rfl
 
 private theorem running_eq_step_37_to_end (tx1 ty1 pr1 tx2 ty2 pr2 : Float32)
     (e1 e2 : BackEventEdge) (hp : RuntimeHeap) (f : Nat) :
@@ -504,16 +504,10 @@ theorem running_equals_equiv (tx1 ty1 pr1 tx2 ty2 pr2 : Float32)
       (initRuntimeJvmState [(0, .heapRef 0), (1, .null)] hp jh) = some (.i32 0) ∧
     Jvm.runJvm pbHooks1 60 CompletablePredictiveBackState_Running_equals_prog
       (initRuntimeJvmState [(0, .heapRef 0), (1, .heapRef 1)] hp jh) =
-      some (.i32 (if CompletablePredictiveBackState.structEq
-          (.running tx1 ty1 pr1 e1) (.running tx2 ty2 pr2 e2) then 1 else 0)) := by
+      some (.i32 (if ((Jvm.floatCompare tx1 tx2 == 0) && (Jvm.floatCompare ty1 ty2 == 0) &&
+          (Jvm.floatCompare pr1 pr2 == 0) && (e1 == e2)) then 1 else 0)) := by
   refine ⟨Jvm.runJvm_of_runJvmValFast0 pbHooks1 pbHooks1_hiteZ pbHooks1_hiteNZ 60 _ _ _ rfl rfl,
           Jvm.runJvm_of_runJvmValFast0 pbHooks1 pbHooks1_hiteZ pbHooks1_hiteNZ 60 _ _ _ rfl rfl, ?_⟩
-  have hstruct : CompletablePredictiveBackState.structEq
-      (.running tx1 ty1 pr1 e1) (.running tx2 ty2 pr2 e2) =
-      ((javaFloatCompare tx1 tx2 == 0) && (javaFloatCompare ty1 ty2 == 0) &&
-       (javaFloatCompare pr1 pr2 == 0) && (e1 == e2)) := by
-    simp only [CompletablePredictiveBackState.structEq, ← javaFloatCompare_eq_zero_iff_floatCompareEq]
-  rw [hstruct]
   apply Jvm.runJvm_of_runJvmValFast0 pbHooks1 pbHooks1_hiteZ pbHooks1_hiteNZ 60 _ _ _ rfl
   rw [show (60 : Nat) = 46 + 14 by rfl, running_eq_step_0_to_18 tx1 ty1 pr1 tx2 ty2 pr2 e1 e2 hp 46]
   have hd18 : CompletablePredictiveBackState_Running_equals_prog.drop 18 =
@@ -523,25 +517,19 @@ theorem running_equals_equiv (tx1 ty1 pr1 tx2 ty2 pr2 : Float32)
   have hd34 : CompletablePredictiveBackState_Running_equals_prog.drop 34 =
       .ifeq 37 :: CompletablePredictiveBackState_Running_equals_prog.drop 35 := rfl
   rw [hd18, show (46 : Nat) = 45 + 1 by rfl, pb1_valFast_step_ifeq]
-  cases hx : (javaFloatCompare tx1 tx2).toUInt32 == 0
-  · have hx0 : (javaFloatCompare tx1 tx2 == 0) = false := by rw [← int32_toUInt32_eq_zero]; exact hx
-    rw [hx0]; simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]; rfl
-  · have hx0 : (javaFloatCompare tx1 tx2 == 0) = true := by rw [← int32_toUInt32_eq_zero]; exact hx
-    rw [hx0]; simp only [Bool.true_and, ↓reduceIte]
+  cases hx : (Jvm.floatCompare tx1 tx2 == 0)
+  · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]; rfl
+  · simp only [Bool.true_and, ↓reduceIte]
     rw [show (45 : Nat) = 40 + 5 by rfl, running_eq_step_21_to_26 tx1 ty1 pr1 tx2 ty2 pr2 e1 e2 hp 40]
     rw [hd26, show (40 : Nat) = 39 + 1 by rfl, pb1_valFast_step_ifeq]
-    cases hy : (javaFloatCompare ty1 ty2).toUInt32 == 0
-    · have hy0 : (javaFloatCompare ty1 ty2 == 0) = false := by rw [← int32_toUInt32_eq_zero]; exact hy
-      rw [hy0]; simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]; rfl
-    · have hy0 : (javaFloatCompare ty1 ty2 == 0) = true := by rw [← int32_toUInt32_eq_zero]; exact hy
-      rw [hy0]; simp only [Bool.true_and, ↓reduceIte]
+    cases hy : (Jvm.floatCompare ty1 ty2 == 0)
+    · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]; rfl
+    · simp only [Bool.true_and, ↓reduceIte]
       rw [show (39 : Nat) = 34 + 5 by rfl, running_eq_step_29_to_34 tx1 ty1 pr1 tx2 ty2 pr2 e1 e2 hp 34]
       rw [hd34, show (34 : Nat) = 33 + 1 by rfl, pb1_valFast_step_ifeq]
-      cases hp' : (javaFloatCompare pr1 pr2).toUInt32 == 0
-      · have hp0 : (javaFloatCompare pr1 pr2 == 0) = false := by rw [← int32_toUInt32_eq_zero]; exact hp'
-        rw [hp0]; simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]; rfl
-      · have hp0 : (javaFloatCompare pr1 pr2 == 0) = true := by rw [← int32_toUInt32_eq_zero]; exact hp'
-        rw [hp0]; simp only [Bool.true_and, ↓reduceIte]
+      cases hp' : (Jvm.floatCompare pr1 pr2 == 0)
+      · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]; rfl
+      · simp only [Bool.true_and, ↓reduceIte]
         rw [show (33 : Nat) = 23 + 10 by rfl]
         exact running_eq_step_37_to_end tx1 ty1 pr1 tx2 ty2 pr2 e1 e2 hp 23
 

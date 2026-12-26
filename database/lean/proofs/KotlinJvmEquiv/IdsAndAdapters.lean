@@ -79,7 +79,7 @@ def dbAdapterHooks : Jvm.JvmHooks DbExt DbHeap :=
       | _, _, _, _ => dbBaseHooks.stepInvokeVirtual st cls method desc }
 
 theorem step_db_object_init {hooks : Jvm.JvmHooks DbExt DbHeap}
-    (hspecial : ∀ st, hooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V" =
+    (_hspecial : ∀ st, hooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V" =
       dbBaseHooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V")
     {pc addr : Nat} {cls : String} {fields : List (String × DbVal)}
     {rest : List DbVal} {locs : Nat → DbVal} {jh : Jvm.JvmHeap DbExt} {hp : DbHeap}
@@ -87,12 +87,7 @@ theorem step_db_object_init {hooks : Jvm.JvmHooks DbExt DbHeap}
     Jvm.stepInstr hooks (.invokespecial "java/lang/Object" "<init>" "()V")
       ⟨pc, .heapRef addr :: rest, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, rest, locs, jh, hp⟩) := by
-  unfold Jvm.stepInstr Jvm.stepInvokeSpecialGeneric
-  dsimp only
-  rw [hspecial]
-  change (match jh.get? addr with
-    | some (.instance _ _) => Sum.inl (some (⟨pc + 1, rest, locs, jh, hp⟩ : DbState))
-    | _ => Sum.inr none) = _
+  conv => lhs; whnf
   rw [hget]
 
 theorem step_db_getfield (hooks : Jvm.JvmHooks DbExt DbHeap)

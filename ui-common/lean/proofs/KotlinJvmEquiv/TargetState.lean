@@ -793,11 +793,14 @@ private theorem stepPutField_instance (resolveProg : String → Option (List Jvm
 
 private theorem stepInstr_invokespecial_objInit_heapRef (resolveProg : String → Option (List JvmInstr))
     (d sf pc : Nat) (addr : Nat) (stk : List JvmVal) (locs : Nat → JvmVal)
-    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
+    (jh : Jvm.JvmHeap UiExt) (hp : UiHeap)
+    {cls : String} {fields : List (String × JvmVal)}
+    (hget : jh.get? addr = some (.instance cls fields)) :
     Jvm.stepInstr (mkUiCommonHooks resolveProg d sf) (.invokespecial "java/lang/Object" "<init>" "()V")
         ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) :=
-  mkUiCommonHooks_stepInvokeSpecial_objInit_heapRef resolveProg d sf pc addr stk locs jh hp
+      .inl (some ⟨pc + 1, stk, locs, jh, hp⟩) := by
+  conv => lhs; whnf
+  rw [hget]
 
 private theorem parseTags_obj_obj :
     Jvm.parseMethodParamTags "(Ljava/lang/Object;)Ljava/lang/Object;" = ['L'] := by
@@ -994,7 +997,7 @@ private theorem inProgress_ctor_prefix (resolveProg : String → Option (List Jv
   rw [stepInstr_aload, hloc.1]; dsimp only
   -- 1: invokespecial Object.<init>
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "java/lang/Object" "<init>" "()V") (by rfl) rfl]
-  rw [stepInstr_invokespecial_objInit_heapRef resolveProg (d + 1) sf 1 addr [] _ jh hp]
+  rw [stepInstr_invokespecial_objInit_heapRef resolveProg (d + 1) sf 1 addr [] _ jh hp hget]
   dsimp only
   -- 2..4: aload 0; aload 1; putfield current
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, hloc.1]; dsimp only
@@ -1745,11 +1748,7 @@ private theorem stepInstr_invokeStatic_float_compare (r : String → Option (Lis
     (jh : Jvm.JvmHeap UiExt) (hp : UiHeap) :
     Jvm.stepInstr (mkUiCommonHooks r d sf) (.invokestatic "java/lang/Float" "compare" "(FF)I")
         ⟨pc, .f32 b :: .f32 a :: stk, locs, jh, hp⟩ =
-      .inl (some ⟨pc + 1, .i32 (Model.floatCompare a b).toUInt32 :: stk, locs, jh, hp⟩) := by
-  unfold Jvm.stepInstr Jvm.stepInvokeStaticGeneric
-  dsimp only
-  rw [mkUiCommonHooks_stepInvokeStatic_float_compare]
-  rfl
+      .inl (some ⟨pc + 1, .i32 (Jvm.floatCompare a b) :: stk, locs, jh, hp⟩) := rfl
 
 theorem hashCode_equiv (resolveProg : String → Option (List JvmInstr))
     (depth sf fuel : Nat) (hf : 45 ≤ fuel)
@@ -2031,7 +2030,7 @@ theorem equals_inProgress_equiv (resolveProg : String → Option (List JvmInstr)
     let eqBool :=
       Jvm.JvmVal.beqVal beqUiExt c1 c2 &&
       Jvm.JvmVal.beqVal beqUiExt p1 p2 &&
-      (Model.floatCompare pr1 pr2 == 0) &&
+      (Jvm.floatCompare pr1 pr2 == 0) &&
       Jvm.JvmVal.beqVal beqUiExt m1 m2
     ∃ st',
       Jvm.runJvmRes (mkUiCommonHooks resolveProg depth sf) fuel
@@ -2114,16 +2113,8 @@ theorem equals_inProgress_equiv (resolveProg : String → Option (List JvmInstr)
       rw [(stepGetField_inProgress resolveProg depth sf 32 hi2).2.2.1]; dsimp only
       rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokestatic "java/lang/Float" "compare" "(FF)I") (by rfl) rfl]
       rw [stepInstr_invokeStatic_float_compare]; dsimp only
-      rw [runJvmRes_ifeq_i32 _ _ _ 34 37 (Model.floatCompare pr1 pr2).toUInt32 _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
-      have hCmpIff : ((Model.floatCompare pr1 pr2).toUInt32 == 0) = (Model.floatCompare pr1 pr2 == 0) := by
-        cases hcmp : Model.floatCompare pr1 pr2 with
-        | ofUInt32 u =>
-          by_cases hu : u = 0
-          · subst hu; rfl
-          · have hne : ({ toUInt32 := u } : Int32) ≠ 0 := fun h => hu (congrArg Int32.toUInt32 h)
-            simp [beq_false_of_ne hu, beq_false_of_ne hne]
-      rw [hCmpIff]
-      cases hprEq : (Model.floatCompare pr1 pr2 == 0) with
+      rw [runJvmRes_ifeq_i32 _ _ _ 34 37 (Jvm.floatCompare pr1 pr2) _ _ _ _ (by rfl) (mkUiCommonHooks_isZero? _ _ _)]
+      cases hprEq : (Jvm.floatCompare pr1 pr2 == 0) with
       | false =>
         refine ⟨⟨36, [.i32 0], locs2, jh, hp⟩, ?_, rfl, rfl⟩
         simp only [Bool.false_eq_true, ↓reduceIte, hcEq, hpEq, hprEq, Bool.true_and, Bool.false_and, eqBool]
@@ -2255,10 +2246,7 @@ theorem single_ctor_equiv (resolveProg : String → Option (List JvmInstr))
       ⟨0, [], (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals, jh, hp⟩ = _
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.invokespecial "java/lang/Object" "<init>" "()V") (by rfl) rfl]
-  rw [show Jvm.stepInstr (mkUiCommonHooks resolveProg d sf) (.invokespecial "java/lang/Object" "<init>" "()V") _ =
-      .inl (some ⟨2, [], (initUiJvmState [(0, .heapRef addr), (1, arg)] hp jh).locals, jh, hp⟩) by
-    change (mkUiCommonHooks resolveProg d sf).stepInvokeSpecial _ "java/lang/Object" "<init>" "()V" = _
-    rw [mkUiCommonHooks_stepInvokeSpecial_objInit_heapRef]]; dsimp only
+  rw [stepInstr_invokespecial_objInit_heapRef resolveProg d sf 1 addr [] _ jh hp hget]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 0) (by rfl) rfl]; rw [stepInstr_aload, h0]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.aload 1) (by rfl) rfl]; rw [stepInstr_aload, h1]; dsimp only
   rw [Jvm.runJvmRes_nonbranch _ _ _ _ (.putfield "com/alexvanyo/composelife/ui/util/TargetState$Single" "current" "Ljava/lang/Object;") (by rfl) rfl]

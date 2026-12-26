@@ -463,13 +463,13 @@ theorem floatArg_equals_equiv
     (hb : jh.get? bAddr = some (.instance clsFloatArg [("value", .f32 vb)])) :
     Jvm.runJvm psBaseHooks 30 ParameterizedStringArgument_FloatArg_equals_prog
       (initPsJvmState [(0, .heapRef aAddr), (1, .heapRef bAddr)] hp jh) =
-      some (.i32 (if float32DataEq va vb then 1 else 0)) := by
+      some (.i32 (if Jvm.floatCompare va vb == 0 then 1 else 0)) := by
   have hne_beq : (aAddr == bAddr) = false := beq_false_of_ne hne
   let locs := (initPsJvmState [(0, .heapRef aAddr), (1, .heapRef bAddr)] hp jh).locals
   let locs2 := setLocal locs 2 (.heapRef bAddr)
   suffices h : ∃ endSt,
       Jvm.runJvmRes psBaseHooks 30 ParameterizedStringArgument_FloatArg_equals_prog ⟨0, [], locs, jh, hp⟩ =
-        some (.i32 (if float32DataEq va vb then 1 else 0), endSt) by
+        some (.i32 (if Jvm.floatCompare va vb == 0 then 1 else 0), endSt) by
     rcases h with ⟨_, hrun⟩; exact runJvm_eq_of_runJvmRes psBaseHooks_iteZero psBaseHooks_iteNonZero hrun
   step_rfl; step_rfl
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 28 _ ⟨2, [.heapRef bAddr, .heapRef aAddr], locs, jh, hp⟩ = _
@@ -491,9 +491,8 @@ theorem floatArg_equals_equiv
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 18 _ ⟨16, [.heapRef bAddr, .f32 va], locs2, jh, hp⟩ = _
   rw [runJvmRes_step_inl rfl rfl (step_getfield_exact hb rfl)]
   step_rfl
-  rw [runJvmRes_ifeq (b := (jvmFloatCompare va vb == 0)) rfl rfl]
-  rw [jvmFloatCompare_eq_zero_iff]
-  cases hf : float32DataEq va vb
+  rw [runJvmRes_ifeq (b := (Jvm.floatCompare va vb == 0)) rfl rfl]
+  cases hf : (Jvm.floatCompare va vb == 0)
   · simp only [Bool.false_eq_true, ↓reduceIte]
     step_rfl; exact ⟨_, runJvmRes_step_inr rfl rfl rfl⟩
   · simp only [↓reduceIte]
@@ -727,13 +726,13 @@ theorem doubleArg_equals_equiv
     (hb : jh.get? bAddr = some (.instance clsDoubleArg [("value", .f64 vb)])) :
     Jvm.runJvm psBaseHooks 30 ParameterizedStringArgument_DoubleArg_equals_prog
       (initPsJvmState [(0, .heapRef aAddr), (1, .heapRef bAddr)] hp jh) =
-      some (.i32 (if float64DataEq va vb then 1 else 0)) := by
+      some (.i32 (if Jvm.doubleCompare va vb == 0 then 1 else 0)) := by
   have hne_beq : (aAddr == bAddr) = false := beq_false_of_ne hne
   let locs := (initPsJvmState [(0, .heapRef aAddr), (1, .heapRef bAddr)] hp jh).locals
   let locs2 := setLocal locs 2 (.heapRef bAddr)
   suffices h : ∃ endSt,
       Jvm.runJvmRes psBaseHooks 30 ParameterizedStringArgument_DoubleArg_equals_prog ⟨0, [], locs, jh, hp⟩ =
-        some (.i32 (if float64DataEq va vb then 1 else 0), endSt) by
+        some (.i32 (if Jvm.doubleCompare va vb == 0 then 1 else 0), endSt) by
     rcases h with ⟨_, hrun⟩; exact runJvm_eq_of_runJvmRes psBaseHooks_iteZero psBaseHooks_iteNonZero hrun
   step_rfl; step_rfl
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 28 _ ⟨2, [.heapRef bAddr, .heapRef aAddr], locs, jh, hp⟩ = _
@@ -755,9 +754,8 @@ theorem doubleArg_equals_equiv
   change ∃ endSt, Jvm.runJvmRes psBaseHooks 18 _ ⟨16, [.heapRef bAddr, .f64 va], locs2, jh, hp⟩ = _
   rw [runJvmRes_step_inl rfl rfl (step_getfield_exact hb rfl)]
   step_rfl
-  rw [runJvmRes_ifeq (b := (jvmDoubleCompare va vb == 0)) rfl rfl]
-  rw [jvmDoubleCompare_eq_zero_iff]
-  cases hd : float64DataEq va vb
+  rw [runJvmRes_ifeq (b := (Jvm.doubleCompare va vb == 0)) rfl rfl]
+  cases hd : (Jvm.doubleCompare va vb == 0)
   · simp only [Bool.false_eq_true, ↓reduceIte]
     step_rfl; exact ⟨_, runJvmRes_step_inr rfl rfl rfl⟩
   · simp only [↓reduceIte]

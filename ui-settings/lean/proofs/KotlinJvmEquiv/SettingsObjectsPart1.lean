@@ -124,8 +124,8 @@ def SettingSealedEnumKind.heapAddr : SettingSealedEnumKind → Nat
   | .cellStatePruningPeriod => 14
 
 /-- Java `String.hashCode()` for ASCII/BMP strings (`h = h * 31 + c`). -/
-private def settingPart1StringHashCodeRaw (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0
+private abbrev settingPart1StringHashCodeRaw (s : String) : UInt32 :=
+  Jvm.javaStringHashCode s
 
 /-- Fast-path equivalent of `settingPart1StringHashCodeRaw` for the 14 `Setting` sealed-enum names,
     avoiding repeated kernel `foldl` reduction during symbolic bytecode stepping. -/
@@ -1048,6 +1048,10 @@ private theorem settingValueOf_step_0_to_7 (name : String) :
       ⟨tgt, [], settingValueOfLocs name, settingObj1InitHeap, ()⟩ := by
   jvm_step_n 7
   rw [s1Lookupswitch_step_with_handlers]
+  have hsh : Jvm.javaStringHashCode name = settingPart1StringHashCode name :=
+    (settingPart1StringHashCode_eq_raw name).symm
+  dsimp only [Jvm.stepInvokeVirtualGeneric]
+  rw [hsh]
   rfl
 
 private theorem s1Step_aload2 (fuel : Nat) (prog rest : List Jvm.JvmInstr) (pc : Nat)

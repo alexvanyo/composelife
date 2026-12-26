@@ -400,7 +400,8 @@ private theorem fhaf_init_prog_generic (hooks : Jvm.JvmHooks Empty FhafHeap)
     show (78 : Nat) = 75 + 3 by rfl, fhaf_step_checkNotNull hooks h23 rfl,
     show (75 : Nat) = 74 + 1 by rfl, fhaf_step_aload hooks h0,
     show (74 : Nat) = 73 + 1 by rfl, Jvm.runJvmResFast_invokespecial_step hooks (by
-      simpa [Jvm.stepInvokeSpecialGeneric] using hobj st0.locals)]
+      conv => lhs; whnf
+      rw [hget])]
   rw [← fhaf_heap_set_self_eq hget]
   rw [show (73 : Nat) = 70 + 3 by rfl, fhaf_step_putfield_set_ref hooks h0 h1 hget,
     show (70 : Nat) = 67 + 3 by rfl, fhaf_step_putfield_set_ref hooks h0 h2 hget,

@@ -189,14 +189,8 @@ theorem runJvmResFast_object_init {resolveProg : (String × String × String) �
       Jvm.runJvmResFast (mkRsHooks resolveProg (d + 1) subFuel) f prog (pc + 1) rest
         ⟨pc + 1, stk, locs, jh, hp⟩ := by
   apply runJvmResFast_of_step _ rfl (by simp) _ rfl
-  have h1 :
-      Jvm.stepInstr (mkRsHooks resolveProg (d + 1) subFuel)
-        (.invokespecial "java/lang/Object" "<init>" "()V")
-        ⟨pc, .heapRef addr :: stk, locs, jh, hp⟩ =
-      (match jh.get? addr with
-       | some (.instance _ _) => .inl (some ⟨pc + 1, stk, locs, jh, hp⟩)
-       | _ => .inr none) := rfl
-  rw [h1, hget]
+  conv => lhs; whnf
+  rw [hget]
 
 theorem runJvmResFast_suspendLambda_init {resolveProg : (String × String × String) → Option (List JvmInstr)}
     {d subFuel f pc pc0 addr : Nat} {prog rest : List JvmInstr}

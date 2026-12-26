@@ -163,19 +163,12 @@ private def ucrhIterSet (iters : List (List UcrhVal)) (idx : Nat) (xs : List Ucr
   go idx iters
 
 /-- Exact `java.lang.Float.hashCode(float)` model. -/
-private def ucrhFloatHash (f : Float32) : UInt32 :=
-  if f.isNaN then 0x7fc00000 else f.toBits
+private abbrev ucrhFloatHash (f : Float32) : UInt32 :=
+  Jvm.floatToIntBits f
 
 /-- Exact `java.lang.Float.compare(float, float)` model. -/
-private def ucrhFloatCompare (a b : Float32) : UInt32 :=
-  if a < b then 4294967295
-  else if a > b then 1
-  else
-    let ab := if a.isNaN then 0x7fc00000 else a.toBits
-    let bb := if b.isNaN then 0x7fc00000 else b.toBits
-    if ab == bb then 0
-    else if ab < bb then 4294967295
-    else 1
+private abbrev ucrhFloatCompare (a b : Float32) : UInt32 :=
+  Jvm.floatCompare a b
 
 /-- Exact `androidx.compose.runtime.RecomposeScopeImplKt.updateChangedFlags(int)` model. -/
 private def ucrhUpdateChangedFlags (flags : UInt32) : UInt32 :=

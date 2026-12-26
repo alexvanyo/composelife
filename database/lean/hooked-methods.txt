@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  5
-#   external-runtime:     34
-#   total-hooked:         39
+#   external-runtime:     33
+#   total-hooked:         38
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -44,7 +44,6 @@ invokeinterface kotlin/jvm/functions/Function5 invoke (Ljava/lang/Object;Ljava/l
 invokeinterface kotlin/jvm/functions/Function9 invoke (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 invokespecial app/cash/sqldelight/Query <init> (Lkotlin/jvm/functions/Function1;)V
 invokespecial app/cash/sqldelight/SuspendingTransacterImpl <init> (Lapp/cash/sqldelight/db/SqlDriver;)V
-invokespecial java/lang/Object <init> ()V
 invokespecial kotlin/coroutines/jvm/internal/ContinuationImpl <init> (Lkotlin/coroutines/Continuation;)V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokestatic app/cash/sqldelight/QueryKt Query (ILapp/cash/sqldelight/db/SqlDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lapp/cash/sqldelight/ExecutableQuery;

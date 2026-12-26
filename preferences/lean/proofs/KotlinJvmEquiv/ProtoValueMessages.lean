@@ -128,8 +128,8 @@ def initPvmState (slots : List (Nat × PvmVal)) (jh : JvmHeap PvmExt := {}) : Pv
   initJvmState slots (.i32 0) () jh
 
 /-- Exact `java.lang.Float.hashCode(f)` (`Float.floatToIntBits(f)`). -/
-def pvmFloatHash (f : Float32) : UInt32 :=
-  if f.isNaN then 0x7FC00000 else f.toBits
+abbrev pvmFloatHash (f : Float32) : UInt32 :=
+  Jvm.floatToIntBits f
 
 /-- Exact `java.lang.Float.equals` (`Float.floatToIntBits(a) == Float.floatToIntBits(b)`). -/
 def pvmFloat32Eq (a b : Float32) : Bool :=
@@ -178,8 +178,8 @@ private theorem pvmFcmpg_eq_zero_iff (a b : Float32) :
       simp [h1, h2]
 
 /-- Pure `java.lang.String.hashCode()` polynomial hash. -/
-def pvmStringHash (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => h * 31 + UInt32.ofNat c.toNat) 0
+abbrev pvmStringHash (s : String) : UInt32 :=
+  Jvm.javaStringHashCode s
 
 /-- Pure `okio.ByteString.hashCode()` (`Arrays.hashCode(byte[])`). -/
 def pvmByteStringHash (bs : List UInt8) : UInt32 :=
@@ -1122,7 +1122,7 @@ private theorem pvm_step_instanceof_inst (hooks : JvmHooks PvmExt Unit)
   dsimp only [Option.map, HeapObj.matchesType]; rw [hsub]
 
 private theorem pvm_step_object_init (hooks : JvmHooks PvmExt Unit)
-    (hsp : ∀ st, hooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V" =
+    (_hsp : ∀ st, hooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V" =
       pvmBaseHooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V")
     {pc addr : Nat} {cls : String} {fields : List (String × PvmVal)}
     {rest : List PvmVal} {locs : Nat → PvmVal} {jh : JvmHeap PvmExt}
@@ -1130,15 +1130,8 @@ private theorem pvm_step_object_init (hooks : JvmHooks PvmExt Unit)
     stepInstr hooks (.invokespecial "java/lang/Object" "<init>" "()V")
       ⟨pc, .heapRef addr :: rest, locs, jh, ()⟩ =
       .inl (some ⟨pc + 1, rest, locs, jh, ()⟩) := by
-  have h1 : stepInstr hooks (.invokespecial "java/lang/Object" "<init>" "()V")
-      ⟨pc, .heapRef addr :: rest, locs, jh, ()⟩ =
-      hooks.stepInvokeSpecial ⟨pc, .heapRef addr :: rest, locs, jh, ()⟩ "java/lang/Object" "<init>" "()V" := rfl
-  rw [h1, hsp]
-  have h2 : pvmBaseHooks.stepInvokeSpecial ⟨pc, .heapRef addr :: rest, locs, jh, ()⟩ "java/lang/Object" "<init>" "()V" =
-      (match jh.get? addr with
-        | some (.instance _ _) => .inl (some ⟨pc + 1, rest, locs, jh, ()⟩)
-        | _ => .inr none) := rfl
-  rw [h2, hget]
+  conv => lhs; whnf
+  rw [hget]
 
 private theorem pvm_step_message_init (hooks : JvmHooks PvmExt Unit)
     (hsp : ∀ st, hooks.stepInvokeSpecial st pvmClsMessage "<init>" "(Lcom/squareup/wire/ProtoAdapter;Lokio/ByteString;)V" =
@@ -2261,30 +2254,20 @@ private theorem pvm_step_byteString_hashCode (hooks : JvmHooks PvmExt Unit)
   rw [h1, hv]; rfl
 
 private theorem pvm_step_string_hashCode (hooks : JvmHooks PvmExt Unit)
-    (hv : ∀ st, hooks.stepInvokeVirtual st "java/lang/String" "hashCode" "()I" =
+    (_hv : ∀ st, hooks.stepInvokeVirtual st "java/lang/String" "hashCode" "()I" =
       pvmBaseHooks.stepInvokeVirtual st "java/lang/String" "hashCode" "()I")
     {pc : Nat} {s : String} {rest : List PvmVal} {locs : Nat → PvmVal} {jh : JvmHeap PvmExt} :
     stepInstr hooks (.invokevirtual "java/lang/String" "hashCode" "()I")
       ⟨pc, .str s :: rest, locs, jh, ()⟩ =
-      .inl (some ⟨pc + 1, .i32 (pvmStringHash s) :: rest, locs, jh, ()⟩) := by
-  have h1 : stepInstr hooks (.invokevirtual "java/lang/String" "hashCode" "()I")
-      ⟨pc, .str s :: rest, locs, jh, ()⟩ =
-      hooks.stepInvokeVirtual ⟨pc, .str s :: rest, locs, jh, ()⟩
-        "java/lang/String" "hashCode" "()I" := rfl
-  rw [h1, hv]; rfl
+      .inl (some ⟨pc + 1, .i32 (pvmStringHash s) :: rest, locs, jh, ()⟩) := rfl
 
 private theorem pvm_step_float_hashCode (hooks : JvmHooks PvmExt Unit)
-    (hst : ∀ st, hooks.stepInvokeStatic st "java/lang/Float" "hashCode" "(F)I" =
+    (_hst : ∀ st, hooks.stepInvokeStatic st "java/lang/Float" "hashCode" "(F)I" =
       pvmBaseHooks.stepInvokeStatic st "java/lang/Float" "hashCode" "(F)I")
     {pc : Nat} {f : Float32} {rest : List PvmVal} {locs : Nat → PvmVal} {jh : JvmHeap PvmExt} :
     stepInstr hooks (.invokestatic "java/lang/Float" "hashCode" "(F)I")
       ⟨pc, .f32 f :: rest, locs, jh, ()⟩ =
-      .inl (some ⟨pc + 1, .i32 (pvmFloatHash f) :: rest, locs, jh, ()⟩) := by
-  have h1 : stepInstr hooks (.invokestatic "java/lang/Float" "hashCode" "(F)I")
-      ⟨pc, .f32 f :: rest, locs, jh, ()⟩ =
-      hooks.stepInvokeStatic ⟨pc, .f32 f :: rest, locs, jh, ()⟩
-        "java/lang/Float" "hashCode" "(F)I" := rfl
-  rw [h1, hst]; rfl
+      .inl (some ⟨pc + 1, .i32 (pvmFloatHash f) :: rest, locs, jh, ()⟩) := rfl
 
 private theorem pvm_step_internal_sanitize (hooks : JvmHooks PvmExt Unit)
     (hst : ∀ st, hooks.stepInvokeStatic st "com/squareup/wire/internal/Internal" "sanitize"

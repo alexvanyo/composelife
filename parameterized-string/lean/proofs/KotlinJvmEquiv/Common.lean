@@ -493,9 +493,7 @@ theorem step_object_init {pc addr : Nat} {objCls : String} {fields : List (Strin
     Jvm.stepInstr psBaseHooks (.invokespecial "java/lang/Object" "<init>" "()V")
         ⟨pc, .heapRef addr :: rest, locs, jh, hp⟩ =
       .inl (some ⟨pc + 1, rest, locs, jh, hp⟩) := by
-  change (match jh.get? addr with
-    | some (.instance _ _) => Sum.inl (some (⟨pc + 1, rest, locs, jh, hp⟩ : PsState))
-    | _ => Sum.inr none) = _
+  conv => lhs; whnf
   rw [hget]
 
 theorem step_companion_init {pc addr : Nat} {cls : String} {fields : List (String × PsVal)}

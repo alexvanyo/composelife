@@ -55,18 +55,12 @@ private abbrev clsUnknownFieldException : String :=
   "kotlinx/serialization/UnknownFieldException"
 
 /-- `java.lang.Float.hashCode(f)` (`Float.floatToIntBits(f)`). -/
-def shapeFloatHashCode (f : Float32) : UInt32 :=
-  if f.isNaN then 0x7FC00000 else f.toBits
+abbrev shapeFloatHashCode (f : Float32) : UInt32 :=
+  Jvm.floatToIntBits f
 
 /-- `java.lang.Float.compare(a, b)` semantics (canonicalizes NaN and distinguishes `-0.0f` from `+0.0f`). -/
-def shapeFloatCompare (a b : Float32) : UInt32 :=
-  if a.isNaN && b.isNaN then 0
-  else if a.isNaN then 1
-  else if b.isNaN then 4294967295
-  else if a.toBits == b.toBits then 0
-  else if a == b then if a.toBits == 0 then 1 else 4294967295
-  else if a < b then 4294967295
-  else 1
+abbrev shapeFloatCompare (a b : Float32) : UInt32 :=
+  Jvm.floatCompare a b
 
 private theorem float32_eq_of_toBits_eq {a b : Float32} (h : a.toBits = b.toBits) : a = b := by
   cases a with
@@ -83,22 +77,89 @@ private theorem float32_toBits_ne_of_isNaN_ne {a b : Float32}
     (h : a.isNaN ≠ b.isNaN) : a.toBits ≠ b.toBits :=
   fun hbits => h (congrArg Float32.isNaN (float32_eq_of_toBits_eq hbits))
 
+private theorem float32_lt_iff_compare {a b : Float32} (h : a < b) :
+    a.toModel.unpack.compare b.toModel.unpack = some .lt := by
+  have h1 : a.toModel.lt b.toModel = true := of_decide_eq_true h
+  exact beq_iff_eq.mp h1
+
+private theorem float32_not_lt_self (a : Float32) : ¬ (a < a) := by
+  intro h
+  have hlt := float32_lt_iff_compare h
+  cases hu : a.toModel.unpack with
+  | notANumber => simp [hu, Float.Model.UnpackedFloat.compare] at hlt
+  | infinity s => cases s <;> simp [hu, Float.Model.UnpackedFloat.compare] at hlt
+  | zero s => cases s <;> simp [hu, Float.Model.UnpackedFloat.compare] at hlt
+  | finite s m e _ =>
+    cases s <;> simp [hu, Float.Model.UnpackedFloat.compare, compare, compareOfLessAndEq] at hlt
+
+private theorem float32_not_lt_of_isNaN_left {a b : Float32} (ha : a.isNaN = true) : ¬ (a < b) := by
+  intro h
+  have hlt := float32_lt_iff_compare h
+  have hu : a.toModel.unpack = .notANumber := by
+    change (match a.toModel.unpack with | .notANumber => true | _ => false) = true at ha
+    cases h1 : a.toModel.unpack with
+    | notANumber => rfl
+    | infinity _ => rw [h1] at ha; cases ha
+    | zero _ => rw [h1] at ha; cases ha
+    | finite _ _ _ _ => rw [h1] at ha; cases ha
+  simp [hu, Float.Model.UnpackedFloat.compare] at hlt
+
+private theorem float32_not_lt_of_isNaN_right {a b : Float32} (hb : b.isNaN = true) : ¬ (a < b) := by
+  intro h
+  have hlt := float32_lt_iff_compare h
+  have hu : b.toModel.unpack = .notANumber := by
+    change (match b.toModel.unpack with | .notANumber => true | _ => false) = true at hb
+    cases h1 : b.toModel.unpack with
+    | notANumber => rfl
+    | infinity _ => rw [h1] at hb; cases hb
+    | zero _ => rw [h1] at hb; cases hb
+    | finite _ _ _ _ => rw [h1] at hb; cases hb
+  rw [hu] at hlt
+  cases h2 : a.toModel.unpack <;> simp [h2, Float.Model.UnpackedFloat.compare] at hlt
+
 private theorem shapeFloatCompare_eq_zero_iff (a b : Float32) :
     (shapeFloatCompare a b == 0) = float32JavaEq a b := by
-  unfold shapeFloatCompare float32JavaEq
+  unfold shapeFloatCompare Jvm.floatCompare Jvm.floatToIntBits float32JavaEq
   by_cases ha : a.isNaN <;> by_cases hb : b.isNaN
-  · simp [ha, hb]
-  · have hne : a.toBits ≠ b.toBits :=
+  · have h1 := float32_not_lt_of_isNaN_left (b := b) ha
+    have h2 := float32_not_lt_of_isNaN_right (a := b) ha
+    simp [ha, hb, h1, h2]
+  · have h1 := float32_not_lt_of_isNaN_left (b := b) ha
+    have h2 := float32_not_lt_of_isNaN_right (a := b) ha
+    have hnanBits : (0x7FC00000 : UInt32) ≠ b.toBits := by
+      intro heq
+      have hbNaN : b.isNaN = true := by
+        have hEqF : Float32.ofBits 0x7FC00000 = b := float32_eq_of_toBits_eq heq
+        rw [← hEqF]; decide
+      exact hb hbNaN
+    have hne : a.toBits ≠ b.toBits :=
       float32_toBits_ne_of_isNaN_ne (by rw [ha, Bool.eq_false_iff.mpr hb]; decide)
-    simp [ha, hb, hne]
-  · have hne : a.toBits ≠ b.toBits :=
+    simp only [ha, hb, h1, h2, ↓reduceIte, Bool.false_eq_true, Bool.and_false, Bool.false_or,
+      beq_false_of_ne hnanBits, beq_false_of_ne hne]
+    split <;> decide
+  · have h1 := float32_not_lt_of_isNaN_right (a := a) hb
+    have h2 := float32_not_lt_of_isNaN_left (b := a) hb
+    have hnanBits : a.toBits ≠ (0x7FC00000 : UInt32) := by
+      intro heq
+      have haNaN : a.isNaN = true := by
+        have hEqF : a = Float32.ofBits 0x7FC00000 := float32_eq_of_toBits_eq heq
+        rw [hEqF]; decide
+      exact ha haNaN
+    have hne : a.toBits ≠ b.toBits :=
       float32_toBits_ne_of_isNaN_ne (by rw [Bool.eq_false_iff.mpr ha, hb]; decide)
-    simp [ha, hb, hne]
+    simp only [ha, hb, h1, h2, ↓reduceIte, Bool.false_eq_true, Bool.false_and, Bool.false_or,
+      beq_false_of_ne hnanBits, beq_false_of_ne hne]
+    split <;> decide
   · by_cases hbits : a.toBits == b.toBits
-    · simp [ha, hb, hbits]
-    · by_cases heq : a == b
-      · by_cases hz : a.toBits == 0 <;> simp [ha, hb, hbits, heq, hz]
-      · by_cases hlt : a < b <;> simp [ha, hb, hbits, heq, hlt]
+    · have hab : a = b := float32_eq_of_toBits_eq (beq_iff_eq.mp hbits)
+      subst hab
+      simp [ha, float32_not_lt_self]
+    · simp only [ha, hb, hbits, Bool.false_eq_true, ↓reduceIte, Bool.false_and, Bool.false_or]
+      split
+      · decide
+      · split
+        · decide
+        · split <;> decide
 
 /-! ### Local Subtype Relation and Hooks for `CurrentShape` / `CurrentShapeType` & Serializers -/
 
@@ -616,7 +677,7 @@ private theorem step_getstatic_shapeTypeRR_shape
   rfl
 
 private theorem step_object_init (hooks : Jvm.JvmHooks PrefExt Unit)
-    (hsp : ∀ st, hooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V" =
+    (_hsp : ∀ st, hooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V" =
       prefBaseHooks.stepInvokeSpecial st "java/lang/Object" "<init>" "()V")
     {pc addr : Nat} {cls : String} {fields : List (String × PVal)}
     {rest : List PVal} {locs : Nat → PVal} {jh : Jvm.JvmHeap PrefExt}
@@ -624,12 +685,8 @@ private theorem step_object_init (hooks : Jvm.JvmHooks PrefExt Unit)
     Jvm.stepInstr hooks (.invokespecial "java/lang/Object" "<init>" "()V")
       ⟨pc, .heapRef addr :: rest, locs, jh, ()⟩ =
       .inl (some ⟨pc + 1, rest, locs, jh, ()⟩) := by
-  unfold Jvm.stepInstr Jvm.stepInvokeSpecialGeneric
-  dsimp only
-  rw [hsp]
-  change (if (match jh.get? addr with | some (.instance _ _) => true | _ => false) then
-    Sum.inl (some (⟨pc + 1, rest, locs, jh, ()⟩ : PState)) else Sum.inr none) = _
-  rw [hget]; rfl
+  conv => lhs; whnf
+  rw [hget]
 
 private theorem step_getfield_exact (hooks : Jvm.JvmHooks PrefExt Unit)
     {pc addr : Nat} {cls field desc : String} {fields : List (String × PVal)} {v : PVal}

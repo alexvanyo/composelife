@@ -104,7 +104,7 @@ def coilModelHash (hp : CoilEnumHeap) (m : CoilModelSpec) : UInt32 :=
   let h3 := h2 * 31 + hp.colorHash m.aliveColor
   let h4 := h3 * 31 + hp.colorHash m.deadColor
   let h5 := h4 * 31 + hp.cellWindowHash m.cellWindow
-  let h6 := h5 * 31 + hp.floatHash m.scaledCellPixelSize
+  let h6 := h5 * 31 + Jvm.floatToIntBits m.scaledCellPixelSize
   h6 * 31 + hp.shapeHash m.shape
 
 def coilModelToStr (hp : CoilEnumHeap) (m : CoilModelSpec) : String :=
@@ -474,7 +474,7 @@ private theorem step_ce_areEqual_self {pc : Nat} {e : CoilEnumExt}
   simp only [Jvm.JvmVal.equalsModeled, Jvm.JvmVal.beqVal, heq, Bool.and_self, ↓reduceIte]
 
 theorem cellsCoilModel_equals_equiv (m : CoilModelSpec) (hp : CoilEnumHeap)
-    (hcmpSelf : hp.floatCmp m.scaledCellPixelSize m.scaledCellPixelSize = 0) :
+    (hcmpSelf : Jvm.floatCompare m.scaledCellPixelSize m.scaledCellPixelSize = 0) :
     let jh0 := (({} : Jvm.JvmHeap CoilEnumExt).alloc (.instance clsCellsCoilModel (coilModelFields m))).2
     let jh1 := (jh0.alloc (.instance clsCellsCoilModel (coilModelFields m))).2
     (∃ s, Jvm.runJvmRes ceHooks 90 CellsCoilModel_equals_prog (initCeState [(0, .heapRef 0), (1, .heapRef 0)] hp jh1) = some (.i32 1, s)) ∧

@@ -220,16 +220,12 @@ def colorExtFloatLerp (start stop fraction : Float32) : Float32 :=
   (colorExtOneF32 - fraction) * start + fraction * stop
 
 /-- Exact model of `java.lang.Math.min(float, float)`. -/
-def colorExtMathMinF32 (a b : Float32) : Float32 :=
-  if a.isNaN then a
-  else if a == 0.0 && b == 0.0 && b.toBits == 0x80000000 then b
-  else if a ≤ b then a else b
+abbrev colorExtMathMinF32 (a b : Float32) : Float32 :=
+  Jvm.mathMinF32 a b
 
 /-- Exact model of `java.lang.Math.max(float, float)`. -/
-def colorExtMathMaxF32 (a b : Float32) : Float32 :=
-  if a.isNaN then a
-  else if a == 0.0 && b == 0.0 && a.toBits == 0x80000000 then b
-  else if a ≥ b then a else b
+abbrev colorExtMathMaxF32 (a b : Float32) : Float32 :=
+  Jvm.mathMaxF32 a b
 
 /-- Exact inline `fastCoerceIn(lo, hi)` semantics compiled by Compose (`fcmpg; ifge` then `fcmpl; ifle`). -/
 def colorExtClampF32 (x lo hi : Float32) : Float32 :=

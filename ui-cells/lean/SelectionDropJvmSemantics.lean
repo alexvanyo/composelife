@@ -27,25 +27,12 @@ open ComposeJvm
 
 /-- Exact IEEE-754 `java.lang.Float.compare(a, b)` semantics:
     returns `-1` (`0xffffffff`), `0`, or `+1`, ordering `-0.0 < +0.0` and `NaN == NaN > +Infinity`. -/
-def ieeeFloat32Compare (a b : Float32) : UInt32 :=
-  if a.isNaN then
-    if b.isNaN then 0 else 1
-  else if b.isNaN then
-    0xffffffff
-  else if a.toBits == b.toBits then
-    0
-  else if a.toBits == 0x80000000 && b.toBits == 0x00000000 then
-    0xffffffff
-  else if a.toBits == 0x00000000 && b.toBits == 0x80000000 then
-    1
-  else if a < b then
-    0xffffffff
-  else
-    1
+abbrev ieeeFloat32Compare (a b : Float32) : UInt32 :=
+  Jvm.floatCompare a b
 
 /-- Exact `java.lang.Float.hashCode(f)` semantics: canonicalizes all NaNs to `0x7fc00000`. -/
-def ieeeFloat32HashCode (f : Float32) : UInt32 :=
-  if f.isNaN then 0x7fc00000 else f.toBits
+abbrev ieeeFloat32HashCode (f : Float32) : UInt32 :=
+  Jvm.floatToIntBits f
 
 inductive SdExt where
   | viewportState (id : Nat)
