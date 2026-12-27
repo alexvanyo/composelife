@@ -1,0 +1,32 @@
+name = "Patterns"
+version = "0.1.0"
+defaultTargets = ["Patterns"]
+moreLeanArgs = ["-M4096", "-j2"]
+
+[[lean_lib]]
+name = "Patterns"
+roots = [
+  "ComposeLife.Patterns.Model",
+  "ComposeLife.Patterns.Contract",
+  "models.PatternsModel",
+  "proofs.PatternsModelProofs",
+  "theorems.PatternsModelTheorems",
+  "proofs.Mutations",
+  "JvmSemantics",
+  "AxiomAudit",
+]
+
+[[lean_lib]]
+name = "Jvm"
+srcDir = "../../jvm-lean"
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit", "Jvm.Coroutines"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeAlgorithm"
+srcDir = "../../algorithm/lean"
+roots = ["ComposeLife.Algorithm.Model", "ComposeLife.Algorithm.Contract"]

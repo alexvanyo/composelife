@@ -19,9 +19,64 @@ plugins {
     alias(libs.plugins.convention.kotlinMultiplatform)
     alias(libs.plugins.convention.androidLibrary)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.kotlinMultiplatformCompose)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
-    alias(libs.plugins.convention.kotlinMultiplatformCompose)
+}
+
+lean {
+    target = "FileSystem:static"
+    packageName = "com.alexvanyo.composelife.filesystem"
+    leanDependencies.addAll(":lean-external-deps", ":dispatchers")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/filesystem/AsyncFileSystem\$DefaultImpls.class",
+        "com/alexvanyo/composelife/filesystem/AsyncFileSystem.class",
+        "com/alexvanyo/composelife/filesystem/" +
+            "OkioAsyncFileSystem\$MetroContributionToDevzacsweersmetroappScopeocf15\$DefaultImpls.class",
+        "com/alexvanyo/composelife/filesystem/" +
+            "OkioAsyncFileSystem\$MetroContributionToDevzacsweersmetroappScopeocf15.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$MetroFactory.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$appendingSink\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$atomicMove\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$canonicalize\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$copy\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$createDirectories\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$createDirectory\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$createSymlink\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$delete\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$deleteRecursively\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$exists\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$list\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$listOrNull\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$listRecursively\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$metadata\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$metadataOrNull\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$openReadOnly\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$openReadWrite\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$openZip\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$read\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$sink\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$source\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem\$write\$2.class",
+        "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem.class",
+        "com/alexvanyo/composelife/filesystem/PersistedDataPath.class",
+        "com/alexvanyo/composelife/filesystem/di/" +
+            "FileSystemBindings\$Companion\$ProvidesFileSystemMetroFactory.class",
+        "com/alexvanyo/composelife/filesystem/di/FileSystemBindings\$Companion.class",
+        "com/alexvanyo/composelife/filesystem/di/FileSystemBindings.class",
+        "com/alexvanyo/composelife/filesystem/di/" +
+            "PersistedDataPathBindings\$Companion\$ProvidesPersistedDataPathMetroFactory.class",
+        "com/alexvanyo/composelife/filesystem/di/PersistedDataPathBindings\$Companion.class",
+        "com/alexvanyo/composelife/filesystem/di/PersistedDataPathBindings.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeFilesystemDiFileSystemBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeFilesystemDiPersistedDataPathBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeFilesystemOkioAsyncFileSystemDev_zacsweers_metro_AppScopeKt.class",
+    )
 }
 
 kotlin {

@@ -26,7 +26,58 @@ plugins {
     alias(libs.plugins.convention.androidLibraryJacoco)
     alias(libs.plugins.convention.androidLibraryTesting)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "Patterns:static"
+    packageName = "com.alexvanyo.composelife.patterns"
+    leanDependencies.addAll(":lean-external-deps", ":algorithm")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/patterns/BeaconPattern.class",
+        "com/alexvanyo/composelife/patterns/BeeHivePattern.class",
+        "com/alexvanyo/composelife/patterns/BlinkerPattern.class",
+        "com/alexvanyo/composelife/patterns/BlockPattern.class",
+        "com/alexvanyo/composelife/patterns/BlomPattern.class",
+        "com/alexvanyo/composelife/patterns/EmptyPattern.class",
+        "com/alexvanyo/composelife/patterns/GameOfLifeTestPattern\$Companion.class",
+        "com/alexvanyo/composelife/patterns/GameOfLifeTestPattern.class",
+        "com/alexvanyo/composelife/patterns/GameOfLifeTestPatternEnum.class",
+        "com/alexvanyo/composelife/patterns/GameOfLifeTestPatternSealedEnum\$WhenMappings.class",
+        "com/alexvanyo/composelife/patterns/GameOfLifeTestPatternSealedEnum.class",
+        "com/alexvanyo/composelife/patterns/GameOfLifeTestPattern_SealedEnumKt.class",
+        "com/alexvanyo/composelife/patterns/GliderPattern.class",
+        "com/alexvanyo/composelife/patterns/GosperGliderGunPattern.class",
+        "com/alexvanyo/composelife/patterns/HatPattern.class",
+        "com/alexvanyo/composelife/patterns/HoneycombPattern.class",
+        "com/alexvanyo/composelife/patterns/LightweightSpaceshipPattern.class",
+        "com/alexvanyo/composelife/patterns/MethuselahPattern\$Companion.class",
+        "com/alexvanyo/composelife/patterns/MethuselahPattern.class",
+        "com/alexvanyo/composelife/patterns/MethuselahPatternEnum.class",
+        "com/alexvanyo/composelife/patterns/MethuselahPatternSealedEnum\$WhenMappings.class",
+        "com/alexvanyo/composelife/patterns/MethuselahPatternSealedEnum.class",
+        "com/alexvanyo/composelife/patterns/MethuselahPattern_SealedEnumKt.class",
+        "com/alexvanyo/composelife/patterns/OscillatorPattern\$Companion.class",
+        "com/alexvanyo/composelife/patterns/OscillatorPattern.class",
+        "com/alexvanyo/composelife/patterns/OscillatorPatternEnum.class",
+        "com/alexvanyo/composelife/patterns/OscillatorPatternSealedEnum\$WhenMappings.class",
+        "com/alexvanyo/composelife/patterns/OscillatorPatternSealedEnum.class",
+        "com/alexvanyo/composelife/patterns/OscillatorPattern_SealedEnumKt.class",
+        "com/alexvanyo/composelife/patterns/OscillatorPatterns_desktopKt.class",
+        "com/alexvanyo/composelife/patterns/Pattern52448M.class",
+        "com/alexvanyo/composelife/patterns/PondPattern.class",
+        "com/alexvanyo/composelife/patterns/PulsarPattern.class",
+        "com/alexvanyo/composelife/patterns/RPentominoPattern.class",
+        "com/alexvanyo/composelife/patterns/SingleCellPattern.class",
+        "com/alexvanyo/composelife/patterns/SixLongLinePattern.class",
+        "com/alexvanyo/composelife/patterns/SpaceshipPatterns\$Companion.class",
+        "com/alexvanyo/composelife/patterns/SpaceshipPatterns.class",
+        "com/alexvanyo/composelife/patterns/StillLifePattern\$Companion.class",
+        "com/alexvanyo/composelife/patterns/StillLifePattern.class",
+        "com/alexvanyo/composelife/patterns/ToadPattern.class",
+        "com/alexvanyo/composelife/patterns/TubPattern.class",
+    )
 }
 
 kotlin {

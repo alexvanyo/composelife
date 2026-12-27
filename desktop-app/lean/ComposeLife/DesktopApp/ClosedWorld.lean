@@ -60,6 +60,33 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/parameterizedstring/ParameterizedString", [
     "com/alexvanyo/composelife/parameterizedstring/ParameterizedString$BasicString",
   ]),
+  ("com/alexvanyo/composelife/patterns/GameOfLifeTestPattern", [
+    "com/alexvanyo/composelife/patterns/BeaconPattern",
+    "com/alexvanyo/composelife/patterns/BeeHivePattern",
+    "com/alexvanyo/composelife/patterns/BlinkerPattern",
+    "com/alexvanyo/composelife/patterns/BlockPattern",
+    "com/alexvanyo/composelife/patterns/BlomPattern",
+    "com/alexvanyo/composelife/patterns/EmptyPattern",
+    "com/alexvanyo/composelife/patterns/GliderPattern",
+    "com/alexvanyo/composelife/patterns/GosperGliderGunPattern",
+    "com/alexvanyo/composelife/patterns/HatPattern",
+    "com/alexvanyo/composelife/patterns/HoneycombPattern",
+    "com/alexvanyo/composelife/patterns/LightweightSpaceshipPattern",
+    "com/alexvanyo/composelife/patterns/Pattern52448M",
+    "com/alexvanyo/composelife/patterns/PondPattern",
+    "com/alexvanyo/composelife/patterns/PulsarPattern",
+    "com/alexvanyo/composelife/patterns/RPentominoPattern",
+    "com/alexvanyo/composelife/patterns/SingleCellPattern",
+    "com/alexvanyo/composelife/patterns/SixLongLinePattern",
+    "com/alexvanyo/composelife/patterns/ToadPattern",
+    "com/alexvanyo/composelife/patterns/TubPattern",
+  ]),
+  ("com/alexvanyo/composelife/patterns/OscillatorPattern", [
+    "com/alexvanyo/composelife/patterns/BeaconPattern",
+    "com/alexvanyo/composelife/patterns/BlinkerPattern",
+    "com/alexvanyo/composelife/patterns/PulsarPattern",
+    "com/alexvanyo/composelife/patterns/ToadPattern",
+  ]),
   -- Interfaces
   ("com/alexvanyo/composelife/DesktopApplicationGraph", [
     "com/alexvanyo/composelife/DesktopApplicationGraph$Impl",
@@ -78,6 +105,9 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ]),
   ("com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers", [
     "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers",
+  ]),
+  ("com/alexvanyo/composelife/filesystem/AsyncFileSystem", [
+    "com/alexvanyo/composelife/filesystem/OkioAsyncFileSystem",
   ]),
   ("com/alexvanyo/composelife/logging/Logger", [
     "com/alexvanyo/composelife/logging/SystemLogger",

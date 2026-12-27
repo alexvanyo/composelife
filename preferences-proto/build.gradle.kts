@@ -23,8 +23,44 @@ plugins {
     alias(libs.plugins.convention.kotlinMultiplatform)
     alias(libs.plugins.convention.androidLibrary)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.wire)
     alias(libs.plugins.gradleDependenciesSorter)
+}
+
+lean {
+    target = "PreferencesProto:static"
+    packageName = "com.alexvanyo.composelife.preferences.proto"
+    leanDependencies.add(":lean-external-deps")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/preferences/proto/AlgorithmProto.class",
+        "com/alexvanyo/composelife/preferences/proto/AlgorithmProto\$Companion.class",
+        "com/alexvanyo/composelife/preferences/proto/AlgorithmProto\$Companion\$ADAPTER\$1.class",
+        "com/alexvanyo/composelife/preferences/proto/CurrentShapeTypeProto.class",
+        "com/alexvanyo/composelife/preferences/proto/CurrentShapeTypeProto\$Companion.class",
+        "com/alexvanyo/composelife/preferences/proto/CurrentShapeTypeProto\$Companion\$ADAPTER\$1.class",
+        "com/alexvanyo/composelife/preferences/proto/DarkThemeConfigProto.class",
+        "com/alexvanyo/composelife/preferences/proto/DarkThemeConfigProto\$Companion.class",
+        "com/alexvanyo/composelife/preferences/proto/DarkThemeConfigProto\$Companion\$ADAPTER\$1.class",
+        "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto.class",
+        "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto\$Companion.class",
+        "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto\$Companion\$ADAPTER\$1.class",
+        "com/alexvanyo/composelife/preferences/proto/PreferencesProto.class",
+        "com/alexvanyo/composelife/preferences/proto/PreferencesProto\$Companion.class",
+        "com/alexvanyo/composelife/preferences/proto/PreferencesProto\$Companion\$ADAPTER\$1.class",
+        "com/alexvanyo/composelife/preferences/proto/QuickAccessSettingProto.class",
+        "com/alexvanyo/composelife/preferences/proto/QuickAccessSettingProto\$Companion.class",
+        "com/alexvanyo/composelife/preferences/proto/QuickAccessSettingProto\$Companion\$ADAPTER\$1.class",
+        "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto.class",
+        "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto\$Companion.class",
+        "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto\$Companion\$ADAPTER\$1.class",
+        "com/alexvanyo/composelife/preferences/proto/ToolConfigProto.class",
+        "com/alexvanyo/composelife/preferences/proto/ToolConfigProto\$Companion.class",
+        "com/alexvanyo/composelife/preferences/proto/ToolConfigProto\$Companion\$ADAPTER\$1.class",
+        "com/alexvanyo/composelife/preferences/proto/UUIDProto.class",
+        "com/alexvanyo/composelife/preferences/proto/UUIDProto\$Companion.class",
+        "com/alexvanyo/composelife/preferences/proto/UUIDProto\$Companion\$ADAPTER\$1.class",
+    )
 }
 
 wire {

@@ -3,8 +3,8 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 8
-#   project-cross-module: 9
+#   project-closed-world: 6
+#   project-cross-module: 11
 #   dependency-verified:  40
 #   external-runtime:     180
 #   total-hooked:         237
@@ -15,8 +15,6 @@
 [project-unverified]
 
 [project-closed-world]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getCellTicker ()Lkotlin/coroutines/CoroutineContext; [closed-world: 1/1 impls verified in :desktop-app]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getDefault ()Lkotlin/coroutines/CoroutineContext; [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/FixedFormatCellStateSerializer deserializeToCellState (Lkotlin/sequences/Sequence;)Lcom/alexvanyo/composelife/model/DeserializationResult; [closed-world: 5/5 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/FixedFormatCellStateSerializer serializeToString (Lcom/alexvanyo/composelife/model/CellState;)Lkotlin/sequences/Sequence; [closed-world: 5/5 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/MutableGameOfLifeState getCellState ()Lcom/alexvanyo/composelife/model/CellState; [closed-world: 2/2 impls verified in :desktop-app]
@@ -25,6 +23,8 @@ invokeinterface com/alexvanyo/composelife/model/TemporalGameOfLifeState evolve (
 invokeinterface com/alexvanyo/composelife/model/TemporalGameOfLifeState getStatus ()Lcom/alexvanyo/composelife/model/TemporalGameOfLifeState$EvolutionStatus; [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getCellTicker ()Lkotlin/coroutines/CoroutineContext; [verified-in:dispatchers, missing-lean-dep]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getDefault ()Lkotlin/coroutines/CoroutineContext; [verified-in:dispatchers, missing-lean-dep]
 invokestatic com/alexvanyo/composelife/geometry/GeometryExtensionsKt getMooreNeighbors--gyyYBs (J)Ljava/util/Set; [verified-in:geometry, lean-dep]
 invokestatic com/alexvanyo/composelife/geometry/IntOffset_jbKt IntOffset (II)J [verified-in:geometry, lean-dep]
 invokestatic com/alexvanyo/composelife/geometry/OffsetExtensionsKt toIntOffset (Lkotlin/Pair;)J [verified-in:geometry, lean-dep]

@@ -20,8 +20,27 @@ plugins {
     alias(libs.plugins.convention.kotlinMultiplatform)
     alias(libs.plugins.convention.androidLibrary)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "Tracing:static"
+    packageName = "com.alexvanyo.composelife.tracing"
+    leanDependencies.addAll(":lean-external-deps", ":dispatchers")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/tracing/AbstractTraceDriverFactory.class",
+        "com/alexvanyo/composelife/tracing/CreateTraceDriver_desktopKt.class",
+        "com/alexvanyo/composelife/tracing/DelicateTracingApi.class",
+        "com/alexvanyo/composelife/tracing/ExperimentalContextPropagation.class",
+        "com/alexvanyo/composelife/tracing/TracerKt.class",
+        "com/alexvanyo/composelife/tracing/TracerKt\$instant\$1.class",
+        "com/alexvanyo/composelife/tracing/Tracer_desktopKt.class",
+        "com/alexvanyo/composelife/tracing/Tracer_desktopKt\$traceCoroutine\$1.class",
+        "com/alexvanyo/composelife/tracing/" +
+            "Tracer_desktopKt\$traceCoroutine\$\$inlined\$traceCoroutine\$default\$1.class",
+    )
 }
 
 kotlin {

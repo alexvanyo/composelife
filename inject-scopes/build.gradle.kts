@@ -20,8 +20,29 @@ plugins {
     alias(libs.plugins.convention.kotlinMultiplatform)
     alias(libs.plugins.convention.androidLibrary)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "InjectScopes:static"
+    packageName = "com.alexvanyo.composelife.scopes"
+    leanDependencies.add(":lean-external-deps")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/scopes/ApplicationGraph.class",
+        "com/alexvanyo/composelife/scopes/ApplicationGraphArguments.class",
+        "com/alexvanyo/composelife/scopes/DesktopUiBindings.class",
+        "com/alexvanyo/composelife/scopes/DesktopUiBindings\$Companion.class",
+        "com/alexvanyo/composelife/scopes/DesktopUiBindings\$Companion\$BindClipboardMetroFactory.class",
+        "com/alexvanyo/composelife/scopes/DesktopUiBindings\$Companion\$BindClipboardMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/scopes/DesktopUiBindings\$Companion\$BindWindowStateMetroFactory.class",
+        "com/alexvanyo/composelife/scopes/DesktopUiBindings\$Companion\$BindWindowStateMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/scopes/UiGraph.class",
+        "com/alexvanyo/composelife/scopes/UiGraphArguments.class",
+        "com/alexvanyo/composelife/scopes/UiScope.class",
+        "metro/hints/ComAlexvanyoComposelifeScopesDesktopUiBindingsCom_alexvanyo_composelife_scopes_UiScopeKt.class",
+    )
 }
 
 kotlin {

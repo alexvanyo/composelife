@@ -1,0 +1,32 @@
+name = "ImageLoader"
+version = "0.1.0"
+defaultTargets = ["ImageLoader"]
+moreLeanArgs = ["-M4096", "-j2"]
+
+[[lean_lib]]
+name = "ImageLoader"
+roots = [
+  "ComposeLife.ImageLoader.Model",
+  "ComposeLife.ImageLoader.Contract",
+  "models.ImageLoaderModel",
+  "proofs.ImageLoaderModelProofs",
+  "theorems.ImageLoaderModelTheorems",
+  "proofs.Mutations",
+  "JvmSemantics",
+  "AxiomAudit",
+]
+
+[[lean_lib]]
+name = "Jvm"
+srcDir = "../../jvm-lean"
+roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm.Tactics", "Jvm.Audit", "Jvm.Coroutines"]
+
+[[lean_lib]]
+name = "ComposeLifeExternalDeps"
+srcDir = "../../lean-external-deps/lean"
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeUpdatable"
+srcDir = "../../updatable/lean"
+roots = ["ComposeLife.Updatable.Model", "ComposeLife.Updatable.Contract"]

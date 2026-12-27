@@ -23,8 +23,28 @@ plugins {
     alias(libs.plugins.convention.kotlinMultiplatform)
     alias(libs.plugins.convention.androidLibrary)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "Dispatchers:static"
+    packageName = "com.alexvanyo.composelife.dispatchers"
+    leanDependencies.add(":lean-external-deps")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers.class",
+        "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers.class",
+        "com/alexvanyo/composelife/dispatchers/" +
+            "DefaultComposeLifeDispatchers\$MetroContributionToDevzacsweersmetroappScopeocf15.class",
+        "com/alexvanyo/composelife/dispatchers/" +
+            "DefaultComposeLifeDispatchers\$MetroContributionToDevzacsweersmetroappScopeocf15" +
+            "\$DefaultImpls.class",
+        "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers\$MetroFactory.class",
+        "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers\$MetroFactory\$Companion.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeDispatchersDefaultComposeLifeDispatchersDev_zacsweers_metro_AppScopeKt.class",
+    )
 }
 
 kotlin {

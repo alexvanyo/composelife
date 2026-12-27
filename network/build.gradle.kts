@@ -25,8 +25,34 @@ plugins {
     alias(libs.plugins.convention.kotlinMultiplatform)
     alias(libs.plugins.convention.androidLibrary)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "Network:static"
+    packageName = "com.alexvanyo.composelife.network"
+    leanDependencies.addAll(":lean-external-deps", ":dispatchers", ":logging")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/network/EngineFactoryWithConfigBlock.class",
+        "com/alexvanyo/composelife/network/EngineFactoryWithConfigBlockKt.class",
+        "com/alexvanyo/composelife/network/di/EngineFactoryBindings.class",
+        "com/alexvanyo/composelife/network/di/EngineFactoryBindings\$Companion.class",
+        "com/alexvanyo/composelife/network/di/EngineFactoryBindings\$Companion\$" +
+            "ProvidesEngineFactoryWithConfigBlockMetroFactory.class",
+        "com/alexvanyo/composelife/network/di/HttpClientLifecycle.class",
+        "com/alexvanyo/composelife/network/di/HttpClientLifecycle\$DefaultImpls.class",
+        "com/alexvanyo/composelife/network/di/NetworkBindings.class",
+        "com/alexvanyo/composelife/network/di/NetworkBindings\$Companion.class",
+        "com/alexvanyo/composelife/network/di/NetworkBindings\$Companion\$ProvidesHttpClientMetroFactory.class",
+        "com/alexvanyo/composelife/network/di/NetworkBindings\$Companion\$" +
+            "ProvidesHttpClientMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/network/di/NetworkBindings\$Companion\$providesHttpClient\$1\$2\$1.class",
+        "metro/hints/ComAlexvanyoComposelifeNetworkDiEngineFactoryBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/ComAlexvanyoComposelifeNetworkDiHttpClientLifecycleDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/ComAlexvanyoComposelifeNetworkDiNetworkBindingsDev_zacsweers_metro_AppScopeKt.class",
+    )
 }
 
 kotlin {

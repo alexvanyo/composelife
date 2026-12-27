@@ -24,8 +24,21 @@ plugins {
     alias(libs.plugins.convention.kotlinMultiplatform)
     alias(libs.plugins.convention.androidLibrary)
     alias(libs.plugins.convention.detekt)
+    alias(libs.plugins.convention.lean)
     alias(libs.plugins.gradleDependenciesSorter)
     alias(libs.plugins.metro)
+}
+
+lean {
+    target = "Random:static"
+    packageName = "com.alexvanyo.composelife.random"
+    leanDependencies.add(":lean-external-deps")
+    kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/random/di/RandomBindings.class",
+        "com/alexvanyo/composelife/random/di/RandomBindings\$Companion.class",
+        "com/alexvanyo/composelife/random/di/RandomBindings\$Companion\$ProvidesRandomMetroFactory.class",
+        "metro/hints/ComAlexvanyoComposelifeRandomDiRandomBindingsDev_zacsweers_metro_AppScopeKt.class",
+    )
 }
 
 kotlin {
