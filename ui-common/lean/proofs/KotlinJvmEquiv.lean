@@ -49,5 +49,6 @@ import proofs.KotlinJvmEquiv.DragGestureAndNode
 import proofs.KotlinJvmEquiv.SizeAnimationModifier
 import proofs.KotlinJvmEquiv.ClipboardImpls
 import proofs.KotlinJvmEquiv.FullscreenAndWindowShape
+import proofs.KotlinJvmEquiv.TimeZoneHolderEquiv
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode

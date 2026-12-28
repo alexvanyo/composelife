@@ -263,6 +263,26 @@ lean {
             "GameOfLifeProgressIndicatorKt\$GameOfLifeProgressIndicatorForegroundEffect\$1\$1\$1.class",
         "com/alexvanyo/composelife/ui/app/component/" +
             "GameOfLifeProgressIndicatorKt\$GameOfLifeProgressIndicatorForegroundEffect\$1\$1\$1\$1.class",
+        // Wave 9E: remaining MetroFactory (+ Companion + wrapper) classes and __GENERATED__CALLABLES__Kt
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverse.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverse\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverse\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseOverlay.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseOverlay\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseOverlay\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCard.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCard\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCard\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/action/ClipboardCellStatePreview.class",
+        "com/alexvanyo/composelife/ui/app/action/ClipboardCellStatePreview\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/action/ClipboardCellStatePreview\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/action/InlineEditPane.class",
+        "com/alexvanyo/composelife/ui/app/action/InlineEditPane\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/action/InlineEditPane\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/component/GameOfLifeProgressIndicator\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/app/component/GameOfLifeProgressIndicator\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/app/__GENERATED__CALLABLES__Kt.class",
+        "com/alexvanyo/composelife/ui/app/action/__GENERATED__CALLABLES__Kt.class",
     )
 }
 

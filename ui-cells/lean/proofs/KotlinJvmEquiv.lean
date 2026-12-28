@@ -34,6 +34,11 @@ import proofs.KotlinJvmEquiv.SelectionOverlayCoreEquiv
 import proofs.KotlinJvmEquiv.SelectionOverlayUiEquiv
 import proofs.KotlinJvmEquiv.ImageLoadingDiEquiv
 import proofs.KotlinJvmEquiv.ViewportStateComposablesEquiv
+import proofs.KotlinJvmEquiv.CellsMetroFactoriesEquiv
+import proofs.KotlinJvmEquiv.CellsGeneratedCallablesPart1
+import proofs.KotlinJvmEquiv.CellsGeneratedCallablesPart2
+import proofs.KotlinJvmEquiv.CellsDropStateEquiv
+import proofs.KotlinJvmEquiv.SelectingBoxOverlaysEquiv
 
 namespace UiCells.KotlinJvmVerification
 

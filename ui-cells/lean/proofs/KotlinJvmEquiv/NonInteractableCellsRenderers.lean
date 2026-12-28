@@ -266,6 +266,71 @@ private def nicrCanvasLam10Sig : String :=
 private def nicrCanvasLam20Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/cells/CanvasNonInteractableCellsKt.CanvasNonInteractableCells_LZQHP4Q$lambda$2$0:(Lcom/alexvanyo/composelife/model/GameOfLifeState;JJLandroidx/compose/ui/unit/IntRect;FLcom/alexvanyo/composelife/preferences/CurrentShape;Landroidx/compose/ui/graphics/drawscope/DrawScope;)Lkotlin/Unit;"
 
+private def nicrDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "build" | "clear" | "component1" | "component2" | "endRestartGroup" | "getAliveColor-0d7_KjU"
+  | "getArgb8888-_sVssgQ" | "getBottomCenter-F1C5BW0" | "getBottomLeft-F1C5BW0"
+  | "getBottomRight-F1C5BW0" | "getCellState" | "getCellWindow-wpbbTek"
+  | "getCenterLeft-F1C5BW0" | "getCenterRight-F1C5BW0" | "getCornerFraction"
+  | "getDeadColor-0d7_KjU" | "getDefaultBlendMode-0nO6VwU" | "getDefaultCap-KaPHkGw"
+  | "getDensity" | "getEmpty" | "getKey" | "getLayoutDirection" | "getLocalDensity"
+  | "getLocalLayoutDirection" | "getLocalPlatformContext" | "getMemoryCacheKey" | "getNone"
+  | "getResult" | "getScaledCellPixelSize" | "getShape" | "getSize-NH-jbRc" | "getSizeFraction"
+  | "getTopCenter-F1C5BW0" | "getTopLeft-F1C5BW0" | "getTopRight-F1C5BW0"
+  | "getTransparent-0d7_KjU" | "getValue" | "getWhite-0d7_KjU" | "hasNext" | "isTraceInProgress"
+  | "iterator" | "mutableStateMapOf" | "next" | "rememberedValue" | "skipToGroupEnd"
+  | "traceEventEnd" | "unbox-impl" => some 0
+  | "CoilNonInteractableCells_UfhJqbk$lambda$2" | "CoilNonInteractableCells_UfhJqbk$lambda$5"
+  | "ShaderBrush" | "asComposeShader" | "asSkiaBitmap" | "box-impl" | "cacheKey" | "changed"
+  | "changedInstance" | "constructor-impl" | "consume" | "data" | "floatToRawIntBits" | "get"
+  | "getAliveCellsInWindow-buPXSGY" | "getAlpha-impl" | "getBlue-impl" | "getGreen-impl"
+  | "getHeight-impl" | "getLeft-impl" | "getRed-impl" | "getTop-impl" | "getTopLeft-nOcc-ac"
+  | "getWidth-impl" | "getX-impl" | "getY-impl" | "intBitsToFloat" | "listOf" | "makeForShader"
+  | "onDrawWithContent" | "placeholderMemoryCacheKey" | "scale" | "setTranslationX"
+  | "setTranslationY" | "setValue" | "size" | "sourceInformationMarkerEnd" | "startRestartGroup"
+  | "throwNoWhenBranchMatchedException" | "toArgb-8_81llA" | "toPx-0680j_4" | "toRect-uvyYCjk"
+  | "toString-impl" | "updateChangedFlags" | "updateRememberedValue" | "updateScope" => some 1
+  | "CoilNonInteractableCells_UfhJqbk$lambda$3" | "CoilNonInteractableCells_UfhJqbk$lambda$6"
+  | "areEqual" | "checkNotNullParameter" | "child" | "dashPathEffect" | "drawWithCache"
+  | "getAliveCellColor" | "getDeadCellColor" | "graphicsLayer" | "minus-qkQi6aY" | "plus-MK-Hz9U"
+  | "put" | "shouldExecute" | "sourceInformation" | "times-7Ah8Wj8" | "times-tuRUvjQ"
+  | "to" => some 2
+  | "Spacer" | "requiredSize-VpY3zN4" | "sourceInformationMarkerStart" => some 3
+  | "Canvas" | "makeShader-mTDiogE$default" | "makeXYWH" | "mutableStateOf$default"
+  | "traceEventStart" => some 4
+  | "drawSymmetricDashedRect-3IgeMak" => some 6
+  | "ImageBitmap-x__-hDU$default" | "drawCells-mJuAut0"
+  | "makeShader-lLMeGNU$default" => some 7
+  | "CanvasNonInteractableCells-LZQHP4Q" | "SKSLNonInteractableCells-LZQHP4Q"
+  | "drawLine-NGM6Ib0" => some 9
+  | "CoilNonInteractableCells-UfhJqbk" | "drawRect-AsUm42w$default"
+  | "drawRect-n-J9OG0$default" => some 10
+  | "drawDashedLine-mmPjGJo" | "drawRoundRect-u-Aw5IA$default" => some 11
+  | "drawDashedLine-mmPjGJo$default" => some 13
+  | "AsyncImage-sKDTAoQ" => some 16
+  | "erase" => some (if desc == "(I)Lorg/jetbrains/skia/Bitmap;" then 1 else 2)
+  | "uniform" =>
+    match desc with
+    | "(Ljava/lang/String;F)V" | "(Ljava/lang/String;I)V" => some 2
+    | "(Ljava/lang/String;FF)V" | "(Ljava/lang/String;II)V" => some 3
+    | _ => some 5
+  | "<init>" =>
+    if cls == "kotlin/KotlinNothingValueException" then some 0
+    else if cls == "com/alexvanyo/composelife/ui/cells/CellsCoilModel" then some 9
+    else some 1
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then
+      match desc with
+      | "(J)Lkotlin/jvm/functions/Function1;"
+      | "(Landroidx/compose/ui/graphics/ShaderBrush;)Lkotlin/jvm/functions/Function1;" => some 17
+      | "(Ljava/util/Map;JLandroidx/compose/runtime/MutableState;Landroidx/compose/runtime/MutableState;)Lkotlin/jvm/functions/Function1;" => some 65
+      | "(Lcom/alexvanyo/composelife/model/GameOfLifeState;JJLandroidx/compose/ui/unit/IntRect;FLcom/alexvanyo/composelife/preferences/CurrentShape;)Lkotlin/jvm/functions/Function1;" => some 97
+      | "(Lcom/alexvanyo/composelife/model/GameOfLifeState;FLandroidx/compose/ui/unit/IntRect;Lcom/alexvanyo/composelife/preferences/CurrentShape;JLandroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 130
+      | "(Lorg/jetbrains/skia/RuntimeShaderBuilder;Lcom/alexvanyo/composelife/preferences/CurrentShape;JJLandroidx/compose/ui/unit/IntRect;JFLorg/jetbrains/skia/Bitmap;Lcom/alexvanyo/composelife/model/GameOfLifeState;)Lkotlin/jvm/functions/Function1;" => some 145
+      | _ => some 146
+    else none
+  | _ => none
+
 private def nicrMkCanvasHooks (runDrawCells : NicrCallFn := nicrNoCall) :
     Jvm.JvmHooks NicrExt NicrHeap :=
   mkComposeHooks
@@ -283,7 +348,7 @@ private def nicrMkCanvasHooks (runDrawCells : NicrCallFn := nicrNoCall) :
       | .boxedI64 "IntOffset" _, "androidx/compose/ui/unit/IntOffset" =>
         some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := nicrDescArity)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "INSTANCE" =>
@@ -595,7 +660,7 @@ private def nicrMkCoilHooks
       | .painterState "Success" _, "coil3/compose/AsyncImagePainter$State$Success" =>
         some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := nicrDescArity)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "INSTANCE" =>
@@ -1527,7 +1592,7 @@ private def nicrSkslHooks : Jvm.JvmHooks NicrExt NicrHeap :=
       | .boxedI64 "IntOffset" _, "androidx/compose/ui/unit/IntOffset" =>
         some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := nicrDescArity)
     (userGetStatic := fun st cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/mobile/ComposeLifeTheme", "INSTANCE" =>

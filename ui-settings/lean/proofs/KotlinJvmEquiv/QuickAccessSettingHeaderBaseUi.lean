@@ -70,6 +70,35 @@ def qahLambdaInitHeap : QahHeap :=
     nextLambdaId := 1,
     user := () }
 
+private def qashDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "<init>" | "endNode" | "endReplaceGroup" | "endRestartGroup" | "getAbove-lOKsHw4" | "getApplier" | "getApplyOnDeactivatedNodeAssertion" | "getCenterVertically" | "getConstructor" | "getCurrentCompositionLocalMap" | "getDefault" | "getInserting" | "getLambda$-768061621$ComposeLife_ui_settings" | "getLambda$1125326365$ComposeLife_ui_settings" | "getLambda$994310481$ComposeLife_ui_settings" | "getOutline-0d7_KjU" | "getSetCompositeKeyHash" | "getSetMeasurePolicy" | "getSetModifier" | "getSetResolvedCompositionLocals" | "getStart" | "invalidApplier" | "isTraceInProgress" | "skipToGroupEnd" | "startReusableNode" | "traceEventEnd" | "useNode" => some 0
+  | "changed" | "changedInstance" | "constructor-impl" | "createNode" | "getAddSettingToQuickAccess" | "getBookmark" | "getBookmarkBorder" | "getOpenInFull" | "getOpenInSettings" | "getRemoveSettingFromQuickAccess" | "hashCode" | "sourceInformationMarkerEnd" | "startReplaceGroup" | "startRestartGroup" | "updateChangedFlags" | "updateScope" | "valueOf" => some 1
+  | "checkNotNullParameter" | "getColorScheme" | "getCurrentCompositeKeyHashCode" | "materializeModifier" | "reconcile-impl" | "shouldExecute" | "sourceInformation" | "width-3ABfNKs" => some 2
+  | "composableLambdaInstance" | "parameterizedStringResource" | "set-impl" | "sourceInformationMarkerStart" => some 3
+  | "fillMaxWidth$default" | "rowMeasurePolicy" | "traceEventStart" => some 4
+  | "rememberComposableLambda" | "rememberTooltipPositionProvider-Hu5FAss" => some 5
+  | "HorizontalDivider-9IZ8Weo" | "rememberTooltipState" | "weight$default" => some 6
+  | "Icon-ww6aTOc" | "QuickAccessSettingHeader" | "copy-wmQWz5c$default" => some 7
+  | "IconButton" => some 10
+  | "IconToggleButton" => some 11
+  | "TooltipBox" => some 12
+  | "PlainTooltip-gv3ox5I" => some 13
+  | "Text-Nvy7gAk" => some 22
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then
+      match desc with
+      | "()Lkotlin/jvm/functions/Function2;" => some 2
+      | "()Lkotlin/jvm/functions/Function3;" => some 3
+      | "(Lkotlin/jvm/functions/Function0;)Lkotlin/jvm/functions/Function2;" => some 18
+      | "(Z)Lkotlin/jvm/functions/Function2;" => some 18
+      | "(Z)Lkotlin/jvm/functions/Function3;" => some 19
+      | "(ZLkotlin/jvm/functions/Function1;)Lkotlin/jvm/functions/Function2;" => some 34
+      | "(ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;II)Lkotlin/jvm/functions/Function2;" => some 98
+      | _ => none
+    else none
+  | _ => none
+
 /-- Compositional hooks for `QuickAccessSettingHeaderKt` and `ComposableSingletons$QuickAccessSettingHeaderKt`:
     `runChild` executes a child composable lambda `(target, captures, jh, hp)`, threading `(jh, hp)`
     and failing closed (`none`) on child failure; `recordRecompose` captures exact arguments. -/
@@ -86,7 +115,7 @@ def qahHooks
       | .singletonsObj, .singletonsObj => some true
       | .stringsSingleton, .singletonsObj | .singletonsObj, .stringsSingleton => some false
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := qashDescArity)
     (userGetStatic := fun st cls field _ =>
       match st.jvmHeap.getStatic? cls field with
       | some v => some v

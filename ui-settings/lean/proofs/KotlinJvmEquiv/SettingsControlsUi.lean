@@ -66,6 +66,49 @@ abbrev SettingsCtrlExt := ComposeExt SettingsCtrlUserExt
 abbrev SettingsCtrlHeap := ComposeHeap SettingsCtrlUserExt SettingsCtrlUserHeap
 abbrev SettingsCtrlVal := Jvm.JvmVal SettingsCtrlExt
 
+private def scDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "booleanValue" | "endNode" | "endRestartGroup" | "getAlgorithmChoice" | "getApplier" | "getApplyOnDeactivatedNodeAssertion" | "getCOROUTINE_SUSPENDED" | "getConstructor" | "getCurrentCompositionLocalMap" | "getEmpty" | "getInserting" | "getPreferences" | "getSetCompositeKeyHash" | "getSetMeasurePolicy" | "getSetModifier" | "getSetResolvedCompositionLocals" | "getTopStart" | "invalidApplier" | "isTraceInProgress" | "rememberedValue" | "skipToGroupEnd" | "startReusableNode" | "traceEventEnd" | "useNode" => some 0
+  | "boxBoolean" | "changed" | "changedInstance" | "constructor-impl" | "createNode" | "getAlgorithmImplementation" | "get_values" | "hashCode" | "invokeSuspend" | "sourceInformationMarkerEnd" | "startRestartGroup" | "throwNoWhenBranchMatchedException" | "throwOnFailure" | "toImmutableList" | "updateChangedFlags" | "updateRememberedValue" | "updateScope" | "valueOf" => some 1
+  | "areEqual" | "checkNotNullParameter" | "create" | "createCompositionCoroutineScope" | "getCurrentCompositeKeyHashCode" | "invoke" | "materializeModifier" | "maybeCachedBoxMeasurePolicy" | "reconcile-impl" | "shouldExecute" | "sourceInformation" => some 2
+  | "parameterizedStringResource" | "set-impl" | "setAlgorithmChoice" | "setDarkThemeConfig" | "setEnableClipboardWatching" | "sourceInformationMarkerStart" => some 3
+  | "traceEventStart" => some 4
+  | "AlgorithmImplementationUi" | "DarkThemeConfigUi" | "EnableClipboardWatchingUi" | "launch$default" | "wrapContinuation" => some 6
+  | "TextFieldDropdown" => some 8
+  | "LabeledSwitch" => some 9
+  | "<init>" =>
+    match desc with
+    | "()V" => some 0
+    | "(ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V" => some 6
+    | "(ILkotlin/coroutines/Continuation;)V" => some 2
+    | "(Ljava/lang/Object;)V" => some 1
+    | "(Ljava/lang/String;)V" => some 1
+    | "(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/ui/settings/AlgorithmImplementationDropdownOption;Lkotlin/coroutines/Continuation;)V" => some 3
+    | "(Lkotlin/jvm/functions/Function2;Lcom/alexvanyo/composelife/ui/settings/DarkThemeConfigDropdownOption;Lkotlin/coroutines/Continuation;)V" => some 3
+    | "(Lkotlin/jvm/functions/Function2;ZLkotlin/coroutines/Continuation;)V" => some 3
+    | _ => none
+  | "getDarkThemeConfig" =>
+    match desc with
+    | "()Lcom/alexvanyo/composelife/preferences/DarkThemeConfig;" => some 0
+    | "(Lcom/alexvanyo/composelife/ui/settings/resources/Strings;)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;" => some 1
+    | _ => none
+  | "getEnableClipboardWatching" =>
+    match desc with
+    | "()Z" => some 0
+    | "(Lcom/alexvanyo/composelife/ui/settings/resources/Strings;)Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString;" => some 1
+    | _ => none
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then
+      match desc with
+      | "(Lcom/alexvanyo/composelife/preferences/AlgorithmType;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 82
+      | "(Lcom/alexvanyo/composelife/preferences/DarkThemeConfig;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 82
+      | "(Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder;Lcom/alexvanyo/composelife/preferences/ComposeLifePreferences;Landroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 82
+      | "(Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function1;" => some 33
+      | "(ZLkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 82
+      | _ => none
+    else none
+  | _ => none
+
 /-- Shared Compose JVM hooks for all 3 settings control composables.
     Records `onValueChange` / `onCheckedChange` callback targets in emitted `UiNode`s,
     distinguishes each preference setter reference, and captures exact `recordRecompose` arguments. -/
@@ -109,7 +152,7 @@ def settingsCtrlHooksWith
       | .composeLifePrefs, "com/alexvanyo/composelife/preferences/ComposeLifePreferences" => some (.ext (.user u))
       | .continuation, "kotlin/coroutines/Continuation" => some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := scDescArity)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/settings/resources/Strings", "INSTANCE" =>

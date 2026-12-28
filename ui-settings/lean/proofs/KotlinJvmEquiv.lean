@@ -33,6 +33,11 @@ import proofs.KotlinJvmEquiv.AlgorithmDropdownOption
 import proofs.KotlinJvmEquiv.DarkThemeDropdownOption
 import proofs.KotlinJvmEquiv.SettingsObjectsPart1
 import proofs.KotlinJvmEquiv.SettingsObjectsPart2
+import proofs.KotlinJvmEquiv.SettingsMetroFactories
+import proofs.KotlinJvmEquiv.SettingsContextWrappers
+import proofs.KotlinJvmEquiv.GeneratedCallablesPart1
+import proofs.KotlinJvmEquiv.GeneratedCallablesPart2
+import proofs.KotlinJvmEquiv.SettingsRoundTripEquiv
 
 namespace UiSettings.KotlinJvmVerification
 

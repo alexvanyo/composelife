@@ -164,6 +164,46 @@ lean {
         "com/alexvanyo/composelife/ui/cells/" +
             "TrackingCellWindowViewportStateKt\$rememberTrackingCellWindowViewportState\$" +
             "lambda\$6\$0\$\$inlined\$onDispose\$1.class",
+        // Wave 9E: Metro composable wrappers + factories, __GENERATED__CALLABLES__Kt, drag-and-drop & selecting boxes
+        "com/alexvanyo/composelife/ui/cells/CellWindowImpl.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowImpl\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowImpl\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/ImmutableCellWindow.class",
+        "com/alexvanyo/composelife/ui/cells/ImmutableCellWindow\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/ImmutableCellWindow\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/InteractableCells.class",
+        "com/alexvanyo/composelife/ui/cells/InteractableCells\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/InteractableCells\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindow.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindow\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindow\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCells.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCells\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCells\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionBoxOverlay.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionBoxOverlay\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionBoxOverlay\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionOverlay.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionOverlay\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionOverlay\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/ThumbnailImmutableCellWindow.class",
+        "com/alexvanyo/composelife/ui/cells/ThumbnailImmutableCellWindow\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/ThumbnailImmutableCellWindow\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/__GENERATED__CALLABLES__Kt.class",
+        "com/alexvanyo/composelife/ui/cells/CellStateDragAndDropKt.class",
+        "com/alexvanyo/composelife/ui/cells/CellStateDragAndDropKt\$cellStateDragAndDropTarget\$2\$1.class",
+        "com/alexvanyo/composelife/ui/cells/CellStateDropState\$ApplicableDropAvailable.class",
+        "com/alexvanyo/composelife/ui/cells/CellStateDropState\$None.class",
+        "com/alexvanyo/composelife/ui/cells/CellStateDropStateKt.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "CellStateDropStateKt\$rememberMutableCellStateDropStateHolder\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellStateDropStateHolder.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellStateDropStateHolder\$DefaultImpls.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellStateDropStateHolderImpl.class",
+        "com/alexvanyo/composelife/ui/cells/FixedSelectingBoxOverlayKt.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "FixedSelectingBoxOverlayKt\$FixedSelectingBoxOverlay\$1\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/TransientSelectingBoxOverlayKt.class",
     )
 }
 

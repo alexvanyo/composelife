@@ -59,6 +59,20 @@ def deserializeToCellStateMethod : String := "deserializeToCellState"
 def deserializeToCellStateDesc : String :=
   "(Lkotlin/sequences/Sequence;)Lcom/alexvanyo/composelife/model/DeserializationResult;"
 
+def configurableGameOfLifeAlgorithmClass : String :=
+  "com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithm"
+def naiveGameOfLifeAlgorithmClass : String :=
+  "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm"
+def hashLifeAlgorithmClass : String :=
+  "com/alexvanyo/composelife/algorithm/HashLifeAlgorithm"
+def leanHashLifeAlgorithmClass : String :=
+  "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm"
+def flatLeanHashLifeAlgorithmClass : String :=
+  "com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm"
+def computeGenerationsWithStepMethod : String := "computeGenerationsWithStep"
+def computeGenerationsWithStepDesc : String :=
+  "(Lcom/alexvanyo/composelife/model/CellState;I)Lkotlinx/coroutines/flow/Flow;"
+
 /-- Cross-module assume-guarantee contract for stepping a `CellState` by `generationsPerStep`
 generations: for any valid cell-state value in `domain`, invoking the stepper yields a new
 cell-state value whose live grid equals `conwayIterate generationsPerStep (gridOfCells cells)`. -/
@@ -156,5 +170,68 @@ def RleRoundTripContract {Ext Heap : Type}
       invokeDeserialize lines jh1 hp1 = some (deserVal, jh2, hp2) ∧
       extractDeserCells jh2 deserVal = some cells' ∧
       cellSetEquivModOffset cells' cells
+
+/-- Mirror of `com.alexvanyo.composelife.preferences.AlgorithmType` for cross-module contracts. -/
+inductive AlgorithmChoice where
+  | naive
+  | hashLife
+  | leanHashLife
+  | flatLeanHashLife
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Cross-module assume-guarantee contract for `ConfigurableGameOfLifeAlgorithm` dispatch,
+fallback, and observational equivalence across runtime algorithm switches. -/
+structure ConfigurableGameOfLifeAlgorithmContract {Ext Heap : Type}
+    (selectAlg : AlgorithmChoice → Jvm.JvmHeap Ext → Heap → Option (Jvm.JvmVal Ext))
+    (invokeStep : AlgorithmChoice → Bool → Jvm.JvmVal Ext → Nat → Jvm.JvmHeap Ext → Heap →
+      Option (Jvm.JvmVal Ext × Jvm.JvmHeap Ext × Heap))
+    (naiveVal hashVal leanVal flatVal : Jvm.JvmVal Ext)
+    (stepWith : AlgorithmChoice → Jvm.JvmVal Ext → Nat → Jvm.JvmHeap Ext → Heap →
+      Option (Jvm.JvmVal Ext × Jvm.JvmHeap Ext × Heap)) : Prop where
+  select_naive : ∀ jh hp, selectAlg .naive jh hp = some naiveVal
+  select_hashLife : ∀ jh hp, selectAlg .hashLife jh hp = some hashVal
+  select_leanHashLife : ∀ jh hp, selectAlg .leanHashLife jh hp = some leanVal
+  select_flatLeanHashLife : ∀ jh hp, selectAlg .flatLeanHashLife jh hp = some flatVal
+  step_normal : ∀ choice cs n jh hp,
+    invokeStep choice false cs n jh hp = stepWith choice cs n jh hp
+  step_flat_fallback : ∀ cs n jh hp,
+    invokeStep .flatLeanHashLife true cs n jh hp = stepWith .hashLife cs n jh hp
+
+/-- **Algorithm-Switching Observational Equivalence**: if every concrete algorithm satisfies
+`StepCellStateContract` (producing `conwayIterate n (gridOfCells cells)`), then any step executed
+through `ConfigurableGameOfLifeAlgorithm` — under any `AlgorithmChoice` and whether or not
+`FlatLeanHashLifeAlgorithm` triggers fallback to `HashLifeAlgorithm` — yields the exact same
+Conway's Game of Life grid `conwayIterate n (gridOfCells cells)`. -/
+theorem configurableAlgorithm_step_observational_equiv {Ext Heap : Type}
+    {inv : Jvm.JvmHeap Ext → Heap → Prop}
+    {extractCells : Jvm.JvmHeap Ext → Jvm.JvmVal Ext → Option (List Coord)}
+    {selectAlg : AlgorithmChoice → Jvm.JvmHeap Ext → Heap → Option (Jvm.JvmVal Ext)}
+    {invokeStep : AlgorithmChoice → Bool → Jvm.JvmVal Ext → Nat → Jvm.JvmHeap Ext → Heap →
+      Option (Jvm.JvmVal Ext × Jvm.JvmHeap Ext × Heap)}
+    {naiveVal hashVal leanVal flatVal : Jvm.JvmVal Ext}
+    {stepWith : AlgorithmChoice → Jvm.JvmVal Ext → Nat → Jvm.JvmHeap Ext → Heap →
+      Option (Jvm.JvmVal Ext × Jvm.JvmHeap Ext × Heap)}
+    {domain : List Coord → Nat → Prop}
+    (hcfg : ConfigurableGameOfLifeAlgorithmContract selectAlg invokeStep
+      naiveVal hashVal leanVal flatVal stepWith)
+    (hall : ∀ ch, StepCellStateContract inv extractCells (stepWith ch) domain)
+    (choice : AlgorithmChoice) (flatFallback : Bool)
+    (hfb : flatFallback = true → choice = .flatLeanHashLife)
+    (csVal : Jvm.JvmVal Ext) (cells : List Coord) (n : Nat)
+    (jh : Jvm.JvmHeap Ext) (hp : Heap)
+    (hinv : inv jh hp) (hex : extractCells jh csVal = some cells) (hdom : domain cells n) :
+    ∃ ret jh' hp' cells',
+      invokeStep choice flatFallback csVal n jh hp = some (ret, jh', hp') ∧
+      extractCells jh' ret = some cells' ∧
+      gridOfCells cells' = conwayIterate n (gridOfCells cells) := by
+  cases flatFallback with
+  | false =>
+    rw [hcfg.step_normal]
+    exact hall choice csVal cells n jh hp hinv hex hdom
+  | true =>
+    have hc := hfb rfl
+    subst hc
+    rw [hcfg.step_flat_fallback]
+    exact hall .hashLife csVal cells n jh hp hinv hex hdom
 
 end ComposeLife.Algorithm.Contract

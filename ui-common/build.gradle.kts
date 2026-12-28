@@ -220,6 +220,23 @@ lean {
         "com/alexvanyo/composelife/ui/util/WindowShape.class",
         "com/alexvanyo/composelife/ui/util/LocalWindowShape_nonAndroidKt.class",
         "com/alexvanyo/composelife/ui/util/LocalWindowShape_nonAndroidKt\$currentWindowShape\$1\$1.class",
+        // TimeZoneHolder, DesktopTimeZoneHolder, and Metro DI
+        "com/alexvanyo/composelife/ui/util/TimeZoneHolder.class",
+        "com/alexvanyo/composelife/ui/util/TimeZoneHolderKt.class",
+        "com/alexvanyo/composelife/ui/util/TimeZoneHolderKt\$currentTimeZone\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/TimeZoneHolderKt\$currentTimeZone\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/DesktopTimeZoneHolder.class",
+        "com/alexvanyo/composelife/ui/util/DesktopTimeZoneHolder\$update\$1.class",
+        "com/alexvanyo/composelife/ui/util/DesktopTimeZoneHolder\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/util/DesktopTimeZoneHolder\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "DesktopTimeZoneHolder\$MetroContributionToDevzacsweersmetroappScopeocf15.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "DesktopTimeZoneHolder\$MetroContributionToDevzacsweersmetroappScopeocf15" +
+            "\$DefaultImpls.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeUiUtilDesktopTimeZoneHolder" +
+            "Dev_zacsweers_metro_AppScopeKt.class",
     )
 }
 

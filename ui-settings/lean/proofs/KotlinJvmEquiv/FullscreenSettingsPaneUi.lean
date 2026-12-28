@@ -58,6 +58,25 @@ private def fsLam1Sig : String :=
 def fsLambdaInitHeap (user : FullscreenUserHeap := {}) : FullscreenHeap :=
   { composer := Compose.startRestartGroup {} 0, user := user }
 
+private def fspDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "endRestartGroup" | "isDetailVisible" | "isListVisible" | "isTraceInProgress" | "skipToGroupEnd" | "traceEventEnd" => some 0
+  | "changed" | "changedInstance" | "startRestartGroup" | "updateChangedFlags" | "updateScope" => some 1
+  | "checkNotNullParameter" | "shouldExecute" | "sourceInformation" => some 2
+  | "traceEventStart" => some 4
+  | "FullscreenSettingsDetailPane" | "rememberComposableLambda" => some 5
+  | "FullscreenSettingsListPane" => some 7
+  | "FullscreenSettingsPane" | "ListDetailPaneScaffold" => some 9
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then
+      match desc with
+      | "(Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPane;Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPaneState;Lkotlin/jvm/functions/Function0;)Lkotlin/jvm/functions/Function2;" => some 50
+      | "(Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPane;Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState;Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPaneState;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 130
+      | "(Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Lkotlin/jvm/functions/Function2;" => some 50
+      | _ => none
+    else none
+  | _ => none
+
 /-- Compositional hooks for `FullscreenSettingsPaneKt`: `runSlot` threads `(st.jvmHeap, st.heap)`
     and fails closed (`none`) on child failure; `recordRecompose` captures exact arguments. -/
 def fullscreenHooks
@@ -72,7 +91,7 @@ def fullscreenHooks
       | .listPaneState i1, .listPaneState i2 => some (i1 == i2)
       | .detailPaneState i1, .detailPaneState i2 => some (i1 == i2)
       | _, _ => some false)
-    (descArity := liftedDescArity)
+    (descArity := fspDescArity)
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState", "isListVisible",

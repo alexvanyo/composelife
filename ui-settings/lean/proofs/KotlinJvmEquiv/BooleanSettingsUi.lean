@@ -72,6 +72,39 @@ def enableWindowShapeClippingOnCheckedSig : String :=
 def clipboardOnboardingOnCheckedSig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/settings/ClipboardWatchingOnboardingCompletedUiKt.ClipboardWatchingOnboardingCompletedUi$lambda$2$0:(Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function2;Z)Lkotlin/Unit;"
 
+private def boolSettingDescArity (_cls method desc : String) : Option Nat :=
+  match method with
+  | "isTraceInProgress" | "traceEventEnd" | "getEmpty" | "rememberedValue"
+  | "endRestartGroup" | "skipToGroupEnd" | "getPreferences" | "booleanValue"
+  | "getCOROUTINE_SUSPENDED" | "getCompletedClipboardWatchingOnboarding" => some 0
+  | "startRestartGroup" | "changed" | "changedInstance" | "updateRememberedValue"
+  | "sourceInformationMarkerEnd" | "updateScope" | "updateChangedFlags"
+  | "throwOnFailure" | "invokeSuspend" | "boxBoolean" | "valueOf"
+  | "getClipboardWatchingOnboardingCompleted" => some 1
+  | "checkNotNullParameter" | "sourceInformation" | "shouldExecute"
+  | "createCompositionCoroutineScope" | "invoke" | "create" => some 2
+  | "sourceInformationMarkerStart" | "parameterizedStringResource"
+  | "setDisabledAGSL" | "setDisableOpenGL" | "setDoNotKeepProcess"
+  | "setEnableWindowShapeClipping" | "setCompletedClipboardWatchingOnboarding" => some 3
+  | "traceEventStart" => some 4
+  | "DisableAGSLUi" | "DisableOpenGLUi" | "DoNotKeepProcessUi"
+  | "EnableWindowShapeClippingUi" | "ClipboardWatchingOnboardingCompletedUi"
+  | "launch$default" | "wrapContinuation" => some 6
+  | "LabeledSwitch" => some 9
+  | "getDisableAGSL" | "getDisableOpenGL" | "getDoNotKeepProcess"
+  | "getEnableWindowShapeClipping" => some (if desc == "()Z" then 0 else 1)
+  | "<init>" =>
+    if desc == "(Ljava/lang/Object;)V" || desc == "(Ljava/lang/String;)V" then some 1
+    else if desc == "(ILkotlin/coroutines/Continuation;)V" then some 2
+    else if desc == "(Lkotlin/jvm/functions/Function2;ZLkotlin/coroutines/Continuation;)V" then some 3
+    else some 6
+  | "LambdaMetafactory" =>
+    if _cls == "<invokedynamic-packed>" then
+      some (if desc == "(Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function1;"
+            then 33 else 82)
+    else none
+  | _ => none
+
 /-- Shared Compose JVM hooks for all 5 boolean toggle setting UIs.
     Each preference getter reads its own dedicated field in `BoolSettingUserHeap`, each `$1$1` setter
     reference carries a distinct tag, `LabeledSwitch` records its `onCheckedChange` callback target,
@@ -110,7 +143,7 @@ def boolSettingHooksWith
       | .composeLifePrefs, "com/alexvanyo/composelife/preferences/ComposeLifePreferences" => some (.ext (.user u))
       | .continuation, "kotlin/coroutines/Continuation" => some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := boolSettingDescArity)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/settings/resources/Strings", "INSTANCE" =>

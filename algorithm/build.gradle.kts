@@ -207,6 +207,64 @@ lean {
         "com/alexvanyo/composelife/algorithm/HashLifeAlgorithm\$MetroFactory\$Companion.class",
         "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm\$MetroFactory.class",
         "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithm\$MetroFactory.class",
+        "com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithm\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm\$MetroFactory.class",
+        "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/model/CellStateParser\$MetroFactory.class",
+        "com/alexvanyo/composelife/model/CellStateParser\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/model/FlexibleCellStateSerializer\$MetroFactory.class",
+        "com/alexvanyo/composelife/model/FlexibleCellStateSerializer\$MetroFactory\$Companion.class",
+        // Specialized HashLife caches
+        "com/alexvanyo/composelife/algorithm/HashLifeCacheKt.class",
+        "com/alexvanyo/composelife/algorithm/LongIntCache.class",
+        "com/alexvanyo/composelife/algorithm/ObjectLongCache.class",
+        // ConfigurableGameOfLifeAlgorithm & bindings
+        "com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithm.class",
+        "com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithm\$computeGenerationWithStep\$1.class",
+        "com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithm\$computeGenerationsWithStep\$1.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "ConfigurableGameOfLifeAlgorithm\$computeGenerationsWithStep\$1\$1\$1.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "ConfigurableGameOfLifeAlgorithm\$computeGenerationsWithStep\$1\$1\$2.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "ConfigurableGameOfLifeAlgorithm\$computeGenerationsWithStep\$1\$invokeSuspend\$\$inlined\$map\$1.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "ConfigurableGameOfLifeAlgorithm\$computeGenerationsWithStep\$1" +
+            "\$invokeSuspend\$\$inlined\$map\$1\$1.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "ConfigurableGameOfLifeAlgorithm\$computeGenerationsWithStep\$1" +
+            "\$invokeSuspend\$\$inlined\$map\$1\$2.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "ConfigurableGameOfLifeAlgorithm\$computeGenerationsWithStep\$1" +
+            "\$invokeSuspend\$\$inlined\$map\$1\$2\$1.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "ConfigurableGameOfLifeAlgorithm\$computeGenerationsWithStepWithFallback\$1.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "ConfigurableGameOfLifeAlgorithm\$computeGenerationsWithStepWithFallback\$1\$1.class",
+        "com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithmBindings.class",
+        "com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithmBindings\$DefaultImpls.class",
+        // FlatLeanHashLifeAlgorithm
+        "com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "FlatLeanHashLifeAlgorithm\$computeGenerationWithStep\$\$inlined\$traceCoroutine\$default\$1.class",
+        "com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm\$computeGenerationWithStep\$1.class",
+        "com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm\$computeGenerationWithStep\$2\$1.class",
+        // HashLifeAlgorithm
+        "com/alexvanyo/composelife/algorithm/HashLifeAlgorithm.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "HashLifeAlgorithm\$computeGenerationWithStep\$\$inlined\$traceCoroutine\$default\$1.class",
+        "com/alexvanyo/composelife/algorithm/HashLifeAlgorithm\$computeGenerationWithStep\$1.class",
+        "com/alexvanyo/composelife/algorithm/HashLifeAlgorithm\$computeGenerationWithStep\$2\$1.class",
+        "com/alexvanyo/composelife/algorithm/HashLifeAlgorithm\$computeNextGeneration\$1\$1.class",
+        "com/alexvanyo/composelife/algorithm/HashLifeAlgorithmKt.class",
+        // LeanHashLifeAlgorithm
+        "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm.class",
+        "com/alexvanyo/composelife/algorithm/" +
+            "LeanHashLifeAlgorithm\$computeGenerationWithStep\$\$inlined\$traceCoroutine\$default\$1.class",
+        "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm\$computeGenerationWithStep\$1.class",
+        "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm\$computeGenerationWithStep\$2\$1.class",
+        "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm\$computeNextGeneration\$2\$1.class",
     )
     entries {
         register("algorithm") {

@@ -1275,6 +1275,26 @@ private def cwUiRefEq? : CwUiUserExt → CwUiUserExt → Option Bool
 def cwUiDefaultDp : Float32 := Float32.ofBits 1111490560
 def cwUiDefaultCenterOffset : UInt64 := (1056964608 : UInt64) <<< 32 ||| (1056964608 : UInt64)
 
+private def cwUiDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "CellWindowImpl-EgBSTNo" => some 8
+  | "ThumbnailImmutableCellWindow-8d-DW2g" | "ImmutableCellWindow-8d-DW2g" => some 10
+  | "MutableCellWindow-_62KBrs" => some 11
+  | "getDefaultCellDpSize-D9Ej5fM" | "getDefaultCenterOffset-F1C5BW0" | "getDefaultIsEditable"
+  | "endRestartGroup" | "isTraceInProgress" | "skipToGroupEnd" | "traceEventEnd" => some 0
+  | "changed" | "changedInstance" | "startRestartGroup" | "updateScope"
+  | "updateChangedFlags" => some 1
+  | "shouldExecute" | "sourceInformation" | "checkNotNullParameter" => some 2
+  | "traceEventStart" => some 4
+  | "<init>" =>
+    if cls == cwClsMutableState then some 3 else some 2
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then
+      some (if desc == "(Lcom/alexvanyo/composelife/ui/cells/CellWindowImpl;Lcom/alexvanyo/composelife/model/MutableGameOfLifeState;Lcom/alexvanyo/composelife/ui/cells/MutableCellWindowInteractionState;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function2;FJZII)Lkotlin/jvm/functions/Function2;"
+            then 162 else 146)
+    else none
+  | _ => none
+
 def cwUiHooks : Jvm.JvmHooks CwUiExt CwUiHeap :=
   mkComposeHooks
     (userEqualsModeled := fun _ => true)
@@ -1286,7 +1306,7 @@ def cwUiHooks : Jvm.JvmHooks CwUiExt CwUiHeap :=
         | .uiState _ _ _ _ => some (.ext (.user u))
         | _ => none
       | _ => none)
-    (descArity := liftedDescArity)
+    (descArity := cwUiDescArity)
     (userGetStatic := fun st cls field _desc =>
       match cls with
       | "com/alexvanyo/composelife/ui/cells/CellWindow" =>

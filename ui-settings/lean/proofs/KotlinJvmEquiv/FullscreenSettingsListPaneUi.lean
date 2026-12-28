@@ -187,6 +187,40 @@ private def fslpSidesLabel (sides : UInt32) : String :=
   else if sides == 16 then "Top"
   else "Other"
 
+private def fslpDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "<init>" | "endNode" | "endReplaceGroup" | "endRestartGroup" | "getAbove-lOKsHw4" | "getApplier" | "getApplyOnDeactivatedNodeAssertion" | "getCanScrollBackward" | "getCenter" | "getCenterHorizontally" | "getCenterStart" | "getCenterVertically" | "getConstructor" | "getCurrentCompositionLocalMap" | "getEmpty" | "getHorizontal-JoeWqyM" | "getInserting" | "getLambda$-509788279$ComposeLife_ui_settings" | "getLambda$1457476407$ComposeLife_ui_settings" | "getLambda$1950515645$ComposeLife_ui_settings" | "getSetCompositeKeyHash" | "getSetMeasurePolicy" | "getSetModifier" | "getSetResolvedCompositionLocals" | "getSettingsCategory" | "getSurface-0d7_KjU" | "getSurfaceVariant-0d7_KjU" | "getTitleLarge" | "getTitleMedium" | "getTop-JoeWqyM" | "getTopStart" | "getValue" | "hasNext" | "invalidApplier" | "isDetailVisible" | "isListVisible" | "isTraceInProgress" | "iterator" | "next" | "rememberedValue" | "skipToGroupEnd" | "startReusableNode" | "traceEventEnd" | "unbox-impl" | "useNode" => some 0
+  | "RoundedCornerShape-0680j_4" | "SettingsCategoryList$lambda$0$0" | "changed" | "changedInstance" | "constructor-impl" | "createNode" | "getArrowBack" | "getBack" | "getSettings" | "get_values" | "hashCode" | "invoke" | "safeDrawingPadding" | "sourceInformationMarkerEnd" | "spacedBy-0680j_4" | "startReplaceGroup" | "startRestartGroup" | "then" | "updateChangedFlags" | "updateRememberedValue" | "updateScope" | "valueOf" => some 1
+  | "align" | "areEqual" | "checkNotNullParameter" | "consumeWindowInsets" | "getColorScheme" | "getCurrentCompositeKeyHashCode" | "getTypography" | "height-3ABfNKs" | "materializeModifier" | "maybeCachedBoxMeasurePolicy" | "only-bOOhFvg" | "padding" | "padding-3ABfNKs" | "plus-gK_yJZ4" | "reconcile-impl" | "setSelected" | "shouldExecute" | "sourceInformation" | "windowInsetsPadding" => some 2
+  | "composableLambdaInstance" | "getFilledIcon" | "getOutlinedIcon" | "getSafeDrawing" | "getTitle" | "parameterizedStringResource" | "set-impl" | "sourceInformationMarkerStart" => some 3
+  | "columnMeasurePolicy" | "fillMaxSize$default" | "fillMaxWidth$default" | "rememberScrollState" | "rowMeasurePolicy" | "traceEventStart" => some 4
+  | "padding-VpY3zN4$default" | "rememberComposableLambda" | "rememberTooltipPositionProvider-Hu5FAss" | "semantics$default" => some 5
+  | "SettingsCategoryButton" | "rememberTooltipState" | "weight$default" => some 6
+  | "FullscreenSettingsListPane" | "Icon-ww6aTOc" | "animateDpAsState-AjpBEmI" | "cardColors-ro_MJ88" | "sizeIn-qDBjuR0$default" | "verticalScroll$default" => some 7
+  | "IconButton" | "SettingsCategoryList" => some 10
+  | "Surface-T9BRK9s" => some 11
+  | "Card" | "TooltipBox" => some 12
+  | "PlainTooltip-gv3ox5I" | "Scaffold-TvnljyQ" => some 13
+  | "Text-Nvy7gAk" => some 22
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then
+      match desc with
+      | "()Lkotlin/jvm/functions/Function2;" => some 2
+      | "()Lkotlin/jvm/functions/Function3;" => some 3
+      | "(Landroidx/compose/foundation/ScrollState;ZLcom/alexvanyo/composelife/ui/settings/SettingsCategory;Lkotlin/jvm/functions/Function1;)Lkotlin/jvm/functions/Function3;" => some 67
+      | "(Landroidx/compose/foundation/ScrollState;ZLkotlin/jvm/functions/Function0;)Lkotlin/jvm/functions/Function2;" => some 50
+      | "(Landroidx/compose/ui/graphics/vector/ImageVector;Ljava/lang/String;)Lkotlin/jvm/functions/Function3;" => some 35
+      | "(Lcom/alexvanyo/composelife/ui/settings/FullscreenSettingsListPaneState;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 98
+      | "(Lcom/alexvanyo/composelife/ui/settings/SettingsCategory;ZLandroidx/compose/foundation/ScrollState;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;II)Lkotlin/jvm/functions/Function2;" => some 146
+      | "(Lcom/alexvanyo/composelife/ui/settings/SettingsCategory;ZZLkotlin/jvm/functions/Function0;I)Lkotlin/jvm/functions/Function2;" => some 82
+      | "(Lkotlin/jvm/functions/Function0;)Lkotlin/jvm/functions/Function2;" => some 18
+      | "(Lkotlin/jvm/functions/Function1;Lcom/alexvanyo/composelife/ui/settings/SettingsCategory;)Lkotlin/jvm/functions/Function0;" => some 32
+      | "(ZLkotlin/jvm/functions/Function0;)Lkotlin/jvm/functions/Function2;" => some 34
+      | "(ZZ)Lkotlin/jvm/functions/Function1;" => some 33
+      | _ => none
+    else none
+  | _ => none
+
 /-- Compositional hooks for `FullscreenSettingsListPaneKt` and
     `ComposableSingletons$FullscreenSettingsListPaneKt`. -/
 def fslpHooks
@@ -212,7 +246,7 @@ def fslpHooks
       | .cat _, "com/alexvanyo/composelife/ui/settings/SettingsCategory" => some (.ext (.user u))
       | .catList _, "java/lang/Iterable" => some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := fslpDescArity)
     (userGetStatic := fun st cls field _ =>
       match st.jvmHeap.getStatic? cls field with
       | some v => some v

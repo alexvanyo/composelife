@@ -6,8 +6,8 @@
 #   project-closed-world: 8
 #   project-cross-module: 12
 #   dependency-verified:  65
-#   external-runtime:     309
-#   total-hooked:         395
+#   external-runtime:     316
+#   total-hooked:         402
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -127,6 +127,7 @@ invokeinterface androidx/compose/foundation/layout/WindowInsets getTop (Landroid
 invokeinterface androidx/compose/foundation/text/input/TextFieldBuffer$ChangeList getChangeCount ()I
 invokeinterface androidx/compose/foundation/text/input/TextFieldBuffer$ChangeList getOriginalRange--jx7JFs (I)J
 invokeinterface androidx/compose/foundation/text/input/TextFieldBuffer$ChangeList getRange--jx7JFs (I)J
+invokeinterface androidx/compose/runtime/Composer changed (I)Z
 invokeinterface androidx/compose/runtime/Composer changed (Ljava/lang/Object;)Z
 invokeinterface androidx/compose/runtime/Composer changed (Z)Z
 invokeinterface androidx/compose/runtime/Composer changedInstance (Ljava/lang/Object;)Z
@@ -279,6 +280,7 @@ invokestatic androidx/compose/runtime/ComposerKt sourceInformationMarkerStart (L
 invokestatic androidx/compose/runtime/ComposerKt traceEventEnd ()V
 invokestatic androidx/compose/runtime/ComposerKt traceEventStart (IIILjava/lang/String;)V
 invokestatic androidx/compose/runtime/CompositionLocalKt compositionLocalOf$default (Landroidx/compose/runtime/SnapshotMutationPolicy;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Landroidx/compose/runtime/ProvidableCompositionLocal;
+invokestatic androidx/compose/runtime/EffectsKt LaunchedEffect (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
 invokestatic androidx/compose/runtime/EffectsKt createCompositionCoroutineScope (Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/Composer;)Lkotlinx/coroutines/CoroutineScope;
 invokestatic androidx/compose/runtime/SnapshotStateKt collectAsState (Lkotlinx/coroutines/flow/StateFlow;Lkotlin/coroutines/CoroutineContext;Landroidx/compose/runtime/SnapshotMutationPolicy;Landroidx/compose/runtime/Composer;II)Landroidx/compose/runtime/State;
 invokestatic androidx/compose/runtime/SnapshotStateKt derivedStateOf (Lkotlin/jvm/functions/Function0;)Landroidx/compose/runtime/State;
@@ -322,6 +324,8 @@ invokestatic androidx/compose/ui/text/TextRange getMax-impl (J)I
 invokestatic androidx/compose/ui/text/TextRange getMin-impl (J)I
 invokestatic androidx/compose/ui/text/TextRangeKt substring-FDrldGo (Ljava/lang/CharSequence;J)Ljava/lang/String;
 invokestatic androidx/compose/ui/window/Dialog_skikoKt Dialog (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+invokestatic androidx/lifecycle/RepeatOnLifecycleKt repeatOnLifecycle (Landroidx/lifecycle/LifecycleOwner;Landroidx/lifecycle/Lifecycle$State;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+invokestatic androidx/lifecycle/compose/LocalLifecycleOwnerKt getLocalLifecycleOwner ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 invokestatic androidx/navigationevent/compose/NavigationEventHandlerKt NavigationBackHandler (Landroidx/navigationevent/compose/NavigationEventState;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/navigationevent/compose/RememberNavigationEventStateKt rememberNavigationEventState (Landroidx/navigationevent/NavigationEventInfo;Ljava/util/List;Ljava/util/List;Landroidx/compose/runtime/Composer;II)Landroidx/navigationevent/compose/NavigationEventState;
 invokestatic java/lang/Float valueOf (F)Ljava/lang/Float;
@@ -349,6 +353,7 @@ invokestatic kotlinx/coroutines/CompletableDeferredKt CompletableDeferred (Ljava
 invokestatic kotlinx/coroutines/CoroutineScopeKt cancel (Lkotlinx/coroutines/CoroutineScope;Ljava/util/concurrent/CancellationException;)V
 invokestatic kotlinx/coroutines/CoroutineScopeKt coroutineScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 invokestatic kotlinx/coroutines/CoroutineScopeKt isActive (Lkotlinx/coroutines/CoroutineScope;)Z
+invokestatic kotlinx/coroutines/DelayKt awaitCancellation (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 invokestatic kotlinx/coroutines/channels/ChannelKt Channel$default (ILkotlinx/coroutines/channels/BufferOverflow;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/channels/Channel;
 invokestatic kotlinx/coroutines/channels/ChannelResult box-impl (Ljava/lang/Object;)Lkotlinx/coroutines/channels/ChannelResult;
 invokevirtual androidx/compose/animation/SharedTransitionScope$PlaceholderSize$Companion getContentSize ()Landroidx/compose/animation/SharedTransitionScope$PlaceholderSize;
@@ -412,7 +417,9 @@ invokevirtual androidx/navigationevent/compose/LocalNavigationEventDispatcherOwn
 invokevirtual java/awt/datatransfer/Clipboard getContents (Ljava/lang/Object;)Ljava/awt/datatransfer/Transferable;
 invokevirtual java/awt/datatransfer/DataFlavor getReaderForText (Ljava/awt/datatransfer/Transferable;)Ljava/io/Reader;
 invokevirtual java/lang/Double doubleValue ()D
+invokevirtual java/lang/Enum ordinal ()I
 invokevirtual java/lang/Number floatValue ()F
 invokevirtual java/lang/Object hashCode ()I
 invokevirtual kotlin/uuid/Uuid hashCode ()I
 invokevirtual kotlin/uuid/Uuid$Companion random ()Lkotlin/uuid/Uuid;
+invokevirtual kotlinx/datetime/TimeZone$Companion currentSystemDefault ()Lkotlinx/datetime/TimeZone;

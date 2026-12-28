@@ -44,5 +44,11 @@ import proofs.KotlinJvmEquiv.TemporalGameOfLifeStateImpl
 import proofs.KotlinJvmEquiv.TemporalCoroutineCancellation
 import proofs.KotlinJvmEquiv.CellStateParserKtEquiv
 import proofs.KotlinJvmEquiv.AlgorithmMetroFactories
+import proofs.KotlinJvmEquiv.RemainingAlgorithmFactories
+import proofs.KotlinJvmEquiv.HashLifeCachesExtra
+import proofs.KotlinJvmEquiv.ConfigurableAlgorithm
+import proofs.KotlinJvmEquiv.FlatLeanHashLifeAlgorithmEquiv
+import proofs.KotlinJvmEquiv.HashLifeAlgorithmEquiv
+import proofs.KotlinJvmEquiv.LeanHashLifeAlgorithmEquiv
 
 #audit_jvm_equiv_axioms Algorithm.KotlinJvmVerification Algorithm.KotlinJvmBytecode

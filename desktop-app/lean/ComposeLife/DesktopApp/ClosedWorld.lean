@@ -101,6 +101,13 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/DesktopUiGraph$Factory", [
     "com/alexvanyo/composelife/DesktopApplicationGraph$Impl",
   ]),
+  ("com/alexvanyo/composelife/algorithm/GameOfLifeAlgorithm", [
+    "com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithm",
+    "com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm",
+    "com/alexvanyo/composelife/algorithm/HashLifeAlgorithm",
+    "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm",
+    "com/alexvanyo/composelife/algorithm/NaiveGameOfLifeAlgorithm",
+  ]),
   ("com/alexvanyo/composelife/data/CellStateRepository", [
     "com/alexvanyo/composelife/data/CellStateRepositoryImpl",
   ]),
@@ -186,6 +193,9 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/preferences/PreferencesDataStore", [
     "com/alexvanyo/composelife/preferences/OkioDiskPreferencesDataStore",
   ]),
+  ("com/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider", [
+    "com/alexvanyo/composelife/DesktopApplicationGraph$Impl$DesktopUiGraphImpl",
+  ]),
   ("com/alexvanyo/composelife/scopes/ApplicationGraphArguments", [
     "com/alexvanyo/composelife/ComposableSingletons$MainKt$lambda$-1161379260$1$applicationGraph$1$1",
   ]),
@@ -208,9 +218,17 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardState", [
     "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardStateKt$rememberCellUniverseInfoCardState$1",
   ]),
+  ("com/alexvanyo/composelife/ui/cells/CellStateDropState", [
+    "com/alexvanyo/composelife/ui/cells/CellStateDropState$ApplicableDropAvailable",
+    "com/alexvanyo/composelife/ui/cells/CellStateDropState$DropPreview",
+    "com/alexvanyo/composelife/ui/cells/CellStateDropState$None",
+  ]),
   ("com/alexvanyo/composelife/ui/cells/CellWindowViewportState", [
     "com/alexvanyo/composelife/ui/cells/CellWindowViewportStateKt$CellWindowViewportState$1",
     "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateImpl",
+  ]),
+  ("com/alexvanyo/composelife/ui/cells/MutableCellStateDropStateHolder", [
+    "com/alexvanyo/composelife/ui/cells/MutableCellStateDropStateHolderImpl",
   ]),
   ("com/alexvanyo/composelife/ui/cells/MutableCellWindowInteractionState", [
     "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt$rememberInteractiveCellUniverseStateInternal$3$1$cellWindowInteractionState$2$1",
@@ -329,6 +347,9 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/ui/util/TargetState", [
     "com/alexvanyo/composelife/ui/util/TargetState$InProgress",
     "com/alexvanyo/composelife/ui/util/TargetState$Single",
+  ]),
+  ("com/alexvanyo/composelife/ui/util/TimeZoneHolder", [
+    "com/alexvanyo/composelife/ui/util/DesktopTimeZoneHolder",
   ]),
   ("com/alexvanyo/composelife/ui/util/WindowShape", [
     "com/alexvanyo/composelife/ui/util/LocalWindowShape_nonAndroidKt$currentWindowShape$1$1",
