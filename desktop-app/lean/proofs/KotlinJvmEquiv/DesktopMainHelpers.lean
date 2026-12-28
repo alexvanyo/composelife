@@ -53,14 +53,6 @@ def dmhClsAppGraphDispose : String :=
 def dmhClsUiGraphDispose : String :=
   "com/alexvanyo/composelife/ComposableSingletons$MainKt$_get_lambda__1161379260_$lambda$0$5$1$0$1$0$$inlined$onDispose$1"
 
-inductive DmhFileRef where
-  | heapFile (addr : Nat)
-  | extFile (path : String)
-
-inductive DmhCtxRef where
-  | ioDispatcher
-  | custom (id : Nat)
-
 inductive DmhExt where
   | coroSuspended
   | coroCompleted
@@ -74,11 +66,6 @@ inductive DmhExt where
   | job
   | appGraph (id : Nat)
   | uiGraph (id : Nat)
-  | extFile (path : String)
-  | customContext (id : Nat)
-  | ioDispatcher
-  | traceSink (dir : DmhFileRef) (seqId : UInt32) (ctx : DmhCtxRef)
-  | traceDriverResult (dir : DmhFileRef) (ctx : DmhCtxRef)
 
 abbrev DmhVal := Jvm.JvmVal DmhExt
 
@@ -95,10 +82,6 @@ structure DmhHeap where
   lastInvokeCalled : Option (String × Nat × DmhVal × DmhVal) := none
   closedAppGraphId : Option Nat := none
   closedUiGraphId : Option Nat := none
-  tmpDir : String := "/tmp"
-  fileCreated : Option (Nat × String) := none
-  traceDriverInit : Option (Nat × DmhFileRef × UInt32 × DmhCtxRef × UInt32) := none
-  createTraceDriverCalled : Option (DmhFileRef × DmhCtxRef) := none
   deriving Inhabited
 
 abbrev DmhState := Jvm.JvmState DmhExt DmhHeap
@@ -127,8 +110,6 @@ private def dmhIsSubtypeOf (sub sup : String) : Bool :=
   | "kotlin/coroutines/Continuation" =>
     sub == dmhClsAppUpdOuter || sub == dmhClsAppUpdInner ||
     sub == dmhClsUiUpdOuter || sub == dmhClsUiUpdInner
-  | "androidx/tracing/AbstractTraceDriver" =>
-    sub == "androidx/tracing/wire/TraceDriver"
   | "java/lang/Throwable" =>
     sub == "java/lang/IllegalStateException"
   | _ => sub == sup
@@ -142,25 +123,12 @@ private def dmhExtCheckCast (cls : String) (ext : DmhExt) : Option DmhVal :=
   | "com/alexvanyo/composelife/updatable/Updatable", .updatable _ => some (.ext ext)
   | "kotlin/jvm/functions/Function2", .appLauncher => some (.ext ext)
   | "kotlin/jvm/functions/Function2", .uiLauncher => some (.ext ext)
-  | "androidx/tracing/AbstractTraceSink", .traceSink _ _ _ => some (.ext ext)
-  | "kotlin/coroutines/CoroutineContext", .ioDispatcher => some (.ext ext)
-  | "kotlin/coroutines/CoroutineContext", .customContext _ => some (.ext ext)
   | _, _ => none
 
 private def dmhResolveStatic (_st : DmhState) (cls field _desc : String) : Option DmhVal :=
   match field, cls with
   | "INSTANCE", "kotlin/Unit" => some .unit
   | _, _ => none
-
-private def dmhToFileRef? : DmhVal → Option DmhFileRef
-  | .heapRef addr => some (.heapFile addr)
-  | .ext (.extFile path) => some (.extFile path)
-  | _ => none
-
-private def dmhToCtxRef? : DmhVal → Option DmhCtxRef
-  | .ext .ioDispatcher => some .ioDispatcher
-  | .ext (.customContext id) => some (.custom id)
-  | _ => none
 
 private def dmhStepNewClass (st : DmhState) (cls : String) : Option DmhState ⊕ Option DmhVal :=
   if cls == dmhClsAppUpdLauncher then
@@ -186,17 +154,6 @@ private def dmhStepInvokeSpecial (st : DmhState) (cls method _desc : String) :
         stack := rest
         jvmHeap := jh'
         heap := { st.heap with lastSuspendLambdaInit := some (arity, cont) } })
-    | "androidx/tracing/wire/TraceDriver",
-      _ :: .i32 mask :: _ :: _ :: .ext (.traceSink dirRef seqId ctxRef) :: .heapRef selfAddr :: rest =>
-      .inl (some { st with
-        pc := st.pc + 1
-        stack := rest
-        heap := { st.heap with traceDriverInit := some (selfAddr, dirRef, seqId, ctxRef, mask) } })
-    | "java/io/File", .str path :: .heapRef selfAddr :: rest =>
-      .inl (some { st with
-        pc := st.pc + 1
-        stack := rest
-        heap := { st.heap with fileCreated := some (selfAddr, path) } })
     | _, args =>
       if cls == dmhClsAppUpdOuter || cls == dmhClsAppUpdInner then
         match args with
@@ -266,23 +223,6 @@ private def dmhStepInvokeStatic (st : DmhState) (_cls method _desc : String) :
           heap := { st.heap with
             launchedUpdatables := st.heap.launchedUpdatables ++ [(scopeId, uid, mask)] } })
       | none => .inl none
-    | "TraceSink", ctx :: .i32 seqId :: dir :: rest =>
-      match dmhToFileRef? dir, dmhToCtxRef? ctx with
-      | some dirRef, some ctxRef =>
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.traceSink dirRef seqId ctxRef) :: rest })
-      | _, _ => .inl none
-    | "getProperty", .str "java.io.tmpdir" :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .str st.heap.tmpDir :: rest })
-    | "getIO", rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext .ioDispatcher :: rest })
-    | "createTraceDriver", ctx :: dir :: rest =>
-      match dmhToFileRef? dir, dmhToCtxRef? ctx with
-      | some dirRef, some ctxRef =>
-        .inl (some { st with
-          pc := st.pc + 1
-          stack := .ext (.traceDriverResult dirRef ctxRef) :: rest
-          heap := { st.heap with createTraceDriverCalled := some (dirRef, ctxRef) } })
-      | _, _ => .inl none
     | _, _ => .inr none
 
 private def dmhStepInvokeVirtual (st : DmhState) (cls method _desc : String) :
@@ -953,39 +893,5 @@ theorem uiGraphOnDispose_1_dispose_equiv (graphId : Nat) (h : DesktopHostState) 
       endSt.heap.host = { h with uiGraphClosed := true } ∧
       endSt.heap.closedUiGraphId = some graphId := by
   jvm_prove
-
-/-! ### 6. `CreateTraceDriver_desktopKt` (2 methods) -/
-
-/-- `CreateTraceDriver_desktopKt.createTraceDriver(directory, coroutineContext)` validates non-null
-    arguments, creates a `TraceSink(directory, sequenceId = 1, coroutineContext)`, and constructs a
-    wire `TraceDriver` with default-argument mask `6` returned as `AbstractTraceDriver`. -/
-theorem createTraceDriver_equiv (path : String) (ctxId : Nat) :
-    ∃ endSt,
-      Jvm.runJvmRes dmhHooks 30
-        CreateTraceDriver_desktopKt_createTraceDriver_prog
-        (dmhInit [(0, .ext (.extFile path)), (1, .ext (.customContext ctxId))]) =
-        some (.heapRef 0, endSt) ∧
-      endSt.heap.traceDriverInit =
-        some (0, .extFile path, 1, .custom ctxId, 6) := by
-  jvm_prove
-
-/-- `CreateTraceDriver_desktopKt.createTraceDriver$default` resolves default `File(java.io.tmpdir)`
-    when `mask & 1 ≠ 0` and `Dispatchers.IO` when `mask & 2 ≠ 0`, then delegates to
-    `createTraceDriver(directory, coroutineContext)`. -/
-theorem createTraceDriver_default_equiv
-    (customPath tmpPath : String) (customCtxId : Nat) (useDefaultDir useDefaultCtx : Bool) :
-    let mask : UInt32 := (if useDefaultDir then 1 else 0) ||| (if useDefaultCtx then 2 else 0)
-    let expectedDir : DmhFileRef := if useDefaultDir then .heapFile 0 else .extFile customPath
-    let expectedCtx : DmhCtxRef := if useDefaultCtx then .ioDispatcher else .custom customCtxId
-    let hp0 : DmhHeap := { tmpDir := tmpPath }
-    ∃ endSt,
-      Jvm.runJvmRes dmhHooks 35
-        CreateTraceDriver_desktopKt_createTraceDriver_default_prog
-        (dmhInit [(0, .ext (.extFile customPath)), (1, .ext (.customContext customCtxId)),
-          (2, .i32 mask)] {} hp0) =
-        some (.ext (.traceDriverResult expectedDir expectedCtx), endSt) ∧
-      endSt.heap.fileCreated = (if useDefaultDir then some (0, tmpPath) else none) ∧
-      endSt.heap.createTraceDriverCalled = some (expectedDir, expectedCtx) := by
-  cases useDefaultDir <;> cases useDefaultCtx <;> jvm_prove
 
 end DesktopApp.KotlinJvmVerification

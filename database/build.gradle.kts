@@ -40,20 +40,33 @@ lean {
     packageName = "com.alexvanyo.composelife.database"
     leanDependencies.addAll(
         ":lean-external-deps",
+        ":dispatchers",
     )
     kotlinBytecodeClassPaths.addAll(
+        "com/alexvanyo/composelife/database/CellState.class",
         "com/alexvanyo/composelife/database/CellStateId.class",
         "com/alexvanyo/composelife/database/CellStateIdAdapter.class",
+        "com/alexvanyo/composelife/database/CellStateIdAdapter\$MetroFactory.class",
+        "com/alexvanyo/composelife/database/CellStateIdAdapter\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/database/PatternCollection.class",
         "com/alexvanyo/composelife/database/PatternCollectionId.class",
         "com/alexvanyo/composelife/database/PatternCollectionIdAdapter.class",
+        "com/alexvanyo/composelife/database/PatternCollectionIdAdapter\$MetroFactory.class",
+        "com/alexvanyo/composelife/database/PatternCollectionIdAdapter\$MetroFactory\$Companion.class",
         "com/alexvanyo/composelife/database/InstantAdapter.class",
+        "com/alexvanyo/composelife/database/InstantAdapter\$MetroFactory.class",
+        "com/alexvanyo/composelife/database/InstantAdapter\$MetroFactory\$Companion.class",
         "com/alexvanyo/composelife/database/CellState\$Adapter.class",
         "com/alexvanyo/composelife/database/PatternCollection\$Adapter.class",
         "com/alexvanyo/composelife/database/CellStateQueriesExtensionsKt.class",
         "com/alexvanyo/composelife/database/CellStateQueriesExtensionsKt\$awaitLastInsertedId\$1.class",
         "com/alexvanyo/composelife/database/CellStateQueriesWrapper.class",
+        "com/alexvanyo/composelife/database/CellStateQueriesWrapper\$MetroFactory.class",
+        "com/alexvanyo/composelife/database/CellStateQueriesWrapper\$MetroFactory\$Companion.class",
         "com/alexvanyo/composelife/database/CellStateQueriesWrapper\$upsertCellState\$2.class",
         "com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper.class",
+        "com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper\$MetroFactory.class",
+        "com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper\$MetroFactory\$Companion.class",
         "com/alexvanyo/composelife/database/PatternCollectionQueriesWrapper\$insertPatternCollection\$2.class",
         "com/alexvanyo/composelife/database/CellStateQueries.class",
         "com/alexvanyo/composelife/database/CellStateQueries\$GetCellStateByIdQuery.class",
@@ -66,6 +79,63 @@ lean {
         "com/alexvanyo/composelife/database/PatternCollectionQueries\$deletePatternCollection\$1.class",
         "com/alexvanyo/composelife/database/PatternCollectionQueries\$insertPatternCollection\$1.class",
         "com/alexvanyo/composelife/database/PatternCollectionQueries\$updatePatternCollection\$1.class",
+        "com/alexvanyo/composelife/database/ComposeLifeDriver.class",
+        "com/alexvanyo/composelife/database/DesktopComposeLifeDriver.class",
+        "com/alexvanyo/composelife/database/DesktopComposeLifeDriver\$sqlDriver\$2.class",
+        "com/alexvanyo/composelife/database/DesktopComposeLifeDriver\$MetroFactory.class",
+        "com/alexvanyo/composelife/database/DesktopComposeLifeDriver\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/database/DesktopComposeLifeDriverBindings.class",
+        "com/alexvanyo/composelife/database/DesktopComposeLifeDriverBindings\$DefaultImpls.class",
+        "com/alexvanyo/composelife/database/ComposeLifeDatabase.class",
+        "com/alexvanyo/composelife/database/ComposeLifeDatabase\$Companion.class",
+        "com/alexvanyo/composelife/database/database/ComposeLifeDatabaseImpl.class",
+        "com/alexvanyo/composelife/database/database/ComposeLifeDatabaseImplKt.class",
+        "com/alexvanyo/composelife/database/di/ComposeLifeDriverLifecycle.class",
+        "com/alexvanyo/composelife/database/di/ComposeLifeDriverLifecycle\$DefaultImpls.class",
+        "com/alexvanyo/composelife/database/di/AdapterBindings.class",
+        "com/alexvanyo/composelife/database/di/AdapterBindings\$Companion.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "AdapterBindings\$Companion\$ProvidesCellStateAdapterMetroFactory.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "AdapterBindings\$Companion\$ProvidesCellStateAdapterMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "AdapterBindings\$Companion\$ProvidesPatternCollectionAdapterMetroFactory.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "AdapterBindings\$Companion\$ProvidesPatternCollectionAdapterMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/database/di/DatabaseBindings.class",
+        "com/alexvanyo/composelife/database/di/DatabaseBindings\$Companion.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "DatabaseBindings\$Companion\$ProvidesDatabaseMetroFactory.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "DatabaseBindings\$Companion\$ProvidesDatabaseMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/database/di/DriverBindings.class",
+        "com/alexvanyo/composelife/database/di/DriverBindings\$Companion.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "DriverBindings\$Companion\$ProvidesDriverMetroFactory.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "DriverBindings\$Companion\$ProvidesDriverMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/database/di/QueriesBindings.class",
+        "com/alexvanyo/composelife/database/di/QueriesBindings\$Companion.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "QueriesBindings\$Companion\$ProvidesCellStateQueriesMetroFactory.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "QueriesBindings\$Companion\$ProvidesCellStateQueriesMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "QueriesBindings\$Companion\$ProvidesPatternCollectionQueriesMetroFactory.class",
+        "com/alexvanyo/composelife/database/di/" +
+            "QueriesBindings\$Companion\$ProvidesPatternCollectionQueriesMetroFactory\$Companion.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeDatabaseDesktopComposeLifeDriverBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeDatabaseDiAdapterBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeDatabaseDiComposeLifeDriverLifecycleDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeDatabaseDiDatabaseBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeDatabaseDiDriverBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeDatabaseDiQueriesBindingsDev_zacsweers_metro_AppScopeKt.class",
     )
 }
 

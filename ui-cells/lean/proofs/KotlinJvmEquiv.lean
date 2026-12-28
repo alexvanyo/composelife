@@ -32,6 +32,8 @@ import proofs.KotlinJvmEquiv.CellsRendererDisplayProofs
 import proofs.KotlinJvmEquiv.CellWindowEquiv
 import proofs.KotlinJvmEquiv.SelectionOverlayCoreEquiv
 import proofs.KotlinJvmEquiv.SelectionOverlayUiEquiv
+import proofs.KotlinJvmEquiv.ImageLoadingDiEquiv
+import proofs.KotlinJvmEquiv.ViewportStateComposablesEquiv
 
 namespace UiCells.KotlinJvmVerification
 

@@ -4,10 +4,10 @@
 # Summary:
 #   project-unverified:   0
 #   project-closed-world: 0
-#   project-cross-module: 0
+#   project-cross-module: 1
 #   dependency-verified:  5
-#   external-runtime:     33
-#   total-hooked:         38
+#   external-runtime:     44
+#   total-hooked:         50
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -17,6 +17,7 @@
 [project-closed-world]
 
 [project-cross-module]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers IOWithLimitedParallelism (I)Lkotlinx/coroutines/CoroutineDispatcher; [verified-in:dispatchers, lean-dep]
 
 [dependency-verified]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
@@ -33,17 +34,25 @@ invokeinterface app/cash/sqldelight/db/SqlCursor getBoolean (I)Ljava/lang/Boolea
 invokeinterface app/cash/sqldelight/db/SqlCursor getLong (I)Ljava/lang/Long;
 invokeinterface app/cash/sqldelight/db/SqlCursor getString (I)Ljava/lang/String;
 invokeinterface app/cash/sqldelight/db/SqlDriver addListener ([Ljava/lang/String;Lapp/cash/sqldelight/Query$Listener;)V
+invokeinterface app/cash/sqldelight/db/SqlDriver close ()V
 invokeinterface app/cash/sqldelight/db/SqlDriver execute (Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/functions/Function1;)Lapp/cash/sqldelight/db/QueryResult;
 invokeinterface app/cash/sqldelight/db/SqlDriver executeQuery (Ljava/lang/Integer;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/functions/Function1;)Lapp/cash/sqldelight/db/QueryResult;
 invokeinterface app/cash/sqldelight/db/SqlDriver removeListener ([Ljava/lang/String;Lapp/cash/sqldelight/Query$Listener;)V
 invokeinterface app/cash/sqldelight/db/SqlPreparedStatement bindBoolean (ILjava/lang/Boolean;)V
 invokeinterface app/cash/sqldelight/db/SqlPreparedStatement bindLong (ILjava/lang/Long;)V
 invokeinterface app/cash/sqldelight/db/SqlPreparedStatement bindString (ILjava/lang/String;)V
+invokeinterface dev/zacsweers/metro/Provider invoke ()Ljava/lang/Object;
+invokeinterface kotlin/Lazy getValue ()Ljava/lang/Object;
+invokeinterface kotlin/Lazy isInitialized ()Z
 invokeinterface kotlin/jvm/functions/Function1 invoke (Ljava/lang/Object;)Ljava/lang/Object;
 invokeinterface kotlin/jvm/functions/Function5 invoke (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 invokeinterface kotlin/jvm/functions/Function9 invoke (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+invokespecial androidx/sqlite/driver/bundled/BundledSQLiteDriver <init> ()V
 invokespecial app/cash/sqldelight/Query <init> (Lkotlin/jvm/functions/Function1;)V
 invokespecial app/cash/sqldelight/SuspendingTransacterImpl <init> (Lapp/cash/sqldelight/db/SqlDriver;)V
+invokespecial com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConcurrencyModel$MultipleReadersSingleWriter <init> (ZIILkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfiguration <init> (IZZILcom/eygraber/sqldelight/androidx/driver/SqliteJournalMode;Lcom/eygraber/sqldelight/androidx/driver/SqliteSync;Lcom/eygraber/sqldelight/androidx/driver/AndroidxSqliteConcurrencyModel;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+invokespecial com/eygraber/sqldelight/androidx/driver/AndroidxSqliteDriver <init> (Landroidx/sqlite/SQLiteDriver;Lcom/eygraber/sqldelight/androidx/driver/AndroidxSqliteDatabaseType;Lapp/cash/sqldelight/db/SqlSchema;Lcom/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfiguration;ZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function2;[Lcom/eygraber/sqldelight/androidx/driver/AndroidxSqliteAfterVersion;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial kotlin/coroutines/jvm/internal/ContinuationImpl <init> (Lkotlin/coroutines/Continuation;)V
 invokespecial kotlin/coroutines/jvm/internal/SuspendLambda <init> (ILkotlin/coroutines/Continuation;)V
 invokestatic app/cash/sqldelight/QueryKt Query (ILapp/cash/sqldelight/db/SqlDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lapp/cash/sqldelight/ExecutableQuery;
@@ -56,6 +65,9 @@ invokestatic app/cash/sqldelight/coroutines/FlowQuery mapToList (Lkotlinx/corout
 invokestatic app/cash/sqldelight/coroutines/FlowQuery toFlow (Lapp/cash/sqldelight/Query;)Lkotlinx/coroutines/flow/Flow;
 invokestatic java/lang/Long valueOf (J)Ljava/lang/Long;
 invokestatic kotlin/jvm/internal/Intrinsics checkNotNull (Ljava/lang/Object;)V
+invokestatic kotlin/jvm/internal/Reflection getOrCreateKotlinClass (Ljava/lang/Class;)Lkotlin/reflect/KClass;
 invokestatic kotlin/text/StringsKt trimMargin$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+invokevirtual com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfigurableDriver setForeignKeyConstraintsEnabled (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+invokevirtual kotlin/time/Instant hashCode ()I
 invokevirtual kotlin/time/Instant toString ()Ljava/lang/String;
 invokevirtual kotlin/time/Instant$Companion parse (Ljava/lang/CharSequence;)Lkotlin/time/Instant;

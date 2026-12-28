@@ -27,12 +27,10 @@ set_option maxRecDepth 4000
 
 /-! ### Local JVM Semantics & Hooks for `TemporalGameOfLifeState` Core Classes -/
 
-/-- Domain extension values for `DefaultComposeLifeDispatchers`, `ComputationRecord`,
+/-- Domain extension values for `ComputationRecord`,
 `GameOfLifeGenealogy`, `TemporalGameOfLifeState` companions/status/surrogate/serializers,
 `TemporalGameOfLifeStateKt`, and `TemporalGameOfLifeStateMutator`. -/
 private inductive TgsExt where
-  | dispatcher (name : String)
-  | limitedDispatcher (base : String) (parallelism : UInt32) (name : Option String)
   | instantVal (id : Nat)
   | cellStateVal (id : Nat)
   | algorithmVal (id : Nat)
@@ -231,8 +229,6 @@ private def tgsBaseHooks : Jvm.JvmHooks TgsExt TgsHeap where
     | _ => none
   checkInstanceOf cls v :=
     match cls, v with
-    | "kotlin/coroutines/CoroutineContext", .ext (.dispatcher _) => true
-    | "kotlin/coroutines/CoroutineContext", .ext (.limitedDispatcher _ _ _) => true
     | "kotlin/time/Instant", .ext (.instantVal _) => true
     | "com/alexvanyo/composelife/model/CellState", .ext (.cellStateVal _) => true
     | "com/alexvanyo/composelife/algorithm/GameOfLifeAlgorithm", .ext (.algorithmVal _) => true
@@ -257,8 +253,6 @@ private def tgsBaseHooks : Jvm.JvmHooks TgsExt TgsHeap where
     | _, _ => Jvm.defaultCheckInstanceOf (fun _ _ => false) cls v
   checkCast cls v :=
     match cls, v with
-    | "kotlin/coroutines/CoroutineContext", .ext (.dispatcher _) => some v
-    | "kotlin/coroutines/CoroutineContext", .ext (.limitedDispatcher _ _ _) => some v
     | "kotlin/time/Instant", .ext (.instantVal _) => some v
     | "com/alexvanyo/composelife/model/CellState", .ext (.cellStateVal _) => some v
     | "com/alexvanyo/composelife/algorithm/GameOfLifeAlgorithm", .ext (.algorithmVal _) => some v
@@ -281,8 +275,6 @@ private def tgsBaseHooks : Jvm.JvmHooks TgsExt TgsHeap where
     | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
   resolveStatic st cls field _desc :=
     match cls, field with
-    | "kotlin/coroutines/EmptyCoroutineContext", "INSTANCE" =>
-      some (.ext (.dispatcher "Empty"))
     | "com/alexvanyo/composelife/model/TemporalGameOfLifeState$EvolutionStatus$Paused", "INSTANCE" =>
       some (.ext .pausedStatus)
     | "com/alexvanyo/composelife/model/TemporalGameOfLifeStateImpl$Serializer", "INSTANCE" =>
@@ -400,24 +392,6 @@ private def tgsBaseHooks : Jvm.JvmHooks TgsExt TgsHeap where
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
-    | "kotlinx/coroutines/Dispatchers", "getDefault", "()Lkotlinx/coroutines/CoroutineDispatcher;", rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.dispatcher "Default") :: rest })
-    | "kotlinx/coroutines/Dispatchers", "getMain", "()Lkotlinx/coroutines/MainCoroutineDispatcher;", rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.dispatcher "Main") :: rest })
-    | "kotlinx/coroutines/Dispatchers", "getUnconfined", "()Lkotlinx/coroutines/CoroutineDispatcher;", rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.dispatcher "Unconfined") :: rest })
-    | "kotlinx/coroutines/Dispatchers", "getIO", "()Lkotlinx/coroutines/CoroutineDispatcher;", rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.dispatcher "IO") :: rest })
-    | "kotlinx/coroutines/CoroutineDispatcher", "limitedParallelism$default",
-        "(Lkotlinx/coroutines/CoroutineDispatcher;ILjava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/CoroutineDispatcher;",
-        _marker :: maskVal :: nameVal :: parVal :: .ext (.dispatcher base) :: rest =>
-      match parVal.asI32?, maskVal.asI32? with
-      | some par, some mask =>
-        let nameOpt : Option String :=
-          if (mask &&& 2) != 0 then none
-          else match nameVal with | .str s => some s | _ => none
-        .inl (some { st with pc := st.pc + 1, stack := .ext (.limitedDispatcher base par nameOpt) :: rest })
-      | _, _ => .inr none
     | "java/lang/Integer", "hashCode", "(I)I", v :: rest =>
       match v.asI32? with
       | some x => .inl (some { st with pc := st.pc + 1, stack := .i32 x :: rest })
@@ -497,9 +471,6 @@ private def tgsBaseHooks : Jvm.JvmHooks TgsExt TgsHeap where
     | _, _, _, _ => .inr none
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
-    | "kotlinx/coroutines/MainCoroutineDispatcher", "getImmediate",
-        "()Lkotlinx/coroutines/MainCoroutineDispatcher;", .ext (.dispatcher "Main") :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.dispatcher "MainImmediate") :: rest })
     | "kotlin/time/Instant", "hashCode", "()I", .ext (.instantVal t) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.instantHash t) :: rest })
     | "com/alexvanyo/composelife/model/CellState", "hashCode", "()I", .ext (.cellStateVal c) :: rest =>
@@ -825,17 +796,6 @@ private def tgsHooks3 : Jvm.JvmHooks TgsExt TgsHeap :=
 
 /-! ### Heap Constructors & Helper Lemmas -/
 
-private def tgsMkDispatchersHeap : Jvm.JvmHeap TgsExt :=
-  { objects := #[
-      .instance "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers"
-        [("CellTicker", .ext (.dispatcher "Empty")),
-         ("IO", .ext (.dispatcher "IO")),
-         ("Unconfined", .ext (.dispatcher "Unconfined")),
-         ("MainImmediate", .ext (.dispatcher "MainImmediate")),
-         ("Main", .ext (.dispatcher "Main")),
-         ("Default", .ext (.dispatcher "Default"))]
-    ] }
-
 private def tgsMkCompRecordHeap (g : UInt32) (t : Nat) : Jvm.JvmHeap TgsExt :=
   { objects := #[
       .instance "com/alexvanyo/composelife/model/ComputationRecord"
@@ -997,74 +957,7 @@ private theorem tgsTableswitchTarget_surrogate_unknown (badIdx : UInt32)
       exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq this)
   exact ite_eq_right hne
 
-/-! ### 1. `DefaultComposeLifeDispatchers` (8 programs) -/
-
-theorem defaultComposeLifeDispatchers_init_equiv (hp : TgsHeap) :
-    let jh : Jvm.JvmHeap TgsExt :=
-      { objects := #[.instance "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers" []] }
-    ∃ endSt,
-      Jvm.runJvmRes tgsBaseHooks 40 DefaultComposeLifeDispatchers_init_prog
-        (tgsInitJvmState [(0, .heapRef 0)] hp jh) =
-        some (.unit, endSt) ∧
-      tgsGetField? endSt.jvmHeap 0 "Default" = some (.ext (.dispatcher "Default")) ∧
-      tgsGetField? endSt.jvmHeap 0 "Main" = some (.ext (.dispatcher "Main")) ∧
-      tgsGetField? endSt.jvmHeap 0 "MainImmediate" = some (.ext (.dispatcher "MainImmediate")) ∧
-      tgsGetField? endSt.jvmHeap 0 "Unconfined" = some (.ext (.dispatcher "Unconfined")) ∧
-      tgsGetField? endSt.jvmHeap 0 "IO" = some (.ext (.dispatcher "IO")) ∧
-      tgsGetField? endSt.jvmHeap 0 "CellTicker" = some (.ext (.dispatcher "Empty")) := by
-  jvm_prove
-
-theorem defaultComposeLifeDispatchers_getDefault_equiv (hp : TgsHeap) :
-    ∃ endSt,
-      Jvm.runJvmRes tgsBaseHooks 10 DefaultComposeLifeDispatchers_getDefault_prog
-        (tgsInitJvmState [(0, .heapRef 0)] hp tgsMkDispatchersHeap) =
-        some (.ext (.dispatcher "Default"), endSt) := by
-  jvm_prove
-
-theorem defaultComposeLifeDispatchers_getMain_equiv (hp : TgsHeap) :
-    ∃ endSt,
-      Jvm.runJvmRes tgsBaseHooks 10 DefaultComposeLifeDispatchers_getMain_prog
-        (tgsInitJvmState [(0, .heapRef 0)] hp tgsMkDispatchersHeap) =
-        some (.ext (.dispatcher "Main"), endSt) := by
-  jvm_prove
-
-theorem defaultComposeLifeDispatchers_getMainImmediate_equiv (hp : TgsHeap) :
-    ∃ endSt,
-      Jvm.runJvmRes tgsBaseHooks 10 DefaultComposeLifeDispatchers_getMainImmediate_prog
-        (tgsInitJvmState [(0, .heapRef 0)] hp tgsMkDispatchersHeap) =
-        some (.ext (.dispatcher "MainImmediate"), endSt) := by
-  jvm_prove
-
-theorem defaultComposeLifeDispatchers_getUnconfined_equiv (hp : TgsHeap) :
-    ∃ endSt,
-      Jvm.runJvmRes tgsBaseHooks 10 DefaultComposeLifeDispatchers_getUnconfined_prog
-        (tgsInitJvmState [(0, .heapRef 0)] hp tgsMkDispatchersHeap) =
-        some (.ext (.dispatcher "Unconfined"), endSt) := by
-  jvm_prove
-
-theorem defaultComposeLifeDispatchers_getIO_equiv (hp : TgsHeap) :
-    ∃ endSt,
-      Jvm.runJvmRes tgsBaseHooks 10 DefaultComposeLifeDispatchers_getIO_prog
-        (tgsInitJvmState [(0, .heapRef 0)] hp tgsMkDispatchersHeap) =
-        some (.ext (.dispatcher "IO"), endSt) := by
-  jvm_prove
-
-theorem defaultComposeLifeDispatchers_ioWithLimitedParallelism_equiv
-    (parallelism : UInt32) (hp : TgsHeap) :
-    ∃ endSt,
-      Jvm.runJvmRes tgsBaseHooks 15 DefaultComposeLifeDispatchers_IOWithLimitedParallelism_prog
-        (tgsInitJvmState [(0, .heapRef 0), (1, .i32 parallelism)] hp tgsMkDispatchersHeap) =
-        some (.ext (.limitedDispatcher "IO" parallelism none), endSt) := by
-  jvm_prove
-
-theorem defaultComposeLifeDispatchers_getCellTicker_equiv (hp : TgsHeap) :
-    ∃ endSt,
-      Jvm.runJvmRes tgsBaseHooks 10 DefaultComposeLifeDispatchers_getCellTicker_prog
-        (tgsInitJvmState [(0, .heapRef 0)] hp tgsMkDispatchersHeap) =
-        some (.ext (.dispatcher "Empty"), endSt) := by
-  jvm_prove
-
-/-! ### 2. `ComputationRecord` (10 programs) -/
+/-! ### 1. `ComputationRecord` (10 programs) -/
 
 theorem computationRecord_init_equiv (g : UInt32) (t : Nat) (hp : TgsHeap) :
     let jh : Jvm.JvmHeap TgsExt :=

@@ -62,6 +62,18 @@ inductive DbExt where
   | columnAdapter (id : Nat)
   | throwable (msg : String)
   | longBox (v : UInt64)
+  | sqlDriver (id : Nat)
+  | configurableDriver (id : Nat)
+  | dispatchers (id : Nat)
+  | coroutineDispatcher (parallelism : UInt32)
+  | memoryDatabaseType
+  | databaseSchema
+  | kclass (cls : String)
+  | lambda2 (tag : String) (captured : Nat)
+  | lazyDriver (initialized : Bool) (driverId : Nat)
+  | composeLifeDriver (driverId : Nat)
+  | composeLifeDatabase (id : Nat)
+  | provider (tag : String)
   deriving DecidableEq, Repr, Inhabited
 
 /-- Module heap capturing SQLDelight query side effects and coroutine results. -/
@@ -70,14 +82,33 @@ structure DbHeap where
   lastInsertedRowId : UInt64 := 1
   parseInstant : String → String := id
   formatInstant : String → String := id
+  hashInstant : String → UInt32 := fun _ => 0
   awaitAsOneReturnsSuspended : Bool := false
   insertReturnsSuspended : Bool := false
   updateReturnsSuspended : Bool := false
   txResult : Option (Jvm.JvmVal DbExt) := none
+  closedDrivers : List Nat := []
+  lazyGetValueCalls : Nat := 0
+  foreignKeysEnabled : List (Nat × Bool) := []
+  fkReturnsSuspended : Bool := false
+  providerValues : List (String × Jvm.JvmVal DbExt) := []
 
 abbrev DbVal := Jvm.JvmVal DbExt
 abbrev DbState := Jvm.JvmState DbExt DbHeap
 
+def clsCellState : String := "com/alexvanyo/composelife/database/CellState"
+def clsPatternCollection : String := "com/alexvanyo/composelife/database/PatternCollection"
+def clsComposeLifeDriver : String := "com/alexvanyo/composelife/database/ComposeLifeDriver"
+def clsDesktopComposeLifeDriver : String := "com/alexvanyo/composelife/database/DesktopComposeLifeDriver"
+def clsDesktopDriverSqlDriver2 : String :=
+  "com/alexvanyo/composelife/database/DesktopComposeLifeDriver$sqlDriver$2"
+def clsComposeLifeDriverLifecycle : String :=
+  "com/alexvanyo/composelife/database/di/ComposeLifeDriverLifecycle"
+def clsComposeLifeDatabase : String := "com/alexvanyo/composelife/database/ComposeLifeDatabase"
+def clsComposeLifeDatabaseCompanion : String :=
+  "com/alexvanyo/composelife/database/ComposeLifeDatabase$Companion"
+def clsComposeLifeDatabaseImpl : String :=
+  "com/alexvanyo/composelife/database/database/ComposeLifeDatabaseImpl"
 def clsCellStateId : String := "com/alexvanyo/composelife/database/CellStateId"
 def clsCellStateIdAdapter : String := "com/alexvanyo/composelife/database/CellStateIdAdapter"
 def clsPatternCollectionId : String := "com/alexvanyo/composelife/database/PatternCollectionId"
@@ -140,7 +171,29 @@ def dbIsSubtypeOf (subCls supCls : String) : Bool :=
       "kotlin/jvm/functions/Function2"
   | "com/alexvanyo/composelife/database/CellStateIdAdapter", "app/cash/sqldelight/ColumnAdapter"
   | "com/alexvanyo/composelife/database/PatternCollectionIdAdapter", "app/cash/sqldelight/ColumnAdapter"
-  | "com/alexvanyo/composelife/database/InstantAdapter", "app/cash/sqldelight/ColumnAdapter" => true
+  | "com/alexvanyo/composelife/database/InstantAdapter", "app/cash/sqldelight/ColumnAdapter"
+  | "com/alexvanyo/composelife/database/DesktopComposeLifeDriver",
+      "com/alexvanyo/composelife/database/ComposeLifeDriver"
+  | "com/alexvanyo/composelife/database/DesktopComposeLifeDriver$sqlDriver$2",
+      "kotlin/coroutines/jvm/internal/SuspendLambda"
+  | "com/alexvanyo/composelife/database/DesktopComposeLifeDriver$sqlDriver$2",
+      "kotlin/coroutines/Continuation"
+  | "com/alexvanyo/composelife/database/DesktopComposeLifeDriver$sqlDriver$2",
+      "kotlin/jvm/functions/Function2"
+  | "com/alexvanyo/composelife/database/database/ComposeLifeDatabaseImpl",
+      "com/alexvanyo/composelife/database/ComposeLifeDatabase"
+  | "com/alexvanyo/composelife/database/database/ComposeLifeDatabaseImpl",
+      "app/cash/sqldelight/SuspendingTransacterImpl"
+  | "com/alexvanyo/composelife/database/CellStateQueries",
+      "app/cash/sqldelight/SuspendingTransacterImpl"
+  | "com/alexvanyo/composelife/database/PatternCollectionQueries",
+      "app/cash/sqldelight/SuspendingTransacterImpl"
+  | "androidx/sqlite/driver/bundled/BundledSQLiteDriver",
+      "androidx/sqlite/SQLiteDriver"
+  | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConcurrencyModel$MultipleReadersSingleWriter",
+      "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConcurrencyModel"
+  | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteDriver",
+      "app/cash/sqldelight/db/SqlDriver" => true
   | _, _ => Jvm.defaultIsSubtypeOf subCls supCls
 
 def dbCheckInstanceOf (cls : String) (v : DbVal) : Bool :=
@@ -157,6 +210,18 @@ def dbCheckInstanceOf (cls : String) (v : DbVal) : Bool :=
     | "com/alexvanyo/composelife/database/CellStateQueries", .cellStateQueries _ => true
     | "com/alexvanyo/composelife/database/PatternCollectionQueries", .patternCollectionQueries _ => true
     | "app/cash/sqldelight/ColumnAdapter", .columnAdapter _ => true
+    | "app/cash/sqldelight/db/SqlDriver", .sqlDriver _ => true
+    | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfigurableDriver", .configurableDriver _ => true
+    | "com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers", .dispatchers _ => true
+    | "kotlinx/coroutines/CoroutineDispatcher", .coroutineDispatcher _ => true
+    | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteDatabaseType", .memoryDatabaseType => true
+    | "app/cash/sqldelight/db/SqlSchema", .databaseSchema => true
+    | "kotlin/reflect/KClass", .kclass _ => true
+    | "kotlin/jvm/functions/Function2", .lambda2 _ _ => true
+    | "kotlin/Lazy", .lazyDriver _ _ => true
+    | "com/alexvanyo/composelife/database/ComposeLifeDriver", .composeLifeDriver _ => true
+    | "com/alexvanyo/composelife/database/ComposeLifeDatabase", .composeLifeDatabase _ => true
+    | "dev/zacsweers/metro/Provider", .provider _ => true
     | "java/lang/Object", _ => true
     | _, _ => false) cls v
 
@@ -179,9 +244,37 @@ def dbCheckCast (cls : String) (v : DbVal) : Option DbVal :=
       | "com/alexvanyo/composelife/database/CellStateQueries", .cellStateQueries _ => some (.ext ext)
       | "com/alexvanyo/composelife/database/PatternCollectionQueries", .patternCollectionQueries _ => some (.ext ext)
       | "app/cash/sqldelight/ColumnAdapter", .columnAdapter _ => some (.ext ext)
+      | "app/cash/sqldelight/db/SqlDriver", .sqlDriver _ => some (.ext ext)
+      | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfigurableDriver", .configurableDriver _ =>
+        some (.ext ext)
+      | "com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers", .dispatchers _ => some (.ext ext)
+      | "kotlinx/coroutines/CoroutineDispatcher", .coroutineDispatcher _ => some (.ext ext)
+      | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteDatabaseType", .memoryDatabaseType => some (.ext ext)
+      | "app/cash/sqldelight/db/SqlSchema", .databaseSchema => some (.ext ext)
+      | "kotlin/reflect/KClass", .kclass _ => some (.ext ext)
+      | "kotlin/jvm/functions/Function2", .lambda2 _ _ => some (.ext ext)
+      | "kotlin/Lazy", .lazyDriver _ _ => some (.ext ext)
+      | "com/alexvanyo/composelife/database/ComposeLifeDriver", .composeLifeDriver _ => some (.ext ext)
+      | "com/alexvanyo/composelife/database/ComposeLifeDatabase", .composeLifeDatabase _ => some (.ext ext)
+      | "dev/zacsweers/metro/Provider", .provider _ => some (.ext ext)
       | "java/lang/Number", .longBox _ => some (.ext ext)
       | "java/lang/Object", _ => some (.ext ext)
       | _, _ => none) cls v
+
+def dbBeqExt : DbExt → DbExt → Bool
+  | .instant a, .instant b => a == b
+  | _, _ => false
+
+def dbFormatConcatArgExt (jh : Jvm.JvmHeap DbExt) (hp : DbHeap) : DbVal → Option String
+  | .ext (.instant iso) => some (hp.formatInstant iso)
+  | .heapRef addr =>
+    match jh.get? addr with
+    | some (.instance "com/alexvanyo/composelife/database/PatternCollectionId" fields) =>
+      match (fields.find? (fun (f, _) => f == "value")).map Prod.snd with
+      | some (.i64 v) => some ("PatternCollectionId(value=" ++ Jvm.i64ToDecimalString v ++ ")")
+      | _ => none
+    | _ => none
+  | _ => none
 
 def beqRefDbExt : DbExt → DbExt → Option Bool
   | .coroutineSuspended, .coroutineSuspended => some true
@@ -201,8 +294,10 @@ def dbBaseHooks : Jvm.JvmHooks DbExt DbHeap where
   isSubtypeOf := dbIsSubtypeOf
   checkInstanceOf := dbCheckInstanceOf
   checkCast := dbCheckCast
+  beqExt := dbBeqExt
   beqRefExt := beqRefDbExt
   extDisjointFromHeap := dbExtDisjointFromHeap
+  formatConcatArgExt := dbFormatConcatArgExt
   resolveStatic st cls field _desc :=
     match cls, field with
     | "kotlin/time/Instant", "Companion" => some (.ext .instantCompanion)
@@ -210,6 +305,10 @@ def dbBaseHooks : Jvm.JvmHooks DbExt DbHeap where
     | "kotlin/Unit", "INSTANCE" => some (.ext .unit)
     | "com/alexvanyo/composelife/database/CellStateQueries", "$stable" => some (.i32 8)
     | "com/alexvanyo/composelife/database/PatternCollectionQueries", "$stable" => some (.i32 8)
+    | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteDatabaseType$Memory", "INSTANCE" =>
+      some (.ext .memoryDatabaseType)
+    | "com/alexvanyo/composelife/database/database/ComposeLifeDatabaseImpl$Schema", "INSTANCE" =>
+      some (.ext .databaseSchema)
     | _, _ => st.jvmHeap.getStatic? cls field
   stepNewClass st cls :=
     let (addr, h') := st.jvmHeap.alloc (.instance cls [])
@@ -281,6 +380,70 @@ def dbBaseHooks : Jvm.JvmHooks DbExt DbHeap where
           jvmHeap := st.jvmHeap.set addr (.instance clsAwaitLastCont [("label", .i32 0), ("result", .ext .unit)])
         })
       | _ => .inr none
+    | "app/cash/sqldelight/SuspendingTransacterImpl", "<init>", "(Lapp/cash/sqldelight/db/SqlDriver;)V",
+        driver :: .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance objCls fields) =>
+        if dbIsSubtypeOf objCls "app/cash/sqldelight/SuspendingTransacterImpl" then
+          .inl (some {
+            st with
+            pc := st.pc + 1
+            stack := rest
+            jvmHeap := st.jvmHeap.set addr (.instance objCls (("driver", driver) :: fields))
+          })
+        else .inr none
+      | _ => .inr none
+    | "androidx/sqlite/driver/bundled/BundledSQLiteDriver", "<init>", "()V",
+        .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance "androidx/sqlite/driver/bundled/BundledSQLiteDriver" _) =>
+        .inl (some { st with pc := st.pc + 1, stack := rest })
+      | _ => .inr none
+    | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConcurrencyModel$MultipleReadersSingleWriter",
+        "<init>", "(ZIILkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        _marker :: mask :: dispProv :: _maxReaders :: _minReaders :: isWal :: .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance
+          "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConcurrencyModel$MultipleReadersSingleWriter" _) =>
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := rest
+          jvmHeap := st.jvmHeap.set addr (.instance
+            "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConcurrencyModel$MultipleReadersSingleWriter"
+            [("isWal", isWal), ("dispatcherProvider", dispProv), ("mask", mask)])
+        })
+      | _ => .inr none
+    | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfiguration",
+        "<init>", "(IZZILcom/eygraber/sqldelight/androidx/driver/SqliteJournalMode;Lcom/eygraber/sqldelight/androidx/driver/SqliteSync;Lcom/eygraber/sqldelight/androidx/driver/AndroidxSqliteConcurrencyModel;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        _marker :: mask :: concModel :: _sync :: _jm :: _p4 :: _p3 :: _p2 :: _p1 :: .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfiguration" _) =>
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := rest
+          jvmHeap := st.jvmHeap.set addr (.instance
+            "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfiguration"
+            [("concurrencyModel", concModel), ("mask", mask)])
+        })
+      | _ => .inr none
+    | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteDriver",
+        "<init>", "(Landroidx/sqlite/SQLiteDriver;Lcom/eygraber/sqldelight/androidx/driver/AndroidxSqliteDatabaseType;Lapp/cash/sqldelight/db/SqlSchema;Lcom/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfiguration;ZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function2;[Lcom/eygraber/sqldelight/androidx/driver/AndroidxSqliteAfterVersion;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        _marker :: mask :: _callbacks :: _onOpen :: _onUpdate :: _onCreate :: onConfigure :: _migrate ::
+          config :: schema :: dbType :: sqliteDrv :: .heapRef addr :: rest =>
+      match st.jvmHeap.get? addr with
+      | some (.instance "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteDriver" _) =>
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := rest
+          jvmHeap := st.jvmHeap.set addr (.instance
+            "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteDriver"
+            [("driver", sqliteDrv), ("databaseType", dbType), ("schema", schema),
+             ("configuration", config), ("onConfigure", onConfigure), ("mask", mask)])
+        })
+      | _ => .inr none
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
@@ -340,6 +503,21 @@ def dbBaseHooks : Jvm.JvmHooks DbExt DbHeap where
         | none => .inr none
       | .null => .inl (some { st with pc := st.pc + 1, stack := .i32 0 :: rest })
       | _ => .inr none
+    | "com/alexvanyo/composelife/database/CellStateId", "equals-impl0", "(JJ)Z",
+        .i64 b :: .i64 a :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i32 (if a == b then 1 else 0) :: rest })
+    | "com/alexvanyo/composelife/database/PatternCollectionId", "equals-impl0", "(JJ)Z",
+        .i64 b :: .i64 a :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i32 (if a == b then 1 else 0) :: rest })
+    | "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+        b :: a :: rest =>
+      match dbValToOptPcId? st.jvmHeap a, dbValToOptPcId? st.jvmHeap b with
+      | some pa, some pb =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 (if pa == pb then 1 else 0) :: rest })
+      | _, _ => .inr none
+    | "kotlin/jvm/internal/Reflection", "getOrCreateKotlinClass", "(Ljava/lang/Class;)Lkotlin/reflect/KClass;",
+        .classRef c :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.kclass c) :: rest })
     | "kotlin/coroutines/intrinsics/IntrinsicsKt", "getCOROUTINE_SUSPENDED", "()Ljava/lang/Object;", rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext .coroutineSuspended :: rest })
     | "kotlin/ResultKt", "throwOnFailure", "(Ljava/lang/Object;)V", v :: rest =>
@@ -407,6 +585,22 @@ def dbBaseHooks : Jvm.JvmHooks DbExt DbHeap where
     | "kotlin/time/Instant", "toString", "()Ljava/lang/String;",
         .ext (.instant iso) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .str (st.heap.formatInstant iso) :: rest })
+    | "kotlin/time/Instant", "hashCode", "()I",
+        .ext (.instant iso) :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.hashInstant iso) :: rest })
+    | "com/eygraber/sqldelight/androidx/driver/AndroidxSqliteConfigurableDriver",
+        "setForeignKeyConstraintsEnabled", "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        _cont :: enabledVal :: .ext (.configurableDriver drvId) :: rest =>
+      match enabledVal.asI32? with
+      | some eb =>
+        let ret : DbVal := if st.heap.fkReturnsSuspended then .ext .coroutineSuspended else .ext .unit
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := ret :: rest
+          heap := { st.heap with foreignKeysEnabled := st.heap.foreignKeysEnabled ++ [(drvId, eb != 0)] }
+        })
+      | none => .inr none
     | "com/alexvanyo/composelife/database/CellStateQueries", "getCellStates",
         "()Lapp/cash/sqldelight/Query;", .ext (.cellStateQueries _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.query .getCellStates) :: rest })
@@ -515,5 +709,80 @@ def dbBaseHooks : Jvm.JvmHooks DbExt DbHeap where
         heap := { st.heap with ops := st.heap.ops ++ [.deletePatternCollection id] }
       })
     | _, _, _, _ => .inr none
+  stepInvokeInterface st cls method desc :=
+    match cls with
+    | "kotlin/Lazy" =>
+      match method, desc, st.stack with
+      | "isInitialized", "()Z", .ext (.lazyDriver init _) :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 (if init then 1 else 0) :: rest })
+      | "getValue", "()Ljava/lang/Object;", .ext (.lazyDriver _ drvId) :: rest =>
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := .ext (.composeLifeDriver drvId) :: rest
+          heap := { st.heap with lazyGetValueCalls := st.heap.lazyGetValueCalls + 1 }
+        })
+      | _, _, _ => .inr none
+    | "com/alexvanyo/composelife/database/ComposeLifeDriver" =>
+      match method, desc, st.stack with
+      | "getSqlDriver", "()Lapp/cash/sqldelight/db/SqlDriver;", .ext (.composeLifeDriver drvId) :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.sqlDriver drvId) :: rest })
+      | "getSqlDriver", "()Lapp/cash/sqldelight/db/SqlDriver;", .heapRef addr :: rest =>
+        match st.jvmHeap.readField? (.heapRef addr) "sqlDriver" with
+        | some drvVal => .inl (some { st with pc := st.pc + 1, stack := drvVal :: rest })
+        | none => .inr none
+      | _, _, _ => .inr none
+    | "app/cash/sqldelight/db/SqlDriver" =>
+      match method, desc, st.stack with
+      | "close", "()V", .ext (.sqlDriver drvId) :: rest =>
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := rest
+          heap := { st.heap with closedDrivers := st.heap.closedDrivers ++ [drvId] }
+        })
+      | _, _, _ => .inr none
+    | "com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers" =>
+      match method, desc, st.stack with
+      | "IOWithLimitedParallelism", "(I)Lkotlinx/coroutines/CoroutineDispatcher;",
+          pVal :: .ext (.dispatchers _) :: rest =>
+        match pVal.asI32? with
+        | some p => .inl (some { st with pc := st.pc + 1, stack := .ext (.coroutineDispatcher p) :: rest })
+        | none => .inr none
+      | _, _, _ => .inr none
+    | "com/alexvanyo/composelife/database/ComposeLifeDatabase" =>
+      match method, desc, st.stack with
+      | "getCellStateQueries", "()Lcom/alexvanyo/composelife/database/CellStateQueries;",
+          .ext (.composeLifeDatabase dbId) :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.cellStateQueries dbId) :: rest })
+      | "getCellStateQueries", "()Lcom/alexvanyo/composelife/database/CellStateQueries;",
+          .heapRef addr :: rest =>
+        match st.jvmHeap.readField? (.heapRef addr) "cellStateQueries" with
+        | some qVal => .inl (some { st with pc := st.pc + 1, stack := qVal :: rest })
+        | none => .inr none
+      | "getPatternCollectionQueries", "()Lcom/alexvanyo/composelife/database/PatternCollectionQueries;",
+          .ext (.composeLifeDatabase dbId) :: rest =>
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.patternCollectionQueries dbId) :: rest })
+      | "getPatternCollectionQueries", "()Lcom/alexvanyo/composelife/database/PatternCollectionQueries;",
+          .heapRef addr :: rest =>
+        match st.jvmHeap.readField? (.heapRef addr) "patternCollectionQueries" with
+        | some qVal => .inl (some { st with pc := st.pc + 1, stack := qVal :: rest })
+        | none => .inr none
+      | _, _, _ => .inr none
+    | "dev/zacsweers/metro/Provider" =>
+      match method, desc, st.stack with
+      | "invoke", "()Ljava/lang/Object;", .ext (.provider tag) :: rest =>
+        match (st.heap.providerValues.find? (fun (k, _) => k == tag)).map Prod.snd with
+        | some v => .inl (some { st with pc := st.pc + 1, stack := v :: rest })
+        | none => .inr none
+      | _, _, _ => .inr none
+    | _ => .inr none
+  stepInvokeDynamic st bsmKind _bsmArg _desc :=
+    if bsmKind == "LambdaMetafactory" then
+      Jvm.stepInvokeDynamicPopN st 1 (fun args =>
+        match args with
+        | [.ext (.dispatchers id)] => .ext (.lambda2 "sqlDriver$lambda$0" id)
+        | _ => .ext (.lambda2 "unknown" 0))
+    else .inr none
 
 end Database.JvmVerification

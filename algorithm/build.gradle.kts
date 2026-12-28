@@ -47,9 +47,12 @@ composeCompiler {
 lean {
     target = "Algorithm:static"
     packageName = "com.alexvanyo.composelife.algorithm"
-    leanDependencies.addAll(":geometry", ":lean-external-deps", ":parameterized-string", ":serialization")
-    dependencyBytecodeClassPaths.addAll(
-        "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers.class",
+    leanDependencies.addAll(
+        ":dispatchers",
+        ":geometry",
+        ":lean-external-deps",
+        ":parameterized-string",
+        ":serialization",
     )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/algorithm/BitComputationKt.class",
@@ -197,6 +200,13 @@ lean {
         "com/alexvanyo/composelife/model/FlexibleCellStateSerializer\$deserializeToCellState\$2.class",
         "com/alexvanyo/composelife/model/FlexibleCellStateSerializer\$deserializeToCellState\$2\$1.class",
         "com/alexvanyo/composelife/model/FlexibleCellStateSerializer\$deserializeToCellState\$2\$1\$1\$1.class",
+        // Algorithm MetroFactory classes
+        "com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm\$MetroFactory.class",
+        "com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/algorithm/HashLifeAlgorithm\$MetroFactory.class",
+        "com/alexvanyo/composelife/algorithm/HashLifeAlgorithm\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm\$MetroFactory.class",
+        "com/alexvanyo/composelife/algorithm/LeanHashLifeAlgorithm\$MetroFactory\$Companion.class",
     )
     entries {
         register("algorithm") {

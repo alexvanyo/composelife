@@ -39,40 +39,12 @@ lean {
     target = "Preferences:static"
     packageName = "com.alexvanyo.composelife.preferences"
     leanDependencies.addAll(
+        ":dispatchers",
         ":lean-external-deps",
+        ":logging",
+        ":preferences-proto",
         ":resource-state",
         ":session-value",
-    )
-    dependencyBytecodeClassPaths.addAll(
-        "com/alexvanyo/composelife/preferences/proto/AlgorithmProto.class",
-        "com/alexvanyo/composelife/preferences/proto/AlgorithmProto\$Companion.class",
-        "com/alexvanyo/composelife/preferences/proto/AlgorithmProto\$Companion\$ADAPTER\$1.class",
-        "com/alexvanyo/composelife/preferences/proto/CurrentShapeTypeProto.class",
-        "com/alexvanyo/composelife/preferences/proto/CurrentShapeTypeProto\$Companion.class",
-        "com/alexvanyo/composelife/preferences/proto/CurrentShapeTypeProto\$Companion\$ADAPTER\$1.class",
-        "com/alexvanyo/composelife/preferences/proto/DarkThemeConfigProto.class",
-        "com/alexvanyo/composelife/preferences/proto/DarkThemeConfigProto\$Companion.class",
-        "com/alexvanyo/composelife/preferences/proto/DarkThemeConfigProto\$Companion\$ADAPTER\$1.class",
-        "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto.class",
-        "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto\$Companion.class",
-        "com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto\$Companion\$ADAPTER\$1.class",
-        "com/alexvanyo/composelife/preferences/proto/PreferencesProto.class",
-        "com/alexvanyo/composelife/preferences/proto/PreferencesProto\$Companion.class",
-        "com/alexvanyo/composelife/preferences/proto/PreferencesProto\$Companion\$ADAPTER\$1.class",
-        "com/alexvanyo/composelife/preferences/proto/QuickAccessSettingProto.class",
-        "com/alexvanyo/composelife/preferences/proto/QuickAccessSettingProto\$Companion.class",
-        "com/alexvanyo/composelife/preferences/proto/QuickAccessSettingProto\$Companion\$ADAPTER\$1.class",
-        "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto.class",
-        "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto\$Companion.class",
-        "com/alexvanyo/composelife/preferences/proto/RoundRectangleProto\$Companion\$ADAPTER\$1.class",
-        "com/alexvanyo/composelife/preferences/proto/ToolConfigProto.class",
-        "com/alexvanyo/composelife/preferences/proto/ToolConfigProto\$Companion.class",
-        "com/alexvanyo/composelife/preferences/proto/ToolConfigProto\$Companion\$ADAPTER\$1.class",
-        "com/alexvanyo/composelife/preferences/proto/UUIDProto.class",
-        "com/alexvanyo/composelife/preferences/proto/UUIDProto\$Companion.class",
-        "com/alexvanyo/composelife/preferences/proto/UUIDProto\$Companion\$ADAPTER\$1.class",
-        // Wave 4C: SystemLogger from :logging to close Logger interface
-        "com/alexvanyo/composelife/logging/SystemLogger.class",
     )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/preferences/AlgorithmType.class",
@@ -151,6 +123,20 @@ lean {
         "com/alexvanyo/composelife/preferences/PreferencesDataStoreKt\$migrations\$2.class",
         "com/alexvanyo/composelife/preferences/PreferencesDataStoreKt\$migrations\$3.class",
         "com/alexvanyo/composelife/preferences/PreferencesDataStoreKt\$serializer\$1.class",
+        // Metro factories & DI bindings
+        "com/alexvanyo/composelife/preferences/DefaultComposeLifePreferences\$MetroFactory.class",
+        "com/alexvanyo/composelife/preferences/" +
+            "DefaultComposeLifePreferences\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/preferences/OkioDiskPreferencesDataStore\$MetroFactory.class",
+        "com/alexvanyo/composelife/preferences/" +
+            "OkioDiskPreferencesDataStore\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/preferences/di/PreferencesDataStoreBindings.class",
+        "com/alexvanyo/composelife/preferences/di/PreferencesDataStoreBindings\$Companion.class",
+        "com/alexvanyo/composelife/preferences/di/" +
+            "PreferencesDataStoreBindings\$Companion\$ProvidesDataStorePathMetroFactory.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifePreferencesDiPreferencesDataStoreBindings" +
+            "Dev_zacsweers_metro_AppScopeKt.class",
     )
 }
 

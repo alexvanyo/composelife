@@ -47,6 +47,7 @@ lean {
     leanDependencies.addAll(
         ":geometry",
         ":algorithm",
+        ":image-loader",
         ":lean-external-deps",
         ":session-value",
         ":preferences",
@@ -132,6 +133,37 @@ lean {
         "com/alexvanyo/composelife/ui/cells/SelectionOverlayKt.class",
         "com/alexvanyo/composelife/ui/cells/SelectionOverlayKt\$SelectionOverlay\$6\$1\$1.class",
         "com/alexvanyo/composelife/ui/cells/SelectionOverlayKt\$SelectionOverlay\$6\$5\$1.class",
+        // Wave 4E: Coil image-loading DI & fetcher + viewport state composables
+        "com/alexvanyo/composelife/ui/cells/CellsFetcher.class",
+        "com/alexvanyo/composelife/ui/cells/CellsFetcher\$Factory.class",
+        "com/alexvanyo/composelife/ui/cells/CellsFetcher\$Factory\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/CellsFetcher\$Factory\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/ImageBitmapExtensions_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/cells/di/CellsImageLoadingBindings.class",
+        "com/alexvanyo/composelife/ui/cells/di/CellsImageLoadingBindings\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/di/" +
+            "CellsImageLoadingBindings\$Companion\$" +
+            "ProvidesCellsFetcherFactoryIntoFetcherFactoriesMetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/di/" +
+            "CellsImageLoadingBindings\$Companion\$" +
+            "ProvidesCellsFetcherFactoryIntoFetcherFactoriesMetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/di/" +
+            "CellsImageLoadingBindings\$Companion\$" +
+            "ProvidesCellsKeyerIntoKeyersMetroFactory.class",
+        "com/alexvanyo/composelife/ui/cells/di/" +
+            "CellsImageLoadingBindings\$Companion\$" +
+            "ProvidesCellsKeyerIntoKeyersMetroFactory\$Companion.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeUiCellsDiCellsImageLoadingBindingsDev_zacsweers_metro_AppScopeKt.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportState.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportState\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportStateKt.class",
+        "com/alexvanyo/composelife/ui/cells/TrackingCellWindowViewportStateKt.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "TrackingCellWindowViewportStateKt\$rememberTrackingCellWindowViewportState\$2.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "TrackingCellWindowViewportStateKt\$rememberTrackingCellWindowViewportState\$" +
+            "lambda\$6\$0\$\$inlined\$onDispose\$1.class",
     )
 }
 

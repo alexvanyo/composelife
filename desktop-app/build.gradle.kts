@@ -33,6 +33,15 @@ lean {
     packageName = "com.alexvanyo.composelife"
     leanDependencies.addAll(
         ":lean-external-deps",
+        ":clock",
+        ":random",
+        ":dispatchers",
+        ":logging",
+        ":tracing",
+        ":inject-scopes",
+        ":filesystem",
+        ":network",
+        ":image-loader",
         ":geometry",
         ":session-value",
         ":resource-state",
@@ -47,9 +56,6 @@ lean {
         ":ui-cells",
         ":ui-settings",
         ":ui-app",
-    )
-    dependencyBytecodeClassPaths.addAll(
-        "com/alexvanyo/composelife/tracing/CreateTraceDriver_desktopKt.class",
     )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/MainKt.class",
@@ -68,10 +74,13 @@ lean {
             "ComposableSingletons\$MainKt\$_get_lambda__1161379260_\$lambda\$0\$1\$0\$\$inlined\$onDispose\$1.class",
         "com/alexvanyo/composelife/" +
             "ComposableSingletons\$MainKt\$_get_lambda__1161379260_\$lambda\$0\$5\$1\$0\$1\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/DesktopApplicationGraph\$Companion.class",
         "com/alexvanyo/composelife/DesktopApplicationGraph\$DefaultImpls.class",
         "com/alexvanyo/composelife/DesktopApplicationGraph\$Factory\$Impl.class",
         "com/alexvanyo/composelife/DesktopApplicationGraph\$Impl.class",
         "com/alexvanyo/composelife/DesktopApplicationGraph\$Impl\$DesktopUiGraphImpl.class",
+        "com/alexvanyo/composelife/" +
+            "DesktopApplicationGraph\$Impl\$DesktopUiGraphImpl\$UiWithLoadedPreferencesGraphImpl.class",
         "com/alexvanyo/composelife/DesktopUiGraph\$DefaultImpls.class",
     )
 }

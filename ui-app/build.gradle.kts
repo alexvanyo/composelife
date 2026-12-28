@@ -50,6 +50,7 @@ lean {
         ":parameterized-string",
         ":preferences",
         ":algorithm",
+        ":patterns",
         ":ui-common",
         ":ui-mobile",
         ":ui-cells",

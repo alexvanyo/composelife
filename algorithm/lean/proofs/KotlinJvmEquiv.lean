@@ -43,5 +43,6 @@ import proofs.KotlinJvmEquiv.TemporalGameOfLifeStateCore
 import proofs.KotlinJvmEquiv.TemporalGameOfLifeStateImpl
 import proofs.KotlinJvmEquiv.TemporalCoroutineCancellation
 import proofs.KotlinJvmEquiv.CellStateParserKtEquiv
+import proofs.KotlinJvmEquiv.AlgorithmMetroFactories
 
 #audit_jvm_equiv_axioms Algorithm.KotlinJvmVerification Algorithm.KotlinJvmBytecode

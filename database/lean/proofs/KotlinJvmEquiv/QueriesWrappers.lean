@@ -591,10 +591,10 @@ theorem cellStateQueriesWrapper_upsertCellState_equiv
         some (rv, endSt) := by
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hrefs
   rcases hrefs with ⟨hId, hName, hDesc, hExt, hSer, hSerFile, hPc⟩
-  rcases hp with ⟨ops, rowId', pI, fI, awS, insS, updS, txRes⟩
+  rcases hp with ⟨ops, rowId', pI, fI, hI, awS, insS, updS, txRes, clD, lgC, fkE, fkS, pVals⟩
   dsimp only at hrv; subst hrv
   dsimp only
-  let hp' : DbHeap := ⟨ops, rowId', pI, fI, awS, insS, updS, some rv⟩
+  let hp' : DbHeap := ⟨ops, rowId', pI, fI, hI, awS, insS, updS, some rv, clD, lgC, fkE, fkS, pVals⟩
   let jh0 := (({} : Jvm.JvmHeap DbExt).alloc
     (.instance clsCellStateQueriesWrapper [("queries", .ext (.cellStateQueries qId))])).2
   let st0 := initDbJvmState
@@ -973,10 +973,10 @@ theorem patternCollectionQueriesWrapper_insertPatternCollection_equiv
         some (rv, endSt) := by
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hrefs
   rcases hrefs with ⟨hUrl, hOk, hErr, hMsg⟩
-  rcases hp with ⟨ops, rowId', pI, fI, awS, insS, updS, txRes⟩
+  rcases hp with ⟨ops, rowId', pI, fI, hI, awS, insS, updS, txRes, clD, lgC, fkE, fkS, pVals⟩
   dsimp only at hrv; subst hrv
   dsimp only
-  let hp' : DbHeap := ⟨ops, rowId', pI, fI, awS, insS, updS, some rv⟩
+  let hp' : DbHeap := ⟨ops, rowId', pI, fI, hI, awS, insS, updS, some rv, clD, lgC, fkE, fkS, pVals⟩
   let jh0 := (({} : Jvm.JvmHeap DbExt).alloc
     (.instance clsPatternCollectionQueriesWrapper [("queries", .ext (.patternCollectionQueries qId))])).2
   let st0 := initDbJvmState

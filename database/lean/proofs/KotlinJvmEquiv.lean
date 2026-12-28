@@ -20,12 +20,16 @@ import proofs.KotlinJvmEquiv.IdsAndAdapters
 import proofs.KotlinJvmEquiv.QueriesWrappers
 import proofs.KotlinJvmEquiv.CellStateQueries
 import proofs.KotlinJvmEquiv.PatternCollectionQueries
+import proofs.KotlinJvmEquiv.EntitiesEquiv
+import proofs.KotlinJvmEquiv.DriverAndLifecycleEquiv
+import proofs.KotlinJvmEquiv.MetroFactoriesEquiv
+import proofs.KotlinJvmEquiv.BindingsAndHintsEquiv
 
 /-!
 # Root JVM Bytecode Equivalence Audit for `:database`
 
-Aggregates all JVM bytecode formal verification theorems across the 24 core
-`:database` classes (167 methods) and verifies zero custom axioms and 100%
+Aggregates all JVM bytecode formal verification theorems across all 75 lifted
+`:database` classes (389 methods) and verifies zero custom axioms and 100%
 lifted-program coverage via `#audit_jvm_equiv_axioms`.
 -/
 

@@ -201,6 +201,25 @@ lean {
         "metro/hints/" +
             "ComAlexvanyoComposelifeUiUtilDesktopClipboardWriter" +
             "Com_alexvanyo_composelife_scopes_UiScopeKt.class",
+        // FullscreenModeManager, desktop impl, Metro DI, and WindowShape
+        "com/alexvanyo/composelife/ui/util/FullscreenModeManager.class",
+        "com/alexvanyo/composelife/ui/util/FullscreenModeManagerKt.class",
+        "com/alexvanyo/composelife/ui/util/FullscreenModeManagerKt\$enterFullscreenMode\$1.class",
+        "com/alexvanyo/composelife/ui/util/FullscreenModeManagerKt\$exitFullscreenMode\$1.class",
+        "com/alexvanyo/composelife/ui/util/DesktopFullscreenModeManager.class",
+        "com/alexvanyo/composelife/ui/util/DesktopFullscreenModeManager\$MetroFactory.class",
+        "com/alexvanyo/composelife/ui/util/DesktopFullscreenModeManager\$MetroFactory\$Companion.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "DesktopFullscreenModeManager\$MetroContributionToComalexvanyocomposelifescopesuiScopeh3014.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "DesktopFullscreenModeManager\$MetroContributionToComalexvanyocomposelifescopesuiScopeh3014" +
+            "\$DefaultImpls.class",
+        "metro/hints/" +
+            "ComAlexvanyoComposelifeUiUtilDesktopFullscreenModeManager" +
+            "Com_alexvanyo_composelife_scopes_UiScopeKt.class",
+        "com/alexvanyo/composelife/ui/util/WindowShape.class",
+        "com/alexvanyo/composelife/ui/util/LocalWindowShape_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/util/LocalWindowShape_nonAndroidKt\$currentWindowShape\$1\$1.class",
     )
 }
 

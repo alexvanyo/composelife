@@ -129,3 +129,8 @@ roots = ["Jvm", "Jvm.Instr", "Jvm.Semantics", "Jvm.FastExec", "Jvm.Proofs", "Jvm
 name = "ComposeLifeExternalDeps"
 srcDir = "../../lean-external-deps/lean"
 roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifeDispatchers"
+srcDir = "../../dispatchers/lean"
+roots = ["ComposeLife.Dispatchers.Model", "ComposeLife.Dispatchers.Contract"]

@@ -48,5 +48,6 @@ import proofs.KotlinJvmEquiv.AnchoredDraggable2DKt
 import proofs.KotlinJvmEquiv.DragGestureAndNode
 import proofs.KotlinJvmEquiv.SizeAnimationModifier
 import proofs.KotlinJvmEquiv.ClipboardImpls
+import proofs.KotlinJvmEquiv.FullscreenAndWindowShape
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode

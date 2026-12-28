@@ -128,6 +128,9 @@ lean {
         "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes\$StartInsets.class",
         "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypesSealedEnum.class",
         "com/alexvanyo/composelife/ui/mobile/component/ListAndDetailLayoutTypes_SealedEnumKt.class",
+        "com/alexvanyo/composelife/ui/mobile/SpatialController.class",
+        "com/alexvanyo/composelife/ui/mobile/SpatialController_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/mobile/SpatialController_nonAndroidKt\$rememberSpatialController\$1\$1.class",
     )
 }
 

@@ -40,6 +40,10 @@ lean {
         ":database",
         ":algorithm",
         ":updatable",
+        ":resource-state",
+        ":filesystem",
+        ":logging",
+        ":dispatchers",
     )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/data/CellStateRepository.class",

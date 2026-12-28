@@ -24,13 +24,11 @@ import proofs.KotlinJvmEquiv.QuickAccessSettingEnum
 import proofs.KotlinJvmEquiv.CurrentShapeAndSerializer
 import proofs.KotlinJvmEquiv.LoadedPreferencesData
 import proofs.KotlinJvmEquiv.ComposeLifePreferencesExt
-import proofs.KotlinJvmEquiv.ProtoEnums
-import proofs.KotlinJvmEquiv.ProtoValueMessages
-import proofs.KotlinJvmEquiv.PreferencesProtoMessage
 import proofs.KotlinJvmEquiv.TestPreferences
 import proofs.KotlinJvmEquiv.DefaultPreferencesAndLogger
 import proofs.KotlinJvmEquiv.OkioPreferencesDataStore
 import proofs.KotlinJvmEquiv.PreferencesCoroutineCancellation
+import proofs.KotlinJvmEquiv.PreferencesMetroFactories
 
 namespace Preferences.KotlinJvmVerification
 

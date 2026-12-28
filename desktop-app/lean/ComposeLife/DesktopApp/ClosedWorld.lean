@@ -91,6 +91,10 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/DesktopApplicationGraph", [
     "com/alexvanyo/composelife/DesktopApplicationGraph$Impl",
   ]),
+  ("com/alexvanyo/composelife/DesktopApplicationGraph$Factory", [
+    "com/alexvanyo/composelife/DesktopApplicationGraph$Companion",
+    "com/alexvanyo/composelife/DesktopApplicationGraph$Factory$Impl",
+  ]),
   ("com/alexvanyo/composelife/DesktopUiGraph", [
     "com/alexvanyo/composelife/DesktopApplicationGraph$Impl$DesktopUiGraphImpl",
   ]),
@@ -102,6 +106,12 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ]),
   ("com/alexvanyo/composelife/data/PatternCollectionRepository", [
     "com/alexvanyo/composelife/data/PatternCollectionRepositoryImpl",
+  ]),
+  ("com/alexvanyo/composelife/database/ComposeLifeDatabase", [
+    "com/alexvanyo/composelife/database/database/ComposeLifeDatabaseImpl",
+  ]),
+  ("com/alexvanyo/composelife/database/ComposeLifeDriver", [
+    "com/alexvanyo/composelife/database/DesktopComposeLifeDriver",
   ]),
   ("com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers", [
     "com/alexvanyo/composelife/dispatchers/DefaultComposeLifeDispatchers",
@@ -212,6 +222,9 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt$rememberInteractiveCellUniverseStateInternal$3$1$cellWindowInteractionState$2$1",
     "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl",
   ]),
+  ("com/alexvanyo/composelife/ui/mobile/SpatialController", [
+    "com/alexvanyo/composelife/ui/mobile/SpatialController_nonAndroidKt$rememberSpatialController$1$1",
+  ]),
   ("com/alexvanyo/composelife/ui/mobile/component/DetailEntry", [
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$FullscreenSettingsDetail",
   ]),
@@ -301,6 +314,9 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/cells/GridDraggableAnchors2d",
     "com/alexvanyo/composelife/ui/util/MapDraggableAnchors2D",
   ]),
+  ("com/alexvanyo/composelife/ui/util/FullscreenModeManager", [
+    "com/alexvanyo/composelife/ui/util/DesktopFullscreenModeManager",
+  ]),
   ("com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScope", [
     "com/alexvanyo/composelife/ui/util/AnimatePlacementKt$animatePlacement$layoutDirectionAwareScope$1$1",
     "com/alexvanyo/composelife/ui/util/LayoutDirectionAwareScopeKt$asLayoutDirectionAwareScope$1",
@@ -313,6 +329,9 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/ui/util/TargetState", [
     "com/alexvanyo/composelife/ui/util/TargetState$InProgress",
     "com/alexvanyo/composelife/ui/util/TargetState$Single",
+  ]),
+  ("com/alexvanyo/composelife/ui/util/WindowShape", [
+    "com/alexvanyo/composelife/ui/util/LocalWindowShape_nonAndroidKt$currentWindowShape$1$1",
   ]),
 ]
 
