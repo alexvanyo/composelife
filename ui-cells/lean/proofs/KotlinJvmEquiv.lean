@@ -45,6 +45,7 @@ import proofs.KotlinJvmEquiv.DropStateUpdateCoroutinesEquiv
 import proofs.KotlinJvmEquiv.NonInteractableAndSelectionBoxEquiv
 import proofs.KotlinJvmEquiv.CellWindowImplEquiv
 import proofs.KotlinJvmEquiv.InteractableCellsEquiv
+import proofs.KotlinJvmEquiv.RecompositionSkipSoundnessEquiv
 
 namespace UiCells.KotlinJvmVerification
 

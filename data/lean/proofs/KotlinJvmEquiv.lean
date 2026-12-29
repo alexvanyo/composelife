@@ -18,6 +18,7 @@ import Jvm.Audit
 import KotlinJvmBytecode
 import proofs.KotlinJvmEquiv.ModelsAndBindings
 import proofs.KotlinJvmEquiv.CellStateRepositoryEquiv
+import proofs.KotlinJvmEquiv.PruningSafetyTheorems
 import proofs.KotlinJvmEquiv.PatternCollectionRepositoryEquiv
 import proofs.KotlinJvmEquiv.PatternCollectionSyncEquiv
 import proofs.KotlinJvmEquiv.HandlersEquiv

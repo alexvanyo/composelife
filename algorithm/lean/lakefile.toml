@@ -134,3 +134,8 @@ roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]
 name = "ComposeLifeDispatchers"
 srcDir = "../../dispatchers/lean"
 roots = ["ComposeLife.Dispatchers.Model", "ComposeLife.Dispatchers.Contract"]
+
+[[lean_lib]]
+name = "ComposeLifePreferences"
+srcDir = "../../preferences/lean"
+roots = ["ComposeLife.Preferences.Model", "ComposeLife.Preferences.Contract"]

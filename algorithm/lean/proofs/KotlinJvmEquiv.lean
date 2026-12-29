@@ -50,5 +50,6 @@ import proofs.KotlinJvmEquiv.ConfigurableAlgorithm
 import proofs.KotlinJvmEquiv.FlatLeanHashLifeAlgorithmEquiv
 import proofs.KotlinJvmEquiv.HashLifeAlgorithmEquiv
 import proofs.KotlinJvmEquiv.LeanHashLifeAlgorithmEquiv
+import proofs.KotlinJvmEquiv.AlgorithmSwitchingEquiv
 
 #audit_jvm_equiv_axioms Algorithm.KotlinJvmVerification Algorithm.KotlinJvmBytecode

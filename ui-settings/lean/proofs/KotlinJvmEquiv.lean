@@ -44,6 +44,7 @@ import proofs.KotlinJvmEquiv.Wave9FCellShapeEquiv
 import proofs.KotlinJvmEquiv.Wave9FInlineSettingsPaneEquiv
 import proofs.KotlinJvmEquiv.Wave9FFullscreenDetailPaneEquiv
 import proofs.KotlinJvmEquiv.Wave9FPatternCollectionsEquiv
+import proofs.KotlinJvmEquiv.RecompositionSkipSoundnessEquiv
 
 namespace UiSettings.KotlinJvmVerification
 
