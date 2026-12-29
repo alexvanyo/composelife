@@ -320,6 +320,86 @@ def DataHeap.getDbCellState? (hp : DataHeap) (rid : Nat) : Option DbCellStateRec
 def DataHeap.getDbPc? (hp : DataHeap) (rid : Nat) : Option DbPatternCollectionRec :=
   (hp.dbPatternCollections.find? (fun p => p.1 == rid)).map Prod.snd
 
+def splitLastSlashGo (rev nameAcc : List Char) : Option (List Char × List Char) :=
+  match rev with
+  | [] => none
+  | c :: rest =>
+    if c == '/' then
+      if rest.isEmpty && nameAcc.isEmpty then none
+      else
+        let dir := rest.reverse
+        some (if dir.isEmpty then ['/'] else dir, nameAcc)
+    else
+      splitLastSlashGo rest (c :: nameAcc)
+
+/-- Splits a POSIX/Okio path at its last `'/'`, returning `(parentDir, fileName)` when a slash
+separates a parent from a leaf segment (matching `okio.Path.parent` and `okio.Path.name`). -/
+def splitLastSlash (p : String) : Option (String × String) :=
+  match splitLastSlashGo p.toList.reverse [] with
+  | some (dir, name) => some (String.ofList dir, String.ofList name)
+  | none => none
+
+/-- Real Okio `Path.parent` computed from the path string. -/
+def parentPathStr (p : String) : Option String :=
+  (splitLastSlash p).map Prod.fst
+
+/-- Real Okio `Path.name` (leaf filename segment) computed from the path string. -/
+def fileNameStr (p : String) : String :=
+  match splitLastSlash p with
+  | some (_, name) => name
+  | none => p
+
+/-- Signed 64-bit strict less-than (`<` on two's-complement `Int64` bit patterns), used by
+`kotlin.time.Duration.compareTo` so negative durations (e.g. from future-dated files under clock
+skew) compare strictly less than non-negative `maxAge`. -/
+def i64Slt (a b : UInt64) : Bool :=
+  a.toBitVec.slt b.toBitVec
+
+/-- Selects the database row with maximum `id` (`ORDER BY id DESC LIMIT 1` in SQLite). -/
+def maxByCellStateId? (rows : List (Nat × DbCellStateRec)) : Option (Nat × DbCellStateRec) :=
+  rows.foldl (fun best cur =>
+    match best with
+    | none => some cur
+    | some b => if b.2.id < cur.2.id then some cur else some b) none
+
+/-- SQLite `getMostRecentAutosavedCellState`:
+`SELECT * FROM cellState WHERE wasAutosaved=1 ORDER BY id DESC LIMIT 1`. -/
+def DataHeap.mostRecentAutosaved? (hp : DataHeap) : Option (Nat × DbCellStateRec) :=
+  maxByCellStateId? (hp.dbCellStates.filter (fun p => p.2.wasAutosaved))
+
+/-- SQLite `CellStateQueriesWrapper.upsertCellState`:
+- `id? = none` executes `INSERT INTO cellState ...; SELECT last_insert_rowid()`, allocating
+  `hp.nextCellStateId` and appending the new row.
+- `id? = some existingId` executes `UPDATE cellState SET ... WHERE id = :id`, replacing the
+  matching row in-place (touching 0 rows if `existingId` is absent) and returning `existingId`. -/
+def DataHeap.upsertDbCellState (hp : DataHeap)
+    (id? : Option UInt64) (name? desc? ext? ser? serFile? : Option String)
+    (gen : UInt64) (wasAutosaved : Bool) (pcId? : Option UInt64) :
+    UInt64 × DataHeap :=
+  match id? with
+  | none =>
+    let savedId := hp.nextCellStateId
+    let rid := hp.nextDbCellStateRef
+    let recVal : DbCellStateRec := {
+      id := savedId, name := name?, description := desc?, formatExtension := ext?,
+      serializedCellState := ser?, serializedCellStateFile := serFile?,
+      generation := gen, wasAutosaved := wasAutosaved, patternCollectionId := pcId?
+    }
+    (savedId, { hp with
+      nextCellStateId := savedId + 1
+      nextDbCellStateRef := rid + 1
+      dbCellStates := hp.dbCellStates ++ [(rid, recVal)] })
+  | some existingId =>
+    let updated := hp.dbCellStates.map fun (rid, r) =>
+      if r.id == existingId then
+        (rid, {
+          id := existingId, name := name?, description := desc?, formatExtension := ext?,
+          serializedCellState := ser?, serializedCellStateFile := serFile?,
+          generation := gen, wasAutosaved := wasAutosaved, patternCollectionId := pcId?
+        })
+      else (rid, r)
+    (existingId, { hp with dbCellStates := updated })
+
 def DataHeap.findFile? (hp : DataHeap) (path : String) : Option HeapFileRec :=
   hp.files.find? (fun f => f.path == path)
 
@@ -329,11 +409,15 @@ def DataHeap.appendFileLine (hp : DataHeap) (path line : String) : DataHeap :=
     let f' := { f with lines := f.lines ++ [line] }
     { hp with files := f' :: hp.files.filter (fun x => x.path != path) }
   | none =>
-    let f' : HeapFileRec := { path, lines := [line], lastModMs? := some hp.clockNowMs }
+    let dir := (parentPathStr path).getD ""
+    let relPath := fileNameStr path
+    let f' : HeapFileRec := { path, lines := [line], dir, relPath, lastModMs? := some hp.clockNowMs }
     { hp with files := f' :: hp.files }
 
 def DataHeap.writeFileLines (hp : DataHeap) (path : String) (lines : List String) : DataHeap :=
-  let f' : HeapFileRec := { path, lines, lastModMs? := some hp.clockNowMs }
+  let dir := (parentPathStr path).getD ""
+  let relPath := fileNameStr path
+  let f' : HeapFileRec := { path, lines, dir, relPath, lastModMs? := some hp.clockNowMs }
   { hp with files := f' :: hp.files.filter (fun x => x.path != path) }
 
 def DataHeap.getSourceLines (hp : DataHeap) (sid : Nat) : List String :=
@@ -402,12 +486,12 @@ def DataHeap.recordPathLink (hp : DataHeap) (full base child : String) : DataHea
   { hp with pathLinks := (full, base, child) :: hp.pathLinks }
 
 def DataHeap.parentOf (hp : DataHeap) (p : String) : Option String :=
-  match hp.pathLinks.find? (fun t => t.1 == p) with
-  | some (_, base, _) => some base
+  match parentPathStr p with
+  | some dir => some dir
   | none =>
     match hp.findFile? p with
     | some f => if f.dir == "" then none else some f.dir
-    | none => if p == "/data/a.rle" then some "/data" else none
+    | none => none
 
 def DataHeap.nameOf (hp : DataHeap) (p : String) : String :=
   match hp.pathLinks.find? (fun t => t.1 == p) with
@@ -1487,7 +1571,7 @@ def dataStepInvokeStatic (st : DataState) (cls method desc : String) :
     | "kotlin/time/Duration" =>
       match method, desc, st.stack with
       | "compareTo-LRDsOJo", "(JJ)I", .i64 b :: .i64 a :: rest =>
-        let cmp : UInt32 := if a < b then 4294967295 else if a == b then 0 else 1
+        let cmp : UInt32 := if i64Slt a b then 4294967295 else if a == b then 0 else 1
         .inl (some { st with pc := st.pc + 1, stack := .i32 cmp :: rest })
       | _, _, _ => .inr none
     | "kotlinx/coroutines/AwaitKt" =>
@@ -2006,9 +2090,8 @@ def dataStepInvokeVirtual (st : DataState) (cls method desc : String) :
     match method, desc, st.stack with
     | "getMostRecentAutosavedCellState", "(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
         _cont :: .ext (.cellStateQueriesWrapper _) :: rest =>
-      let autos := st.heap.dbCellStates.filter (fun p => p.2.wasAutosaved)
       let ret : DataVal :=
-        match autos.getLast? with
+        match st.heap.mostRecentAutosaved? with
         | some (rid, _) => .ext (.dbCellState rid)
         | none => .null
       .inl (some { st with pc := st.pc + 1, stack := ret :: rest })
@@ -2046,18 +2129,7 @@ def dataStepInvokeVirtual (st : DataState) (cls method desc : String) :
           getOptStr? extVal, getOptStr? serVal, getOptStr? serFileVal,
           getOptBoxedId? st.jvmHeap pcIdVal with
       | some id?, some name?, some desc?, some ext?, some ser?, some serFile?, some pcId? =>
-        let savedId := match id? with | some e => e | none => st.heap.nextCellStateId
-        let rid := st.heap.nextDbCellStateRef
-        let recVal : DbCellStateRec := {
-          id := savedId, name := name?, description := desc?, formatExtension := ext?,
-          serializedCellState := ser?, serializedCellStateFile := serFile?,
-          generation := gen, wasAutosaved := autoI != 0, patternCollectionId := pcId?
-        }
-        let nextCid := match id? with | some _ => st.heap.nextCellStateId | none => st.heap.nextCellStateId + 1
-        let hp' := { st.heap with
-          nextCellStateId := nextCid
-          nextDbCellStateRef := rid + 1
-          dbCellStates := st.heap.dbCellStates ++ [(rid, recVal)] }
+        let (savedId, hp') := st.heap.upsertDbCellState id? name? desc? ext? ser? serFile? gen (autoI != 0) pcId?
         let (boxAddr, jh') := st.jvmHeap.allocFast (.instance clsCellStateId [("value", .i64 savedId)])
         .inl (some { st with pc := st.pc + 1, stack := .heapRef boxAddr :: rest, heap := hp', jvmHeap := jh' })
       | _, _, _, _, _, _, _ => .inr none
@@ -2268,6 +2340,8 @@ def dataStepInvokeVirtual (st : DataState) (cls method desc : String) :
     match method, desc, st.stack with
     | "hashCode", "()I", .ext (.instant ms) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i32 (ms ^^^ (ms >>> 32)).toUInt32 :: rest })
+    -- Signed two's-complement 64-bit difference in milliseconds (negative when `a < b` under clock skew),
+    -- paired with signed `i64Slt` in `Duration.compareTo-LRDsOJo`.
     | "minus-UwyO8pc", "(Lkotlin/time/Instant;)J",
         .ext (.instant b) :: .ext (.instant a) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i64 (a - b) :: rest })

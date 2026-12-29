@@ -29,6 +29,33 @@ open Data.KotlinJvmBytecode
 
 set_option maxRecDepth 20000
 
+/-!
+# Autosave & Pruning Safety Verification for `CellStateRepositoryImpl`
+
+This module proves end-to-end database + filesystem safety theorems directly over the **real lifted
+JVM bytecode** of `com.alexvanyo.composelife.data.CellStateRepositoryImpl` (`autosaveCellState`,
+`pruneUnusedAutosavedCellStates`, public `pruneUnusedCellStates`, `getAutosavedCellState`, and the
+lifted `catch (exception: Exception)` exception-table handler).
+
+## Scope, Modeling Fidelity, and Trust Boundaries
+- **Sequential / single-threaded model**: All theorems hold for arbitrary sequential interleavings
+  of repository operations. Concurrent interleaved execution across multiple threads or coroutines
+  (including TOCTOU races between `getAutosavedCellStates`, `listOrNull`, `metadata`, and `delete`)
+  is outside the single-threaded JVM operational semantics.
+- **Cross-module `:database` SQLite coupling**: `CellStateQueriesWrapper` hooks in
+  `data/lean/JvmSemantics.lean` model the SQLite queries defined in
+  `database/src/commonMain/sqldelight/com/alexvanyo/composelife/database/CellState.sq` and
+  `CellStateQueriesWrapper.kt` (`ORDER BY id DESC LIMIT 1`, primary-key uniqueness, `INSERT` on
+  `id = null`, and in-place `UPDATE ... WHERE id = :id` touching 0 rows when the ID is absent).
+  Keeping those hooks aligned with `CellState.sq` is an explicit cross-module trust boundary.
+- **Filesystem, time, and fault semantics**: `writeFileLines` / `sink$default` / `parentOf` derive
+  directory and filename segments via `splitLastSlash` (so newly autosaved files live in
+  `"/data/AutosavedCellStates"` and are genuinely visited by `listOrNull` during pruning).
+  `Instant.minus` and `Duration.compareTo` use signed 64-bit two's-complement millisecond
+  arithmetic (`i64Slt`), retaining future-dated files under clock skew. `IOException` deletion
+  faults are verified under `Jvm.runJvmResWithHandlers` against the real lifted exception table.
+-/
+
 /-! ### Database + Filesystem Integrity Invariants for Autosave & Pruning Safety -/
 
 def psBasePath : String := "/data"
@@ -42,9 +69,10 @@ def psExistingFiles (hp : DataHeap) : List String :=
 def psAutosavedRelPaths (db : List (Nat × DbCellStateRec)) : List String :=
   (db.filter (fun p => p.2.wasAutosaved)).filterMap (fun p => p.2.serializedCellStateFile)
 
-/-- Most recent autosaved database row (last entry matching `wasAutosaved = true`). -/
+/-- Most recent autosaved database row matching SQLite
+`SELECT * FROM cellState WHERE wasAutosaved=1 ORDER BY id DESC LIMIT 1`. -/
 def psMostRecentAutosaved (hp : DataHeap) : Option (Nat × DbCellStateRec) :=
-  (hp.dbCellStates.filter (fun p => p.2.wasAutosaved)).getLast?
+  hp.mostRecentAutosaved?
 
 /-- All pattern-collection database rows (`patternCollectionId != none`). -/
 def psPatternCollectionRows (hp : DataHeap) : List (Nat × DbCellStateRec) :=
@@ -59,13 +87,13 @@ def NoDanglingFilePaths (hp : DataHeap) : Prop :=
     resolvePathStr psBasePath relPath ∈ psExistingFiles hp
 
 /-- **No Orphan Autosave Files Invariant**: every file inside `AutosavedCellStates` strictly older
-than `maxAge` (relative to `hp.clockNowMs`) is referenced by an autosaved database row.
-(When `maxAge = 0` and all files have `lastModMs < clockNowMs`, every file in `AutosavedCellStates`
-is referenced — zero orphan autosave files.) -/
+than `maxAge` under signed 64-bit duration comparison (`i64Slt maxAge (clockNowMs - lastModMs)`)
+is referenced by an autosaved database row. Future-dated files (`lastModMs > clockNowMs` under
+clock skew) have negative age and are legitimately retained rather than treated as orphans. -/
 def NoOrphanAutosaveFiles (maxAge : UInt64) (hp : DataHeap) : Prop :=
   ∀ f ∈ hp.files,
     f.dir = psAutosaveDir →
-    maxAge < hp.clockNowMs - f.lastModMs?.getD hp.clockNowMs →
+    i64Slt maxAge (hp.clockNowMs - f.lastModMs?.getD hp.clockNowMs) = true →
     hp.relativeOf f.path psBasePath ∈ psAutosavedRelPaths hp.dbCellStates
 
 /-- **Most Recent Autosave Retained Invariant**: the most recent autosaved database row is
@@ -94,14 +122,19 @@ def PatternCollectionEntriesRetained (hpBefore hpAfter : DataHeap) : Prop :=
 `persistedDataPath = "/data"`:
 1. `lazyValues` resolves delegate `0` to `okioPath "/data"`.
 2. Database row handles are pairwise distinct and bounded by `nextDbCellStateRef`.
-3. File paths on disk are pairwise distinct and distinct from the directory path itself.
-4. `relativeOf` is the left inverse of `resolvePathStr "/data"` on existing files.
-5. Non-autosaved DB rows (including pattern-collection entries) store files outside
-   `/data/AutosavedCellStates`. -/
+3. SQLite primary keys (`DbCellStateRec.id`) are pairwise distinct and strictly bounded by
+   `nextCellStateId` (enforcing `INTEGER PRIMARY KEY AUTOINCREMENT`).
+4. File paths on disk are pairwise distinct and distinct from the directory path itself.
+5. `relativeOf` is the left inverse of `resolvePathStr "/data"` on existing files.
+6. Non-autosaved DB rows (including pattern-collection entries) resolve to paths outside
+   `/data/AutosavedCellStates` (both syntactically via `parentPathStr` and on any existing file
+   record). -/
 structure PsHeapWellFormed (hp : DataHeap) : Prop where
   persistedPath : hp.lazyValues.find? (fun p => p.1 == 0) = some (0, .ext (.okioPath psBasePath))
   dbKeysUnique : (hp.dbCellStates.map Prod.fst).Nodup
   dbKeysBound : ∀ entry ∈ hp.dbCellStates, entry.1 < hp.nextDbCellStateRef
+  dbIdsUnique : (hp.dbCellStates.map (fun p => p.2.id)).Nodup
+  dbIdsBound : ∀ entry ∈ hp.dbCellStates, entry.2.id < hp.nextCellStateId
   filePathsUnique : (hp.files.map (·.path)).Nodup
   autosaveDirNotFile : ∀ f ∈ hp.files, f.path ≠ psAutosaveDir
   pathLinksConsistent :
@@ -112,16 +145,17 @@ structure PsHeapWellFormed (hp : DataHeap) : Prop where
     ∀ entry ∈ hp.dbCellStates,
       entry.2.wasAutosaved = false →
       ∀ relPath, entry.2.serializedCellStateFile = some relPath →
+      parentPathStr (resolvePathStr psBasePath relPath) ≠ some psAutosaveDir ∧
       ∀ f ∈ hp.files, f.path = resolvePathStr psBasePath relPath →
       f.dir ≠ psAutosaveDir
 
 /-- Predicate identifying the exact files that `pruneUnusedAutosavedCellStates(maxAge)` deletes:
 files in `AutosavedCellStates` that are unreferenced by any autosaved DB row and strictly older
-than `maxAge`. -/
+than `maxAge` under signed 64-bit duration comparison (`i64Slt`). -/
 def psShouldDeleteFile (hp : DataHeap) (maxAge : UInt64) (f : HeapFileRec) : Bool :=
   f.dir == psAutosaveDir &&
   !(psAutosavedRelPaths hp.dbCellStates).contains (hp.relativeOf f.path psBasePath) &&
-  decide (maxAge < hp.clockNowMs - f.lastModMs?.getD hp.clockNowMs)
+  i64Slt maxAge (hp.clockNowMs - f.lastModMs?.getD hp.clockNowMs)
 
 /-! ### Fuel-Parameterized 2-Level Repository Hooks (Matching `csRepoHooks`) -/
 
@@ -261,6 +295,59 @@ def psRepoStepInvokeStatic (writeFuel readFuel autosaveFuel convFuel pruneFuel :
         | none => .inr none
       | _ => (psMidHooks writeFuel readFuel).stepInvokeStatic st cls method desc
     | _, _, _ => (psMidHooks writeFuel readFuel).stepInvokeStatic st cls method desc
+  | "com/alexvanyo/composelife/data/CellStateRepositoryImpl" =>
+    match method, desc, st.stack with
+    | "pruneUnusedAutosavedCellStates-VtjQ1oo$default",
+        "(Lcom/alexvanyo/composelife/data/CellStateRepositoryImpl;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;",
+        marker :: mask :: cont :: maxAge :: self :: rest =>
+      let hDef : Jvm.JvmHooks DataExt DataHeap :=
+        { psMidHooks writeFuel readFuel with
+          stepInvokeSpecial := fun st' c m d =>
+            match c with
+            | "com/alexvanyo/composelife/data/CellStateRepositoryImpl" =>
+              match m, d, st'.stack with
+              | "pruneUnusedAutosavedCellStates-VtjQ1oo",
+                  "(JLkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+                  c0 :: ma0 :: s0 :: r0 =>
+                let hPrune : Jvm.JvmHooks DataExt DataHeap :=
+                  { psMidHooks writeFuel readFuel with
+                    stepInvokeStatic := fun st2 c2 m2 d2 =>
+                      match c2 with
+                      | "kotlinx/coroutines/BuildersKt" =>
+                        match m2, d2, st2.stack with
+                        | "withContext",
+                            "(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+                            _c2 :: .heapRef fnA :: _ctx2 :: r2 =>
+                          match st2.jvmHeap.get? fnA with
+                          | some (.instance "com/alexvanyo/composelife/data/CellStateRepositoryImpl$pruneUnusedAutosavedCellStates$2" _) =>
+                            let jh1 := st2.jvmHeap.writeField fnA "L$0" (.ext (.coroutineScope 0))
+                            match Jvm.runJvmResFast (psMidHooks writeFuel readFuel) pruneFuel
+                                CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog 0
+                                CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog
+                                (initDataJvmState [(0, .heapRef fnA), (1, .ext .unit)] st2.heap jh1) with
+                            | some (rv, endSt) =>
+                              .inl (some { st2 with pc := st2.pc + 1, stack := rv :: r2, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+                            | none => .inr none
+                          | _ => (psMidHooks writeFuel readFuel).stepInvokeStatic st2 c2 m2 d2
+                        | _, _, _ => (psMidHooks writeFuel readFuel).stepInvokeStatic st2 c2 m2 d2
+                      | _ => (psMidHooks writeFuel readFuel).stepInvokeStatic st2 c2 m2 d2 }
+                match Jvm.runJvmResFast hPrune 40
+                    CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_prog 0
+                    CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_prog
+                    (initDataJvmState [(0, s0), (1, ma0), (3, c0)] st'.heap st'.jvmHeap) with
+                | some (rv, endSt) =>
+                  .inl (some { st' with pc := st'.pc + 1, stack := rv :: r0, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+                | none => .inr none
+              | _, _, _ => (psMidHooks writeFuel readFuel).stepInvokeSpecial st' c m d
+            | _ => (psMidHooks writeFuel readFuel).stepInvokeSpecial st' c m d }
+      match Jvm.runJvmResFast hDef 20
+          CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_VtjQ1oo_default_prog 0
+          CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_VtjQ1oo_default_prog
+          (initDataJvmState [(0, self), (1, maxAge), (3, cont), (4, mask), (5, marker)] st.heap st.jvmHeap) with
+      | some (rv, endSt) =>
+        .inl (some { st with pc := st.pc + 1, stack := rv :: rest, heap := endSt.heap, jvmHeap := endSt.jvmHeap })
+      | none => .inr none
+    | _, _, _ => (psMidHooks writeFuel readFuel).stepInvokeStatic st cls method desc
   | _ => (psMidHooks writeFuel readFuel).stepInvokeStatic st cls method desc
 
 def psRepoStepInvokeSpecial (writeFuel readFuel autosaveFuel convFuel pruneFuel : Nat)
@@ -342,7 +429,7 @@ structure PsPrune2HookCompat (h : Jvm.JvmHooks DataExt DataHeap) : Prop extends 
     m ≠ "pruneUnusedAutosavedCellStates-VtjQ1oo$default" →
     h.stepInvokeStatic st cls m d = dataStepInvokeStatic st cls m d
 
-private theorem ps_prune2Compat_psMidHooks (wf rf : Nat) :
+theorem ps_prune2Compat_psMidHooks (wf rf : Nat) :
     PsPrune2HookCompat (psMidHooks wf rf) where
   isZero?_eq := rfl
   checkCast_eq := rfl
@@ -390,13 +477,13 @@ def PsRepoOnJvmHeap (jh : Jvm.JvmHeap DataExt) (repoAddr : Nat) : Prop :=
 
 private theorem ps_repoOnJvmHeap_mk : PsRepoOnJvmHeap mkCellStateRepoJvmHeap 0 := ⟨rfl, rfl⟩
 
-private theorem ps_repoOnJvmHeap_alloc {jh : Jvm.JvmHeap DataExt} {repoAddr : Nat}
+theorem ps_repoOnJvmHeap_alloc {jh : Jvm.JvmHeap DataExt} {repoAddr : Nat}
     (hRepo : PsRepoOnJvmHeap jh repoAddr) (obj : Jvm.HeapObj DataExt) :
     PsRepoOnJvmHeap (jh.alloc obj).2 repoAddr := by
   have hlt : repoAddr < jh.objects.size := Jvm.jvmHeap_get?_some_lt hRepo.1
   exact ⟨by simpa [Jvm.jvmHeap_get?_alloc_old jh obj hlt] using hRepo.1, hRepo.2⟩
 
-private theorem ps_repoOnJvmHeap_set_ne {jh : Jvm.JvmHeap DataExt} {repoAddr a : Nat}
+theorem ps_repoOnJvmHeap_set_ne {jh : Jvm.JvmHeap DataExt} {repoAddr a : Nat}
     (hRepo : PsRepoOnJvmHeap jh repoAddr) (obj : Jvm.HeapObj DataExt) (hne : repoAddr ≠ a) :
     PsRepoOnJvmHeap (jh.set a obj) repoAddr := by
   refine ⟨by simpa [Jvm.jvmHeap_get?_set_ne jh obj hne] using hRepo.1, ?_⟩
@@ -404,12 +491,12 @@ private theorem ps_repoOnJvmHeap_set_ne {jh : Jvm.JvmHeap DataExt} {repoAddr a :
   simp only [Jvm.JvmHeap.set]
   split <;> exact hRepo.2
 
-private theorem ps_getStatic?_eq_none_of_statics_nil {jh : Jvm.JvmHeap DataExt}
+theorem ps_getStatic?_eq_none_of_statics_nil {jh : Jvm.JvmHeap DataExt}
     (hSt : jh.statics = []) (cls field : String) :
     jh.getStatic? cls field = none := by
   simp [Jvm.JvmHeap.getStatic?, hSt]
 
-private theorem ps_allocFast_get?_self {Ext : Type} (jh : Jvm.JvmHeap Ext) (obj : Jvm.HeapObj Ext) :
+theorem ps_allocFast_get?_self {Ext : Type} (jh : Jvm.JvmHeap Ext) (obj : Jvm.HeapObj Ext) :
     (jh.allocFast obj).2.get? jh.objects.size = some obj := by
   simp [Jvm.JvmHeap.allocFast, Jvm.JvmHeap.get?]
 
@@ -427,7 +514,7 @@ private theorem ps_repoOnJvmHeap_allocFast {jh : Jvm.JvmHeap DataExt} {repoAddr 
   have hlt : repoAddr < jh.objects.size := Jvm.jvmHeap_get?_some_lt hRepo.1
   exact ⟨by simpa [ps_allocFast_get?_old jh obj hlt] using hRepo.1, hRepo.2⟩
 
-private theorem ps_setFast_eq_set {Ext : Type} (jh : Jvm.JvmHeap Ext) (addr : Nat)
+theorem ps_setFast_eq_set {Ext : Type} (jh : Jvm.JvmHeap Ext) (addr : Nat)
     (obj : Jvm.HeapObj Ext) :
     jh.setFast addr obj = jh.set addr obj := by
   rcases jh with ⟨objs, statics⟩
@@ -440,19 +527,19 @@ private theorem ps_setFast_eq_set {Ext : Type} (jh : Jvm.JvmHeap Ext) (addr : Na
 
 /-! ### Generic `DataHeap` & `JvmHeap` Helper Lemmas -/
 
-private theorem ps_getList_setList_self (hp : DataHeap) (lid : Nat) (xs : List DataVal) :
+theorem ps_getList_setList_self (hp : DataHeap) (lid : Nat) (xs : List DataVal) :
     (hp.setList lid xs).getList lid = xs := by
   simp [DataHeap.getList, DataHeap.setList]
 
-private theorem ps_getIter_setIter_self (hp : DataHeap) (iid : Nat) (xs : List DataVal) :
+theorem ps_getIter_setIter_self (hp : DataHeap) (iid : Nat) (xs : List DataVal) :
     (hp.setIter iid xs).getIter iid = xs := by
   simp [DataHeap.getIter, DataHeap.setIter]
 
-private theorem ps_getSet_setSet_self (hp : DataHeap) (sid : Nat) (xs : List DataVal) :
+theorem ps_getSet_setSet_self (hp : DataHeap) (sid : Nat) (xs : List DataVal) :
     (hp.setSet sid xs).getSet sid = xs := by
   simp [DataHeap.getSet, DataHeap.setSet]
 
-private theorem ps_getDbCellState?_of_mem_nodup {db : List (Nat × DbCellStateRec)}
+theorem ps_getDbCellState?_of_mem_nodup {db : List (Nat × DbCellStateRec)}
     (hNodup : (db.map Prod.fst).Nodup) {rid : Nat} {row : DbCellStateRec}
     (hMem : (rid, row) ∈ db) :
     (db.find? (fun p => p.1 == rid)).map Prod.snd = some row := by
@@ -489,30 +576,329 @@ private theorem ps_findFile?_of_mem_nodup {files : List HeapFileRec}
       simp only [List.find?_cons, hbeq]
       exact ih hNodup.2 hTl
 
-private theorem ps_str_any_dataValEq (jh : Jvm.JvmHeap DataExt) (xs : List String) (s : String) :
+theorem ps_str_any_dataValEq (jh : Jvm.JvmHeap DataExt) (xs : List String) (s : String) :
     (xs.map Jvm.JvmVal.str).any (dataValEq jh (.str s)) = xs.contains s := by
   induction xs with
   | nil => rfl
   | cons x rest ih =>
     simp only [List.map_cons, List.any_cons, List.contains_cons, dataValEq, ih]
 
-private theorem ps_durationCompare_sle (age maxAge : UInt64) :
-    (if age < maxAge then (4294967295 : UInt32) else if age == maxAge then 0 else 1).toBitVec.sle 0#32 =
-      !decide (maxAge < age) := by
-  by_cases hlt : age < maxAge
-  · have hnot : ¬ (maxAge < age) := by
-      rw [UInt64.lt_iff_toNat_lt] at hlt ⊢; omega
-    simp [hlt, hnot]
-  · by_cases heq : age == maxAge
-    · have hage : age = maxAge := LawfulBEq.eq_of_beq heq
-      subst hage
-      simp [hlt]
-    · have hgt : maxAge < age := by
-        have hne : age ≠ maxAge := fun h => heq (beq_iff_eq.mpr h)
-        have hneNat : age.toNat ≠ maxAge.toNat := fun h => hne (UInt64.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq h))
-        rw [UInt64.lt_iff_toNat_lt] at hlt ⊢
-        omega
-      simp [hlt, heq, hgt]
+theorem ps_durationCompare_sle (age maxAge : UInt64) :
+    (if i64Slt age maxAge then (4294967295 : UInt32) else if age == maxAge then 0 else 1).toBitVec.sle 0#32 =
+      !(i64Slt maxAge age) := by
+  cases h1 : i64Slt age maxAge with
+  | true =>
+    have hlt : age.toBitVec.toInt < maxAge.toBitVec.toInt := by
+      simpa [i64Slt, BitVec.slt] using h1
+    have h2 : i64Slt maxAge age = false := by
+      simp only [i64Slt, BitVec.slt, decide_eq_false_iff_not]; omega
+    simp [h2]
+  | false =>
+    have hge : ¬ (age.toBitVec.toInt < maxAge.toBitVec.toInt) := by
+      simpa [i64Slt, BitVec.slt] using h1
+    cases hEq : (age == maxAge) with
+    | true =>
+      have hA : age = maxAge := LawfulBEq.eq_of_beq hEq
+      subst hA
+      have h2 : i64Slt age age = false := by simp [i64Slt, BitVec.slt]
+      simp [h2]
+    | false =>
+      have hne : age ≠ maxAge := fun h => by rw [h] at hEq; simp at hEq
+      have hneInt : age.toBitVec.toInt ≠ maxAge.toBitVec.toInt := fun h =>
+        hne (UInt64.eq_of_toBitVec_eq (BitVec.eq_of_toInt_eq h))
+      have h2 : i64Slt maxAge age = true := by
+        simp only [i64Slt, BitVec.slt, decide_eq_true_eq]; omega
+      simp [h2]
+
+theorem ps_i64Slt_future_false {clockNowMs lastModMs maxAge : UInt64}
+    (hNow : clockNowMs.toNat < 2 ^ 63) (hMod : lastModMs.toNat < 2 ^ 63)
+    (hMax : maxAge.toNat < 2 ^ 63) (hFuture : clockNowMs < lastModMs) :
+    i64Slt maxAge (clockNowMs - lastModMs) = false := by
+  have hLtNat : clockNowMs.toNat < lastModMs.toNat := UInt64.lt_iff_toNat_lt.mp hFuture
+  have hSubNat : (clockNowMs - lastModMs).toBitVec.toNat = 2 ^ 64 + clockNowMs.toNat - lastModMs.toNat := by
+    have h1 : (clockNowMs - lastModMs).toBitVec = clockNowMs.toBitVec - lastModMs.toBitVec := rfl
+    rw [h1, BitVec.toNat_sub]
+    have hC : clockNowMs.toBitVec.toNat = clockNowMs.toNat := rfl
+    have hM : lastModMs.toBitVec.toNat = lastModMs.toNat := rfl
+    rw [hC, hM]
+    omega
+  have hSubInt : (clockNowMs - lastModMs).toBitVec.toInt < 0 := by
+    rw [BitVec.toInt, hSubNat]
+    split <;> omega
+  have hMaxInt : 0 ≤ maxAge.toBitVec.toInt := by
+    rw [BitVec.toInt]
+    have hM : maxAge.toBitVec.toNat = maxAge.toNat := rfl
+    rw [hM]; split <;> omega
+  simp only [i64Slt, BitVec.slt, decide_eq_false_iff_not]
+  omega
+
+private theorem ps_digitChar_ne_slash (n : Nat) : Nat.digitChar n ≠ '/' := by
+  unfold Nat.digitChar
+  by_cases h0 : n = 0; · simp [h0]
+  by_cases h1 : n = 1; · simp [h1]
+  by_cases h2 : n = 2; · simp [h2]
+  by_cases h3 : n = 3; · simp [h3]
+  by_cases h4 : n = 4; · simp [h4]
+  by_cases h5 : n = 5; · simp [h5]
+  by_cases h6 : n = 6; · simp [h6]
+  by_cases h7 : n = 7; · simp [h7]
+  by_cases h8 : n = 8; · simp [h8]
+  by_cases h9 : n = 9; · simp [h9]
+  by_cases h10 : n = 10; · simp [h10]
+  by_cases h11 : n = 11; · simp [h11]
+  by_cases h12 : n = 12; · simp [h12]
+  by_cases h13 : n = 13; · simp [h13]
+  by_cases h14 : n = 14; · simp [h14]
+  by_cases h15 : n = 15; · simp [h15]
+  simp [h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15]
+
+private theorem ps_toDigitsCore_no_slash (base fuel n : Nat) (ds : List Char) (hds : '/' ∉ ds) :
+    '/' ∉ Nat.toDigitsCore base fuel n ds := by
+  induction fuel generalizing n ds with
+  | zero => exact hds
+  | succ f ih =>
+    unfold Nat.toDigitsCore
+    dsimp only
+    split
+    · intro hm
+      rcases List.mem_cons.mp hm with hEq | hIn
+      · exact ps_digitChar_ne_slash _ hEq.symm
+      · exact hds hIn
+    · apply ih
+      intro hm
+      rcases List.mem_cons.mp hm with hEq | hIn
+      · exact ps_digitChar_ne_slash _ hEq.symm
+      · exact hds hIn
+
+private theorem ps_nat_toString_no_slash (n : Nat) : '/' ∉ (toString n).toList := by
+  change '/' ∉ (String.ofList (Nat.toDigits 10 n)).toList
+  rw [String.toList_ofList]
+  exact ps_toDigitsCore_no_slash 10 (n + 1) n [] (by simp)
+
+private theorem ps_splitLastSlashGo_prefix_no_slash (rev rest acc : List Char) (hNo : '/' ∉ rev) :
+    splitLastSlashGo (rev ++ '/' :: rest) acc =
+      if rest.isEmpty && (rev.reverse ++ acc).isEmpty then none
+      else some (if rest.reverse.isEmpty then ['/'] else rest.reverse, rev.reverse ++ acc) := by
+  induction rev generalizing acc with
+  | nil => simp [splitLastSlashGo]
+  | cons c cs ih =>
+    have hNe : (c == '/') = false := beq_false_of_ne (fun h => hNo (h ▸ List.mem_cons_self ..))
+    have hNoCs : '/' ∉ cs := fun h => hNo (List.mem_cons_of_mem _ h)
+    simp only [List.cons_append, splitLastSlashGo, hNe, Bool.false_eq_true, ↓reduceIte]
+    rw [ih (c :: acc) hNoCs]
+    simp [List.reverse_cons, List.append_assoc]
+
+private theorem ps_splitLastSlash_autosave (uid : Nat) :
+    splitLastSlash s!"/data/AutosavedCellStates/uuid-{uid}.rle" =
+      some (psAutosaveDir, s!"uuid-{uid}.rle") := by
+  let dir := psAutosaveDir
+  let name := s!"uuid-{uid}.rle"
+  have hStr : s!"/data/AutosavedCellStates/uuid-{uid}.rle" = dir ++ "/" ++ name := by
+    change "/data/AutosavedCellStates/uuid-" ++ toString uid ++ ".rle" =
+      "/data/AutosavedCellStates" ++ "/" ++ ("uuid-" ++ toString uid ++ ".rle")
+    simp only [← String.append_assoc]; rfl
+  have hNoSlash : '/' ∉ name.toList := by
+    change '/' ∉ ("uuid-" ++ toString uid ++ ".rle").toList
+    simp only [String.toList_append, List.mem_append, not_or]
+    refine ⟨⟨by decide, ps_nat_toString_no_slash uid⟩, by decide⟩
+  have hNoSlashRev : '/' ∉ name.toList.reverse := by
+    rwa [List.mem_reverse]
+  rw [hStr]
+  unfold splitLastSlash
+  have hRev : (dir ++ "/" ++ name).toList.reverse = name.toList.reverse ++ '/' :: dir.toList.reverse := by
+    simp only [String.toList_append, List.reverse_append]
+    rfl
+  rw [hRev, ps_splitLastSlashGo_prefix_no_slash _ _ [] hNoSlashRev]
+  have hDirRevNonEmpty : dir.toList.reverse.isEmpty = false := by decide
+  have hDirNonEmpty : dir.toList.isEmpty = false := by decide
+  simp only [hDirRevNonEmpty, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+    List.reverse_reverse, hDirNonEmpty, List.append_nil, String.ofList_toList]
+  rfl
+
+private theorem ps_parentPathStr_autosave (uid : Nat) :
+    parentPathStr s!"/data/AutosavedCellStates/uuid-{uid}.rle" = some psAutosaveDir := by
+  unfold parentPathStr
+  rw [ps_splitLastSlash_autosave]
+  rfl
+
+private theorem ps_fileNameStr_autosave (uid : Nat) :
+    fileNameStr s!"/data/AutosavedCellStates/uuid-{uid}.rle" = s!"uuid-{uid}.rle" := by
+  unfold fileNameStr
+  rw [ps_splitLastSlash_autosave]
+
+private theorem ps_maxByCellStateId?_foldl_mem {rows : List (Nat × DbCellStateRec)}
+    {acc : Option (Nat × DbCellStateRec)} {x : Nat × DbCellStateRec}
+    (h : rows.foldl (fun best cur =>
+      match best with
+      | none => some cur
+      | some b => if b.2.id < cur.2.id then some cur else some b) acc = some x) :
+    acc = some x ∨ x ∈ rows := by
+  induction rows generalizing acc with
+  | nil => exact Or.inl h
+  | cons hd tl ih =>
+    simp only [List.foldl_cons] at h
+    rcases ih h with hAcc | hTl
+    · cases acc with
+      | none =>
+        simp only at hAcc
+        exact Or.inr (Option.some.inj hAcc ▸ List.mem_cons_self ..)
+      | some b =>
+        dsimp only at hAcc
+        split at hAcc
+        · exact Or.inr (Option.some.inj hAcc ▸ List.mem_cons_self ..)
+        · exact Or.inl hAcc
+    · exact Or.inr (List.mem_cons_of_mem _ hTl)
+
+theorem ps_mem_of_maxByCellStateId?_eq_some {rows : List (Nat × DbCellStateRec)}
+    {x : Nat × DbCellStateRec} (h : maxByCellStateId? rows = some x) : x ∈ rows := by
+  rcases ps_maxByCellStateId?_foldl_mem h with hNone | hMem
+  · cases hNone
+  · exact hMem
+
+private theorem ps_maxByCellStateId?_foldl_le {rows : List (Nat × DbCellStateRec)}
+    {acc : Option (Nat × DbCellStateRec)} {x : Nat × DbCellStateRec}
+    (h : rows.foldl (fun best cur =>
+      match best with
+      | none => some cur
+      | some b => if b.2.id < cur.2.id then some cur else some b) acc = some x) :
+    (∀ b, acc = some b → b.2.id ≤ x.2.id) ∧ ∀ y ∈ rows, y.2.id ≤ x.2.id := by
+  induction rows generalizing acc with
+  | nil =>
+    simp only [List.foldl_nil] at h
+    refine ⟨fun b hb => ?_, fun _ hy => nomatch hy⟩
+    rw [hb] at h; cases Option.some.inj h; exact UInt64.le_refl _
+  | cons hd tl ih =>
+    simp only [List.foldl_cons] at h
+    rcases ih h with ⟨hAcc', hTl⟩
+    cases acc with
+    | none =>
+      constructor
+      · intro _ hb; cases hb
+      · intro y hy
+        rcases List.mem_cons.mp hy with rfl | hIn
+        · exact hAcc' y rfl
+        · exact hTl y hIn
+    | some b =>
+      dsimp only at hAcc'
+      by_cases hlt : b.2.id < hd.2.id
+      · simp only [hlt, ↓reduceIte] at hAcc'
+        have hHdLe : hd.2.id ≤ x.2.id := hAcc' hd rfl
+        have hBLe : b.2.id ≤ x.2.id := by
+          rw [UInt64.le_iff_toNat_le] at hHdLe ⊢
+          rw [UInt64.lt_iff_toNat_lt] at hlt; omega
+        refine ⟨fun b' hb' => Option.some.inj hb' ▸ hBLe, fun y hy => ?_⟩
+        rcases List.mem_cons.mp hy with rfl | hIn
+        · exact hHdLe
+        · exact hTl y hIn
+      · simp only [hlt, ↓reduceIte] at hAcc'
+        have hBLe : b.2.id ≤ x.2.id := hAcc' b rfl
+        have hHdLe : hd.2.id ≤ x.2.id := by
+          rw [UInt64.le_iff_toNat_le] at hBLe ⊢
+          rw [UInt64.lt_iff_toNat_lt] at hlt; omega
+        refine ⟨fun b' hb' => Option.some.inj hb' ▸ hBLe, fun y hy => ?_⟩
+        rcases List.mem_cons.mp hy with rfl | hIn
+        · exact hHdLe
+        · exact hTl y hIn
+
+private theorem ps_le_of_maxByCellStateId?_eq_some {rows : List (Nat × DbCellStateRec)}
+    {x : Nat × DbCellStateRec} (h : maxByCellStateId? rows = some x) :
+    ∀ y ∈ rows, y.2.id ≤ x.2.id :=
+  (ps_maxByCellStateId?_foldl_le h).2
+
+private theorem ps_maxByCellStateId?_eq_some_of_mem_max {rows : List (Nat × DbCellStateRec)}
+    (hIdsNodup : (rows.map (fun p => p.2.id)).Nodup)
+    {x : Nat × DbCellStateRec} (hMem : x ∈ rows) (hMax : ∀ y ∈ rows, y.2.id ≤ x.2.id) :
+    maxByCellStateId? rows = some x := by
+  cases h : maxByCellStateId? rows with
+  | none =>
+    cases rows with
+    | nil => cases hMem
+    | cons hd tl =>
+      have : ∀ (rs : List (Nat × DbCellStateRec)) (b : Nat × DbCellStateRec),
+          rs.foldl (fun best cur =>
+            match best with
+            | none => some cur
+            | some b => if b.2.id < cur.2.id then some cur else some b) (some b) ≠ none := by
+        intro rs
+        induction rs with
+        | nil => intro b; simp
+        | cons r rt ih =>
+          intro b; simp only [List.foldl_cons]
+          split <;> exact ih _
+      simp only [maxByCellStateId?, List.foldl_cons] at h
+      exact absurd h (this tl hd)
+  | some m =>
+    have hmMem : m ∈ rows := ps_mem_of_maxByCellStateId?_eq_some h
+    have hLe1 : m.2.id ≤ x.2.id := hMax m hmMem
+    have hLe2 : x.2.id ≤ m.2.id := ps_le_of_maxByCellStateId?_eq_some h x hMem
+    have hIdEq : m.2.id = x.2.id := by
+      rw [UInt64.le_iff_toNat_le] at hLe1 hLe2
+      exact UInt64.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq (by
+        change m.2.id.toNat = x.2.id.toNat; omega))
+    have hEq : m = x := by
+      have hAux : ∀ (rs : List (Nat × DbCellStateRec)), (rs.map (fun p => p.2.id)).Nodup →
+          ∀ a b, a ∈ rs → b ∈ rs → a.2.id = b.2.id → a = b := by
+        intro rs
+        induction rs with
+        | nil => intro _ _ _ ha; cases ha
+        | cons hd tl ih =>
+          intro hNd a b ha hb hEqId
+          simp only [List.map_cons, List.nodup_cons] at hNd
+          rcases List.mem_cons.mp ha with rfl | haTl
+          · rcases List.mem_cons.mp hb with rfl | hbTl
+            · rfl
+            · exfalso; apply hNd.1; rw [hEqId]; exact List.mem_map.mpr ⟨b, hbTl, rfl⟩
+          · rcases List.mem_cons.mp hb with rfl | hbTl
+            · exfalso; apply hNd.1; rw [← hEqId]; exact List.mem_map.mpr ⟨a, haTl, rfl⟩
+            · exact ih hNd.2 a b haTl hbTl hEqId
+      exact hAux rows hIdsNodup m x hmMem hMem hIdEq
+    rw [hEq]
+
+private theorem ps_maxByCellStateId?_append_gt {rows : List (Nat × DbCellStateRec)} {y : Nat × DbCellStateRec}
+    (hGt : ∀ z ∈ rows, z.2.id < y.2.id) :
+    maxByCellStateId? (rows ++ [y]) = some y := by
+  unfold maxByCellStateId?
+  rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases h : maxByCellStateId? rows with
+  | none =>
+    change (match maxByCellStateId? rows with
+      | none => some y | some b => if b.2.id < y.2.id then some y else some b) = _
+    rw [h]
+  | some b =>
+    have hbMem : b ∈ rows := ps_mem_of_maxByCellStateId?_eq_some h
+    have hlt : b.2.id < y.2.id := hGt b hbMem
+    change (match maxByCellStateId? rows with
+      | none => some y | some b => if b.2.id < y.2.id then some y else some b) = _
+    rw [h]
+    simp [hlt]
+
+private theorem ps_maxByCellStateId?_map_preserves_id
+    (f : Nat × DbCellStateRec → Nat × DbCellStateRec)
+    (hf : ∀ x, (f x).2.id = x.2.id)
+    (rows : List (Nat × DbCellStateRec)) :
+    maxByCellStateId? (rows.map f) = (maxByCellStateId? rows).map f := by
+  suffices ∀ (acc : Option (Nat × DbCellStateRec)),
+      (rows.map f).foldl (fun best cur =>
+        match best with
+        | none => some cur
+        | some b => if b.2.id < cur.2.id then some cur else some b) (acc.map f) =
+      (rows.foldl (fun best cur =>
+        match best with
+        | none => some cur
+        | some b => if b.2.id < cur.2.id then some cur else some b) acc).map f from
+    this none
+  induction rows with
+  | nil => intro acc; rfl
+  | cons hd tl ih =>
+    intro acc
+    simp only [List.map_cons, List.foldl_cons]
+    cases acc with
+    | none => exact ih (some hd)
+    | some b =>
+      simp only [Option.map_some, hf]
+      split
+      · exact ih (some hd)
+      · exact ih (some b)
 
 private theorem ps_relativeOf_cons_dir (hp : DataHeap) (p : String) (hne : p ≠ psAutosaveDir) :
     ({ hp with pathLinks := (psAutosaveDir, psBasePath, "AutosavedCellStates") :: hp.pathLinks }).relativeOf
@@ -525,7 +911,7 @@ private theorem ps_relativeOf_files_eq (hp : DataHeap) (files' : List HeapFileRe
     ({ hp with files := files' }).relativeOf p psBasePath = hp.relativeOf p psBasePath := by
   simp [DataHeap.relativeOf, DataHeap.findFile?, hFind]
 
-private theorem ps_find?_filter_ne (files : List HeapFileRec) (p q : String) (hne : q ≠ p) :
+theorem ps_find?_filter_ne (files : List HeapFileRec) (p q : String) (hne : q ≠ p) :
     (files.filter (fun f => f.path != p)).find? (fun f => f.path == q) =
       files.find? (fun f => f.path == q) := by
   induction files with
@@ -561,18 +947,18 @@ def psPruneStepFiles (refPaths : List String) (clockNowMs maxAge : UInt64)
       psPruneStepFiles refPaths clockNowMs maxAge pathLinks rest files deletedPaths
     else
       let age := clockNowMs - f.lastModMs?.getD clockNowMs
-      if maxAge < age then
+      if i64Slt maxAge age then
         psPruneStepFiles refPaths clockNowMs maxAge pathLinks rest
           (files.filter (fun x => x.path != f.path)) (f.path :: deletedPaths)
       else
         psPruneStepFiles refPaths clockNowMs maxAge pathLinks rest files deletedPaths
 
-private theorem ps_toUInt32_toNat_of_lt {n : Nat} (hn : n < 2 ^ 32) :
+theorem ps_toUInt32_toNat_of_lt {n : Nat} (hn : n < 2 ^ 32) :
     n.toUInt32.toNat = n := by
   change (UInt32.ofNat n).toNat = n
   exact Nat.mod_eq_of_lt hn
 
-private theorem ps_prune2_drop64 :
+theorem ps_prune2_drop64 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 64 =
     .aload 12 ::
     .invokeinterface "java/util/Iterator" "hasNext" "()Z" ::
@@ -590,33 +976,33 @@ private theorem ps_prune2_drop64 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 94 := by
   jvm_rfl
 
-private theorem ps_prune2_drop91 :
+theorem ps_prune2_drop91 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 91 =
     .pop :: .nop :: .goto 64 ::
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 94 := by
   jvm_rfl
 
-private theorem ps_prune2_drop92 :
+theorem ps_prune2_drop92 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 92 =
     .nop :: .goto 64 ::
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 94 := by
   jvm_rfl
 
-private theorem ps_step_aload {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 idx : Nat}
+theorem ps_step_aload {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 idx : Nat}
     {prog rest : List JvmInstr} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.runJvmResFast h (f + 1) prog pc (.aload idx :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast h f prog (pc + 1) rest ⟨pc + 1, locs idx :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp) rfl rfl
 
-private theorem ps_step_iload {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 idx : Nat}
+theorem ps_step_iload {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 idx : Nat}
     {prog rest : List JvmInstr} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.runJvmResFast h (f + 1) prog pc (.iload idx :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast h f prog (pc + 1) rest ⟨pc + 1, locs idx :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp) rfl rfl
 
-private theorem ps_step_lload {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 idx : Nat}
+theorem ps_step_lload {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 idx : Nat}
     {prog rest : List JvmInstr} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.runJvmResFast h (f + 1) prog pc (.lload idx :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
@@ -637,35 +1023,35 @@ private theorem ps_step_istore {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 idx
       Jvm.runJvmResFast h f prog (pc + 1) rest ⟨pc + 1, stk, setLocal locs idx v, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp) rfl rfl
 
-private theorem ps_step_lstore {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 idx : Nat}
+theorem ps_step_lstore {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 idx : Nat}
     {prog rest : List JvmInstr} {v : DataVal} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.runJvmResFast h (f + 1) prog pc (.lstore idx :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast h f prog (pc + 1) rest ⟨pc + 1, stk, setLocal locs idx v, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp) rfl rfl
 
-private theorem ps_step_iconst {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat} {n : UInt32}
+theorem ps_step_iconst {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat} {n : UInt32}
     {prog rest : List JvmInstr} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.runJvmResFast h (f + 1) prog pc (.iconst n :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast h f prog (pc + 1) rest ⟨pc + 1, .i32 n :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp) rfl rfl
 
-private theorem ps_step_ldcStr {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat} {s : String}
+theorem ps_step_ldcStr {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat} {s : String}
     {prog rest : List JvmInstr} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.runJvmResFast h (f + 1) prog pc (.ldcStr s :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast h f prog (pc + 1) rest ⟨pc + 1, .str s :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp) rfl rfl
 
-private theorem ps_step_aconstNull {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
+theorem ps_step_aconstNull {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
     {prog rest : List JvmInstr} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.runJvmResFast h (f + 1) prog pc (.aconstNull :: rest) ⟨pc0, stk, locs, jh, hp⟩ =
       Jvm.runJvmResFast h f prog (pc + 1) rest ⟨pc + 1, .null :: stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp) rfl rfl
 
-private theorem ps_step_dup {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
+theorem ps_step_dup {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
     {prog rest : List JvmInstr} {v : DataVal} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} (hv : v.isCat2 = false := by rfl) :
     Jvm.runJvmResFast h (f + 1) prog pc (.dup :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
@@ -688,7 +1074,7 @@ private theorem ps_step_nop {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
       Jvm.runJvmResFast h f prog (pc + 1) rest ⟨pc + 1, stk, locs, jh, hp⟩ :=
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp) rfl rfl
 
-private theorem ps_step_checkcast {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
+theorem ps_step_checkcast {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
     {cls : String} {prog rest : List JvmInstr} {v v' : DataVal} {stk : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hc : Jvm.evalCheckCast h jh cls v = some v') :
@@ -733,7 +1119,7 @@ private theorem ps_step_if_acmpne_branch {h : Jvm.JvmHooks DataExt DataHeap} {f1
   rw [Jvm.runJvmResFast_at_branch_cons h f1 prog pc (.if_acmpne target) rest _ rfl]
   simp [Jvm.evalResBranchInstrCons, Jvm.isBranchInstr, Jvm.dispatchBranch, hne]
 
-private theorem ps_step_getstatic {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
+theorem ps_step_getstatic {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
     {cls field desc : String} {prog rest : List JvmInstr} {v : DataVal} {stk : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hno : jh.getStatic? cls field = none)
@@ -743,7 +1129,7 @@ private theorem ps_step_getstatic {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp) (by
     unfold Jvm.stepInstr; dsimp only; rw [hno, hs]) rfl
 
-private theorem ps_step_getfield {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 addr : Nat}
+theorem ps_step_getfield {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 addr : Nat}
     {cls field desc objCls : String} {fields : List (String × DataVal)}
     {prog rest : List JvmInstr} {v : DataVal} {stk : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
@@ -773,7 +1159,7 @@ private theorem ps_step_putfield {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 a
   Jvm.runJvmResFast_step_of_stepInstr h rfl (by simp)
     (Jvm.stepInstr_putfield_instance h hget hsub hvn) rfl
 
-private theorem ps_step_areturn {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
+theorem ps_step_areturn {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : Nat}
     {prog rest : List JvmInstr} {v : DataVal} {stk : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.runJvmResFast h (f + 1) prog pc (.areturn :: rest) ⟨pc0, v :: stk, locs, jh, hp⟩ =
@@ -781,13 +1167,13 @@ private theorem ps_step_areturn {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 : 
   rw [Jvm.runJvmResFast_step_nonbranch h f prog pc .areturn rest _ rfl (by simp)]
   rfl
 
-private theorem ps_setLocal_self (locs : Nat → DataVal) (k : Nat) (v : DataVal) :
+theorem ps_setLocal_self (locs : Nat → DataVal) (k : Nat) (v : DataVal) :
     setLocal locs k v k = v := by simp [setLocal]
 
-private theorem ps_setLocal_ne (locs : Nat → DataVal) (k j : Nat) (v : DataVal) (h : j ≠ k) :
+theorem ps_setLocal_ne (locs : Nat → DataVal) (k j : Nat) (v : DataVal) (h : j ≠ k) :
     setLocal locs k v j = locs j := by simp [setLocal, h]
 
-private theorem ps_readField?_of_get? {jh : Jvm.JvmHeap DataExt} {addr : Nat} {cls : String}
+theorem ps_readField?_of_get? {jh : Jvm.JvmHeap DataExt} {addr : Nat} {cls : String}
     {fields : List (String × DataVal)} (hget : jh.get? addr = some (.instance cls fields))
     (field : String) :
     jh.readField? (.heapRef addr) field = (fields.find? (fun p => p.1 == field)).map Prod.snd := by
@@ -795,13 +1181,13 @@ private theorem ps_readField?_of_get? {jh : Jvm.JvmHeap DataExt} {addr : Nat} {c
     simpa [Jvm.JvmHeap.get?] using hget
   simp [Jvm.JvmHeap.readField?, hget']
 
-private theorem ps_evalCheckCast_ext {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsBaseHookCompat h)
+theorem ps_evalCheckCast_ext {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsBaseHookCompat h)
     (jh : Jvm.JvmHeap DataExt) (cls : String) (e : DataExt) (v' : DataVal)
     (hc : dataCheckCast cls (.ext e) = some v') :
     Jvm.evalCheckCast h jh cls (.ext e) = some v' := by
   unfold Jvm.evalCheckCast; rw [hh.checkCast_eq]; exact hc
 
-private theorem ps_invokeInterface_hasNext_nil {h : Jvm.JvmHooks DataExt DataHeap}
+theorem ps_invokeInterface_hasNext_nil {h : Jvm.JvmHooks DataExt DataHeap}
     (hh : PsBaseHookCompat h) {pc iid : Nat} {rest : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hIter : hp.getIter iid = []) :
@@ -813,7 +1199,7 @@ private theorem ps_invokeInterface_hasNext_nil {h : Jvm.JvmHooks DataExt DataHea
     Sum.inl (some (Jvm.JvmState.mk (pc + 1) (.i32 (if has then 1 else 0) :: rest) locs jh hp))) = _
   dsimp only; rw [hIter]; rfl
 
-private theorem ps_invokeInterface_hasNext_cons {h : Jvm.JvmHooks DataExt DataHeap}
+theorem ps_invokeInterface_hasNext_cons {h : Jvm.JvmHooks DataExt DataHeap}
     (hh : PsBaseHookCompat h) {pc iid : Nat} {hd : DataVal} {tl rest : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hIter : hp.getIter iid = hd :: tl) :
@@ -825,7 +1211,7 @@ private theorem ps_invokeInterface_hasNext_cons {h : Jvm.JvmHooks DataExt DataHe
     Sum.inl (some (Jvm.JvmState.mk (pc + 1) (.i32 (if has then 1 else 0) :: rest) locs jh hp))) = _
   dsimp only; rw [hIter]; rfl
 
-private theorem ps_invokeInterface_next_cons {h : Jvm.JvmHooks DataExt DataHeap}
+theorem ps_invokeInterface_next_cons {h : Jvm.JvmHooks DataExt DataHeap}
     (hh : PsBaseHookCompat h) {pc iid : Nat} {hd : DataVal} {tl rest : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hIter : hp.getIter iid = hd :: tl) :
@@ -860,7 +1246,7 @@ private theorem ps_invokeInterface_collection_add {h : Jvm.JvmHooks DataExt Data
     | none => Sum.inr none) = _
   rw [hCol]; dsimp only; rw [hList]
 
-private theorem ps_invokeInterface_list_isEmpty {h : Jvm.JvmHooks DataExt DataHeap}
+theorem ps_invokeInterface_list_isEmpty {h : Jvm.JvmHooks DataExt DataHeap}
     (hh : PsBaseHookCompat h) {pc lid : Nat} {elems rest : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hGet : hp.getList lid = elems) :
@@ -872,7 +1258,7 @@ private theorem ps_invokeInterface_list_isEmpty {h : Jvm.JvmHooks DataExt DataHe
     Sum.inl (some (Jvm.JvmState.mk (pc + 1) (.i32 (if empty then 1 else 0) :: rest) locs jh hp))) = _
   dsimp only; rw [hGet]
 
-private theorem ps_invokeInterface_list_iterator {h : Jvm.JvmHooks DataExt DataHeap}
+theorem ps_invokeInterface_list_iterator {h : Jvm.JvmHooks DataExt DataHeap}
     (hh : PsBaseHookCompat h) {pc lid : Nat} {elems rest : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hGet : hp.getList lid = elems) :
@@ -1095,7 +1481,7 @@ private theorem ps_prune2_loop1 (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsPrun
 
 /-! #### Loop 2 & Full Execution of `pruneUnusedAutosavedCellStates` -/
 
-private theorem ps_jvmHeap_set_set {Ext : Type} (jh : Jvm.JvmHeap Ext) (a : Nat)
+theorem ps_jvmHeap_set_set {Ext : Type} (jh : Jvm.JvmHeap Ext) (a : Nat)
     (o1 o2 : Jvm.HeapObj Ext) :
     (jh.set a o1).set a o2 = jh.set a o2 := by
   rcases jh with ⟨objs, statics⟩
@@ -1104,7 +1490,7 @@ private theorem ps_jvmHeap_set_set {Ext : Type} (jh : Jvm.JvmHeap Ext) (a : Nat)
   · simp [hlt, Array.set_set]
   · simp [hlt]
 
-private theorem ps_step_newClass {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsBaseHookCompat h)
+theorem ps_step_newClass {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsBaseHookCompat h)
     {f pc pc0 : Nat} {cls : String} {prog rest : List JvmInstr} {stk : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hNotSb : (cls == "java/lang/StringBuilder") = false := by rfl) :
@@ -1126,7 +1512,7 @@ private theorem ps_step_tableswitch_0 {h : Jvm.JvmHooks DataExt DataHeap} {f1 pc
   simp [Jvm.tableswitchTarget]
 
 -- Additional opaque bytecode slices of `pruneUnusedAutosavedCellStates$2.invokeSuspend`
-private theorem ps_prune2_drop0 :
+theorem ps_prune2_drop0 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog =
     .aload 0 ::
     .getfield "com/alexvanyo/composelife/data/CellStateRepositoryImpl$pruneUnusedAutosavedCellStates$2" "L$0" "Ljava/lang/Object;" ::
@@ -1140,7 +1526,7 @@ private theorem ps_prune2_drop0 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 9 := by
   jvm_rfl
 
-private theorem ps_prune2_drop9 :
+theorem ps_prune2_drop9 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 9 =
     .aload 1 ::
     .invokestatic "kotlin/ResultKt" "throwOnFailure" "(Ljava/lang/Object;)V" ::
@@ -1165,7 +1551,7 @@ private theorem ps_prune2_drop9 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 36 := by
   jvm_rfl
 
-private theorem ps_prune2_drop43 :
+theorem ps_prune2_drop43 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 43 =
     .checkcast "java/lang/Iterable" ::
     .astore 5 :: .nop :: .iconst 0 :: .istore 6 :: .aload 5 :: .astore 7 ::
@@ -1179,7 +1565,7 @@ private theorem ps_prune2_drop43 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 64 := by
   jvm_rfl
 
-private theorem ps_prune2_drop94 :
+theorem ps_prune2_drop94 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 94 =
     .nop :: .aload 8 :: .checkcast "java/util/List" :: .nop :: .checkcast "java/lang/Iterable" ::
     .invokestatic "kotlin/collections/CollectionsKt" "toSet" "(Ljava/lang/Iterable;)Ljava/util/Set;" ::
@@ -1206,7 +1592,7 @@ private theorem ps_prune2_drop94 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 130 := by
   jvm_rfl
 
-private theorem ps_prune2_drop141 :
+theorem ps_prune2_drop141 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 141 =
     .checkcast "java/util/List" :: .dup :: .ifnonnull 146 :: .pop ::
     .invokestatic "kotlin/collections/CollectionsKt" "emptyList" "()Ljava/util/List;" ::
@@ -1226,7 +1612,7 @@ private theorem ps_prune2_drop141 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 169 := by
   jvm_rfl
 
-private theorem ps_prune2_drop146 :
+theorem ps_prune2_drop146 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 146 =
     .checkcast "java/lang/Iterable" :: .astore 5 ::
     .aload 0 ::
@@ -1244,14 +1630,14 @@ private theorem ps_prune2_drop146 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 169 := by
   jvm_rfl
 
-private theorem ps_prune2_drop166 :
+theorem ps_prune2_drop166 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 166 =
     .aload 5 :: .invokeinterface "java/lang/Iterable" "iterator" "()Ljava/util/Iterator;" ::
     .astore 10 ::
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 169 := by
   jvm_rfl
 
-private theorem ps_prune2_drop169 :
+theorem ps_prune2_drop169 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 169 =
     .aload 10 :: .invokeinterface "java/util/Iterator" "hasNext" "()Z" :: .ifeq 424 ::
     .aload 10 :: .invokeinterface "java/util/Iterator" "next" "()Ljava/lang/Object;" ::
@@ -1269,7 +1655,7 @@ private theorem ps_prune2_drop169 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 193 := by
   jvm_rfl
 
-private theorem ps_prune2_drop193 :
+theorem ps_prune2_drop193 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 193 =
     .aload 0 :: .aload 2 ::
     .putfield "com/alexvanyo/composelife/data/CellStateRepositoryImpl$pruneUnusedAutosavedCellStates$2" "L$0" "Ljava/lang/Object;" ::
@@ -1300,7 +1686,7 @@ private theorem ps_prune2_drop193 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 234 := by
   jvm_rfl
 
-private theorem ps_prune2_drop272 :
+theorem ps_prune2_drop272 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 272 =
     .checkcast "okio/FileMetadata" ::
     .invokevirtual "okio/FileMetadata" "getLastModifiedAtMillis" "()Ljava/lang/Long;" ::
@@ -1316,13 +1702,13 @@ private theorem ps_prune2_drop272 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 296 := by
   jvm_rfl
 
-private theorem ps_prune2_drop296 :
+theorem ps_prune2_drop296 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 296 =
     .aload 3 ::
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 297 := by
   jvm_rfl
 
-private theorem ps_prune2_drop297 :
+theorem ps_prune2_drop297 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 297 =
     .astore 21 :: .aload 3 :: .aload 21 ::
     .invokevirtual "kotlin/time/Instant" "minus-UwyO8pc" "(Lkotlin/time/Instant;)J" ::
@@ -1335,7 +1721,7 @@ private theorem ps_prune2_drop297 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 311 := by
   jvm_rfl
 
-private theorem ps_prune2_drop311 :
+theorem ps_prune2_drop311 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 311 =
     .aload 0 :: .aload 2 ::
     .putfield "com/alexvanyo/composelife/data/CellStateRepositoryImpl$pruneUnusedAutosavedCellStates$2" "L$0" "Ljava/lang/Object;" ::
@@ -1368,25 +1754,25 @@ private theorem ps_prune2_drop311 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 354 := by
   jvm_rfl
 
-private theorem ps_prune2_drop396 :
+theorem ps_prune2_drop396 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 396 =
     .pop ::
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 397 := by
   jvm_rfl
 
-private theorem ps_prune2_drop397 :
+theorem ps_prune2_drop397 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 397 =
     .iconst 1 :: .istore 21 :: .goto 415 ::
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 400 := by
   jvm_rfl
 
-private theorem ps_prune2_drop415 :
+theorem ps_prune2_drop415 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 415 =
     .iload 21 :: .ifeq 419 :: .iconst 1 :: .goto 420 :: .iconst 0 ::
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 420 := by
   jvm_rfl
 
-private theorem ps_prune2_drop420 :
+theorem ps_prune2_drop420 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 420 =
     .nop :: .ifne 169 :: .iconst 0 :: .goto 425 ::
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 424 := by
@@ -1398,7 +1784,7 @@ private theorem ps_prune2_drop424 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 425 := by
   jvm_rfl
 
-private theorem ps_prune2_drop425 :
+theorem ps_prune2_drop425 :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_2_invokeSuspend_prog.drop 425 =
     .invokestatic "kotlin/coroutines/jvm/internal/Boxing" "boxBoolean" "(Z)Ljava/lang/Boolean;" ::
     .areturn ::
@@ -1416,7 +1802,7 @@ private theorem ps_invokeStatic_base {h : Jvm.JvmHooks DataExt DataHeap} (hh : P
     Jvm.stepInvokeStaticGeneric h st cls m d = dataStepInvokeStatic st cls m d := by
   rw [hNotStd, hh.stepInvokeStatic_base st cls m d h1 h2 h3 h4]
 
-private theorem ps_invokeStatic_spilling {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsPrune2HookCompat h)
+theorem ps_invokeStatic_spilling {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsPrune2HookCompat h)
     {pc : Nat} {v : DataVal} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.stepInvokeStaticGeneric h ⟨pc, v :: stk, locs, jh, hp⟩
@@ -1428,7 +1814,7 @@ private theorem ps_invokeStatic_spilling {h : Jvm.JvmHooks DataExt DataHeap} (hh
   change h.stepInvokeStatic _ _ _ _ = _
   rw [hS]; rfl
 
-private theorem ps_invokeStatic_getSuspended {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsPrune2HookCompat h)
+theorem ps_invokeStatic_getSuspended {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsPrune2HookCompat h)
     {pc : Nat} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.stepInvokeStaticGeneric h ⟨pc, stk, locs, jh, hp⟩
@@ -1440,7 +1826,7 @@ private theorem ps_invokeStatic_getSuspended {h : Jvm.JvmHooks DataExt DataHeap}
   change h.stepInvokeStatic _ _ _ _ = _
   rw [hS]; rfl
 
-private theorem ps_invokeStatic_throwOnFailure_unit {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsPrune2HookCompat h)
+theorem ps_invokeStatic_throwOnFailure_unit {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsPrune2HookCompat h)
     {pc : Nat} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.stepInvokeStaticGeneric h ⟨pc, .ext .unit :: stk, locs, jh, hp⟩
@@ -1452,7 +1838,7 @@ private theorem ps_invokeStatic_throwOnFailure_unit {h : Jvm.JvmHooks DataExt Da
   change h.stepInvokeStatic _ _ _ _ = _
   rw [hS]; rfl
 
-private theorem ps_invokeStatic_boxBoolean {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsPrune2HookCompat h)
+theorem ps_invokeStatic_boxBoolean {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsPrune2HookCompat h)
     {pc : Nat} {b : UInt32} {stk : List DataVal} {locs : Nat → DataVal}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap} :
     Jvm.stepInvokeStaticGeneric h ⟨pc, .i32 b :: stk, locs, jh, hp⟩
@@ -1464,7 +1850,7 @@ private theorem ps_invokeStatic_boxBoolean {h : Jvm.JvmHooks DataExt DataHeap} (
   change h.stepInvokeStatic _ _ _ _ = _
   rw [hS]; rfl
 
-private theorem ps_invokeStatic_accessGetPersistedDataPath {h : Jvm.JvmHooks DataExt DataHeap}
+theorem ps_invokeStatic_accessGetPersistedDataPath {h : Jvm.JvmHooks DataExt DataHeap}
     (hh : PsPrune2HookCompat h) {pc repoAddr : Nat} {stk : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hRepo : PsRepoOnJvmHeap jh repoAddr)
@@ -1489,7 +1875,7 @@ private theorem ps_invokeStatic_accessGetPersistedDataPath {h : Jvm.JvmHooks Dat
     | _ => Sum.inr none) = _
   rw [hRead]; dsimp only; rw [hLazy]
 
-private theorem ps_invokeStatic_accessGetFileSystem {h : Jvm.JvmHooks DataExt DataHeap}
+theorem ps_invokeStatic_accessGetFileSystem {h : Jvm.JvmHooks DataExt DataHeap}
     (hh : PsPrune2HookCompat h) {pc repoAddr : Nat} {stk : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hRepo : PsRepoOnJvmHeap jh repoAddr) :
@@ -1510,7 +1896,7 @@ private theorem ps_invokeStatic_accessGetFileSystem {h : Jvm.JvmHooks DataExt Da
     | none => Sum.inr none) = _
   rw [hRead]
 
-private theorem ps_invokeStatic_accessGetClock {h : Jvm.JvmHooks DataExt DataHeap}
+theorem ps_invokeStatic_accessGetClock {h : Jvm.JvmHooks DataExt DataHeap}
     (hh : PsPrune2HookCompat h) {pc repoAddr : Nat} {stk : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hRepo : PsRepoOnJvmHeap jh repoAddr) :
@@ -1531,7 +1917,7 @@ private theorem ps_invokeStatic_accessGetClock {h : Jvm.JvmHooks DataExt DataHea
     | none => Sum.inr none) = _
   rw [hRead]
 
-private theorem ps_invokeStatic_accessGetCellStateQueries {h : Jvm.JvmHooks DataExt DataHeap}
+theorem ps_invokeStatic_accessGetCellStateQueries {h : Jvm.JvmHooks DataExt DataHeap}
     (hh : PsPrune2HookCompat h) {pc repoAddr : Nat} {stk : List DataVal}
     {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hRepo : PsRepoOnJvmHeap jh repoAddr) :
@@ -2012,7 +2398,7 @@ private theorem ps_prune2_loop2 (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsPrun
           (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         change h.stepInvokeVirtual _ _ _ _ = _
         rw [hVir]; rfl
-      let cmpVal : UInt32 := if age < maxAge then 4294967295 else if age == maxAge then 0 else 1
+      let cmpVal : UInt32 := if i64Slt age maxAge then 4294967295 else if age == maxAge then 0 else 1
       have hCmp : Jvm.stepInvokeStaticGeneric h
           ⟨302, [.i64 maxAge, .i64 age], locs3, jh1, hp1⟩
           "kotlin/time/Duration" "compareTo-LRDsOJo" "(JJ)I" =
@@ -2023,10 +2409,11 @@ private theorem ps_prune2_loop2 (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsPrun
           (by decide) (by decide) (by decide) (by decide)
         change h.stepInvokeStatic _ _ _ _ = _
         rw [hS]; rfl
-      by_cases hOld : maxAge < age
-      · -- Branch B2: `maxAge < age` → delete `f.path`
+      cases hOld : i64Slt maxAge age with
+      | true =>
+        -- Branch B2: `i64Slt maxAge age = true` (signed `age > maxAge`) → delete `f.path`
         have hSleFalse : cmpVal.toBitVec.sle 0#32 = false := by
-          dsimp only [cmpVal]; rw [ps_durationCompare_sle]; simp [hOld]
+          dsimp only [cmpVal]; rw [ps_durationCompare_sle, hOld]; rfl
         obtain ⟨fC, rfl⟩ : ∃ fC, f2 = fC + 65 := ⟨f2 - 65, by simp at hFuel; omega⟩
         have hL3_0 : locs3 0 = .heapRef fnAddr := by simp [locs3, setLocal, hL2_0]
         have hL3_6 : locs3 6 = .heapRef repoAddr := by simp [locs3, setLocal, hL2_6]
@@ -2085,9 +2472,10 @@ private theorem ps_prune2_loop2 (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsPrun
           | some (_, _, child) => child | none => if f.relPath == "" then f.path else f.relPath) = rel from rfl,
           hMem, Bool.false_eq_true, ↓reduceIte,
           show clockNowMs - f.lastModMs?.getD clockNowMs = age from rfl, hOld, hp2, hp1, DataHeap.setIter]
-      · -- Branch B1: `¬ (maxAge < age)` → keep file
+      | false =>
+        -- Branch B1: `i64Slt maxAge age = false` (signed `age ≤ maxAge`, including negative future ages) → keep file
         have hSleTrue : cmpVal.toBitVec.sle 0#32 = true := by
-          dsimp only [cmpVal]; rw [ps_durationCompare_sle]; simp [hOld]
+          dsimp only [cmpVal]; rw [ps_durationCompare_sle, hOld]; rfl
         obtain ⟨fC, rfl⟩ : ∃ fC, f2 = fC + 16 := ⟨f2 - 16, by simp at hFuel; omega⟩
         have hL3_7 : locs3 7 = .i64 maxAge := by simp [locs3, setLocal, hL2_7]
         have hFrom297 :
@@ -2122,12 +2510,12 @@ private theorem ps_prune2_loop2 (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsPrun
           hMem, Bool.false_eq_true, ↓reduceIte,
           show clockNowMs - f.lastModMs?.getD clockNowMs = age from rfl, hOld, hp1, DataHeap.setIter]
 
-private theorem ps_allocFast_snd_eq_alloc {Ext : Type} (jh : Jvm.JvmHeap Ext) (obj : Jvm.HeapObj Ext) :
+theorem ps_allocFast_snd_eq_alloc {Ext : Type} (jh : Jvm.JvmHeap Ext) (obj : Jvm.HeapObj Ext) :
     (jh.allocFast obj).2 = (jh.alloc obj).2 := by
   rcases jh with ⟨⟨xs⟩, s⟩
   simp [Jvm.JvmHeap.allocFast, Jvm.JvmHeap.alloc, Array.push]
 
-private theorem ps_evalCheckCast_heapRef {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsBaseHookCompat h)
+theorem ps_evalCheckCast_heapRef {h : Jvm.JvmHooks DataExt DataHeap} (hh : PsBaseHookCompat h)
     {jh : Jvm.JvmHeap DataExt} {addr : Nat} {cls objCls : String} {fields : List (String × DataVal)}
     (hget : jh.get? addr = some (.instance objCls fields))
     (hsub : (cls == objCls || cls == "java/lang/Object" || dataIsSubtypeOf objCls cls) = true := by rfl) :
@@ -2137,7 +2525,7 @@ private theorem ps_evalCheckCast_heapRef {h : Jvm.JvmHooks DataExt DataHeap} (hh
   rw [hget, hh.isSubtypeOf_eq]
   simp only [Jvm.HeapObj.matchesType, hsub, ↓reduceIte]
 
-private theorem ps_writeField_eq_set {Ext : Type} {jh : Jvm.JvmHeap Ext} {addr : Nat}
+theorem ps_writeField_eq_set {Ext : Type} {jh : Jvm.JvmHeap Ext} {addr : Nat}
     {cls : String} {fields : List (String × Jvm.JvmVal Ext)}
     (hget : jh.get? addr = some (.instance cls fields)) (fname : String) (v : Jvm.JvmVal Ext) :
     jh.writeField addr fname v =
@@ -2146,7 +2534,7 @@ private theorem ps_writeField_eq_set {Ext : Type} {jh : Jvm.JvmHeap Ext} {addr :
     simpa [Jvm.JvmHeap.get?] using hget
   simp only [Jvm.JvmHeap.writeField, hget', ps_setFast_eq_set]
 
-private theorem ps_find?_of_mem_nodup {files : List HeapFileRec} {f : HeapFileRec}
+theorem ps_find?_of_mem_nodup {files : List HeapFileRec} {f : HeapFileRec}
     (hNodup : (files.map (·.path)).Nodup) (hf : f ∈ files) :
     files.find? (fun x => x.path == f.path) = some f := by
   induction files with
@@ -2171,7 +2559,7 @@ private theorem ps_mem_of_getLast?_eq_some {α : Type} {xs : List α} {x : α}
       have h' : (hd2 :: tl2).getLast? = some x := by simpa using h
       exact List.mem_cons_of_mem _ (ih h')
 
-private theorem ps_step_aastore_obj {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 addr : Nat}
+theorem ps_step_aastore_obj {h : Jvm.JvmHooks DataExt DataHeap} {f pc pc0 addr : Nat}
     {idx : UInt32} {v : DataVal} {elems : Array DataVal} {prog rest : List JvmInstr}
     {stk : List DataVal} {locs : Nat → DataVal} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hget : jh.get? addr = some (.objArray "java/lang/Object" elems))
@@ -2750,7 +3138,7 @@ private theorem ps_prune2_mid_94_to_end (h : Jvm.JvmHooks DataExt DataHeap) (hh 
         DataHeap.setIter, DataHeap.setList, DataHeap.setSet, hLinksEq']
       rfl
 
-private theorem ps_prune2_exec (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsPrune2HookCompat h)
+theorem ps_prune2_exec (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsPrune2HookCompat h)
     {repoAddr fnAddr fuel : Nat} {maxAge : UInt64}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hNeAddr : repoAddr ≠ fnAddr)
@@ -2843,15 +3231,15 @@ private theorem ps_prune2_exec (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsPrune
 
 /-! #### Pure List-Algebra Equivalence of `psPruneStepFiles` and `psShouldDeleteFile` -/
 
-private def psMatchDeletePred (refPaths : List String) (clockNowMs maxAge : UInt64)
+def psMatchDeletePred (refPaths : List String) (clockNowMs maxAge : UInt64)
     (links : List (String × String × String)) (f : HeapFileRec) : Bool :=
   let rel :=
     match links.find? (fun t => t.1 == f.path && t.2.1 == psBasePath) with
     | some (_, _, child) => child
     | none => if f.relPath == "" then f.path else f.relPath
-  !(refPaths.contains rel) && decide (maxAge < clockNowMs - f.lastModMs?.getD clockNowMs)
+  !(refPaths.contains rel) && i64Slt maxAge (clockNowMs - f.lastModMs?.getD clockNowMs)
 
-private theorem ps_pruneStepFiles_general (refPaths : List String) (clockNowMs maxAge : UInt64)
+theorem ps_pruneStepFiles_general (refPaths : List String) (clockNowMs maxAge : UInt64)
     (links : List (String × String × String))
     (rem files : List HeapFileRec) (deleted : List String) :
     psPruneStepFiles refPaths clockNowMs maxAge links rem files deleted =
@@ -2881,8 +3269,9 @@ private theorem ps_pruneStepFiles_general (refPaths : List String) (clockNowMs m
       rw [hStepF, ih]
       simp only [List.any_cons, hPredF, Bool.false_and, Bool.false_or, List.filter_cons, Bool.false_eq_true, ↓reduceIte]
     | false =>
-      by_cases hOld : maxAge < clockNowMs - f.lastModMs?.getD clockNowMs
-      · have hPredF : psMatchDeletePred refPaths clockNowMs maxAge links f = true := by
+      cases hOld : i64Slt maxAge (clockNowMs - f.lastModMs?.getD clockNowMs) with
+      | true =>
+        have hPredF : psMatchDeletePred refPaths clockNowMs maxAge links f = true := by
           unfold psMatchDeletePred; dsimp only; rw [hRelDef, hMem]; simp [hOld]
         have hStepF : psPruneStepFiles refPaths clockNowMs maxAge links (f :: rest) files deleted =
             psPruneStepFiles refPaths clockNowMs maxAge links rest
@@ -2897,7 +3286,8 @@ private theorem ps_pruneStepFiles_general (refPaths : List String) (clockNowMs m
         apply List.filter_congr
         intro x _
         cases hEq : (x.path == f.path) <;> simp [bne, hEq]
-      · have hPredF : psMatchDeletePred refPaths clockNowMs maxAge links f = false := by
+      | false =>
+        have hPredF : psMatchDeletePred refPaths clockNowMs maxAge links f = false := by
           unfold psMatchDeletePred; dsimp only; rw [hRelDef, hMem]; simp [hOld]
         have hStepF : psPruneStepFiles refPaths clockNowMs maxAge links (f :: rest) files deleted =
             psPruneStepFiles refPaths clockNowMs maxAge links rest files deleted := by
@@ -2906,7 +3296,7 @@ private theorem ps_pruneStepFiles_general (refPaths : List String) (clockNowMs m
         rw [hStepF, ih]
         simp only [List.any_cons, hPredF, Bool.false_and, Bool.false_or, List.filter_cons, Bool.false_eq_true, ↓reduceIte]
 
-private theorem ps_relativeOf_eq_link_of_mem {hp : DataHeap} (hWf : PsHeapWellFormed hp)
+theorem ps_relativeOf_eq_link_of_mem {hp : DataHeap} (hWf : PsHeapWellFormed hp)
     {f : HeapFileRec} (hf : f ∈ hp.files) :
     hp.relativeOf f.path psBasePath =
       match hp.pathLinks.find? (fun t => t.1 == f.path && t.2.1 == psBasePath) with
@@ -2916,7 +3306,7 @@ private theorem ps_relativeOf_eq_link_of_mem {hp : DataHeap} (hWf : PsHeapWellFo
   rw [ps_find?_of_mem_nodup hWf.filePathsUnique hf]
   rfl
 
-private theorem ps_pruneStepFiles_eq_shouldDelete {hp : DataHeap} (hWf : PsHeapWellFormed hp)
+theorem ps_pruneStepFiles_eq_shouldDelete {hp : DataHeap} (hWf : PsHeapWellFormed hp)
     (maxAge : UInt64) :
     let matching := hp.files.filter (fun f => f.dir == psAutosaveDir)
     let refPaths := psAutosavedRelPaths hp.dbCellStates
@@ -2966,7 +3356,7 @@ private theorem ps_pruneStepFiles_eq_shouldDelete {hp : DataHeap} (hWf : PsHeapW
 
 /-! #### Full Universal Execution of `CellStateRepositoryImpl.pruneUnusedAutosavedCellStates` -/
 
-private theorem ps_prune_outer_prog_def :
+theorem ps_prune_outer_prog_def :
     CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_prog =
     .aload 0 ::
     .getfield "com/alexvanyo/composelife/data/CellStateRepositoryImpl" "dispatchers" "Lcom/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers;" ::
@@ -3233,7 +3623,7 @@ theorem ps_pruneUnusedAutosavedCellStates_exec
 
 /-! ### Master Theorems 1, 2a, and 4 (Over Real Lifted Bytecode of `pruneUnusedAutosavedCellStates`) -/
 
-private theorem ps_not_shouldDelete_of_referenced_db_row {hp : DataHeap} (hWf : PsHeapWellFormed hp)
+theorem ps_not_shouldDelete_of_referenced_db_row {hp : DataHeap} (hWf : PsHeapWellFormed hp)
     (maxAge : UInt64) {entry : Nat × DbCellStateRec} {relPath : String} {f : HeapFileRec}
     (hRow : entry ∈ hp.dbCellStates)
     (hFileCol : entry.2.serializedCellStateFile = some relPath)
@@ -3243,7 +3633,7 @@ private theorem ps_not_shouldDelete_of_referenced_db_row {hp : DataHeap} (hWf : 
   unfold psShouldDeleteFile
   cases hAuto : entry.2.wasAutosaved with
   | false =>
-    have hOut := hWf.nonAutosavedOutsideAutosaveDir entry hRow hAuto relPath hFileCol f hfMem hfPath
+    have hOut := (hWf.nonAutosavedOutsideAutosaveDir entry hRow hAuto relPath hFileCol).2 f hfMem hfPath
     have hDirFalse : (f.dir == psAutosaveDir) = false := beq_false_of_ne hOut
     simp [hDirFalse]
   | true =>
@@ -3256,7 +3646,7 @@ private theorem ps_not_shouldDelete_of_referenced_db_row {hp : DataHeap} (hWf : 
       List.contains_iff_mem.mpr hInRef
     simp only [hRel, hContains, Bool.not_true, Bool.and_false, Bool.false_and]
 
-private theorem ps_findFile?_filter_preserved {files : List HeapFileRec} {p : HeapFileRec → Bool}
+theorem ps_findFile?_filter_preserved {files : List HeapFileRec} {p : HeapFileRec → Bool}
     {path : String} {f : HeapFileRec}
     (hNodup : (files.map (·.path)).Nodup)
     (hFind : files.find? (fun x => x.path == path) = some f)
@@ -3269,7 +3659,7 @@ private theorem ps_findFile?_filter_preserved {files : List HeapFileRec} {p : He
     hNodup.sublist (List.filter_sublist.map (fun (x : HeapFileRec) => x.path))
   simpa [hfPath] using ps_find?_of_mem_nodup hSubNodup hfKeep
 
-private theorem ps_findFile?_filter_of_not_deleted {hp : DataHeap} (hWf : PsHeapWellFormed hp)
+theorem ps_findFile?_filter_of_not_deleted {hp : DataHeap} (hWf : PsHeapWellFormed hp)
     (maxAge : UInt64) {entry : Nat × DbCellStateRec} {relPath : String}
     (hRow : entry ∈ hp.dbCellStates)
     (hFileCol : entry.2.serializedCellStateFile = some relPath) :
@@ -3293,7 +3683,7 @@ private theorem ps_findFile?_filter_of_not_deleted {hp : DataHeap} (hWf : PsHeap
     have hNotDel := ps_not_shouldDelete_of_referenced_db_row hWf maxAge hRow hFileCol hfMem hfPath
     exact ps_findFile?_filter_preserved hWf.filePathsUnique hFind (by simp [hNotDel])
 
-private theorem ps_heapWellFormed_after_prune {hp : DataHeap} (hWf : PsHeapWellFormed hp)
+theorem ps_heapWellFormed_after_prune {hp : DataHeap} (hWf : PsHeapWellFormed hp)
     (maxAge : UInt64) (lists' : List (Nat × List DataVal)) (sets' : List (Nat × List DataVal))
     (iters' : List (Nat × List DataVal)) (nextLid' nextSid' nextIid' : Nat) :
     PsHeapWellFormed { hp with
@@ -3306,6 +3696,8 @@ private theorem ps_heapWellFormed_after_prune {hp : DataHeap} (hWf : PsHeapWellF
   persistedPath := hWf.persistedPath
   dbKeysUnique := hWf.dbKeysUnique
   dbKeysBound := hWf.dbKeysBound
+  dbIdsUnique := hWf.dbIdsUnique
+  dbIdsBound := hWf.dbIdsBound
   filePathsUnique := by
     dsimp only
     exact hWf.filePathsUnique.sublist (List.filter_sublist.map (fun (x : HeapFileRec) => x.path))
@@ -3331,8 +3723,10 @@ private theorem ps_heapWellFormed_after_prune {hp : DataHeap} (hWf : PsHeapWellF
       simp only [List.find?_cons, hNeDir, Bool.false_and]
     rw [hRelEq]
     exact hWf.pathLinksConsistent f hfOrig relPath hfPath
-  nonAutosavedOutsideAutosaveDir := fun entry hRow hAuto relPath hCol f hf hfPath =>
-    hWf.nonAutosavedOutsideAutosaveDir entry hRow hAuto relPath hCol f (List.mem_filter.mp hf).1 hfPath
+  nonAutosavedOutsideAutosaveDir := fun entry hRow hAuto relPath hCol =>
+    ⟨(hWf.nonAutosavedOutsideAutosaveDir entry hRow hAuto relPath hCol).1,
+     fun f hf hfPath =>
+      (hWf.nonAutosavedOutsideAutosaveDir entry hRow hAuto relPath hCol).2 f (List.mem_filter.mp hf).1 hfPath⟩
 
 /-- **Master Theorem 1 (No Accidental Data Loss)**:
 Executing the real lifted JVM bytecode of `CellStateRepositoryImpl.pruneUnusedAutosavedCellStates`
@@ -3370,10 +3764,10 @@ theorem pruneUnusedAutosavedCellStates_preserves_mostRecent_and_patternCollectio
     cases hDel : psShouldDeleteFile hp maxAge f with
     | true => rfl
     | false => exact absurd (List.mem_filter.mpr ⟨hf, by simp [hDel]⟩) hNotIn
-  · refine ⟨by simp [psMostRecentAutosaved, hHp], fun rid row relPath hRecent hCol => ?_⟩
+  · refine ⟨by simp [psMostRecentAutosaved, DataHeap.mostRecentAutosaved?, hHp], fun rid row relPath hRecent hCol => ?_⟩
     have hRowMem : (rid, row) ∈ hp.dbCellStates := by
       have hInAutos : (rid, row) ∈ hp.dbCellStates.filter (fun p => p.2.wasAutosaved) :=
-        ps_mem_of_getLast?_eq_some hRecent
+        ps_mem_of_maxByCellStateId?_eq_some hRecent
       exact (List.mem_filter.mp hInAutos).1
     rw [hHp]
     exact ps_findFile?_filter_of_not_deleted hWf maxAge hRowMem hCol
@@ -3445,9 +3839,9 @@ theorem pruneUnusedAutosavedCellStates_preserves_noDanglingFilePaths
     cases hCont : (psAutosavedRelPaths hp.dbCellStates).contains (hp.relativeOf f.path psBasePath) with
     | true => exact List.contains_iff_mem.mp hCont
     | false =>
-      have hOld' : maxAge < hp.clockNowMs - f.lastModMs?.getD hp.clockNowMs := by
+      have hOld' : i64Slt maxAge (hp.clockNowMs - f.lastModMs?.getD hp.clockNowMs) = true := by
         simpa [hHp] using hOld
-      simp only [hDir, beq_self_eq_true, hCont, Bool.not_false, Bool.true_and, hOld', decide_true] at hDelFalse
+      simp only [hDir, beq_self_eq_true, hCont, Bool.not_false, Bool.true_and, hOld'] at hDelFalse
       cases hDelFalse
   · -- Every deleted stale autosave file is removed from disk and recorded in `deletedPaths`
     intro f hf hDel
@@ -4109,7 +4503,9 @@ private theorem ps_writeFile2_exec (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsP
       endSt.jvmHeap.objects.size = jh.objects.size ∧
       endSt.heap = { hp with
         createdDirs := parentDir :: hp.createdDirs
-        files := { path := path, lines := hp.getCellStateLines csId, lastModMs? := some hp.clockNowMs } ::
+        files := { path := path, lines := hp.getCellStateLines csId,
+                   dir := (parentPathStr path).getD "", relPath := fileNameStr path,
+                   lastModMs? := some hp.clockNowMs } ::
           hp.files.filter (fun x => x.path != path)
         nextSeqId := hp.nextSeqId + 1, seqs := seqs'
         nextIterId := hp.nextIterId + 1, iters := iters' } := by
@@ -4364,7 +4760,8 @@ private theorem ps_writeFile2_exec (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsP
   -- Step 2: Loop PC 146 -> PC 177
   have hLoop := ps_writeFile2_loop h hh path iid lines [] 0 fPre hNoNl
     (by simpa using hLen) (by omega) locs146 jh3 hp4
-    { path := path, lines := [], lastModMs? := some hp.clockNowMs }
+    { path := path, lines := [], dir := (parentPathStr path).getD "", relPath := fileNameStr path,
+      lastModMs? := some hp.clockNowMs }
     (by simp [locs146, locsB, setLocal])
     (by simp [locs146, locsB, setLocal])
     (by simp [locs146, locsB, setLocal])
@@ -4382,12 +4779,14 @@ private theorem ps_writeFile2_exec (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsP
   obtain ⟨fEnd, rfl⟩ : ∃ fEnd, fPost = fEnd + 19 := ⟨fPost - 19, by omega⟩
   let hpFinal : DataHeap := { hp4 with
     iters := iters'
-    files := { path := path, lines := lines, lastModMs? := some hp.clockNowMs } ::
+    files := { path := path, lines := lines, dir := (parentPathStr path).getD "",
+               relPath := fileNameStr path, lastModMs? := some hp.clockNowMs } ::
       hp.files.filter (fun x => x.path != path) }
   have hHpFinalEq :
       ({ hp4 with
         iters := iters'
-        files := { path := path, lines := [] ++ lines, lastModMs? := some hp.clockNowMs } :: hp4.files.tail } : DataHeap) =
+        files := { path := path, lines := [] ++ lines, dir := (parentPathStr path).getD "",
+                   relPath := fileNameStr path, lastModMs? := some hp.clockNowMs } :: hp4.files.tail } : DataHeap) =
       hpFinal := by
     simp [hpFinal, hp4, hp3, hp2, hp1, DataHeap.setIter, DataHeap.setSeq, DataHeap.writeFileLines]
   have hResUnit : ∀ locsA, h.resolveStatic ⟨179, [], locsA, jh3, hpFinal⟩ "kotlin/Unit" "INSTANCE" "Lkotlin/Unit;" =
@@ -4522,7 +4921,9 @@ private theorem ps_writeFile_exec {wf rf csId contAddr : Nat} {path parentDir : 
       jh.objects.size ≤ endSt.jvmHeap.objects.size ∧
       endSt.heap = { hp with
         createdDirs := parentDir :: hp.createdDirs
-        files := { path := path, lines := hp.getCellStateLines csId, lastModMs? := some hp.clockNowMs } ::
+        files := { path := path, lines := hp.getCellStateLines csId,
+                   dir := (parentPathStr path).getD "", relPath := fileNameStr path,
+                   lastModMs? := some hp.clockNowMs } ::
           hp.files.filter (fun x => x.path != path)
         nextSeqId := hp.nextSeqId + 1, seqs := seqs'
         nextIterId := hp.nextIterId + 1, iters := iters' } := by
@@ -4786,14 +5187,7 @@ private theorem ps_saveSaveableCellState_exec
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hRepo : PsRepoOnJvmHeap jh repoAddr)
     (hScs : PsSaveableOnJvmHeap jh scsAddr csId idVal id? name? desc? gen wasAutosaved pcIdVal) :
-    let savedId : UInt64 := id?.getD hp.nextCellStateId
-    let rid : Nat := hp.nextDbCellStateRef
-    let newRow : DbCellStateRec := {
-      id := savedId, name := name?, description := desc?, formatExtension := some "rle",
-      serializedCellState := none, serializedCellStateFile := some relPath,
-      generation := gen, wasAutosaved := true, patternCollectionId := none
-    }
-    let nextCid : UInt64 := if id?.isSome then hp.nextCellStateId else hp.nextCellStateId + 1
+    let res := hp.upsertDbCellState id? name? desc? (some "rle") none (some relPath) gen true none
     ∃ endSt boxAddr,
       Jvm.runJvmResFast dataBaseHooks 80
         CellStateRepositoryImpl_saveSaveableCellState_prog 0
@@ -4802,14 +5196,11 @@ private theorem ps_saveSaveableCellState_exec
           [(0, .heapRef repoAddr), (1, .heapRef scsAddr), (2, .str "rle"),
            (3, .ext (.okioPath relPath)), (4, .heapRef contAddr)] hp jh) =
         some (.heapRef boxAddr, endSt) ∧
-      endSt.jvmHeap.get? boxAddr = some (.instance clsCellStateId [("value", .i64 savedId)]) ∧
+      endSt.jvmHeap.get? boxAddr = some (.instance clsCellStateId [("value", .i64 res.1)]) ∧
       endSt.jvmHeap.statics = [] ∧
       (∀ k, k < jh.objects.size → endSt.jvmHeap.get? k = jh.get? k) ∧
       jh.objects.size ≤ endSt.jvmHeap.objects.size ∧
-      endSt.heap = { hp with
-        nextCellStateId := nextCid
-        nextDbCellStateRef := rid + 1
-        dbCellStates := hp.dbCellStates ++ [(rid, newRow)] } := by
+      endSt.heap = res.2 := by
   dsimp only
   rcases hScs with ⟨mdAddr, hS, hM, hId, hIdBound⟩
   let arrAddr := jh.objects.size
@@ -4820,18 +5211,9 @@ private theorem ps_saveSaveableCellState_exec
   have hScsLt : scsAddr < jh.objects.size := Jvm.jvmHeap_get?_some_lt hS
   have hRepoNeArr : repoAddr ≠ arrAddr := by omega
   have hScsNeArr : scsAddr ≠ arrAddr := by omega
-  let savedId : UInt64 := id?.getD hp.nextCellStateId
-  let rid : Nat := hp.nextDbCellStateRef
-  let newRow : DbCellStateRec := {
-    id := savedId, name := name?, description := desc?, formatExtension := some "rle",
-    serializedCellState := none, serializedCellStateFile := some relPath,
-    generation := gen, wasAutosaved := true, patternCollectionId := none
-  }
-  let nextCid : UInt64 := if id?.isSome then hp.nextCellStateId else hp.nextCellStateId + 1
-  let hp' : DataHeap := { hp with
-    nextCellStateId := nextCid
-    nextDbCellStateRef := rid + 1
-    dbCellStates := hp.dbCellStates ++ [(rid, newRow)] }
+  let res := hp.upsertDbCellState id? name? desc? (some "rle") none (some relPath) gen true none
+  let savedId : UInt64 := res.1
+  let hp' : DataHeap := res.2
   have hAux : ∀ (h : Jvm.JvmHooks DataExt DataHeap) (hh : PsPrune2HookCompat h),
       ∃ elemsFin,
         Jvm.runJvmResFast h 80
@@ -4978,23 +5360,12 @@ private theorem ps_saveSaveableCellState_exec
           getOptStr? (.str "rle"), getOptStr? .null, getOptStr? (.str relPath),
           getOptBoxedId? jhX .null with
         | some id0?, some n0?, some d0?, some e0?, some s0?, some sf0?, some pc0? =>
-          let savedId0 := match id0? with | some e => e | none => hp.nextCellStateId
-          let rid0 := hp.nextDbCellStateRef
-          let recVal : DbCellStateRec := {
-            id := savedId0, name := n0?, description := d0?, formatExtension := e0?,
-            serializedCellState := s0?, serializedCellStateFile := sf0?,
-            generation := gen, wasAutosaved := (1 : UInt32) != 0, patternCollectionId := pc0?
-          }
-          let nextCid0 := match id0? with | some _ => hp.nextCellStateId | none => hp.nextCellStateId + 1
-          let hp0' : DataHeap := { hp with
-            nextCellStateId := nextCid0
-            nextDbCellStateRef := rid0 + 1
-            dbCellStates := hp.dbCellStates ++ [(rid0, recVal)] }
+          let (savedId0, hp0') := hp.upsertDbCellState id0? n0? d0? e0? s0? sf0? gen ((1 : UInt32) != 0) pc0?
           let (boxAddr0, jh0') := jhX.allocFast (.instance clsCellStateId [("value", .i64 savedId0)])
           Sum.inl (some (Jvm.JvmState.mk 61 [.heapRef boxAddr0] locs jh0' hp0'))
         | _, _, _, _, _, _, _ => Sum.inr none) = _
       rw [hIdX, hOptName, hOptDesc]
-      cases id? <;> rfl
+      rfl
     have hCompatRepo : ∀ elemsX, Jvm.isArrayElemCompat h (jh1.set arrAddr (.objArray "java/lang/Object" elemsX))
         "java/lang/Object" (.heapRef repoAddr) = true := by
       intro elemsX
@@ -5237,13 +5608,18 @@ private theorem ps_autosave2_exec {wf rf af repoAddr scsAddr fnAddr csId : Nat}
     let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
     let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
     let savedId : UInt64 := id?.getD hp.nextCellStateId
-    let rid : Nat := hp.nextDbCellStateRef
-    let newRow : DbCellStateRec := {
-      id := savedId, name := name?, description := desc?, formatExtension := some "rle",
-      serializedCellState := none, serializedCellStateFile := some relPath,
-      generation := gen, wasAutosaved := true, patternCollectionId := none
-    }
-    let nextCid : UInt64 := if id?.isSome then hp.nextCellStateId else hp.nextCellStateId + 1
+    let hpFile : DataHeap := { hp with
+      nextUuid := uid + 1
+      pathLinks := (fullPath, psBasePath, relPath) ::
+        (relPath, "AutosavedCellStates", s!"uuid-{uid}.rle") :: hp.pathLinks
+      createdDirs := psAutosaveDir :: hp.createdDirs
+      files := { path := fullPath, lines := hp.getCellStateLines csId,
+                 dir := psAutosaveDir, relPath := s!"uuid-{uid}.rle",
+                 lastModMs? := some hp.clockNowMs } ::
+        hp.files.filter (fun x => x.path != fullPath)
+      nextSeqId := hp.nextSeqId + 1
+      nextIterId := hp.nextIterId + 1 }
+    let upserted := hpFile.upsertDbCellState id? name? desc? (some "rle") none (some relPath) gen true none
     ∃ endSt boxAddr seqs' iters',
       Jvm.runJvmResFast (psMidHooks wf rf) af
         CellStateRepositoryImpl_autosaveCellState_2_invokeSuspend_prog 0
@@ -5254,31 +5630,13 @@ private theorem ps_autosave2_exec {wf rf af repoAddr scsAddr fnAddr csId : Nat}
       PsRepoOnJvmHeap endSt.jvmHeap repoAddr ∧
       (∀ k, k < jh.objects.size → k ≠ fnAddr → endSt.jvmHeap.get? k = jh.get? k) ∧
       jh.objects.size ≤ endSt.jvmHeap.objects.size ∧
-      endSt.heap = { hp with
-        nextUuid := uid + 1
-        pathLinks := (fullPath, psBasePath, relPath) ::
-          (relPath, "AutosavedCellStates", s!"uuid-{uid}.rle") :: hp.pathLinks
-        createdDirs := psBasePath :: hp.createdDirs
-        files := { path := fullPath, lines := hp.getCellStateLines csId, lastModMs? := some hp.clockNowMs } ::
-          hp.files.filter (fun x => x.path != fullPath)
-        nextSeqId := hp.nextSeqId + 1, seqs := seqs'
-        nextIterId := hp.nextIterId + 1, iters := iters'
-        nextCellStateId := nextCid
-        nextDbCellStateRef := rid + 1
-        dbCellStates := hp.dbCellStates ++ [(rid, newRow)] } := by
+      endSt.heap = { upserted.2 with seqs := seqs', iters := iters' } := by
   dsimp only
   let uid := hp.nextUuid
   let fileName := s!"uuid-{uid}.rle"
   let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
   let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
   let savedId : UInt64 := id?.getD hp.nextCellStateId
-  let rid : Nat := hp.nextDbCellStateRef
-  let newRow : DbCellStateRec := {
-    id := savedId, name := name?, description := desc?, formatExtension := some "rle",
-    serializedCellState := none, serializedCellStateFile := some relPath,
-    generation := gen, wasAutosaved := true, patternCollectionId := none
-  }
-  let nextCid : UInt64 := if id?.isSome then hp.nextCellStateId else hp.nextCellStateId + 1
   have hRelPathEq : resolvePathStr "AutosavedCellStates" fileName = relPath := by
     have hNe : (fileName == "") = false := by
       apply beq_false_of_ne; intro h0
@@ -5319,10 +5677,11 @@ private theorem ps_autosave2_exec {wf rf af repoAddr scsAddr fnAddr csId : Nat}
   let jh1 := jh.set fnAddr (.instance clsAutosave2 f1)
   have hSt1 : jh1.statics = [] := by
     rcases jh with ⟨o, s⟩; simp only [jh1, Jvm.JvmHeap.set]; split <;> exact hRepo.2
-  have hParent3 : hp3.parentOf fullPath = some psBasePath := by
-    simp [hp3, DataHeap.parentOf, DataHeap.recordPathLink]
+  have hParent3 : hp3.parentOf fullPath = some psAutosaveDir := by
+    unfold DataHeap.parentOf
+    rw [ps_parentPathStr_autosave uid]
   have hWfRun := ps_writeFile_exec (wf := wf) (rf := rf) (csId := csId) (contAddr := fnAddr)
-    (path := fullPath) (parentDir := psBasePath) (jh := jh1) (hp := hp3)
+    (path := fullPath) (parentDir := psAutosaveDir) (jh := jh1) (hp := hp3)
     hSt1 hParent3 hNoNl hLen hWfFuel
   rcases hWfRun with ⟨wfEnd, seqs', iters', hWfExec, hWfSt, hWfGetOld, hWfSz, hWfHp⟩
   have hJh1Sz : jh1.objects.size = jh.objects.size := by
@@ -5617,7 +5976,10 @@ private theorem ps_autosave2_exec {wf rf af repoAddr scsAddr fnAddr csId : Nat}
     generalize wfEnd.jvmHeap = jW; rcases jW with ⟨o, s⟩; simp only [Jvm.JvmHeap.set]; split <;> simp
   refine ⟨⟨119, [.heapRef boxAddr], locsFin, saveEnd.jvmHeap, saveEnd.heap⟩, boxAddr, seqs', iters',
     hRun, ?_, ?_, ?_, by dsimp only; omega, ?_⟩
-  · simpa [hWfHp, hp3, hp2, hp1, DataHeap.recordPathLink] using hBox
+  · have hIdEq : (wfEnd.heap.upsertDbCellState id? name? desc? (some "rle") none (some relPath) gen true none).1 =
+        savedId := by
+      cases id? <;> simp [DataHeap.upsertDbCellState, savedId, hWfHp, hp3, hp2, hp1, DataHeap.recordPathLink]
+    simpa [hIdEq] using hBox
   · have hlt := Jvm.jvmHeap_get?_some_lt hRepo.1
     exact ⟨by
       rw [hSaveGetOld repoAddr (by omega), Jvm.jvmHeap_get?_set_ne wfEnd.jvmHeap _ hNeRepoFn,
@@ -5627,8 +5989,11 @@ private theorem ps_autosave2_exec {wf rf af repoAddr scsAddr fnAddr csId : Nat}
     rw [hSaveGetOld k (by omega), Jvm.jvmHeap_get?_set_ne wfEnd.jvmHeap _ hNe,
       hWfGetOld k (by omega), Jvm.jvmHeap_get?_set_ne jh _ hNe]
   · rw [hSaveHp, hWfHp]
-    simp only [hp3, hp2, hp1, DataHeap.recordPathLink]
-    rfl
+    have hPar : (parentPathStr fullPath).getD "" = psAutosaveDir := by
+      rw [ps_parentPathStr_autosave uid]; rfl
+    have hNam : fileNameStr fullPath = fileName := ps_fileNameStr_autosave uid
+    rw [hPar, hNam]
+    cases id? <;> rfl
 
 private theorem ps_autosave_outer_prog_def :
     CellStateRepositoryImpl_autosaveCellState_prog =
@@ -5698,13 +6063,18 @@ theorem ps_autosaveCellState_exec
     let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
     let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
     let savedId : UInt64 := id?.getD hp.nextCellStateId
-    let rid : Nat := hp.nextDbCellStateRef
-    let newRow : DbCellStateRec := {
-      id := savedId, name := name?, description := desc?, formatExtension := some "rle",
-      serializedCellState := none, serializedCellStateFile := some relPath,
-      generation := gen, wasAutosaved := true, patternCollectionId := none
-    }
-    let nextCid : UInt64 := if id?.isSome then hp.nextCellStateId else hp.nextCellStateId + 1
+    let hpFile : DataHeap := { hp with
+      nextUuid := uid + 1
+      pathLinks := (fullPath, psBasePath, relPath) ::
+        (relPath, "AutosavedCellStates", s!"uuid-{uid}.rle") :: hp.pathLinks
+      createdDirs := psAutosaveDir :: hp.createdDirs
+      files := { path := fullPath, lines := hp.getCellStateLines csId,
+                 dir := psAutosaveDir, relPath := s!"uuid-{uid}.rle",
+                 lastModMs? := some hp.clockNowMs } ::
+        hp.files.filter (fun x => x.path != fullPath)
+      nextSeqId := hp.nextSeqId + 1
+      nextIterId := hp.nextIterId + 1 }
+    let upserted := hpFile.upsertDbCellState id? name? desc? (some "rle") none (some relPath) gen true none
     ∃ endSt boxAddr seqs' iters',
       Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) outerFuel
         CellStateRepositoryImpl_autosaveCellState_prog 0
@@ -5715,18 +6085,7 @@ theorem ps_autosaveCellState_exec
       PsRepoOnJvmHeap endSt.jvmHeap repoAddr ∧
       (∀ k, k < jh.objects.size → endSt.jvmHeap.get? k = jh.get? k) ∧
       jh.objects.size ≤ endSt.jvmHeap.objects.size ∧
-      endSt.heap = { hp with
-        nextUuid := uid + 1
-        pathLinks := (fullPath, psBasePath, relPath) ::
-          (relPath, "AutosavedCellStates", s!"uuid-{uid}.rle") :: hp.pathLinks
-        createdDirs := psBasePath :: hp.createdDirs
-        files := { path := fullPath, lines := hp.getCellStateLines csId, lastModMs? := some hp.clockNowMs } ::
-          hp.files.filter (fun x => x.path != fullPath)
-        nextSeqId := hp.nextSeqId + 1, seqs := seqs'
-        nextIterId := hp.nextIterId + 1, iters := iters'
-        nextCellStateId := nextCid
-        nextDbCellStateRef := rid + 1
-        dbCellStates := hp.dbCellStates ++ [(rid, newRow)] } := by
+      endSt.heap = { upserted.2 with seqs := seqs', iters := iters' } := by
   dsimp only
   let fnAddr := jh.objects.size
   have hRepoLt := Jvm.jvmHeap_get?_some_lt hRepo.1
@@ -5959,44 +6318,42 @@ private theorem ps_autosave_fullPath_ne_dir (uid : Nat) :
   change ("/data/AutosavedCellStates/uuid-" ++ toString uid ++ ".rle").length = psAutosaveDir.length at hLen
   omega
 
-private theorem ps_heapWellFormed_after_autosave {hp : DataHeap} (hWf : PsHeapWellFormed hp)
-    (csId : Nat) (id? : Option UInt64) (name? desc? : Option String) (gen : UInt64)
+private theorem ps_heapWellFormed_after_autosave_insert {hp : DataHeap} (hWf : PsHeapWellFormed hp)
+    (hCidNoOverflow : hp.nextCellStateId.toNat + 1 < 2 ^ 64)
+    (csId : Nat) (name? desc? : Option String) (gen : UInt64)
     (seqs' : List (Nat × List DataVal)) (iters' : List (Nat × List DataVal)) :
     let uid := hp.nextUuid
     let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
     let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
-    let savedId : UInt64 := id?.getD hp.nextCellStateId
-    let rid : Nat := hp.nextDbCellStateRef
-    let newRow : DbCellStateRec := {
-      id := savedId, name := name?, description := desc?, formatExtension := some "rle",
-      serializedCellState := none, serializedCellStateFile := some relPath,
-      generation := gen, wasAutosaved := true, patternCollectionId := none
-    }
-    let nextCid : UInt64 := if id?.isSome then hp.nextCellStateId else hp.nextCellStateId + 1
-    PsHeapWellFormed { hp with
+    let hpFile : DataHeap := { hp with
       nextUuid := uid + 1
       pathLinks := (fullPath, psBasePath, relPath) ::
         (relPath, "AutosavedCellStates", s!"uuid-{uid}.rle") :: hp.pathLinks
-      createdDirs := psBasePath :: hp.createdDirs
-      files := { path := fullPath, lines := hp.getCellStateLines csId, lastModMs? := some hp.clockNowMs } ::
+      createdDirs := psAutosaveDir :: hp.createdDirs
+      files := { path := fullPath, lines := hp.getCellStateLines csId,
+                 dir := psAutosaveDir, relPath := s!"uuid-{uid}.rle",
+                 lastModMs? := some hp.clockNowMs } ::
         hp.files.filter (fun x => x.path != fullPath)
-      nextSeqId := hp.nextSeqId + 1, seqs := seqs'
-      nextIterId := hp.nextIterId + 1, iters := iters'
-      nextCellStateId := nextCid
-      nextDbCellStateRef := rid + 1
-      dbCellStates := hp.dbCellStates ++ [(rid, newRow)] } := by
-  dsimp only
+      nextSeqId := hp.nextSeqId + 1
+      nextIterId := hp.nextIterId + 1 }
+    let upserted := hpFile.upsertDbCellState none name? desc? (some "rle") none (some relPath) gen true none
+    PsHeapWellFormed { upserted.2 with seqs := seqs', iters := iters' } := by
+  dsimp only [DataHeap.upsertDbCellState]
   let uid := hp.nextUuid
   let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
   let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
-  let savedId : UInt64 := id?.getD hp.nextCellStateId
+  let savedId : UInt64 := hp.nextCellStateId
   let rid : Nat := hp.nextDbCellStateRef
   let newRow : DbCellStateRec := {
     id := savedId, name := name?, description := desc?, formatExtension := some "rle",
     serializedCellState := none, serializedCellStateFile := some relPath,
     generation := gen, wasAutosaved := true, patternCollectionId := none
   }
-  let nextCid : UInt64 := if id?.isSome then hp.nextCellStateId else hp.nextCellStateId + 1
+  let newFile : HeapFileRec := {
+    path := fullPath, lines := hp.getCellStateLines csId,
+    dir := psAutosaveDir, relPath := s!"uuid-{uid}.rle",
+    lastModMs? := some hp.clockNowMs
+  }
   have hFullNeDir : fullPath ≠ psAutosaveDir := ps_autosave_fullPath_ne_dir uid
   have hBaseNeAuto : ("AutosavedCellStates" == psBasePath) = false := by decide
   have hSubNodup : ((hp.files.filter (fun x => x.path != fullPath)).map (fun (x : HeapFileRec) => x.path)).Nodup :=
@@ -6006,6 +6363,11 @@ private theorem ps_heapWellFormed_after_autosave {hp : DataHeap} (hWf : PsHeapWe
     rcases List.mem_map.mp hm with ⟨x, hx, hxPath⟩
     have hne := bne_iff_ne.mp (List.mem_filter.mp hx).2
     exact hne hxPath
+  have hSuccLt : hp.nextCellStateId < hp.nextCellStateId + 1 := by
+    rw [UInt64.lt_iff_toNat_lt]
+    change hp.nextCellStateId.toNat < (hp.nextCellStateId.toNat + 1) % 2 ^ 64
+    rw [Nat.mod_eq_of_lt hCidNoOverflow]
+    omega
   refine {
     persistedPath := hWf.persistedPath
     dbKeysUnique := by
@@ -6021,6 +6383,25 @@ private theorem ps_heapWellFormed_after_autosave {hp : DataHeap} (hWf : PsHeapWe
       rcases List.mem_append.mp hMem with hOld | hNew
       · have := hWf.dbKeysBound entry hOld; omega
       · simp only [List.mem_singleton] at hNew; subst hNew; omega
+    dbIdsUnique := by
+      dsimp only
+      rw [List.map_append, List.map_singleton, List.nodup_append]
+      refine ⟨hWf.dbIdsUnique, by simp, fun a ha b hb => ?_⟩
+      simp only [List.mem_singleton] at hb; subst hb
+      rcases List.mem_map.mp ha with ⟨entry, hEntry, rfl⟩
+      have hlt := hWf.dbIdsBound entry hEntry
+      rw [UInt64.lt_iff_toNat_lt] at hlt
+      intro hEq
+      have := congrArg UInt64.toNat hEq
+      omega
+    dbIdsBound := fun entry hMem => by
+      dsimp only at hMem ⊢
+      rcases List.mem_append.mp hMem with hOld | hNew
+      · have hlt := hWf.dbIdsBound entry hOld
+        rw [UInt64.lt_iff_toNat_lt] at hlt hSuccLt ⊢
+        omega
+      · simp only [List.mem_singleton] at hNew; subst hNew
+        exact hSuccLt
     filePathsUnique := by
       dsimp only
       exact List.nodup_cons.mpr ⟨hNotMemFilt, hSubNodup⟩
@@ -6032,8 +6413,7 @@ private theorem ps_heapWellFormed_after_autosave {hp : DataHeap} (hWf : PsHeapWe
     pathLinksConsistent := fun f hf rp hfPath => by
       dsimp only at hf
       rcases List.mem_cons.mp hf with rfl | hfOld
-      · -- Newly written file: `f.path = fullPath = resolvePathStr psBasePath relPath`
-        have hRpEq : rp = relPath := by
+      · have hRpEq : rp = relPath := by
           have h1 : resolvePathStr psBasePath rp = resolvePathStr psBasePath relPath := by
             rw [ps_resolve_autosave_path uid]
             exact hfPath.symm
@@ -6073,10 +6453,8 @@ private theorem ps_heapWellFormed_after_autosave {hp : DataHeap} (hWf : PsHeapWe
           | some (_, _, child) => child | none => _) = relPath
         rw [List.find?_cons]
         simp only [beq_self_eq_true, Bool.and_self]
-      · -- Pre-existing file `f` with `f.path ≠ fullPath`
-        rcases List.mem_filter.mp hfOld with ⟨hfOrig, hfNeFull⟩
+      · rcases List.mem_filter.mp hfOld with ⟨hfOrig, hfNeFull⟩
         have hNeFull : (fullPath == f.path) = false := beq_false_of_ne (Ne.symm (bne_iff_ne.mp hfNeFull))
-        let newFile : HeapFileRec := { path := fullPath, lines := hp.getCellStateLines csId, lastModMs? := some hp.clockNowMs }
         have hNewNodup : ((newFile :: hp.files.filter (fun x => x.path != fullPath)).map
             (fun (x : HeapFileRec) => x.path)).Nodup :=
           List.nodup_cons.mpr ⟨hNotMemFilt, hSubNodup⟩
@@ -6085,11 +6463,11 @@ private theorem ps_heapWellFormed_after_autosave {hp : DataHeap} (hWf : PsHeapWe
               nextUuid := uid + 1
               pathLinks := (fullPath, psBasePath, relPath) ::
                 (relPath, "AutosavedCellStates", s!"uuid-{uid}.rle") :: hp.pathLinks
-              createdDirs := psBasePath :: hp.createdDirs
+              createdDirs := psAutosaveDir :: hp.createdDirs
               files := newFile :: hp.files.filter (fun x => x.path != fullPath)
               nextSeqId := hp.nextSeqId + 1, seqs := seqs'
               nextIterId := hp.nextIterId + 1, iters := iters'
-              nextCellStateId := nextCid
+              nextCellStateId := savedId + 1
               nextDbCellStateRef := rid + 1
               dbCellStates := hp.dbCellStates ++ [(rid, newRow)]
             }).relativeOf f.path psBasePath = hp.relativeOf f.path psBasePath := by
@@ -6100,34 +6478,226 @@ private theorem ps_heapWellFormed_after_autosave {hp : DataHeap} (hWf : PsHeapWe
           simp only [List.find?_cons, hNeFull, hBaseNeAuto, Bool.false_and, Bool.and_false]
         rw [hRelEq]
         exact hWf.pathLinksConsistent f hfOrig rp hfPath
-    nonAutosavedOutsideAutosaveDir := fun entry hRow hAuto rp hCol f hf hfPath => by
-      dsimp only at hRow hf
-      rcases List.mem_cons.mp hf with rfl | hfOld
-      · intro hEq; dsimp only at hEq; exact absurd hEq (by decide)
-      · rcases List.mem_append.mp hRow with hOldRow | hNewRow
-        · exact hWf.nonAutosavedOutsideAutosaveDir entry hOldRow hAuto rp hCol f (List.mem_filter.mp hfOld).1 hfPath
-        · simp only [List.mem_singleton] at hNewRow; subst hNewRow
-          cases hAuto
+    nonAutosavedOutsideAutosaveDir := fun entry hRow hAuto rp hCol => by
+      dsimp only at hRow
+      rcases List.mem_append.mp hRow with hOldRow | hNewRow
+      · have hOldOut := hWf.nonAutosavedOutsideAutosaveDir entry hOldRow hAuto rp hCol
+        refine ⟨hOldOut.1, fun f hf hfPath => ?_⟩
+        dsimp only at hf
+        rcases List.mem_cons.mp hf with rfl | hfOld
+        · -- Genuine contradiction: `fullPath` has parent `psAutosaveDir`, whereas non-autosaved rows never do
+          exfalso
+          have hPar : parentPathStr (resolvePathStr psBasePath rp) = some psAutosaveDir := by
+            rw [← hfPath]; exact ps_parentPathStr_autosave uid
+          exact hOldOut.1 hPar
+        · exact hOldOut.2 f (List.mem_filter.mp hfOld).1 hfPath
+      · simp only [List.mem_singleton] at hNewRow; subst hNewRow
+        cases hAuto
   }
 
-/-- **Master Theorem 2b (No Dangling File Paths After `autosaveCellState`)**:
-Executing the real lifted JVM bytecode of `CellStateRepositoryImpl.autosaveCellState` on ANY
-well-formed database+filesystem state satisfying `NoDanglingFilePaths hp`:
+private theorem ps_heapWellFormed_after_autosave_update {hp : DataHeap} (hWf : PsHeapWellFormed hp)
+    (targetId : UInt64) (csId : Nat) (name? desc? : Option String) (gen : UInt64)
+    (seqs' : List (Nat × List DataVal)) (iters' : List (Nat × List DataVal)) :
+    let uid := hp.nextUuid
+    let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
+    let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
+    let hpFile : DataHeap := { hp with
+      nextUuid := uid + 1
+      pathLinks := (fullPath, psBasePath, relPath) ::
+        (relPath, "AutosavedCellStates", s!"uuid-{uid}.rle") :: hp.pathLinks
+      createdDirs := psAutosaveDir :: hp.createdDirs
+      files := { path := fullPath, lines := hp.getCellStateLines csId,
+                 dir := psAutosaveDir, relPath := s!"uuid-{uid}.rle",
+                 lastModMs? := some hp.clockNowMs } ::
+        hp.files.filter (fun x => x.path != fullPath)
+      nextSeqId := hp.nextSeqId + 1
+      nextIterId := hp.nextIterId + 1 }
+    let upserted := hpFile.upsertDbCellState (some targetId) name? desc? (some "rle") none (some relPath) gen true none
+    PsHeapWellFormed { upserted.2 with seqs := seqs', iters := iters' } := by
+  dsimp only [DataHeap.upsertDbCellState]
+  let uid := hp.nextUuid
+  let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
+  let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
+  let newRow : DbCellStateRec := {
+    id := targetId, name := name?, description := desc?, formatExtension := some "rle",
+    serializedCellState := none, serializedCellStateFile := some relPath,
+    generation := gen, wasAutosaved := true, patternCollectionId := none
+  }
+  let updFn : Nat × DbCellStateRec → Nat × DbCellStateRec :=
+    fun (rid, r) => if r.id == targetId then (rid, newRow) else (rid, r)
+  let newFile : HeapFileRec := {
+    path := fullPath, lines := hp.getCellStateLines csId,
+    dir := psAutosaveDir, relPath := s!"uuid-{uid}.rle",
+    lastModMs? := some hp.clockNowMs
+  }
+  have hFstEq : ∀ x, (updFn x).1 = x.1 := fun (_, r) => by simp only [updFn]; split <;> rfl
+  have hIdEq : ∀ x, (updFn x).2.id = x.2.id := fun (_, r) => by
+    simp only [updFn]; split
+    · rename_i hEq; exact (eq_of_beq hEq).symm
+    · rfl
+  have hFullNeDir : fullPath ≠ psAutosaveDir := ps_autosave_fullPath_ne_dir uid
+  have hBaseNeAuto : ("AutosavedCellStates" == psBasePath) = false := by decide
+  have hSubNodup : ((hp.files.filter (fun x => x.path != fullPath)).map (fun (x : HeapFileRec) => x.path)).Nodup :=
+    hWf.filePathsUnique.sublist (List.filter_sublist.map (fun (x : HeapFileRec) => x.path))
+  have hNotMemFilt : fullPath ∉ (hp.files.filter (fun x => x.path != fullPath)).map (fun (x : HeapFileRec) => x.path) := by
+    intro hm
+    rcases List.mem_map.mp hm with ⟨x, hx, hxPath⟩
+    have hne := bne_iff_ne.mp (List.mem_filter.mp hx).2
+    exact hne hxPath
+  refine {
+    persistedPath := hWf.persistedPath
+    dbKeysUnique := by
+      dsimp only
+      have hMap : (hp.dbCellStates.map updFn).map Prod.fst = hp.dbCellStates.map Prod.fst := by
+        rw [List.map_map]; apply List.map_congr_left; intro x _; exact hFstEq x
+      change ((hp.dbCellStates.map updFn).map Prod.fst).Nodup
+      rw [hMap]; exact hWf.dbKeysUnique
+    dbKeysBound := fun entry hMem => by
+      dsimp only at hMem ⊢
+      rcases List.mem_map.mp hMem with ⟨orig, hOrig, rfl⟩
+      have hF : (updFn orig).1 = orig.1 := hFstEq orig
+      change (updFn orig).1 < hp.nextDbCellStateRef
+      rw [hF]; exact hWf.dbKeysBound orig hOrig
+    dbIdsUnique := by
+      dsimp only
+      have hMap : (hp.dbCellStates.map updFn).map (fun p => p.2.id) = hp.dbCellStates.map (fun p => p.2.id) := by
+        rw [List.map_map]; apply List.map_congr_left; intro x _; exact hIdEq x
+      change ((hp.dbCellStates.map updFn).map (fun p => p.2.id)).Nodup
+      rw [hMap]; exact hWf.dbIdsUnique
+    dbIdsBound := fun entry hMem => by
+      dsimp only at hMem ⊢
+      rcases List.mem_map.mp hMem with ⟨orig, hOrig, rfl⟩
+      have hI : (updFn orig).2.id = orig.2.id := hIdEq orig
+      change (updFn orig).2.id < hp.nextCellStateId
+      rw [hI]; exact hWf.dbIdsBound orig hOrig
+    filePathsUnique := by
+      dsimp only
+      exact List.nodup_cons.mpr ⟨hNotMemFilt, hSubNodup⟩
+    autosaveDirNotFile := fun f hf => by
+      dsimp only at hf
+      rcases List.mem_cons.mp hf with rfl | hfOld
+      · exact hFullNeDir
+      · exact hWf.autosaveDirNotFile f (List.mem_filter.mp hfOld).1
+    pathLinksConsistent := fun f hf rp hfPath => by
+      dsimp only at hf
+      rcases List.mem_cons.mp hf with rfl | hfOld
+      · have hRpEq : rp = relPath := by
+          have h1 : resolvePathStr psBasePath rp = resolvePathStr psBasePath relPath := by
+            rw [ps_resolve_autosave_path uid]; exact hfPath.symm
+          have hrelNe : (relPath == "") = false := by
+            apply beq_false_of_ne; intro h0
+            have hL := congrArg String.length h0
+            have hGt : ("AutosavedCellStates/uuid-" ++ toString uid ++ ".rle").length ≥ 25 := by
+              simp only [String.length_append]
+              have hP : ("AutosavedCellStates/uuid-").length = 25 := by decide
+              omega
+            change ("AutosavedCellStates/uuid-" ++ toString uid ++ ".rle").length = 0 at hL; omega
+          unfold resolvePathStr psBasePath at h1
+          have hBaseNe : (("/data" == "" || "/data" == "/") = false) := by decide
+          by_cases hrp : rp = ""
+          · subst hrp
+            simp only [hBaseNe, beq_self_eq_true, ↓reduceIte, hrelNe, Bool.false_eq_true] at h1
+            have hLen := congrArg String.length h1
+            have hGt : ("/data" ++ "/" ++ ("AutosavedCellStates/uuid-" ++ toString uid ++ ".rle")).length ≥ 31 := by
+              simp only [String.length_append]
+              have hPfx : ("AutosavedCellStates/uuid-").length = 25 := by decide
+              have hD : ("/data").length = 5 := by decide
+              have hS : ("/").length = 1 := by decide
+              omega
+            have h5 : ("/data").length = 5 := by decide
+            change ("/data").length = ("/data" ++ "/" ++ ("AutosavedCellStates/uuid-" ++ toString uid ++ ".rle")).length at hLen
+            omega
+          · have hrpFalse : (rp == "") = false := beq_false_of_ne hrp
+            simp only [hBaseNe, hrpFalse, hrelNe, Bool.false_eq_true, ↓reduceIte] at h1
+            have hList := congrArg String.toList h1
+            simp only [String.toList_append] at hList
+            exact String.ext (List.append_cancel_left hList)
+        subst hRpEq
+        unfold DataHeap.relativeOf
+        change (match ((fullPath, psBasePath, relPath) :: _).find?
+            (fun t => t.1 == fullPath && t.2.1 == psBasePath) with
+          | some (_, _, child) => child | none => _) = relPath
+        rw [List.find?_cons]
+        simp only [beq_self_eq_true, Bool.and_self]
+      · rcases List.mem_filter.mp hfOld with ⟨hfOrig, hfNeFull⟩
+        have hNeFull : (fullPath == f.path) = false := beq_false_of_ne (Ne.symm (bne_iff_ne.mp hfNeFull))
+        have hNewNodup : ((newFile :: hp.files.filter (fun x => x.path != fullPath)).map
+            (fun (x : HeapFileRec) => x.path)).Nodup :=
+          List.nodup_cons.mpr ⟨hNotMemFilt, hSubNodup⟩
+        have hRelEq :
+            ({ hp with
+              nextUuid := uid + 1
+              pathLinks := (fullPath, psBasePath, relPath) ::
+                (relPath, "AutosavedCellStates", s!"uuid-{uid}.rle") :: hp.pathLinks
+              createdDirs := psAutosaveDir :: hp.createdDirs
+              files := newFile :: hp.files.filter (fun x => x.path != fullPath)
+              nextSeqId := hp.nextSeqId + 1, seqs := seqs'
+              nextIterId := hp.nextIterId + 1, iters := iters'
+              dbCellStates := hp.dbCellStates.map updFn
+            }).relativeOf f.path psBasePath = hp.relativeOf f.path psBasePath := by
+          unfold DataHeap.relativeOf DataHeap.findFile?
+          dsimp only
+          rw [ps_find?_of_mem_nodup hNewNodup (List.mem_cons_of_mem _ hfOld),
+            ps_find?_of_mem_nodup hWf.filePathsUnique hfOrig]
+          simp only [List.find?_cons, hNeFull, hBaseNeAuto, Bool.false_and, Bool.and_false]
+        change ({ hp with
+              nextUuid := uid + 1
+              pathLinks := (fullPath, psBasePath, relPath) ::
+                (relPath, "AutosavedCellStates", s!"uuid-{uid}.rle") :: hp.pathLinks
+              createdDirs := psAutosaveDir :: hp.createdDirs
+              files := newFile :: hp.files.filter (fun x => x.path != fullPath)
+              nextSeqId := hp.nextSeqId + 1, seqs := seqs'
+              nextIterId := hp.nextIterId + 1, iters := iters'
+              dbCellStates := hp.dbCellStates.map updFn
+            }).relativeOf f.path psBasePath = rp
+        rw [hRelEq]
+        exact hWf.pathLinksConsistent f hfOrig rp hfPath
+    nonAutosavedOutsideAutosaveDir := fun entry hRow hAuto rp hCol => by
+      dsimp only at hRow
+      rcases List.mem_map.mp hRow with ⟨orig, hOrig, hEq⟩
+      rcases orig with ⟨origRid, origRow⟩
+      dsimp only at hEq
+      by_cases hMatch : origRow.id == targetId
+      · simp only [hMatch, ↓reduceIte] at hEq
+        subst hEq
+        cases hAuto
+      · simp only [hMatch, Bool.false_eq_true, ↓reduceIte] at hEq
+        subst hEq
+        have hOldOut := hWf.nonAutosavedOutsideAutosaveDir (origRid, origRow) hOrig hAuto rp hCol
+        refine ⟨hOldOut.1, fun f hf hfPath => ?_⟩
+        dsimp only at hf
+        rcases List.mem_cons.mp hf with rfl | hfOld
+        · exfalso
+          have hPar : parentPathStr (resolvePathStr psBasePath rp) = some psAutosaveDir := by
+            rw [← hfPath]; exact ps_parentPathStr_autosave uid
+          exact hOldOut.1 hPar
+        · exact hOldOut.2 f (List.mem_filter.mp hfOld).1 hfPath
+  }
+
+/-- **Master Theorem 2b (No Dangling File Paths After `autosaveCellState` — New Autosave `INSERT`)**:
+Executing the real lifted JVM bytecode of `CellStateRepositoryImpl.autosaveCellState` with
+`id = null` (`id? = none`, performing SQLite `INSERT INTO cellState`) on ANY well-formed
+database+filesystem state satisfying `NoDanglingFilePaths hp` (and 64-bit PK non-overflow):
 1. Preserves `NoDanglingFilePaths endSt.heap` (every previously retained DB row AND the newly
-   upserted autosave row have their backing files present in `psExistingFiles endSt.heap`),
-2. Preserves `PsHeapWellFormed endSt.heap` and `PsRepoOnJvmHeap endSt.jvmHeap repoAddr`,
-3. Writes the exact serialized lines `hp.getCellStateLines csId` to disk at the new autosave path,
-   and makes the newly upserted row `psMostRecentAutosaved endSt.heap`, and
-4. Preserves all pattern-collection database rows (`psPatternCollectionRows endSt.heap = psPatternCollectionRows hp`). -/
+   inserted autosave row have their backing files present in `psExistingFiles endSt.heap`),
+2. Preserves `PsHeapWellFormed endSt.heap` (including primary-key uniqueness/bound and genuine
+   `nonAutosavedOutsideAutosaveDir`) and `PsRepoOnJvmHeap endSt.jvmHeap repoAddr`,
+3. Writes the exact serialized lines `hp.getCellStateLines csId` to disk inside
+   `dir := "/data/AutosavedCellStates"` (`relPath := s!"uuid-{uid}.rle"`), so the file is genuinely
+   visible to `AsyncFileSystem.listOrNull("/data/AutosavedCellStates")`,
+4. Makes the newly inserted row (with strictly greatest `id = hp.nextCellStateId`) the SQLite
+   `ORDER BY id DESC LIMIT 1` result `psMostRecentAutosaved endSt.heap`, and
+5. Preserves all pattern-collection database rows (`psPatternCollectionRows endSt.heap = psPatternCollectionRows hp`). -/
 theorem autosaveCellState_preserves_noDanglingFilePaths
     {wf rf af cf pf outerFuel repoAddr scsAddr csId : Nat}
-    {idVal pcIdVal : DataVal} {id? : Option UInt64}
+    {pcIdVal : DataVal}
     {name? desc? : Option String} {gen : UInt64} {wasAutosaved : Bool}
     {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
     (hRepo : PsRepoOnJvmHeap jh repoAddr)
-    (hScs : PsSaveableOnJvmHeap jh scsAddr csId idVal id? name? desc? gen wasAutosaved pcIdVal)
+    (hScs : PsSaveableOnJvmHeap jh scsAddr csId .null none name? desc? gen wasAutosaved pcIdVal)
     (hWf : PsHeapWellFormed hp)
     (hNoDang : NoDanglingFilePaths hp)
+    (hCidNoOverflow : hp.nextCellStateId.toNat + 1 < 2 ^ 64)
     (hNoNl : ∀ s ∈ hp.getCellStateLines csId, s ≠ "\n")
     (hLen : (hp.getCellStateLines csId).length < 2 ^ 31)
     (hWfFuel : psWriteInnerFuel (hp.getCellStateLines csId).length ≤ wf)
@@ -6136,7 +6706,7 @@ theorem autosaveCellState_preserves_noDanglingFilePaths
     let uid := hp.nextUuid
     let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
     let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
-    let savedId : UInt64 := id?.getD hp.nextCellStateId
+    let savedId : UInt64 := hp.nextCellStateId
     ∃ endSt boxAddr,
       Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) outerFuel
         CellStateRepositoryImpl_autosaveCellState_prog 0
@@ -6149,7 +6719,9 @@ theorem autosaveCellState_preserves_noDanglingFilePaths
       NoDanglingFilePaths endSt.heap ∧
       psPatternCollectionRows endSt.heap = psPatternCollectionRows hp ∧
       endSt.heap.findFile? fullPath =
-        some { path := fullPath, lines := hp.getCellStateLines csId, lastModMs? := some hp.clockNowMs } ∧
+        some { path := fullPath, lines := hp.getCellStateLines csId,
+               dir := psAutosaveDir, relPath := s!"uuid-{uid}.rle",
+               lastModMs? := some hp.clockNowMs } ∧
       psMostRecentAutosaved endSt.heap = some (hp.nextDbCellStateRef, {
         id := savedId, name := name?, description := desc?, formatExtension := some "rle",
         serializedCellState := none, serializedCellStateFile := some relPath,
@@ -6162,12 +6734,13 @@ theorem autosaveCellState_preserves_noDanglingFilePaths
   let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
   let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
   have hWf' : PsHeapWellFormed endSt.heap := by
-    rw [hHp]; exact ps_heapWellFormed_after_autosave hWf csId id? name? desc? gen seqs' iters'
+    rw [hHp]
+    exact ps_heapWellFormed_after_autosave_insert hWf hCidNoOverflow csId name? desc? gen seqs' iters'
   refine ⟨endSt, boxAddr, hRun, hBox, hRepo', hWf', ?_, ?_, ?_, ?_⟩
   · -- NoDanglingFilePaths endSt.heap
     intro entry hRow rp hCol
     rw [hHp] at hRow ⊢
-    dsimp only at hRow ⊢
+    dsimp only [DataHeap.upsertDbCellState] at hRow ⊢
     rcases List.mem_append.mp hRow with hOldRow | hNewRow
     · have hEx := hNoDang entry hOldRow rp hCol
       rcases List.mem_map.mp hEx with ⟨f, hfMem, hfPath⟩
@@ -6183,11 +6756,321 @@ theorem autosaveCellState_preserves_noDanglingFilePaths
       rw [hRes]
       exact List.mem_map.mpr ⟨_, List.mem_cons_self .., rfl⟩
   · -- psPatternCollectionRows unchanged
-    rw [hHp]; simp [psPatternCollectionRows, List.filter_append]
-  · -- New file on disk with exact lines
-    rw [hHp]; simp [DataHeap.findFile?]
-  · -- Newly upserted row is `psMostRecentAutosaved`
-    rw [hHp]; simp [psMostRecentAutosaved, List.filter_append]
+    rw [hHp]; simp [psPatternCollectionRows, DataHeap.upsertDbCellState, List.filter_append]
+  · -- New file on disk in `psAutosaveDir` with exact lines
+    rw [hHp]; simp [DataHeap.findFile?, DataHeap.upsertDbCellState]
+  · -- Newly inserted row has strictly greatest `id = hp.nextCellStateId` → `psMostRecentAutosaved`
+    rw [hHp]
+    unfold psMostRecentAutosaved DataHeap.mostRecentAutosaved?
+    dsimp only [DataHeap.upsertDbCellState]
+    rw [List.filter_append]
+    simp only [List.filter_cons, ↓reduceIte, List.filter_nil]
+    apply ps_maxByCellStateId?_append_gt
+    intro z hz
+    exact hWf.dbIdsBound z (List.mem_filter.mp hz).1
+
+/-- **Master Theorem 2c (`autosaveCellState` — In-Place `UPDATE` of an Existing Autosave Row)**:
+Executing the real lifted JVM bytecode of `CellStateRepositoryImpl.autosaveCellState` with
+`id = some targetId` (SQLite `UPDATE cellState SET ... WHERE id = :id`) where `targetId` belongs
+to an existing autosaved non-pattern-collection row:
+1. Updates ONLY the row with `id = targetId` in-place (preserving `nextCellStateId` and
+   `nextDbCellStateRef`),
+2. Preserves `PsHeapWellFormed endSt.heap` and `NoDanglingFilePaths endSt.heap`,
+3. Preserves ALL pattern-collection rows (`psPatternCollectionRows endSt.heap = psPatternCollectionRows hp`),
+4. Writes the new RLE file into `dir := "/data/AutosavedCellStates"`, and
+5. Accurately reflects SQLite `ORDER BY id DESC LIMIT 1`: `psMostRecentAutosaved endSt.heap` is
+   the max-id autosaved row (updated in-place if `targetId` was the max-id autosaved row, or
+   unchanged if a strictly higher-id autosaved row exists!). -/
+theorem autosaveCellState_update_existing_preserves_invariants
+    {wf rf af cf pf outerFuel repoAddr scsAddr csId targetRid : Nat}
+    {idVal pcIdVal : DataVal} {targetId : UInt64} {oldRow : DbCellStateRec}
+    {name? desc? : Option String} {gen : UInt64} {wasAutosaved : Bool}
+    {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
+    (hRepo : PsRepoOnJvmHeap jh repoAddr)
+    (hScs : PsSaveableOnJvmHeap jh scsAddr csId idVal (some targetId) name? desc? gen wasAutosaved pcIdVal)
+    (hWf : PsHeapWellFormed hp)
+    (hNoDang : NoDanglingFilePaths hp)
+    (hTargetMem : (targetRid, oldRow) ∈ hp.dbCellStates)
+    (hTargetId : oldRow.id = targetId)
+    (hTargetAuto : oldRow.wasAutosaved = true)
+    (hTargetNotPc : oldRow.patternCollectionId = none)
+    (hNoNl : ∀ s ∈ hp.getCellStateLines csId, s ≠ "\n")
+    (hLen : (hp.getCellStateLines csId).length < 2 ^ 31)
+    (hWfFuel : psWriteInnerFuel (hp.getCellStateLines csId).length ≤ wf)
+    (hAfFuel : 92 ≤ af)
+    (hOuterFuel : 37 ≤ outerFuel) :
+    let uid := hp.nextUuid
+    let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
+    let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
+    let updatedRow : DbCellStateRec := {
+      id := targetId, name := name?, description := desc?, formatExtension := some "rle",
+      serializedCellState := none, serializedCellStateFile := some relPath,
+      generation := gen, wasAutosaved := true, patternCollectionId := none
+    }
+    ∃ endSt boxAddr,
+      Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) outerFuel
+        CellStateRepositoryImpl_autosaveCellState_prog 0
+        CellStateRepositoryImpl_autosaveCellState_prog
+        (initDataJvmState [(0, .heapRef repoAddr), (1, .heapRef scsAddr), (2, .ext (.continuation 0))] hp jh) =
+        some (.heapRef boxAddr, endSt) ∧
+      endSt.jvmHeap.get? boxAddr = some (.instance clsCellStateId [("value", .i64 targetId)]) ∧
+      PsRepoOnJvmHeap endSt.jvmHeap repoAddr ∧
+      PsHeapWellFormed endSt.heap ∧
+      NoDanglingFilePaths endSt.heap ∧
+      psPatternCollectionRows endSt.heap = psPatternCollectionRows hp ∧
+      endSt.heap.findFile? fullPath =
+        some { path := fullPath, lines := hp.getCellStateLines csId,
+               dir := psAutosaveDir, relPath := s!"uuid-{uid}.rle",
+               lastModMs? := some hp.clockNowMs } ∧
+      (targetRid, updatedRow) ∈ endSt.heap.dbCellStates ∧
+      psMostRecentAutosaved endSt.heap =
+        (psMostRecentAutosaved hp).map (fun (r, row) => if row.id == targetId then (r, updatedRow) else (r, row)) := by
+  dsimp only
+  rcases ps_autosaveCellState_exec (wf := wf) (rf := rf) (af := af) (cf := cf) (pf := pf)
+      (outerFuel := outerFuel) hRepo hScs hWf hNoNl hLen hWfFuel hAfFuel hOuterFuel with
+    ⟨endSt, boxAddr, seqs', iters', hRun, hBox, hRepo', _, _, hHp⟩
+  let uid := hp.nextUuid
+  let relPath := s!"AutosavedCellStates/uuid-{uid}.rle"
+  let fullPath := s!"/data/AutosavedCellStates/uuid-{uid}.rle"
+  let updatedRow : DbCellStateRec := {
+    id := targetId, name := name?, description := desc?, formatExtension := some "rle",
+    serializedCellState := none, serializedCellStateFile := some relPath,
+    generation := gen, wasAutosaved := true, patternCollectionId := none
+  }
+  let updFn : Nat × DbCellStateRec → Nat × DbCellStateRec :=
+    fun (rid, r) => if r.id == targetId then (rid, updatedRow) else (rid, r)
+  have hWf' : PsHeapWellFormed endSt.heap := by
+    rw [hHp]
+    exact ps_heapWellFormed_after_autosave_update hWf targetId csId name? desc? gen seqs' iters'
+  -- Primary-key uniqueness implies ONLY `(targetRid, oldRow)` matches `r.id == targetId`
+  have hUniqueTarget : ∀ entry ∈ hp.dbCellStates, entry.2.id = targetId → entry = (targetRid, oldRow) := by
+    intro entry hEntry hIdEq
+    have hNodup := hWf.dbIdsUnique
+    have hTM := hTargetMem
+    generalize hp.dbCellStates = db at hEntry hNodup hTM
+    induction db with
+    | nil => cases hEntry
+    | cons hd tl ih =>
+      simp only [List.map_cons, List.nodup_cons] at hNodup
+      rcases List.mem_cons.mp hEntry with rfl | hETl
+      · rcases List.mem_cons.mp hTM with hEq | hTTl
+        · exact hEq.symm
+        · exfalso; apply hNodup.1; rw [hIdEq, ← hTargetId]
+          exact List.mem_map.mpr ⟨(targetRid, oldRow), hTTl, rfl⟩
+      · rcases List.mem_cons.mp hTM with rfl | hTTl
+        · exfalso; apply hNodup.1; rw [hTargetId, ← hIdEq]
+          exact List.mem_map.mpr ⟨entry, hETl, rfl⟩
+        · exact ih hETl hNodup.2 hTTl
+  refine ⟨endSt, boxAddr, hRun, hBox, hRepo', hWf', ?_, ?_, ?_, ?_, ?_⟩
+  · -- NoDanglingFilePaths endSt.heap
+    intro entry hRow rp hCol
+    rw [hHp] at hRow ⊢
+    dsimp only [DataHeap.upsertDbCellState] at hRow ⊢
+    rcases List.mem_map.mp hRow with ⟨⟨origRid, origRow⟩, hOrig, hEq⟩
+    dsimp only at hEq
+    by_cases hMatch : origRow.id == targetId
+    · simp only [hMatch, ↓reduceIte] at hEq
+      subst hEq
+      dsimp only at hCol
+      have hRpEq : rp = relPath := Option.some.inj hCol.symm
+      subst hRpEq
+      rw [ps_resolve_autosave_path uid]
+      exact List.mem_map.mpr ⟨_, List.mem_cons_self .., rfl⟩
+    · simp only [hMatch, Bool.false_eq_true, ↓reduceIte] at hEq
+      subst hEq
+      have hEx := hNoDang (origRid, origRow) hOrig rp hCol
+      rcases List.mem_map.mp hEx with ⟨f, hfMem, hfPath⟩
+      by_cases hEqFull : f.path = fullPath
+      · rw [← hfPath, hEqFull]
+        exact List.mem_map.mpr ⟨_, List.mem_cons_self .., rfl⟩
+      · exact List.mem_map.mpr ⟨f, List.mem_cons_of_mem _ (List.mem_filter.mpr ⟨hfMem, bne_iff_ne.mpr hEqFull⟩), hfPath⟩
+  · -- psPatternCollectionRows unchanged (targetId is NOT a pattern-collection row)
+    rw [hHp]
+    unfold psPatternCollectionRows
+    dsimp only [DataHeap.upsertDbCellState]
+    have hAux : ∀ (db : List (Nat × DbCellStateRec)),
+        (∀ e ∈ db, e.2.id = targetId → e.2.patternCollectionId = none) →
+        (db.map updFn).filter (fun p => p.2.patternCollectionId.isSome) =
+        db.filter (fun p => p.2.patternCollectionId.isSome) := by
+      intro db hNone
+      induction db with
+      | nil => rfl
+      | cons hd tl ih =>
+        rcases hd with ⟨rid, r⟩
+        rw [List.map_cons, List.filter_cons, List.filter_cons]
+        have hTl := ih (fun e he => hNone e (List.mem_cons_of_mem _ he))
+        by_cases hMatch : (r.id == targetId) = true
+        · have hUpd : updFn (rid, r) = (rid, updatedRow) := by
+            dsimp only [updFn]; rw [hMatch]; rfl
+          have hPcNone := hNone (rid, r) (List.mem_cons_self ..) (eq_of_beq hMatch)
+          rw [hUpd, hPcNone]
+          simp only [updatedRow, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+          exact hTl
+        · have hMatchF : (r.id == targetId) = false := Bool.eq_false_iff.mpr hMatch
+          have hUpd : updFn (rid, r) = (rid, r) := by
+            dsimp only [updFn]; rw [hMatchF]; rfl
+          rw [hUpd, hTl]
+    exact hAux hp.dbCellStates (fun e he hId => by
+      have hEq := hUniqueTarget e he hId
+      rw [hEq]; exact hTargetNotPc)
+  · -- New file on disk in `psAutosaveDir`
+    rw [hHp]; simp [DataHeap.findFile?, DataHeap.upsertDbCellState]
+  · -- `(targetRid, updatedRow) ∈ endSt.heap.dbCellStates`
+    rw [hHp]; dsimp only [DataHeap.upsertDbCellState]
+    exact List.mem_map.mpr ⟨(targetRid, oldRow), hTargetMem, by simp [hTargetId]⟩
+  · -- Exact SQLite `ORDER BY id DESC LIMIT 1` postcondition
+    rw [hHp]
+    unfold psMostRecentAutosaved DataHeap.mostRecentAutosaved?
+    dsimp only [DataHeap.upsertDbCellState]
+    have hFilterMap :
+        (hp.dbCellStates.map updFn).filter (fun p => p.2.wasAutosaved) =
+        (hp.dbCellStates.filter (fun p => p.2.wasAutosaved)).map updFn := by
+      have hAux : ∀ (db : List (Nat × DbCellStateRec)),
+          (∀ e ∈ db, e.2.id = targetId → e.2.wasAutosaved = true) →
+          (db.map updFn).filter (fun p => p.2.wasAutosaved) =
+          (db.filter (fun p => p.2.wasAutosaved)).map updFn := by
+        intro db hAuto
+        induction db with
+        | nil => rfl
+        | cons hd tl ih =>
+          rcases hd with ⟨rid, r⟩
+          rw [List.map_cons, List.filter_cons, List.filter_cons]
+          have hTl := ih (fun e he => hAuto e (List.mem_cons_of_mem _ he))
+          by_cases hMatch : (r.id == targetId) = true
+          · have hUpd : updFn (rid, r) = (rid, updatedRow) := by
+              dsimp only [updFn]; rw [hMatch]; rfl
+            have hA := hAuto (rid, r) (List.mem_cons_self ..) (eq_of_beq hMatch)
+            rw [hUpd, hA]
+            simp only [updatedRow, ↓reduceIte, List.map_cons, hUpd, hTl]
+          · have hMatchF : (r.id == targetId) = false := Bool.eq_false_iff.mpr hMatch
+            have hUpd : updFn (rid, r) = (rid, r) := by
+              dsimp only [updFn]; rw [hMatchF]; rfl
+            rw [hUpd]
+            cases r.wasAutosaved with
+            | true => simp only [↓reduceIte, List.map_cons, hUpd, hTl]
+            | false => simp only [Bool.false_eq_true, ↓reduceIte, hTl]
+      exact hAux hp.dbCellStates (fun e he hId => by
+        have hEq := hUniqueTarget e he hId
+        rw [hEq]; exact hTargetAuto)
+    change maxByCellStateId? ((hp.dbCellStates.map updFn).filter (fun p => p.2.wasAutosaved)) = _
+    rw [hFilterMap]
+    exact ps_maxByCellStateId?_map_preserves_id updFn
+      (fun (_, r) => by
+        dsimp only [updFn]
+        split
+        · rename_i h; exact (eq_of_beq h).symm
+        · rfl)
+      (hp.dbCellStates.filter (fun p => p.2.wasAutosaved))
+
+/-- **Boundary / Negative Theorem (Why `patternCollectionId = none` Is Required on `UPDATE`)**:
+Because `CellStateRepositoryImpl.saveSaveableCellState` hardcodes `wasAutosaved = true` and
+`patternCollectionId = null`, calling `autosaveCellState` with `id = some pcRowId` where
+`(pcRid, pcRow)` is an existing pattern-collection row (`pcRow.patternCollectionId = some pcId`)
+executes SQLite `UPDATE cellState SET ..., wasAutosaved = 1, patternCollectionId = NULL WHERE id = :id`,
+overwriting that pattern-collection row and removing it from `psPatternCollectionRows`!
+This formally proves why `autosaveCellState_update_existing_preserves_invariants` MUST rule out
+pattern-collection IDs in its precondition. -/
+theorem autosaveCellState_update_patternCollectionId_overwrites_row
+    {wf rf af cf pf outerFuel repoAddr scsAddr csId pcRid : Nat}
+    {idVal pcIdVal : DataVal} {pcRowId pcId : UInt64} {pcRow : DbCellStateRec}
+    {name? desc? : Option String} {gen : UInt64} {wasAutosaved : Bool}
+    {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
+    (hRepo : PsRepoOnJvmHeap jh repoAddr)
+    (hScs : PsSaveableOnJvmHeap jh scsAddr csId idVal (some pcRowId) name? desc? gen wasAutosaved pcIdVal)
+    (hWf : PsHeapWellFormed hp)
+    (hPcMem : (pcRid, pcRow) ∈ hp.dbCellStates)
+    (hPcRowId : pcRow.id = pcRowId)
+    (hPcSome : pcRow.patternCollectionId = some pcId)
+    (hNoNl : ∀ s ∈ hp.getCellStateLines csId, s ≠ "\n")
+    (hLen : (hp.getCellStateLines csId).length < 2 ^ 31)
+    (hWfFuel : psWriteInnerFuel (hp.getCellStateLines csId).length ≤ wf)
+    (hAfFuel : 92 ≤ af)
+    (hOuterFuel : 37 ≤ outerFuel) :
+    ∃ endSt boxAddr,
+      Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) outerFuel
+        CellStateRepositoryImpl_autosaveCellState_prog 0
+        CellStateRepositoryImpl_autosaveCellState_prog
+        (initDataJvmState [(0, .heapRef repoAddr), (1, .heapRef scsAddr), (2, .ext (.continuation 0))] hp jh) =
+        some (.heapRef boxAddr, endSt) ∧
+      (pcRid, pcRow) ∈ psPatternCollectionRows hp ∧
+      (pcRid, pcRow) ∉ psPatternCollectionRows endSt.heap ∧
+      psPatternCollectionRows endSt.heap ≠ psPatternCollectionRows hp := by
+  rcases ps_autosaveCellState_exec (wf := wf) (rf := rf) (af := af) (cf := cf) (pf := pf)
+      (outerFuel := outerFuel) hRepo hScs hWf hNoNl hLen hWfFuel hAfFuel hOuterFuel with
+    ⟨endSt, boxAddr, _, _, hRun, _, _, _, _, hHp⟩
+  have hInBefore : (pcRid, pcRow) ∈ psPatternCollectionRows hp :=
+    List.mem_filter.mpr ⟨hPcMem, by simp [hPcSome]⟩
+  have hNotInAfter : (pcRid, pcRow) ∉ psPatternCollectionRows endSt.heap := by
+    intro hIn
+    rw [hHp] at hIn
+    have hInDb := (List.mem_filter.mp hIn).1
+    dsimp only [DataHeap.upsertDbCellState] at hInDb
+    rcases List.mem_map.mp hInDb with ⟨⟨origRid, origRow⟩, _, hEq⟩
+    dsimp only at hEq
+    by_cases hMatch : origRow.id == pcRowId
+    · simp only [hMatch, ↓reduceIte] at hEq
+      have hRowEq := (Prod.mk.inj hEq).2
+      have hPcEq := congrArg DbCellStateRec.patternCollectionId hRowEq
+      dsimp only at hPcEq
+      rw [hPcSome] at hPcEq
+      cases hPcEq
+    · simp only [hMatch, Bool.false_eq_true, ↓reduceIte] at hEq
+      have hRowEq := (Prod.mk.inj hEq).2
+      subst hRowEq
+      exact hMatch (beq_iff_eq.mpr hPcRowId)
+  refine ⟨endSt, boxAddr, hRun, hInBefore, hNotInAfter, fun hEq => hNotInAfter (hEq ▸ hInBefore)⟩
+
+/-- **Boundary Theorem (SQLite `UPDATE ... WHERE id = :id` on a Non-Existent ID Touches 0 Rows)**:
+Executing the real lifted JVM bytecode of `CellStateRepositoryImpl.autosaveCellState` with
+`id = some ghostId` absent from `hp.dbCellStates` touches **0 database rows**
+(`endSt.heap.dbCellStates = hp.dbCellStates`), matching real SQLite `UPDATE` semantics rather than
+silently appending a duplicate row. -/
+theorem autosaveCellState_update_missing_id_touches_zero_rows
+    {wf rf af cf pf outerFuel repoAddr scsAddr csId : Nat}
+    {idVal pcIdVal : DataVal} {ghostId : UInt64}
+    {name? desc? : Option String} {gen : UInt64} {wasAutosaved : Bool}
+    {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
+    (hRepo : PsRepoOnJvmHeap jh repoAddr)
+    (hScs : PsSaveableOnJvmHeap jh scsAddr csId idVal (some ghostId) name? desc? gen wasAutosaved pcIdVal)
+    (hWf : PsHeapWellFormed hp)
+    (hMissing : ∀ entry ∈ hp.dbCellStates, entry.2.id ≠ ghostId)
+    (hNoNl : ∀ s ∈ hp.getCellStateLines csId, s ≠ "\n")
+    (hLen : (hp.getCellStateLines csId).length < 2 ^ 31)
+    (hWfFuel : psWriteInnerFuel (hp.getCellStateLines csId).length ≤ wf)
+    (hAfFuel : 92 ≤ af)
+    (hOuterFuel : 37 ≤ outerFuel) :
+    ∃ endSt boxAddr,
+      Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) outerFuel
+        CellStateRepositoryImpl_autosaveCellState_prog 0
+        CellStateRepositoryImpl_autosaveCellState_prog
+        (initDataJvmState [(0, .heapRef repoAddr), (1, .heapRef scsAddr), (2, .ext (.continuation 0))] hp jh) =
+        some (.heapRef boxAddr, endSt) ∧
+      endSt.jvmHeap.get? boxAddr = some (.instance clsCellStateId [("value", .i64 ghostId)]) ∧
+      endSt.heap.dbCellStates = hp.dbCellStates ∧
+      psMostRecentAutosaved endSt.heap = psMostRecentAutosaved hp := by
+  rcases ps_autosaveCellState_exec (wf := wf) (rf := rf) (af := af) (cf := cf) (pf := pf)
+      (outerFuel := outerFuel) hRepo hScs hWf hNoNl hLen hWfFuel hAfFuel hOuterFuel with
+    ⟨endSt, boxAddr, _, _, hRun, hBox, _, _, _, hHp⟩
+  have hDbEq : endSt.heap.dbCellStates = hp.dbCellStates := by
+    rw [hHp]; dsimp only [DataHeap.upsertDbCellState]
+    have hAux : ∀ (db : List (Nat × DbCellStateRec)),
+        (∀ e ∈ db, e.2.id ≠ ghostId) →
+        db.map (fun (rid, r) => if r.id == ghostId then (rid, {
+          id := ghostId, name := name?, description := desc?, formatExtension := some "rle",
+          serializedCellState := none, serializedCellStateFile := some s!"AutosavedCellStates/uuid-{hp.nextUuid}.rle",
+          generation := gen, wasAutosaved := true, patternCollectionId := none
+        }) else (rid, r)) = db := by
+      intro db hMiss
+      induction db with
+      | nil => rfl
+      | cons hd tl ih =>
+        rcases hd with ⟨rid, r⟩
+        have hNe : (r.id == ghostId) = false := beq_false_of_ne (hMiss (rid, r) (List.mem_cons_self ..))
+        simp only [List.map_cons, hNe, Bool.false_eq_true, ↓reduceIte]
+        congr 1
+        exact ih (fun e he => hMiss e (List.mem_cons_of_mem _ he))
+    exact hAux hp.dbCellStates hMissing
+  exact ⟨endSt, boxAddr, hRun, hBox, hDbEq, by simp [psMostRecentAutosaved, DataHeap.mostRecentAutosaved?, hDbEq]⟩
 
 /-! ### Section C: Universal `getAutosavedCellState` & End-to-End Multi-Autosave → Prune → Restore Safety -/
 
@@ -7732,7 +8615,7 @@ theorem ps_getAutosavedCellState_exec
         nextSeqId := hp.nextSeqId + 1, seqs := seqs' } := by
   dsimp only
   have hRowInAutos : (rid, row) ∈ hp.dbCellStates.filter (fun p => p.2.wasAutosaved) :=
-    ps_mem_of_getLast?_eq_some hRecent
+    ps_mem_of_maxByCellStateId?_eq_some hRecent
   have hRowMem : (rid, row) ∈ hp.dbCellStates := (List.mem_filter.mp hRowInAutos).1
   have hWasAuto : row.wasAutosaved = true := (List.mem_filter.mp hRowInAutos).2
   have hDb : hp.getDbCellState? rid = some row := by
@@ -7846,10 +8729,9 @@ theorem ps_getAutosavedCellState_exec
         .inl (some ⟨41, [.ext (.dbCellState rid)], locsA, jh3, hp⟩) := by
       intro locsA
       change h.stepInvokeVirtual _ _ _ _ = _; rw [hGetRecentV]
-      change (let autos := hp.dbCellStates.filter (fun p => p.2.wasAutosaved)
-        let ret : DataVal := match autos.getLast? with | some (rid0, _) => .ext (.dbCellState rid0) | none => .null
+      change (let ret : DataVal := match hp.mostRecentAutosaved? with | some (rid0, _) => .ext (.dbCellState rid0) | none => .null
         Sum.inl (some (Jvm.JvmState.mk 41 [ret] locsA jh3 hp))) = _
-      have hLast : (hp.dbCellStates.filter (fun p => p.2.wasAutosaved)).getLast? = some (rid, row) := hRecent
+      have hLast : hp.mostRecentAutosaved? = some (rid, row) := hRecent
       dsimp only; rw [hLast]
     have hNeSuspDb : Jvm.JvmVal.refEq? h.beqRefExt (.ext (.dbCellState rid)) (.ext .coroutineSuspended)
         h.extDisjointFromHeap = some false := by rw [hB.beqRefExt_eq]; rfl
@@ -7931,12 +8813,15 @@ theorem ps_getAutosavedCellState_exec
 
 /-! ### Master Theorem 3 (End-to-End Multi-Autosave → Prune → Restore Safety) -/
 
-/-- **Master Theorem 3 (End-to-End Multi-Autosave → Prune → Restore Safety)**:
-Starting from ANY well-formed database+filesystem state `hp0` with `NoDanglingFilePaths hp0` and
-`hp0.deserFails = false`, executing the real lifted JVM bytecode sequence:
-1. `CellStateRepositoryImpl.autosaveCellState` (1st save: `scsAddr1` / `csId1`) → `st1`,
-2. `CellStateRepositoryImpl.autosaveCellState` (2nd save: `scsAddr2` / `csId2`) → `st2`,
-3. `CellStateRepositoryImpl.pruneUnusedAutosavedCellStates(maxAge)` → `st3`,
+/-- **Master Theorem 3 (End-to-End Multi-Autosave → Prune → Restore Safety — Fresh `INSERT`s)**:
+Starting from ANY well-formed database+filesystem state `hp0` with `NoDanglingFilePaths hp0`,
+`hp0.deserFails = false`, and `hp0.nextCellStateId.toNat + 2 < 2 ^ 64`, executing the real lifted
+JVM bytecode sequence:
+1. `CellStateRepositoryImpl.autosaveCellState` (1st fresh insert: `id = null`, `scsAddr1` / `csId1`) → `st1`,
+2. `CellStateRepositoryImpl.autosaveCellState` (2nd fresh insert: `id = null`, `scsAddr2` / `csId2`) → `st2`,
+3. `CellStateRepositoryImpl.pruneUnusedAutosavedCellStates(maxAge)` → `st3` (which genuinely lists
+   BOTH newly autosaved files inside `dir = "/data/AutosavedCellStates"` via `listOrNull` and
+   retains them because their relative paths are returned by `getAutosavedCellStates`!),
 4. `CellStateRepositoryImpl.getAutosavedCellState()` → `st4` (returning `.heapRef restoredScsAddr`)
 
 guarantees:
@@ -7944,20 +8829,21 @@ guarantees:
 - `NoOrphanAutosaveFiles maxAge st3.heap` holds after pruning (all stale orphan autosave files removed),
 - `MostRecentAutosaveRetained st2.heap st3.heap` and `PatternCollectionEntriesRetained st2.heap st3.heap` hold,
 - `psPatternCollectionRows` is identically preserved across all four operations, and
-- `getAutosavedCellState` recovers the **EXACT** latest `SaveableCellState`
-  (`csId2`, `some savedId2`, `name2?`, `desc2?`, `gen2`, `wasAutosaved = true`,
-  `patternCollectionId = none`) with zero missing-file failures. -/
+- `getAutosavedCellState` (SQLite `ORDER BY id DESC LIMIT 1`) recovers the **EXACT** latest
+  `SaveableCellState` (`csId2`, `some (hp0.nextCellStateId + 1)`, `name2?`, `desc2?`, `gen2`,
+  `wasAutosaved = true`, `patternCollectionId = none`) with zero missing-file failures. -/
 theorem autosave_then_prune_then_getAutosaved_exact_roundtrip
     {wf rf af cf pf repoAddr scsAddr1 scsAddr2 csId1 csId2 : Nat}
-    {idVal1 pcIdVal1 idVal2 pcIdVal2 : DataVal}
-    {id1? id2? : Option UInt64} {name1? desc1? name2? desc2? : Option String}
+    {pcIdVal1 pcIdVal2 : DataVal}
+    {name1? desc1? name2? desc2? : Option String}
     {gen1 gen2 maxAge : UInt64} {wasAuto1 wasAuto2 : Bool}
     {jh0 : Jvm.JvmHeap DataExt} {hp0 : DataHeap}
     (hRepo0 : PsRepoOnJvmHeap jh0 repoAddr)
-    (hScs1 : PsSaveableOnJvmHeap jh0 scsAddr1 csId1 idVal1 id1? name1? desc1? gen1 wasAuto1 pcIdVal1)
-    (hScs2 : PsSaveableOnJvmHeap jh0 scsAddr2 csId2 idVal2 id2? name2? desc2? gen2 wasAuto2 pcIdVal2)
+    (hScs1 : PsSaveableOnJvmHeap jh0 scsAddr1 csId1 .null none name1? desc1? gen1 wasAuto1 pcIdVal1)
+    (hScs2 : PsSaveableOnJvmHeap jh0 scsAddr2 csId2 .null none name2? desc2? gen2 wasAuto2 pcIdVal2)
     (hWf0 : PsHeapWellFormed hp0)
     (hNoDang0 : NoDanglingFilePaths hp0)
+    (hCidNoOverflow : hp0.nextCellStateId.toNat + 2 < 2 ^ 64)
     (hNoFail0 : hp0.deserFails = false)
     (hRoundtrip2 : hp0.findCellStateByLines (hp0.getCellStateLines csId2) = csId2)
     (hNoNl1 : ∀ s ∈ hp0.getCellStateLines csId1, s ≠ "\n")
@@ -7971,16 +8857,15 @@ theorem autosave_then_prune_then_getAutosaved_exact_roundtrip
     (hAfFuel : 92 ≤ af)
     (hCfFuel : 105 ≤ cf)
     (hPfFuel : psPruneInnerFuel hp0 + 440 ≤ pf) :
-    let nextCid1 : UInt64 := if id1?.isSome then hp0.nextCellStateId else hp0.nextCellStateId + 1
-    let savedId2 : UInt64 := id2?.getD nextCid1
+    let savedId2 : UInt64 := hp0.nextCellStateId + 1
     ∃ st1 st2 st3 st4 boxAddr1 boxAddr2 restoredScsAddr restoredIdBoxAddr,
-      -- Step 1: 1st real lifted `autosaveCellState`
+      -- Step 1: 1st real lifted `autosaveCellState` (fresh insert)
       Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) 40
         CellStateRepositoryImpl_autosaveCellState_prog 0
         CellStateRepositoryImpl_autosaveCellState_prog
         (initDataJvmState [(0, .heapRef repoAddr), (1, .heapRef scsAddr1), (2, .ext (.continuation 0))] hp0 jh0) =
         some (.heapRef boxAddr1, st1) ∧
-      -- Step 2: 2nd real lifted `autosaveCellState`
+      -- Step 2: 2nd real lifted `autosaveCellState` (fresh insert)
       Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) 40
         CellStateRepositoryImpl_autosaveCellState_prog 0
         CellStateRepositoryImpl_autosaveCellState_prog
@@ -8014,38 +8899,35 @@ theorem autosave_then_prune_then_getAutosaved_exact_roundtrip
       PsSaveableOnJvmHeap st4.jvmHeap restoredScsAddr csId2 (.heapRef restoredIdBoxAddr)
         (some savedId2) name2? desc2? gen2 true .null := by
   dsimp only
-  -- Step 1: 1st `autosaveCellState`
+  -- Step 1: 1st `autosaveCellState` (`id = null`)
   rcases ps_autosaveCellState_exec (wf := wf) (rf := rf) (af := af) (cf := cf) (pf := pf)
       (outerFuel := 40) hRepo0 hScs1 hWf0 hNoNl1 hLen1 hWfFuel1 hAfFuel (by decide) with
     ⟨st1, boxAddr1, seqs1, iters1, hRun1, _, hRepo1, hGet1, hSz1, hHp1⟩
   have hWf1 : PsHeapWellFormed st1.heap := by
-    rw [hHp1]; exact ps_heapWellFormed_after_autosave hWf0 csId1 id1? name1? desc1? gen1 seqs1 iters1
+    rw [hHp1]; exact ps_heapWellFormed_after_autosave_insert hWf0 (by omega) csId1 name1? desc1? gen1 seqs1 iters1
   have hNoDang1 : NoDanglingFilePaths st1.heap := by
     rcases autosaveCellState_preserves_noDanglingFilePaths (wf := wf) (rf := rf) (af := af)
-        (cf := cf) (pf := pf) (outerFuel := 40) hRepo0 hScs1 hWf0 hNoDang0 hNoNl1 hLen1
+        (cf := cf) (pf := pf) (outerFuel := 40) hRepo0 hScs1 hWf0 hNoDang0 (by omega) hNoNl1 hLen1
         hWfFuel1 hAfFuel (by decide) with ⟨st1', _, hRun1', _, _, _, hND1', _, _, _⟩
     have hEq : st1' = st1 := by
       have := Option.some.inj (hRun1'.symm.trans hRun1); exact (Prod.mk.inj this).2
     rw [← hEq]; exact hND1'
-  have hScs2_on_st1 : PsSaveableOnJvmHeap st1.jvmHeap scsAddr2 csId2 idVal2 id2? name2? desc2? gen2 wasAuto2 pcIdVal2 := by
-    rcases hScs2 with ⟨mdAddr2, hS2, hM2, hId2, hBound2⟩
+  have hScs2_on_st1 : PsSaveableOnJvmHeap st1.jvmHeap scsAddr2 csId2 .null none name2? desc2? gen2 wasAuto2 pcIdVal2 := by
+    rcases hScs2 with ⟨mdAddr2, hS2, hM2, _, _⟩
     have hltS2 := Jvm.jvmHeap_get?_some_lt hS2
     have hltM2 := Jvm.jvmHeap_get?_some_lt hM2
     refine ⟨mdAddr2,
       by rw [hGet1 scsAddr2 hltS2]; exact hS2,
-      by rw [hGet1 mdAddr2 hltM2]; exact hM2, ?_, fun a ha => by have := hBound2 a ha; omega⟩
-    cases idVal2 with
-    | null => exact hId2
-    | heapRef a =>
-      have hGetA' : st1.jvmHeap.objects.toList[a]? = jh0.objects.toList[a]? := by
-        simpa [Jvm.JvmHeap.get?] using hGet1 a (hBound2 a rfl)
-      simpa [getOptBoxedId?, Jvm.JvmHeap.readField?, hGetA'] using hId2
-    | _ => simp [getOptBoxedId?] at hId2
+      by rw [hGet1 mdAddr2 hltM2]; exact hM2, rfl, fun _ ha => by cases ha⟩
   have hLines2Eq : st1.heap.getCellStateLines csId2 = hp0.getCellStateLines csId2 := by
     rw [hHp1]; rfl
-  -- Step 2: 2nd `autosaveCellState`
+  have hCid1NoOv : st1.heap.nextCellStateId.toNat + 1 < 2 ^ 64 := by
+    rw [hHp1]; dsimp only [DataHeap.upsertDbCellState]
+    change (hp0.nextCellStateId.toNat + 1) % 2 ^ 64 + 1 < 2 ^ 64
+    rw [Nat.mod_eq_of_lt (by omega)]; omega
+  -- Step 2: 2nd `autosaveCellState` (`id = null`)
   rcases autosaveCellState_preserves_noDanglingFilePaths (wf := wf) (rf := rf) (af := af)
-      (cf := cf) (pf := pf) (outerFuel := 40) hRepo1 hScs2_on_st1 hWf1 hNoDang1
+      (cf := cf) (pf := pf) (outerFuel := 40) hRepo1 hScs2_on_st1 hWf1 hNoDang1 hCid1NoOv
       (by rw [hLines2Eq]; exact hNoNl2) (by rw [hLines2Eq]; exact hLen2)
       (by rw [hLines2Eq]; exact hWfFuel2) hAfFuel (by decide) with
     ⟨st2, boxAddr2, hRun2, _, hRepo2, hWf2, hNoDang2, hPc2, hFile2, hRecent2⟩
@@ -8061,13 +8943,13 @@ theorem autosave_then_prune_then_getAutosaved_exact_roundtrip
   have hLid2 : st2.heap.nextListId + 1 < 2 ^ 32 := by rw [hHp2, hHp1]; exact hLid0
   have hFuel2 : psPruneInnerFuel st2.heap ≤ pf := by
     have hDbLen : st2.heap.dbCellStates.length = hp0.dbCellStates.length + 2 := by
-      rw [hHp2, hHp1]; simp
+      rw [hHp2, hHp1]; simp [DataHeap.upsertDbCellState]
     have hFilesLen1 : st1.heap.files.length ≤ hp0.files.length + 1 := by
-      rw [hHp1]; simp only [List.length_cons]
+      rw [hHp1]; dsimp only [DataHeap.upsertDbCellState]; simp only [List.length_cons]
       have := List.length_filter_le (fun (x : HeapFileRec) => x.path != s!"/data/AutosavedCellStates/uuid-{hp0.nextUuid}.rle") hp0.files
       omega
     have hFilesLen2 : st2.heap.files.length ≤ hp0.files.length + 2 := by
-      rw [hHp2]; simp only [List.length_cons]
+      rw [hHp2]; dsimp only [DataHeap.upsertDbCellState]; simp only [List.length_cons]
       have := List.length_filter_le (fun (x : HeapFileRec) => x.path != s!"/data/AutosavedCellStates/uuid-{st1.heap.nextUuid}.rle") st1.heap.files
       omega
     unfold psPruneInnerFuel at hPfFuel ⊢
@@ -8087,9 +8969,8 @@ theorem autosave_then_prune_then_getAutosaved_exact_roundtrip
   -- Step 4: `getAutosavedCellState()` on `st3`
   let rel2 := s!"AutosavedCellStates/uuid-{st1.heap.nextUuid}.rle"
   let full2 := s!"/data/AutosavedCellStates/uuid-{st1.heap.nextUuid}.rle"
-  let nextCid1 : UInt64 := if id1?.isSome then hp0.nextCellStateId else hp0.nextCellStateId + 1
-  have hCid1Eq : st1.heap.nextCellStateId = nextCid1 := by rw [hHp1]
-  let savedId2 : UInt64 := id2?.getD nextCid1
+  have hCid1Eq : st1.heap.nextCellStateId = hp0.nextCellStateId + 1 := by rw [hHp1]; rfl
+  let savedId2 : UInt64 := hp0.nextCellStateId + 1
   let row2 : DbCellStateRec := {
     id := savedId2, name := name2?, description := desc2?, formatExtension := some "rle",
     serializedCellState := none, serializedCellStateFile := some rel2,
@@ -8099,7 +8980,9 @@ theorem autosave_then_prune_then_getAutosaved_exact_roundtrip
   have hRecent3 : psMostRecentAutosaved st3.heap = some (st1.heap.nextDbCellStateRef, row2) := by
     rw [hRecentRet3'.1]; exact hRecent2'
   have hFile3 : st3.heap.findFile? (resolvePathStr psBasePath rel2) =
-      some { path := full2, lines := hp0.getCellStateLines csId2, lastModMs? := some st1.heap.clockNowMs } := by
+      some { path := full2, lines := hp0.getCellStateLines csId2,
+             dir := psAutosaveDir, relPath := s!"uuid-{st1.heap.nextUuid}.rle",
+             lastModMs? := some st1.heap.clockNowMs } := by
     rw [hRecentRet3'.2 st1.heap.nextDbCellStateRef row2 rel2 hRecent2' rfl]
     rw [ps_resolve_autosave_path st1.heap.nextUuid]
     simpa [hLines2Eq, full2] using hFile2
@@ -8128,23 +9011,163 @@ theorem autosave_then_prune_then_getAutosaved_exact_roundtrip
     exact hNoDang3 entry hRow rp hCol
   · -- `psPatternCollectionRows` preserved across all 4 steps
     have hPc1 : psPatternCollectionRows st1.heap = psPatternCollectionRows hp0 := by
-      rw [hHp1]; simp [psPatternCollectionRows, List.filter_append]
+      rw [hHp1]; simp [psPatternCollectionRows, DataHeap.upsertDbCellState, List.filter_append]
     rw [show psPatternCollectionRows st4.heap = psPatternCollectionRows st3.heap by rw [hHp4]; rfl,
       hPcRet3'.1, hPc2, hPc1]
   · -- Exact latest `SaveableCellState` recovered
     simpa [hRoundtrip3, row2, savedId2] using hScs4
 
-/-! ### Concrete Non-Vacuity Witness (Instantiating Master Theorem 3 at `csRepoHooks` Fuels) -/
+/-- **Master Theorem 3b (End-to-End `UPDATE` Existing Max-ID Autosave → Prune → Restore Safety)**:
+Starting from ANY well-formed database+filesystem state `hp0` where `(targetRid, oldRow)` is the
+current max-id autosaved non-pattern-collection row (`psMostRecentAutosaved hp0 = some (targetRid, oldRow)`
+and `oldRow.patternCollectionId = none`), executing:
+1. `CellStateRepositoryImpl.autosaveCellState` with `id = some oldRow.id` (SQLite `UPDATE` in-place),
+2. `CellStateRepositoryImpl.pruneUnusedAutosavedCellStates(maxAge)` (which genuinely inspects the
+   newly written file in `dir = "/data/AutosavedCellStates"` and retains it while cleaning any
+   stale superseded/orphan autosave files),
+3. `CellStateRepositoryImpl.getAutosavedCellState()`
+preserves `NoDanglingFilePaths`, `NoOrphanAutosaveFiles maxAge`, `MostRecentAutosaveRetained`,
+`PatternCollectionEntriesRetained`, and recovers the **EXACT** updated `SaveableCellState`! -/
+theorem autosave_update_then_prune_then_getAutosaved_roundtrip
+    {wf rf af cf pf repoAddr scsAddr csId targetRid : Nat}
+    {idVal pcIdVal : DataVal} {oldRow : DbCellStateRec}
+    {name? desc? : Option String} {gen maxAge : UInt64} {wasAuto : Bool}
+    {jh0 : Jvm.JvmHeap DataExt} {hp0 : DataHeap}
+    (hRepo0 : PsRepoOnJvmHeap jh0 repoAddr)
+    (hScs : PsSaveableOnJvmHeap jh0 scsAddr csId idVal (some oldRow.id) name? desc? gen wasAuto pcIdVal)
+    (hWf0 : PsHeapWellFormed hp0)
+    (hNoDang0 : NoDanglingFilePaths hp0)
+    (hRecent0 : psMostRecentAutosaved hp0 = some (targetRid, oldRow))
+    (hNotPc0 : oldRow.patternCollectionId = none)
+    (hNoFail0 : hp0.deserFails = false)
+    (hRoundtrip : hp0.findCellStateByLines (hp0.getCellStateLines csId) = csId)
+    (hNoNl : ∀ s ∈ hp0.getCellStateLines csId, s ≠ "\n")
+    (hLen : (hp0.getCellStateLines csId).length < 2 ^ 31)
+    (hLid0 : hp0.nextListId + 1 < 2 ^ 32)
+    (hWfFuel : psWriteInnerFuel (hp0.getCellStateLines csId).length ≤ wf)
+    (hRfFuel : 85 ≤ rf)
+    (hAfFuel : 92 ≤ af)
+    (hCfFuel : 105 ≤ cf)
+    (hPfFuel : psPruneInnerFuel hp0 + 180 ≤ pf) :
+    ∃ st1 st2 st3 boxAddr restoredScsAddr restoredIdBoxAddr,
+      Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) 40
+        CellStateRepositoryImpl_autosaveCellState_prog 0
+        CellStateRepositoryImpl_autosaveCellState_prog
+        (initDataJvmState [(0, .heapRef repoAddr), (1, .heapRef scsAddr), (2, .ext (.continuation 0))] hp0 jh0) =
+        some (.heapRef boxAddr, st1) ∧
+      Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) 40
+        CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_prog 0
+        CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_prog
+        (initDataJvmState [(0, .heapRef repoAddr), (1, .i64 maxAge), (3, .ext (.continuation 0))]
+          st1.heap st1.jvmHeap) =
+        some (.boxedBool true, st2) ∧
+      Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) 60
+        CellStateRepositoryImpl_getAutosavedCellState_prog 0
+        CellStateRepositoryImpl_getAutosavedCellState_prog
+        (initDataJvmState [(0, .heapRef repoAddr), (1, .ext (.continuation 0))]
+          st2.heap st2.jvmHeap) =
+        some (.heapRef restoredScsAddr, st3) ∧
+      NoDanglingFilePaths st1.heap ∧
+      NoDanglingFilePaths st2.heap ∧
+      NoDanglingFilePaths st3.heap ∧
+      NoOrphanAutosaveFiles maxAge st2.heap ∧
+      MostRecentAutosaveRetained st1.heap st2.heap ∧
+      PatternCollectionEntriesRetained st1.heap st2.heap ∧
+      psPatternCollectionRows st3.heap = psPatternCollectionRows hp0 ∧
+      PsSaveableOnJvmHeap st3.jvmHeap restoredScsAddr csId (.heapRef restoredIdBoxAddr)
+        (some oldRow.id) name? desc? gen true .null := by
+  have hInAutos : (targetRid, oldRow) ∈ hp0.dbCellStates.filter (fun p => p.2.wasAutosaved) :=
+    ps_mem_of_maxByCellStateId?_eq_some hRecent0
+  have hTargetMem : (targetRid, oldRow) ∈ hp0.dbCellStates := (List.mem_filter.mp hInAutos).1
+  have hTargetAuto : oldRow.wasAutosaved = true := (List.mem_filter.mp hInAutos).2
+  rcases autosaveCellState_update_existing_preserves_invariants (wf := wf) (rf := rf) (af := af)
+      (cf := cf) (pf := pf) (outerFuel := 40) hRepo0 hScs hWf0 hNoDang0 hTargetMem rfl hTargetAuto
+      hNotPc0 hNoNl hLen hWfFuel hAfFuel (by decide) with
+    ⟨st1, boxAddr, hRun1, _, hRepo1, hWf1, hNoDang1, hPc1, hFile1, _, hRecent1⟩
+  rcases ps_autosaveCellState_exec (wf := wf) (rf := rf) (af := af) (cf := cf) (pf := pf)
+      (outerFuel := 40) hRepo0 hScs hWf0 hNoNl hLen hWfFuel hAfFuel (by decide) with
+    ⟨st1', _, _, _, hRun1', _, _, _, _, hHp1'⟩
+  have hSt1Eq : st1 = st1' := by
+    have := Option.some.inj (hRun1.symm.trans hRun1'); exact (Prod.mk.inj this).2
+  have hHp1 := hHp1'
+  rw [← hSt1Eq] at hHp1
+  have hLid1 : st1.heap.nextListId + 1 < 2 ^ 32 := by rw [hHp1]; exact hLid0
+  have hFuel1 : psPruneInnerFuel st1.heap ≤ pf := by
+    have hDbLen : st1.heap.dbCellStates.length = hp0.dbCellStates.length := by
+      rw [hHp1]; simp [DataHeap.upsertDbCellState]
+    have hFilesLen : st1.heap.files.length ≤ hp0.files.length + 1 := by
+      rw [hHp1]; dsimp only [DataHeap.upsertDbCellState]; simp only [List.length_cons]
+      have := List.length_filter_le (fun (x : HeapFileRec) => x.path != s!"/data/AutosavedCellStates/uuid-{hp0.nextUuid}.rle") hp0.files
+      omega
+    unfold psPruneInnerFuel at hPfFuel ⊢
+    omega
+  rcases pruneUnusedAutosavedCellStates_preserves_noDanglingFilePaths (wf := wf) (rf := rf)
+      (af := af) (cf := cf) (pf := pf) (outerFuel := 40) (maxAge := maxAge)
+      hRepo1 hWf1 hNoDang1 hLid1 hFuel1 (by decide) with
+    ⟨st2, hRun2, hRepo2, hWf2, hNoDang2, hNoOrph2, _⟩
+  rcases pruneUnusedAutosavedCellStates_preserves_mostRecent_and_patternCollections (wf := wf) (rf := rf)
+      (af := af) (cf := cf) (pf := pf) (outerFuel := 40) (maxAge := maxAge)
+      hRepo1 hWf1 hLid1 hFuel1 (by decide) with
+    ⟨st2', hRun2', _, _, _, hRecentRet2', hPcRet2'⟩
+  have hSt2Eq : st2' = st2 := by
+    have := Option.some.inj (hRun2'.symm.trans hRun2); exact (Prod.mk.inj this).2
+  subst st2'
+  let rel1 := s!"AutosavedCellStates/uuid-{hp0.nextUuid}.rle"
+  let full1 := s!"/data/AutosavedCellStates/uuid-{hp0.nextUuid}.rle"
+  let updatedRow : DbCellStateRec := {
+    id := oldRow.id, name := name?, description := desc?, formatExtension := some "rle",
+    serializedCellState := none, serializedCellStateFile := some rel1,
+    generation := gen, wasAutosaved := true, patternCollectionId := none }
+  have hRecent1' : psMostRecentAutosaved st1.heap = some (targetRid, updatedRow) := by
+    rw [hRecent1, hRecent0]
+    dsimp only [Option.map]
+    rw [beq_self_eq_true]
+    rfl
+  have hRecent2 : psMostRecentAutosaved st2.heap = some (targetRid, updatedRow) := by
+    rw [hRecentRet2'.1]; exact hRecent1'
+  have hFile2 : st2.heap.findFile? (resolvePathStr psBasePath rel1) =
+      some { path := full1, lines := hp0.getCellStateLines csId,
+             dir := psAutosaveDir, relPath := s!"uuid-{hp0.nextUuid}.rle",
+             lastModMs? := some hp0.clockNowMs } := by
+    rw [hRecentRet2'.2 targetRid updatedRow rel1 hRecent1' rfl]
+    rw [ps_resolve_autosave_path hp0.nextUuid]
+    exact hFile1
+  have hNoFail2 : st2.heap.deserFails = false := by
+    rcases ps_pruneUnusedAutosavedCellStates_exec (wf := wf) (rf := rf) (af := af) (cf := cf)
+        (pf := pf) (outerFuel := 40) (maxAge := maxAge) hRepo1 hWf1 hLid1 hFuel1 (by decide) with
+      ⟨st2'', _, _, _, _, _, hRun2'', _, hHp2''⟩
+    have hEq : st2 = st2'' := by
+      have := Option.some.inj (hRun2.symm.trans hRun2''); exact (Prod.mk.inj this).2
+    rw [hEq, hHp2'', hHp1]; exact hNoFail0
+  have hRoundtrip2 : st2.heap.findCellStateByLines (hp0.getCellStateLines csId) = csId := by
+    rcases ps_pruneUnusedAutosavedCellStates_exec (wf := wf) (rf := rf) (af := af) (cf := cf)
+        (pf := pf) (outerFuel := 40) (maxAge := maxAge) hRepo1 hWf1 hLid1 hFuel1 (by decide) with
+      ⟨st2'', _, _, _, _, _, hRun2'', _, hHp2''⟩
+    have hEq : st2 = st2'' := by
+      have := Option.some.inj (hRun2.symm.trans hRun2''); exact (Prod.mk.inj this).2
+    rw [hEq, hHp2'', hHp1]; exact hRoundtrip
+  rcases ps_getAutosavedCellState_exec (wf := wf) (rf := rf) (af := af) (cf := cf) (pf := pf)
+      (outerFuel := 60) hRepo2 hWf2 hRecent2 rfl rfl hFile2 hNoFail2 hRfFuel hCfFuel (by decide) with
+    ⟨st3, restoredScsAddr, restoredIdBoxAddr, _, _, hRun3, hScs3, _, hHp3⟩
+  refine ⟨st1, st2, st3, boxAddr, restoredScsAddr, restoredIdBoxAddr,
+    hRun1, hRun2, hRun3, hNoDang1, hNoDang2, ?_, hNoOrph2, hRecentRet2', hPcRet2', ?_, ?_⟩
+  · intro entry hRow rp hCol; rw [hHp3] at hRow ⊢; exact hNoDang2 entry hRow rp hCol
+  · rw [show psPatternCollectionRows st3.heap = psPatternCollectionRows st2.heap by rw [hHp3]; rfl,
+      hPcRet2'.1, hPc1]
+  · simpa [hRoundtrip2, updatedRow] using hScs3
+
+/-! ### Concrete Non-Vacuity Witness (Instantiating Master Theorem 3) -/
 
 /-- Concrete end-to-end non-vacuity witness instantiating
-`autosave_then_prune_then_getAutosaved_exact_roundtrip` at the exact production fuel bounds of
-`csRepoHooks` (`wf = 350`, `rf = 260`, `af = 200`, `cf = 260`, `pf = 1000`):
+`autosave_then_prune_then_getAutosaved_exact_roundtrip` at fuels
+(`wf = 350`, `rf = 260`, `af = 200`, `cf = 260`, `pf = 1500`):
 Starting with an existing pattern-collection entry (`patternCollectionId = some 7`, file at
 `/data/PatternCollections/glider.rle`) PLUS an unreferenced stale orphan autosave file
 (`/data/AutosavedCellStates/stale.rle`, older than `maxAge = 1000`), executing:
 1. real lifted `autosaveCellState` (1st save: `csId = 1`, gen `10`),
 2. real lifted `autosaveCellState` (2nd save: `csId = 2`, gen `20`),
-3. real lifted `pruneUnusedAutosavedCellStates(1000)`,
+3. real lifted `pruneUnusedAutosavedCellStates(1000)` (which genuinely iterates over BOTH newly
+   autosaved files in `dir = "/data/AutosavedCellStates"` AND `stale.rle`, deleting ONLY `stale.rle`!),
 4. real lifted `getAutosavedCellState()`
 succeeds with zero dangling file paths, zero orphan stale autosave files, preserved pattern
 collection entry, and exact `SaveableCellState` recovery (`csId = 2`, `id = some 101`, `gen = 20`,
@@ -8225,6 +9248,8 @@ theorem concrete_autosave_prune_restore_witness :
     persistedPath := rfl
     dbKeysUnique := by decide
     dbKeysBound := fun e he => by simp [hp0] at he; rcases he with ⟨rfl, rfl⟩; decide
+    dbIdsUnique := by decide
+    dbIdsBound := fun e he => by simp [hp0] at he; rcases he with ⟨rfl, rfl⟩; decide
     filePathsUnique := by decide
     autosaveDirNotFile := fun f hf => by
       simp [hp0] at hf; rcases hf with rfl | rfl <;> decide
@@ -8259,9 +9284,10 @@ theorem concrete_autosave_prune_restore_witness :
             rw [hPfx, hRhs] at hL
             exact String.ext (List.append_cancel_left hL.symm)
         subst hRp; rfl
-    nonAutosavedOutsideAutosaveDir := fun e he _ rp hCol f hf hPath => by
+    nonAutosavedOutsideAutosaveDir := fun e he _ rp hCol => by
       simp [hp0] at he; rcases he with ⟨rfl, rfl⟩
       simp only [Option.some.injEq] at hCol; subst hCol
+      refine ⟨by decide, fun f hf hPath => ?_⟩
       simp [hp0] at hf
       rcases hf with rfl | rfl
       · decide
@@ -8272,10 +9298,73 @@ theorem concrete_autosave_prune_restore_witness :
     simp only [Option.some.injEq] at hCol; subst hCol; decide
   exact autosave_then_prune_then_getAutosaved_exact_roundtrip
     (wf := 350) (rf := 260) (af := 200) (cf := 260) (pf := 1500) (maxAge := 1000)
-    hRepo hScs1 hScs2 hWf hNoDang rfl rfl
+    hRepo hScs1 hScs2 hWf hNoDang (by decide) rfl rfl
     (fun s hs => by simp [hp0, DataHeap.getCellStateLines] at hs; subst hs; decide)
     (fun s hs => by simp [hp0, DataHeap.getCellStateLines] at hs; subst hs; decide)
     (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+
+/-! ### Section D: Clock Skew / Future-Dated File Retention (Signed 64-Bit `Instant`/`Duration`) -/
+
+/-- **Future-Dated File Retention Theorem (Clock Skew Safety)**:
+Executing the real lifted JVM bytecode of `CellStateRepositoryImpl.pruneUnusedAutosavedCellStates(maxAge)`
+on ANY well-formed database+filesystem state `hp` with non-negative 64-bit timestamps
+(`hp.clockNowMs.toNat < 2 ^ 63`, `maxAge.toNat < 2 ^ 63`):
+For ANY file `f ∈ hp.files` whose modification timestamp is in the future (`f.lastModMs? = some m`,
+`m.toNat < 2 ^ 63`, `hp.clockNowMs < m`), even if `f` is unreferenced inside `AutosavedCellStates`,
+signed 64-bit `Instant.minus` yields a negative duration (`pruningTimestamp - lastModifiedTime < 0 ≤ maxAge`),
+so `Duration.compareTo` returns `-1` and `pruneUnusedAutosavedCellStates` **RETAINS** `f` intact! -/
+theorem pruneUnusedAutosavedCellStates_retains_future_dated_files
+    {wf rf af cf pf outerFuel repoAddr : Nat}
+    {maxAge : UInt64} {jh : Jvm.JvmHeap DataExt} {hp : DataHeap}
+    (hRepo : PsRepoOnJvmHeap jh repoAddr)
+    (hWf : PsHeapWellFormed hp)
+    (hNowSigned : hp.clockNowMs.toNat < 2 ^ 63)
+    (hMaxSigned : maxAge.toNat < 2 ^ 63)
+    (hLid : hp.nextListId + 1 < 2 ^ 32)
+    (hInnerFuel : psPruneInnerFuel hp ≤ pf)
+    (hOuterFuel : 38 ≤ outerFuel) :
+    ∃ endSt,
+      Jvm.runJvmResFast (psRepoHooks wf rf af cf pf) outerFuel
+        CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_prog 0
+        CellStateRepositoryImpl_pruneUnusedAutosavedCellStates_prog
+        (initDataJvmState [(0, .heapRef repoAddr), (1, .i64 maxAge), (3, .ext (.continuation 0))] hp jh) =
+        some (.boxedBool true, endSt) ∧
+      ∀ f ∈ hp.files, ∀ m : UInt64,
+        f.lastModMs? = some m →
+        m.toNat < 2 ^ 63 →
+        hp.clockNowMs < m →
+        f ∈ endSt.heap.files ∧
+        endSt.heap.findFile? f.path = some f ∧
+        (f.path ∉ hp.deletedPaths → f.path ∉ endSt.heap.deletedPaths) := by
+  rcases ps_pruneUnusedAutosavedCellStates_exec (wf := wf) (rf := rf) (af := af) (cf := cf)
+      (pf := pf) (outerFuel := outerFuel) hRepo hWf hLid hInnerFuel hOuterFuel with
+    ⟨endSt, _, _, _, _, _, hRun, _, hHp⟩
+  refine ⟨endSt, hRun, fun f hf m hMod hmSigned hFuture => ?_⟩
+  have hNotDel : psShouldDeleteFile hp maxAge f = false := by
+    unfold psShouldDeleteFile
+    have hSlt : i64Slt maxAge (hp.clockNowMs - f.lastModMs?.getD hp.clockNowMs) = false := by
+      rw [hMod]; exact ps_i64Slt_future_false hNowSigned hmSigned hMaxSigned hFuture
+    simp [hSlt]
+  have hInEnd : f ∈ endSt.heap.files := by
+    rw [hHp]; exact List.mem_filter.mpr ⟨hf, by simp [hNotDel]⟩
+  have hFindEnd : endSt.heap.findFile? f.path = some f := by
+    rw [hHp]
+    exact ps_findFile?_filter_preserved hWf.filePathsUnique (ps_find?_of_mem_nodup hWf.filePathsUnique hf)
+      (by simp [hNotDel])
+  refine ⟨hInEnd, hFindEnd, fun hNotOld hInDel => ?_⟩
+  rw [hHp] at hInDel
+  rcases List.mem_append.mp hInDel with hNewDel | hOldDel
+  · rcases List.mem_map.mp (List.mem_reverse.mp hNewDel) with ⟨g, hgFilt, hgPath⟩
+    rcases List.mem_filter.mp hgFilt with ⟨hgMem, hgDel⟩
+    have hEq : g = f := by
+      have hgF := ps_find?_of_mem_nodup hWf.filePathsUnique hgMem
+      have hfF := ps_find?_of_mem_nodup hWf.filePathsUnique hf
+      rw [hgPath] at hgF
+      exact Option.some.inj (hgF.symm.trans hfF)
+    subst hEq
+    rw [hNotDel] at hgDel
+    cases hgDel
+  · exact hNotOld hOldDel
 
 end Data.KotlinJvmVerification

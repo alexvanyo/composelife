@@ -143,7 +143,7 @@ def parse_closed_world_manifest(repo_root: pathlib.Path) -> dict[str, tuple[str,
     entries: dict[str, tuple[str, ...]] = {}
     for match in re.finditer(r'\(\s*"([A-Za-z0-9_$/-]+)"\s*,\s*\[([^\]]*)\]\s*\)', stripped, re.S):
         supertype = match.group(1)
-        impls = tuple(sorted(set(re.findall(r'"([A-Za-z0-9_$/-]+)"', match.group(2)))))
+        impls = tuple(sorted(set(re.findall(r'"([A-Za-z0-9_$/#-]+)"', match.group(2)))))
         if impls:
             entries[supertype] = impls
     return entries
@@ -458,7 +458,7 @@ def audit_module(
                 project_cross_module[site] = (tuple(other_owners), has_dep)
             else:
                 cw_impls = closed_world_manifest.get(site.cls)
-                if cw_impls and all(impl in all_lifted_project_classes for impl in cw_impls):
+                if cw_impls and all(impl.split("#", 1)[0] in all_lifted_project_classes for impl in cw_impls):
                     project_closed_world[site] = cw_impls
                 else:
                     project_unverified.add(site)

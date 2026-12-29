@@ -28,6 +28,12 @@ internal data class JvmMethodSignature(
 
 internal data class JvmFieldSignature(val name: String, val descriptor: String, val isStatic: Boolean)
 
+internal data class JvmSamProxySite(
+    val samInterfaceInternalName: String,
+    val implOwnerInternalName: String,
+    val implMethodName: String,
+)
+
 internal data class ParsedClassSignatures(
     val thisInternalName: String,
     val superInternalName: String?,
@@ -35,6 +41,8 @@ internal data class ParsedClassSignatures(
     val isInterfaceOrAbstract: Boolean,
     val fields: List<JvmFieldSignature>,
     val methods: List<JvmMethodSignature>,
+    val samProxySites: List<JvmSamProxySite> = emptyList(),
+    val usesReflectProxy: Boolean = false,
 )
 
 private const val CLASS_MAGIC = 0xCAFEBABE.toInt()
@@ -130,27 +138,22 @@ internal fun parseClassMethodSignatures(classBytes: ByteArray): ParsedClassSigna
     input.readUnsignedShort() // major_version
 
     val cpCount = input.readUnsignedShort()
-    val utf8 = arrayOfNulls<String>(cpCount)
-    val classNameIndex = IntArray(cpCount)
-    readConstantPool(input, cpCount, utf8, classNameIndex)
-
-    fun resolveClass(cpIdx: Int): String? {
-        if (cpIdx <= 0 || cpIdx >= classNameIndex.size) return null
-        val nameIdx = classNameIndex[cpIdx]
-        return if (nameIdx in utf8.indices) utf8[nameIdx] else null
-    }
+    val cp = readConstantPool(input, cpCount)
 
     val accessFlags = input.readUnsignedShort()
-    val thisName = resolveClass(input.readUnsignedShort()).orEmpty()
-    val superName = resolveClass(input.readUnsignedShort())
+    val thisName = cp.resolveClass(input.readUnsignedShort()).orEmpty()
+    val superName = cp.resolveClass(input.readUnsignedShort())
 
     val ifaceCount = input.readUnsignedShort()
     val interfaces = List(ifaceCount) {
-        resolveClass(input.readUnsignedShort())
+        cp.resolveClass(input.readUnsignedShort())
     }.filterNotNull()
 
-    val fields = readFields(input, utf8)
-    val methods = readMethods(input, utf8)
+    val fields = readFields(input, cp.utf8)
+    val methods = readMethods(input, cp.utf8)
+    val bootstrapMethods = readBootstrapMethods(input, cp.utf8)
+    val samProxySites = cp.extractSamProxySites(bootstrapMethods)
+    val usesReflectProxy = cp.detectReflectProxyUsage()
     return ParsedClassSignatures(
         thisInternalName = thisName,
         superInternalName = superName,
@@ -158,11 +161,106 @@ internal fun parseClassMethodSignatures(classBytes: ByteArray): ParsedClassSigna
         isInterfaceOrAbstract = (accessFlags and (ACC_INTERFACE or ACC_ABSTRACT)) != 0,
         fields = fields,
         methods = methods,
+        samProxySites = samProxySites,
+        usesReflectProxy = usesReflectProxy,
     )
 }
 
+private class ConstantPoolData(
+    val utf8: Array<String?>,
+    val classNameIndex: IntArray,
+    val memberRefClassIndex: IntArray,
+    val memberRefNatIndex: IntArray,
+    val natNameIndex: IntArray,
+    val natDescIndex: IntArray,
+    val methodHandleRefIndex: IntArray,
+    val invokeDynamicBsmIndex: IntArray,
+    val invokeDynamicNatIndex: IntArray,
+) {
+    fun resolveClass(cpIdx: Int): String? {
+        if (cpIdx <= 0 || cpIdx >= classNameIndex.size) return null
+        val nameIdx = classNameIndex[cpIdx]
+        return if (nameIdx in utf8.indices) utf8[nameIdx] else null
+    }
+
+    fun resolveUtf8(cpIdx: Int): String? = if (cpIdx in utf8.indices) utf8[cpIdx] else null
+
+    fun resolveMemberRef(cpIdx: Int): Triple<String, String, String>? {
+        val validMember = cpIdx > 0 && cpIdx < memberRefClassIndex.size
+        val cls = if (validMember) resolveClass(memberRefClassIndex[cpIdx]) else null
+        val natIdx = if (validMember) memberRefNatIndex[cpIdx] else 0
+        val validNat = natIdx > 0 && natIdx < natNameIndex.size
+        val name = if (validNat) resolveUtf8(natNameIndex[natIdx]) else null
+        val desc = if (validNat) resolveUtf8(natDescIndex[natIdx]) else null
+        return if (cls != null && name != null && desc != null) Triple(cls, name, desc) else null
+    }
+
+    fun resolveMethodHandleTarget(cpIdx: Int): Triple<String, String, String>? =
+        if (cpIdx > 0 && cpIdx < methodHandleRefIndex.size) resolveMemberRef(methodHandleRefIndex[cpIdx]) else null
+
+    fun extractSamProxySites(bootstrapMethods: List<BootstrapMethodEntry>): List<JvmSamProxySite> =
+        if (bootstrapMethods.isEmpty()) {
+            emptyList()
+        } else {
+            invokeDynamicBsmIndex.indices.mapNotNull { i ->
+                resolveSamProxySite(i, bootstrapMethods)
+            }.distinct()
+        }
+
+    private fun resolveSamProxySite(index: Int, bootstrapMethods: List<BootstrapMethodEntry>): JvmSamProxySite? {
+        val bsmIdx = invokeDynamicBsmIndex[index]
+        val bsm = bootstrapMethods.getOrNull(bsmIdx)
+        val bsmTarget = bsm?.let { resolveMethodHandleTarget(it.bsmMethodHandleIndex) }
+        val isLambdaMetafactory = bsmTarget != null &&
+            bsmTarget.first == "java/lang/invoke/LambdaMetafactory" &&
+            (bsmTarget.second == "metafactory" || bsmTarget.second == "altMetafactory")
+        val natIdx = invokeDynamicNatIndex[index]
+        val callDesc = if (natIdx in natDescIndex.indices) resolveUtf8(natDescIndex[natIdx]) else null
+        val samInterface = parseReturnInternalName(callDesc)
+        val implTarget = if (isLambdaMetafactory && bsm.argIndices.size >= 2) {
+            resolveMethodHandleTarget(bsm.argIndices[1])
+        } else {
+            null
+        }
+        return if (samInterface != null && implTarget != null) {
+            JvmSamProxySite(
+                samInterfaceInternalName = samInterface,
+                implOwnerInternalName = implTarget.first,
+                implMethodName = implTarget.second,
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun parseReturnInternalName(methodDesc: String?): String? {
+        val returnType = methodDesc?.substringAfter(')', missingDelimiterValue = "").orEmpty()
+        return if (returnType.length > 2 && returnType.startsWith("L") && returnType.endsWith(";")) {
+            returnType.substring(1, returnType.length - 1)
+        } else {
+            null
+        }
+    }
+
+    fun detectReflectProxyUsage(): Boolean = memberRefClassIndex.indices.any { i ->
+        val ref = resolveMemberRef(i)
+        ref != null && ref.first == "java/lang/reflect/Proxy" && ref.second == "newProxyInstance"
+    }
+}
+
+private data class BootstrapMethodEntry(val bsmMethodHandleIndex: Int, val argIndices: IntArray)
+
 @Suppress("MagicNumber", "CyclomaticComplexMethod")
-private fun readConstantPool(input: DataInputStream, cpCount: Int, utf8: Array<String?>, classNameIndex: IntArray) {
+private fun readConstantPool(input: DataInputStream, cpCount: Int): ConstantPoolData {
+    val utf8 = arrayOfNulls<String>(cpCount)
+    val classNameIndex = IntArray(cpCount)
+    val memberRefClassIndex = IntArray(cpCount)
+    val memberRefNatIndex = IntArray(cpCount)
+    val natNameIndex = IntArray(cpCount)
+    val natDescIndex = IntArray(cpCount)
+    val methodHandleRefIndex = IntArray(cpCount)
+    val invokeDynamicBsmIndex = IntArray(cpCount) { -1 }
+    val invokeDynamicNatIndex = IntArray(cpCount)
     var i = 1
     while (i < cpCount) {
         when (val tag = input.readUnsignedByte()) {
@@ -170,7 +268,27 @@ private fun readConstantPool(input: DataInputStream, cpCount: Int, utf8: Array<S
 
             7 -> classNameIndex[i] = input.readUnsignedShort()
 
-            3, 4, 9, 10, 11, 12, 17, 18 -> input.skipNBytes(4)
+            9, 10, 11 -> {
+                memberRefClassIndex[i] = input.readUnsignedShort()
+                memberRefNatIndex[i] = input.readUnsignedShort()
+            }
+
+            12 -> {
+                natNameIndex[i] = input.readUnsignedShort()
+                natDescIndex[i] = input.readUnsignedShort()
+            }
+
+            15 -> {
+                input.readUnsignedByte() // reference_kind
+                methodHandleRefIndex[i] = input.readUnsignedShort()
+            }
+
+            18 -> {
+                invokeDynamicBsmIndex[i] = input.readUnsignedShort()
+                invokeDynamicNatIndex[i] = input.readUnsignedShort()
+            }
+
+            3, 4, 17 -> input.skipNBytes(4)
 
             5, 6 -> {
                 input.skipNBytes(8)
@@ -179,12 +297,42 @@ private fun readConstantPool(input: DataInputStream, cpCount: Int, utf8: Array<S
 
             8, 16, 19, 20 -> input.skipNBytes(2)
 
-            15 -> input.skipNBytes(3)
-
             else -> error("Unsupported JVM constant pool tag $tag at index $i")
         }
         i++
     }
+    return ConstantPoolData(
+        utf8 = utf8,
+        classNameIndex = classNameIndex,
+        memberRefClassIndex = memberRefClassIndex,
+        memberRefNatIndex = memberRefNatIndex,
+        natNameIndex = natNameIndex,
+        natDescIndex = natDescIndex,
+        methodHandleRefIndex = methodHandleRefIndex,
+        invokeDynamicBsmIndex = invokeDynamicBsmIndex,
+        invokeDynamicNatIndex = invokeDynamicNatIndex,
+    )
+}
+
+private fun readBootstrapMethods(input: DataInputStream, utf8: Array<String?>): List<BootstrapMethodEntry> {
+    val attrCount = input.readUnsignedShort()
+    var result: List<BootstrapMethodEntry> = emptyList()
+    repeat(attrCount) {
+        val nameIdx = input.readUnsignedShort()
+        val length = input.readInt().toLong() and 0xFFFFFFFFL
+        if (nameIdx in utf8.indices && utf8[nameIdx] == "BootstrapMethods") {
+            val numBsm = input.readUnsignedShort()
+            result = List(numBsm) {
+                val bsmRef = input.readUnsignedShort()
+                val numArgs = input.readUnsignedShort()
+                val args = IntArray(numArgs) { input.readUnsignedShort() }
+                BootstrapMethodEntry(bsmMethodHandleIndex = bsmRef, argIndices = args)
+            }
+        } else {
+            input.skipNBytes(length)
+        }
+    }
+    return result
 }
 
 private fun readFields(input: DataInputStream, utf8: Array<String?>): List<JvmFieldSignature> {

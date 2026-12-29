@@ -29,7 +29,35 @@ A verification task is only complete when:
    (plus verified `bv_check` LRAT certificate axioms `._native.bv_decide.ax_*` for bit-level proofs). No custom `axiom` declarations, `bv_decide`, or unverified assumptions.
 4. **Clean Compilation**: `lake build --wfail <Target>:static` succeeds with **0 warnings and 0 errors**.
 5. **JVM Bytecode & Test Verification Pass**: For modules with `kotlinBytecodeClassPaths` or `entries`, `./gradlew :<module>:verifyLeanJvmBytecode` passes (including `#audit_jvm_equiv_axioms`), and all `*VerificationTests` suites (`:lean-test-fixtures`) and unit tests pass via `./gradlew :<module>:check`.
-6. **Zero `project-unverified` Hooked Methods & 1:1 Module Alignment**: `python3 script/audit-lean-hooks.py --check-all` (and every module's `checkLeanHookedMethods` task) must pass with **`project-unverified = 0`** across all Lean modules. Always lift first-party classes in their own owning Gradle module (`kotlinBytecodeClassPaths`) rather than transitively via `dependencyBytecodeClassPaths` (reserved strictly for third-party JARs in `:lean-external-deps`), wire `leanDependencies` for all cross-module calls, and register closed-world interfaces/abstract classes in `desktop-app/lean/ComposeLife/DesktopApp/ClosedWorld.lean`.
+6. **Zero `project-unverified` Hooked Methods & 1:1 Module Alignment**: `python3 script/audit-lean-hooks.py --check-all` (and every module's `checkLeanHookedMethods` task) must pass with **`project-unverified = 0`** across all Lean modules. Always lift first-party classes in their own owning Gradle module (`kotlinBytecodeClassPaths`) rather than transitively via `dependencyBytecodeClassPaths` (reserved strictly for third-party JARs in `:lean-external-deps`), wire `leanDependencies` for all cross-module calls, and register closed-world interfaces/abstract classes (including `fun interface` SAM proxies) in `desktop-app/lean/ComposeLife/DesktopApp/ClosedWorld.lean`.
+7. **Anti-Proof-Theater & Soundness Gate**: New behavioral/master JVM bytecode theorems must pass `python3 script/audit-lean-soundness.py` and an independent read-only adversarial review (`research` subagent) checking every rule in the Anti-Proof-Theater Checklist below before committing.
+
+---
+
+## 🛡️ Anti-Proof-Theater & Soundness Checklist (Mandatory)
+
+Every JVM bytecode proof and hook must obey these rules (derived from adversarial audits):
+
+1. **No Synthetic Bytecode or Forged Concurrency Metadata**:
+   - **Never** hand-write `List JvmInstr` programs in `proofs/KotlinJvmEquiv/*.lean` to stand in for an unlifted class (e.g., `BaseDoubleCheck`). Lift the real `.class` file instead.
+   - **Never** forge or override `MtJvmState.volatileFields` / `finalFields` — always pass `KotlinJvmBytecode.volatileFields` and `KotlinJvmBytecode.finalFields` directly, and never call `wrapSynchronizedInstanceMethod` on a method absent from `KotlinJvmBytecode.synchronizedMethods`.
+2. **No Shadow-Model Substitutions**:
+   - A theorem claiming a property of class `C` must execute `C`'s real lifted `*_prog` (or consume a bytecode-discharged `Contract.lean` exported by `C`'s owning module), never a pure-Lean arithmetic re-implementation disconnected from JVM execution.
+   - Never let a downstream module hand-roll ad-hoc hooks for an upstream module (`:database` SQLite queries, `:filesystem` Okio paths, `:ui-mobile` `MeasurePolicy`); export one canonical `Contract.lean` from the owning module and consume it.
+3. **Two-Sided & Fault-Path Specifications**:
+   - Any guard, recomposition-skip, consent-gate, or fallback theorem must prove **both directions**: e.g., unchanged → skips **and** changing any parameter `k` / dirty bit / `defaultMask` → does *not* skip; unauthorized → blocked **and** authorized → invoked; normal path **and** real exception-handler (`catch`/`finally`) unwind path.
+   - Never assert `Jvm.runJvmRes ... = none` to "prove" an exception throw (indistinguishable from out-of-fuel or a broken hook) — always use `Jvm.runJvmResWithHandlers` and assert `some (.thrown ex, endSt)` with the exact exception class.
+4. **Faithful, Argument-Checking Hooks (No Oracle/Wildcard Shortcuts)**:
+   - Match exact JVM method descriptors (`desc`) on `stepInvokeStatic` / `stepInvokeVirtual` / `stepInvokeInterface` hooks (never `_` wildcard on `desc` where overloads exist).
+   - Never discard key input stack operands (`_ :: rest`) and return a pre-seeded oracle constant (e.g., ignoring `1200.dp`, `600`, `lerp(start, stop, p)`, `roundToInt(x)`, `buildQuadtreeBottomUp(cs)`, or `stepOneGen` lambda).
+   - Model external runtime semantics faithfully (SQLite `UPDATE ... WHERE id` & `ORDER BY id DESC`, Okio `Path.parent` & `dir`, Kotlin signed `Duration`, `Constraints.Infinity`, `Rect.translate` addition, `Float` `NaN` rejection, `IntOffset` component-wise 32-bit add) and validate external hooks against real JVM libraries via differential tests in `desktopTest`.
+   - Never overwrite post-execution heap fields or discard bytecode postconditions with `_` inside contract discharge wrappers.
+5. **Non-Vacuity, No Dead Binders, Honest Preconditions**:
+   - Provide a **concrete non-trivial witness** (`theorem *_concrete_witness`) for every master theorem carrying `Prop` hypotheses, proving every branch is constructively inhabited (e.g., normal mode as well as fallback mode).
+   - Never leave unused theorem parameters (`_tab`, unused `dir`, unreachable `traceEnabled` or dead body-side-effect counters on skip-only paths).
+   - Document every non-trivial precondition honestly in the docstring (e.g., `freeSpace > 0`, `c.minH ≤ minRowH`, `D + 2^k ≤ 29`), and file a GitHub issue when violating a precondition reveals a real production bug instead of hiding it silently.
+6. **Bytecode Mutation Sensitivity & Mandatory Adversarial Review**:
+   - Before committing any new major theorem wave, run a fresh read-only adversarial `research` subagent (zero shared proving context) to audit hooks against real Kotlin sources, check vacuity/coverage/overstated docstrings, and verify that mutating key branches/constants in the lifted bytecode would break the proofs. Fix all Critical/Moderate findings before pushing.
 
 ---
 

@@ -57,11 +57,15 @@ object JvmClosedWorldInterfaceAuditor {
         """\(\s*"([A-Za-z0-9_$/-]+)"\s*,\s*\[([^\]]*)\]\s*\)""",
     )
 
-    private val quotedStringPattern = Regex(""""([A-Za-z0-9_$/\\-]+)"""")
+    private val quotedStringPattern = Regex(""""([A-Za-z0-9_$/\\#-]+)"""")
 
     private val gradleClassPathPattern = Regex(""""(com/alexvanyo/composelife/[^"]+)\.class"""")
 
     private val kotlinStringConcatPattern = Regex(""""\s*\+\s*"""")
+
+    private val kotlinLineCommentPattern = Regex("""//[^\n]*""")
+
+    private val kotlinBlockCommentPattern = Regex("""/\*[\s\S]*?\*/""")
 
     /**
      * Parses `("interface/Name", ["impl/One", "impl/Two"])` entries from a Lean closed-world
@@ -103,6 +107,7 @@ object JvmClosedWorldInterfaceAuditor {
             classPathEntries = classPathEntries,
             projectClassPrefix = projectClassPrefix,
             excludedPathSegments = excludedPathSegments,
+            repoRoot = repoRoot,
             sourceLabel = manifestFile.name,
         )
     }
@@ -117,19 +122,33 @@ object JvmClosedWorldInterfaceAuditor {
         classPathEntries: List<File>,
         projectClassPrefix: String = DEFAULT_PROJECT_PREFIX,
         excludedPathSegments: Set<String> = DEFAULT_EXCLUDED_SEGMENTS,
+        repoRoot: File? = null,
         sourceLabel: String = "closed-world manifest",
     ) {
         val scannedClasses = scanRuntimeProjectClasses(
             classPathEntries = classPathEntries,
             projectClassPrefix = projectClassPrefix,
             excludedPathSegments = excludedPathSegments,
+            repoRoot = repoRoot,
         )
         val concreteImplsBySupertype = buildConcreteImplIndex(scannedClasses)
         val failures = mutableListOf<String>()
+        val reflectProxyClasses = scannedClasses.values
+            .filter { it.usesReflectProxy }
+            .map { it.thisInternalName }
+            .sorted()
+        if (reflectProxyClasses.isNotEmpty()) {
+            failures.add(
+                "Detected `java.lang.reflect.Proxy.newProxyInstance` usage in scanned project classes " +
+                    "(incompatible with closed-world exhaustiveness): $reflectProxyClasses",
+            )
+        }
         for (entry in entries) {
             val actualConcrete = concreteImplsBySupertype[entry.interfaceInternalName].orEmpty()
             val unexpectedRuntimeImpls = (actualConcrete - entry.allowedImplementations).sorted()
-            val unliftedManifestImpls = (entry.allowedImplementations - liftedClasses).sorted()
+            val unliftedManifestImpls = entry.allowedImplementations
+                .filter { impl -> impl.substringBefore('#') !in liftedClasses }
+                .sorted()
             val staleManifestImpls = (entry.allowedImplementations - actualConcrete).sorted()
             if (unexpectedRuntimeImpls.isNotEmpty()) {
                 failures.add(
@@ -167,8 +186,13 @@ object JvmClosedWorldInterfaceAuditor {
         val lifted = LinkedHashSet<String>()
         val children = repoRoot.listFiles().orEmpty()
         for (child in children.filter(::isLeanModuleDir)) {
-            val text = File(child, "build.gradle.kts").readText().replace(kotlinStringConcatPattern, "")
-            for (match in gradleClassPathPattern.findAll(text)) {
+            val raw = File(child, "build.gradle.kts").readText()
+            val stripped = raw
+                .replace(kotlinBlockCommentPattern, "")
+                .replace(kotlinLineCommentPattern, "")
+                .replace(kotlinStringConcatPattern, "")
+            val leanBlock = extractLeanBlock(stripped) ?: continue
+            for (match in gradleClassPathPattern.findAll(leanBlock)) {
                 lifted.add(match.groupValues[1].replace("\\$", "$"))
             }
         }
@@ -179,10 +203,11 @@ object JvmClosedWorldInterfaceAuditor {
         classPathEntries: List<File>,
         projectClassPrefix: String,
         excludedPathSegments: Set<String>,
+        repoRoot: File?,
     ): Map<String, ParsedClassSignatures> {
         val classes = LinkedHashMap<String, ParsedClassSignatures>()
         for (entry in classPathEntries) {
-            if (!entry.exists() || isExcludedEntry(entry, excludedPathSegments)) continue
+            if (!entry.exists() || isExcludedEntry(entry, excludedPathSegments, repoRoot)) continue
             if (entry.isDirectory) {
                 scanClassDirectory(entry, projectClassPrefix, classes)
             } else if (entry.isFile && entry.name.endsWith(".jar")) {
@@ -192,9 +217,16 @@ object JvmClosedWorldInterfaceAuditor {
         return classes
     }
 
-    private fun isExcludedEntry(entry: File, excludedPathSegments: Set<String>): Boolean {
+    private fun isExcludedEntry(entry: File, excludedPathSegments: Set<String>, repoRoot: File?): Boolean {
         if (excludedPathSegments.isEmpty()) return false
-        val normalized = entry.absolutePath.replace('\\', '/')
+        val relPath = if (repoRoot != null) {
+            val rootPath = repoRoot.canonicalFile.toPath()
+            val entryPath = entry.canonicalFile.toPath()
+            if (entryPath.startsWith(rootPath)) rootPath.relativize(entryPath).toString() else entry.absolutePath
+        } else {
+            entry.absolutePath
+        }
+        val normalized = relPath.replace('\\', '/')
         val segments = normalized.split('/')
         return segments.any { seg ->
             seg in excludedPathSegments ||
@@ -254,9 +286,17 @@ object JvmClosedWorldInterfaceAuditor {
         val supersMemo = HashMap<String, Set<String>>(scannedClasses.size)
         val result = HashMap<String, MutableSet<String>>()
         for ((name, parsed) in scannedClasses) {
-            if (parsed.isInterfaceOrAbstract) continue
-            for (sup in collectAllSupertypes(name, directParents, supersMemo)) {
-                result.getOrPut(sup) { LinkedHashSet() }.add(name)
+            if (!parsed.isInterfaceOrAbstract) {
+                for (sup in collectAllSupertypes(name, directParents, supersMemo)) {
+                    result.getOrPut(sup) { LinkedHashSet() }.add(name)
+                }
+            }
+            for (sam in parsed.samProxySites) {
+                val proxyId = "${sam.implOwnerInternalName}#${sam.implMethodName}"
+                result.getOrPut(sam.samInterfaceInternalName) { LinkedHashSet() }.add(proxyId)
+                for (sup in collectAllSupertypes(sam.samInterfaceInternalName, directParents, supersMemo)) {
+                    result.getOrPut(sup) { LinkedHashSet() }.add(proxyId)
+                }
             }
         }
         return result
@@ -292,3 +332,26 @@ object JvmClosedWorldInterfaceAuditor {
 private fun isLeanModuleDir(dir: File): Boolean = dir.isDirectory && !dir.name.startsWith(".") &&
     File(dir, "build.gradle.kts").isFile &&
     File(dir, "lean").isDirectory
+
+private fun extractLeanBlock(gradleText: String): String? {
+    val match = Regex("""\blean\s*\{""").find(gradleText)
+    var result: String? = null
+    if (match != null) {
+        var depth = 0
+        var idx = match.range.last
+        while (idx < gradleText.length && result == null) {
+            when (gradleText[idx]) {
+                '{' -> depth++
+
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        result = gradleText.substring(match.range.first, idx + 1)
+                    }
+                }
+            }
+            idx++
+        }
+    }
+    return result
+}

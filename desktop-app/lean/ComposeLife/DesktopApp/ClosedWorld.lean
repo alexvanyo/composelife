@@ -181,6 +181,7 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardStateKt$rememberCellUniverseActionCardState$inlineNavigationState$1$1",
   ]),
   ("com/alexvanyo/composelife/navigation3/scene/SceneStrategy", [
+    "com/alexvanyo/composelife/navigation3/scene/SceneStrategy#then$lambda$0",
     "com/alexvanyo/composelife/navigation3/scene/SinglePaneSceneStrategy",
     "com/alexvanyo/composelife/ui/mobile/component/DialogSceneStrategy",
     "com/alexvanyo/composelife/ui/mobile/component/ListDetailSceneStrategy",

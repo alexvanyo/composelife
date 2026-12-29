@@ -15,6 +15,8 @@
  -/
 
 import ComposeLayout
+import ComposeLife.ExternalDeps.Model
+import ComposeLife.UiMobile.Contract
 import Jvm.Proofs
 import Jvm.Semantics
 import Jvm.Tactics
@@ -24,24 +26,41 @@ namespace UiMobile.KotlinJvmVerification
 
 open UiMobile.KotlinJvmBytecode
 open ComposeJvm.Layout
+open ComposeLife.ExternalDeps.Model
 
 set_option maxRecDepth 8000
 
 /-!
-# Layout Bounds & Hit-Testing Verification for `ListDetailPaneScaffold`
+# Layout Bounds, Hit-Testing, & Contract Discharge for `ListDetailPaneScaffold`
 
 Executes the real lifted JVM bytecode of
 `ListDetailPaneScaffoldKt$ListDetailPaneScaffold$1$2$1.measure-3p2s80s` and its placement lambda
-`measure_3p2s80s$lambda$0` against `ComposeJvm.Layout` (`LayoutRect`, `PlacedNode`, `hitTest`,
-`TextMetricsOracle`, `ValidTextMetrics`) to prove symbolic geometry, containment, horizontal
-coverage, clean pointer hit-test routing, and parametric text bounds invariants for all valid
-`(windowW, windowH, dividerW, dragOffset)`.
+`measure_3p2s80s$lambda$0` composed with real lifted `ContinuousDraggableAnchors.<init>` and
+`ContinuousDraggableAnchors.closestAnchor` bytecode, full 4-field `Constraints`
+(`minW, maxW, minH, maxH`), faithful `kotlin.math.MathKt.roundToInt` (rejecting `NaN`/non-finite
+floats and never ignoring its argument), and signed 32-bit `placeRelative` coordinates across both
+`LayoutDirectionModel.ltr` and `.rtl`:
+
+1. `listDetail_bytecode_extracts_bounds`: End-to-end bytecode extraction of `rootNode`,
+   `listNode`, `detailNode`, and `dividerNode` with exact `listDetailPlaceRelativeRect` bounds.
+2. `listDetailMeasurePolicy_satisfies_contract`: Discharges
+   `ComposeLife.UiMobile.Contract.ListDetailMeasurePolicyCalleeContract`.
+3. `listDetail_panes_disjoint`: `"List"` and `"Detail"` panes are strictly disjoint across LTR & RTL.
+4. `listDetail_panes_containedIn_screen`: `"List"`, `"Detail"`, and seam-straddling `"Divider"`
+   bounds all lie inside `[0, windowW) × [0, windowH)`.
+5. `listDetail_fullHorizontalCoverage`: `"List"` and `"Detail"` seamlessly tile `[0, windowW)`.
+6. `listDetail_hitTest_routes_cleanly`: Clean pointer hit-test routing on the bytecode-emitted
+   `PlacedNode` tree across both LTR and RTL.
+7. `listDetail_parametricText_inBounds`: Parametric `TextMetricsOracle` text containment inside
+   the bytecode-emitted `"List"` pane across all fonts, locales, and layout directions.
 -/
 
 private abbrev ldBoundsClsPolicy : String :=
   "com/alexvanyo/composelife/ui/mobile/component/ListDetailPaneScaffoldKt$ListDetailPaneScaffold$1$2$1"
 private abbrev ldBoundsClsAnchors : String :=
   "com/alexvanyo/composelife/ui/mobile/component/ContinuousDraggableAnchors"
+private abbrev ldContractPlaceLambdaDesc : String :=
+  "(FLandroidx/compose/foundation/gestures/AnchoredDraggableState;Landroidx/compose/ui/layout/Placeable;FJLjava/util/Map;)Lkotlin/jvm/functions/Function1;"
 
 /-- Layout keys for `ListAndDetailLayoutTypes`. -/
 inductive LdBoundsLayoutType where
@@ -60,50 +79,75 @@ def ldBoundsTag : LdBoundsLayoutType → String
   | .detail => "Detail"
   | .divider => "Divider"
 
-/-- Domain extension values for `ListDetailPaneScaffold` layout-bounds verification. -/
-inductive LdBoundsExt where
+/-- Full 4-field Compose `Constraints` `(minW..maxW, minH..maxH)` for faithful `copy-Zbe2FdA$default`
+    and `Measurable.measure-BRTryo0` clamping. -/
+structure LdContractConstraints where
+  minW : Int
+  maxW : Int
+  minH : Int
+  maxH : Int
+  deriving DecidableEq, Repr, Inhabited
+
+def LdContractConstraints.constrainW (c : LdContractConstraints) (w : Int) : Int :=
+  max c.minW (min c.maxW w)
+
+def LdContractConstraints.constrainH (c : LdContractConstraints) (h : Int) : Int :=
+  max c.minH (min c.maxH h)
+
+private def ldContractIntToU32 (z : Int) : UInt32 :=
+  UInt32.ofNat z.toNat
+
+private def ldContractU32ToInt (u : UInt32) : Int :=
+  u.toBitVec.toInt
+
+/-- Domain extension values for the un-stubbed `ListDetailPaneScaffold` verification. -/
+inductive LdContractExt where
   | unitObj
   | layoutType (t : LdBoundsLayoutType)
   | measureScope (density : Float32)
   | placementScope
   | measurableMap
   | measurable (t : LdBoundsLayoutType)
-  | placeable (t : LdBoundsLayoutType) (width : UInt32) (height : UInt32) (constraints : UInt64)
+  | placeable (t : LdBoundsLayoutType) (width : UInt32) (height : UInt32)
   | draggableState (targetVal : Float32) (offset : Float32)
   | boxedFloat (v : Float32)
   | placementLambda (draggableWidth : Float32) (targetVal : Float32) (offset : Float32)
-      (startW : UInt32) (minPaneWidthPx : Float32) (constraints : UInt64)
-  | measureResult (width : UInt32) (height : UInt32) (lambda : Jvm.JvmVal LdBoundsExt)
+      (startW startH : UInt32) (minPaneWidthPx : Float32) (cHandle : UInt64)
+  | measureResult (width : UInt32) (height : UInt32) (lambda : Jvm.JvmVal LdContractExt)
   deriving Inhabited
 
-abbrev LdBoundsVal := Jvm.JvmVal LdBoundsExt
+abbrev LdContractVal := Jvm.JvmVal LdContractExt
 
-/-- Pack `(maxWidth, maxHeight)` into a Compose `Constraints` `UInt64` representation. -/
-def ldBoundsPackConstraints (w h : UInt32) : UInt64 :=
-  (w.toUInt64 <<< 32) ||| h.toUInt64
-
-/-- Domain heap tracking measured child sizes and `ComposeJvm.Layout.PlacedNode` records emitted
-    by `Placeable$PlacementScope.placeRelative$default`. -/
-structure LdBoundsHeap where
-  maxWidthOf : UInt64 → UInt32 := fun c => (c >>> 32).toUInt32
-  maxHeightOf : UInt64 → UInt32 := fun c => c.toUInt32
-  copyConstraints : UInt64 → UInt32 → UInt32 → UInt32 → UInt32 → UInt32 → UInt64 :=
-    fun c _minW maxW _minH _maxH mask =>
-      let effMaxW := if (mask &&& 2) != 0 then (c >>> 32).toUInt32 else maxW
-      (effMaxW.toUInt64 <<< 32) ||| (c &&& 0xffffffff)
-  measureSize : LdBoundsLayoutType → UInt64 → UInt32 × UInt32 :=
-    fun _ c => ((c >>> 32).toUInt32, c.toUInt32)
-  closestAnchorVal : Option Float32 := some (Float32.ofBits 0x3f000000)
-  roundToIntFn : Float32 → UInt32 := fun _ => 100
-  updatedAnchors : Option (Float32 × Float32) := none
+/-- Domain heap for the un-stubbed `ListDetailPaneScaffold` verification:
+    - Stores a real `constraintsEnv` mapping `UInt64` handles to full 4-field `LdContractConstraints`.
+    - Stores the real `ContinuousDraggableAnchors` heap reference written by `updateAnchors` and read
+      by `getAnchors` (no hardcoded `closestAnchorVal` or dummy `.heapRef 0`).
+    - Uses faithful `ComposeLife.UiMobile.Contract.listDetailRoundToInt?` (no `roundToIntFn` stub).
+    - Uses signed 32-bit `toBitVec.toInt` coordinates in `placeRelative$default` (no unsigned wraparound). -/
+structure LdContractHeap where
+  constraintsEnv : List (UInt64 × LdContractConstraints) := []
+  nextConstraintId : UInt64 := 1
+  storedAnchorsRef : Option LdContractVal := none
+  layoutDir : LayoutDirectionModel := .ltr
+  parentWidth : Int := 0
+  desiredSize : LdBoundsLayoutType → Int × Int := fun _ => (0, 0)
   placedNodes : List PlacedNode := []
   deriving Inhabited
 
-abbrev LdBoundsState := Jvm.JvmState LdBoundsExt LdBoundsHeap
+abbrev LdContractState := Jvm.JvmState LdContractExt LdContractHeap
 
-def ldBoundsInitState (slots : List (Nat × LdBoundsVal))
-    (hp : LdBoundsHeap := {}) (jh : Jvm.JvmHeap LdBoundsExt := {}) : LdBoundsState :=
+def ldContractInitState (slots : List (Nat × LdContractVal))
+    (hp : LdContractHeap := {}) (jh : Jvm.JvmHeap LdContractExt := {}) : LdContractState :=
   Jvm.initJvmState slots (.i32 0) hp jh
+
+private def ldContractLookupC (env : List (UInt64 × LdContractConstraints)) (cid : UInt64) :
+    Option LdContractConstraints :=
+  (env.find? (fun p => p.1 == cid)).map Prod.snd
+
+private def ldContractAllocC (hp : LdContractHeap) (c : LdContractConstraints) :
+    UInt64 × LdContractHeap :=
+  let cid := hp.nextConstraintId
+  (cid, { hp with constraintsEnv := (cid, c) :: hp.constraintsEnv, nextConstraintId := cid + 1 })
 
 private def ldBoundsIsSubtypeOf (subCls supCls : String) : Bool :=
   match subCls, supCls with
@@ -111,20 +155,44 @@ private def ldBoundsIsSubtypeOf (subCls supCls : String) : Bool :=
       "androidx/compose/foundation/gestures/DraggableAnchors" => true
   | _, _ => Jvm.defaultIsSubtypeOf subCls supCls
 
-private def ldBoundsCheckCast (cls : String) (v : LdBoundsVal) : Option LdBoundsVal :=
+private def ldContractCheckCast (cls : String) (v : LdContractVal) : Option LdContractVal :=
   match cls, v with
   | "androidx/compose/ui/layout/Measurable", .ext (.measurable _) => some v
   | "java/lang/Number", .ext (.boxedFloat _) => some v
   | _, _ => Jvm.defaultCheckCast (fun _ _ => none) cls v
 
-private def ldBoundsCoerceAtLeast (x minVal : Float32) : Float32 :=
-  if x < minVal then minVal else x
-
-/-- JVM hooks for `ListDetailPaneScaffoldKt$ListDetailPaneScaffold$1$2$1` capturing full
-    `ComposeJvm.Layout.PlacedNode` bounding rectangles on every `placeRelative` call. -/
-def ldBoundsHooks : Jvm.JvmHooks LdBoundsExt LdBoundsHeap where
+/-- Level-1 leaf hooks for executing real lifted `ContinuousDraggableAnchors.<init>` and
+    `ContinuousDraggableAnchors.closestAnchor` bytecode. -/
+def ldContractBaseHooks : Jvm.JvmHooks LdContractExt LdContractHeap where
   isSubtypeOf := ldBoundsIsSubtypeOf
-  checkCast := ldBoundsCheckCast
+  checkCast := ldContractCheckCast
+  stepInvokeSpecial st cls method desc :=
+    match cls, method, desc, st.stack with
+    | "java/lang/Object", "<init>", "()V", .heapRef _ :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | _, _, _, _ => .inr none
+  stepInvokeStatic st cls method desc :=
+    match cls, method, desc, st.stack with
+    | "kotlin/ranges/RangesKt", "coerceIn", "(FFF)F", .f32 hi :: .f32 lo :: .f32 v :: rest =>
+      if lo > hi then .inr none
+      else .inl (some { st with pc := st.pc + 1, stack := .f32 (ComposeLife.UiMobile.Contract.listDetailCoerceIn v lo hi) :: rest })
+    | "java/lang/Float", "valueOf", "(F)Ljava/lang/Float;", .f32 v :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedFloat v) :: rest })
+    | _, _, _, _ => .inr none
+
+/-- Level-2 compositional hooks for `ListDetailPaneScaffoldKt$ListDetailPaneScaffold$1$2$1`:
+    - Matches exact `LambdaMetafactory` descriptor `ldContractPlaceLambdaDesc`.
+    - Dispatches `ContinuousDraggableAnchors.<init>` to REAL lifted `ContinuousDraggableAnchors_init_prog`.
+    - Wires `AnchoredDraggableState.updateAnchors` → `getAnchors` → REAL lifted
+      `ContinuousDraggableAnchors_closestAnchor_prog`.
+    - Dispatches `kotlin/math/MathKt.roundToInt` to faithful `listDetailRoundToInt?` (rejecting NaN /
+      non-finite floats and never ignoring its argument).
+    - Preserves all 4 fields of `Constraints` (`minW, maxW, minH, maxH`) in `copy-Zbe2FdA$default`
+      and clamps every child measurement to incoming `Constraints`.
+    - Uses signed 32-bit `toBitVec.toInt` coordinates in `placeRelative$default` with LTR/RTL mirroring. -/
+def ldContractHooks : Jvm.JvmHooks LdContractExt LdContractHeap where
+  isSubtypeOf := ldBoundsIsSubtypeOf
+  checkCast := ldContractCheckCast
   resolveStatic st cls field _desc :=
     match cls, field with
     | "kotlin/Unit", "INSTANCE" => some (.ext .unitObj)
@@ -142,15 +210,16 @@ def ldBoundsHooks : Jvm.JvmHooks LdBoundsExt LdBoundsHeap where
   stepNewClass st cls :=
     let (addr, h') := st.jvmHeap.allocFast (.instance cls [])
     .inl (some { st with pc := st.pc + 1, stack := .heapRef addr :: st.stack, jvmHeap := h' })
-  stepInvokeDynamic st bsmKind _bsmArg _desc :=
-    if bsmKind == "LambdaMetafactory" then
+  stepInvokeDynamic st bsmKind _bsmArg desc :=
+    if bsmKind == "LambdaMetafactory" && desc == ldContractPlaceLambdaDesc then
       match st.stack with
-      | .ext .measurableMap :: .i64 c :: .f32 minPx :: .ext (.placeable .startInsets startW _ _) ::
+      | .ext .measurableMap :: .i64 cHandle :: .f32 minPx ::
+          .ext (.placeable .startInsets startW startH) ::
           .ext (.draggableState tv off) :: .f32 dragW :: rest =>
         .inl (some {
           st with
           pc := st.pc + 1
-          stack := .ext (.placementLambda dragW tv off startW minPx c) :: rest
+          stack := .ext (.placementLambda dragW tv off startW startH minPx cHandle) :: rest
         })
       | _ => .inr none
     else .inr none
@@ -160,9 +229,12 @@ def ldBoundsHooks : Jvm.JvmHooks LdBoundsExt LdBoundsHeap where
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "com/alexvanyo/composelife/ui/mobile/component/ContinuousDraggableAnchors",
         "<init>", "(FF)V", .f32 maxV :: .f32 minV :: .heapRef addr :: rest =>
-      let h' := st.jvmHeap.setFast addr
-        (.instance ldBoundsClsAnchors [("min", .f32 minV), ("max", .f32 maxV)])
-      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := h' })
+      let subSt := ldContractInitState [(0, .heapRef addr), (1, .f32 minV), (2, .f32 maxV)] st.heap st.jvmHeap
+      match Jvm.runJvmResFast ldContractBaseHooks 20 ContinuousDraggableAnchors_init_prog 0
+          ContinuousDraggableAnchors_init_prog subSt with
+      | some (.unit, endSt) =>
+        .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+      | _ => .inr none
     | "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V",
         .str msg :: .heapRef addr :: rest =>
       let h' := st.jvmHeap.setFast addr (.instance cls [("message", .str msg)])
@@ -170,20 +242,33 @@ def ldBoundsHooks : Jvm.JvmHooks LdBoundsExt LdBoundsHeap where
     | _, _, _, _ => .inr none
   stepInvokeStatic st cls method desc :=
     match cls, method, desc, st.stack with
+    | "kotlin/jvm/internal/Intrinsics", "checkNotNullParameter", "(Ljava/lang/Object;Ljava/lang/String;)V",
+        _name :: _val :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := rest })
     | "kotlin/collections/MapsKt", "getValue", "(Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;",
         .ext (.layoutType t) :: .ext .measurableMap :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.measurable t) :: rest })
     | "androidx/compose/ui/unit/Constraints", "copy-Zbe2FdA$default", "(JIIIIILjava/lang/Object;)J",
-        _default :: maskV :: maxHV :: minHV :: maxWV :: minWV :: .i64 c :: rest =>
-      match minWV.asI32?, maxWV.asI32?, minHV.asI32?, maxHV.asI32?, maskV.asI32? with
-      | some minW, some maxW, some minH, some maxH, some mask =>
-        let c' := st.heap.copyConstraints c minW maxW minH maxH mask
-        .inl (some { st with pc := st.pc + 1, stack := .i64 c' :: rest })
-      | _, _, _, _, _ => .inr none
-    | "androidx/compose/ui/unit/Constraints", "getMaxWidth-impl", "(J)I", .i64 c :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.maxWidthOf c) :: rest })
-    | "androidx/compose/ui/unit/Constraints", "getMaxHeight-impl", "(J)I", .i64 c :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.maxHeightOf c) :: rest })
+        _default :: maskV :: maxHV :: minHV :: maxWV :: minWV :: .i64 cid :: rest =>
+      match ldContractLookupC st.heap.constraintsEnv cid,
+            minWV.asI32?, maxWV.asI32?, minHV.asI32?, maxHV.asI32?, maskV.asI32? with
+      | some c, some mnW, some mxW, some mnH, some mxH, some mask =>
+        let c' : LdContractConstraints :=
+          { minW := if (mask &&& 1) != 0 then c.minW else ldContractU32ToInt mnW
+            maxW := if (mask &&& 2) != 0 then c.maxW else ldContractU32ToInt mxW
+            minH := if (mask &&& 4) != 0 then c.minH else ldContractU32ToInt mnH
+            maxH := if (mask &&& 8) != 0 then c.maxH else ldContractU32ToInt mxH }
+        let (cid', hp') := ldContractAllocC st.heap c'
+        .inl (some { st with pc := st.pc + 1, stack := .i64 cid' :: rest, heap := hp' })
+      | _, _, _, _, _, _ => .inr none
+    | "androidx/compose/ui/unit/Constraints", "getMaxWidth-impl", "(J)I", .i64 cid :: rest =>
+      match ldContractLookupC st.heap.constraintsEnv cid with
+      | some c => .inl (some { st with pc := st.pc + 1, stack := .i32 (ldContractIntToU32 c.maxW) :: rest })
+      | none => .inr none
+    | "androidx/compose/ui/unit/Constraints", "getMaxHeight-impl", "(J)I", .i64 cid :: rest =>
+      match ldContractLookupC st.heap.constraintsEnv cid with
+      | some c => .inl (some { st with pc := st.pc + 1, stack := .i32 (ldContractIntToU32 c.maxH) :: rest })
+      | none => .inr none
     | "androidx/compose/ui/layout/MeasureScope", "layout$default",
         "(Landroidx/compose/ui/layout/MeasureScope;IILjava/util/Map;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Landroidx/compose/ui/layout/MeasureResult;",
         _default :: _mask :: lam :: _align :: hV :: wV :: .ext (.measureScope _) :: rest =>
@@ -192,20 +277,23 @@ def ldBoundsHooks : Jvm.JvmHooks LdBoundsExt LdBoundsHeap where
         .inl (some { st with pc := st.pc + 1, stack := .ext (.measureResult w h lam) :: rest })
       | _, _ => .inr none
     | "kotlin/ranges/RangesKt", "coerceAtLeast", "(FF)F", .f32 minV :: .f32 x :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .f32 (ldBoundsCoerceAtLeast x minV) :: rest })
+      .inl (some { st with pc := st.pc + 1, stack := .f32 (ComposeLife.UiMobile.Contract.listDetailCoerceAtLeast x minV) :: rest })
     | "kotlin/math/MathKt", "roundToInt", "(F)I", .f32 f :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .i32 (st.heap.roundToIntFn f) :: rest })
+      match ComposeLife.UiMobile.Contract.listDetailRoundToInt? f with
+      | some r => .inl (some { st with pc := st.pc + 1, stack := .i32 r :: rest })
+      | none => .inr none
     | "androidx/compose/ui/layout/Placeable$PlacementScope", "placeRelative$default",
         "(Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;IIFILjava/lang/Object;)V",
-        _default :: _mask :: _z :: yV :: xV :: .ext (.placeable t w h _) :: .ext .placementScope :: rest =>
+        _default :: _mask :: _z :: yV :: xV :: .ext (.placeable t w h) :: .ext .placementScope :: rest =>
       match xV.asI32?, yV.asI32? with
       | some x, some y =>
-        let node : PlacedNode :=
-          { tag := ldBoundsTag t
-            boundsInRoot := LayoutRect.ofOriginSize
-              { x := (x.toNat : Int), y := (y.toNat : Int) }
-              { width := (w.toNat : Int), height := (h.toNat : Int) }
-            zIndex := 0 }
+        let xInt := ldContractU32ToInt x
+        let yInt := ldContractU32ToInt y
+        let wInt := ldContractU32ToInt w
+        let hInt := ldContractU32ToInt h
+        let rect := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect
+          st.heap.layoutDir st.heap.parentWidth xInt yInt wInt hInt
+        let node : PlacedNode := { tag := ldBoundsTag t, boundsInRoot := rect, zIndex := 0 }
         let hp' := { st.heap with placedNodes := st.heap.placedNodes ++ [node] }
         .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
       | _, _ => .inr none
@@ -213,7 +301,7 @@ def ldBoundsHooks : Jvm.JvmHooks LdBoundsExt LdBoundsHeap where
   stepInvokeVirtual st cls method desc :=
     match cls, method, desc, st.stack with
     | "androidx/compose/ui/layout/Placeable", "getWidth", "()I",
-        .ext (.placeable _ w _ _) :: rest =>
+        .ext (.placeable _ w _) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .i32 w :: rest })
     | "androidx/compose/foundation/gestures/AnchoredDraggableState", "getTargetValue", "()Ljava/lang/Object;",
         .ext (.draggableState tv _) :: rest =>
@@ -221,15 +309,14 @@ def ldBoundsHooks : Jvm.JvmHooks LdBoundsExt LdBoundsHeap where
     | "androidx/compose/foundation/gestures/AnchoredDraggableState", "updateAnchors",
         "(Landroidx/compose/foundation/gestures/DraggableAnchors;Ljava/lang/Object;)V",
         _tv :: anchorsRef :: .ext (.draggableState _ _) :: rest =>
-      match st.jvmHeap.readField? anchorsRef "min", st.jvmHeap.readField? anchorsRef "max" with
-      | some (.f32 mn), some (.f32 mx) =>
-        let hp' := { st.heap with updatedAnchors := some (mn, mx) }
-        .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
-      | _, _ => .inr none
+      let hp' := { st.heap with storedAnchorsRef := some anchorsRef }
+      .inl (some { st with pc := st.pc + 1, stack := rest, heap := hp' })
     | "androidx/compose/foundation/gestures/AnchoredDraggableState", "getAnchors",
         "()Landroidx/compose/foundation/gestures/DraggableAnchors;",
         .ext (.draggableState _ _) :: rest =>
-      .inl (some { st with pc := st.pc + 1, stack := .heapRef 0 :: rest })
+      match st.heap.storedAnchorsRef with
+      | some anchorsRef => .inl (some { st with pc := st.pc + 1, stack := anchorsRef :: rest })
+      | none => .inr none
     | "androidx/compose/foundation/gestures/AnchoredDraggableState", "requireOffset", "()F",
         .ext (.draggableState _ off) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .f32 off :: rest })
@@ -241,487 +328,664 @@ def ldBoundsHooks : Jvm.JvmHooks LdBoundsExt LdBoundsHeap where
   stepInvokeInterface st cls method desc :=
     match cls, method, desc, st.stack with
     | "androidx/compose/ui/layout/Measurable", "measure-BRTryo0", "(J)Landroidx/compose/ui/layout/Placeable;",
-        .i64 c :: .ext (.measurable t) :: rest =>
-      let (w, h) := st.heap.measureSize t c
-      .inl (some { st with pc := st.pc + 1, stack := .ext (.placeable t w h c) :: rest })
+        .i64 cid :: .ext (.measurable t) :: rest =>
+      match ldContractLookupC st.heap.constraintsEnv cid with
+      | some c =>
+        let (wantW, wantH) := st.heap.desiredSize t
+        let measW := ldContractIntToU32 (c.constrainW wantW)
+        let measH := ldContractIntToU32 (c.constrainH wantH)
+        .inl (some { st with pc := st.pc + 1, stack := .ext (.placeable t measW measH) :: rest })
+      | none => .inr none
     | "androidx/compose/ui/layout/MeasureScope", "toPx-0680j_4", "(F)F",
         .f32 dp :: .ext (.measureScope d) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .f32 (dp * d) :: rest })
     | "androidx/compose/foundation/gestures/DraggableAnchors", "closestAnchor", "(F)Ljava/lang/Object;",
-        .f32 _ :: .heapRef _ :: rest =>
-      let ret := match st.heap.closestAnchorVal with
-        | some v => .ext (.boxedFloat v)
-        | none => .null
-      .inl (some { st with pc := st.pc + 1, stack := ret :: rest })
+        .f32 pos :: anchorsRef :: rest =>
+      let subSt := ldContractInitState [(0, anchorsRef), (1, .f32 pos)] st.heap st.jvmHeap
+      match Jvm.runJvmResFast ldContractBaseHooks 30 ContinuousDraggableAnchors_closestAnchor_prog 0
+          ContinuousDraggableAnchors_closestAnchor_prog subSt with
+      | some (ret, endSt) =>
+        .inl (some { st with pc := st.pc + 1, stack := ret :: rest, jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+      | none => .inr none
     | _, _, _, _ => .inr none
 
-/-! ### Bit-Exact `Constraints` Packing & `UInt32` Arithmetic Helpers -/
+/-! ### Signed 32-Bit Arithmetic & Canonical Geometry Helpers -/
 
-private theorem ldBounds_pack_maxWidth (w h : UInt32) :
-    ((ldBoundsPackConstraints w h) >>> 32).toUInt32 = w := by
-  apply UInt32.eq_of_toBitVec_eq
-  ext i hi
-  have h1 : 32 + i < 64 := by omega
-  have h2 : ¬ (32 + i < 32) := by omega
-  have h3 : i < 64 := by omega
-  simp [ldBoundsPackConstraints, h1, h2, h3, hi]
+private theorem ldContract_bmod_eq_self (z : Int)
+    (hlo : -2147483648 ≤ z) (hhi : z < 2147483648) :
+    z.bmod (2 ^ 32) = z := by
+  unfold Int.bmod
+  dsimp only
+  split <;> omega
 
-private theorem ldBounds_pack_maxHeight (w h : UInt32) :
-    (ldBoundsPackConstraints w h).toUInt32 = h := by
-  apply UInt32.eq_of_toBitVec_eq
-  ext i hi
-  simp [ldBoundsPackConstraints]
+private theorem ldContract_u32ToInt_ofInt (z : Int) (h0 : 0 ≤ z) (hlt : z < 2147483648) :
+    ldContractU32ToInt (ldContractIntToU32 z) = z := by
+  unfold ldContractU32ToInt ldContractIntToU32
+  have hbv : (UInt32.ofNat z.toNat).toBitVec = BitVec.ofInt 32 z := by
+    have hz : z = ↑z.toNat := by omega
+    rw [hz, BitVec.ofInt_natCast]
+    rfl
+  rw [hbv, BitVec.toInt_ofInt]
+  exact ldContract_bmod_eq_self z (by omega) hlt
 
-private theorem ldBounds_pack_and_low32 (w h : UInt32) :
-    (ldBoundsPackConstraints w h &&& 0xffffffff) = h.toUInt64 := by
-  apply UInt64.eq_of_toBitVec_eq
-  ext i hi
-  have h2 : (4294967295#64).toNat = 2 ^ 32 - 1 := by decide
-  by_cases hlt : i < 32
-  · have hmask : (4294967295#64)[i] = true := by
-      rw [BitVec.getElem_eq_testBit_toNat, h2, Nat.testBit_two_pow_sub_one]
-      exact decide_eq_true hlt
-    simp [ldBoundsPackConstraints, hlt, hmask]
-  · have hmask : (4294967295#64)[i] = false := by
-      rw [BitVec.getElem_eq_testBit_toNat, h2, Nat.testBit_two_pow_sub_one]
-      exact decide_eq_false hlt
-    have hlsb : h.toBitVec.getLsbD i = false := by
-      change h.toBitVec.toNat.testBit i = false
-      exact Nat.testBit_lt_two_pow
-        (Nat.lt_of_lt_of_le h.toBitVec.isLt (Nat.pow_le_pow_right (by decide) (by omega)))
-    simp [ldBoundsPackConstraints, hlt, hmask, hlsb]
+private theorem ldContract_sub_toInt (a b : Int)
+    (ha0 : 0 ≤ a) (hb0 : 0 ≤ b) (hle : b ≤ a) (halt : a < 2147483648) :
+    ldContractU32ToInt (ldContractIntToU32 a - ldContractIntToU32 b) = a - b := by
+  have ha : (ldContractIntToU32 a).toBitVec.toInt = a := ldContract_u32ToInt_ofInt a ha0 halt
+  have hb : (ldContractIntToU32 b).toBitVec.toInt = b := ldContract_u32ToInt_ofInt b hb0 (by omega)
+  unfold ldContractU32ToInt
+  rw [UInt32.toBitVec_sub, BitVec.toInt_sub, ha, hb]
+  exact ldContract_bmod_eq_self (a - b) (by omega) (by omega)
 
-private theorem ldBounds_copy_mask12 (w h newW : UInt32) :
-    ({} : LdBoundsHeap).copyConstraints (ldBoundsPackConstraints w h) newW newW 0 0 12 =
-      ldBoundsPackConstraints newW h := by
-  change (if ((12 : UInt32) &&& 2) != 0 then ((ldBoundsPackConstraints w h) >>> 32).toUInt32 else newW).toUInt64 <<< 32 |||
-    (ldBoundsPackConstraints w h &&& 0xffffffff) = ldBoundsPackConstraints newW h
-  have hmask : (((12 : UInt32) &&& 2) != 0) = false := by decide
-  rw [hmask]
-  simp only [Bool.false_eq_true, ↓reduceIte, ldBounds_pack_and_low32]
-  rfl
+private theorem ldContract_sdiv2_toInt (a : Int) (ha0 : 0 ≤ a) (halt : a < 2147483648) :
+    ldContractU32ToInt (UInt32.ofBitVec ((ldContractIntToU32 a).toBitVec.sdiv (2 : UInt32).toBitVec)) = a / 2 := by
+  unfold ldContractU32ToInt
+  rw [UInt32.toBitVec_ofBitVec, BitVec.toInt_sdiv]
+  have h1 : (ldContractIntToU32 a).toBitVec.toInt = a := ldContract_u32ToInt_ofInt a ha0 halt
+  have h2 : ((2 : UInt32).toBitVec).toInt = 2 := by decide
+  rw [h1, h2, Int.tdiv_eq_ediv_of_nonneg ha0]
+  exact ldContract_bmod_eq_self (a / 2) (by omega) (by omega)
 
-private theorem ldBounds_u32_toNat_ofNat (n : Nat) (h : n < 2147483648) :
-    (UInt32.ofNat n).toNat = n := by
-  change n % 2 ^ 32 = n
-  exact Nat.mod_eq_of_lt (by omega)
-
-private theorem ldBounds_u32_sub_toNat (a b : Nat) (hle : b ≤ a) (ha : a < 2147483648) :
-    ((UInt32.ofNat a) - (UInt32.ofNat b)).toNat = a - b := by
-  rw [UInt32.toNat_sub_of_le]
-  · rw [ldBounds_u32_toNat_ofNat a ha, ldBounds_u32_toNat_ofNat b (by omega)]
-  · change (UInt32.ofNat b).toNat ≤ (UInt32.ofNat a).toNat
-    rw [ldBounds_u32_toNat_ofNat a ha, ldBounds_u32_toNat_ofNat b (by omega)]
-    exact hle
-
-private theorem ldBounds_u32_sdiv2_toNat (d : Nat) (hd : d < 2147483648) :
-    (UInt32.ofBitVec ((UInt32.ofNat d).toBitVec.sdiv (2 : UInt32).toBitVec)).toNat = d / 2 := by
-  have hmsb_d : (UInt32.ofNat d).toBitVec.msb = false := by
-    rw [BitVec.msb_eq_decide]
-    have hlt : (UInt32.ofNat d).toBitVec.toNat < 2 ^ 31 := by
-      change (UInt32.ofNat d).toNat < 2 ^ 31
-      rw [ldBounds_u32_toNat_ofNat d hd]
-      omega
-    exact decide_eq_false (by omega)
-  have hmsb_2 : (2 : UInt32).toBitVec.msb = false := by decide
-  change ((UInt32.ofNat d).toBitVec.sdiv (2 : UInt32).toBitVec).toNat = d / 2
-  rw [BitVec.sdiv, hmsb_d, hmsb_2]
-  change (UInt32.ofNat d).toNat / 2 = d / 2
-  rw [ldBounds_u32_toNat_ofNat d hd]
-
-/-! ### Real Lifted Bytecode Execution Theorems -/
-
-/-- Valid geometric parameters for `ListDetailPaneScaffold`: positive screen dimensions fitting
-    in signed 32-bit integers, non-negative divider width fitting within the screen, and divider
-    split position `dragOffset` keeping the centered divider handle within `[0, windowW]`. -/
-structure LdBoundsValidParams (windowW windowH dividerW dragOffset : Int) : Prop where
-  windowW_pos : 0 < windowW
-  windowH_pos : 0 < windowH
-  windowW_i32 : windowW < 2147483648
-  windowH_i32 : windowH < 2147483648
-  dividerW_nonneg : 0 ≤ dividerW
-  dividerW_le_windowW : dividerW ≤ windowW
-  dragOffset_ge_halfDiv : dividerW / 2 ≤ dragOffset
-  dragOffset_le_max : dragOffset + (dividerW - dividerW / 2) ≤ windowW
-
-/-- Concrete `LdBoundsHeap` matching `ListDetailPaneScaffold`'s child measurements:
-    `StartInsets` measures to `(startW, windowH)`, `EndInsets` to `(endW, windowH)`,
-    `List` and `Detail` measure to their exact `copy(minWidth = paneW, maxWidth = paneW)` bounds,
-    and `Divider` measures to `(dividerW, windowH)`. -/
-def ldBoundsMakeHeap (startW endW dividerW listW : UInt32) (anchorFrac : Float32) : LdBoundsHeap :=
-  { closestAnchorVal := some anchorFrac
-    roundToIntFn := fun _ => listW
-    measureSize := fun t c =>
-      match t with
-      | .startInsets => (startW, c.toUInt32)
-      | .endInsets => (endW, c.toUInt32)
-      | .divider => (dividerW, c.toUInt32)
-      | .list => ((c >>> 32).toUInt32, c.toUInt32)
-      | .detail => ((c >>> 32).toUInt32, c.toUInt32) }
-
-private theorem ldBounds_measure_raw
-    (minPaneWidth density targetVal offset anchorFrac : Float32)
-    (startW endW dividerW listW wU hU : UInt32) :
-    let hp := ldBoundsMakeHeap startW endW dividerW listW anchorFrac
-    let c := ldBoundsPackConstraints wU hU
-    let jh0 : Jvm.JvmHeap LdBoundsExt :=
-      { objects := #[.instance ldBoundsClsPolicy
-          [("$minPaneWidth", .f32 minPaneWidth),
-           ("$anchoredDraggableState", .ext (.draggableState targetVal offset))]] }
-    let maxW := hp.maxWidthOf c
-    let maxH := hp.maxHeightOf c
-    let minPx := minPaneWidth * density
-    let dragW := Jvm.i32ToFloat32 (maxW - startW - endW) - minPx * Jvm.i32ToFloat32 2
-    ∃ endSt,
-      Jvm.runJvmRes ldBoundsHooks 80 ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
-        (ldBoundsInitState
-          [(0, .heapRef 0), (1, .ext (.measureScope density)),
-           (2, .ext .measurableMap), (3, .i64 c)]
-          hp jh0) =
-        some (.ext (.measureResult maxW maxH
-          (.ext (.placementLambda dragW targetVal offset startW minPx c))), endSt) := by
-  jvm_prove
-
-private theorem ldBounds_placement_raw
-    (dragW minPx targetVal offset anchorFrac : Float32)
-    (startW endW dividerW listW wU hU : UInt32) :
-    let hp := ldBoundsMakeHeap startW endW dividerW listW anchorFrac
-    let c := ldBoundsPackConstraints wU hU
-    let maxW := hp.maxWidthOf c
-    let detailW := maxW - listW
-    let listC := hp.copyConstraints c listW listW 0 0 12
-    let detailC := hp.copyConstraints c detailW detailW 0 0 12
-    let listNode : PlacedNode :=
-      { tag := "List"
-        boundsInRoot := LayoutRect.ofOriginSize
-          { x := ((0 : UInt32).toNat : Int), y := ((0 : UInt32).toNat : Int) }
-          { width := (((listC >>> 32).toUInt32).toNat : Int), height := ((listC.toUInt32).toNat : Int) }
-        zIndex := 0 }
-    let detailNode : PlacedNode :=
-      { tag := "Detail"
-        boundsInRoot := LayoutRect.ofOriginSize
-          { x := (listW.toNat : Int), y := ((0 : UInt32).toNat : Int) }
-          { width := (((detailC >>> 32).toUInt32).toNat : Int), height := ((detailC.toUInt32).toNat : Int) }
-        zIndex := 0 }
-    let divX : UInt32 := listW - UInt32.ofBitVec (dividerW.toBitVec.sdiv (2 : UInt32).toBitVec)
-    let dividerNode : PlacedNode :=
-      { tag := "Divider"
-        boundsInRoot := LayoutRect.ofOriginSize
-          { x := (divX.toNat : Int), y := ((0 : UInt32).toNat : Int) }
-          { width := (dividerW.toNat : Int), height := ((c.toUInt32).toNat : Int) }
-        zIndex := 0 }
-    ∃ endSt,
-      Jvm.runJvmRes ldBoundsHooks 140
-        ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
-        (ldBoundsInitState
-          [(0, .f32 dragW),
-           (1, .ext (.draggableState targetVal offset)),
-           (2, .ext (.placeable .startInsets startW hU c)),
-           (3, .f32 minPx),
-           (4, .i64 c),
-           (6, .ext .measurableMap),
-           (7, .ext .placementScope)]
-          hp {}) =
-        some (.ext .unitObj, endSt) ∧
-      endSt.heap.placedNodes = [listNode, detailNode, dividerNode] := by
-  have hAssoc : ∀ (a b c : PlacedNode), [a, b, c] = (([] ++ [a]) ++ [b]) ++ [c] := by
-    intro a b c; rfl
-  simp only [hAssoc]
-  jvm_prove
+private theorem ldContract_divX_toInt (listPaneWidth dividerW : Int)
+    (hL0 : 0 ≤ listPaneWidth) (hLlt : listPaneWidth < 2147483648)
+    (hD0 : 0 ≤ dividerW) (hDlt : dividerW < 2147483648) :
+    ldContractU32ToInt
+      (ldContractIntToU32 listPaneWidth -
+        UInt32.ofBitVec ((ldContractIntToU32 dividerW).toBitVec.sdiv (2 : UInt32).toBitVec)) =
+      listPaneWidth - dividerW / 2 := by
+  have hL : (ldContractIntToU32 listPaneWidth).toBitVec.toInt = listPaneWidth :=
+    ldContract_u32ToInt_ofInt listPaneWidth hL0 hLlt
+  have hD : (UInt32.ofBitVec ((ldContractIntToU32 dividerW).toBitVec.sdiv (2 : UInt32).toBitVec)).toBitVec.toInt =
+      dividerW / 2 := ldContract_sdiv2_toInt dividerW hD0 hDlt
+  unfold ldContractU32ToInt
+  rw [UInt32.toBitVec_sub, BitVec.toInt_sub, hL, hD]
+  exact ldContract_bmod_eq_self (listPaneWidth - dividerW / 2) (by omega) (by omega)
 
 /-- Canonical screen rectangle `[0, windowW) × [0, windowH)`. -/
 def ldBoundsScreenRect (windowW windowH : Int) : LayoutRect :=
   { left := 0, top := 0, right := windowW, bottom := windowH }
 
-/-- Canonical List pane `LayoutRect` produced by the lifted bytecode. -/
-def ldBoundsListRect (windowH dragOffset : Int) : LayoutRect :=
-  { left := 0, top := 0, right := dragOffset, bottom := windowH }
-
-/-- Canonical Detail pane `LayoutRect` produced by the lifted bytecode. -/
-def ldBoundsDetailRect (windowW windowH dragOffset : Int) : LayoutRect :=
-  { left := dragOffset, top := 0, right := windowW, bottom := windowH }
-
-/-- Canonical Divider overlay `LayoutRect` produced by the lifted bytecode. -/
-def ldBoundsDividerRect (windowH dividerW dragOffset : Int) : LayoutRect :=
-  { left := dragOffset - dividerW / 2
-    top := 0
-    right := dragOffset - dividerW / 2 + dividerW
-    bottom := windowH }
-
-/-- Construct the full `PlacedNode` tree from the bytecode's `measureResult` size and
-    emitted `placedNodes`. -/
+/-- Construct the full `PlacedNode` tree from the bytecode's measured size and emitted `placedNodes`. -/
 def ldBoundsBuildRoot (measW measH : UInt32) (children : List PlacedNode) : PlacedNode :=
   { tag := "ListDetailPaneScaffold"
     boundsInRoot := LayoutRect.ofOriginSize
       { x := 0, y := 0 }
-      { width := (measW.toNat : Int), height := (measH.toNat : Int) }
+      { width := ldContractU32ToInt measW, height := ldContractU32ToInt measH }
     zIndex := 0
     children := children }
 
-private theorem ldBounds_rect_eq {l1 t1 r1 b1 l2 t2 r2 b2 : Int}
-    (hl : l1 = l2) (ht : t1 = t2) (hr : r1 = r2) (hb : b1 = b2) :
-    ({ left := l1, top := t1, right := r1, bottom := b1 } : LayoutRect) =
-    { left := l2, top := t2, right := r2, bottom := b2 } := by
-  subst hl ht hr hb; rfl
+/-- Construct the initial `LdContractHeap` for `ListDetailPaneScaffold` under `(dir, windowW, windowH)`
+    with desired child widths `(startInsets, endInsets, dividerW)` (clamped by `Constraints`). -/
+def ldContractMakeHeap
+    (dir : LayoutDirectionModel) (windowW windowH startInsets endInsets dividerW : Int) :
+    LdContractHeap :=
+  { constraintsEnv := [(0, { minW := 0, maxW := windowW, minH := 0, maxH := windowH })]
+    nextConstraintId := 1
+    storedAnchorsRef := none
+    layoutDir := dir
+    parentWidth := windowW
+    desiredSize := fun t =>
+      match t with
+      | .startInsets => (startInsets, windowH)
+      | .endInsets => (endInsets, windowH)
+      | .divider => (dividerW, windowH)
+      | .list => (windowW, windowH)
+      | .detail => (windowW, windowH)
+    placedNodes := [] }
 
-private theorem ldBounds_placedNode_eq {tag : String} {b1 b2 : LayoutRect} {z : Int} {ch : List PlacedNode}
-    (hb : b1 = b2) :
-    ({ tag := tag, boundsInRoot := b1, zIndex := z, children := ch } : PlacedNode) =
-    { tag := tag, boundsInRoot := b2, zIndex := z, children := ch } := by
-  subst hb; rfl
+/-- Concrete un-stubbed bytecode runner for `ListDetailPaneScaffoldKt$ListDetailPaneScaffold$1$2$1`
+    composed with real lifted `ContinuousDraggableAnchors.<init>` + `closestAnchor` bytecode,
+    faithful `listDetailRoundToInt?`, full 4-field `Constraints`, and signed `placeRelative`
+    coordinates. Notice `listPaneWidth` is NOT passed as an input: it is computed entirely by the
+    JVM bytecode! -/
+def ldBoundsInvokeMeasureAndPlace
+    (dir : LayoutDirectionModel)
+    (windowW windowH startInsets endInsets dividerW : Int)
+    (minPaneWidth density targetVal offset : Float32) :
+    Option ComposeLife.UiMobile.Contract.ListDetailPlacedRects :=
+  let hp := ldContractMakeHeap dir windowW windowH startInsets endInsets dividerW
+  let jh0 : Jvm.JvmHeap LdContractExt :=
+    { objects := #[.instance ldBoundsClsPolicy
+        [("$minPaneWidth", .f32 minPaneWidth),
+         ("$anchoredDraggableState", .ext (.draggableState targetVal offset))]] }
+  match Jvm.runJvmRes ldContractHooks 80
+      ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
+      (ldContractInitState
+        [(0, .heapRef 0), (1, .ext (.measureScope density)),
+         (2, .ext .measurableMap), (3, .i64 0)]
+        hp jh0) with
+  | some (.ext (.measureResult measW measH
+      (.ext (.placementLambda dragW tv off sw sh minPx cHandle))), measEndSt) =>
+    match Jvm.runJvmRes ldContractHooks 140
+        ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
+        (ldContractInitState
+          [(0, .f32 dragW),
+           (1, .ext (.draggableState tv off)),
+           (2, .ext (.placeable .startInsets sw sh)),
+           (3, .f32 minPx),
+           (4, .i64 cHandle),
+           (6, .ext .measurableMap),
+           (7, .ext .placementScope)]
+          measEndSt.heap {}) with
+    | some (.ext .unitObj, placeEndSt) =>
+      match placeEndSt.heap.placedNodes with
+      | [listNode, detailNode, dividerNode] =>
+        some
+          { measuredWidth := ldContractU32ToInt measW
+            measuredHeight := ldContractU32ToInt measH
+            listRect := listNode.boundsInRoot
+            detailRect := detailNode.boundsInRoot
+            dividerRect := dividerNode.boundsInRoot }
+      | _ => none
+    | _ => none
+  | _ => none
 
-private theorem ldBounds_copy_mask12_heap (startW endW dividerW listW w h newW : UInt32) (anchorFrac : Float32) :
-    (ldBoundsMakeHeap startW endW dividerW listW anchorFrac).copyConstraints
-      (ldBoundsPackConstraints w h) newW newW 0 0 12 =
-      ldBoundsPackConstraints newW h :=
-  ldBounds_copy_mask12 w h newW
+private theorem ldContract_closestAnchor_eval
+    (minV maxV offset : Float32) (hp : LdContractHeap)
+    (hRange : ¬(minV > maxV)) :
+    let jhAnchors : Jvm.JvmHeap LdContractExt :=
+      { objects := #[.instance ldBoundsClsAnchors
+          [("size", .i32 1),
+           ("maxAnchoredDraggablePosition", .f32 maxV),
+           ("minAnchoredDraggablePosition", .f32 minV)]] }
+    let curFrac := (ComposeLife.UiMobile.Contract.listDetailCoerceIn offset minV maxV - minV) / (maxV - minV)
+    Jvm.runJvmResFast ldContractBaseHooks 30 ContinuousDraggableAnchors_closestAnchor_prog 0
+      ContinuousDraggableAnchors_closestAnchor_prog
+      (ldContractInitState [(0, .heapRef 0), (1, .f32 offset)] hp jhAnchors) =
+      some (.ext (.boxedFloat curFrac),
+        ⟨16, [.ext (.boxedFloat curFrac)],
+         (ldContractInitState [(0, .heapRef 0), (1, .f32 offset)] hp jhAnchors).locals,
+         jhAnchors, hp⟩) := by
+  intro jhAnchors curFrac
+  let prog := ContinuousDraggableAnchors_closestAnchor_prog
+  let st0 := ldContractInitState [(0, .heapRef 0), (1, .f32 offset)] hp jhAnchors
+  let st5 : LdContractState :=
+    ⟨5, [.f32 maxV, .f32 minV, .f32 offset], st0.locals, jhAnchors, hp⟩
+  have hStep5 : Jvm.stepFastN ldContractBaseHooks 5 30 prog 0 prog st0 =
+      some (25, 5, prog.drop 5, st5) := by jvm_rfl
+  rw [Jvm.runJvmResFast_of_stepFastN ldContractBaseHooks 5 30 prog 0 prog st0 25 5 (prog.drop 5) st5 hStep5]
+  have hDrop5 : prog.drop 5 = .invokestatic "kotlin/ranges/RangesKt" "coerceIn" "(FFF)F" :: prog.drop 6 := rfl
+  rw [hDrop5]
+  let st6 : LdContractState :=
+    ⟨6, [.f32 (ComposeLife.UiMobile.Contract.listDetailCoerceIn offset minV maxV)], st0.locals, jhAnchors, hp⟩
+  have hStep6 : Jvm.stepInstr ldContractBaseHooks
+      (.invokestatic "kotlin/ranges/RangesKt" "coerceIn" "(FFF)F") st5 = Sum.inl (some st6) := by
+    change (if minV > maxV then Sum.inr none else Sum.inl (some st6)) = Sum.inl (some st6)
+    simp only [hRange, ↓reduceIte]
+  rw [Jvm.runJvmResFast_step_of_stepInstr (hooks := ldContractBaseHooks) rfl (fun h => by cases h.1) hStep6 rfl]
+  jvm_rfl
 
-private theorem ldBounds_maxWidth_heap (startW endW dividerW listW w h : UInt32) (anchorFrac : Float32) :
-    (ldBoundsMakeHeap startW endW dividerW listW anchorFrac).maxWidthOf (ldBoundsPackConstraints w h) = w :=
-  ldBounds_pack_maxWidth w h
-
-private theorem ldBounds_maxHeight_heap (startW endW dividerW listW w h : UInt32) (anchorFrac : Float32) :
-    (ldBoundsMakeHeap startW endW dividerW listW anchorFrac).maxHeightOf (ldBoundsPackConstraints w h) = h :=
-  ldBounds_pack_maxHeight w h
+/-! ### Un-Stubbed End-to-End Bytecode Extraction & Cross-Module Contract Discharge -/
 
 /-- **End-to-End Bytecode-to-LayoutRect Extraction Theorem**:
-    Executes BOTH lifted `ListDetailPaneScaffold` bytecode programs (`measure-3p2s80s` followed
-    by `measure_3p2s80s$lambda$0`) for ANY valid `(windowW, windowH, dividerW, dragOffset)` and
-    proves the emitted `PlacedNode`s have exact bounding boxes `ldBoundsListRect`,
-    `ldBoundsDetailRect`, and `ldBoundsDividerRect` inside `ldBoundsScreenRect`. -/
+    Executes BOTH lifted `ListDetailPaneScaffold` bytecode programs (`measure-3p2s80s` followed by
+    `measure_3p2s80s$lambda$0`) composed with real lifted `ContinuousDraggableAnchors.<init>` and
+    `ContinuousDraggableAnchors.closestAnchor` bytecode, faithful `listDetailRoundToInt?`, full
+    4-field `Constraints`, and signed `placeRelative` coordinates across both
+    `LayoutDirectionModel.ltr` and `.rtl`. -/
 theorem listDetail_bytecode_extracts_bounds
-    (windowW windowH dividerW dragOffset : Int)
-    (hValid : LdBoundsValidParams windowW windowH dividerW dragOffset)
-    (minPaneWidth density targetVal offset anchorFrac : Float32)
-    (startW endW : UInt32) :
-    let wU := UInt32.ofNat windowW.toNat
-    let hU := UInt32.ofNat windowH.toNat
-    let divU := UInt32.ofNat dividerW.toNat
-    let listU := UInt32.ofNat dragOffset.toNat
-    let hp := ldBoundsMakeHeap startW endW divU listU anchorFrac
-    let c := ldBoundsPackConstraints wU hU
-    let jh0 : Jvm.JvmHeap LdBoundsExt :=
+    (dir : LayoutDirectionModel)
+    (windowW windowH startInsets endInsets dividerW listPaneWidth : Int)
+    (minPaneWidth density targetVal offset : Float32)
+    (hValid : ComposeLife.UiMobile.Contract.ListDetailLayoutValidParams
+      windowW windowH startInsets endInsets dividerW listPaneWidth minPaneWidth density offset) :
+    let hp0 := ldContractMakeHeap dir windowW windowH startInsets endInsets dividerW
+    let jh0 : Jvm.JvmHeap LdContractExt :=
       { objects := #[.instance ldBoundsClsPolicy
           [("$minPaneWidth", .f32 minPaneWidth),
            ("$anchoredDraggableState", .ext (.draggableState targetVal offset))]] }
-    ∃ (measEndSt placeEndSt : LdBoundsState) (dragW minPx : Float32)
-      (measW measH : UInt32) (listNode detailNode dividerNode : PlacedNode),
-      Jvm.runJvmRes ldBoundsHooks 80
+    let listR := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect dir windowW 0 0 listPaneWidth windowH
+    let detailR := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect dir windowW listPaneWidth 0 (windowW - listPaneWidth) windowH
+    let divR := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect dir windowW (listPaneWidth - dividerW / 2) 0 dividerW windowH
+    ∃ (measEndSt placeEndSt : LdContractState) (dragW minPx : Float32)
+      (measW measH sw sh : UInt32) (cHandle : UInt64)
+      (listNode detailNode dividerNode : PlacedNode),
+      Jvm.runJvmRes ldContractHooks 80
         ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
-        (ldBoundsInitState
+        (ldContractInitState
           [(0, .heapRef 0), (1, .ext (.measureScope density)),
-           (2, .ext .measurableMap), (3, .i64 c)]
-          hp jh0) =
+           (2, .ext .measurableMap), (3, .i64 0)]
+          hp0 jh0) =
         some (.ext (.measureResult measW measH
-          (.ext (.placementLambda dragW targetVal offset startW minPx c))), measEndSt) ∧
-      Jvm.runJvmRes ldBoundsHooks 140
+          (.ext (.placementLambda dragW targetVal offset sw sh minPx cHandle))), measEndSt) ∧
+      Jvm.runJvmRes ldContractHooks 140
         ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
-        (ldBoundsInitState
+        (ldContractInitState
           [(0, .f32 dragW),
            (1, .ext (.draggableState targetVal offset)),
-           (2, .ext (.placeable .startInsets startW hU c)),
+           (2, .ext (.placeable .startInsets sw sh)),
            (3, .f32 minPx),
-           (4, .i64 c),
+           (4, .i64 cHandle),
            (6, .ext .measurableMap),
            (7, .ext .placementScope)]
-          hp {}) =
+          measEndSt.heap {}) =
         some (.ext .unitObj, placeEndSt) ∧
+      ldContractU32ToInt measW = windowW ∧
+      ldContractU32ToInt measH = windowH ∧
       (ldBoundsBuildRoot measW measH placeEndSt.heap.placedNodes).boundsInRoot =
         ldBoundsScreenRect windowW windowH ∧
       placeEndSt.heap.placedNodes = [listNode, detailNode, dividerNode] ∧
-      listNode = { tag := "List", boundsInRoot := ldBoundsListRect windowH dragOffset, zIndex := 0 } ∧
-      detailNode = { tag := "Detail", boundsInRoot := ldBoundsDetailRect windowW windowH dragOffset, zIndex := 0 } ∧
-      dividerNode = { tag := "Divider", boundsInRoot := ldBoundsDividerRect windowH dividerW dragOffset, zIndex := 0 } := by
-  intro wU hU divU listU hp c jh0
+      listNode = { tag := "List", boundsInRoot := listR, zIndex := 0 } ∧
+      detailNode = { tag := "Detail", boundsInRoot := detailR, zIndex := 0 } ∧
+      dividerNode = { tag := "Divider", boundsInRoot := divR, zIndex := 0 } := by
   have hW_pos := hValid.windowW_pos
   have hH_pos := hValid.windowH_pos
   have hW_i32 := hValid.windowW_i32
   have hH_i32 := hValid.windowH_i32
+  have hS_nn := hValid.startInsets_nonneg
+  have hE_nn := hValid.endInsets_nonneg
+  have hIns_lt := hValid.insets_lt_windowW
+  have hRange := hValid.anchors_range_valid
+  have hRounded := hValid.roundToInt_eq
   have hD_nn := hValid.dividerW_nonneg
   have hD_le := hValid.dividerW_le_windowW
-  have hO_lo := hValid.dragOffset_ge_halfDiv
-  have hO_hi := hValid.dragOffset_le_max
-  have hO_nn : 0 ≤ dragOffset := by omega
-  have hO_le_W : dragOffset ≤ windowW := by omega
-  have hwNat : wU.toNat = windowW.toNat := ldBounds_u32_toNat_ofNat windowW.toNat (by omega)
-  have hhNat : hU.toNat = windowH.toNat := ldBounds_u32_toNat_ofNat windowH.toNat (by omega)
-  have hdNat : divU.toNat = dividerW.toNat := ldBounds_u32_toNat_ofNat dividerW.toNat (by omega)
-  have hlNat : listU.toNat = dragOffset.toNat := ldBounds_u32_toNat_ofNat dragOffset.toNat (by omega)
-  have hdetailNat : (wU - listU).toNat = windowW.toNat - dragOffset.toNat :=
-    ldBounds_u32_sub_toNat windowW.toNat dragOffset.toNat (by omega) (by omega)
-  have hsdivNat : (UInt32.ofBitVec (divU.toBitVec.sdiv (2 : UInt32).toBitVec)).toNat = dividerW.toNat / 2 :=
-    ldBounds_u32_sdiv2_toNat dividerW.toNat (by omega)
-  have hdivXNat : (listU - UInt32.ofBitVec (divU.toBitVec.sdiv (2 : UInt32).toBitVec)).toNat =
-      dragOffset.toNat - dividerW.toNat / 2 := by
-    rw [UInt32.toNat_sub_of_le]
-    · rw [hlNat, hsdivNat]
-    · change (UInt32.ofBitVec (divU.toBitVec.sdiv (2 : UInt32).toBitVec)).toNat ≤ listU.toNat
-      rw [hlNat, hsdivNat]
-      omega
-  obtain ⟨measEndSt, hMeas⟩ :=
-    ldBounds_measure_raw minPaneWidth density targetVal offset anchorFrac startW endW divU listU wU hU
-  obtain ⟨placeEndSt, hPlace, hPlaced⟩ :=
-    ldBounds_placement_raw
-      (Jvm.i32ToFloat32 (hp.maxWidthOf c - startW - endW) - (minPaneWidth * density) * Jvm.i32ToFloat32 2)
-      (minPaneWidth * density) targetVal offset anchorFrac startW endW divU listU wU hU
-  have hmaxW := ldBounds_maxWidth_heap startW endW divU listU wU hU anchorFrac
-  have hmaxH := ldBounds_maxHeight_heap startW endW divU listU wU hU anchorFrac
-  have hlistC := ldBounds_copy_mask12_heap startW endW divU listU wU hU listU anchorFrac
-  have hdetailC := ldBounds_copy_mask12_heap startW endW divU listU wU hU (wU - listU) anchorFrac
-  rw [hmaxW, hmaxH] at hMeas
-  rw [hmaxW] at hPlace hPlaced
-  rw [hlistC, hdetailC] at hPlaced
-  rw [ldBounds_pack_maxWidth listU hU, ldBounds_pack_maxHeight listU hU] at hPlaced
-  rw [ldBounds_pack_maxWidth (wU - listU) hU, ldBounds_pack_maxHeight (wU - listU) hU] at hPlaced
-  rw [ldBounds_pack_maxHeight wU hU] at hPlaced
-  refine ⟨measEndSt, placeEndSt,
-    Jvm.i32ToFloat32 (wU - startW - endW) - (minPaneWidth * density) * Jvm.i32ToFloat32 2,
-    minPaneWidth * density, wU, hU,
-    { tag := "List", boundsInRoot := ldBoundsListRect windowH dragOffset, zIndex := 0 },
-    { tag := "Detail", boundsInRoot := ldBoundsDetailRect windowW windowH dragOffset, zIndex := 0 },
-    { tag := "Divider", boundsInRoot := ldBoundsDividerRect windowH dividerW dragOffset, zIndex := 0 },
-    hMeas, hPlace, ?_, ?_, rfl, rfl, rfl⟩
+  have hO_lo := hValid.listPaneWidth_ge_halfDiv
+  have hO_hi := hValid.listPaneWidth_le_max
+  have hS_le_W : startInsets ≤ windowW := by omega
+  have hE_le_W : endInsets ≤ windowW := by omega
+  have hO_nn : 0 ≤ listPaneWidth := by omega
+  have hO_le_W : listPaneWidth ≤ windowW := by omega
+  let cScreen : LdContractConstraints :=
+    { minW := 0, maxW := windowW, minH := 0, maxH := windowH }
+  let hp0 := ldContractMakeHeap dir windowW windowH startInsets endInsets dividerW
+  let jh0 : Jvm.JvmHeap LdContractExt :=
+    { objects := #[.instance ldBoundsClsPolicy
+        [("$minPaneWidth", .f32 minPaneWidth),
+         ("$anchoredDraggableState", .ext (.draggableState targetVal offset))]] }
+  have hStartW : cScreen.constrainW startInsets = startInsets := by
+    unfold cScreen LdContractConstraints.constrainW; dsimp only; omega
+  have hEndW : cScreen.constrainW endInsets = endInsets := by
+    unfold cScreen LdContractConstraints.constrainW; dsimp only; omega
+  have hDivW : cScreen.constrainW dividerW = dividerW := by
+    unfold cScreen LdContractConstraints.constrainW; dsimp only; omega
+  have hFullH : cScreen.constrainH windowH = windowH := by
+    unfold cScreen LdContractConstraints.constrainH; dsimp only; omega
+  have h0U : ldContractU32ToInt 0 = 0 := by decide
+  have hWU : ldContractU32ToInt (ldContractIntToU32 windowW) = windowW :=
+    ldContract_u32ToInt_ofInt windowW (by omega) hW_i32
+  have hHU : ldContractU32ToInt (ldContractIntToU32 windowH) = windowH :=
+    ldContract_u32ToInt_ofInt windowH (by omega) hH_i32
+  have hDU : ldContractU32ToInt (ldContractIntToU32 dividerW) = dividerW :=
+    ldContract_u32ToInt_ofInt dividerW hD_nn (by omega)
+  have hLU : ldContractU32ToInt (ldContractIntToU32 listPaneWidth) = listPaneWidth :=
+    ldContract_u32ToInt_ofInt listPaneWidth hO_nn (by omega)
+  have hDetU : ldContractU32ToInt (ldContractIntToU32 windowW - ldContractIntToU32 listPaneWidth) =
+      windowW - listPaneWidth :=
+    ldContract_sub_toInt windowW listPaneWidth (by omega) hO_nn hO_le_W hW_i32
+  have hDivXU :
+      ldContractU32ToInt
+        (ldContractIntToU32 listPaneWidth -
+          UInt32.ofBitVec ((ldContractIntToU32 dividerW).toBitVec.sdiv (2 : UInt32).toBitVec)) =
+        listPaneWidth - dividerW / 2 :=
+    ldContract_divX_toInt listPaneWidth dividerW hO_nn (by omega) hD_nn (by omega)
+  have hCopyStartC :
+      ({ minW := ldContractU32ToInt 0, maxW := cScreen.maxW, minH := cScreen.minH, maxH := cScreen.maxH } :
+        LdContractConstraints) = cScreen := by
+    rw [h0U]
+  let wU := ldContractIntToU32 windowW
+  let hU := ldContractIntToU32 windowH
+  let sU := ldContractIntToU32 startInsets
+  let eU := ldContractIntToU32 endInsets
+  let divU := ldContractIntToU32 dividerW
+  let listU := ldContractIntToU32 listPaneWidth
+  let minPx := minPaneWidth * density
+  let dragW := ComposeLife.UiMobile.Contract.listDetailFreeSpaceF32 windowW startInsets endInsets minPaneWidth density
+  let maxPos := ComposeLife.UiMobile.Contract.listDetailCoerceAtLeast dragW (Float32.ofBits 0)
+  let curFrac :=
+    (ComposeLife.UiMobile.Contract.listDetailCoerceIn offset (Float32.ofBits 0) maxPos - Float32.ofBits 0) /
+    (maxPos - Float32.ofBits 0)
+  let hpAfterMeas : LdContractHeap :=
+    { hp0 with
+      constraintsEnv := [(2, cScreen), (1, cScreen), (0, cScreen)]
+      nextConstraintId := 3 }
+  have hMeas :
+      ∃ measEndSt,
+        Jvm.runJvmRes ldContractHooks 80
+          ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
+          (ldContractInitState
+            [(0, .heapRef 0), (1, .ext (.measureScope density)),
+             (2, .ext .measurableMap), (3, .i64 0)]
+            hp0 jh0) =
+          some (.ext (.measureResult wU hU
+            (.ext (.placementLambda dragW targetVal offset sU hU minPx 0))), measEndSt) ∧
+        measEndSt.heap = hpAfterMeas := by
+    let rawC1 : LdContractConstraints :=
+      { minW := ldContractU32ToInt 0, maxW := cScreen.maxW, minH := cScreen.minH, maxH := cScreen.maxH }
+    let rawSW := ldContractIntToU32 (rawC1.constrainW startInsets)
+    let rawSH := ldContractIntToU32 (rawC1.constrainH windowH)
+    let rawEW := ldContractIntToU32 (rawC1.constrainW endInsets)
+    let rawDragW := Jvm.i32ToFloat32 (wU - rawSW - rawEW) - minPx * Jvm.i32ToFloat32 2
+    let rawHp : LdContractHeap :=
+      { hp0 with
+        constraintsEnv := [(2, rawC1), (1, rawC1), (0, cScreen)]
+        nextConstraintId := 3 }
+    have hRaw :
+        ∃ measEndSt,
+          Jvm.runJvmRes ldContractHooks 80
+            ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
+            (ldContractInitState
+              [(0, .heapRef 0), (1, .ext (.measureScope density)),
+               (2, .ext .measurableMap), (3, .i64 0)]
+              hp0 jh0) =
+            some (.ext (.measureResult wU hU
+              (.ext (.placementLambda rawDragW targetVal offset rawSW rawSH minPx 0))), measEndSt) ∧
+          measEndSt.heap = rawHp :=
+      Jvm.runJvmRes_exists_of_proj ldContractHooks 80 _ _ _ (fun s => s.heap) rawHp rfl (by jvm_rfl)
+    have hEqC1 : rawC1 = cScreen := hCopyStartC
+    have hEqSW : rawSW = sU := by dsimp only [rawSW, sU]; rw [hEqC1, hStartW]
+    have hEqSH : rawSH = hU := by dsimp only [rawSH, hU]; rw [hEqC1, hFullH]
+    have hEqEW : rawEW = eU := by dsimp only [rawEW, eU]; rw [hEqC1, hEndW]
+    have hEqDrag : rawDragW = dragW := by
+      dsimp only [rawDragW, dragW, ComposeLife.UiMobile.Contract.listDetailFreeSpaceF32, wU, sU, eU, minPx,
+        ldContractIntToU32]
+      rw [hEqSW, hEqEW]; rfl
+    have hEqHp : rawHp = hpAfterMeas := by dsimp only [rawHp, hpAfterMeas]; rw [hEqC1]
+    rcases hRaw with ⟨mSt, hm1, hm2⟩
+    rw [hEqDrag, hEqSW, hEqSH] at hm1
+    rw [hEqHp] at hm2
+    exact ⟨mSt, hm1, hm2⟩
+  let listR := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect dir windowW 0 0 listPaneWidth windowH
+  let detailR := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect dir windowW listPaneWidth 0 (windowW - listPaneWidth) windowH
+  let divR := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect dir windowW (listPaneWidth - dividerW / 2) 0 dividerW windowH
+  let listNode : PlacedNode := { tag := "List", boundsInRoot := listR, zIndex := 0 }
+  let detailNode : PlacedNode := { tag := "Detail", boundsInRoot := detailR, zIndex := 0 }
+  let dividerNode : PlacedNode := { tag := "Divider", boundsInRoot := divR, zIndex := 0 }
+  have hPlace :
+      ∃ placeEndSt,
+        Jvm.runJvmRes ldContractHooks 140
+          ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
+          (ldContractInitState
+            [(0, .f32 dragW),
+             (1, .ext (.draggableState targetVal offset)),
+             (2, .ext (.placeable .startInsets sU hU)),
+             (3, .f32 minPx),
+             (4, .i64 0),
+             (6, .ext .measurableMap),
+             (7, .ext .placementScope)]
+            hpAfterMeas {}) =
+          some (.ext .unitObj, placeEndSt) ∧
+        placeEndSt.heap.placedNodes = [listNode, detailNode, dividerNode] := by
+    let prog := ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
+    let st0 := ldContractInitState
+      [(0, .f32 dragW),
+       (1, .ext (.draggableState targetVal offset)),
+       (2, .ext (.placeable .startInsets sU hU)),
+       (3, .f32 minPx),
+       (4, .i64 0),
+       (6, .ext .measurableMap),
+       (7, .ext .placementScope)]
+      hpAfterMeas {}
+    let jhAnchors : Jvm.JvmHeap LdContractExt :=
+      { objects := #[.instance ldBoundsClsAnchors
+          [("size", .i32 1),
+           ("maxAnchoredDraggablePosition", .f32 maxPos),
+           ("minAnchoredDraggablePosition", .f32 (Float32.ofBits 0))]] }
+    let hpAnchors : LdContractHeap :=
+      { hpAfterMeas with storedAnchorsRef := some (.heapRef 0) }
+    let locs24 : Nat → LdContractVal :=
+      Jvm.setLocal (Jvm.setLocal st0.locals 8 (.f32 (Float32.ofBits 0))) 9 (.f32 maxPos)
+    let st24 : LdContractState :=
+      ⟨24, [.f32 offset, .heapRef 0], locs24, jhAnchors, hpAnchors⟩
+    let listF : Float32 := Jvm.i32ToFloat32 sU + minPx + dragW * curFrac
+    let locs50 : Nat → LdContractVal :=
+      Jvm.setLocal (Jvm.setLocal locs24 10 (.f32 curFrac)) 11 (.f32 (dragW * curFrac))
+    let st50 : LdContractState :=
+      ⟨50, [.f32 listF], locs50, jhAnchors, hpAnchors⟩
+    let rawListC : LdContractConstraints :=
+      { minW := ldContractU32ToInt listU, maxW := ldContractU32ToInt listU,
+        minH := cScreen.minH, maxH := cScreen.maxH }
+    let rawDetC : LdContractConstraints :=
+      { minW := ldContractU32ToInt (wU - listU), maxW := ldContractU32ToInt (wU - listU),
+        minH := cScreen.minH, maxH := cScreen.maxH }
+    let rawListW := ldContractIntToU32 (rawListC.constrainW windowW)
+    let rawListH := ldContractIntToU32 (rawListC.constrainH windowH)
+    let rawDetW := ldContractIntToU32 (rawDetC.constrainW windowW)
+    let rawDetH := ldContractIntToU32 (rawDetC.constrainH windowH)
+    let rawDivW := ldContractIntToU32 (cScreen.constrainW dividerW)
+    let rawDivH := ldContractIntToU32 (cScreen.constrainH windowH)
+    let rawDivX := listU - UInt32.ofBitVec (rawDivW.toBitVec.sdiv (2 : UInt32).toBitVec)
+    let rawListNode : PlacedNode :=
+      { tag := "List"
+        boundsInRoot := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect
+          dir windowW (ldContractU32ToInt 0) (ldContractU32ToInt 0)
+          (ldContractU32ToInt rawListW) (ldContractU32ToInt rawListH)
+        zIndex := 0 }
+    let rawDetNode : PlacedNode :=
+      { tag := "Detail"
+        boundsInRoot := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect
+          dir windowW (ldContractU32ToInt listU) (ldContractU32ToInt 0)
+          (ldContractU32ToInt rawDetW) (ldContractU32ToInt rawDetH)
+        zIndex := 0 }
+    let rawDivNode : PlacedNode :=
+      { tag := "Divider"
+        boundsInRoot := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect
+          dir windowW (ldContractU32ToInt rawDivX) (ldContractU32ToInt 0)
+          (ldContractU32ToInt rawDivW) (ldContractU32ToInt rawDivH)
+        zIndex := 0 }
+    have hRawListW : rawListW = listU := by
+      dsimp only [rawListW, rawListC, LdContractConstraints.constrainW]
+      rw [hLU]; congr 1; omega
+    have hRawListH : rawListH = hU := by
+      change ldContractIntToU32 (cScreen.constrainH windowH) = hU
+      rw [hFullH]
+    have hRawDetW : rawDetW = ldContractIntToU32 (windowW - listPaneWidth) := by
+      dsimp only [rawDetW, rawDetC, LdContractConstraints.constrainW]
+      rw [hDetU]; congr 1; omega
+    have hRawDetH : rawDetH = hU := by
+      change ldContractIntToU32 (cScreen.constrainH windowH) = hU
+      rw [hFullH]
+    have hRawDivW : rawDivW = divU := by
+      dsimp only [rawDivW, divU]; rw [hDivW]
+    have hRawDivH : rawDivH = hU := by
+      dsimp only [rawDivH, hU]; rw [hFullH]
+    have hNodesEq : (([] ++ [rawListNode]) ++ [rawDetNode]) ++ [rawDivNode] =
+        [listNode, detailNode, dividerNode] := by
+      have hDetInt : ldContractU32ToInt (ldContractIntToU32 (windowW - listPaneWidth)) =
+          windowW - listPaneWidth :=
+        ldContract_u32ToInt_ofInt (windowW - listPaneWidth) (by omega) (by omega)
+      simp only [List.nil_append, List.cons_append, rawListNode, rawDetNode, rawDivNode,
+        listNode, detailNode, dividerNode, listR, detailR, divR, rawDivX,
+        hRawListW, hRawListH, hRawDetW, hRawDetH, hRawDivW, hRawDivH,
+        listU, hU, divU, h0U, hLU, hHU, hDU, hDivXU, hDetInt]
+    rw [← hNodesEq]
+    apply Jvm.runJvmRes_exists_of_proj ldContractHooks 140 prog st0 (.ext .unitObj)
+      (fun s => s.heap.placedNodes) ((([] ++ [rawListNode]) ++ [rawDetNode]) ++ [rawDivNode]) rfl
+    have hStep24 : Jvm.stepFastN ldContractHooks 24 140 prog 0 prog st0 =
+        some (116, 24, prog.drop 24, st24) := by jvm_rfl
+    rw [Jvm.runJvmResFast_of_stepFastN ldContractHooks 24 140 prog 0 prog st0 116 24 (prog.drop 24) st24 hStep24]
+    have hDrop24 : prog.drop 24 =
+        .invokeinterface "androidx/compose/foundation/gestures/DraggableAnchors" "closestAnchor" "(F)Ljava/lang/Object;" ::
+          prog.drop 25 := rfl
+    rw [hDrop24]
+    let st25 : LdContractState :=
+      ⟨25, [.ext (.boxedFloat curFrac)], locs24, jhAnchors, hpAnchors⟩
+    have hClosest := ldContract_closestAnchor_eval (Float32.ofBits 0) maxPos offset hpAnchors hRange
+    have hStep25 : Jvm.stepInstr ldContractHooks
+        (.invokeinterface "androidx/compose/foundation/gestures/DraggableAnchors" "closestAnchor" "(F)Ljava/lang/Object;")
+        st24 = Sum.inl (some st25) := by
+      change (match Jvm.runJvmResFast ldContractBaseHooks 30 ContinuousDraggableAnchors_closestAnchor_prog 0
+          ContinuousDraggableAnchors_closestAnchor_prog
+          (ldContractInitState [(0, .heapRef 0), (1, .f32 offset)] hpAnchors jhAnchors) with
+        | some (ret, endSt) =>
+          Sum.inl (some { st24 with pc := 25, stack := ret :: [], jvmHeap := endSt.jvmHeap, heap := endSt.heap })
+        | none => Sum.inr none) = Sum.inl (some st25)
+      rw [hClosest]
+    rw [Jvm.runJvmResFast_step_of_stepInstr (hooks := ldContractHooks) rfl (fun h => by cases h.1) hStep25 rfl]
+    have hStep50 : Jvm.stepFastN ldContractHooks 16 115 prog 25 (prog.drop 25) st25 =
+        some (99, 50, prog.drop 50, st50) := by jvm_rfl
+    rw [Jvm.runJvmResFast_of_stepFastN ldContractHooks 16 115 prog 25 (prog.drop 25) st25 99 50 (prog.drop 50) st50 hStep50]
+    have hDrop50 : prog.drop 50 = .invokestatic "kotlin/math/MathKt" "roundToInt" "(F)I" :: prog.drop 51 := rfl
+    rw [hDrop50]
+    let st51 : LdContractState :=
+      ⟨51, [.i32 listU], locs50, jhAnchors, hpAnchors⟩
+    have hListFEq : listF = ComposeLife.UiMobile.Contract.listDetailListPaneWidthF32
+        windowW startInsets endInsets minPaneWidth density offset := rfl
+    have hStep51 : Jvm.stepInstr ldContractHooks
+        (.invokestatic "kotlin/math/MathKt" "roundToInt" "(F)I") st50 = Sum.inl (some st51) := by
+      change (match ComposeLife.UiMobile.Contract.listDetailRoundToInt? listF with
+        | some r => Sum.inl (some { st50 with pc := 51, stack := .i32 r :: [] })
+        | none => Sum.inr none) = Sum.inl (some st51)
+      rw [hListFEq, hRounded]
+      rfl
+    rw [Jvm.runJvmResFast_step_of_stepInstr (hooks := ldContractHooks) rfl (fun h => by cases h.1) hStep51 rfl]
+    jvm_rfl
+  rcases hMeas with ⟨mSt, hMeasEq, hMeasHp⟩
+  rcases hPlace with ⟨pSt, hPlaceEq, hPlacedEq⟩
+  dsimp only
+  refine ⟨mSt, pSt, dragW, minPx, wU, hU, sU, hU, 0, listNode, detailNode, dividerNode,
+    hMeasEq, ?_, hWU, hHU, ?_, hPlacedEq, rfl, rfl, rfl⟩
+  · rw [hMeasHp]; exact hPlaceEq
   · unfold ldBoundsBuildRoot ldBoundsScreenRect LayoutRect.ofOriginSize
     dsimp only
-    rw [hwNat, hhNat]
-    exact ldBounds_rect_eq rfl rfl (by omega) (by omega)
-  · rw [hPlaced]
-    dsimp only [LayoutRect.ofOriginSize, ldBoundsListRect, ldBoundsDetailRect, ldBoundsDividerRect]
-    rw [UInt32.toNat_zero, hlNat, hhNat, hdNat, hdetailNat, hdivXNat]
-    refine List.cons.injEq .. |>.mpr ⟨?_, List.cons.injEq .. |>.mpr ⟨?_, List.cons.injEq .. |>.mpr ⟨?_, rfl⟩⟩⟩
-    · exact ldBounds_placedNode_eq (ldBounds_rect_eq (by omega) (by omega) (by omega) (by omega))
-    · exact ldBounds_placedNode_eq (ldBounds_rect_eq (by omega) (by omega) (by omega) (by omega))
-    · exact ldBounds_placedNode_eq (ldBounds_rect_eq (by omega) (by omega) (by omega) (by omega))
+    rw [hWU, hHU, Int.zero_add, Int.zero_add]
+
+/-- Un-stubbed cross-module contract discharge for `ListDetailPaneScaffold`'s two-pane `MeasurePolicy`
+    (`ListDetailPaneScaffoldKt$ListDetailPaneScaffold$1$2$1.measure-3p2s80s` +
+    `measure_3p2s80s$lambda$0` composed with real lifted `ContinuousDraggableAnchors.<init>` +
+    `closestAnchor`, faithful `listDetailRoundToInt?`, full 4-field `Constraints`, and signed
+    `placeRelative` coordinates) across both `LayoutDirectionModel.ltr` and `.rtl`. -/
+theorem listDetailMeasurePolicy_satisfies_contract :
+    ComposeLife.UiMobile.Contract.ListDetailMeasurePolicyCalleeContract
+      ldBoundsInvokeMeasureAndPlace := by
+  intro dir windowW windowH startInsets endInsets dividerW listPaneWidth
+    minPaneWidth density targetVal offset hValid
+  have hH_pos := hValid.windowH_pos
+  have hD_nn := hValid.dividerW_nonneg
+  have hO_lo := hValid.listPaneWidth_ge_halfDiv
+  have hO_hi := hValid.listPaneWidth_le_max
+  obtain ⟨mSt, pSt, dragW, minPx, measW, measH, sw, sh, cH, listN, detailN, divN,
+    hMeas, hPlace, hMW, hMH, hRoot, hPlaced, hL, hD, hV⟩ :=
+    listDetail_bytecode_extracts_bounds dir windowW windowH startInsets endInsets dividerW listPaneWidth
+      minPaneWidth density targetVal offset hValid
+  let listR := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect dir windowW 0 0 listPaneWidth windowH
+  let detailR := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect dir windowW listPaneWidth 0 (windowW - listPaneWidth) windowH
+  let divR := ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect dir windowW (listPaneWidth - dividerW / 2) 0 dividerW windowH
+  have hInvoke :
+      ldBoundsInvokeMeasureAndPlace
+        dir windowW windowH startInsets endInsets dividerW minPaneWidth density targetVal offset =
+      some
+        { measuredWidth := windowW
+          measuredHeight := windowH
+          listRect := listR
+          detailRect := detailR
+          dividerRect := divR } := by
+    unfold ldBoundsInvokeMeasureAndPlace
+    dsimp only
+    rw [hMeas]
+    dsimp only
+    rw [hPlace]
+    dsimp only
+    rw [hPlaced, hL, hD, hV, hMW, hMH]
+  clear hMeas hPlace hRoot hPlaced hL hD hV hMW hMH mSt pSt
+  refine ⟨{ measuredWidth := windowW
+            measuredHeight := windowH
+            listRect := listR
+            detailRect := detailR
+            dividerRect := divR }, hInvoke, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · cases dir <;>
+      unfold listR ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.containedIn LayoutRect.ofOriginSize <;>
+      dsimp only <;> omega
+  · cases dir <;>
+      unfold detailR ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.containedIn LayoutRect.ofOriginSize <;>
+      dsimp only <;> omega
+  · cases dir <;>
+      unfold divR ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.containedIn LayoutRect.ofOriginSize <;>
+      dsimp only <;> omega
+  · cases dir
+    · left
+      unfold listR detailR ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize
+      dsimp only; omega
+    · right; left
+      unfold listR detailR ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize
+      dsimp only; omega
+  · intro hLtr; subst hLtr
+    unfold listR detailR ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize
+    dsimp only; omega
+  · intro hRtl; subst hRtl
+    unfold listR detailR ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize
+    dsimp only; omega
+  · cases dir <;>
+      unfold listR detailR ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.width LayoutRect.ofOriginSize <;>
+      dsimp only <;> omega
 
 /-! ### Required Symbolic Geometry, Containment, Coverage, Hit-Testing, and Parametric Text Theorems -/
 
 /-- **(a) Disjoint Panes Theorem**:
-    The bytecode-placed `"List"` and `"Detail"` pane bounding rectangles are ALWAYS disjoint
-    (`listBounds.right ≤ detailBounds.left`). -/
+    The un-stubbed bytecode-placed `"List"` and `"Detail"` pane bounding rectangles are ALWAYS
+    disjoint across both `.ltr` (`listRect.right ≤ detailRect.left`) and `.rtl`
+    (`detailRect.right ≤ listRect.left`). -/
 theorem listDetail_panes_disjoint
-    (windowW windowH dividerW dragOffset : Int)
-    (hValid : LdBoundsValidParams windowW windowH dividerW dragOffset)
-    (minPaneWidth density targetVal offset anchorFrac : Float32)
-    (startW endW : UInt32) :
-    ∃ (listNode detailNode _dividerNode : PlacedNode),
-      (∃ measEndSt placeEndSt dragW minPx measW measH,
-        let wU := UInt32.ofNat windowW.toNat
-        let hU := UInt32.ofNat windowH.toNat
-        let hp := ldBoundsMakeHeap startW endW (UInt32.ofNat dividerW.toNat) (UInt32.ofNat dragOffset.toNat) anchorFrac
-        let c := ldBoundsPackConstraints wU hU
-        let jh0 : Jvm.JvmHeap LdBoundsExt :=
-          { objects := #[.instance ldBoundsClsPolicy
-              [("$minPaneWidth", .f32 minPaneWidth),
-               ("$anchoredDraggableState", .ext (.draggableState targetVal offset))]] }
-        Jvm.runJvmRes ldBoundsHooks 80 ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
-          (ldBoundsInitState [(0, .heapRef 0), (1, .ext (.measureScope density)),
-            (2, .ext .measurableMap), (3, .i64 c)] hp jh0) =
-          some (.ext (.measureResult measW measH
-            (.ext (.placementLambda dragW targetVal offset startW minPx c))), measEndSt) ∧
-        Jvm.runJvmRes ldBoundsHooks 140
-          ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
-          (ldBoundsInitState [(0, .f32 dragW), (1, .ext (.draggableState targetVal offset)),
-            (2, .ext (.placeable .startInsets startW hU c)), (3, .f32 minPx), (4, .i64 c),
-            (6, .ext .measurableMap), (7, .ext .placementScope)] hp {}) =
-          some (.ext .unitObj, placeEndSt) ∧
-        placeEndSt.heap.placedNodes = [listNode, detailNode, _dividerNode]) ∧
-      listNode.boundsInRoot.right ≤ detailNode.boundsInRoot.left ∧
-      listNode.boundsInRoot.disjoint detailNode.boundsInRoot := by
-  obtain ⟨mSt, pSt, dragW, minPx, mW, mH, listN, detailN, divN, hM, hP, _, hNodes, hL, hD, _⟩ :=
-    listDetail_bytecode_extracts_bounds windowW windowH dividerW dragOffset hValid
-      minPaneWidth density targetVal offset anchorFrac startW endW
-  refine ⟨listN, detailN, divN, ⟨mSt, pSt, dragW, minPx, mW, mH, hM, hP, hNodes⟩, ?_, ?_⟩
-  · rw [hL, hD]; simp [ldBoundsListRect, ldBoundsDetailRect]
-  · rw [hL, hD]; left; simp [ldBoundsListRect, ldBoundsDetailRect]
+    (dir : LayoutDirectionModel)
+    (windowW windowH startInsets endInsets dividerW listPaneWidth : Int)
+    (minPaneWidth density targetVal offset : Float32)
+    (hValid : ComposeLife.UiMobile.Contract.ListDetailLayoutValidParams
+      windowW windowH startInsets endInsets dividerW listPaneWidth minPaneWidth density offset) :
+    ∃ res,
+      ldBoundsInvokeMeasureAndPlace
+        dir windowW windowH startInsets endInsets dividerW minPaneWidth density targetVal offset =
+        some res ∧
+      res.listRect.disjoint res.detailRect ∧
+      (dir = .ltr → res.listRect.right ≤ res.detailRect.left) ∧
+      (dir = .rtl → res.detailRect.right ≤ res.listRect.left) := by
+  obtain ⟨res, hInv, _, _, _, _, _, _, _, _, hDisj, hLtr, hRtl, _⟩ :=
+    listDetailMeasurePolicy_satisfies_contract
+      dir windowW windowH startInsets endInsets dividerW listPaneWidth
+      minPaneWidth density targetVal offset hValid
+  exact ⟨res, hInv, hDisj, hLtr, hRtl⟩
 
 /-- **(b) Screen Containment Theorem**:
-    The bytecode-placed `"List"`, `"Detail"`, and `"Divider"` bounds are ALL contained inside
-    the screen rectangle `[0, windowW) × [0, windowH)`. -/
+    The un-stubbed bytecode-placed `"List"`, `"Detail"`, and seam-straddling `"Divider"` bounds are
+    ALL contained inside the screen rectangle `[0, windowW) × [0, windowH)` across both `.ltr` and
+    `.rtl`. -/
 theorem listDetail_panes_containedIn_screen
-    (windowW windowH dividerW dragOffset : Int)
-    (hValid : LdBoundsValidParams windowW windowH dividerW dragOffset)
-    (minPaneWidth density targetVal offset anchorFrac : Float32)
-    (startW endW : UInt32) :
+    (dir : LayoutDirectionModel)
+    (windowW windowH startInsets endInsets dividerW listPaneWidth : Int)
+    (minPaneWidth density targetVal offset : Float32)
+    (hValid : ComposeLife.UiMobile.Contract.ListDetailLayoutValidParams
+      windowW windowH startInsets endInsets dividerW listPaneWidth minPaneWidth density offset) :
     let screen := ldBoundsScreenRect windowW windowH
-    ∃ (listNode detailNode dividerNode : PlacedNode),
-      (∃ measEndSt placeEndSt dragW minPx measW measH,
-        let wU := UInt32.ofNat windowW.toNat
-        let hU := UInt32.ofNat windowH.toNat
-        let hp := ldBoundsMakeHeap startW endW (UInt32.ofNat dividerW.toNat) (UInt32.ofNat dragOffset.toNat) anchorFrac
-        let c := ldBoundsPackConstraints wU hU
-        let jh0 : Jvm.JvmHeap LdBoundsExt :=
-          { objects := #[.instance ldBoundsClsPolicy
-              [("$minPaneWidth", .f32 minPaneWidth),
-               ("$anchoredDraggableState", .ext (.draggableState targetVal offset))]] }
-        Jvm.runJvmRes ldBoundsHooks 80 ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
-          (ldBoundsInitState [(0, .heapRef 0), (1, .ext (.measureScope density)),
-            (2, .ext .measurableMap), (3, .i64 c)] hp jh0) =
-          some (.ext (.measureResult measW measH
-            (.ext (.placementLambda dragW targetVal offset startW minPx c))), measEndSt) ∧
-        Jvm.runJvmRes ldBoundsHooks 140
-          ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
-          (ldBoundsInitState [(0, .f32 dragW), (1, .ext (.draggableState targetVal offset)),
-            (2, .ext (.placeable .startInsets startW hU c)), (3, .f32 minPx), (4, .i64 c),
-            (6, .ext .measurableMap), (7, .ext .placementScope)] hp {}) =
-          some (.ext .unitObj, placeEndSt) ∧
-        placeEndSt.heap.placedNodes = [listNode, detailNode, dividerNode]) ∧
-      listNode.boundsInRoot.containedIn screen ∧
-      detailNode.boundsInRoot.containedIn screen ∧
-      dividerNode.boundsInRoot.containedIn screen := by
-  intro screen
-  obtain ⟨mSt, pSt, dragW, minPx, mW, mH, listN, detailN, divN, hM, hP, _, hNodes, hL, hD, hV⟩ :=
-    listDetail_bytecode_extracts_bounds windowW windowH dividerW dragOffset hValid
-      minPaneWidth density targetVal offset anchorFrac startW endW
-  have hH_pos := hValid.windowH_pos
-  have hD_nn := hValid.dividerW_nonneg
-  have hO_lo := hValid.dragOffset_ge_halfDiv
-  have hO_hi := hValid.dragOffset_le_max
-  refine ⟨listN, detailN, divN, ⟨mSt, pSt, dragW, minPx, mW, mH, hM, hP, hNodes⟩, ?_, ?_, ?_⟩
-  · rw [hL]; dsimp only [screen, LayoutRect.containedIn, ldBoundsListRect, ldBoundsScreenRect]; omega
-  · rw [hD]; dsimp only [screen, LayoutRect.containedIn, ldBoundsDetailRect, ldBoundsScreenRect]; omega
-  · rw [hV]; dsimp only [screen, LayoutRect.containedIn, ldBoundsDividerRect, ldBoundsScreenRect]; omega
+    ∃ res,
+      ldBoundsInvokeMeasureAndPlace
+        dir windowW windowH startInsets endInsets dividerW minPaneWidth density targetVal offset =
+        some res ∧
+      res.listRect.containedIn screen ∧
+      res.detailRect.containedIn screen ∧
+      res.dividerRect.containedIn screen := by
+  obtain ⟨res, hInv, _, _, _, _, _, hL, hD, hV, _, _, _, _⟩ :=
+    listDetailMeasurePolicy_satisfies_contract
+      dir windowW windowH startInsets endInsets dividerW listPaneWidth
+      minPaneWidth density targetVal offset hValid
+  exact ⟨res, hInv, hL, hD, hV⟩
 
 /-- **(c) Full Horizontal Coverage Theorem**:
-    The bytecode-placed `"List"` and `"Detail"` panes seamlessly tile `[0, windowW)` with zero
-    gap and zero overflow:
-    `listBounds.left = 0 ∧ detailBounds.right = windowW ∧ listBounds.width + detailBounds.width = windowW`. -/
+    The un-stubbed bytecode-placed `"List"` and `"Detail"` panes seamlessly tile `[0, windowW)` with
+    zero gap and zero overflow across both `.ltr` and `.rtl`. -/
 theorem listDetail_fullHorizontalCoverage
-    (windowW windowH dividerW dragOffset : Int)
-    (hValid : LdBoundsValidParams windowW windowH dividerW dragOffset)
-    (minPaneWidth density targetVal offset anchorFrac : Float32)
-    (startW endW : UInt32) :
-    ∃ (listNode detailNode _dividerNode : PlacedNode),
-      (∃ measEndSt placeEndSt dragW minPx measW measH,
-        let wU := UInt32.ofNat windowW.toNat
-        let hU := UInt32.ofNat windowH.toNat
-        let hp := ldBoundsMakeHeap startW endW (UInt32.ofNat dividerW.toNat) (UInt32.ofNat dragOffset.toNat) anchorFrac
-        let c := ldBoundsPackConstraints wU hU
-        let jh0 : Jvm.JvmHeap LdBoundsExt :=
-          { objects := #[.instance ldBoundsClsPolicy
-              [("$minPaneWidth", .f32 minPaneWidth),
-               ("$anchoredDraggableState", .ext (.draggableState targetVal offset))]] }
-        Jvm.runJvmRes ldBoundsHooks 80 ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
-          (ldBoundsInitState [(0, .heapRef 0), (1, .ext (.measureScope density)),
-            (2, .ext .measurableMap), (3, .i64 c)] hp jh0) =
-          some (.ext (.measureResult measW measH
-            (.ext (.placementLambda dragW targetVal offset startW minPx c))), measEndSt) ∧
-        Jvm.runJvmRes ldBoundsHooks 140
-          ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
-          (ldBoundsInitState [(0, .f32 dragW), (1, .ext (.draggableState targetVal offset)),
-            (2, .ext (.placeable .startInsets startW hU c)), (3, .f32 minPx), (4, .i64 c),
-            (6, .ext .measurableMap), (7, .ext .placementScope)] hp {}) =
-          some (.ext .unitObj, placeEndSt) ∧
-        placeEndSt.heap.placedNodes = [listNode, detailNode, _dividerNode]) ∧
-      listNode.boundsInRoot.left = 0 ∧
-      detailNode.boundsInRoot.right = windowW ∧
-      listNode.boundsInRoot.width + detailNode.boundsInRoot.width = windowW := by
-  obtain ⟨mSt, pSt, dragW, minPx, mW, mH, listN, detailN, divN, hM, hP, _, hNodes, hL, hD, _⟩ :=
-    listDetail_bytecode_extracts_bounds windowW windowH dividerW dragOffset hValid
-      minPaneWidth density targetVal offset anchorFrac startW endW
-  refine ⟨listN, detailN, divN, ⟨mSt, pSt, dragW, minPx, mW, mH, hM, hP, hNodes⟩, ?_, ?_, ?_⟩
-  · rw [hL]; rfl
-  · rw [hD]; rfl
-  · rw [hL, hD]; unfold LayoutRect.width ldBoundsListRect ldBoundsDetailRect; dsimp only; omega
+    (dir : LayoutDirectionModel)
+    (windowW windowH startInsets endInsets dividerW listPaneWidth : Int)
+    (minPaneWidth density targetVal offset : Float32)
+    (hValid : ComposeLife.UiMobile.Contract.ListDetailLayoutValidParams
+      windowW windowH startInsets endInsets dividerW listPaneWidth minPaneWidth density offset) :
+    ∃ res,
+      ldBoundsInvokeMeasureAndPlace
+        dir windowW windowH startInsets endInsets dividerW minPaneWidth density targetVal offset =
+        some res ∧
+      (dir = .ltr → res.listRect.left = 0 ∧ res.detailRect.right = windowW) ∧
+      (dir = .rtl → res.detailRect.left = 0 ∧ res.listRect.right = windowW) ∧
+      res.listRect.width + res.detailRect.width = windowW := by
+  obtain ⟨res, hInv, _, _, hListEq, hDetEq, _, _, _, _, _, _, _, hTile⟩ :=
+    listDetailMeasurePolicy_satisfies_contract
+      dir windowW windowH startInsets endInsets dividerW listPaneWidth
+      minPaneWidth density targetVal offset hValid
+  refine ⟨res, hInv, ?_, ?_, hTile⟩
+  · intro hLtr; subst hLtr
+    rw [hListEq, hDetEq]
+    unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize
+    dsimp only; omega
+  · intro hRtl; subst hRtl
+    rw [hListEq, hDetEq]
+    unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize
+    dsimp only; omega
 
 private theorem ldBounds_containsPointBool_false (r : LayoutRect) (x y : Int)
     (h : ¬ r.containsPoint x y) : r.containsPointBool x y = false := by
@@ -730,36 +994,34 @@ private theorem ldBounds_containsPointBool_false (r : LayoutRect) (x y : Int)
   | true => exact absurd ((containsPointBool_eq_true_iff r x y).mp hcb) h
 
 /-- **(d) Clean Pointer Hit-Testing Theorem**:
-    On the `PlacedNode` tree constructed directly from the lifted `ListDetailPaneScaffold`
-    bytecode:
-    1. Tapping any `(x, y)` in `listBounds` outside `dividerBounds` hits `"List"`.
-    2. Tapping any `(x, y)` in `detailBounds` outside `dividerBounds` hits `"Detail"`.
-    3. No screen point `(x, y)` is contained in both `listBounds` and `detailBounds`. -/
+    On the `PlacedNode` tree constructed directly from the un-stubbed lifted `ListDetailPaneScaffold`
+    bytecode across both `.ltr` and `.rtl`:
+    1. Tapping any `(x, y)` in `listNode.boundsInRoot` outside `dividerNode.boundsInRoot` hits `"List"`.
+    2. Tapping any `(x, y)` in `detailNode.boundsInRoot` outside `dividerNode.boundsInRoot` hits `"Detail"`.
+    3. No screen point `(x, y)` is contained in both `listNode.boundsInRoot` and `detailNode.boundsInRoot`. -/
 theorem listDetail_hitTest_routes_cleanly
-    (windowW windowH dividerW dragOffset : Int)
-    (hValid : LdBoundsValidParams windowW windowH dividerW dragOffset)
-    (minPaneWidth density targetVal offset anchorFrac : Float32)
-    (startW endW : UInt32) :
+    (dir : LayoutDirectionModel)
+    (windowW windowH startInsets endInsets dividerW listPaneWidth : Int)
+    (minPaneWidth density targetVal offset : Float32)
+    (hValid : ComposeLife.UiMobile.Contract.ListDetailLayoutValidParams
+      windowW windowH startInsets endInsets dividerW listPaneWidth minPaneWidth density offset) :
     ∃ (rootNode listNode detailNode dividerNode : PlacedNode),
-      (∃ measEndSt placeEndSt dragW minPx measW measH,
-        let wU := UInt32.ofNat windowW.toNat
-        let hU := UInt32.ofNat windowH.toNat
-        let hp := ldBoundsMakeHeap startW endW (UInt32.ofNat dividerW.toNat) (UInt32.ofNat dragOffset.toNat) anchorFrac
-        let c := ldBoundsPackConstraints wU hU
-        let jh0 : Jvm.JvmHeap LdBoundsExt :=
+      (∃ measEndSt placeEndSt dragW minPx measW measH sw sh cHandle,
+        let hp0 := ldContractMakeHeap dir windowW windowH startInsets endInsets dividerW
+        let jh0 : Jvm.JvmHeap LdContractExt :=
           { objects := #[.instance ldBoundsClsPolicy
               [("$minPaneWidth", .f32 minPaneWidth),
                ("$anchoredDraggableState", .ext (.draggableState targetVal offset))]] }
-        Jvm.runJvmRes ldBoundsHooks 80 ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
-          (ldBoundsInitState [(0, .heapRef 0), (1, .ext (.measureScope density)),
-            (2, .ext .measurableMap), (3, .i64 c)] hp jh0) =
+        Jvm.runJvmRes ldContractHooks 80 ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
+          (ldContractInitState [(0, .heapRef 0), (1, .ext (.measureScope density)),
+            (2, .ext .measurableMap), (3, .i64 0)] hp0 jh0) =
           some (.ext (.measureResult measW measH
-            (.ext (.placementLambda dragW targetVal offset startW minPx c))), measEndSt) ∧
-        Jvm.runJvmRes ldBoundsHooks 140
+            (.ext (.placementLambda dragW targetVal offset sw sh minPx cHandle))), measEndSt) ∧
+        Jvm.runJvmRes ldContractHooks 140
           ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
-          (ldBoundsInitState [(0, .f32 dragW), (1, .ext (.draggableState targetVal offset)),
-            (2, .ext (.placeable .startInsets startW hU c)), (3, .f32 minPx), (4, .i64 c),
-            (6, .ext .measurableMap), (7, .ext .placementScope)] hp {}) =
+          (ldContractInitState [(0, .f32 dragW), (1, .ext (.draggableState targetVal offset)),
+            (2, .ext (.placeable .startInsets sw sh)), (3, .f32 minPx), (4, .i64 cHandle),
+            (6, .ext .measurableMap), (7, .ext .placementScope)] measEndSt.heap {}) =
           some (.ext .unitObj, placeEndSt) ∧
         placeEndSt.heap.placedNodes = [listNode, detailNode, dividerNode] ∧
         rootNode = ldBoundsBuildRoot measW measH placeEndSt.heap.placedNodes) ∧
@@ -773,12 +1035,19 @@ theorem listDetail_hitTest_routes_cleanly
         hitTest x y rootNode = some "Detail") ∧
       (∀ x y : Int,
         ¬ (listNode.boundsInRoot.containsPoint x y ∧ detailNode.boundsInRoot.containsPoint x y)) := by
-  obtain ⟨mSt, pSt, dragW, minPx, mW, mH, listN, detailN, divN, hM, hP, hRootB, hNodes, hL, hD, hV⟩ :=
-    listDetail_bytecode_extracts_bounds windowW windowH dividerW dragOffset hValid
-      minPaneWidth density targetVal offset anchorFrac startW endW
+  have hD_nn := hValid.dividerW_nonneg
+  have hO_lo := hValid.listPaneWidth_ge_halfDiv
+  have hO_hi := hValid.listPaneWidth_le_max
+  obtain ⟨mSt, pSt, dragW, minPx, mW, mH, sw, sh, cH, listN, detailN, divN,
+    hM, hP, _, _, hRootB, hNodes, hL, hD, hV⟩ :=
+    listDetail_bytecode_extracts_bounds dir windowW windowH startInsets endInsets dividerW listPaneWidth
+      minPaneWidth density targetVal offset hValid
   let rootN := ldBoundsBuildRoot mW mH pSt.heap.placedNodes
   have hDisj : listN.boundsInRoot.disjoint detailN.boundsInRoot := by
-    rw [hL, hD]; left; simp [ldBoundsListRect, ldBoundsDetailRect]
+    rw [hL, hD]
+    cases dir
+    · left; unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize; dsimp only; omega
+    · right; left; unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize; dsimp only; omega
   have hRootEq : rootN =
       { tag := "ListDetailPaneScaffold"
         boundsInRoot := ldBoundsScreenRect windowW windowH
@@ -799,17 +1068,15 @@ theorem listDetail_hitTest_routes_cleanly
       subst htg hzi hch hbr
       rfl
   have hListInScreen : listN.boundsInRoot.containedIn (ldBoundsScreenRect windowW windowH) := by
-    have hD_nn := hValid.dividerW_nonneg
-    have hO_lo := hValid.dragOffset_ge_halfDiv
-    have hO_hi := hValid.dragOffset_le_max
-    rw [hL]; unfold LayoutRect.containedIn ldBoundsListRect ldBoundsScreenRect; dsimp only; omega
+    rw [hL]; cases dir <;>
+      unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.containedIn LayoutRect.ofOriginSize ldBoundsScreenRect <;>
+      dsimp only <;> omega
   have hDetailInScreen : detailN.boundsInRoot.containedIn (ldBoundsScreenRect windowW windowH) := by
-    have hD_nn := hValid.dividerW_nonneg
-    have hO_lo := hValid.dragOffset_ge_halfDiv
-    have hO_hi := hValid.dragOffset_le_max
-    rw [hD]; unfold LayoutRect.containedIn ldBoundsDetailRect ldBoundsScreenRect; dsimp only; omega
+    rw [hD]; cases dir <;>
+      unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.containedIn LayoutRect.ofOriginSize ldBoundsScreenRect <;>
+      dsimp only <;> omega
   refine ⟨rootN, listN, detailN, divN,
-    ⟨mSt, pSt, dragW, minPx, mW, mH, hM, hP, hNodes, rfl⟩, ?_, ?_, ?_⟩
+    ⟨mSt, pSt, dragW, minPx, mW, mH, sw, sh, cH, hM, hP, hNodes, rfl⟩, ?_, ?_, ?_⟩
   · intro x y hInList hNotDiv
     have hInScreen : (ldBoundsScreenRect windowW windowH).containsPoint x y :=
       containedIn_containsPoint _ _ hListInScreen x y hInList
@@ -853,40 +1120,39 @@ theorem listDetail_hitTest_routes_cleanly
 
 /-- **(e) Parametric Text Containment Theorem**:
     For ANY font/locale `TextMetricsOracle` satisfying `ValidTextMetrics oracle minLineHeight`,
-    ANY `LayoutDir` (`ltr` or `rtl`), and ANY text leaf laid out inside the bytecode-produced
-    List pane (`listBounds`), when its measured height fits `windowH`:
-    1. Its placed bounding box is strictly `containedIn listBounds`, and
+    ANY `LayoutDirectionModel` (`ltr` or `rtl`) & `LayoutDir`, and ANY text leaf laid out inside
+    the un-stubbed bytecode-produced List pane (`listNode.boundsInRoot`), when its measured height
+    fits `windowH`:
+    1. Its placed bounding box is strictly `containedIn listNode.boundsInRoot`, and
     2. It suffers zero horizontal or vertical clipping (its placed size equals the exact
        oracle-measured size). -/
 theorem listDetail_parametricText_inBounds
-    (windowW windowH dividerW dragOffset : Int)
-    (hValid : LdBoundsValidParams windowW windowH dividerW dragOffset)
-    (minPaneWidth density targetVal offset anchorFrac : Float32)
-    (startW endW : UInt32)
+    (dir : LayoutDirectionModel)
+    (windowW windowH startInsets endInsets dividerW listPaneWidth : Int)
+    (minPaneWidth density targetVal offset : Float32)
+    (hValid : ComposeLife.UiMobile.Contract.ListDetailLayoutValidParams
+      windowW windowH startInsets endInsets dividerW listPaneWidth minPaneWidth density offset)
     (oracle : TextMetricsOracle) (minLineHeight : Int)
     (hOracle : ValidTextMetrics oracle minLineHeight)
-    (dir : LayoutDir) (textTag content : String)
-    (hHeightFits : (oracle.measure content dragOffset).height ≤ windowH) :
+    (textDir : LayoutDir) (textTag content : String)
+    (hHeightFits : (oracle.measure content listPaneWidth).height ≤ windowH) :
     ∃ (listNode : PlacedNode),
-      (∃ measEndSt placeEndSt dragW minPx measW measH detailNode dividerNode,
-        let wU := UInt32.ofNat windowW.toNat
-        let hU := UInt32.ofNat windowH.toNat
-        let hp := ldBoundsMakeHeap startW endW (UInt32.ofNat dividerW.toNat) (UInt32.ofNat dragOffset.toNat) anchorFrac
-        let c := ldBoundsPackConstraints wU hU
-        let jh0 : Jvm.JvmHeap LdBoundsExt :=
+      (∃ measEndSt placeEndSt dragW minPx measW measH sw sh cHandle detailNode dividerNode,
+        let hp0 := ldContractMakeHeap dir windowW windowH startInsets endInsets dividerW
+        let jh0 : Jvm.JvmHeap LdContractExt :=
           { objects := #[.instance ldBoundsClsPolicy
               [("$minPaneWidth", .f32 minPaneWidth),
                ("$anchoredDraggableState", .ext (.draggableState targetVal offset))]] }
-        Jvm.runJvmRes ldBoundsHooks 80 ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
-          (ldBoundsInitState [(0, .heapRef 0), (1, .ext (.measureScope density)),
-            (2, .ext .measurableMap), (3, .i64 c)] hp jh0) =
+        Jvm.runJvmRes ldContractHooks 80 ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_prog
+          (ldContractInitState [(0, .heapRef 0), (1, .ext (.measureScope density)),
+            (2, .ext .measurableMap), (3, .i64 0)] hp0 jh0) =
           some (.ext (.measureResult measW measH
-            (.ext (.placementLambda dragW targetVal offset startW minPx c))), measEndSt) ∧
-        Jvm.runJvmRes ldBoundsHooks 140
+            (.ext (.placementLambda dragW targetVal offset sw sh minPx cHandle))), measEndSt) ∧
+        Jvm.runJvmRes ldContractHooks 140
           ListDetailPaneScaffoldKt_ListDetailPaneScaffold_1_2_1_measure_3p2s80s_lambda_0_prog
-          (ldBoundsInitState [(0, .f32 dragW), (1, .ext (.draggableState targetVal offset)),
-            (2, .ext (.placeable .startInsets startW hU c)), (3, .f32 minPx), (4, .i64 c),
-            (6, .ext .measurableMap), (7, .ext .placementScope)] hp {}) =
+          (ldContractInitState [(0, .f32 dragW), (1, .ext (.draggableState targetVal offset)),
+            (2, .ext (.placeable .startInsets sw sh)), (3, .f32 minPx), (4, .i64 cHandle),
+            (6, .ext .measurableMap), (7, .ext .placementScope)] measEndSt.heap {}) =
           some (.ext .unitObj, placeEndSt) ∧
         placeEndSt.heap.placedNodes = [listNode, detailNode, dividerNode]) ∧
       let listLooseC : Constraints :=
@@ -895,39 +1161,53 @@ theorem listDetail_parametricText_inBounds
           minHeight := 0
           maxHeight := listNode.boundsInRoot.height }
       let placedText :=
-        (layoutNode oracle dir listLooseC (.textLeaf textTag content)).translate
+        (layoutNode oracle textDir listLooseC (.textLeaf textTag content)).translate
           { x := listNode.boundsInRoot.left, y := listNode.boundsInRoot.top }
       placedText.boundsInRoot.containedIn listNode.boundsInRoot ∧
-      placedText.boundsInRoot.width = (oracle.measure content dragOffset).width ∧
-      placedText.boundsInRoot.height = (oracle.measure content dragOffset).height := by
-  obtain ⟨mSt, pSt, dragW, minPx, mW, mH, listN, detailN, divN, hM, hP, _, hNodes, hL, _, _⟩ :=
-    listDetail_bytecode_extracts_bounds windowW windowH dividerW dragOffset hValid
-      minPaneWidth density targetVal offset anchorFrac startW endW
+      placedText.boundsInRoot.width = (oracle.measure content listPaneWidth).width ∧
+      placedText.boundsInRoot.height = (oracle.measure content listPaneWidth).height := by
+  obtain ⟨mSt, pSt, dragW, minPx, mW, mH, sw, sh, cH, listN, detailN, divN,
+    hM, hP, _, _, _, hNodes, hL, _, _⟩ :=
+    listDetail_bytecode_extracts_bounds dir windowW windowH startInsets endInsets dividerW listPaneWidth
+      minPaneWidth density targetVal offset hValid
   have hD_nn := hValid.dividerW_nonneg
-  have hO_lo := hValid.dragOffset_ge_halfDiv
-  have hO_nn : 0 ≤ dragOffset := by omega
+  have hO_lo := hValid.listPaneWidth_ge_halfDiv
+  have hO_nn : 0 ≤ listPaneWidth := by omega
   have hH_pos := hValid.windowH_pos
-  have hw_nn : 0 ≤ (oracle.measure content dragOffset).width :=
-    hOracle.width_nonneg content dragOffset hO_nn
-  have hw_le : (oracle.measure content dragOffset).width ≤ dragOffset :=
-    hOracle.width_le_max content dragOffset hO_nn
-  have hh_nn : 0 ≤ (oracle.measure content dragOffset).height :=
-    hOracle.height_nonneg content dragOffset hO_nn
-  refine ⟨listN, ⟨mSt, pSt, dragW, minPx, mW, mH, detailN, divN, hM, hP, hNodes⟩, ?_⟩
-  rw [hL]
-  dsimp only [ldBoundsListRect, LayoutRect.width, LayoutRect.height, layoutNode, layoutWithMods,
-    Constraints.constrain, Constraints.constrainWidth, Constraints.constrainHeight,
-    LayoutRect.ofOriginSize]
+  have hw_nn : 0 ≤ (oracle.measure content listPaneWidth).width :=
+    hOracle.width_nonneg content listPaneWidth hO_nn
+  have hw_le : (oracle.measure content listPaneWidth).width ≤ listPaneWidth :=
+    hOracle.width_le_max content listPaneWidth hO_nn
+  have hh_nn : 0 ≤ (oracle.measure content listPaneWidth).height :=
+    hOracle.height_nonneg content listPaneWidth hO_nn
+  refine ⟨listN, ⟨mSt, pSt, dragW, minPx, mW, mH, sw, sh, cH, detailN, divN, hM, hP, hNodes⟩, ?_⟩
+  have hWidthEq : listN.boundsInRoot.width = listPaneWidth := by
+    rw [hL]; cases dir <;>
+      unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.width LayoutRect.ofOriginSize <;>
+      dsimp only <;> omega
+  have hHeightEq : listN.boundsInRoot.height = windowH := by
+    rw [hL]; cases dir <;>
+      unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.height LayoutRect.ofOriginSize <;>
+      dsimp only <;> omega
+  have hRightEq : listN.boundsInRoot.right = listN.boundsInRoot.left + listPaneWidth := by
+    rw [hL]; cases dir <;>
+      unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize <;>
+      dsimp only <;> omega
+  have hBotEq : listN.boundsInRoot.bottom = listN.boundsInRoot.top + windowH := by
+    rw [hL]; cases dir <;>
+      unfold ComposeLife.UiMobile.Contract.listDetailPlaceRelativeRect LayoutRect.ofOriginSize <;>
+      dsimp only <;> omega
+  dsimp only [layoutNode, layoutWithMods, Constraints.constrain, Constraints.constrainWidth,
+    Constraints.constrainHeight, LayoutRect.ofOriginSize]
   simp only [PlacedNode.translate]
-  have hsub0 : dragOffset - 0 = dragOffset := by omega
-  have hsubH : windowH - 0 = windowH := by omega
-  have hmax0 : max 0 dragOffset = dragOffset := by omega
-  rw [hsub0, hsubH, hmax0]
+  rw [hWidthEq, hHeightEq]
+  have hmax0 : max 0 listPaneWidth = listPaneWidth := by omega
+  rw [hmax0]
   refine ⟨?_, ?_, ?_⟩
   · unfold LayoutRect.containedIn
     dsimp only
     omega
-  · omega
-  · omega
+  · unfold LayoutRect.width; dsimp only; omega
+  · unfold LayoutRect.height; dsimp only; omega
 
 end UiMobile.KotlinJvmVerification

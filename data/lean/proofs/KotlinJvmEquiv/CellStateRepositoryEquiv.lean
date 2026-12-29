@@ -492,12 +492,12 @@ private def roundtripMidHp : DataHeap :=
       wasAutosaved := true
       patternCollectionId := none
     })]
-    createdDirs := ["/data"]
+    createdDirs := ["/data/AutosavedCellStates"]
     files := [{
       path := "/data/AutosavedCellStates/uuid-0.rle"
       lines := ["x = 3, y = 3, rule = B3/S23", "bob$2bo$3o!"]
-      dir := ""
-      relPath := ""
+      dir := "/data/AutosavedCellStates"
+      relPath := "uuid-0.rle"
       ext := "rle"
       lastModMs? := some 1000
       isDir := false
@@ -612,6 +612,8 @@ theorem cellStateRepositoryImpl_autosave_then_getAutosaved_roundtrip :
       stSave.heap.findFile? "/data/AutosavedCellStates/uuid-0.rle" =
         some { path := "/data/AutosavedCellStates/uuid-0.rle"
                lines := ["x = 3, y = 3, rule = B3/S23", "bob$2bo$3o!"]
+               dir := "/data/AutosavedCellStates"
+               relPath := "uuid-0.rle"
                lastModMs? := some 1000
                isDir := false } ∧
       Jvm.runJvmRes csRepoHooks 120 CellStateRepositoryImpl_getAutosavedCellState_prog
@@ -1088,7 +1090,8 @@ theorem cellStateRepositoryImplKt_writeFile2_invokeSuspend_equiv :
         (mkCellStateRepoDataHeap 1 ["o!"]) jhWrite2Sample) =
       some (.ext .unit, e) ∧
       e.heap.findFile? "/data/a.rle" =
-        some { path := "/data/a.rle", lines := ["o!"], lastModMs? := some 1000, isDir := false } := by
+        some { path := "/data/a.rle", lines := ["o!"], dir := "/data", relPath := "a.rle",
+               lastModMs? := some 1000, isDir := false } := by
   dsimp only [jhWrite2Sample, mkCellStateRepoDataHeap]
   jvm_prove
 

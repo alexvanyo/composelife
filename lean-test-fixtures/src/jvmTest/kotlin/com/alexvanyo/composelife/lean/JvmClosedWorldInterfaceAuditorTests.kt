@@ -38,6 +38,14 @@ private class SampleConcreteImplB : SampleAbstractBase() {
     override fun value(): Int = 2
 }
 
+private fun interface SampleSamInterface {
+    fun compute(x: Int): Int
+}
+
+private object SampleSamFactory {
+    fun create(): SampleSamInterface = SampleSamInterface { it + 1 }
+}
+
 class JvmClosedWorldInterfaceAuditorTests {
     @Test
     fun parseClosedWorldManifest_ignoresCommentsAndExtractsEntries() {
@@ -187,6 +195,34 @@ class JvmClosedWorldInterfaceAuditorTests {
             error.message.orEmpty().contains("SampleConcreteImplB"),
             "Expected abstract-class audit to report missing concrete subclass SampleConcreteImplB, got: " +
                 "${error.message}",
+        )
+    }
+
+    @Test
+    fun auditClosedWorldEntries_detectsLambdaMetafactorySamProxyImplementations() {
+        val testClassesDir = locateClassDir(SampleSamInterface::class.java)
+        val samIface = SampleSamInterface::class.java.name.replace('.', '/')
+        val samOwner = SampleSamFactory::class.java.name.replace('.', '/')
+        assertEquals(2, SampleSamFactory.create().compute(1))
+
+        val error = assertFailsWith<AssertionError> {
+            JvmClosedWorldInterfaceAuditor.auditClosedWorldEntries(
+                entries = listOf(
+                    ClosedWorldInterfaceEntry(
+                        interfaceInternalName = samIface,
+                        allowedImplementations = emptySet(),
+                    ),
+                ),
+                liftedClasses = setOf(samOwner),
+                classPathEntries = listOf(testClassesDir),
+                excludedPathSegments = emptySet(),
+                sourceLabel = "unit-test",
+            )
+        }
+        val msg = error.message.orEmpty()
+        assertTrue(
+            msg.contains("$samOwner#"),
+            "Expected LambdaMetafactory SAM proxy from $samOwner to be flagged, got: $msg",
         )
     }
 
