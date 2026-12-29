@@ -29,6 +29,7 @@ A verification task is only complete when:
    (plus verified `bv_check` LRAT certificate axioms `._native.bv_decide.ax_*` for bit-level proofs). No custom `axiom` declarations, `bv_decide`, or unverified assumptions.
 4. **Clean Compilation**: `lake build --wfail <Target>:static` succeeds with **0 warnings and 0 errors**.
 5. **JVM Bytecode & Test Verification Pass**: For modules with `kotlinBytecodeClassPaths` or `entries`, `./gradlew :<module>:verifyLeanJvmBytecode` passes (including `#audit_jvm_equiv_axioms`), and all `*VerificationTests` suites (`:lean-test-fixtures`) and unit tests pass via `./gradlew :<module>:check`.
+6. **Zero `project-unverified` Hooked Methods & 1:1 Module Alignment**: `python3 script/audit-lean-hooks.py --check-all` (and every module's `checkLeanHookedMethods` task) must pass with **`project-unverified = 0`** across all Lean modules. Always lift first-party classes in their own owning Gradle module (`kotlinBytecodeClassPaths`) rather than transitively via `dependencyBytecodeClassPaths` (reserved strictly for third-party JARs in `:lean-external-deps`), wire `leanDependencies` for all cross-module calls, and register closed-world interfaces/abstract classes in `desktop-app/lean/ComposeLife/DesktopApp/ClosedWorld.lean`.
 
 ---
 

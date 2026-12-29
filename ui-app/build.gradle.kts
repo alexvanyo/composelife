@@ -283,6 +283,83 @@ lean {
         "com/alexvanyo/composelife/ui/app/component/GameOfLifeProgressIndicator\$MetroFactory\$Companion.class",
         "com/alexvanyo/composelife/ui/app/__GENERATED__CALLABLES__Kt.class",
         "com/alexvanyo/composelife/ui/app/action/__GENERATED__CALLABLES__Kt.class",
+        // Wave 9F: final 4 composable files + full transitive ui-app closure (45 classes)
+        "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseKt.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardKt.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "CellUniverseActionCardKt\$CellUniverseActionCard\$lambda\$3\$0\$\$inlined\$Layout\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCard_desktopKt.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState.class",
+        "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState\$DefaultImpls.class",
+        "com/alexvanyo/composelife/ui/app/action/ClipboardCellStatePreviewKt.class",
+        "com/alexvanyo/composelife/ui/app/action/ComposableSingletons\$ClipboardCellStatePreviewKt.class",
+        "com/alexvanyo/composelife/ui/app/resources/Strings.class",
+        "com/alexvanyo/composelife/ui/app/action/InlineEditPaneKt.class",
+        "com/alexvanyo/composelife/ui/app/action/InlineEditPane_desktopKt.class",
+        "com/alexvanyo/composelife/ui/app/action/ClipboardWatchingState\$ClipboardWatchingDisabled.class",
+        "com/alexvanyo/composelife/ui/app/action/InlineSpeedPaneKt.class",
+        "com/alexvanyo/composelife/ui/app/action/ActionControlRowKt.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ActionControlRowKt\$ActionControlRow\$1\$1\$1\$2\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ActionControlRowKt\$ActionControlRow\$1\$1\$1\$3\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ActionControlRowKt\$ActionControlRow\$1\$1\$1\$4\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ActionControlRowKt\$ActionControlRow\$1\$1\$1\$5\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ActionControlRowKt\$ActionControlRow\$1\$1\$1\$6\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ActionControlRowKt\$ActionControlRow\$1\$1\$1\$7\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ActionControlRowKt\$ActionControlRow\$1\$1\$1\$8\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/ComposableSingletons\$ActionControlRowKt.class",
+        "com/alexvanyo/composelife/ui/app/action/ClipboardWatchingSectionKt.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ClipboardWatchingSectionKt\$ClipboardPreviewHistory\$1\$3\$2\$1\$1\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ClipboardWatchingSectionKt\$ClipboardPreviewHistory\$1\$3\$2\$1\$1\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ClipboardWatchingSectionKt\$ClipboardPreviewHistory\$1\$3\$2\$1\$1\$1\$3\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ClipboardWatchingSectionKt\$ClipboardWatchingOnboarding\$1\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ClipboardWatchingSectionKt\$ClipboardWatchingOnboarding\$1\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ClipboardWatchingSectionKt\$PinnedClipboardPreviews\$1\$3\$1\$1\$1\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ClipboardWatchingSectionKt\$PinnedClipboardPreviews\$1\$3\$1\$1\$1\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "ClipboardWatchingSectionKt\$PinnedClipboardPreviews\$1\$3\$1\$1\$1\$1\$3\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/ComposableSingletons\$ClipboardWatchingSectionKt.class",
+        "com/alexvanyo/composelife/ui/app/action/InlineEditPaneCtxKt.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberClipboardWatchingEnabledState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberClipboardWatchingEnabledState\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberClipboardWatchingEnabledState\$2\$1\$clipboardPreviewStates\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberClipboardWatchingEnabledState\$2\$1\$clipboardPreviewStates\$2\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberClipboardWatchingEnabledState\$2\$1" +
+            "\$pinnedClipboardPreviewStates\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberClipboardWatchingOnboardingState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberClipboardWatchingOnboardingState\$1\$1" +
+            "\$onAllowClipboardWatching\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberClipboardWatchingOnboardingState\$1\$1" +
+            "\$onDisallowClipboardWatching\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberInlineEditPaneState\$1\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberInlineEditPaneState\$1\$1\$setMouseToolConfig\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberInlineEditPaneState\$1\$1\$setStylusToolConfig\$1.class",
+        "com/alexvanyo/composelife/ui/app/action/" +
+            "InlineEditPaneCtxKt\$rememberInlineEditPaneState\$1\$1\$setTouchToolConfig\$1.class",
     )
 }
 

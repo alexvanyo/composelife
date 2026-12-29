@@ -864,6 +864,17 @@ def main() -> int:
         if actual != expected:
             print(format_diff_message(module_id, baseline_path, expected, actual), file=sys.stderr)
             return 1
+        if result.project_unverified:
+            print(
+                f"ERROR {cfg.gradle_path}: {len(result.project_unverified)} project-unverified hook(s) found "
+                "(policy requires project-unverified == 0 across all Lean modules):\n"
+                + "\n".join(f"  - {s.format()}" for s in result.project_unverified)
+                + "\nLift and verify each first-party class in its owning Gradle module's `lean` block "
+                "(1:1 Gradle-to-Lean module alignment), or register all concrete runtime implementations in "
+                "`desktop-app/lean/ComposeLife/DesktopApp/ClosedWorld.lean` for interfaces/abstract classes.",
+                file=sys.stderr,
+            )
+            return 1
         print(
             f"OK {cfg.gradle_path}: {len(result.project_unverified)} project-unverified, "
             f"{len(result.project_closed_world)} project-closed-world, "
@@ -914,6 +925,14 @@ def main() -> int:
         actual = baseline_path.read_text(encoding="utf-8")
         if actual != expected:
             print(format_diff_message(r.config.module_id, baseline_path, expected, actual), file=sys.stderr)
+            failures += 1
+        if r.project_unverified:
+            print(
+                f"ERROR {r.config.gradle_path}: {len(r.project_unverified)} project-unverified hook(s) found "
+                "(policy requires project-unverified == 0 across all Lean modules):\n"
+                + "\n".join(f"  - {s.format()}" for s in r.project_unverified),
+                file=sys.stderr,
+            )
             failures += 1
 
     if not dashboard_path.is_file() or dashboard_path.read_text(encoding="utf-8") != dashboard_md:

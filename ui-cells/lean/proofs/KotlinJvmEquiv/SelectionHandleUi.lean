@@ -43,6 +43,33 @@ def selHandleSingletonLamSig : String :=
 def selHandleLambdaInitHeap : SelHandleHeap :=
   { composer := Compose.startRestartGroup {} 0, user := () }
 
+private def selHandleDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "<init>" | "endDefaults" | "endNode" | "endRestartGroup" | "getApplier"
+  | "getApplyOnDeactivatedNodeAssertion" | "getCenter" | "getCircleShape" | "getConstructor"
+  | "getCurrentCompositionLocalMap" | "getDefaultsInvalid" | "getInserting"
+  | "getLambda$-1272467086$ComposeLife_ui_cells" | "getSecondary-0d7_KjU"
+  | "getSetCompositeKeyHash" | "getSetMeasurePolicy" | "getSetModifier"
+  | "getSetResolvedCompositionLocals" | "getValue" | "invalidApplier" | "isTraceInProgress"
+  | "skipToGroupEnd" | "startDefaults" | "startReusableNode" | "traceEventEnd" | "unbox-impl"
+  | "useNode" => some 0
+  | "SelectionHandle_FNF3uiM$lambda$0$0" | "SelectionHandle_FNF3uiM$lambda$0$1" | "changed"
+  | "constructor-impl" | "createNode" | "hashCode" | "sourceInformationMarkerEnd"
+  | "startRestartGroup" | "updateChangedFlags" | "updateScope" | "valueOf" => some 1
+  | "getColorScheme" | "getCurrentCompositeKeyHashCode" | "materializeModifier"
+  | "maybeCachedBoxMeasurePolicy" | "reconcile-impl" | "shouldExecute" | "size-3ABfNKs"
+  | "sourceInformation" => some 2
+  | "composableLambdaInstance" | "set-impl" | "sourceInformationMarkerStart" => some 3
+  | "traceEventStart" => some 4
+  | "SelectionHandle-FNF3uiM" => some 6
+  | "animateDpAsState-AjpBEmI" => some 7
+  | "Surface-T9BRK9s" => some 11
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then
+      some (if desc == "()Lkotlin/jvm/functions/Function2;" then 2 else 82)
+    else none
+  | _ => none
+
 /-- Compose JVM hooks for `SelectionHandleKt` and `ComposableSingletons$SelectionHandleKt`:
     threads `(st.jvmHeap, st.heap)` through `runSurfaceContent`, preserves exact `color`,
     captures actual `recomposeArgs`, and fails closed (`none`) on child failure. -/
@@ -59,7 +86,7 @@ def selHandleHooksWith
       | .boxedDp _, "androidx/compose/ui/unit/Dp" => some (.ext (.user u))
       | .circleShape, "androidx/compose/ui/graphics/Shape" => some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := selHandleDescArity)
     (userGetStatic := fun st cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/cells/ComposableSingletons$SelectionHandleKt", "INSTANCE" =>

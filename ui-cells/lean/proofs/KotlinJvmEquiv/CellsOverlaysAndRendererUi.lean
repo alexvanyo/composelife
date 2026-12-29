@@ -78,6 +78,35 @@ def selBoxLam00Sig : String :=
     preserves `alpha` on `drawRect`, `strokeWidth`/`intervals`/`phase` on `drawSymmetricDashedRect`,
     renderer arguments (`scaledCellDpSize`, `pixelOffsetFromCenter`) on emitted renderer nodes,
     and exact `recomposeArgs`. -/
+private def cellsOverlayDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "<init>" | "endDefaults" | "endReplaceGroup" | "endRestartGroup" | "getDefaultsInvalid"
+  | "getDisableAGSL" | "getEmpty" | "getPreferences" | "getSecondary-0d7_KjU"
+  | "isTraceInProgress" | "rememberedValue" | "skipToGroupEnd" | "startDefaults"
+  | "traceEventEnd" => some 0
+  | "changed" | "changedInstance" | "constructor-impl" | "getCurrentShape"
+  | "sourceInformationMarkerEnd" | "startReplaceGroup" | "startRestartGroup"
+  | "throwNoWhenBranchMatchedException" | "toPx-0680j_4" | "updateChangedFlags"
+  | "updateRememberedValue" | "updateScope" => some 1
+  | "areEqual" | "checkNotNullParameter" | "getColorScheme" | "shouldExecute"
+  | "sourceInformation" => some 2
+  | "sourceInformationMarkerStart" => some 3
+  | "Canvas" | "computeImplementationType" | "fillMaxSize$default"
+  | "traceEventStart" => some 4
+  | "SelectingBox-iJQMabo" => some 5
+  | "drawSymmetricDashedRect-3IgeMak$default" => some 8
+  | "CanvasNonInteractableCells-LZQHP4Q" | "SKSLNonInteractableCells-LZQHP4Q" => some 9
+  | "CoilNonInteractableCells-UfhJqbk" | "drawRect-n-J9OG0$default" => some 10
+  | "PlatformNonInteractableCells-eFsUips" => some 12
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then
+      match desc with
+      | "(J)Lkotlin/jvm/functions/Function1;" => some 17
+      | "(Landroidx/compose/ui/Modifier;JII)Lkotlin/jvm/functions/Function2;" => some 66
+      | _ => some 178
+    else none
+  | _ => none
+
 def cellsOverlayHooks
     (runComputeImpl : List CellsOverlayVal → Jvm.JvmHeap CellsOverlayExt → CellsOverlayHeap →
       Option (Option CellsOverlayVal × Jvm.JvmHeap CellsOverlayExt × CellsOverlayHeap) := fun _ _ _ => none) :
@@ -98,7 +127,7 @@ def cellsOverlayHooks
       match u, cls with
       | .implType _, "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType" => some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := cellsOverlayDescArity)
     (userGetStatic := fun _ cls field _ =>
       match cls, field with
       | "com/alexvanyo/composelife/ui/cells/NonInteractableCellsImplementationType$Coil", "INSTANCE" =>

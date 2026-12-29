@@ -169,6 +169,9 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/navigation/MutableBackstackNavigationController", [
     "com/alexvanyo/composelife/navigation/MutableBackstackNavigationControllerKt$rememberMutableBackstackNavigationController$2$1",
   ]),
+  ("com/alexvanyo/composelife/navigation/NavDisplayState", [
+    "com/alexvanyo/composelife/navigation/NavDisplayKt$rememberNavDisplayState$3",
+  ]),
   ("com/alexvanyo/composelife/navigation/NavigationEntry", [
     "com/alexvanyo/composelife/navigation/BackstackEntry",
   ]),
@@ -215,6 +218,22 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardState", [
     "com/alexvanyo/composelife/ui/app/action/CellUniverseActionCardStateKt$rememberCellUniverseActionCardState$3$1",
   ]),
+  ("com/alexvanyo/composelife/ui/app/action/ClipboardPreviewState", [
+    "com/alexvanyo/composelife/ui/app/action/InlineEditPaneCtxKt$rememberClipboardWatchingEnabledState$2$1$clipboardPreviewStates$1$1",
+    "com/alexvanyo/composelife/ui/app/action/InlineEditPaneCtxKt$rememberClipboardWatchingEnabledState$2$1$clipboardPreviewStates$2$1",
+  ]),
+  ("com/alexvanyo/composelife/ui/app/action/ClipboardWatchingState$ClipboardWatchingEnabled", [
+    "com/alexvanyo/composelife/ui/app/action/InlineEditPaneCtxKt$rememberClipboardWatchingEnabledState$2$1",
+  ]),
+  ("com/alexvanyo/composelife/ui/app/action/ClipboardWatchingState$Onboarding", [
+    "com/alexvanyo/composelife/ui/app/action/InlineEditPaneCtxKt$rememberClipboardWatchingOnboardingState$1$1",
+  ]),
+  ("com/alexvanyo/composelife/ui/app/action/InlineEditPaneState", [
+    "com/alexvanyo/composelife/ui/app/action/InlineEditPaneCtxKt$rememberInlineEditPaneState$1$1",
+  ]),
+  ("com/alexvanyo/composelife/ui/app/action/PinnedClipboardPreviewState", [
+    "com/alexvanyo/composelife/ui/app/action/InlineEditPaneCtxKt$rememberClipboardWatchingEnabledState$2$1$pinnedClipboardPreviewStates$1$1",
+  ]),
   ("com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardState", [
     "com/alexvanyo/composelife/ui/app/info/CellUniverseInfoCardStateKt$rememberCellUniverseInfoCardState$1",
   ]),
@@ -222,6 +241,15 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/cells/CellStateDropState$ApplicableDropAvailable",
     "com/alexvanyo/composelife/ui/cells/CellStateDropState$DropPreview",
     "com/alexvanyo/composelife/ui/cells/CellStateDropState$None",
+  ]),
+  ("com/alexvanyo/composelife/ui/cells/CellWindowInteractionState", [
+    "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt$rememberInteractiveCellUniverseStateInternal$3$1$cellWindowInteractionState$2$1",
+    "com/alexvanyo/composelife/ui/cells/CellWindowInteractionStateKt$CellWindowInteractionState$1",
+  ]),
+  ("com/alexvanyo/composelife/ui/cells/CellWindowUiState", [
+    "com/alexvanyo/composelife/ui/cells/CellWindowUiState$ImmutableCellWindowUiState$InteractableState",
+    "com/alexvanyo/composelife/ui/cells/CellWindowUiState$ImmutableCellWindowUiState$ThumbnailState",
+    "com/alexvanyo/composelife/ui/cells/CellWindowUiState$MutableState",
   ]),
   ("com/alexvanyo/composelife/ui/cells/CellWindowViewportState", [
     "com/alexvanyo/composelife/ui/cells/CellWindowViewportStateKt$CellWindowViewportState$1",
@@ -239,6 +267,11 @@ def closedWorldInterfaceImpls : List (String × List String) := [
   ("com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolder", [
     "com/alexvanyo/composelife/ui/app/InteractiveCellUniverseStateKt$rememberInteractiveCellUniverseStateInternal$3$1$cellWindowInteractionState$2$1",
     "com/alexvanyo/composelife/ui/cells/MutableSelectionStateHolderImpl",
+  ]),
+  ("com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig", [
+    "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig$Fixed",
+    "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig$Navigable",
+    "com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig$Tracking",
   ]),
   ("com/alexvanyo/composelife/ui/mobile/SpatialController", [
     "com/alexvanyo/composelife/ui/mobile/SpatialController_nonAndroidKt$rememberSpatialController$1$1",
@@ -282,6 +315,12 @@ def closedWorldInterfaceImpls : List (String × List String) := [
     "com/alexvanyo/composelife/ui/mobile/component/LabeledSliderKt$IdentitySliderBijection$1",
     "com/alexvanyo/composelife/ui/settings/CellStatePruningPeriodBijection",
     "com/alexvanyo/composelife/ui/settings/PatternCollectionsSynchronizationPeriodBijection",
+  ]),
+  ("com/alexvanyo/composelife/ui/settings/CellShapeConfigUiState", [
+    "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiStateKt$rememberCellShapeConfigUiState$1",
+  ]),
+  ("com/alexvanyo/composelife/ui/settings/CurrentShapeConfigUiState$RoundRectangleConfigUi", [
+    "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiStateKt$rememberCellShapeConfigUiState$currentShapeConfigUiState$1",
   ]),
   ("com/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPaneState", [
     "com/alexvanyo/composelife/ui/app/ComposeLifeUiNavigation$FullscreenSettingsDetail",

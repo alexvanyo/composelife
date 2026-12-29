@@ -544,6 +544,32 @@ private def cellDispCanvasCmdFromRoundRect (q : CellDispQuantizer) (originX orig
 /-- Base `LeanDisplay`-backed `JvmHooks` for `CanvasNonInteractableCellsKt.drawCells`:
 records `DrawScope.drawRect` as `Display.DrawCmd.fillRect` and every `DrawScope.drawRoundRect`
 as `Display.DrawCmd.fillRoundRect` directly into `heap.user.displayCmds`. -/
+private def cellDispDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "<init>" | "getCellState" | "getCornerFraction" | "getSize-NH-jbRc" | "getSizeFraction"
+  | "getTransparent-0d7_KjU" | "getWhite-0d7_KjU" | "hasNext" | "iterator" | "next"
+  | "unbox-impl" => some 0
+  | "ShaderBrush" | "asComposeShader" | "constructor-impl" | "floatToRawIntBits"
+  | "getAliveCellsInWindow-buPXSGY" | "getAlpha-impl" | "getBlue-impl" | "getGreen-impl"
+  | "getHeight-impl" | "getLeft-impl" | "getRed-impl" | "getTop-impl" | "getTopLeft-nOcc-ac"
+  | "getWidth-impl" | "getX-impl" | "getY-impl" | "intBitsToFloat" | "onDrawWithContent"
+  | "throwNoWhenBranchMatchedException" | "toArgb-8_81llA" => some 1
+  | "checkNotNullParameter" | "child" | "minus-qkQi6aY" | "plus-MK-Hz9U" | "times-7Ah8Wj8"
+  | "times-tuRUvjQ" => some 2
+  | "makeShader-mTDiogE$default" | "makeXYWH" => some 4
+  | "drawCells-mJuAut0" | "makeShader-lLMeGNU$default" => some 7
+  | "drawRect-AsUm42w$default" | "drawRect-n-J9OG0$default" => some 10
+  | "drawRoundRect-u-Aw5IA$default" => some 11
+  | "erase" => some (if desc == "(I)Lorg/jetbrains/skia/Bitmap;" then 1 else 2)
+  | "uniform" =>
+    match desc with
+    | "(Ljava/lang/String;F)V" | "(Ljava/lang/String;I)V" => some 2
+    | "(Ljava/lang/String;FF)V" | "(Ljava/lang/String;II)V" => some 3
+    | _ => some 5
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then some 17 else none
+  | _ => none
+
 def cellDispCanvasBaseHooks (q : CellDispQuantizer) : Jvm.JvmHooks CellDispExt CellDispHeap :=
   mkComposeHooks
     (userEqualsModeled := fun _ => true)
@@ -560,7 +586,7 @@ def cellDispCanvasBaseHooks (q : CellDispQuantizer) : Jvm.JvmHooks CellDispExt C
       | .boxedI64 "IntOffset" _, "androidx/compose/ui/unit/IntOffset" =>
         some (.ext (.user u))
       | _, _ => none)
-    (descArity := liftedDescArity)
+    (descArity := cellDispDescArity)
     (userInvokeInterface := fun st cls method _ args =>
       match cls, method, args with
       | "com/alexvanyo/composelife/model/GameOfLifeState", "getCellState",
@@ -678,7 +704,7 @@ def cellDispSkslHooks (q : CellDispQuantizer) : Jvm.JvmHooks CellDispExt CellDis
         | .shaderBrush _ _, "androidx/compose/ui/graphics/Brush" =>
           some (.ext (.user u))
         | _, _ => none)
-      (descArity := liftedDescArity)
+      (descArity := cellDispDescArity)
       (userGetStatic := fun st cls field _ =>
         match cls, field with
         | "org/jetbrains/skia/IRect", "Companion" =>

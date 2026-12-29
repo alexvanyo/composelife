@@ -28,6 +28,9 @@ import proofs.KotlinJvmEquiv.DecoratedNavEntries
 import proofs.KotlinJvmEquiv.SurrogatesAndNavState
 import proofs.KotlinJvmEquiv.SceneStateHelper
 import proofs.KotlinJvmEquiv.BrowserHistoryDesktop
+import proofs.KotlinJvmEquiv.NavDisplayInnerEquiv
+import proofs.KotlinJvmEquiv.NavDisplayTransitionEquiv
+import proofs.KotlinJvmEquiv.NavDisplayMainEquiv
 
 namespace Navigation.KotlinJvmVerification
 

@@ -37,7 +37,7 @@ plugins {
 lean {
     target = "UiCommon:static"
     packageName = "com.alexvanyo.composelife.ui.util"
-    leanDependencies.addAll(":geometry", ":lean-external-deps")
+    leanDependencies.addAll(":geometry", ":lean-external-deps", ":logging")
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/util/TargetStateKt.class",
         "com/alexvanyo/composelife/ui/util/TargetStateKt\$not\$1.class",
@@ -237,6 +237,37 @@ lean {
         "metro/hints/" +
             "ComAlexvanyoComposelifeUiUtilDesktopTimeZoneHolder" +
             "Dev_zacsweers_metro_AppScopeKt.class",
+        // AnimatedContentKt + inner classes + intrinsics/ghost helpers
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentState.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$3\$1.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "AnimatedContentKt\$AnimatedContent\$3\$1\$measure\$lambda\$2\$\$inlined\$compareBy\$1.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "AnimatedContentKt\$AnimatedContent\$3\$3\$1\$updatedContentScope\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$AnimatedContent\$ConstraintsType.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$rememberAnimatedContentState\$3\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$rememberAnimatedContentState\$3\$1\$2.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$rememberAnimatedContentState\$5\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$rememberAnimatedContentState\$5\$1\$1\$3.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "AnimatedContentKt\$rememberAnimatedContentState\$5\$1\$1\$invokeSuspend\$\$inlined\$filter\$1.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "AnimatedContentKt\$rememberAnimatedContentState\$5\$1\$1\$invokeSuspend\$\$inlined\$filter\$1\$1.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "AnimatedContentKt\$rememberAnimatedContentState\$5\$1\$1\$invokeSuspend\$\$inlined\$filter\$1\$2.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "AnimatedContentKt\$rememberAnimatedContentState\$5\$1\$1\$invokeSuspend\$\$inlined\$filter\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/util/AnimatedContentKt\$rememberAnimatedContentState\$6\$1.class",
+        "com/alexvanyo/composelife/ui/util/" +
+            "AnimatedContentKt\$rememberAnimatedContentState\$lambda\$5\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/ui/util/DefaultIntrinsicMeasurable.class",
+        "com/alexvanyo/composelife/ui/util/FixedSizeIntrinsicsPlaceable.class",
+        "com/alexvanyo/composelife/ui/util/IntrinsicMinMax.class",
+        "com/alexvanyo/composelife/ui/util/IntrinsicWidthHeight.class",
+        "com/alexvanyo/composelife/ui/util/IntrinsicsMeasureScope.class",
+        "com/alexvanyo/composelife/ui/util/GhostElementKt.class",
+        "com/alexvanyo/composelife/ui/util/WindowInsetsExtensions_nonAndroidKt.class",
     )
 }
 

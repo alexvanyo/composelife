@@ -1681,4 +1681,23 @@ theorem localWindowShape_currentWindowShape_changed_windowInfo_and_tracing (w h 
       endSt.heap.traceEndCount = 1 := by
   jvm_prove
 
+/-- On non-Android/desktop, `WindowInsets.Companion.isImeAnimating` always returns `false` (`0`)
+    for both tracing-disabled and tracing-enabled compositions, balancing trace events cleanly. -/
+theorem windowInsetsExtensions_nonAndroid_isImeAnimating_equiv (changed : UInt32) :
+    (let hp0 : FwHeap := { traceInProgress := false }
+     ∃ endSt,
+       Jvm.runJvmRes fwHooks2 30 WindowInsetsExtensions_nonAndroidKt_isImeAnimating_prog
+         (fwInitState [(0, .heapRef 0), (1, .ext (.composer 0)), (2, .i32 changed)] hp0 {}) =
+         some (.i32 0, endSt) ∧
+       endSt.heap.traceStartCount = 0 ∧
+       endSt.heap.traceEndCount = 0) ∧
+    (let hp1 : FwHeap := { traceInProgress := true }
+     ∃ endSt,
+       Jvm.runJvmRes fwHooks2 30 WindowInsetsExtensions_nonAndroidKt_isImeAnimating_prog
+         (fwInitState [(0, .heapRef 0), (1, .ext (.composer 0)), (2, .i32 changed)] hp1 {}) =
+         some (.i32 0, endSt) ∧
+       endSt.heap.traceStartCount = 1 ∧
+       endSt.heap.traceEndCount = 1) := by
+  jvm_prove
+
 end UiCommon.KotlinJvmVerification

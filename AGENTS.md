@@ -12,6 +12,7 @@ This is a Kotlin Multiplatform (KMP) project that implements Conway's Game of Li
 - **Dependency Injection:** The project uses `metro` for dependency injection.
 - **Rendering:** The project uses advanced rendering techniques including AGSL, OpenGL, and SKSL.
 - **Formal Verification:** The project uses Lean 4 (`docs/lean.md`) in two complementary ways: Lean-first multiplatform Kotlin codegen (`lean -K`) and direct JVM bytecode semantics verification (`jvm-lean` + `script/jvm-bytecode2lean.py`) of compiled Kotlin `.class` files (exposed via `verifyLeanJvmBytecode` and `:lean-test-fixtures` desktop tests).
+    - **Zero `project-unverified` Policy (CI-Enforced):** Every Lean module **must** maintain **`project-unverified = 0`** (enforced by `checkLeanHookedMethods` / `script/audit-lean-hooks.py`). Whenever new first-party Kotlin code is called from verified bytecode, lift and formally verify it in its **owning** Gradle module's `lean` block (strict 1:1 Gradle-to-Lean module alignment; reserve `dependencyBytecodeClassPaths` exclusively for third-party JARs in `:lean-external-deps`), or—for non-sealed interfaces/abstract classes—lift all concrete runtime subtypes and register them in `desktop-app/lean/ComposeLife/DesktopApp/ClosedWorld.lean`.
 
 ## Coding Style & Conventions
 

@@ -38,6 +38,12 @@ import proofs.KotlinJvmEquiv.SettingsContextWrappers
 import proofs.KotlinJvmEquiv.GeneratedCallablesPart1
 import proofs.KotlinJvmEquiv.GeneratedCallablesPart2
 import proofs.KotlinJvmEquiv.SettingsRoundTripEquiv
+import proofs.KotlinJvmEquiv.Wave9FSettingUiAndSimpleEquiv
+import proofs.KotlinJvmEquiv.Wave9FPeriodsEquiv
+import proofs.KotlinJvmEquiv.Wave9FCellShapeEquiv
+import proofs.KotlinJvmEquiv.Wave9FInlineSettingsPaneEquiv
+import proofs.KotlinJvmEquiv.Wave9FFullscreenDetailPaneEquiv
+import proofs.KotlinJvmEquiv.Wave9FPatternCollectionsEquiv
 
 namespace UiSettings.KotlinJvmVerification
 

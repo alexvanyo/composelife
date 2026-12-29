@@ -50,5 +50,9 @@ import proofs.KotlinJvmEquiv.SizeAnimationModifier
 import proofs.KotlinJvmEquiv.ClipboardImpls
 import proofs.KotlinJvmEquiv.FullscreenAndWindowShape
 import proofs.KotlinJvmEquiv.TimeZoneHolderEquiv
+import proofs.KotlinJvmEquiv.AnimatedContentIntrinsicsEquiv
+import proofs.KotlinJvmEquiv.AnimatedContentLayoutEquiv
+import proofs.KotlinJvmEquiv.AnimatedContentStateInnerEquiv
+import proofs.KotlinJvmEquiv.AnimatedContentMainEquiv
 
 #audit_jvm_equiv_axioms UiCommon.KotlinJvmVerification UiCommon.KotlinJvmBytecode

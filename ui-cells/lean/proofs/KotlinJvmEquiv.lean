@@ -39,6 +39,12 @@ import proofs.KotlinJvmEquiv.CellsGeneratedCallablesPart1
 import proofs.KotlinJvmEquiv.CellsGeneratedCallablesPart2
 import proofs.KotlinJvmEquiv.CellsDropStateEquiv
 import proofs.KotlinJvmEquiv.SelectingBoxOverlaysEquiv
+import proofs.KotlinJvmEquiv.CellsLeafSerializersEquiv
+import proofs.KotlinJvmEquiv.DragAndDropSessionEquiv
+import proofs.KotlinJvmEquiv.DropStateUpdateCoroutinesEquiv
+import proofs.KotlinJvmEquiv.NonInteractableAndSelectionBoxEquiv
+import proofs.KotlinJvmEquiv.CellWindowImplEquiv
+import proofs.KotlinJvmEquiv.InteractableCellsEquiv
 
 namespace UiCells.KotlinJvmVerification
 

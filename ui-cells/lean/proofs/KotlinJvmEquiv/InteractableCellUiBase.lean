@@ -139,11 +139,40 @@ def cellAliveColor : UInt64 := 0xFF00FF00
 def cellPendingAliveColor : UInt64 := 0xFF88FF88
 def cellPendingDeadColor : UInt64 := 0xFF444444
 
+private def cellUiDescArity (cls method desc : String) : Option Nat :=
+  match method with
+  | "<init>" | "endRestartGroup" | "getCornerFraction" | "getEmpty" | "getSize-NH-jbRc"
+  | "getSizeFraction" | "getSwitch-o7Vup1c" | "getUnspecified-0d7_KjU" | "isTraceInProgress"
+  | "ordinal" | "rememberedValue" | "skipToGroupEnd" | "traceEventEnd" => some 0
+  | "ToggleableState" | "box-impl" | "changed" | "changedInstance" | "constructor-impl"
+  | "floatToRawIntBits" | "intBitsToFloat" | "invoke" | "sourceInformationMarkerEnd"
+  | "startRestartGroup" | "throwNoWhenBranchMatchedException" | "updateChangedFlags"
+  | "updateRememberedValue" | "updateScope" | "valueOf" => some 1
+  | "areEqual" | "checkNotNullParameter" | "getAliveCellColor" | "getPendingAliveCellColor"
+  | "getPendingDeadCellColor" | "setContentDescription" | "setToggleableState"
+  | "shouldExecute" | "sourceInformation" | "times-7Ah8Wj8" => some 2
+  | "sourceInformationMarkerStart" => some 3
+  | "Canvas" | "traceEventStart" => some 4
+  | "semantics$default" => some 5
+  | "InteractableCell" => some 9
+  | "drawRoundRect-u-Aw5IA$default" => some 11
+  | "combinedClickable-hoGz1lA$default" => some 12
+  | "LambdaMetafactory" =>
+    if cls == "<invokedynamic-packed>" then
+      match desc with
+      | "(Landroidx/compose/ui/state/ToggleableState;)Lkotlin/jvm/functions/Function1;"
+      | "(Ljava/lang/String;)Lkotlin/jvm/functions/Function1;" => some 17
+      | "(Lkotlin/jvm/functions/Function1;Z)Lkotlin/jvm/functions/Function0;" => some 32
+      | "(Lcom/alexvanyo/composelife/ui/cells/DrawState;JJJLcom/alexvanyo/composelife/preferences/CurrentShape;)Lkotlin/jvm/functions/Function1;" => some 81
+      | _ => some 130
+    else none
+  | _ => none
+
 /-- Compose JVM hooks for `InteractableCellKt`:
     preserves `sizeFraction`, `cornerFraction`, `drawRoundRect` geometry, and exact `recomposeArgs`. -/
 def cellUiHooks : Jvm.JvmHooks CellUiExt CellUiHeap :=
   mkComposeHooks
-    (descArity := liftedDescArity)
+    (descArity := cellUiDescArity)
     (userInstanceOf := fun u cls =>
       match u, cls with
       | .roundRectShape _ _, "com/alexvanyo/composelife/preferences/CurrentShape$RoundRectangle" => true

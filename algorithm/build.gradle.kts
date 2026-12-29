@@ -52,6 +52,8 @@ lean {
         ":geometry",
         ":lean-external-deps",
         ":parameterized-string",
+        ":preferences",
+        ":resource-state",
         ":serialization",
     )
     kotlinBytecodeClassPaths.addAll(

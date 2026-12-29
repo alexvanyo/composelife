@@ -68,6 +68,45 @@ lean {
         "com/alexvanyo/composelife/navigation/ValueAsSurrogate\$\$serializer.class",
         "com/alexvanyo/composelife/navigation/NavigationStateKt.class",
         "com/alexvanyo/composelife/navigation/BrowserHistory_desktopKt.class",
+        "com/alexvanyo/composelife/navigation/NavDisplayKt.class",
+        "com/alexvanyo/composelife/navigation/NavDisplayKt\$MaterialPredictiveNavDisplay\$1\$1\$2\$1\$1.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$\$inlined\$compareByDescending\$1.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$\$inlined\$compareByDescending\$2.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateDp\$1.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateDp\$2.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateDp\$3.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateDp\$4.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateDp\$5.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateDp\$6.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateFloat\$1.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateFloat\$2.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateFloat\$3.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateFloat\$4.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateFloat\$5.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateFloat\$6.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateFloat\$7.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$MaterialPredictiveNavDisplay\$lambda\$0\$0\$\$inlined\$animateFloat\$8.class",
+        "com/alexvanyo/composelife/navigation/NavDisplayKt\$rememberNavDisplayState\$3.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$rememberNavDisplayState\$lambda\$8\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/navigation/" +
+            "NavDisplayKt\$rememberNavDisplayState\$lambda\$9\$0\$\$inlined\$onDispose\$1.class",
     )
 }
 

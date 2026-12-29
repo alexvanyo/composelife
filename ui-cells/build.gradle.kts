@@ -49,6 +49,8 @@ lean {
         ":algorithm",
         ":image-loader",
         ":lean-external-deps",
+        ":logging",
+        ":parameterized-string",
         ":session-value",
         ":preferences",
         ":ui-common",
@@ -204,6 +206,105 @@ lean {
         "com/alexvanyo/composelife/ui/cells/" +
             "FixedSelectingBoxOverlayKt\$FixedSelectingBoxOverlay\$1\$1\$1\$1.class",
         "com/alexvanyo/composelife/ui/cells/TransientSelectingBoxOverlayKt.class",
+        // Wave 10: DragAndDropSession, desktop DnD, drop-state update coroutines, CellWindowImpl,
+        // InteractableCells, NonInteractableCells, SelectionBoxOverlay, Strings, & remaining leaf classes
+        "com/alexvanyo/composelife/ui/cells/DragAndDropSession.class",
+        "com/alexvanyo/composelife/ui/cells/CellStateDragAndDrop_desktopKt.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "CellStateDragAndDrop_desktopKt\$awaitAndParseCellState\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$emit\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$1\$" +
+            "invokeSuspend\$\$inlined\$filter\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$1\$" +
+            "invokeSuspend\$\$inlined\$filter\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$1\$" +
+            "invokeSuspend\$\$inlined\$filter\$1\$2.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$1\$" +
+            "invokeSuspend\$\$inlined\$filter\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$2.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$2\$" +
+            "invokeSuspend\$\$inlined\$filter\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$2\$" +
+            "invokeSuspend\$\$inlined\$filter\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$2\$" +
+            "invokeSuspend\$\$inlined\$filter\$1\$2.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$2\$" +
+            "invokeSuspend\$\$inlined\$filter\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$2\$" +
+            "invokeSuspend\$\$inlined\$filter\$2.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$2\$" +
+            "invokeSuspend\$\$inlined\$filter\$2\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$2\$" +
+            "invokeSuspend\$\$inlined\$filter\$2\$2.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellStateDropStateHolderImpl\$update\$3\$1\$2\$" +
+            "invokeSuspend\$\$inlined\$filter\$2\$2\$1.class",
+        "com/alexvanyo/composelife/ui/cells/CellWindowImplKt.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "CellWindowImplKt\$CellWindowImpl\$2\$2\$2\$2\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "CellWindowImplKt\$CellWindowImpl\$2\$navigableModifier\$2\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "CellWindowImplKt\$CellWindowImpl\$2\$navigableModifier\$3\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "CellWindowImplKt\$CellWindowImpl\$2\$navigableModifier\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "CellWindowImplKt\$CellWindowImpl__2aneaI\$lambda\$3\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "CellWindowImplKt\$CellWindowImpl__2aneaI\$lambda\$7\$1\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/ui/cells/InteractableCellsKt.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "InteractableCellsKt\$InteractableCells\$2\$2\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "InteractableCellsKt\$drawingCellInput\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "InteractableCellsKt\$selectingCellInput\$2\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "InteractableCellsKt\$selectingCellInput_s5lunzU\$lambda\$15\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/ui/cells/NonInteractableCellsKt.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionBoxOverlayKt.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "SelectionBoxOverlayKt\$SelectionBoxOverlay\$1\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "SelectionBoxOverlayKt\$SelectionBoxOverlay\$1\$1\$2.class",
+        "com/alexvanyo/composelife/ui/cells/resources/Strings.class",
+        "com/alexvanyo/composelife/ui/cells/resources/Strings_nonAndroidKt.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellWindowViewportStateImpl\$Serializer.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellWindowViewportStateImpl\$Serializer\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellWindowViewportStateImpl\$Serializer\$2.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableCellWindowViewportStateImpl\$Serializer\$" +
+            "special\$\$inlined\$SurrogatingSerializer\$default\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableSelectionStateHolderImpl\$Serializer\$1.class",
+        "com/alexvanyo/composelife/ui/cells/" +
+            "MutableSelectionStateHolderImpl\$Serializer\$2.class",
+        "com/alexvanyo/composelife/ui/cells/SelectionState\$SelectingBox\$Companion.class",
+        "com/alexvanyo/composelife/ui/cells/TrackingCellWindowViewportState\$Companion.class",
     )
 }
 

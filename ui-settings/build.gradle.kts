@@ -39,11 +39,18 @@ lean {
     target = "UiSettings:static"
     packageName = "com.alexvanyo.composelife.ui.settings"
     leanDependencies.addAll(
+        ":algorithm",
+        ":data",
+        ":database",
         ":lean-external-deps",
         ":parameterized-string",
         ":preferences",
-        ":ui-mobile",
+        ":resource-state",
+        ":session-value",
+        ":time-util",
+        ":ui-cells",
         ":ui-common",
+        ":ui-mobile",
     )
     kotlinBytecodeClassPaths.addAll(
         "com/alexvanyo/composelife/ui/settings/QuickAccessSettingHeaderKt.class",
@@ -197,6 +204,97 @@ lean {
         "com/alexvanyo/composelife/ui/settings/" +
             "SynchronizePatternCollectionsOnMeteredNetworkUi\$MetroFactory\$Companion.class",
         "com/alexvanyo/composelife/ui/settings/__GENERATED__CALLABLES__Kt.class",
+        // Wave 9F: all remaining composable UIs, state helpers, ComposableSingletons, and leaf classes
+        "com/alexvanyo/composelife/ui/settings/AlgorithmImplementationDropdownOption\$Companion.class",
+        "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiKt\$CellShapeConfigUi\$2\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiKt\$CellShapeConfigUi\$2\$5\$1.class",
+        "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiKt\$CellShapeConfigUi\$2\$9\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "CellShapeConfigUiKt\$CellShapeConfigUi\$lambda\$1\$\$inlined\$EditableSlider\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "CellShapeConfigUiKt\$CellShapeConfigUi\$lambda\$1\$\$inlined\$EditableSlider\$2.class",
+        "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "CellShapeConfigUiStateKt\$rememberCellShapeConfigUiState\$1\$setCurrentShapeType\$1.class",
+        "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiStateKt\$rememberCellShapeConfigUiState\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "CellShapeConfigUiStateKt\$rememberCellShapeConfigUiState\$currentShapeConfigUiState\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "CellShapeConfigUiStateKt\$rememberCellShapeConfigUiState\$roundRectangleSessionValueHolder\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/CellShapeConfigUiStateKt.class",
+        "com/alexvanyo/composelife/ui/settings/CellStatePreviewUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "CellStatePruningPeriodUiKt\$CellStatePruningPeriodUi\$\$inlined\$EditableSlider\$1.class",
+        "com/alexvanyo/composelife/ui/settings/CellStatePruningPeriodUiKt\$CellStatePruningPeriodUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/CellStatePruningPeriodUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$CellStatePruningPeriodUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$FullscreenSettingsDetailPaneKt.class",
+        "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$InlineSettingsPaneKt.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "ComposableSingletons\$PatternCollectionsSynchronizationPeriodUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/ComposableSingletons\$PatternCollectionsUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/DarkThemeConfigDropdownOption\$Companion.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "FullscreenSettingsDetailPaneKt\$FullscreenSettingsDetailPane\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "FullscreenSettingsDetailPaneKt\$PatternCollectionsDetail\$1\$1\$2\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "FullscreenSettingsDetailPaneKt\$PatternCollectionsDetail\$1\$1\$3\$1\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "FullscreenSettingsDetailPaneKt\$StandardSettingsCategoryDetail\$1\$1\$2\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/settings/FullscreenSettingsDetailPaneKt.class",
+        "com/alexvanyo/composelife/ui/settings/InlineSettingsPaneKt\$InlineSettingsPane\$1\$3\$1\$3.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "InlineSettingsPaneKt\$InlineSettingsPane\$1\$3\$1\$invokeSuspend\$\$inlined\$map\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "InlineSettingsPaneKt\$InlineSettingsPane\$1\$3\$1\$invokeSuspend\$\$inlined\$map\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "InlineSettingsPaneKt\$InlineSettingsPane\$1\$3\$1\$invokeSuspend\$\$inlined\$map\$1\$2.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "InlineSettingsPaneKt\$InlineSettingsPane\$1\$3\$1\$invokeSuspend\$\$inlined\$map\$1.class",
+        "com/alexvanyo/composelife/ui/settings/InlineSettingsPaneKt\$InlineSettingsPane\$1\$3\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "InlineSettingsPaneKt\$InlineSettingsPane\$lambda\$0\$\$inlined\$sortedBy\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "InlineSettingsPaneKt\$InlineSettingsPane\$lambda\$0\$4\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/ui/settings/InlineSettingsPaneKt.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "PatternCollectionsSynchronizationPeriodUiKt" +
+            "\$PatternCollectionsSynchronizationPeriodUi\$\$inlined\$EditableSlider\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "PatternCollectionsSynchronizationPeriodUiKt\$PatternCollectionsSynchronizationPeriodUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsSynchronizationPeriodUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt\$AddPatternCollection\$1\$add\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt\$PatternCollectionsUi\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt\$PatternCollectionsUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt\$PatternCollectionsUi\$2\$1\$invoke\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt\$PatternCollectionsUi\$2\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt\$PatternCollectionsUi\$3\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt\$PatternCollectionsUi\$5\$2\$1\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt\$PatternCollectionsUi\$5\$3\$1\$3.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "PatternCollectionsUiKt\$PatternCollectionsUi\$5\$3\$1\$invokeSuspend\$\$inlined\$map\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "PatternCollectionsUiKt\$PatternCollectionsUi\$5\$3\$1\$invokeSuspend\$\$inlined\$map\$1\$2\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "PatternCollectionsUiKt\$PatternCollectionsUi\$5\$3\$1\$invokeSuspend\$\$inlined\$map\$1\$2.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "PatternCollectionsUiKt\$PatternCollectionsUi\$5\$3\$1\$invokeSuspend\$\$inlined\$map\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt\$PatternCollectionsUi\$5\$3\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "PatternCollectionsUiKt\$PatternCollectionsUi\$lambda\$4\$5\$0\$\$inlined\$onDispose\$1.class",
+        "com/alexvanyo/composelife/ui/settings/PatternCollectionsUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/Setting.class",
+        "com/alexvanyo/composelife/ui/settings/SettingUiKt\$SettingUi\$1\$1\$1\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/SettingUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "SynchronizePatternCollectionsOnMeteredNetworkUiKt" +
+            "\$SynchronizePatternCollectionsOnMeteredNetworkUi\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/" +
+            "SynchronizePatternCollectionsOnMeteredNetworkUiKt" +
+            "\$SynchronizePatternCollectionsOnMeteredNetworkUi\$3\$1\$1.class",
+        "com/alexvanyo/composelife/ui/settings/SynchronizePatternCollectionsOnMeteredNetworkUiKt.class",
+        "com/alexvanyo/composelife/ui/settings/resources/Strings.class",
     )
 }
 
