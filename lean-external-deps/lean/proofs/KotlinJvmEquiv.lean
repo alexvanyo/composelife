@@ -35,6 +35,14 @@ import proofs.KotlinJvmEquiv.ScDrfLazyAndMutexImplEquiv
 import proofs.KotlinJvmEquiv.ScDrfComposeSnapshotsEquiv
 import proofs.KotlinJvmEquiv.MetroRuntimeScDrfEquiv
 import proofs.KotlinJvmEquiv.ComposeSizeKtAndRangesEquiv
+import proofs.KotlinJvmEquiv.Material3TokensEquiv
+import proofs.KotlinJvmEquiv.Material3ColorSchemeEquiv
+import proofs.KotlinJvmEquiv.Material3UiComponentsEquiv
+import proofs.KotlinJvmEquiv.Material3SurfaceEquiv
+import proofs.KotlinJvmEquiv.Material3CardEquiv
+import proofs.KotlinJvmEquiv.Material3CardWrappersEquiv
+import proofs.KotlinJvmEquiv.Material3TextEquiv
+import proofs.KotlinJvmEquiv.Material3EndToEndEquiv
 
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 2048 in

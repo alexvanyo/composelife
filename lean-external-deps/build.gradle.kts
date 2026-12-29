@@ -34,6 +34,20 @@ lean {
         "androidx/compose/foundation/layout/RowMeasurePolicy.class",
         "androidx/compose/foundation/layout/SizeKt.class",
         "androidx/compose/foundation/layout/SizeNode.class",
+        "androidx/compose/material3/CardColors.class",
+        "androidx/compose/material3/CardDefaults.class",
+        "androidx/compose/material3/CardKt.class",
+        "androidx/compose/material3/ColorScheme.class",
+        "androidx/compose/material3/ColorSchemeKt.class",
+        "androidx/compose/material3/ContentColorKt.class",
+        "androidx/compose/material3/ContentColorKt\$LocalContentColor\$1.class",
+        "androidx/compose/material3/MaterialTheme.class",
+        "androidx/compose/material3/SurfaceKt.class",
+        "androidx/compose/material3/SurfaceKt\$Surface\$1\$3\$1.class",
+        "androidx/compose/material3/TextKt.class",
+        "androidx/compose/material3/tokens/ColorDarkTokens.class",
+        "androidx/compose/material3/tokens/ColorLightTokens.class",
+        "androidx/compose/material3/tokens/PaletteTokens.class",
         "androidx/compose/runtime/Composer\$Companion.class",
         "androidx/compose/runtime/RecomposeScopeImplKt.class",
         "androidx/compose/runtime/SnapshotMutableIntStateImpl.class",
@@ -111,6 +125,7 @@ kotlin {
         val desktopMain = getByName("desktopMain") {
             dependencies {
                 implementation(libs.jetbrains.compose.foundation)
+                implementation(libs.jetbrains.compose.material3)
                 implementation(libs.jetbrains.compose.ui)
                 implementation(libs.jetbrains.compose.uiGeometry)
                 implementation(libs.jetbrains.compose.uiUnit)

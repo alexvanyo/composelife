@@ -5,8 +5,8 @@
 #   project-unverified:   0
 #   project-closed-world: 16
 #   project-cross-module: 23
-#   dependency-verified:  42
-#   external-runtime:     240
+#   dependency-verified:  51
+#   external-runtime:     231
 #   total-hooked:         321
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -64,6 +64,10 @@ invokestatic androidx/compose/foundation/layout/SizeKt fillMaxSize$default (Land
 invokestatic androidx/compose/foundation/layout/SizeKt fillMaxWidth$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/foundation/layout/SizeKt height-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/foundation/layout/SizeKt size-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/material3/ColorSchemeKt darkColorScheme-_VG5OTI$default (JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJIILjava/lang/Object;)Landroidx/compose/material3/ColorScheme; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/material3/ColorSchemeKt lightColorScheme-_VG5OTI$default (JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJIILjava/lang/Object;)Landroidx/compose/material3/ColorScheme; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/material3/SurfaceKt Surface-T9BRK9s (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/Shape;JJFFLandroidx/compose/foundation/BorderStroke;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/material3/TextKt Text-Nvy7gAk (Ljava/lang/String;Landroidx/compose/ui/Modifier;JLandroidx/compose/foundation/text/TextAutoSize;JLandroidx/compose/ui/text/font/FontStyle;Landroidx/compose/ui/text/font/FontWeight;Landroidx/compose/ui/text/font/FontFamily;JLandroidx/compose/ui/text/style/TextDecoration;Landroidx/compose/ui/text/style/TextAlign;JIZIILkotlin/jvm/functions/Function1;Landroidx/compose/ui/text/TextStyle;Landroidx/compose/runtime/Composer;III)V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
@@ -87,6 +91,11 @@ invokestatic kotlin/ranges/RangesKt coerceIn (FFF)F [verified-in:lean-external-d
 invokestatic kotlin/ranges/RangesKt coerceIn (Ljava/lang/Comparable;Lkotlin/ranges/ClosedRange;)Ljava/lang/Comparable; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ranges/RangesKt rangeTo (FF)Lkotlin/ranges/ClosedFloatingPointRange; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ranges/RangesKt rangeTo (Ljava/lang/Comparable;Ljava/lang/Comparable;)Lkotlin/ranges/ClosedRange; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/material3/ColorScheme getOnSurface-0d7_KjU ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/material3/ColorScheme getOutline-0d7_KjU ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/material3/ColorScheme getSecondaryContainer-0d7_KjU ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/material3/ColorScheme getSurface-0d7_KjU ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/material3/MaterialTheme getColorScheme (Landroidx/compose/runtime/Composer;I)Landroidx/compose/material3/ColorScheme; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenterVertically ()Landroidx/compose/ui/Alignment$Vertical; [verified-in:lean-external-deps, lean-dep]
@@ -228,17 +237,13 @@ invokestatic androidx/compose/foundation/shape/RoundedCornerShapeKt RoundedCorne
 invokestatic androidx/compose/foundation/text/input/TextFieldStateKt rememberTextFieldState-Le-punE (Ljava/lang/String;JLandroidx/compose/runtime/Composer;II)Landroidx/compose/foundation/text/input/TextFieldState;
 invokestatic androidx/compose/material/icons/filled/ArrowDropDownKt getArrowDropDown (Landroidx/compose/material/icons/Icons$Filled;)Landroidx/compose/ui/graphics/vector/ImageVector;
 invokestatic androidx/compose/material/icons/filled/ArrowDropUpKt getArrowDropUp (Landroidx/compose/material/icons/Icons$Filled;)Landroidx/compose/ui/graphics/vector/ImageVector;
-invokestatic androidx/compose/material3/ColorSchemeKt darkColorScheme-_VG5OTI$default (JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJIILjava/lang/Object;)Landroidx/compose/material3/ColorScheme;
-invokestatic androidx/compose/material3/ColorSchemeKt lightColorScheme-_VG5OTI$default (JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJIILjava/lang/Object;)Landroidx/compose/material3/ColorScheme;
 invokestatic androidx/compose/material3/IconKt Icon-ww6aTOc (Landroidx/compose/ui/graphics/vector/ImageVector;Ljava/lang/String;Landroidx/compose/ui/Modifier;JLandroidx/compose/runtime/Composer;II)V
 invokestatic androidx/compose/material3/MaterialThemeKt MaterialTheme (Landroidx/compose/material3/ColorScheme;Landroidx/compose/material3/Shapes;Landroidx/compose/material3/Typography;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/compose/material3/SkikoMenu_skikoKt DropdownMenu-IlH_yew (ZLkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;JLandroidx/compose/foundation/ScrollState;Landroidx/compose/ui/window/PopupProperties;Landroidx/compose/ui/graphics/Shape;JFFLandroidx/compose/foundation/BorderStroke;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
 invokestatic androidx/compose/material3/SkikoMenu_skikoKt DropdownMenuItem (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/material3/MenuItemColors;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/compose/material3/SliderKt Slider (Landroidx/compose/material3/SliderState;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLkotlin/jvm/functions/Function0;Landroidx/compose/material3/SliderColors;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
-invokestatic androidx/compose/material3/SurfaceKt Surface-T9BRK9s (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/Shape;JJFFLandroidx/compose/foundation/BorderStroke;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/compose/material3/SwitchKt Switch (ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/material3/SwitchColors;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/compose/material3/TextFieldKt TextField (Landroidx/compose/foundation/text/input/TextFieldState;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/ui/text/TextStyle;Landroidx/compose/material3/TextFieldLabelPosition;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/foundation/text/input/InputTransformation;Landroidx/compose/foundation/text/input/OutputTransformation;Landroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/input/KeyboardActionHandler;Landroidx/compose/foundation/text/input/TextFieldLineLimits;Lkotlin/jvm/functions/Function2;Landroidx/compose/foundation/ScrollState;Landroidx/compose/ui/graphics/Shape;Landroidx/compose/material3/TextFieldColors;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/runtime/Composer;IIII)V
-invokestatic androidx/compose/material3/TextKt Text-Nvy7gAk (Ljava/lang/String;Landroidx/compose/ui/Modifier;JLandroidx/compose/foundation/text/TextAutoSize;JLandroidx/compose/ui/text/font/FontStyle;Landroidx/compose/ui/text/font/FontWeight;Landroidx/compose/ui/text/font/FontFamily;JLandroidx/compose/ui/text/style/TextDecoration;Landroidx/compose/ui/text/style/TextAlign;JIZIILkotlin/jvm/functions/Function1;Landroidx/compose/ui/text/TextStyle;Landroidx/compose/runtime/Composer;III)V
 invokestatic androidx/compose/runtime/ComposablesKt getCurrentCompositeKeyHashCode (Landroidx/compose/runtime/Composer;I)J
 invokestatic androidx/compose/runtime/ComposablesKt invalidApplier ()V
 invokestatic androidx/compose/runtime/ComposerKt isTraceInProgress ()Z
@@ -308,11 +313,6 @@ invokevirtual androidx/compose/foundation/layout/WindowInsetsSides$Companion get
 invokevirtual androidx/compose/foundation/layout/WindowInsetsSides$Companion getVertical-JoeWqyM ()I
 invokevirtual androidx/compose/foundation/text/input/TextFieldState getText ()Ljava/lang/CharSequence;
 invokevirtual androidx/compose/material/icons/Icons getDefault ()Landroidx/compose/material/icons/Icons$Filled;
-invokevirtual androidx/compose/material3/ColorScheme getOnSurface-0d7_KjU ()J
-invokevirtual androidx/compose/material3/ColorScheme getOutline-0d7_KjU ()J
-invokevirtual androidx/compose/material3/ColorScheme getSecondaryContainer-0d7_KjU ()J
-invokevirtual androidx/compose/material3/ColorScheme getSurface-0d7_KjU ()J
-invokevirtual androidx/compose/material3/MaterialTheme getColorScheme (Landroidx/compose/runtime/Composer;I)Landroidx/compose/material3/ColorScheme;
 invokevirtual androidx/compose/material3/OutlinedTextFieldDefaults Container-4EFweAY (ZZLandroidx/compose/foundation/interaction/InteractionSource;Landroidx/compose/ui/Modifier;Landroidx/compose/material3/TextFieldColors;Landroidx/compose/ui/graphics/Shape;FFLandroidx/compose/runtime/Composer;II)V
 invokevirtual androidx/compose/material3/OutlinedTextFieldDefaults decorator (Landroidx/compose/foundation/text/input/TextFieldState;ZLandroidx/compose/foundation/text/input/TextFieldLineLimits;Landroidx/compose/foundation/text/input/OutputTransformation;Landroidx/compose/foundation/interaction/InteractionSource;Landroidx/compose/material3/TextFieldLabelPosition;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/material3/TextFieldColors;Landroidx/compose/foundation/layout/PaddingValues;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;III)Landroidx/compose/foundation/text/input/TextFieldDecorator;
 invokevirtual androidx/compose/material3/SliderDefaults colors (Landroidx/compose/runtime/Composer;I)Landroidx/compose/material3/SliderColors;

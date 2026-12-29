@@ -23,11 +23,11 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 | **Project unverified (burndown target)** | 0 | 0 (0 classes) |
 | **Project closed-world (interfaces/abstract classes guarded in `:desktop-app`)** | 160 | 147 (80 manifested types) |
 | **Project cross-module (verified upstream)** | 586 | 483 |
-| **Dependency verified (lifted JAR upstream)** | 507 | 196 |
-| **External runtime hooks** | 2959 | 1640 |
-| **Total hooked call sites** | 4212 | 2466 |
-| Self-lifted (verified in-module) | 6561 | — |
-| `jvm-lean` generic semantics | 561 | — |
+| **Dependency verified (lifted JAR upstream)** | 543 | 220 |
+| **External runtime hooks** | 3074 | 1713 |
+| **Total hooked call sites** | 4363 | 2563 |
+| Self-lifted (verified in-module) | 6744 | — |
+| `jvm-lean` generic semantics | 562 | — |
 
 ## Per-Module Breakdown
 
@@ -43,7 +43,7 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 | `:geometry` | [`hooked-methods.txt`](../geometry/lean/hooked-methods.txt) | 11 | 12 | 32 | **0** | 0 | 0 | 35 | 9 | 44 |
 | `:image-loader` | [`hooked-methods.txt`](../image-loader/lean/hooked-methods.txt) | 36 | 55 | 10 | **0** | 0 | 2 | 4 | 34 | 40 |
 | `:inject-scopes` | [`hooked-methods.txt`](../inject-scopes/lean/hooked-methods.txt) | 12 | 17 | 4 | **0** | 0 | 0 | 0 | 1 | 1 |
-| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 74 | 316 | 58 | **0** | 0 | 0 | 0 | 340 | 340 |
+| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 88 | 499 | 59 | **0** | 0 | 0 | 0 | 491 | 491 |
 | `:logging` | [`hooked-methods.txt`](../logging/lean/hooked-methods.txt) | 11 | 54 | 6 | **0** | 0 | 0 | 0 | 11 | 11 |
 | `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 53 | 175 | 22 | **0** | 10 | 14 | 26 | 210 | 260 |
 | `:network` | [`hooked-methods.txt`](../network/lean/hooked-methods.txt) | 15 | 26 | 4 | **0** | 0 | 2 | 0 | 11 | 13 |
@@ -57,13 +57,13 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 | `:session-value` | [`hooked-methods.txt`](../session-value/lean/hooked-methods.txt) | 21 | 90 | 15 | **0** | 0 | 1 | 9 | 56 | 66 |
 | `:time-util` | [`hooked-methods.txt`](../time-util/lean/hooked-methods.txt) | 5 | 26 | 13 | **0** | 0 | 0 | 8 | 47 | 55 |
 | `:tracing` | [`hooked-methods.txt`](../tracing/lean/hooked-methods.txt) | 9 | 10 | 3 | **0** | 0 | 0 | 4 | 27 | 31 |
-| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 239 | 1062 | 31 | **0** | 60 | 146 | 59 | 378 | 643 |
-| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 177 | 826 | 34 | **0** | 10 | 75 | 92 | 327 | 504 |
+| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 239 | 1062 | 31 | **0** | 60 | 146 | 72 | 365 | 643 |
+| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 177 | 826 | 34 | **0** | 10 | 75 | 96 | 323 | 504 |
 | `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 179 | 534 | 35 | **0** | 9 | 14 | 69 | 381 | 473 |
-| `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 55 | 184 | 28 | **0** | 16 | 23 | 42 | 240 | 321 |
-| `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 202 | 896 | 24 | **0** | 15 | 87 | 45 | 214 | 361 |
+| `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 55 | 184 | 28 | **0** | 16 | 23 | 51 | 231 | 321 |
+| `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 202 | 896 | 24 | **0** | 15 | 87 | 55 | 204 | 361 |
 | `:updatable` | [`hooked-methods.txt`](../updatable/lean/hooked-methods.txt) | 14 | 26 | 9 | **0** | 0 | 0 | 5 | 24 | 29 |
-| **Total** | 30 modules | **1692** | 6561 | 561 | **0** | 160 | 586 | 507 | 2959 | **4212** |
+| **Total** | 30 modules | **1706** | 6744 | 562 | **0** | 160 | 586 | 543 | 3074 | **4363** |
 
 ## Top Unverified First-Party Classes (Burndown Queue)
 
@@ -80,14 +80,14 @@ All cross-module verified project calls have their owning module declared in `le
 
 | Package Prefix | Unique Hooked Methods |
 |---|---:|
-| `androidx/compose/ui` | 322 |
-| `androidx/compose/foundation` | 183 |
-| `androidx/compose/runtime` | 146 |
+| `androidx/compose/ui` | 344 |
+| `androidx/compose/foundation` | 192 |
+| `androidx/compose/runtime` | 148 |
+| `androidx/compose/material3` | 106 |
 | `java/lang` | 85 |
 | `kotlinx/coroutines` | 81 |
 | `androidx/compose/animation` | 80 |
 | `kotlin/collections` | 68 |
-| `androidx/compose/material3` | 66 |
 | `java/util` | 63 |
 | `androidx/compose/material` | 48 |
 | `kotlinx/serialization` | 47 |

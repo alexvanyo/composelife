@@ -3,7 +3,7 @@ defaultTargets = ["ComposeJvm"]
 
 [[lean_lib]]
 name = "ComposeJvm"
-roots = ["ComposerRuntime", "ComposeJvmSemantics", "ComposeLayout", "LeanDisplay"]
+roots = ["ComposerRuntime", "ComposeJvmSemantics", "ComposeLayout", "LeanDisplay", "M3ThemeSemantics", "M3ModifierSoundness"]
 
 [[lean_lib]]
 name = "Jvm"

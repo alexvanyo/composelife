@@ -5,8 +5,8 @@
 #   project-unverified:   0
 #   project-closed-world: 10
 #   project-cross-module: 75
-#   dependency-verified:  92
-#   external-runtime:     327
+#   dependency-verified:  96
+#   external-runtime:     323
 #   total-hooked:         504
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -110,6 +110,7 @@ invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-ex
 invokestatic androidx/compose/foundation/layout/SizeKt fillMaxSize$default (Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/foundation/layout/SizeKt requiredSize-VpY3zN4 (Landroidx/compose/ui/Modifier;FF)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/foundation/layout/SizeKt size-3ABfNKs (Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier; [verified-in:lean-external-deps, lean-dep]
+invokestatic androidx/compose/material3/SurfaceKt Surface-T9BRK9s (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/Shape;JJFFLandroidx/compose/foundation/BorderStroke;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/RecomposeScopeImplKt updateChangedFlags (I)I [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater constructor-impl (Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/Composer; [verified-in:lean-external-deps, lean-dep]
 invokestatic androidx/compose/runtime/Updater reconcile-impl (Landroidx/compose/runtime/Composer;Lkotlin/jvm/functions/Function1;)V [verified-in:lean-external-deps, lean-dep]
@@ -162,6 +163,9 @@ invokestatic kotlin/math/MathKt roundToInt (F)I [verified-in:lean-external-deps,
 invokestatic kotlin/ranges/RangesKt coerceIn (FFF)F [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ranges/RangesKt coerceIn (Ljava/lang/Comparable;Lkotlin/ranges/ClosedRange;)Ljava/lang/Comparable; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ranges/RangesKt rangeTo (FF)Lkotlin/ranges/ClosedFloatingPointRange; [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/material3/ColorScheme getSecondary-0d7_KjU ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/material3/ColorScheme getTertiary-0d7_KjU ()J [verified-in:lean-external-deps, lean-dep]
+invokevirtual androidx/compose/material3/MaterialTheme getColorScheme (Landroidx/compose/runtime/Composer;I)Landroidx/compose/material3/ColorScheme; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/runtime/Composer$Companion getEmpty ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getCenter ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
 invokevirtual androidx/compose/ui/Alignment$Companion getTopStart ()Landroidx/compose/ui/Alignment; [verified-in:lean-external-deps, lean-dep]
@@ -343,7 +347,6 @@ invokestatic androidx/compose/foundation/layout/BoxWithConstraintsKt BoxWithCons
 invokestatic androidx/compose/foundation/layout/OffsetKt offset (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;)Landroidx/compose/ui/Modifier;
 invokestatic androidx/compose/foundation/layout/SpacerKt Spacer (Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;I)V
 invokestatic androidx/compose/foundation/shape/RoundedCornerShapeKt getCircleShape ()Landroidx/compose/foundation/shape/RoundedCornerShape;
-invokestatic androidx/compose/material3/SurfaceKt Surface-T9BRK9s (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/Shape;JJFFLandroidx/compose/foundation/BorderStroke;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 invokestatic androidx/compose/runtime/ComposablesKt getCurrentCompositeKeyHashCode (Landroidx/compose/runtime/Composer;I)J
 invokestatic androidx/compose/runtime/ComposablesKt invalidApplier ()V
 invokestatic androidx/compose/runtime/ComposerKt isTraceInProgress ()Z
@@ -456,9 +459,6 @@ invokevirtual androidx/compose/animation/core/AnimationVector3D getV1 ()F
 invokevirtual androidx/compose/animation/core/AnimationVector3D getV2 ()F
 invokevirtual androidx/compose/animation/core/AnimationVector3D getV3 ()F
 invokevirtual androidx/compose/animation/core/SnapSpec getDelay ()I
-invokevirtual androidx/compose/material3/ColorScheme getSecondary-0d7_KjU ()J
-invokevirtual androidx/compose/material3/ColorScheme getTertiary-0d7_KjU ()J
-invokevirtual androidx/compose/material3/MaterialTheme getColorScheme (Landroidx/compose/runtime/Composer;I)Landroidx/compose/material3/ColorScheme;
 invokevirtual androidx/compose/runtime/snapshots/SnapshotStateMap clear ()V
 invokevirtual androidx/compose/runtime/snapshots/SnapshotStateMap get (Ljava/lang/Object;)Ljava/lang/Object;
 invokevirtual androidx/compose/runtime/snapshots/SnapshotStateMap keySet ()Ljava/util/Set;
