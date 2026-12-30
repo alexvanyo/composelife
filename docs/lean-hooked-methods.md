@@ -21,49 +21,49 @@ This dashboard tracks every JVM method call (`invokestatic`, `invokevirtual`, `i
 | Metric | Sum Across Modules | Unique Signatures Repo-Wide |
 |---|---:|---:|
 | **Project unverified (burndown target)** | 0 | 0 (0 classes) |
-| **Project closed-world (interfaces/abstract classes guarded in `:desktop-app`)** | 160 | 147 (80 manifested types) |
-| **Project cross-module (verified upstream)** | 586 | 483 |
-| **Dependency verified (lifted JAR upstream)** | 543 | 220 |
-| **External runtime hooks** | 3074 | 1713 |
-| **Total hooked call sites** | 4363 | 2563 |
-| Self-lifted (verified in-module) | 6744 | — |
-| `jvm-lean` generic semantics | 562 | — |
+| **Project closed-world (interfaces/abstract classes guarded in `:desktop-app`)** | 341 | 299 (95 manifested types) |
+| **Project cross-module (verified upstream)** | 526 | 437 |
+| **Dependency verified (lifted JAR upstream)** | 546 | 221 |
+| **External runtime hooks** | 3059 | 1701 |
+| **Total hooked call sites** | 4472 | 2658 |
+| Self-lifted (verified in-module) | 6636 | — |
+| `jvm-lean` generic semantics | 569 | — |
 
 ## Per-Module Breakdown
 
 | Module | Baseline | Lifted Classes | Self-Lifted | `jvm-lean` Generic | Project Unverified | Closed-World | Project Cross-Module | Dep Verified | External Runtime | Total Hooked |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `:algorithm` | [`hooked-methods.txt`](../algorithm/lean/hooked-methods.txt) | 188 | 1080 | 80 | **0** | 6 | 18 | 40 | 206 | 270 |
+| `:algorithm` | [`hooked-methods.txt`](../algorithm/lean/hooked-methods.txt) | 188 | 1064 | 80 | **0** | 24 | 16 | 40 | 206 | 286 |
 | `:clock` | [`hooked-methods.txt`](../clock/lean/hooked-methods.txt) | 4 | 5 | 4 | **0** | 0 | 0 | 0 | 0 | 0 |
-| `:data` | [`hooked-methods.txt`](../data/lean/hooked-methods.txt) | 42 | 147 | 22 | **0** | 0 | 59 | 7 | 81 | 147 |
-| `:database` | [`hooked-methods.txt`](../database/lean/hooked-methods.txt) | 75 | 225 | 14 | **0** | 0 | 1 | 5 | 44 | 50 |
-| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 21 | 53 | 6 | **0** | 13 | 89 | 19 | 56 | 177 |
+| `:data` | [`hooked-methods.txt`](../data/lean/hooked-methods.txt) | 42 | 147 | 22 | **0** | 7 | 52 | 8 | 80 | 147 |
+| `:database` | [`hooked-methods.txt`](../database/lean/hooked-methods.txt) | 75 | 222 | 14 | **0** | 4 | 0 | 5 | 44 | 53 |
+| `:desktop-app` | [`hooked-methods.txt`](../desktop-app/lean/hooked-methods.txt) | 21 | 53 | 6 | **0** | 14 | 88 | 19 | 56 | 177 |
 | `:dispatchers` | [`hooked-methods.txt`](../dispatchers/lean/hooked-methods.txt) | 7 | 10 | 4 | **0** | 0 | 0 | 0 | 6 | 6 |
-| `:filesystem` | [`hooked-methods.txt`](../filesystem/lean/hooked-methods.txt) | 39 | 128 | 7 | **0** | 0 | 1 | 3 | 29 | 33 |
+| `:filesystem` | [`hooked-methods.txt`](../filesystem/lean/hooked-methods.txt) | 39 | 119 | 7 | **0** | 10 | 0 | 3 | 29 | 42 |
 | `:geometry` | [`hooked-methods.txt`](../geometry/lean/hooked-methods.txt) | 11 | 12 | 32 | **0** | 0 | 0 | 35 | 9 | 44 |
-| `:image-loader` | [`hooked-methods.txt`](../image-loader/lean/hooked-methods.txt) | 36 | 55 | 10 | **0** | 0 | 2 | 4 | 34 | 40 |
-| `:inject-scopes` | [`hooked-methods.txt`](../inject-scopes/lean/hooked-methods.txt) | 12 | 17 | 4 | **0** | 0 | 0 | 0 | 1 | 1 |
-| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 88 | 499 | 59 | **0** | 0 | 0 | 0 | 491 | 491 |
-| `:logging` | [`hooked-methods.txt`](../logging/lean/hooked-methods.txt) | 11 | 54 | 6 | **0** | 0 | 0 | 0 | 11 | 11 |
-| `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 53 | 175 | 22 | **0** | 10 | 14 | 26 | 210 | 260 |
-| `:network` | [`hooked-methods.txt`](../network/lean/hooked-methods.txt) | 15 | 26 | 4 | **0** | 0 | 2 | 0 | 11 | 13 |
-| `:parameterized-string` | [`hooked-methods.txt`](../parameterized-string/lean/hooked-methods.txt) | 28 | 98 | 20 | **0** | 0 | 0 | 3 | 46 | 49 |
-| `:patterns` | [`hooked-methods.txt`](../patterns/lean/hooked-methods.txt) | 42 | 81 | 16 | **0** | 0 | 4 | 7 | 24 | 35 |
-| `:preferences` | [`hooked-methods.txt`](../preferences/lean/hooked-methods.txt) | 79 | 250 | 22 | **0** | 21 | 50 | 7 | 69 | 147 |
+| `:image-loader` | [`hooked-methods.txt`](../image-loader/lean/hooked-methods.txt) | 36 | 55 | 10 | **0** | 2 | 0 | 5 | 33 | 40 |
+| `:inject-scopes` | [`hooked-methods.txt`](../inject-scopes/lean/hooked-methods.txt) | 12 | 15 | 4 | **0** | 2 | 0 | 0 | 1 | 3 |
+| `:lean-external-deps` | [`hooked-methods.txt`](../lean-external-deps/lean/hooked-methods.txt) | 92 | 512 | 66 | **0** | 0 | 0 | 0 | 479 | 479 |
+| `:logging` | [`hooked-methods.txt`](../logging/lean/hooked-methods.txt) | 11 | 41 | 6 | **0** | 13 | 0 | 0 | 11 | 24 |
+| `:navigation` | [`hooked-methods.txt`](../navigation/lean/hooked-methods.txt) | 53 | 174 | 22 | **0** | 13 | 12 | 26 | 210 | 261 |
+| `:network` | [`hooked-methods.txt`](../network/lean/hooked-methods.txt) | 15 | 26 | 4 | **0** | 1 | 1 | 0 | 11 | 13 |
+| `:parameterized-string` | [`hooked-methods.txt`](../parameterized-string/lean/hooked-methods.txt) | 28 | 96 | 20 | **0** | 2 | 0 | 3 | 46 | 51 |
+| `:patterns` | [`hooked-methods.txt`](../patterns/lean/hooked-methods.txt) | 42 | 81 | 16 | **0** | 1 | 3 | 7 | 24 | 35 |
+| `:preferences` | [`hooked-methods.txt`](../preferences/lean/hooked-methods.txt) | 79 | 250 | 22 | **0** | 23 | 48 | 8 | 68 | 147 |
 | `:preferences-proto` | [`hooked-methods.txt`](../preferences-proto/lean/hooked-methods.txt) | 27 | 125 | 10 | **0** | 0 | 0 | 0 | 40 | 40 |
 | `:random` | [`hooked-methods.txt`](../random/lean/hooked-methods.txt) | 4 | 5 | 4 | **0** | 0 | 0 | 0 | 0 | 0 |
 | `:resource-state` | [`hooked-methods.txt`](../resource-state/lean/hooked-methods.txt) | 13 | 24 | 18 | **0** | 0 | 0 | 4 | 23 | 27 |
 | `:serialization` | [`hooked-methods.txt`](../serialization/lean/hooked-methods.txt) | 10 | 21 | 6 | **0** | 0 | 0 | 14 | 25 | 39 |
-| `:session-value` | [`hooked-methods.txt`](../session-value/lean/hooked-methods.txt) | 21 | 90 | 15 | **0** | 0 | 1 | 9 | 56 | 66 |
+| `:session-value` | [`hooked-methods.txt`](../session-value/lean/hooked-methods.txt) | 21 | 87 | 15 | **0** | 3 | 1 | 9 | 56 | 69 |
 | `:time-util` | [`hooked-methods.txt`](../time-util/lean/hooked-methods.txt) | 5 | 26 | 13 | **0** | 0 | 0 | 8 | 47 | 55 |
 | `:tracing` | [`hooked-methods.txt`](../tracing/lean/hooked-methods.txt) | 9 | 10 | 3 | **0** | 0 | 0 | 4 | 27 | 31 |
-| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 239 | 1062 | 31 | **0** | 60 | 146 | 72 | 365 | 643 |
-| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 177 | 826 | 34 | **0** | 10 | 75 | 96 | 323 | 504 |
-| `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 179 | 534 | 35 | **0** | 9 | 14 | 69 | 381 | 473 |
-| `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 55 | 184 | 28 | **0** | 16 | 23 | 51 | 231 | 321 |
-| `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 202 | 896 | 24 | **0** | 15 | 87 | 55 | 204 | 361 |
+| `:ui-app` | [`hooked-methods.txt`](../ui-app/lean/hooked-methods.txt) | 239 | 1017 | 31 | **0** | 125 | 126 | 72 | 365 | 688 |
+| `:ui-cells` | [`hooked-methods.txt`](../ui-cells/lean/hooked-methods.txt) | 177 | 820 | 34 | **0** | 24 | 67 | 96 | 323 | 510 |
+| `:ui-common` | [`hooked-methods.txt`](../ui-common/lean/hooked-methods.txt) | 179 | 515 | 35 | **0** | 28 | 14 | 69 | 381 | 492 |
+| `:ui-mobile` | [`hooked-methods.txt`](../ui-mobile/lean/hooked-methods.txt) | 55 | 184 | 28 | **0** | 19 | 20 | 51 | 231 | 321 |
+| `:ui-settings` | [`hooked-methods.txt`](../ui-settings/lean/hooked-methods.txt) | 202 | 894 | 24 | **0** | 26 | 78 | 55 | 204 | 363 |
 | `:updatable` | [`hooked-methods.txt`](../updatable/lean/hooked-methods.txt) | 14 | 26 | 9 | **0** | 0 | 0 | 5 | 24 | 29 |
-| **Total** | 30 modules | **1706** | 6744 | 562 | **0** | 160 | 586 | 543 | 3074 | **4363** |
+| **Total** | 30 modules | **1710** | 6636 | 569 | **0** | 341 | 526 | 546 | 3059 | **4472** |
 
 ## Top Unverified First-Party Classes (Burndown Queue)
 
@@ -82,7 +82,7 @@ All cross-module verified project calls have their owning module declared in `le
 |---|---:|
 | `androidx/compose/ui` | 344 |
 | `androidx/compose/foundation` | 192 |
-| `androidx/compose/runtime` | 148 |
+| `androidx/compose/runtime` | 139 |
 | `androidx/compose/material3` | 106 |
 | `java/lang` | 85 |
 | `kotlinx/coroutines` | 81 |
@@ -91,9 +91,9 @@ All cross-module verified project calls have their owning module declared in `le
 | `java/util` | 63 |
 | `androidx/compose/material` | 48 |
 | `kotlinx/serialization` | 47 |
-| `dev/zacsweers/metro` | 29 |
 | `kotlin/jvm` | 28 |
 | `com/squareup` | 26 |
+| `dev/zacsweers/metro` | 26 |
 | `app/cash/sqldelight` | 24 |
 | `kotlinx/datetime` | 24 |
 | `kotlin/ranges` | 22 |

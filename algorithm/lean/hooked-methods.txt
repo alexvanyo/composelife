@@ -3,11 +3,11 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 6
-#   project-cross-module: 18
+#   project-closed-world: 24
+#   project-cross-module: 16
 #   dependency-verified:  40
 #   external-runtime:     206
-#   total-hooked:         270
+#   total-hooked:         286
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -15,16 +15,32 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/algorithm/Equivalence hash (Ljava/lang/Object;)I [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/algorithm/Equivalence isEquivalent (Ljava/lang/Object;Ljava/lang/Object;)Z [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/algorithm/GameOfLifeAlgorithm computeGenerationWithStep (Lcom/alexvanyo/composelife/model/CellState;ILkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 5/5 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/algorithm/GameOfLifeAlgorithm computeGenerationsWithStep (Lcom/alexvanyo/composelife/model/CellState;I)Lkotlinx/coroutines/flow/Flow; [closed-world: 5/5 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getCellTicker ()Lkotlin/coroutines/CoroutineContext; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getDefault ()Lkotlin/coroutines/CoroutineContext; [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/FixedFormatCellStateSerializer deserializeToCellState (Lkotlin/sequences/Sequence;)Lcom/alexvanyo/composelife/model/DeserializationResult; [closed-world: 5/5 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/FixedFormatCellStateSerializer serializeToString (Lcom/alexvanyo/composelife/model/CellState;)Lkotlin/sequences/Sequence; [closed-world: 5/5 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/MutableGameOfLifeState getCellState ()Lcom/alexvanyo/composelife/model/CellState; [closed-world: 2/2 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/MutableGameOfLifeState setCellState (Lcom/alexvanyo/composelife/model/CellState;)V [closed-world: 2/2 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/TemporalGameOfLifeState evolve (Lcom/alexvanyo/composelife/algorithm/GameOfLifeAlgorithm;Lkotlin/time/Clock;Lcom/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers;Lkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/TemporalGameOfLifeState getStatus ()Lcom/alexvanyo/composelife/model/TemporalGameOfLifeState$EvolutionStatus; [closed-world: 1/1 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/algorithm/Equivalence$Wrapper getValue ()Ljava/lang/Object; [closed-world: 2/2 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellCursorIterator hasNext ()Z [closed-world: 2/2 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellCursorIterator next-nOcc-ac ()J [closed-world: 2/2 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellCursorIterator step ()V [closed-world: 2/2 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellState getAliveCells ()Ljava/util/Set; [closed-world: 3/3 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellState hashCode ()I [closed-world: 3/3 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellState offsetBy--gyyYBs (J)Lcom/alexvanyo/composelife/model/CellState; [closed-world: 3/3 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellState withCell-ar5cAso (JZ)Lcom/alexvanyo/composelife/model/CellState; [closed-world: 3/3 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/MacroCell getHash-pVg5ArA ()I [closed-world: 2/2 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/MacroCell hashCode ()I [closed-world: 2/2 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/MacroCell level-pVg5ArA ()I [closed-world: 2/2 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/MacroCell size-s-VKNKU ()J [closed-world: 2/2 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getCellTicker ()Lkotlin/coroutines/CoroutineContext; [verified-in:dispatchers, lean-dep]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getDefault ()Lkotlin/coroutines/CoroutineContext; [verified-in:dispatchers, lean-dep]
 invokespecial com/alexvanyo/composelife/resourcestate/ResourceState$Failure <init> (Ljava/lang/Throwable;)V [verified-in:resource-state, lean-dep]
 invokespecial com/alexvanyo/composelife/resourcestate/ResourceState$Success <init> (Ljava/lang/Object;)V [verified-in:resource-state, lean-dep]
 invokestatic com/alexvanyo/composelife/geometry/GeometryExtensionsKt getMooreNeighbors--gyyYBs (J)Ljava/util/Set; [verified-in:geometry, lean-dep]

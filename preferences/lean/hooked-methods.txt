@@ -3,10 +3,10 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 21
-#   project-cross-module: 50
-#   dependency-verified:  7
-#   external-runtime:     69
+#   project-closed-world: 23
+#   project-cross-module: 48
+#   dependency-verified:  8
+#   external-runtime:     68
 #   total-hooked:         147
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -15,6 +15,8 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getIO ()Lkotlin/coroutines/CoroutineContext; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger e (Ljava/lang/Throwable;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/preferences/ComposeLifePreferences getLoadedPreferencesState ()Lcom/alexvanyo/composelife/resourcestate/ResourceState; [closed-world: 2/2 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/preferences/ComposeLifePreferences update (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 2/2 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/preferences/ComposeLifePreferencesTransform addQuickAccessSetting (Lcom/alexvanyo/composelife/preferences/QuickAccessSetting;)V [closed-world: 2/2 impls verified in :desktop-app]
@@ -38,8 +40,6 @@ invokeinterface com/alexvanyo/composelife/preferences/ComposeLifePreferencesTran
 invokeinterface com/alexvanyo/composelife/preferences/PreferencesDataStore getDataStore (Lkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getIO ()Lkotlin/coroutines/CoroutineContext; [verified-in:dispatchers, lean-dep]
-invokeinterface com/alexvanyo/composelife/logging/Logger e (Ljava/lang/Throwable;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V [verified-in:logging, lean-dep]
 invokespecial com/alexvanyo/composelife/preferences/proto/DateTimePeriodProto <init> (Ljava/lang/String;Lokio/ByteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V [verified-in:preferences-proto, lean-dep]
 invokespecial com/alexvanyo/composelife/preferences/proto/PreferencesProto <init> (Lcom/alexvanyo/composelife/preferences/proto/AlgorithmProto;Lcom/alexvanyo/composelife/preferences/proto/CurrentShapeTypeProto;Lcom/alexvanyo/composelife/preferences/proto/RoundRectangleProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lcom/alexvanyo/composelife/preferences/proto/DarkThemeConfigProto;Ljava/util/List;ZZZLcom/alexvanyo/composelife/preferences/proto/ToolConfigProto;Lcom/alexvanyo/composelife/preferences/proto/ToolConfigProto;Lcom/alexvanyo/composelife/preferences/proto/ToolConfigProto;ZZZLcom/alexvanyo/composelife/preferences/proto/DateTimePeriodProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;ZLcom/alexvanyo/composelife/preferences/proto/DateTimePeriodProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lcom/alexvanyo/composelife/preferences/proto/UUIDProto;Lokio/ByteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V [verified-in:preferences-proto, lean-dep]
 invokespecial com/alexvanyo/composelife/preferences/proto/RoundRectangleProto <init> (FFLokio/ByteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V [verified-in:preferences-proto, lean-dep]
@@ -97,6 +97,7 @@ invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()
 invokestatic kotlin/coroutines/jvm/internal/Boxing boxBoolean (Z)Ljava/lang/Boolean; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/jvm/internal/SpillingKt nullOutSpilledVariable (Ljava/lang/Object;)Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlinx/coroutines/sync/MutexKt Mutex$default (ZILjava/lang/Object;)Lkotlinx/coroutines/sync/Mutex; [verified-in:lean-external-deps, lean-dep]
+invokevirtual dev/zacsweers/metro/internal/DoubleCheck$Companion lazy (Ldev/zacsweers/metro/Provider;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface androidx/compose/runtime/MutableState setValue (Ljava/lang/Object;)V
@@ -160,7 +161,6 @@ invokevirtual androidx/compose/runtime/snapshots/SnapshotApplyResult check ()V
 invokevirtual androidx/datastore/core/DataStoreFactory create (Landroidx/datastore/core/Storage;Landroidx/datastore/core/handlers/ReplaceFileCorruptionHandler;Ljava/util/List;Lkotlinx/coroutines/CoroutineScope;)Landroidx/datastore/core/DataStore;
 invokevirtual com/squareup/wire/ProtoAdapter decode (Lokio/BufferedSource;)Ljava/lang/Object;
 invokevirtual com/squareup/wire/ProtoAdapter encode (Lokio/BufferedSink;Ljava/lang/Object;)V
-invokevirtual dev/zacsweers/metro/internal/DoubleCheck$Companion lazy (Ldev/zacsweers/metro/Provider;)Lkotlin/Lazy;
 invokevirtual java/lang/Object hashCode ()I
 invokevirtual kotlin/uuid/Uuid toString ()Ljava/lang/String;
 invokevirtual kotlin/uuid/Uuid$Companion parse (Ljava/lang/String;)Lkotlin/uuid/Uuid;

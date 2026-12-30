@@ -28,7 +28,7 @@ set_option maxRecDepth 4096
 /-!
 # SC-DRF Multithreaded & Functional Verification of Metro 1.6.0 Runtime Primitives
 
-Verifies all 28 lifted JVM bytecode programs and both companion exception-handler tables in Wave 9B:
+Verifies all 37 lifted JVM bytecode programs and both companion exception-handler tables in Wave 9B:
 1. `dev/zacsweers/metro/internal/DoubleCheck` (5 lifted progs):
    - `<clinit>`, `<init>`, synthetic `<init>` (`DoubleCheck_init_1_prog`), `provider`, and `lazy`
      (including idempotent pass-through for existing `DoubleCheck` / `Lazy` instances and fresh
@@ -71,6 +71,8 @@ inductive MetroExt where
   | rawProvider (id : Nat) (tag : String)
   | lazyProvider (id : Nat) (tag : String)
   | collProvider (id : Nat) (elems : List String)
+  | reentrantProvider (dcAddr : Nat) (cachedTag newTag : String)
+  | singletonVal (tag : String)
   | emptySetVal
   | closeableChild (id : Nat) (throwsOnClose : Bool)
   | exceptionObj (cls msg : String)
@@ -125,8 +127,10 @@ def metroCheckInstanceOf (cls : String) : JvmVal MetroExt → Bool
   | .ext (.exceptionObj exCls _) => metroIsSubtypeOf exCls cls
   | .ext (.lazyProvider _ _) =>
     cls == "kotlin/Lazy" || cls == "dev/zacsweers/metro/Provider" || cls == "java/lang/Object"
-  | .ext (.rawProvider _ _) | .ext (.collProvider _ _) =>
+  | .ext (.rawProvider _ _) | .ext (.collProvider _ _) | .ext (.reentrantProvider _ _ _) =>
     cls == "dev/zacsweers/metro/Provider" || cls == "java/lang/Object"
+  | .ext (.singletonVal _) =>
+    cls == "java/lang/Object"
   | .ext (.closeableChild _ _) =>
     cls == "java/lang/AutoCloseable" || cls == "java/lang/Object"
   | .ext .emptySetVal =>
@@ -183,7 +187,8 @@ def metroHooks : JvmHooks MetroExt MetroHeap := {
   extDisjointFromHeap := fun _ => true
   isSubtypeOf := metroIsSubtypeOf
   checkInstanceOf := metroCheckInstanceOf
-  checkCast := fun _ v => some v
+  checkCast := defaultCheckCast fun cls e =>
+    if metroCheckInstanceOf cls (.ext e) then some (.ext e) else none
   stepNewClass := fun st cls =>
     let (addr, jh') := st.jvmHeap.alloc (.instance cls [])
     let hp' :=
@@ -296,7 +301,22 @@ def metroHooks : JvmHooks MetroExt MetroHeap := {
           let jh' := st.jvmHeap.set addr (.instance instCls f2)
           .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
         | _ => .inr none
-    | "dev/zacsweers/metro/internal/DoubleCheck$Companion", "<init>", _, _marker :: _this :: rest =>
+    | "dev/zacsweers/metro/internal/DoubleCheck", "<init>",
+        "(Ldev/zacsweers/metro/Provider;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        _marker :: prov :: .heapRef addr :: rest =>
+      if prov.isNull then .inr none
+      else
+        match st.jvmHeap.get? addr with
+        | some (.instance instCls fields) =>
+          let f1 := assocSet fields "provider" prov
+          let f2 := assocSet f1 "_value" (.ext .uninitialized)
+          let jh' := st.jvmHeap.set addr (.instance instCls f2)
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+        | _ => .inr none
+    | "dev/zacsweers/metro/internal/DoubleCheck$Companion", "<init>", "()V", _this :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "dev/zacsweers/metro/internal/DoubleCheck$Companion", "<init>",
+        "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V", _marker :: _this :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "dev/zacsweers/metro/internal/GraphChildren", "<init>", "()V", .heapRef addr :: rest =>
       let hp' := { st.heap with childrenMaps := assocSet st.heap.childrenMaps addr [] }
@@ -319,6 +339,44 @@ def metroHooks : JvmHooks MetroExt MetroHeap := {
     | _, _, _, _ => .inr none
   stepInvokeVirtual := fun st cls method desc =>
     match cls, method, desc, st.stack with
+    | "dev/zacsweers/metro/internal/BaseDoubleCheck", "isInitialized", "()Z",
+        .heapRef dcAddr :: rest =>
+      match st.jvmHeap.readField? (.heapRef dcAddr) "_value" with
+      | some (.ext .uninitialized) =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 0 :: rest })
+      | some _ =>
+        .inl (some { st with pc := st.pc + 1, stack := .i32 1 :: rest })
+      | none => .inr none
+    | "dev/zacsweers/metro/internal/BaseDoubleCheck", "getValue", "()Ljava/lang/Object;",
+        .heapRef dcAddr :: rest =>
+      match st.jvmHeap.get? dcAddr with
+      | some (.instance instCls fields) =>
+        match assocGet? fields "_value" with
+        | some (.ext .uninitialized) =>
+          match assocGet? fields "provider" with
+          | some (.ext (.rawProvider pid tag)) =>
+            let (instAddr, jh1) := st.jvmHeap.alloc
+              (.instance "ProvidedSingleton"
+                [("providerId", .i32 (UInt32.ofNat pid)),
+                 ("tag", .str tag),
+                 ("seq", .i32 (UInt32.ofNat st.heap.providerCalls))])
+            let f1 := assocSet fields "_value" (.heapRef instAddr)
+            let f2 := assocSet f1 "provider" .null
+            let jh2 := jh1.set dcAddr (.instance instCls f2)
+            .inl (some {
+              st with
+              pc := st.pc + 1
+              stack := .heapRef instAddr :: rest
+              jvmHeap := jh2
+              heap := { st.heap with providerCalls := st.heap.providerCalls + 1 }
+            })
+          | _ => .inr none
+        | some cached =>
+          .inl (some { st with pc := st.pc + 1, stack := cached :: rest })
+        | none => .inr none
+      | _ => .inr none
+    | "java/lang/Object", "toString", "()Ljava/lang/String;", .str s :: rest =>
+      .inl (some { st with pc := st.pc + 1, stack := .str s :: rest })
     | "dev/zacsweers/metro/internal/DoubleCheck$Companion", "provider",
         "(Ldev/zacsweers/metro/Provider;)Ldev/zacsweers/metro/Provider;",
         delegate :: _comp :: rest =>
@@ -530,9 +588,10 @@ def metroHooks : JvmHooks MetroExt MetroHeap := {
         v :: _comp :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := v :: rest })
     | _, _, _, _ => .inr none
-  stepInvokeInterface := fun st cls method _desc =>
-    match cls, method, st.stack with
-    | "dev/zacsweers/metro/Provider", "invoke", .ext (.rawProvider pid tag) :: rest =>
+  stepInvokeInterface := fun st cls method desc =>
+    match cls, method, desc, st.stack with
+    | "dev/zacsweers/metro/Provider", "invoke", "()Ljava/lang/Object;",
+        .ext (.rawProvider pid tag) :: rest =>
       let (instAddr, jh') := st.jvmHeap.alloc
         (.instance "ProvidedSingleton"
           [("providerId", .i32 (UInt32.ofNat pid)),
@@ -545,7 +604,22 @@ def metroHooks : JvmHooks MetroExt MetroHeap := {
         jvmHeap := jh'
         heap := { st.heap with providerCalls := st.heap.providerCalls + 1 }
       })
-    | "dev/zacsweers/metro/Provider", "invoke", .ext (.collProvider _ elems) :: rest =>
+    | "dev/zacsweers/metro/Provider", "invoke", "()Ljava/lang/Object;",
+        .ext (.reentrantProvider dcAddr cachedTag newTag) :: rest =>
+      match st.jvmHeap.get? dcAddr with
+      | some (.instance instCls fields) =>
+        let fields' := assocSet fields "_value" (.ext (.singletonVal cachedTag))
+        let jh' := st.jvmHeap.set dcAddr (.instance instCls fields')
+        .inl (some {
+          st with
+          pc := st.pc + 1
+          stack := .ext (.singletonVal newTag) :: rest
+          jvmHeap := jh'
+          heap := { st.heap with providerCalls := st.heap.providerCalls + 1 }
+        })
+      | _ => .inr none
+    | "dev/zacsweers/metro/Provider", "invoke", "()Ljava/lang/Object;",
+        .ext (.collProvider _ elems) :: rest =>
       let (listAddr, jh') := st.jvmHeap.alloc (.instance "java/util/ArrayList" [])
       let hp' := {
         st.heap with
@@ -553,45 +627,45 @@ def metroHooks : JvmHooks MetroExt MetroHeap := {
         lists := assocSet st.heap.lists listAddr (elems.map JvmVal.str)
       }
       .inl (some { st with pc := st.pc + 1, stack := .heapRef listAddr :: rest, jvmHeap := jh', heap := hp' })
-    | "java/lang/AutoCloseable", "close", .ext (.closeableChild cid false) :: rest =>
+    | "java/lang/AutoCloseable", "close", "()V", .ext (.closeableChild cid false) :: rest =>
       .inl (some {
         st with
         pc := st.pc + 1
         stack := rest
         heap := { st.heap with closedChildIds := st.heap.closedChildIds ++ [cid] }
       })
-    | "java/lang/Iterable", "iterator", .heapRef colAddr :: rest
-    | "java/util/List", "iterator", .heapRef colAddr :: rest =>
+    | "java/lang/Iterable", "iterator", "()Ljava/util/Iterator;", .heapRef colAddr :: rest
+    | "java/util/List", "iterator", "()Ljava/util/Iterator;", .heapRef colAddr :: rest =>
       match assocGet? st.heap.lists colAddr with
       | some elems =>
         let (itAddr, jh') := st.jvmHeap.alloc (.instance "MetroIterator" [])
         let hp' := { st.heap with iters := assocSet st.heap.iters itAddr elems }
         .inl (some { st with pc := st.pc + 1, stack := .heapRef itAddr :: rest, jvmHeap := jh', heap := hp' })
       | none => .inr none
-    | "java/util/Iterator", "hasNext", .heapRef itAddr :: rest =>
+    | "java/util/Iterator", "hasNext", "()Z", .heapRef itAddr :: rest =>
       match assocGet? st.heap.iters itAddr with
       | some elems =>
         let has : UInt32 := if elems.isEmpty then 0 else 1
         .inl (some { st with pc := st.pc + 1, stack := .i32 has :: rest })
       | none => .inr none
-    | "java/util/Iterator", "next", .heapRef itAddr :: rest =>
+    | "java/util/Iterator", "next", "()Ljava/lang/Object;", .heapRef itAddr :: rest =>
       match assocGet? st.heap.iters itAddr with
       | some (hd :: tl) =>
         let hp' := { st.heap with iters := assocSet st.heap.iters itAddr tl }
         .inl (some { st with pc := st.pc + 1, stack := hd :: rest, heap := hp' })
       | _ => .inr none
-    | "java/util/List", "size", .heapRef listAddr :: rest =>
+    | "java/util/List", "size", "()I", .heapRef listAddr :: rest =>
       match assocGet? st.heap.lists listAddr with
       | some elems =>
         .inl (some { st with pc := st.pc + 1, stack := .i32 (UInt32.ofNat elems.length) :: rest })
       | none => .inr none
-    | "java/util/List", "add", elem :: .heapRef listAddr :: rest =>
+    | "java/util/List", "add", "(Ljava/lang/Object;)Z", elem :: .heapRef listAddr :: rest =>
       match assocGet? st.heap.lists listAddr with
       | some elems =>
         let hp' := { st.heap with lists := assocSet st.heap.lists listAddr (elems ++ [elem]) }
         .inl (some { st with pc := st.pc + 1, stack := .i32 1 :: rest, heap := hp' })
       | none => .inr none
-    | "java/util/Set", "add", elem :: .heapRef setAddr :: rest =>
+    | "java/util/Set", "add", "(Ljava/lang/Object;)Z", elem :: .heapRef setAddr :: rest =>
       match assocGet? st.heap.sets setAddr with
       | some elems =>
         let elems' := metroSetAdd elems elem
@@ -599,7 +673,7 @@ def metroHooks : JvmHooks MetroExt MetroHeap := {
         let hp' := { st.heap with sets := assocSet st.heap.sets setAddr elems' }
         .inl (some { st with pc := st.pc + 1, stack := .i32 changed :: rest, heap := hp' })
       | none => .inr none
-    | "java/util/Set", "addAll", .heapRef listAddr :: .heapRef setAddr :: rest =>
+    | "java/util/Set", "addAll", "(Ljava/util/Collection;)Z", .heapRef listAddr :: .heapRef setAddr :: rest =>
       match assocGet? st.heap.sets setAddr, assocGet? st.heap.lists listAddr with
       | some setElems, some srcElems =>
         let setElems' := metroSetAddAll setElems srcElems
@@ -607,7 +681,12 @@ def metroHooks : JvmHooks MetroExt MetroHeap := {
         let hp' := { st.heap with sets := assocSet st.heap.sets setAddr setElems' }
         .inl (some { st with pc := st.pc + 1, stack := .i32 changed :: rest, heap := hp' })
       | _, _ => .inr none
-    | _, _, _ => .inr none
+    | _, _, _, _ => .inr none
+  formatConcatArgExt := fun _ _ v =>
+    match v with
+    | .ext (.singletonVal tag) => some tag
+    | .ext .uninitialized => some "UNINITIALIZED"
+    | _ => none
 }
 
 /-- SC-DRF atomic synchronization hook for `AtomicBoolean` (`get`, `compareAndSet`) and
@@ -731,65 +810,102 @@ def metroInitState (locals : List (Nat × JvmVal MetroExt))
     (jh : JvmHeap MetroExt := {}) (hp : MetroHeap := {}) : JvmState MetroExt MetroHeap :=
   { (Jvm.initJvmState locals (heap := hp)) with jvmHeap := jh }
 
-/-- Volatile fields including Metro's `BaseDoubleCheck._value` (`ACC_VOLATILE`). -/
-def metroVolatileFields : List (String × String) :=
-  ExternalDeps.KotlinJvmBytecode.volatileFields ++
-    [("dev/zacsweers/metro/internal/BaseDoubleCheck", "_value"),
-     ("dev/zacsweers/metro/internal/DoubleCheck", "_value")]
+/-! ## Section 1: `dev/zacsweers/metro/internal/BaseDoubleCheck`, `DoubleCheck`, & `DoubleCheck$Companion` -/
 
-/-! ## Section 1: `dev/zacsweers/metro/internal/DoubleCheck` (5 lifted progs + SC-DRF Singleton Identity) -/
+/-- `BaseDoubleCheck.<init>(provider)` validates non-null `provider`, stores `this.provider`, and
+initializes `@Volatile this._value = UNINITIALIZED`. -/
+theorem metro_baseDoubleCheck_init_equiv (pid : Nat) (tag : String) :
+    ∃ endSt,
+      Jvm.runJvmRes metroHooks 15 BaseDoubleCheck_init_prog
+        (metroInitState [(0, .heapRef 0), (1, .ext (.rawProvider pid tag))]
+          (metroSingleHeap "dev/zacsweers/metro/internal/BaseDoubleCheck"
+            [("provider", .null), ("_value", .null)])) =
+        some (.unit, endSt) ∧
+      endSt.jvmHeap.readField? (.heapRef 0) "provider" = some (.ext (.rawProvider pid tag)) ∧
+      endSt.jvmHeap.readField? (.heapRef 0) "_value" = some (.ext .uninitialized) := by
+  jvm_prove
 
-/-- Exact bytecode model of Metro 1.6.0 `BaseDoubleCheck.getValue()` (inherited by `DoubleCheck`):
-fast `@Volatile _value` check, `synchronized(this)` (`monitorenter`/`monitorexit`), double-checked
-re-read of `@Volatile _value`, single `Provider.invoke()`, volatile publication of `_value`,
-clearing plain `provider = null`, and `monitorexit` unwind handler. -/
-def baseDoubleCheckGetValueProg : List JvmInstr := [
-  /- 0  -/ .aload 0,
-  /- 1  -/ .getfield "dev/zacsweers/metro/internal/BaseDoubleCheck" "_value" "Ljava/lang/Object;",
-  /- 2  -/ .astore 1,
-  /- 3  -/ .aload 1,
-  /- 4  -/ .invokestatic "dev/zacsweers/metro/internal/BaseDoubleCheckKt" "getUNINITIALIZED" "()Ljava/lang/Object;",
-  /- 5  -/ .if_acmpeq 8,
-  /- 6  -/ .aload 1,
-  /- 7  -/ .areturn,
-  /- 8  -/ .aload 0,
-  /- 9  -/ .astore 2,
-  /- 10 -/ .aload 2,
-  /- 11 -/ .monitorenter,
-  /- 12 -/ .aload 0,
-  /- 13 -/ .getfield "dev/zacsweers/metro/internal/BaseDoubleCheck" "_value" "Ljava/lang/Object;",
-  /- 14 -/ .astore 3,
-  /- 15 -/ .aload 3,
-  /- 16 -/ .invokestatic "dev/zacsweers/metro/internal/BaseDoubleCheckKt" "getUNINITIALIZED" "()Ljava/lang/Object;",
-  /- 17 -/ .if_acmpeq 21,
-  /- 18 -/ .aload 3,
-  /- 19 -/ .astore 4,
-  /- 20 -/ .goto 33,
-  /- 21 -/ .aload 0,
-  /- 22 -/ .getfield "dev/zacsweers/metro/internal/BaseDoubleCheck" "provider" "Ldev/zacsweers/metro/Provider;",
-  /- 23 -/ .dup,
-  /- 24 -/ .invokestatic "kotlin/jvm/internal/Intrinsics" "checkNotNull" "(Ljava/lang/Object;)V",
-  /- 25 -/ .invokeinterface "dev/zacsweers/metro/Provider" "invoke" "()Ljava/lang/Object;",
-  /- 26 -/ .astore 4,
-  /- 27 -/ .aload 0,
-  /- 28 -/ .aload 4,
-  /- 29 -/ .putfield "dev/zacsweers/metro/internal/BaseDoubleCheck" "_value" "Ljava/lang/Object;",
-  /- 30 -/ .aload 0,
-  /- 31 -/ .aconstNull,
-  /- 32 -/ .putfield "dev/zacsweers/metro/internal/BaseDoubleCheck" "provider" "Ldev/zacsweers/metro/Provider;",
-  /- 33 -/ .aload 2,
-  /- 34 -/ .monitorexit,
-  /- 35 -/ .aload 4,
-  /- 36 -/ .areturn,
-  /- 37 -/ .astore 5,
-  /- 38 -/ .aload 2,
-  /- 39 -/ .monitorexit,
-  /- 40 -/ .aload 5,
-  /- 41 -/ .athrow,
-]
+/-- `BaseDoubleCheck.isInitialized()` returns `0` when `_value == UNINITIALIZED` and `1` once initialized. -/
+theorem metro_baseDoubleCheck_isInitialized_equiv (initialized : Bool) (tag : String) :
+    let curVal : JvmVal MetroExt := if initialized then .ext (.singletonVal tag) else .ext .uninitialized
+    ∃ endSt,
+      Jvm.runJvmRes metroHooks 12 BaseDoubleCheck_isInitialized_prog
+        (metroInitState [(0, .heapRef 0)]
+          (metroSingleHeap "dev/zacsweers/metro/internal/BaseDoubleCheck"
+            [("provider", .null), ("_value", curVal)])) =
+        some (.i32 (if initialized then 1 else 0), endSt) := by
+  cases initialized <;> jvm_prove
 
-def baseDoubleCheckGetValueHandlers : List JvmExceptionHandler :=
-  [JvmExceptionHandler.mk 12 33 37 none]
+/-- `BaseDoubleCheck.invoke()` delegates to `BaseDoubleCheck.getValue()`. -/
+theorem metro_baseDoubleCheck_invoke_equiv (tag : String) :
+    ∃ endSt,
+      Jvm.runJvmRes metroHooks 8 BaseDoubleCheck_invoke_prog
+        (metroInitState [(0, .heapRef 0)]
+          (metroSingleHeap "dev/zacsweers/metro/internal/BaseDoubleCheck"
+            [("provider", .null), ("_value", .ext (.singletonVal tag))])) =
+        some (.ext (.singletonVal tag), endSt) := by
+  jvm_prove
+
+/-- `BaseDoubleCheck.toString()` formats `"DoubleCheck(value=<not initialized>)"` before init and
+`"DoubleCheck(value=<tag>)"` after init. -/
+theorem metro_baseDoubleCheck_toString_equiv (initialized : Bool) (tag : String) :
+    let curVal : JvmVal MetroExt := if initialized then .ext (.singletonVal tag) else .ext .uninitialized
+    let expected : String :=
+      if initialized then "DoubleCheck(value=" ++ tag ++ ")"
+      else "DoubleCheck(value=<not initialized>)"
+    ∃ endSt,
+      Jvm.runJvmRes metroHooks 16 BaseDoubleCheck_toString_prog
+        (metroInitState [(0, .heapRef 0)]
+          (metroSingleHeap "dev/zacsweers/metro/internal/BaseDoubleCheck"
+            [("provider", .null), ("_value", curVal)])) =
+        some (.str expected, endSt) := by
+  cases initialized <;> jvm_prove
+
+/-- `DoubleCheck$Companion.<init>()` and synthetic `<init>(DefaultConstructorMarker)`. -/
+theorem metro_doubleCheck_companion_init_equiv :
+    (∃ endSt,
+      Jvm.runJvmRes metroHooks 8 DoubleCheck_Companion_init_prog
+        (metroInitState [(0, .heapRef 0)]
+          (metroSingleHeap "dev/zacsweers/metro/internal/DoubleCheck$Companion" [])) =
+        some (.unit, endSt)) ∧
+    (∃ endSt,
+      Jvm.runJvmRes metroHooks 8 DoubleCheck_Companion_init_1_prog
+        (metroInitState [(0, .heapRef 0), (1, .null)]
+          (metroSingleHeap "dev/zacsweers/metro/internal/DoubleCheck$Companion" [])) =
+        some (.unit, endSt)) := by
+  constructor <;> jvm_prove
+
+/-- `DoubleCheck$Companion.provider(delegate)`:
+returns `delegate` unchanged when it is already a `DoubleCheck`, or wraps a raw `Provider` in a
+fresh `DoubleCheck(provider = delegate, _value = UNINITIALIZED)`. -/
+theorem metro_doubleCheck_companion_provider_equiv (alreadyWrapped : Bool) (pid : Nat) (tag : String) :
+    let dcHeap := metroSingleHeap "dev/zacsweers/metro/internal/DoubleCheck"
+      [("provider", .ext (.rawProvider pid tag)), ("_value", .ext .uninitialized)]
+    let arg : JvmVal MetroExt := if alreadyWrapped then .heapRef 0 else .ext (.rawProvider pid tag)
+    let expectedAddr : Nat := if alreadyWrapped then 0 else 1
+    ∃ endSt,
+      Jvm.runJvmRes metroHooks 20 DoubleCheck_Companion_provider_prog
+        (metroInitState [(0, .ext .doubleCheckCompanion), (1, arg)] dcHeap) =
+        some (.heapRef expectedAddr, endSt) ∧
+      endSt.jvmHeap.readField? (.heapRef expectedAddr) "provider" =
+        some (.ext (.rawProvider pid tag)) ∧
+      endSt.jvmHeap.readField? (.heapRef expectedAddr) "_value" =
+        some (.ext .uninitialized) := by
+  cases alreadyWrapped <;> jvm_prove
+
+/-- `DoubleCheck$Companion.lazy(provider)`:
+returns `provider` unchanged when it is already a `Lazy`, or wraps a raw `Provider` in a fresh
+`DoubleCheck` implementing `Lazy`. -/
+theorem metro_doubleCheck_companion_lazy_equiv (alreadyLazy : Bool) (pid : Nat) (tag : String) :
+    let arg : JvmVal MetroExt :=
+      if alreadyLazy then .ext (.lazyProvider pid tag) else .ext (.rawProvider pid tag)
+    let expectedRet : JvmVal MetroExt :=
+      if alreadyLazy then .ext (.lazyProvider pid tag) else .heapRef 0
+    ∃ endSt,
+      Jvm.runJvmRes metroHooks 20 DoubleCheck_Companion_lazy_prog
+        (metroInitState [(0, .ext .doubleCheckCompanion), (1, arg)]) =
+        some (expectedRet, endSt) := by
+  cases alreadyLazy <;> jvm_prove
 
 /-- `DoubleCheck.<clinit>` allocates and stores `DoubleCheck.Companion`. -/
 theorem metro_doubleCheck_clinit_equiv :
@@ -887,40 +1003,41 @@ theorem metro_doubleCheck_provider_twoThreads_idempotent_drf :
           ]
           jvmHeap := dcHeap
           heap := {}
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
         } = .stepped sEnd ∧
       (sEnd.findThread? 0).map (fun t => t.status) = some (.returned (.heapRef 0)) ∧
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned (.heapRef 0)) := by
   refine ⟨_, rfl, rfl, rfl⟩
 
-/-- End-to-end sequential cold-init + warm-hit memoization for `DoubleCheck`:
+/-- End-to-end sequential cold-init + warm-hit memoization for real lifted `BaseDoubleCheck.getValue()`:
 1. `DoubleCheck.provider(rawProvider)` allocates `DoubleCheck` at `.heapRef 0`.
-2. First (cold) `getValue()` invokes `Provider.invoke()` ONCE (`providerCalls = 1`), allocating the
-   singleton at `.heapRef 1`, caching `_value = .heapRef 1`, and clearing `provider = null`.
-3. Second (warm) `getValue()` hits the `@Volatile _value` fast path in 8 instructions without
-   acquiring any monitor or invoking `Provider.invoke()` (`providerCalls` remains `1`), returning
-   the exact same pointer-identical `.heapRef 1`. -/
+2. First (cold) `BaseDoubleCheck.getValue()` invokes `Provider.invoke()` ONCE (`providerCalls = 1`),
+   passes the real reentrancy consistency check, caches `@Volatile _value = .heapRef 1`, clears
+   `provider = null`, releases monitor `0`, and returns `.heapRef 1`.
+3. Second (warm) `BaseDoubleCheck.getValue()` hits the `@Volatile _value` fast path in 8 instructions
+   without acquiring any monitor or invoking `Provider.invoke()` (`providerCalls` remains `1`),
+   returning the exact same pointer-identical `.heapRef 1`. -/
 theorem metro_doubleCheck_coldInit_then_warmHit_memoization :
     ∃ stWrapped sCold sWarm,
       Jvm.runJvmRes metroHooks 10 DoubleCheck_provider_prog
         (metroInitState [(0, .ext (.rawProvider 7 "app-graph-singleton"))]) =
         some (.heapRef 0, stWrapped) ∧
       Jvm.Concurrency.runMtBursts metroHooks metroSyncHook metroNoThrow
-        [(0, 32)]
+        [(0, 61)]
         {
           threads := [{
             id := 0
             pc := 0
             locals := mkThreadLocals [(0, .heapRef 0)]
-            prog := baseDoubleCheckGetValueProg
-            handlers := baseDoubleCheckGetValueHandlers
+            prog := BaseDoubleCheck_getValue_prog
+            handlers := BaseDoubleCheck_getValue_handlers
             clock := [(0, 1)]
             status := .running
           }]
           jvmHeap := stWrapped.jvmHeap
           heap := stWrapped.heap
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
         } = .stepped sCold ∧
       sCold.heap.providerCalls = 1 ∧
@@ -935,14 +1052,14 @@ theorem metro_doubleCheck_coldInit_then_warmHit_memoization :
             id := 0
             pc := 0
             locals := mkThreadLocals [(0, .heapRef 0)]
-            prog := baseDoubleCheckGetValueProg
-            handlers := baseDoubleCheckGetValueHandlers
+            prog := BaseDoubleCheck_getValue_prog
+            handlers := BaseDoubleCheck_getValue_handlers
             clock := [(0, 2)]
             status := .running
           }]
           jvmHeap := sCold.jvmHeap
           heap := sCold.heap
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
         } = .stepped sWarm ∧
       sWarm.heap.providerCalls = 1 ∧
@@ -950,23 +1067,23 @@ theorem metro_doubleCheck_coldInit_then_warmHit_memoization :
       (sWarm.findThread? 0).map (fun t => t.status) = some (.returned (.heapRef 1)) := by
   refine ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- SC-DRF mutual exclusion on `DoubleCheck`:
-Thread 0 passes the fast `@Volatile _value` check and acquires monitor `0` (`monitorenter` at PC 11);
+/-- SC-DRF mutual exclusion on real lifted `BaseDoubleCheck.getValue()`:
+Thread 0 passes the fast `@Volatile _value` check and acquires monitor `0` (`monitorenter` at PC 15);
 Thread 1 concurrently passes the fast check and hits `monitorenter` on monitor `0`, returning
 `MtStepOutcome.blocked 1 0`. -/
 theorem metro_doubleCheck_getValue_contended_blocks_t1 :
     let dcHeap := metroSingleHeap "dev/zacsweers/metro/internal/DoubleCheck"
       [("provider", .ext (.rawProvider 1 "shared-singleton")), ("_value", .ext .uninitialized)]
     Jvm.Concurrency.runMtBursts metroHooks metroSyncHook metroNoThrow
-      [(0, 10), (1, 10)]
+      [(0, 14), (1, 14)]
       {
         threads := [
           {
             id := 0
             pc := 0
             locals := mkThreadLocals [(0, .heapRef 0)]
-            prog := baseDoubleCheckGetValueProg
-            handlers := baseDoubleCheckGetValueHandlers
+            prog := BaseDoubleCheck_getValue_prog
+            handlers := BaseDoubleCheck_getValue_handlers
             clock := [(0, 1)]
             status := .running
           },
@@ -974,42 +1091,42 @@ theorem metro_doubleCheck_getValue_contended_blocks_t1 :
             id := 1
             pc := 0
             locals := mkThreadLocals [(0, .heapRef 0)]
-            prog := baseDoubleCheckGetValueProg
-            handlers := baseDoubleCheckGetValueHandlers
+            prog := BaseDoubleCheck_getValue_prog
+            handlers := BaseDoubleCheck_getValue_handlers
             clock := [(1, 1)]
             status := .running
           },
         ]
         jvmHeap := dcHeap
         heap := {}
-        volatileFields := metroVolatileFields
+        volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
         finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
       } = .blocked 1 0 := rfl
 
-/-- Two-thread SC-DRF singleton identity for `DoubleCheck`:
+/-- Two-thread SC-DRF singleton identity for real lifted `BaseDoubleCheck.getValue()`:
 1. Both Thread 0 and Thread 1 pass the fast `@Volatile _value` check concurrently and observe `UNINITIALIZED`.
 2. Thread 0 acquires monitor `0`, invokes `Provider.invoke()` ONCE (allocating `.heapRef 1`),
-   publishes `@Volatile _value = .heapRef 1`, clears non-volatile `provider = null`, releases
-   monitor `0`, and returns `.heapRef 1`.
+   passes the real reentrancy check, publishes `@Volatile _value = .heapRef 1`, clears non-volatile
+   `provider = null`, releases monitor `0`, and returns `.heapRef 1`.
 3. Thread 1 acquires monitor `0` (receiving the `monitorexit → monitorenter` happens-before edge),
    re-reads `@Volatile _value = .heapRef 1`, skips `Provider.invoke()`, releases monitor `0`, and
    returns the **exact same pointer-identical `.heapRef 1`**.
 Proves `providerCalls = 1` (at most once), pointer identity across both threads, clean unlock
-(`monitors = []`), and zero data races! -/
+(`monitors = []`), and zero data races under classfile-extracted `volatileFields`/`finalFields`! -/
 theorem metro_doubleCheck_getValue_twoThreads_singletonIdentity_drf :
     let dcHeap := metroSingleHeap "dev/zacsweers/metro/internal/DoubleCheck"
       [("provider", .ext (.rawProvider 1 "shared-singleton")), ("_value", .ext .uninitialized)]
     ∃ sEnd,
       Jvm.Concurrency.runMtBursts metroHooks metroSyncHook metroNoThrow
-        [(0, 10), (1, 9), (0, 22), (1, 14)]
+        [(0, 14), (1, 13), (0, 47), (1, 20)]
         {
           threads := [
             {
               id := 0
               pc := 0
               locals := mkThreadLocals [(0, .heapRef 0)]
-              prog := baseDoubleCheckGetValueProg
-              handlers := baseDoubleCheckGetValueHandlers
+              prog := BaseDoubleCheck_getValue_prog
+              handlers := BaseDoubleCheck_getValue_handlers
               clock := [(0, 1)]
               status := .running
             },
@@ -1017,15 +1134,15 @@ theorem metro_doubleCheck_getValue_twoThreads_singletonIdentity_drf :
               id := 1
               pc := 0
               locals := mkThreadLocals [(0, .heapRef 0)]
-              prog := baseDoubleCheckGetValueProg
-              handlers := baseDoubleCheckGetValueHandlers
+              prog := BaseDoubleCheck_getValue_prog
+              handlers := BaseDoubleCheck_getValue_handlers
               clock := [(1, 1)]
               status := .running
             },
           ]
           jvmHeap := dcHeap
           heap := {}
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
         } = .stepped sEnd ∧
       sEnd.heap.providerCalls = 1 ∧
@@ -1036,7 +1153,7 @@ theorem metro_doubleCheck_getValue_twoThreads_singletonIdentity_drf :
       sEnd.jvmHeap.readField? (.heapRef 0) "provider" = some .null := by
   refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Fast-path concurrent `@Volatile` reads on an already-initialized `DoubleCheck`:
+/-- Fast-path concurrent `@Volatile` reads on an already-initialized real lifted `BaseDoubleCheck`:
 both threads return the exact same cached `.heapRef 1` in 8 instructions each without acquiring
 any monitor or calling `Provider.invoke()` (`providerCalls = 0`). -/
 theorem metro_doubleCheck_getValue_fastPath_twoThreads_drf :
@@ -1054,8 +1171,8 @@ theorem metro_doubleCheck_getValue_fastPath_twoThreads_drf :
               id := 0
               pc := 0
               locals := mkThreadLocals [(0, .heapRef 0)]
-              prog := baseDoubleCheckGetValueProg
-              handlers := baseDoubleCheckGetValueHandlers
+              prog := BaseDoubleCheck_getValue_prog
+              handlers := BaseDoubleCheck_getValue_handlers
               clock := [(0, 1)]
               status := .running
             },
@@ -1063,15 +1180,15 @@ theorem metro_doubleCheck_getValue_fastPath_twoThreads_drf :
               id := 1
               pc := 0
               locals := mkThreadLocals [(0, .heapRef 0)]
-              prog := baseDoubleCheckGetValueProg
-              handlers := baseDoubleCheckGetValueHandlers
+              prog := BaseDoubleCheck_getValue_prog
+              handlers := BaseDoubleCheck_getValue_handlers
               clock := [(1, 1)]
               status := .running
             },
           ]
           jvmHeap := h2
           heap := {}
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
         } = .stepped sEnd ∧
       sEnd.heap.providerCalls = 0 ∧
@@ -1080,23 +1197,24 @@ theorem metro_doubleCheck_getValue_fastPath_twoThreads_drf :
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned (.heapRef 1)) := by
   refine ⟨_, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Exception-table `monitorexit` release on `DoubleCheck`:
-if `Provider.invoke()` throws inside the synchronized block, the exception handler releases monitor `0`
-(`monitors = []`) before rethrowing, allowing Thread 1 to immediately acquire monitor `0` without deadlock. -/
+/-- Exception-table `monitorexit` release on real lifted `BaseDoubleCheck.getValue()`:
+if `Provider.invoke()` throws inside the synchronized block, `BaseDoubleCheck_getValue_handlers`
+releases monitor `0` (`monitors = []`) before rethrowing, allowing Thread 1 to immediately acquire
+monitor `0` without deadlock. -/
 theorem metro_doubleCheck_getValue_exception_releasesMonitor_drf :
     let dcHeap := metroSingleHeap "dev/zacsweers/metro/internal/DoubleCheck"
       [("provider", .ext (.rawProvider 1 "flaky")), ("_value", .ext .uninitialized)]
     (∃ sAfterThrow,
       Jvm.Concurrency.runMtBursts metroHooks metroSyncHook metroProviderThrowHook
-        [(0, 26)]
+        [(0, 33)]
         {
           threads := [
             {
               id := 0
               pc := 0
               locals := mkThreadLocals [(0, .heapRef 0)]
-              prog := baseDoubleCheckGetValueProg
-              handlers := baseDoubleCheckGetValueHandlers
+              prog := BaseDoubleCheck_getValue_prog
+              handlers := BaseDoubleCheck_getValue_handlers
               clock := [(0, 1)]
               status := .running
             },
@@ -1104,15 +1222,15 @@ theorem metro_doubleCheck_getValue_exception_releasesMonitor_drf :
               id := 1
               pc := 0
               locals := mkThreadLocals [(0, .heapRef 0)]
-              prog := baseDoubleCheckGetValueProg
-              handlers := baseDoubleCheckGetValueHandlers
+              prog := BaseDoubleCheck_getValue_prog
+              handlers := BaseDoubleCheck_getValue_handlers
               clock := [(1, 1)]
               status := .running
             },
           ]
           jvmHeap := dcHeap
           heap := {}
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
         } = .stepped sAfterThrow ∧
       sAfterThrow.monitors = [] ∧
@@ -1120,15 +1238,15 @@ theorem metro_doubleCheck_getValue_exception_releasesMonitor_drf :
         some (.thrown (.ext (.exceptionObj "java/lang/IllegalStateException" "provider-boom")))) ∧
     (∃ sAfterT1Lock,
       Jvm.Concurrency.runMtBursts metroHooks metroSyncHook metroProviderThrowHook
-        [(0, 26), (1, 10)]
+        [(0, 33), (1, 14)]
         {
           threads := [
             {
               id := 0
               pc := 0
               locals := mkThreadLocals [(0, .heapRef 0)]
-              prog := baseDoubleCheckGetValueProg
-              handlers := baseDoubleCheckGetValueHandlers
+              prog := BaseDoubleCheck_getValue_prog
+              handlers := BaseDoubleCheck_getValue_handlers
               clock := [(0, 1)]
               status := .running
             },
@@ -1136,19 +1254,77 @@ theorem metro_doubleCheck_getValue_exception_releasesMonitor_drf :
               id := 1
               pc := 0
               locals := mkThreadLocals [(0, .heapRef 0)]
-              prog := baseDoubleCheckGetValueProg
-              handlers := baseDoubleCheckGetValueHandlers
+              prog := BaseDoubleCheck_getValue_prog
+              handlers := BaseDoubleCheck_getValue_handlers
               clock := [(1, 1)]
               status := .running
             },
           ]
           jvmHeap := dcHeap
           heap := {}
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
         } = .stepped sAfterT1Lock ∧
       assocGet? sAfterT1Lock.monitors 0 = some { owner := 1, count := 1 }) := by
   exact ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩
+
+/-- Real `BaseDoubleCheck.getValue()` reentrancy consistency check (both branches):
+1. When a recursive `Provider.invoke()` already populated `_value = A` and then returns a DIFFERENT
+   instance `B`, `BaseDoubleCheck_getValue_prog` throws `IllegalStateException` with the exact
+   circular-dependency diagnostic message AND releases monitor `0` via `BaseDoubleCheck_getValue_handlers`.
+2. When a recursive `Provider.invoke()` populated `_value = A` and returns the SAME identical
+   instance `A`, the consistency check succeeds, clears `provider = null`, releases monitor `0`,
+   and returns `A`. -/
+theorem metro_baseDoubleCheck_getValue_reentrancyCheck_drf :
+    let mismatchHeap := metroSingleHeap "dev/zacsweers/metro/internal/BaseDoubleCheck"
+      [("provider", .ext (.reentrantProvider 0 "inst-A" "inst-B")), ("_value", .ext .uninitialized)]
+    let matchHeap := metroSingleHeap "dev/zacsweers/metro/internal/BaseDoubleCheck"
+      [("provider", .ext (.reentrantProvider 0 "inst-A" "inst-A")), ("_value", .ext .uninitialized)]
+    (∃ sErr,
+      Jvm.Concurrency.runMtBursts metroHooks metroSyncHook metroNoThrow
+        [(0, 67)]
+        {
+          threads := [{
+            id := 0
+            pc := 0
+            locals := mkThreadLocals [(0, .heapRef 0)]
+            prog := BaseDoubleCheck_getValue_prog
+            handlers := BaseDoubleCheck_getValue_handlers
+            clock := [(0, 1)]
+            status := .running
+          }]
+          jvmHeap := mismatchHeap
+          heap := {}
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
+          finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+        } = .stepped sErr ∧
+      sErr.monitors = [] ∧
+      (sErr.findThread? 0).map (fun t => t.status) = some (.thrown (.heapRef 1)) ∧
+      sErr.jvmHeap.readField? (.heapRef 1) "message" =
+        some (.str "Scoped provider was invoked recursively returning different results: inst-A & inst-B. This is likely due to a circular dependency.")) ∧
+    (∃ sOk,
+      Jvm.Concurrency.runMtBursts metroHooks metroSyncHook metroNoThrow
+        [(0, 65)]
+        {
+          threads := [{
+            id := 0
+            pc := 0
+            locals := mkThreadLocals [(0, .heapRef 0)]
+            prog := BaseDoubleCheck_getValue_prog
+            handlers := BaseDoubleCheck_getValue_handlers
+            clock := [(0, 1)]
+            status := .running
+          }]
+          jvmHeap := matchHeap
+          heap := {}
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
+          finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+        } = .stepped sOk ∧
+      sOk.monitors = [] ∧
+      (sOk.findThread? 0).map (fun t => t.status) = some (.returned (.ext (.singletonVal "inst-A"))) ∧
+      sOk.jvmHeap.readField? (.heapRef 0) "_value" = some (.ext (.singletonVal "inst-A")) ∧
+      sOk.jvmHeap.readField? (.heapRef 0) "provider" = some .null) := by
+  exact ⟨⟨_, rfl, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-! ## Section 2: `dev/zacsweers/metro/internal/GraphLifecycleState` (10 lifted progs + 2 handlers) -/
 
@@ -1258,8 +1434,9 @@ theorem metro_graphLifecycleState_markClosed_twoThreads_exactOnce_drf :
           ]
           jvmHeap := metroLifecycleHeap false
           heap := {}
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+          frozenObjs := [0]
         } = .stepped sEnd ∧
       (sEnd.findThread? 0).map (fun t => t.status) = some (.returned (.i32 1)) ∧
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned (.i32 0)) ∧
@@ -1294,13 +1471,547 @@ theorem metro_graphLifecycleState_markClosed_twoThreads_t1Wins_drf :
           ]
           jvmHeap := metroLifecycleHeap false
           heap := {}
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+          frozenObjs := [0]
         } = .stepped sEnd ∧
       (sEnd.findThread? 0).map (fun t => t.status) = some (.returned (.i32 0)) ∧
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned (.i32 1)) ∧
       sEnd.jvmHeap.readField? (.heapRef 1) "value" = some (.i32 1) := by
   refine ⟨_, rfl, rfl, rfl, rfl⟩
+
+/-! ### Universal 2-Thread Interleaving Proof (`∀ sched : List ThreadId`) for `GraphLifecycleState.markClosed()` -/
+
+/-- Initial 2-thread SC-DRF state for universal interleaving verification of `GraphLifecycleState.markClosed()`. -/
+def metroMarkClosedTwoThreadInit : MtJvmState MetroExt MetroHeap := {
+  threads := [
+    {
+      id := 0
+      pc := 0
+      locals := mkThreadLocals [(0, .heapRef 0)]
+      prog := GraphLifecycleState_markClosed_prog
+      clock := [(0, 1)]
+      status := .running
+    },
+    {
+      id := 1
+      pc := 0
+      locals := mkThreadLocals [(0, .heapRef 0)]
+      prog := GraphLifecycleState_markClosed_prog
+      clock := [(1, 1)]
+      status := .running
+    },
+  ]
+  jvmHeap := metroLifecycleHeap false
+  heap := {}
+  volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
+  finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+  frozenObjs := [0]
+}
+
+/-- Exact symbolic per-thread phase of a thread executing `GraphLifecycleState_markClosed_prog`. -/
+inductive MarkClosedPhase where
+  | at0
+  | at1
+  | at2
+  | at3
+  | at4
+  | at5 (won : Bool)
+  | done (won : Bool)
+  deriving DecidableEq
+
+def MarkClosedPhase.hasWon : MarkClosedPhase → Nat
+  | .at5 true | .done true => 1
+  | _ => 0
+
+def MarkClosedPhase.matchesThread (tid : ThreadId) (t : ThreadState MetroExt) : MarkClosedPhase → Prop
+  | .at0 =>
+    t.id = tid ∧ t.pc = 0 ∧ t.stack = [] ∧ t.locals 0 = .heapRef 0 ∧
+      t.prog = GraphLifecycleState_markClosed_prog ∧ t.handlers = [] ∧ t.status = .running ∧
+      t.isConstructor = false ∧ t.initClassName? = none
+  | .at1 =>
+    t.id = tid ∧ t.pc = 1 ∧ t.stack = [.heapRef 0] ∧ t.locals 0 = .heapRef 0 ∧
+      t.prog = GraphLifecycleState_markClosed_prog ∧ t.handlers = [] ∧ t.status = .running ∧
+      t.isConstructor = false ∧ t.initClassName? = none
+  | .at2 =>
+    t.id = tid ∧ t.pc = 2 ∧ t.stack = [.heapRef 1] ∧ t.locals 0 = .heapRef 0 ∧
+      t.prog = GraphLifecycleState_markClosed_prog ∧ t.handlers = [] ∧ t.status = .running ∧
+      t.isConstructor = false ∧ t.initClassName? = none
+  | .at3 =>
+    t.id = tid ∧ t.pc = 3 ∧ t.stack = [.i32 0, .heapRef 1] ∧ t.locals 0 = .heapRef 0 ∧
+      t.prog = GraphLifecycleState_markClosed_prog ∧ t.handlers = [] ∧ t.status = .running ∧
+      t.isConstructor = false ∧ t.initClassName? = none
+  | .at4 =>
+    t.id = tid ∧ t.pc = 4 ∧ t.stack = [.i32 1, .i32 0, .heapRef 1] ∧ t.locals 0 = .heapRef 0 ∧
+      t.prog = GraphLifecycleState_markClosed_prog ∧ t.handlers = [] ∧ t.status = .running ∧
+      t.isConstructor = false ∧ t.initClassName? = none
+  | .at5 won =>
+    t.id = tid ∧ t.pc = 5 ∧ t.stack = [.i32 (if won then 1 else 0)] ∧ t.locals 0 = .heapRef 0 ∧
+      t.prog = GraphLifecycleState_markClosed_prog ∧ t.handlers = [] ∧ t.status = .running ∧
+      t.isConstructor = false ∧ t.initClassName? = none
+  | .done won =>
+    t.id = tid ∧ t.locals 0 = .heapRef 0 ∧
+      t.prog = GraphLifecycleState_markClosed_prog ∧ t.handlers = [] ∧
+      t.status = .returned (.i32 (if won then 1 else 0)) ∧
+      t.isConstructor = false ∧ t.initClassName? = none
+
+/-- Global inductive invariant preserved across ALL finite interleavings of 2 threads executing
+`GraphLifecycleState_markClosed_prog`:
+- `jvmHeap = metroLifecycleHeap closed` for a boolean `closed`
+- `frozenObjs = [0]`, `volatileFields` / `finalFields` unchanged
+- Each thread `0, 1` is in a valid `MarkClosedPhase`
+- Conservation law: `p0.hasWon + p1.hasWon = if closed then 1 else 0`
+- Completion law: if either thread has passed CAS (`at5 _` or `done _`), then `closed = true`. -/
+def MarkClosedInv (s : MtJvmState MetroExt MetroHeap) : Prop :=
+  ∃ (t0 t1 : ThreadState MetroExt) (p0 p1 : MarkClosedPhase) (closed : Bool),
+    s.threads = [t0, t1] ∧
+    s.jvmHeap = metroLifecycleHeap closed ∧
+    s.volatileFields = ExternalDeps.KotlinJvmBytecode.volatileFields ∧
+    s.finalFields = ExternalDeps.KotlinJvmBytecode.finalFields ∧
+    s.frozenObjs = [0] ∧
+    p0.matchesThread 0 t0 ∧
+    p1.matchesThread 1 t1 ∧
+    p0.hasWon + p1.hasWon = (if closed then 1 else 0) ∧
+    ((∃ w, p0 = .at5 w ∨ p0 = .done w) ∨ (∃ w, p1 = .at5 w ∨ p1 = .done w) → closed = true)
+
+private theorem markClosedInv_init : MarkClosedInv metroMarkClosedTwoThreadInit := by
+  refine ⟨_, _, .at0, .at0, false, rfl, rfl, rfl, rfl, rfl, ?_, ?_, rfl, ?_⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rintro (⟨_, h | h⟩ | ⟨_, h | h⟩) <;> cases h
+
+private theorem noRace_and_pres_of_stepped {s s' : MtJvmState MetroExt MetroHeap} {tid : ThreadId}
+    (heq : stepMtThread metroHooks metroSyncHook metroNoThrow s tid = .stepped s')
+    (hInv' : MarkClosedInv s') :
+    (∀ rTid addr fld, stepMtThread metroHooks metroSyncHook metroNoThrow s tid ≠ .dataRace rTid addr fld) ∧
+    (∀ s'', stepMtThread metroHooks metroSyncHook metroNoThrow s tid = .stepped s'' → MarkClosedInv s'') := by
+  constructor
+  · intro _ _ _ h; rw [heq] at h; cases h
+  · intro s'' h; rw [heq] at h; injection h with hEq; exact hEq ▸ hInv'
+
+private theorem noRace_and_pres_of_trapped {s : MtJvmState MetroExt MetroHeap} {tid : ThreadId}
+    (htrap : stepMtThread metroHooks metroSyncHook metroNoThrow s tid = .trapped tid) :
+    (∀ rTid addr fld, stepMtThread metroHooks metroSyncHook metroNoThrow s tid ≠ .dataRace rTid addr fld) ∧
+    (∀ s'', stepMtThread metroHooks metroSyncHook metroNoThrow s tid = .stepped s'' → MarkClosedInv s'') := by
+  constructor
+  · intro _ _ _ h; rw [htrap] at h; cases h
+  · intro _ h; rw [htrap] at h; cases h
+
+private theorem ensureThreadClock_fields {Ext : Type} (t : ThreadState Ext) :
+    (ensureThreadClock t).id = t.id ∧
+    (ensureThreadClock t).pc = t.pc ∧
+    (ensureThreadClock t).stack = t.stack ∧
+    (ensureThreadClock t).locals = t.locals ∧
+    (ensureThreadClock t).prog = t.prog ∧
+    (ensureThreadClock t).handlers = t.handlers ∧
+    (ensureThreadClock t).status = t.status ∧
+    (ensureThreadClock t).isConstructor = t.isConstructor ∧
+    (ensureThreadClock t).initClassName? = t.initClassName? := by
+  unfold ensureThreadClock
+  split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem metro_closed_not_volatile :
+    (ExternalDeps.KotlinJvmBytecode.volatileFields.any fun p =>
+      p.1 == "dev/zacsweers/metro/internal/GraphLifecycleState" && p.2 == "closed") = false := rfl
+
+private theorem metro_closed_is_final :
+    (ExternalDeps.KotlinJvmBytecode.finalFields.any fun p =>
+      p.1 == "dev/zacsweers/metro/internal/GraphLifecycleState" && p.2 == "closed") = true := rfl
+
+private theorem metroLifecycleHeap_get0 (closed : Bool) :
+    (metroLifecycleHeap closed).get? 0 =
+      some (.instance "dev/zacsweers/metro/internal/GraphLifecycleState"
+        [("closed", .heapRef 1), ("children", .heapRef 2), ("closeFailure", .heapRef 3)]) := by
+  cases closed <;> rfl
+
+private theorem metroLifecycleHeap_get1 (closed : Bool) :
+    (metroLifecycleHeap closed).get? 1 =
+      some (.instance "java/util/concurrent/atomic/AtomicBoolean"
+        [("value", .i32 (if closed then 1 else 0))]) := by
+  cases closed <;> rfl
+
+private theorem metroLifecycleHeap_set1_true :
+    (metroLifecycleHeap false).set 1
+      (.instance "java/util/concurrent/atomic/AtomicBoolean" [("value", .i32 1)]) =
+    metroLifecycleHeap true := rfl
+
+private theorem metro_stepInstr_aload0 (st : JvmState MetroExt MetroHeap) :
+    Jvm.stepInstr metroHooks (.aload 0) st =
+      .inl (some { st with pc := st.pc + 1, stack := st.locals 0 :: st.stack }) := rfl
+
+private theorem metro_stepInstr_iconst (v : UInt32) (st : JvmState MetroExt MetroHeap) :
+    Jvm.stepInstr metroHooks (.iconst v) st =
+      .inl (some { st with pc := st.pc + 1, stack := .i32 v :: st.stack }) := rfl
+
+private theorem metro_stepInstr_ireturn (pc : Nat) (v : JvmVal MetroExt)
+    (locs : Nat → JvmVal MetroExt) (jh : JvmHeap MetroExt) (hp : MetroHeap) :
+    Jvm.stepInstr metroHooks .ireturn ⟨pc, [v], locs, jh, hp⟩ = .inr (some v) := rfl
+
+private theorem metro_zero_beq_one : ((0 : Nat) == 1) = false := rfl
+private theorem metro_one_beq_zero : ((1 : Nat) == 0) = false := rfl
+private theorem metro_list0_contains0 : ([0].contains 0) = true := rfl
+
+/-- Generic single-step transition for `stepMtThread` when the active thread `t` is running
+`GraphLifecycleState_markClosed_prog` at phase `p`, avoiding duplicated per-thread proofs. -/
+private theorem markClosed_step_active
+    (s : MtJvmState MetroExt MetroHeap) (tid : ThreadId) (t : ThreadState MetroExt)
+    (p : MarkClosedPhase) (closed : Bool)
+    (hfind : s.findThread? tid = some t)
+    (hjh : s.jvmHeap = metroLifecycleHeap closed)
+    (hvol : s.volatileFields = ExternalDeps.KotlinJvmBytecode.volatileFields)
+    (hfin : s.finalFields = ExternalDeps.KotlinJvmBytecode.finalFields)
+    (hfrz : s.frozenObjs = [0])
+    (hm : p.matchesThread tid t) :
+    match p with
+    | .at0 =>
+      stepMtThread metroHooks metroSyncHook metroNoThrow s tid =
+        .stepped (s.updateThread tid fun cur =>
+          { cur with pc := 1, stack := [.heapRef 0], locals := t.locals, clock := (ensureThreadClock t).clock })
+    | .at1 =>
+      stepMtThread metroHooks metroSyncHook metroNoThrow s tid =
+        .stepped (s.updateThread tid fun cur =>
+          { cur with pc := cur.pc + 1, stack := [.heapRef 1], clock := (ensureThreadClock t).clock })
+    | .at2 =>
+      stepMtThread metroHooks metroSyncHook metroNoThrow s tid =
+        .stepped (s.updateThread tid fun cur =>
+          { cur with pc := 3, stack := [.i32 0, .heapRef 1], locals := t.locals, clock := (ensureThreadClock t).clock })
+    | .at3 =>
+      stepMtThread metroHooks metroSyncHook metroNoThrow s tid =
+        .stepped (s.updateThread tid fun cur =>
+          { cur with pc := 4, stack := [.i32 1, .i32 0, .heapRef 1], locals := t.locals, clock := (ensureThreadClock t).clock })
+    | .at4 =>
+      if closed then
+        let tAcq := syncVolatileAcquire s (ensureThreadClock t) (1, "value")
+        stepMtThread metroHooks metroSyncHook metroNoThrow s tid =
+          .stepped (s.updateThread tid fun cur =>
+            { cur with pc := cur.pc + 1, stack := [.i32 0], clock := tAcq.clock })
+      else
+        let tAcq := syncVolatileAcquire s (ensureThreadClock t) (1, "value")
+        let relRes := syncVolatileRelease { s with jvmHeap := metroLifecycleHeap true } tAcq (1, "value")
+        stepMtThread metroHooks metroSyncHook metroNoThrow s tid =
+          .stepped (relRes.1.updateThread tid fun cur =>
+            { cur with pc := cur.pc + 1, stack := [.i32 1], clock := relRes.2.clock })
+    | .at5 won =>
+      stepMtThread metroHooks metroSyncHook metroNoThrow s tid =
+        .stepped (s.updateThread tid fun cur =>
+          { cur with clock := (ensureThreadClock t).clock, status := .returned (.i32 (if won then 1 else 0)) })
+    | .done _ =>
+      stepMtThread metroHooks metroSyncHook metroNoThrow s tid = .trapped tid := by
+  have ⟨heid, hepc, hestk, heloc, heprog, _, _, hector, hecls⟩ := ensureThreadClock_fields t
+  cases p with
+  | at0 =>
+    rcases hm with ⟨_, hpc, hstk, hloc0, hprog, _, hstat, _, _⟩
+    unfold stepMtThread
+    simp only [hfind, hstat, hepc, heprog, hpc, hprog, GraphLifecycleState_markClosed_prog,
+      List.getElem?_cons_zero, metroSyncHook, hestk, hstk, toJvmState, Jvm.canThrowInstr,
+      isArrayLoadInstr, isArrayStoreInstr, metro_stepInstr_aload0, heloc, hloc0, applyJvmState,
+      Bool.false_eq_true, ↓reduceIte]
+  | at1 =>
+    rcases hm with ⟨_, hpc, hstk, _, hprog, _, hstat, _, _⟩
+    unfold stepMtThread
+    simp only [hfind, hstat, hepc, heprog, hpc, hprog, GraphLifecycleState_markClosed_prog,
+      List.getElem?_cons_succ, List.getElem?_cons_zero, metroSyncHook, hestk, hstk, hjh,
+      metroLifecycleHeap_get0, isVolatileField, isFinalField, MtJvmState.isFrozen,
+      hvol, hfin, hfrz, metro_closed_not_volatile, metro_closed_is_final, metro_list0_contains0,
+      Bool.false_eq_true, ↓reduceIte]
+    rfl
+  | at2 =>
+    rcases hm with ⟨_, hpc, hstk, _, hprog, _, hstat, _, _⟩
+    unfold stepMtThread
+    simp only [hfind, hstat, hepc, heprog, hpc, hprog, GraphLifecycleState_markClosed_prog,
+      List.getElem?_cons_succ, List.getElem?_cons_zero, metroSyncHook, hestk, hstk, toJvmState,
+      Jvm.canThrowInstr, isArrayLoadInstr, isArrayStoreInstr, metro_stepInstr_iconst, heloc,
+      applyJvmState, Bool.false_eq_true, ↓reduceIte]
+  | at3 =>
+    rcases hm with ⟨_, hpc, hstk, _, hprog, _, hstat, _, _⟩
+    unfold stepMtThread
+    simp only [hfind, hstat, hepc, heprog, hpc, hprog, GraphLifecycleState_markClosed_prog,
+      List.getElem?_cons_succ, List.getElem?_cons_zero, metroSyncHook, hestk, hstk, toJvmState,
+      Jvm.canThrowInstr, isArrayLoadInstr, isArrayStoreInstr, metro_stepInstr_iconst, heloc,
+      applyJvmState, Bool.false_eq_true, ↓reduceIte]
+  | at4 =>
+    rcases hm with ⟨hid, hpc, hstk, _, hprog, _, hstat, _, _⟩
+    cases closed with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      unfold stepMtThread
+      simp only [hfind, hstat, hepc, heprog, hpc, hprog, GraphLifecycleState_markClosed_prog,
+        List.getElem?_cons_succ, List.getElem?_cons_zero, metroSyncHook, hestk, hstk, heid, hid,
+        hjh, metroLifecycleHeap_get1, assocGet?, assocSet]
+      rfl
+    | true =>
+      simp only [↓reduceIte]
+      unfold stepMtThread
+      simp only [hfind, hstat, hepc, heprog, hpc, hprog, GraphLifecycleState_markClosed_prog,
+        List.getElem?_cons_succ, List.getElem?_cons_zero, metroSyncHook, hestk, hstk, heid, hid,
+        hjh, metroLifecycleHeap_get1, assocGet?]
+      rfl
+  | at5 won =>
+    rcases hm with ⟨_, hpc, hstk, _, hprog, _, hstat, hctor, hcls⟩
+    unfold stepMtThread
+    simp only [hfind, hstat, hepc, heprog, hpc, hprog, GraphLifecycleState_markClosed_prog,
+      List.getElem?_cons_succ, List.getElem?_cons_zero, metroSyncHook, hestk, hstk, toJvmState,
+      Jvm.canThrowInstr, isArrayLoadInstr, isArrayStoreInstr, metro_stepInstr_ireturn,
+      hector, hecls, hctor, hcls, Bool.false_eq_true, ↓reduceIte]
+  | done _ =>
+    rcases hm with ⟨_, _, _, _, hstat, _, _⟩
+    simp [stepMtThread, hfind, hstat]
+
+private theorem markClosedInv_step_and_noRace
+    (s : MtJvmState MetroExt MetroHeap) (tid : ThreadId) (hInv : MarkClosedInv s) :
+    (∀ rTid addr fld, stepMtThread metroHooks metroSyncHook metroNoThrow s tid ≠ .dataRace rTid addr fld) ∧
+    (∀ s', stepMtThread metroHooks metroSyncHook metroNoThrow s tid = .stepped s' → MarkClosedInv s') := by
+  rcases hInv with ⟨t0, t1, p0, p1, closed, hths, hjh, hvol, hfin, hfrz, hm0, hm1, hcons, hdone⟩
+  have hid0 : t0.id = 0 := by cases p0 <;> exact hm0.1
+  have hid1 : t1.id = 1 := by cases p1 <;> exact hm1.1
+  by_cases htid0 : tid = 0
+  · subst htid0
+    have hfind : s.findThread? 0 = some t0 := by
+      simp [MtJvmState.findThread?, hths, hid0]
+    have hact := markClosed_step_active s 0 t0 p0 closed hfind hjh hvol hfin hfrz hm0
+    cases p0 with
+    | at0 =>
+      apply noRace_and_pres_of_stepped hact
+      rcases hm0 with ⟨hid, _, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+      refine ⟨{ t0 with pc := 1, stack := [.heapRef 0], locals := t0.locals, clock := (ensureThreadClock t0).clock },
+        t1, .at1, p1, closed, ?_, hjh, hvol, hfin, hfrz, ?_, hm1, hcons, ?_⟩
+      · simp [MtJvmState.updateThread, hths, hid, hid1]
+      · exact ⟨hid, rfl, rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+      · rintro (⟨_, h | h⟩ | h1) <;> first | cases h | exact hdone (.inr h1)
+    | at1 =>
+      apply noRace_and_pres_of_stepped hact
+      rcases hm0 with ⟨hid, hpc, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+      refine ⟨{ t0 with pc := t0.pc + 1, stack := [.heapRef 1], clock := (ensureThreadClock t0).clock },
+        t1, .at2, p1, closed, ?_, hjh, hvol, hfin, hfrz, ?_, hm1, hcons, ?_⟩
+      · simp [MtJvmState.updateThread, hths, hid, hid1]
+      · exact ⟨hid, by simp [hpc], rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+      · rintro (⟨_, h | h⟩ | h1) <;> first | cases h | exact hdone (.inr h1)
+    | at2 =>
+      apply noRace_and_pres_of_stepped hact
+      rcases hm0 with ⟨hid, _, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+      refine ⟨{ t0 with pc := 3, stack := [.i32 0, .heapRef 1], locals := t0.locals, clock := (ensureThreadClock t0).clock },
+        t1, .at3, p1, closed, ?_, hjh, hvol, hfin, hfrz, ?_, hm1, hcons, ?_⟩
+      · simp [MtJvmState.updateThread, hths, hid, hid1]
+      · exact ⟨hid, rfl, rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+      · rintro (⟨_, h | h⟩ | h1) <;> first | cases h | exact hdone (.inr h1)
+    | at3 =>
+      apply noRace_and_pres_of_stepped hact
+      rcases hm0 with ⟨hid, _, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+      refine ⟨{ t0 with pc := 4, stack := [.i32 1, .i32 0, .heapRef 1], locals := t0.locals, clock := (ensureThreadClock t0).clock },
+        t1, .at4, p1, closed, ?_, hjh, hvol, hfin, hfrz, ?_, hm1, hcons, ?_⟩
+      · simp [MtJvmState.updateThread, hths, hid, hid1]
+      · exact ⟨hid, rfl, rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+      · rintro (⟨_, h | h⟩ | h1) <;> first | cases h | exact hdone (.inr h1)
+    | at4 =>
+      rcases hm0 with ⟨hid, hpc, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+      cases closed with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hact hcons
+        have hp1w : p1.hasWon = 0 := by simpa [MarkClosedPhase.hasWon] using hcons
+        apply noRace_and_pres_of_stepped hact
+        let tAcq := syncVolatileAcquire s (ensureThreadClock t0) (1, "value")
+        let relRes := syncVolatileRelease { s with jvmHeap := metroLifecycleHeap true } tAcq (1, "value")
+        refine ⟨{ t0 with pc := t0.pc + 1, stack := [.i32 1], clock := relRes.2.clock },
+          t1, .at5 true, p1, true, ?_, rfl, hvol, hfin, hfrz, ?_, hm1, ?_, fun _ => rfl⟩
+        · simp [relRes, tAcq, syncVolatileRelease, MtJvmState.updateThread, hths, hid, hid1]
+        · exact ⟨hid, by simp [hpc], rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        · rw [hp1w]; rfl
+      | true =>
+        simp only [↓reduceIte] at hact
+        apply noRace_and_pres_of_stepped hact
+        let tAcq := syncVolatileAcquire s (ensureThreadClock t0) (1, "value")
+        refine ⟨{ t0 with pc := t0.pc + 1, stack := [.i32 0], clock := tAcq.clock },
+          t1, .at5 false, p1, true, ?_, hjh, hvol, hfin, hfrz, ?_, hm1, ?_, fun _ => rfl⟩
+        · simp [tAcq, MtJvmState.updateThread, hths, hid, hid1]
+        · exact ⟨hid, by simp [hpc], rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        · simpa [MarkClosedPhase.hasWon] using hcons
+    | at5 won =>
+      apply noRace_and_pres_of_stepped hact
+      rcases hm0 with ⟨hid, _, _, hloc0, hprog, hhand, _, hctor, hcls⟩
+      refine ⟨{ t0 with clock := (ensureThreadClock t0).clock, status := .returned (.i32 (if won then 1 else 0)) },
+        t1, .done won, p1, closed, ?_, hjh, hvol, hfin, hfrz, ?_, hm1, ?_, ?_⟩
+      · simp [MtJvmState.updateThread, hths, hid, hid1]
+      · exact ⟨hid, hloc0, hprog, hhand, rfl, hctor, hcls⟩
+      · cases won <;> simpa [MarkClosedPhase.hasWon] using hcons
+      · intro _; exact hdone (.inl ⟨won, .inl rfl⟩)
+    | done _ =>
+      exact noRace_and_pres_of_trapped hact
+  · by_cases htid1 : tid = 1
+    · subst htid1
+      have hfind : s.findThread? 1 = some t1 := by
+        simp [MtJvmState.findThread?, hths, hid0, hid1, metro_zero_beq_one]
+      have hact := markClosed_step_active s 1 t1 p1 closed hfind hjh hvol hfin hfrz hm1
+      cases p1 with
+      | at0 =>
+        apply noRace_and_pres_of_stepped hact
+        rcases hm1 with ⟨hid, _, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        refine ⟨t0, { t1 with pc := 1, stack := [.heapRef 0], locals := t1.locals, clock := (ensureThreadClock t1).clock },
+          p0, .at1, closed, ?_, hjh, hvol, hfin, hfrz, hm0, ?_, hcons, ?_⟩
+        · simp [MtJvmState.updateThread, hths, hid0, hid]
+        · exact ⟨hid, rfl, rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        · rintro (h0 | ⟨_, h | h⟩) <;> first | cases h | exact hdone (.inl h0)
+      | at1 =>
+        apply noRace_and_pres_of_stepped hact
+        rcases hm1 with ⟨hid, hpc, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        refine ⟨t0, { t1 with pc := t1.pc + 1, stack := [.heapRef 1], clock := (ensureThreadClock t1).clock },
+          p0, .at2, closed, ?_, hjh, hvol, hfin, hfrz, hm0, ?_, hcons, ?_⟩
+        · simp [MtJvmState.updateThread, hths, hid0, hid]
+        · exact ⟨hid, by simp [hpc], rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        · rintro (h0 | ⟨_, h | h⟩) <;> first | cases h | exact hdone (.inl h0)
+      | at2 =>
+        apply noRace_and_pres_of_stepped hact
+        rcases hm1 with ⟨hid, _, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        refine ⟨t0, { t1 with pc := 3, stack := [.i32 0, .heapRef 1], locals := t1.locals, clock := (ensureThreadClock t1).clock },
+          p0, .at3, closed, ?_, hjh, hvol, hfin, hfrz, hm0, ?_, hcons, ?_⟩
+        · simp [MtJvmState.updateThread, hths, hid0, hid]
+        · exact ⟨hid, rfl, rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        · rintro (h0 | ⟨_, h | h⟩) <;> first | cases h | exact hdone (.inl h0)
+      | at3 =>
+        apply noRace_and_pres_of_stepped hact
+        rcases hm1 with ⟨hid, _, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        refine ⟨t0, { t1 with pc := 4, stack := [.i32 1, .i32 0, .heapRef 1], locals := t1.locals, clock := (ensureThreadClock t1).clock },
+          p0, .at4, closed, ?_, hjh, hvol, hfin, hfrz, hm0, ?_, hcons, ?_⟩
+        · simp [MtJvmState.updateThread, hths, hid0, hid]
+        · exact ⟨hid, rfl, rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        · rintro (h0 | ⟨_, h | h⟩) <;> first | cases h | exact hdone (.inl h0)
+      | at4 =>
+        rcases hm1 with ⟨hid, hpc, _, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+        cases closed with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at hact hcons
+          have hp0w : p0.hasWon = 0 := by simpa [MarkClosedPhase.hasWon] using hcons
+          apply noRace_and_pres_of_stepped hact
+          let tAcq := syncVolatileAcquire s (ensureThreadClock t1) (1, "value")
+          let relRes := syncVolatileRelease { s with jvmHeap := metroLifecycleHeap true } tAcq (1, "value")
+          refine ⟨t0, { t1 with pc := t1.pc + 1, stack := [.i32 1], clock := relRes.2.clock },
+            p0, .at5 true, true, ?_, rfl, hvol, hfin, hfrz, hm0, ?_, ?_, fun _ => rfl⟩
+          · simp [relRes, tAcq, syncVolatileRelease, MtJvmState.updateThread, hths, hid0, hid]
+          · exact ⟨hid, by simp [hpc], rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+          · rw [hp0w]; rfl
+        | true =>
+          simp only [↓reduceIte] at hact
+          apply noRace_and_pres_of_stepped hact
+          let tAcq := syncVolatileAcquire s (ensureThreadClock t1) (1, "value")
+          refine ⟨t0, { t1 with pc := t1.pc + 1, stack := [.i32 0], clock := tAcq.clock },
+            p0, .at5 false, true, ?_, hjh, hvol, hfin, hfrz, hm0, ?_, ?_, fun _ => rfl⟩
+          · simp [tAcq, MtJvmState.updateThread, hths, hid0, hid]
+          · exact ⟨hid, by simp [hpc], rfl, hloc0, hprog, hhand, hstat, hctor, hcls⟩
+          · simpa [MarkClosedPhase.hasWon] using hcons
+      | at5 won =>
+        apply noRace_and_pres_of_stepped hact
+        rcases hm1 with ⟨hid, _, _, hloc0, hprog, hhand, _, hctor, hcls⟩
+        refine ⟨t0, { t1 with clock := (ensureThreadClock t1).clock, status := .returned (.i32 (if won then 1 else 0)) },
+          p0, .done won, closed, ?_, hjh, hvol, hfin, hfrz, hm0, ?_, ?_, ?_⟩
+        · simp [MtJvmState.updateThread, hths, hid0, hid]
+        · exact ⟨hid, hloc0, hprog, hhand, rfl, hctor, hcls⟩
+        · cases won <;> simpa [MarkClosedPhase.hasWon] using hcons
+        · intro _; exact hdone (.inr ⟨won, .inl rfl⟩)
+      | done _ =>
+        exact noRace_and_pres_of_trapped hact
+    · have hne0 : (0 == tid) = false := beq_false_of_ne (Ne.symm htid0)
+      have hne1 : (1 == tid) = false := beq_false_of_ne (Ne.symm htid1)
+      have htrap : stepMtThread metroHooks metroSyncHook metroNoThrow s tid = .trapped tid := by
+        simp [stepMtThread, MtJvmState.findThread?, hths, hid0, hid1, hne0, hne1]
+      exact noRace_and_pres_of_trapped htrap
+
+/-- Universal 2-thread SC-DRF Data-Race Freedom for `GraphLifecycleState.markClosed()`:
+for **EVERY** finite thread interleaving schedule `sched : List Nat` of arbitrary length,
+executing `GraphLifecycleState_markClosed_prog` concurrently on two threads NEVER produces a
+`.dataRace` outcome! -/
+theorem metro_graphLifecycleState_markClosed_universal_drf :
+    ∀ (sched : List ThreadId) (rTid addr : Nat) (field : String),
+      Jvm.Concurrency.runMtSchedule metroHooks metroSyncHook metroNoThrow sched
+        metroMarkClosedTwoThreadInit ≠ .dataRace rTid addr field := by
+  have hgen : ∀ (sched : List ThreadId) (s : MtJvmState MetroExt MetroHeap),
+      MarkClosedInv s →
+      ∀ rTid addr field,
+        Jvm.Concurrency.runMtSchedule metroHooks metroSyncHook metroNoThrow sched s ≠
+          .dataRace rTid addr field := by
+    intro sched
+    induction sched with
+    | nil =>
+      intro s _ rTid addr field h
+      simp [runMtSchedule] at h
+    | cons tid rest ih =>
+      intro s hInv rTid addr field h
+      simp only [runMtSchedule] at h
+      have ⟨hnoRace, hpres⟩ := markClosedInv_step_and_noRace s tid hInv
+      cases hst : stepMtThread metroHooks metroSyncHook metroNoThrow s tid with
+      | stepped sMid =>
+        rw [hst] at h
+        exact ih sMid (hpres sMid hst) rTid addr field h
+      | blocked _ _ => rw [hst] at h; cases h
+      | dataRace _ _ _ => exact hnoRace _ _ _ hst
+      | illegalMonitorState _ _ => rw [hst] at h; cases h
+      | trapped _ => rw [hst] at h; cases h
+  intro sched
+  exact hgen sched metroMarkClosedTwoThreadInit markClosedInv_init
+
+/-- Universal 2-thread SC-DRF Exact-Once Semantics for `GraphLifecycleState.markClosed()`:
+for **EVERY** finite thread interleaving schedule `sched : List Nat` that reaches `.stepped sEnd`:
+1. Both threads NEVER simultaneously observe `markClosed() = true` (`1`).
+2. Whenever BOTH threads have returned (`v0`, `v1`), **exactly one** thread returned `1` (`true`)
+   and the other returned `0` (`false`), and `this.closed.value = 1`! -/
+theorem metro_graphLifecycleState_markClosed_universal_exactOnce :
+    ∀ (sched : List ThreadId) (sEnd : MtJvmState MetroExt MetroHeap),
+      Jvm.Concurrency.runMtSchedule metroHooks metroSyncHook metroNoThrow sched
+        metroMarkClosedTwoThreadInit = .stepped sEnd →
+      ¬((sEnd.findThread? 0).map (fun t => t.status) = some (.returned (.i32 1)) ∧
+        (sEnd.findThread? 1).map (fun t => t.status) = some (.returned (.i32 1))) ∧
+      (∀ v0 v1,
+        (sEnd.findThread? 0).map (fun t => t.status) = some (.returned v0) →
+        (sEnd.findThread? 1).map (fun t => t.status) = some (.returned v1) →
+        ((v0 = .i32 1 ∧ v1 = .i32 0) ∨ (v0 = .i32 0 ∧ v1 = .i32 1)) ∧
+        sEnd.jvmHeap.readField? (.heapRef 1) "value" = some (.i32 1)) := by
+  intro sched sEnd hrun
+  have hInv : MarkClosedInv sEnd :=
+    runMtSchedule_preserves_invariant metroHooks metroSyncHook metroNoThrow MarkClosedInv
+      (fun s tid s' hI hst => (markClosedInv_step_and_noRace s tid hI).2 s' hst)
+      sched metroMarkClosedTwoThreadInit sEnd markClosedInv_init hrun
+  rcases hInv with ⟨t0, t1, p0, p1, closed, hths, hjh, _, _, _, hm0, hm1, hcons, hdone⟩
+  have hid0 : t0.id = 0 := by cases p0 <;> exact hm0.1
+  have hid1 : t1.id = 1 := by cases p1 <;> exact hm1.1
+  have hf0 : sEnd.findThread? 0 = some t0 := by
+    simp [MtJvmState.findThread?, hths, hid0]
+  have hf1 : sEnd.findThread? 1 = some t1 := by
+    simp [MtJvmState.findThread?, hths, hid0, hid1, metro_zero_beq_one]
+  constructor
+  · rintro ⟨h0, h1⟩
+    rw [hf0] at h0; rw [hf1] at h1
+    simp only [Option.map_some, Option.some.injEq] at h0 h1
+    cases p0 with
+    | done w0 =>
+      cases p1 with
+      | done w1 =>
+        have hw0 : w0 = true := by
+          rcases hm0 with ⟨_, _, _, _, hs0, _, _⟩
+          rw [hs0] at h0; cases w0 <;> cases h0; rfl
+        have hw1 : w1 = true := by
+          rcases hm1 with ⟨_, _, _, _, hs1, _, _⟩
+          rw [hs1] at h1; cases w1 <;> cases h1; rfl
+        subst hw0 hw1
+        cases closed <;> simp [MarkClosedPhase.hasWon] at hcons
+      | _ => rcases hm1 with ⟨_, _, _, _, _, _, hs1, _, _⟩; rw [hs1] at h1; cases h1
+    | _ => rcases hm0 with ⟨_, _, _, _, _, _, hs0, _, _⟩; rw [hs0] at h0; cases h0
+  · intro v0 v1 h0 h1
+    rw [hf0] at h0; rw [hf1] at h1
+    simp only [Option.map_some, Option.some.injEq] at h0 h1
+    cases p0 with
+    | done w0 =>
+      cases p1 with
+      | done w1 =>
+        have hcl : closed = true := hdone (.inl ⟨w0, .inr rfl⟩)
+        subst hcl
+        rcases hm0 with ⟨_, _, _, _, hs0, _, _⟩
+        rcases hm1 with ⟨_, _, _, _, hs1, _, _⟩
+        rw [hs0] at h0; rw [hs1] at h1
+        injection h0 with hv0; injection h1 with hv1
+        subst hv0 hv1
+        constructor
+        · cases w0 <;> cases w1 <;> simp [MarkClosedPhase.hasWon] at hcons ⊢
+        · rw [hjh]; rfl
+      | _ => rcases hm1 with ⟨_, _, _, _, _, _, hs1, _, _⟩; rw [hs1] at h1; cases h1
+    | _ => rcases hm0 with ⟨_, _, _, _, _, _, hs0, _, _⟩; rw [hs0] at h0; cases h0
 
 /-- `GraphLifecycleState.addChild(child, childState)` on an open parent:
 - If `childState` is open, `(childState, child)` is retained in `this.children`;
@@ -1350,8 +2061,9 @@ theorem metro_graphLifecycleState_addChild_concurrentChildClose_drf :
           ]
           jvmHeap := metroParentChildHeap false false
           heap := { childrenMaps := [(2, []), (6, [])] }
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+          frozenObjs := [0, 4]
         } = .stepped sEnd ∧
       (sEnd.findThread? 0).map (fun t => t.status) = some (.returned .unit) ∧
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned (.i32 1)) ∧
@@ -1538,8 +2250,9 @@ theorem metro_graphLifecycleState_recordCloseFailure_twoThreads_drf :
           ]
           jvmHeap := metroLifecycleHeap true
           heap := {}
-          volatileFields := metroVolatileFields
+          volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+          frozenObjs := [0]
         } = .stepped sEnd ∧
       (sEnd.findThread? 0).map (fun t => t.status) = some (.returned .unit) ∧
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned .unit) ∧

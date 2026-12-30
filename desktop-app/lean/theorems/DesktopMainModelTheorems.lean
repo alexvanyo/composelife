@@ -71,10 +71,17 @@ theorem desktop_theme_and_startup_integration
   desktop_theme_and_startup_integration_Impl contract prefsRes systemDark
 
 /-- Desktop Master Theorem 4 (Closed-World Application Interface & Abstract-Class Discharge):
-    Under `ClosedWorldRuntimeAssumptions` (enforced against `:desktop-app`'s final runtime
-    classpath by `JvmClosedWorldInterfaceAuditor`), every runtime receiver of every manifested
-    non-sealed interface or abstract class satisfies its Lean-verified contract AND the 5-layer
-    back-button exit invariant holds for the running desktop application. -/
+    Under `ClosedWorldRuntimeAssumptions`:
+    - `classpathClosed` is enforced at build/test time against `:desktop-app`'s final non-test
+      runtime classpath by `JvmClosedWorldInterfaceAuditor.auditClosedWorldInterfaces`.
+    - `manifestVerified` is constructively discharged (without unproven assumptions) for all 9
+      `:desktop-app`-implemented closed-world interfaces via `ClosedWorldInterfaceWitness` and
+      `closedWorld_witness_dispatch_sound` in `proofs/KotlinJvmEquiv/ClosedWorldWitnesses.lean`,
+      and verified for every upstream module's concrete implementations via its own `KotlinJvmEquiv`
+      + `#audit_jvm_equiv_axioms` + `LeanReplayAuditor`.
+    Together they ensure every runtime receiver of every manifested non-sealed interface or
+    abstract class satisfies its Lean-verified contract AND the 5-layer back-button exit invariant
+    holds for the running desktop application. -/
 theorem desktop_closedWorld_fiveLayer_back_always_exits
     {runtimeImplements satisfies : String → String → Prop}
     (hcw : ComposeLife.DesktopApp.ClosedWorld.ClosedWorldRuntimeAssumptions

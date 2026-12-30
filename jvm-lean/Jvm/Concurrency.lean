@@ -69,7 +69,7 @@ def vcJoin (a b : VectorClock) : VectorClock :=
   b.foldl (fun acc (k, vb) => vcSet acc k (Nat.max (vcGet acc k) vb)) a
 
 def vcHappensBefore (srcTid : ThreadId) (srcClk : Nat) (dstVc : VectorClock) : Bool :=
-  srcClk ≤ vcGet dstVc srcTid
+  srcClk > 0 && srcClk ≤ vcGet dstVc srcTid
 
 /-- Reentrant monitor ownership entry (invariant: `count ≥ 1`). -/
 structure MonitorEntry where
@@ -92,7 +92,8 @@ inductive ThreadStatus (Ext : Type) where
   | returned (val : Jvm.JvmVal Ext)
   | thrown (ex : Jvm.JvmVal Ext)
 
-/-- Per-thread JVM execution frame and vector clock. -/
+/-- Per-thread JVM execution frame and vector clock. Every thread starts with logical clock `≥ 1`
+for its own `id` (`[(id, 1)]`) so plain accesses never record timestamp `0`. -/
 structure ThreadState (Ext : Type) where
   id : ThreadId
   pc : Nat := 0
@@ -100,12 +101,37 @@ structure ThreadState (Ext : Type) where
   locals : Nat → Jvm.JvmVal Ext := fun _ => .i32 0
   prog : List Jvm.JvmInstr
   handlers : List Jvm.JvmExceptionHandler := []
-  clock : VectorClock := []
+  clock : VectorClock := [(id, 1)]
   status : ThreadStatus Ext := .running
+  isConstructor : Bool := false
+  initClassName? : Option String := none
+
+/-- Normalize a `ThreadState` so its own vector clock component is strictly positive (`≥ 1`),
+preventing a zero clock from silently defeating `vcHappensBefore` data-race checks. -/
+def ensureThreadClock {Ext : Type} (t : ThreadState Ext) : ThreadState Ext :=
+  if vcGet t.clock t.id == 0 then { t with clock := vcSet t.clock t.id 1 } else t
 
 /-- Build a `ThreadState.locals` map from a finite `(slot, value)` association list. -/
 def mkThreadLocals {Ext : Type} (initLocals : List (Nat × Jvm.JvmVal Ext)) : Nat → Jvm.JvmVal Ext :=
   (Jvm.initJvmState initLocals (heap := ())).locals
+
+/-- Construct a `ThreadState` initialized at PC `0` with logical clock `[(id, 1)]`. -/
+def mkThreadState {Ext : Type} (id : ThreadId) (prog : List Jvm.JvmInstr)
+    (initLocals : List (Nat × Jvm.JvmVal Ext) := [])
+    (handlers : List Jvm.JvmExceptionHandler := [])
+    (isConstructor : Bool := false)
+    (initClassName? : Option String := none) : ThreadState Ext := {
+  id := id
+  pc := 0
+  stack := []
+  locals := mkThreadLocals initLocals
+  prog := prog
+  handlers := handlers
+  clock := [(id, 1)]
+  status := .running
+  isConstructor := isConstructor
+  initClassName? := initClassName?
+}
 
 /-- Global SC-DRF multithreaded JVM state. -/
 structure MtJvmState (Ext Heap : Type) where
@@ -118,6 +144,45 @@ structure MtJvmState (Ext Heap : Type) where
   fieldHistory : List (FieldKey × FieldAccessHistory) := []
   volatileFields : List (String × String) := []
   finalFields : List (String × String) := []
+  frozenObjs : List Nat := []
+  frozenClasses : List String := []
+  staticVolatileReleaseClocks : List ((String × String) × VectorClock) := []
+  staticFieldHistory : List ((String × String) × FieldAccessHistory) := []
+
+/-- Construct an `MtJvmState` with all thread clocks normalized so every thread has `clock[tid] ≥ 1`. -/
+def mkMtState {Ext Heap : Type} (threads : List (ThreadState Ext)) (heap : Heap)
+    (jvmHeap : Jvm.JvmHeap Ext := {})
+    (volatileFields : List (String × String) := [])
+    (finalFields : List (String × String) := [])
+    (frozenObjs : List Nat := [])
+    (frozenClasses : List String := []) : MtJvmState Ext Heap := {
+  threads := threads.map ensureThreadClock
+  jvmHeap := jvmHeap
+  heap := heap
+  volatileFields := volatileFields
+  finalFields := finalFields
+  frozenObjs := frozenObjs
+  frozenClasses := frozenClasses
+}
+
+/-- Append a thread to an `MtJvmState` with its own vector clock normalized to `≥ 1`. -/
+def MtJvmState.addThread {Ext Heap : Type} (s : MtJvmState Ext Heap) (t : ThreadState Ext) :
+    MtJvmState Ext Heap :=
+  { s with threads := s.threads ++ [ensureThreadClock t] }
+
+def MtJvmState.isFrozen {Ext Heap : Type} (s : MtJvmState Ext Heap) (addr : Nat) : Bool :=
+  s.frozenObjs.contains addr
+
+def MtJvmState.freezeObj {Ext Heap : Type} (s : MtJvmState Ext Heap) (addr : Nat) :
+    MtJvmState Ext Heap :=
+  if s.frozenObjs.contains addr then s else { s with frozenObjs := addr :: s.frozenObjs }
+
+def MtJvmState.isClassFrozen {Ext Heap : Type} (s : MtJvmState Ext Heap) (cls : String) : Bool :=
+  s.frozenClasses.contains cls
+
+def MtJvmState.freezeClass {Ext Heap : Type} (s : MtJvmState Ext Heap) (cls : String) :
+    MtJvmState Ext Heap :=
+  if s.frozenClasses.contains cls then s else { s with frozenClasses := cls :: s.frozenClasses }
 
 /-- Outcome of a single multithreaded small-step transition. -/
 inductive MtStepOutcome (Ext Heap : Type) where
@@ -156,21 +221,45 @@ def isFinalField {Ext Heap : Type} (s : MtJvmState Ext Heap) (cls field : String
   s.finalFields.any (fun p => p.1 == cls && p.2 == field)
 
 /-- Synchronize a thread's clock with a volatile/atomic field release edge (acquire) and optionally
-publish a new release edge (release + tick). Used by both volatile `getfield`/`putfield` and
-atomic CAS (`AtomicReferenceFieldUpdater.compareAndSet`, `AtomicInt.compareAndSet`/`get`). -/
+publish a new release edge (release + tick). Per JMM §17.4.4, a volatile write synchronizes-with
+subsequent volatile *reads* of the same variable, NOT with subsequent volatile writes; therefore
+`syncVolatileRelease` stores the writer's own clock without joining any prior writer's clock into
+the writer. Atomic RMW/CAS hooks explicitly perform `syncVolatileAcquire` before `syncVolatileRelease`. -/
 def syncVolatileAcquire {Ext Heap : Type} (s : MtJvmState Ext Heap) (t : ThreadState Ext)
     (key : FieldKey) : ThreadState Ext :=
+  let tNorm := ensureThreadClock t
   match assocGet? s.volatileReleaseClocks key with
-  | some relVc => { t with clock := vcJoin t.clock relVc }
-  | none => t
+  | some relVc => { tNorm with clock := vcJoin tNorm.clock relVc }
+  | none => tNorm
 
 def syncVolatileRelease {Ext Heap : Type} (s : MtJvmState Ext Heap) (t : ThreadState Ext)
     (key : FieldKey) : MtJvmState Ext Heap × ThreadState Ext :=
-  let prevRel := (assocGet? s.volatileReleaseClocks key).getD []
-  let merged := vcJoin t.clock prevRel
-  let clocks' := assocSet s.volatileReleaseClocks key merged
-  let t' := { t with clock := vcTick merged t.id }
+  let tNorm := ensureThreadClock t
+  let clocks' := assocSet s.volatileReleaseClocks key tNorm.clock
+  let t' := { tNorm with clock := vcTick tNorm.clock tNorm.id }
   ({ s with volatileReleaseClocks := clocks' }, t')
+
+def syncStaticVolatileAcquire {Ext Heap : Type} (s : MtJvmState Ext Heap) (t : ThreadState Ext)
+    (key : String × String) : ThreadState Ext :=
+  let tNorm := ensureThreadClock t
+  match assocGet? s.staticVolatileReleaseClocks key with
+  | some relVc => { tNorm with clock := vcJoin tNorm.clock relVc }
+  | none => tNorm
+
+def syncStaticVolatileRelease {Ext Heap : Type} (s : MtJvmState Ext Heap) (t : ThreadState Ext)
+    (key : String × String) : MtJvmState Ext Heap × ThreadState Ext :=
+  let tNorm := ensureThreadClock t
+  let clocks' := assocSet s.staticVolatileReleaseClocks key tNorm.clock
+  let t' := { tNorm with clock := vcTick tNorm.clock tNorm.id }
+  ({ s with staticVolatileReleaseClocks := clocks' }, t')
+
+def isArrayLoadInstr : Jvm.JvmInstr → Bool
+  | .aaload | .baload | .caload | .iaload | .laload | .daload | .saload | .faload => true
+  | _ => false
+
+def isArrayStoreInstr : Jvm.JvmInstr → Bool
+  | .aastore | .bastore | .castore | .iastore | .lastore | .dastore | .sastore | .fastore => true
+  | _ => false
 
 /-- Optional multithreaded synchronization hook for atomic library primitives
 (e.g., `AtomicReferenceFieldUpdater.compareAndSet`, `AtomicInt.get`/`compareAndSet`).
@@ -228,10 +317,11 @@ def stepMtThread {Ext Heap : Type}
     (s : MtJvmState Ext Heap) (tid : ThreadId) : MtStepOutcome Ext Heap :=
   match s.findThread? tid with
   | none => .trapped tid
-  | some t =>
-    match t.status with
+  | some t0 =>
+    match t0.status with
     | .returned _ | .thrown _ => .trapped tid
     | .running =>
+      let t := ensureThreadClock t0
       match t.prog[t.pc]? with
       | none => .trapped tid
       | some instr =>
@@ -294,9 +384,9 @@ def stepMtThread {Ext Heap : Type}
                     let tAcq := syncVolatileAcquire s t (addr, field)
                     .stepped (s.updateThread tid fun cur =>
                       { cur with pc := cur.pc + 1, stack := val :: rest, clock := tAcq.clock })
-                  else if isFinalField s cls field then
+                  else if isFinalField s cls field && s.isFrozen addr then
                     .stepped (s.updateThread tid fun cur =>
-                      { cur with pc := cur.pc + 1, stack := val :: rest })
+                      { cur with pc := cur.pc + 1, stack := val :: rest, clock := t.clock })
                   else
                     let key : FieldKey := (addr, field)
                     let hist := (assocGet? s.fieldHistory key).getD {}
@@ -306,7 +396,7 @@ def stepMtThread {Ext Heap : Type}
                       let hist' := { hist with lastReads := (tid, vcGet t.clock tid) :: hist.lastReads }
                       let s1 := { s with fieldHistory := assocSet s.fieldHistory key hist' }
                       .stepped (s1.updateThread tid fun cur =>
-                        { cur with pc := cur.pc + 1, stack := val :: rest })
+                        { cur with pc := cur.pc + 1, stack := val :: rest, clock := t.clock })
                 | none =>
                   -- Fall back to custom `stepGetField` hook if field is modeled externally.
                   let st0 := toJvmState s t
@@ -324,16 +414,15 @@ def stepMtThread {Ext Heap : Type}
             | val :: .heapRef addr :: rest =>
               match s.jvmHeap.get? addr with
               | some (.instance instCls fields) =>
-                let fields' := assocSet fields field val
+                let nv := Jvm.narrowForFieldDesc desc val
+                let fields' := assocSet fields field nv
                 let jh' := s.jvmHeap.set addr (.instance instCls fields')
                 if isVolatileField s cls field then
                   let (sRel, tRel) := syncVolatileRelease { s with jvmHeap := jh' } t (addr, field)
                   .stepped (sRel.updateThread tid fun cur =>
                     { cur with pc := cur.pc + 1, stack := rest, clock := tRel.clock })
-                else if isFinalField s cls field then
-                  let s1 := { s with jvmHeap := jh' }
-                  .stepped (s1.updateThread tid fun cur =>
-                    { cur with pc := cur.pc + 1, stack := rest })
+                else if isFinalField s cls field && s.isFrozen addr then
+                  .trapped tid
                 else
                   let key : FieldKey := (addr, field)
                   let hist := (assocGet? s.fieldHistory key).getD {}
@@ -358,6 +447,55 @@ def stepMtThread {Ext Heap : Type}
               let st0 := toJvmState s t
               match hooks.stepPutField st0 cls field desc with
               | .inl (some st') => .stepped (applyJvmState s tid st' t.clock)
+              | _ => .trapped tid
+          | .getstatic cls field desc =>
+            let st0 := toJvmState s t
+            match Jvm.stepInstr hooks (.getstatic cls field desc) st0 with
+            | .inl (some st') =>
+              let skey : String × String := (cls, field)
+              if isVolatileField s cls field then
+                let tAcq := syncStaticVolatileAcquire s t skey
+                .stepped (applyJvmState s tid st' tAcq.clock)
+              else if isFinalField s cls field && s.isClassFrozen cls then
+                .stepped (applyJvmState s tid st' t.clock)
+              else
+                let hist := (assocGet? s.staticFieldHistory skey).getD {}
+                if checkPlainReadRace tid t.clock hist then
+                  .dataRace tid 0 (cls ++ "." ++ field)
+                else
+                  let hist' := { hist with lastReads := (tid, vcGet t.clock tid) :: hist.lastReads }
+                  let s1 := { s with staticFieldHistory := assocSet s.staticFieldHistory skey hist' }
+                  .stepped (applyJvmState s1 tid st' t.clock)
+            | _ => .trapped tid
+          | .putstatic cls field desc =>
+            if isFinalField s cls field && s.isClassFrozen cls then
+              .trapped tid
+            else
+              let st0 := toJvmState s t
+              match Jvm.stepInstr hooks (.putstatic cls field desc) st0 with
+              | .inl (some st') =>
+                let skey : String × String := (cls, field)
+                if isVolatileField s cls field then
+                  let (sRel, tRel) :=
+                    syncStaticVolatileRelease { s with jvmHeap := st'.jvmHeap, heap := st'.heap } t skey
+                  .stepped (sRel.updateThread tid fun cur =>
+                    { cur with pc := st'.pc, stack := st'.stack, locals := st'.locals, clock := tRel.clock })
+                else
+                  let hist := (assocGet? s.staticFieldHistory skey).getD {}
+                  if checkPlainWriteRace tid t.clock hist then
+                    .dataRace tid 0 (cls ++ "." ++ field)
+                  else
+                    let clkWrite := vcGet t.clock tid
+                    let hist' : FieldAccessHistory := {
+                      lastWrite? := some (tid, clkWrite)
+                      lastReads := []
+                    }
+                    let clk' := vcTick t.clock tid
+                    let s1 := {
+                      s with
+                      staticFieldHistory := assocSet s.staticFieldHistory skey hist'
+                    }
+                    .stepped (applyJvmState s1 tid st' clk')
               | _ => .trapped tid
           | .athrow =>
             match t.stack with
@@ -509,13 +647,84 @@ def stepMtThread {Ext Heap : Type}
             | some (exVal, jh', hp') =>
               dispatchMtException hooks s t exVal jh' hp'
             | none =>
-              match Jvm.stepInstr hooks instr st0 with
-              | .inl (some st') => .stepped (applyJvmState s tid st' t.clock)
-              | .inl none => .trapped tid
-              | .inr (some retVal) =>
-                let s1 := { s with jvmHeap := st0.jvmHeap, heap := st0.heap }
-                .stepped (s1.updateThread tid fun cur => { cur with status := .returned retVal })
-              | .inr none => .trapped tid
+              if isArrayLoadInstr instr then
+                match Jvm.stepInstr hooks instr st0 with
+                | .inl (some st') =>
+                  match t.stack with
+                  | idxVal :: .heapRef addr :: _ =>
+                    match idxVal.asI32? with
+                    | some idx =>
+                      let key : FieldKey := (addr, s!"[{idx.toNat}]")
+                      let hist := (assocGet? s.fieldHistory key).getD {}
+                      if checkPlainReadRace tid t.clock hist then
+                        .dataRace tid addr key.2
+                      else
+                        let hist' := { hist with lastReads := (tid, vcGet t.clock tid) :: hist.lastReads }
+                        let s1 := { s with fieldHistory := assocSet s.fieldHistory key hist' }
+                        .stepped (applyJvmState s1 tid st' t.clock)
+                    | none => .trapped tid
+                  | _ => .stepped (applyJvmState s tid st' t.clock)
+                | _ => .trapped tid
+              else if isArrayStoreInstr instr then
+                match Jvm.stepInstr hooks instr st0 with
+                | .inl (some st') =>
+                  match t.stack with
+                  | _ :: idxVal :: .heapRef addr :: _ =>
+                    match idxVal.asI32? with
+                    | some idx =>
+                      let key : FieldKey := (addr, s!"[{idx.toNat}]")
+                      let hist := (assocGet? s.fieldHistory key).getD {}
+                      if checkPlainWriteRace tid t.clock hist then
+                        .dataRace tid addr key.2
+                      else
+                        let clkWrite := vcGet t.clock tid
+                        let hist' : FieldAccessHistory := {
+                          lastWrite? := some (tid, clkWrite)
+                          lastReads := []
+                        }
+                        let clk' := vcTick t.clock tid
+                        let s1 := { s with fieldHistory := assocSet s.fieldHistory key hist' }
+                        .stepped (applyJvmState s1 tid st' clk')
+                    | none => .trapped tid
+                  | _ => .trapped tid
+                | _ => .trapped tid
+              else
+                match Jvm.stepInstr hooks instr st0 with
+                | .inl (some st') =>
+                  let s0 := applyJvmState s tid st' t.clock
+                  let s1 :=
+                    match instr with
+                    | .invokespecial cls "<init>" desc =>
+                      if cls == "java/lang/Object" then s0
+                      else
+                        let arity := (Jvm.parseMethodParamTags desc).length
+                        match t.stack[arity]? with
+                        | some (.heapRef targetAddr) =>
+                          let isSelfSuper :=
+                            if t.isConstructor then
+                              match t.locals 0 with
+                              | .heapRef thisAddr => thisAddr == targetAddr
+                              | _ => false
+                            else false
+                          if isSelfSuper then s0 else s0.freezeObj targetAddr
+                        | _ => s0
+                    | _ => s0
+                  .stepped s1
+                | .inl none => .trapped tid
+                | .inr (some retVal) =>
+                  let s1 := { s with jvmHeap := st0.jvmHeap, heap := st0.heap }
+                  let s2 :=
+                    if t.isConstructor then
+                      match t.locals 0 with
+                      | .heapRef thisAddr => s1.freezeObj thisAddr
+                      | _ => s1
+                    else s1
+                  let s3 :=
+                    match t.initClassName? with
+                    | some cls => s2.freezeClass cls
+                    | none => s2
+                  .stepped (s3.updateThread tid fun cur => { cur with clock := t.clock, status := .returned retVal })
+                | .inr none => .trapped tid
 
 /-- Run a fine-grained single-instruction thread interleaving schedule. Stops immediately and
 returns the failing outcome (`.blocked`, `.dataRace`, `.illegalMonitorState`, `.trapped`) on the
@@ -864,8 +1073,35 @@ theorem syncEdge_establishes_happensBefore (acqVc relVc : VectorClock)
     (srcTid : ThreadId) (srcClk : Nat)
     (hbefore : vcHappensBefore srcTid srcClk relVc = true) :
     vcHappensBefore srcTid srcClk (vcJoin acqVc relVc) = true := by
-  simp only [vcHappensBefore, decide_eq_true_eq] at hbefore ⊢
-  exact Nat.le_trans hbefore (vcGet_vcJoin_ge_right acqVc relVc srcTid)
+  simp only [vcHappensBefore, Bool.and_eq_true, decide_eq_true_eq] at hbefore ⊢
+  exact ⟨hbefore.1, Nat.le_trans hbefore.2 (vcGet_vcJoin_ge_right acqVc relVc srcTid)⟩
+
+/-- JMM §17.4.4 No Spurious Write-Write Edge: `syncVolatileRelease` never imports an unrelated
+prior writer's clock into the writing thread's vector clock. -/
+theorem syncVolatileRelease_no_spurious_ww_hb {Ext Heap : Type}
+    (s : MtJvmState Ext Heap) (t : ThreadState Ext) (key : FieldKey)
+    (otherTid : ThreadId) (hne : (otherTid == t.id) = false) :
+    vcGet (syncVolatileRelease s t key).2.clock otherTid = vcGet t.clock otherTid := by
+  unfold syncVolatileRelease ensureThreadClock
+  split
+  · simp only [vcTick]
+    rw [vcGet_vcSet_ne _ t.id otherTid _ hne, vcGet_vcSet_ne _ t.id otherTid _ hne]
+  · simp only [vcTick]
+    rw [vcGet_vcSet_ne _ t.id otherTid _ hne]
+
+/-- Every normalized thread has a strictly positive local clock component (`≥ 1`), preventing
+a zero clock from silently bypassing `vcHappensBefore`. -/
+theorem ensureThreadClock_self_pos {Ext : Type} (t : ThreadState Ext) :
+    1 ≤ vcGet (ensureThreadClock t).clock t.id := by
+  unfold ensureThreadClock
+  split
+  · rw [vcGet_vcSet_self]
+    exact Nat.le_refl 1
+  · rename_i hne
+    have h0 : vcGet t.clock t.id ≠ 0 := by
+      intro hz
+      exact hne (by simp [hz])
+    omega
 
 /-- Mutual Exclusion Theorem: if monitor `addr` is currently held by thread `owner ≠ tid`,
 then any attempt by thread `tid` to execute `.monitorenter` on `.heapRef addr` is guaranteed
@@ -881,7 +1117,63 @@ theorem monitor_mutual_exclusion {Ext Heap : Type}
     (hmon : assocGet? s.monitors addr = some entry)
     (hne : (entry.owner == tid) = false) :
     stepMtThread hooks (fun _ _ _ => none) (fun _ _ => none) s tid = .blocked tid addr := by
-  simp [stepMtThread, hfind, hrun, hinstr, hstack, hmon, hne]
+  unfold stepMtThread
+  simp only [hfind, hrun]
+  have hpc : (ensureThreadClock t).pc = t.pc := by unfold ensureThreadClock; split <;> rfl
+  have hprog : (ensureThreadClock t).prog = t.prog := by unfold ensureThreadClock; split <;> rfl
+  have hstk : (ensureThreadClock t).stack = t.stack := by unfold ensureThreadClock; split <;> rfl
+  simp [hpc, hprog, hstk, hinstr, hstack, hmon, hne]
+
+/-- JMM §17.5 Unfrozen Final-Field Escape Race: reading a `final` field on an unfrozen object
+after another thread wrote it without a happens-before edge triggers `.dataRace`. -/
+theorem final_field_read_unfrozen_races {Ext Heap : Type}
+    (hooks : Jvm.JvmHooks Ext Heap)
+    (s : MtJvmState Ext Heap) (tid wTid : ThreadId) (t : ThreadState Ext)
+    (addr : Nat) (cls field desc : String) (instCls : String)
+    (fields : List (String × Jvm.JvmVal Ext)) (val : Jvm.JvmVal Ext)
+    (rest : List (Jvm.JvmVal Ext)) (wClk : Nat) (reads : List (ThreadId × Nat))
+    (hfind : s.findThread? tid = some t)
+    (hrun : t.status = .running)
+    (hinstr : t.prog[t.pc]? = some (.getfield cls field desc))
+    (hstack : t.stack = .heapRef addr :: rest)
+    (hobj : s.jvmHeap.get? addr = some (.instance instCls fields))
+    (hfield : fields.find? (fun p => p.1 == field) = some (field, val))
+    (hnotVol : isVolatileField s cls field = false)
+    (hnotFrozen : s.isFrozen addr = false)
+    (hhist : assocGet? s.fieldHistory (addr, field) = some { lastWrite? := some (wTid, wClk), lastReads := reads })
+    (hrace : checkPlainReadRace tid (ensureThreadClock t).clock
+      { lastWrite? := some (wTid, wClk), lastReads := reads } = true) :
+    stepMtThread hooks (fun _ _ _ => none) (fun _ _ => none) s tid = .dataRace tid addr field := by
+  unfold stepMtThread
+  simp only [hfind, hrun]
+  have hpc : (ensureThreadClock t).pc = t.pc := by unfold ensureThreadClock; split <;> rfl
+  have hprog : (ensureThreadClock t).prog = t.prog := by unfold ensureThreadClock; split <;> rfl
+  have hstk : (ensureThreadClock t).stack = t.stack := by unfold ensureThreadClock; split <;> rfl
+  simp [hpc, hprog, hstk, hinstr, hstack, hobj, hfield, hnotVol, hnotFrozen, hhist, hrace]
+
+/-- JMM §17.5 Frozen Final-Field Write Rejection: mutating a `final` field on an already-frozen
+object traps instead of silently bypassing race detection. -/
+theorem final_field_put_frozen_traps {Ext Heap : Type}
+    (hooks : Jvm.JvmHooks Ext Heap)
+    (s : MtJvmState Ext Heap) (tid : ThreadId) (t : ThreadState Ext)
+    (addr : Nat) (cls field desc : String) (instCls : String)
+    (fields : List (String × Jvm.JvmVal Ext)) (val : Jvm.JvmVal Ext)
+    (rest : List (Jvm.JvmVal Ext))
+    (hfind : s.findThread? tid = some t)
+    (hrun : t.status = .running)
+    (hinstr : t.prog[t.pc]? = some (.putfield cls field desc))
+    (hstack : t.stack = val :: .heapRef addr :: rest)
+    (hobj : s.jvmHeap.get? addr = some (.instance instCls fields))
+    (hnotVol : isVolatileField s cls field = false)
+    (hfin : isFinalField s cls field = true)
+    (hfrozen : s.isFrozen addr = true) :
+    stepMtThread hooks (fun _ _ _ => none) (fun _ _ => none) s tid = .trapped tid := by
+  unfold stepMtThread
+  simp only [hfind, hrun]
+  have hpc : (ensureThreadClock t).pc = t.pc := by unfold ensureThreadClock; split <;> rfl
+  have hprog : (ensureThreadClock t).prog = t.prog := by unfold ensureThreadClock; split <;> rfl
+  have hstk : (ensureThreadClock t).stack = t.stack := by unfold ensureThreadClock; split <;> rfl
+  simp [hpc, hprog, hstk, hinstr, hstack, hobj, hnotVol, hfin, hfrozen]
 
 /-- Inductive invariant preservation across any arbitrary multithreaded interleaving schedule. -/
 theorem runMtSchedule_preserves_invariant {Ext Heap : Type}

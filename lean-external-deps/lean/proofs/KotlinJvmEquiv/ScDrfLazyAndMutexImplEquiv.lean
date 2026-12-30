@@ -721,6 +721,7 @@ theorem scLm_synchronizedLazyImpl_getValue_contended_blocks_t1 :
         heap := {}
         volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
         finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+        frozenObjs := [0]
       } = .blocked 1 0 := rfl
 
 /-- Two-thread concurrent double-checked locking SC-DRF proof for `kotlin.SynchronizedLazyImpl.getValue()`:
@@ -760,6 +761,7 @@ theorem scLm_synchronizedLazyImpl_getValue_twoThreads_singleInit_drf :
           heap := {}
           volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+          frozenObjs := [0]
         } = .stepped sEnd ∧
       sEnd.heap.initCalls = 1 ∧
       sEnd.monitors = [] ∧
@@ -846,6 +848,7 @@ theorem scLm_synchronizedLazyImpl_getValue_exception_releasesMonitor_drf :
           heap := {}
           volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+          frozenObjs := [0]
         } = .stepped sAfterThrow ∧
       sAfterThrow.monitors = [] ∧
       (sAfterThrow.findThread? 0).map (fun t => t.status) =
@@ -878,6 +881,7 @@ theorem scLm_synchronizedLazyImpl_getValue_exception_releasesMonitor_drf :
           heap := {}
           volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields
+          frozenObjs := [0]
         } = .stepped sAfterT1Lock ∧
       assocGet? sAfterT1Lock.monitors 0 = some { owner := 1, count := 1 }) := by
   exact ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl⟩⟩

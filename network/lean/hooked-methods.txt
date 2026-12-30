@@ -3,8 +3,8 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 0
-#   project-cross-module: 2
+#   project-closed-world: 1
+#   project-cross-module: 1
 #   dependency-verified:  0
 #   external-runtime:     11
 #   total-hooked:         13
@@ -15,9 +15,9 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers IOWithLimitedParallelism (I)Lkotlinx/coroutines/CoroutineDispatcher; [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers IOWithLimitedParallelism (I)Lkotlinx/coroutines/CoroutineDispatcher; [verified-in:dispatchers, lean-dep]
 invokestatic com/alexvanyo/composelife/logging/Logger d$default (Lcom/alexvanyo/composelife/logging/Logger;Ljava/lang/Throwable;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V [verified-in:logging, lean-dep]
 
 [dependency-verified]

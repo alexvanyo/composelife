@@ -3,11 +3,11 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 10
-#   project-cross-module: 14
+#   project-closed-world: 13
+#   project-cross-module: 12
 #   dependency-verified:  26
 #   external-runtime:     210
-#   total-hooked:         260
+#   total-hooked:         261
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -25,10 +25,11 @@ invokeinterface com/alexvanyo/composelife/navigation/NavDisplayState getEntriesT
 invokeinterface com/alexvanyo/composelife/navigation/NavDisplayState getOverlayAnimatedContentState ()Lcom/alexvanyo/composelife/ui/util/AnimatedContentState; [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/navigation/NavigationState getCurrentEntryId ()Lkotlin/uuid/Uuid; [closed-world: 3/3 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/navigation/NavigationState getEntryMap ()Ljava/util/Map; [closed-world: 3/3 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/navigation3/scene/SceneStrategy calculateScene (Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategyScope;Ljava/util/List;)Landroidx/navigation3/scene/Scene; [closed-world: 4/4 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/ui/util/AnimatedContentState getCurrentTargetsInTransition ()Ljava/util/Map; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/ui/util/WindowShape getPath ()Landroidx/compose/ui/graphics/Path; [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/ui/util/AnimatedContentState getCurrentTargetsInTransition ()Ljava/util/Map; [verified-in:ui-common, lean-dep]
-invokeinterface com/alexvanyo/composelife/ui/util/WindowShape getPath ()Landroidx/compose/ui/graphics/Path; [verified-in:ui-common, lean-dep]
 invokespecial com/alexvanyo/composelife/ui/util/TargetState$InProgress <init> (Ljava/lang/Object;Ljava/lang/Object;FLjava/lang/Object;)V [verified-in:ui-common, lean-dep]
 invokespecial com/alexvanyo/composelife/ui/util/TargetState$Single <init> (Ljava/lang/Object;)V [verified-in:ui-common, lean-dep]
 invokestatic com/alexvanyo/composelife/serialization/UuidSaverKt getUuidSaver ()Landroidx/compose/runtime/saveable/Saver; [verified-in:serialization, lean-dep]

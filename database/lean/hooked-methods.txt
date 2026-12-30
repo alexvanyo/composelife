@@ -3,11 +3,11 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 0
-#   project-cross-module: 1
+#   project-closed-world: 4
+#   project-cross-module: 0
 #   dependency-verified:  5
 #   external-runtime:     44
-#   total-hooked:         50
+#   total-hooked:         53
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -15,9 +15,12 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/database/ComposeLifeDatabase getCellStateQueries ()Lcom/alexvanyo/composelife/database/CellStateQueries; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/database/ComposeLifeDatabase getPatternCollectionQueries ()Lcom/alexvanyo/composelife/database/PatternCollectionQueries; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/database/ComposeLifeDriver getSqlDriver ()Lapp/cash/sqldelight/db/SqlDriver; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers IOWithLimitedParallelism (I)Lkotlinx/coroutines/CoroutineDispatcher; [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers IOWithLimitedParallelism (I)Lkotlinx/coroutines/CoroutineDispatcher; [verified-in:dispatchers, lean-dep]
 
 [dependency-verified]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]

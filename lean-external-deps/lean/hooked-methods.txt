@@ -6,8 +6,8 @@
 #   project-closed-world: 0
 #   project-cross-module: 0
 #   dependency-verified:  0
-#   external-runtime:     491
-#   total-hooked:         491
+#   external-runtime:     479
+#   total-hooked:         479
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -126,11 +126,10 @@ invokespecial androidx/compose/foundation/layout/SizeKt$widthIn-VpY3zN4$$inlined
 invokespecial androidx/compose/foundation/layout/UnspecifiedConstraintsElement <init> (FFLkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/material3/CardElevation <init> (FFFFFFLkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/runtime/Composer$Companion$Empty$1 <init> ()V
-invokespecial androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord <init> (JI)V
-invokespecial androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord <init> (JLjava/lang/Object;)V
 invokespecial androidx/compose/runtime/internal/AtomicInt <init> (I)V
 invokespecial androidx/compose/runtime/snapshots/SnapshotIdSet$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/runtime/snapshots/SnapshotIdSet$iterator$1 <init> (Landroidx/compose/runtime/snapshots/SnapshotIdSet;Lkotlin/coroutines/Continuation;)V
+invokespecial androidx/compose/runtime/snapshots/StateRecord <init> (J)V
 invokespecial androidx/compose/ui/BiasAlignment$Horizontal <init> (F)V
 invokespecial androidx/compose/ui/BiasAlignment$Vertical <init> (F)V
 invokespecial androidx/compose/ui/Modifier$Node <init> ()V
@@ -142,8 +141,6 @@ invokespecial androidx/compose/ui/unit/Constraints$Companion <init> (Lkotlin/jvm
 invokespecial androidx/compose/ui/unit/Dp$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/ui/unit/DpOffset$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial androidx/compose/ui/unit/IntRect$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-invokespecial dev/zacsweers/metro/internal/BaseDoubleCheck <init> (Ldev/zacsweers/metro/Provider;)V
-invokespecial dev/zacsweers/metro/internal/DoubleCheck$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial dev/zacsweers/metro/internal/GraphChildren <init> ()V
 invokespecial dev/zacsweers/metro/internal/SetFactory$Companion <init> (Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 invokespecial java/io/InvalidObjectException <init> (Ljava/lang/String;)V
@@ -289,6 +286,7 @@ invokestatic androidx/compose/ui/text/TextStyle merge-dA7vx0o$default (Landroidx
 invokestatic androidx/compose/ui/unit/DpSize getHeight-D9Ej5fM (J)F
 invokestatic androidx/compose/ui/unit/DpSize getWidth-D9Ej5fM (J)F
 invokestatic androidx/compose/ui/unit/InlineClassHelperKt throwIllegalArgumentException (Ljava/lang/String;)V
+invokestatic dev/zacsweers/metro/internal/BaseDoubleCheckKt getUNINITIALIZED ()Ljava/lang/Object;
 invokestatic dev/zacsweers/metro/internal/InstanceFactory box-impl (Ljava/lang/Object;)Ldev/zacsweers/metro/internal/InstanceFactory;
 invokestatic dev/zacsweers/metro/internal/MetroCollectionsKt presizedList (I)Ljava/util/List;
 invokestatic java/lang/Byte valueOf (B)Ljava/lang/Byte;
@@ -440,14 +438,6 @@ invokevirtual androidx/compose/material3/tokens/ColorSchemeKeyTokens getTertiary
 invokevirtual androidx/compose/material3/tokens/ColorSchemeKeyTokens getTertiaryFixedDim-NyzneTY ()I
 invokevirtual androidx/compose/material3/tokens/ShapeKeyTokens getCornerMedium-9JTCj0c ()I
 invokevirtual androidx/compose/runtime/ProvidableCompositionLocal provides (Ljava/lang/Object;)Landroidx/compose/runtime/ProvidedValue;
-invokevirtual androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord getValue ()I
-invokevirtual androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord setNext$androidx_compose_runtime_runtime (Landroidx/compose/runtime/snapshots/StateRecord;)V
-invokevirtual androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord setValue (I)V
-invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord create (J)Landroidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord;
-invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord getSnapshotId$androidx_compose_runtime_runtime ()J
-invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord getValue ()Ljava/lang/Object;
-invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord setNext$androidx_compose_runtime_runtime (Landroidx/compose/runtime/snapshots/StateRecord;)V
-invokevirtual androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord setValue (Ljava/lang/Object;)V
 invokevirtual androidx/compose/runtime/internal/AtomicInt compareAndSet (II)Z
 invokevirtual androidx/compose/runtime/internal/AtomicInt get ()I
 invokevirtual androidx/compose/runtime/snapshots/Snapshot getSnapshotId ()J
@@ -486,8 +476,6 @@ invokevirtual androidx/compose/ui/text/style/TextOverflow$Companion getClip-gIe3
 invokevirtual androidx/compose/ui/unit/Constraints$Companion fixed-JhjzzOo (II)J
 invokevirtual androidx/compose/ui/unit/Dp$Companion getUnspecified-D9Ej5fM ()F
 invokevirtual androidx/compose/ui/unit/TextUnit$Companion getUnspecified-XSAIIZE ()J
-invokevirtual dev/zacsweers/metro/internal/DoubleCheck$Companion lazy (Ldev/zacsweers/metro/Provider;)Lkotlin/Lazy;
-invokevirtual dev/zacsweers/metro/internal/DoubleCheck$Companion provider (Ldev/zacsweers/metro/Provider;)Ldev/zacsweers/metro/Provider;
 invokevirtual dev/zacsweers/metro/internal/GraphChildren put (Ldev/zacsweers/metro/internal/GraphLifecycleState;Ljava/lang/Object;)V
 invokevirtual dev/zacsweers/metro/internal/GraphChildren remove (Ldev/zacsweers/metro/internal/GraphLifecycleState;)Ljava/lang/Object;
 invokevirtual dev/zacsweers/metro/internal/GraphChildren removeAll ()Ljava/util/List;

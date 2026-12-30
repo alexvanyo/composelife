@@ -3,11 +3,11 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 0
-#   project-cross-module: 1
+#   project-closed-world: 10
+#   project-cross-module: 0
 #   dependency-verified:  3
 #   external-runtime:     29
-#   total-hooked:         33
+#   total-hooked:         42
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -15,9 +15,18 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getIO ()Lkotlin/coroutines/CoroutineContext; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/filesystem/AsyncFileSystem appendingSink (Lokio/Path;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/filesystem/AsyncFileSystem createDirectories (Lokio/Path;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/filesystem/AsyncFileSystem createDirectory (Lokio/Path;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/filesystem/AsyncFileSystem delete (Lokio/Path;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/filesystem/AsyncFileSystem deleteRecursively (Lokio/Path;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/filesystem/AsyncFileSystem listRecursively (Lokio/Path;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/filesystem/AsyncFileSystem openReadWrite (Lokio/Path;ZZLkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/filesystem/AsyncFileSystem sink (Lokio/Path;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/filesystem/AsyncFileSystem write (Lokio/Path;ZLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getIO ()Lkotlin/coroutines/CoroutineContext; [verified-in:dispatchers, lean-dep]
 
 [dependency-verified]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]

@@ -16,6 +16,7 @@
 
 import Jvm.Audit
 import KotlinJvmBytecode
+import proofs.KotlinJvmEquiv.ClosedWorldWitnesses
 import proofs.KotlinJvmEquiv.DesktopMainEquiv
 import proofs.KotlinJvmEquiv.DesktopMainHelpers
 import proofs.KotlinJvmEquiv.DesktopMetroDiGraphs

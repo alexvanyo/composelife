@@ -3,11 +3,11 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 0
+#   project-closed-world: 3
 #   project-cross-module: 1
 #   dependency-verified:  9
 #   external-runtime:     56
-#   total-hooked:         66
+#   total-hooked:         69
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -15,6 +15,9 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getInfo ()Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo; [closed-world: 2/2 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getSessionValue ()Lcom/alexvanyo/composelife/sessionvalue/SessionValue; [closed-world: 2/2 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder setValue (Ljava/lang/Object;Lkotlin/uuid/Uuid;)V [closed-world: 2/2 impls verified in :desktop-app]
 
 [project-cross-module]
 invokestatic com/alexvanyo/composelife/serialization/KSerializerSaverKt saver$default (Lkotlinx/serialization/KSerializer;Landroidx/savedstate/serialization/SavedStateConfiguration;ILjava/lang/Object;)Landroidx/compose/runtime/saveable/Saver; [verified-in:serialization, lean-dep]

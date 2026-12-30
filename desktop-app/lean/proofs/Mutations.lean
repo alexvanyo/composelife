@@ -44,4 +44,13 @@ theorem mutation_buggy_missing_layer5_fallback_gets_stuck :
     (buggyStepDesktopBackNoFallback ⟨false, false, false⟩ ds0).host.exited = false := by
   decide +kernel
 
+/-- Non-vacuity witness for `ClasspathClosed` and `closedWorldInterfaceImpls`:
+    `manifestRuntimeImplements` satisfies `ClasspathClosed`, and all 95 manifested interfaces /
+    abstract classes have non-empty, duplicate-free implementation lists. -/
+theorem nonvacuity_closedWorld_manifest_inhabited :
+    ComposeLife.DesktopApp.ClosedWorld.ClasspathClosed
+      ComposeLife.DesktopApp.ClosedWorld.manifestRuntimeImplements ∧
+    ComposeLife.DesktopApp.ClosedWorld.closedWorldInterfaceImpls.length = 95 :=
+  ⟨ComposeLife.DesktopApp.ClosedWorld.classpathClosed_manifestRuntimeImplements, by decide⟩
+
 end DesktopApp.Mutations

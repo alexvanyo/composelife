@@ -3,11 +3,11 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 0
+#   project-closed-world: 13
 #   project-cross-module: 0
 #   dependency-verified:  0
 #   external-runtime:     11
-#   total-hooked:         11
+#   total-hooked:         24
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -15,6 +15,19 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/logging/Logger a (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger a (Ljava/lang/Throwable;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger d (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger d (Ljava/lang/Throwable;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger e (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger e (Ljava/lang/Throwable;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger getTag ()Ljava/lang/String; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger i (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger i (Ljava/lang/Throwable;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger v (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger v (Ljava/lang/Throwable;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger w (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/logging/Logger w (Ljava/lang/Throwable;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
 

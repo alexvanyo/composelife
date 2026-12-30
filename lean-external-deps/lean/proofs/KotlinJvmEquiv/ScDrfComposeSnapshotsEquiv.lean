@@ -71,6 +71,8 @@ structure ScSnapHeap where
   emptySetAddr : Nat := 0
   currentSnapshotId : UInt64 := 1
   isGlobalSnapshot : Bool := true
+  copyOnWrite : Bool := true
+  latestRecordAddr? : Option Nat := none
   writeNotifications : Nat := 0
   throwNextOverwritable : Bool := false
   intWriteLog : List UInt32 := []
@@ -403,6 +405,10 @@ def scSnapHooks : JvmHooks ScSnapExt ScSnapHeap where
     match cls, method, desc, st.stack with
     | "androidx/compose/runtime/snapshots/StateObjectImpl", "<init>", "()V", _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
+    | "androidx/compose/runtime/snapshots/StateRecord", "<init>", "(J)V",
+        .i64 sid :: .heapRef addr :: rest =>
+      let jh' := scSnapSetField st.jvmHeap addr "snapshotId" (.i64 sid)
+      .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
     | "java/lang/Object", "<init>", "()V", _ :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := rest })
     | "java/lang/Object", "toString", "()Ljava/lang/String;", .heapRef addr :: rest =>
@@ -457,10 +463,36 @@ def scSnapHooks : JvmHooks ScSnapExt ScSnapHeap where
       .inl (some { st with pc := st.pc + 1, stack := recRef :: rest })
     | "androidx/compose/runtime/snapshots/SnapshotKt", "getLock", _, rest =>
       .inl (some { st with pc := st.pc + 1, stack := .heapRef st.heap.lockAddr :: rest })
-    | "androidx/compose/runtime/snapshots/SnapshotKt", "overwritableRecord", _,
-        _cur :: _snap :: _obj :: recRef :: rest =>
+    | "androidx/compose/runtime/snapshots/SnapshotKt", "overwritableRecord",
+        "(Landroidx/compose/runtime/snapshots/StateRecord;Landroidx/compose/runtime/snapshots/StateObject;Landroidx/compose/runtime/snapshots/Snapshot;Landroidx/compose/runtime/snapshots/StateRecord;)Landroidx/compose/runtime/snapshots/StateRecord;",
+        .heapRef candAddr :: _snap :: _obj :: _firstRef :: rest =>
       if st.heap.throwNextOverwritable then .inr none
-      else .inl (some { st with pc := st.pc + 1, stack := recRef :: rest })
+      else if st.heap.copyOnWrite then
+        match st.jvmHeap.get? candAddr with
+        | some (.instance recCls fields) =>
+          let curVal := (fields.find? (fun p => p.1 == "value")).map Prod.snd |>.getD .null
+          let prevHead := st.heap.latestRecordAddr?.getD candAddr
+          let nextSid := st.heap.currentSnapshotId + 1
+          let (newAddr, jh') := st.jvmHeap.alloc
+            (.instance recCls [
+              ("snapshotId", .i64 nextSid),
+              ("value", curVal),
+              ("next", .heapRef prevHead),
+            ])
+          .inl (some {
+            st with
+            pc := st.pc + 1
+            stack := .heapRef newAddr :: rest
+            jvmHeap := jh'
+            heap := {
+              st.heap with
+              currentSnapshotId := nextSid
+              latestRecordAddr? := some newAddr
+            }
+          })
+        | _ => .inr none
+      else
+        .inl (some { st with pc := st.pc + 1, stack := .heapRef candAddr :: rest })
     | "androidx/compose/runtime/snapshots/SnapshotKt", "notifyWrite", _, _obj :: _snap :: rest =>
       .inl (some {
         st with
@@ -584,6 +616,18 @@ def scSnapHooks : JvmHooks ScSnapExt ScSnapHeap where
         "setNext$androidx_compose_runtime_runtime", _, nextRef :: .heapRef recAddr :: rest =>
       let jh' := scSnapSetField st.jvmHeap recAddr "next" nextRef
       .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+    | "androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord", "create",
+        "(J)Landroidx/compose/runtime/snapshots/StateRecord;", .i64 sid :: .heapRef recAddr :: rest =>
+      match scSnapGetField? st.jvmHeap recAddr "value" with
+      | some (.i32 v) =>
+        let (newAddr, jh') := st.jvmHeap.alloc
+          (.instance "androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord" [
+            ("snapshotId", .i64 sid),
+            ("value", .i32 v),
+            ("next", .null),
+          ])
+        .inl (some { st with pc := st.pc + 1, stack := .heapRef newAddr :: rest, jvmHeap := jh' })
+      | _ => .inr none
     | "androidx/compose/runtime/SnapshotMutableIntStateImpl", "getIntValue", "()I",
         .heapRef stateAddr :: rest =>
       match scSnapGetField? st.jvmHeap stateAddr "next" with
@@ -643,7 +687,21 @@ def scSnapHooks : JvmHooks ScSnapExt ScSnapHeap where
       match scSnapGetField? st.jvmHeap recAddr "snapshotId" with
       | some (.i64 sid) => .inl (some { st with pc := st.pc + 1, stack := .i64 sid :: rest })
       | _ => .inr none
-    | "androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord", "create", _,
+    | "androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord", "create",
+        "()Landroidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord;",
+        .heapRef recAddr :: rest =>
+      match scSnapGetField? st.jvmHeap recAddr "value" with
+      | some v =>
+        let (newAddr, jh') := st.jvmHeap.alloc
+          (.instance "androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord" [
+            ("snapshotId", .i64 st.heap.currentSnapshotId),
+            ("value", v),
+            ("next", .null),
+          ])
+        .inl (some { st with pc := st.pc + 1, stack := .heapRef newAddr :: rest, jvmHeap := jh' })
+      | none => .inr none
+    | "androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord", "create",
+        "(J)Landroidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord;",
         .i64 sid :: .heapRef recAddr :: rest =>
       match scSnapGetField? st.jvmHeap recAddr "value" with
       | some v =>
@@ -784,7 +842,129 @@ def scSnapThrowHook : JvmThrowHook ScSnapExt ScSnapHeap := fun st instr =>
     else none
   | _ => none
 
-def scSnapSyncHook : MtSyncHook ScSnapExt ScSnapHeap := fun _ _ _ => none
+/-- Honest SC-DRF multithreaded synchronization and plain-field race-tracking hook for Compose
+Runtime snapshot records (`IntStateStateRecord.getValue`/`setValue`, `StateStateRecord.getValue`/
+`setValue`, and monitor-checked MVCC `SnapshotKt.overwritableRecord`).
+
+Crucially, `getValue` and `setValue` on `IntStateStateRecord` and `StateStateRecord` perform full
+JMM `checkPlainReadRace` / `checkPlainWriteRace` checks and record accesses in
+`MtJvmState.fieldHistory` for `(recAddr, "value")` — never masking concurrent read-write or
+write-write races behind `stepInvokeVirtual`. -/
+def scSnapSyncHook : MtSyncHook ScSnapExt ScSnapHeap := fun s t instr =>
+  match instr, t.stack with
+  | .invokevirtual "androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord"
+      "getValue" "()I",
+      .heapRef recAddr :: rest =>
+    match scSnapGetField? s.jvmHeap recAddr "value" with
+    | some (.i32 v) =>
+      let key : FieldKey := (recAddr, "value")
+      let hist := (assocGet? s.fieldHistory key).getD {}
+      if checkPlainReadRace t.id t.clock hist then
+        some (.dataRace t.id recAddr "value")
+      else
+        let hist' := { hist with lastReads := (t.id, vcGet t.clock t.id) :: hist.lastReads }
+        let s1 := { s with fieldHistory := assocSet s.fieldHistory key hist' }
+        some (.stepped (s1.updateThread t.id fun cur =>
+          { cur with pc := cur.pc + 1, stack := .i32 v :: rest, clock := t.clock }))
+    | _ => some (.trapped t.id)
+  | .invokevirtual "androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord"
+      "setValue" "(I)V",
+      .i32 v :: .heapRef recAddr :: rest =>
+    let key : FieldKey := (recAddr, "value")
+    let hist := (assocGet? s.fieldHistory key).getD {}
+    if checkPlainWriteRace t.id t.clock hist then
+      some (.dataRace t.id recAddr "value")
+    else
+      let jh' := scSnapSetField s.jvmHeap recAddr "value" (.i32 v)
+      let clkWrite := vcGet t.clock t.id
+      let hist' : FieldAccessHistory := { lastWrite? := some (t.id, clkWrite), lastReads := [] }
+      let clk' := vcTick t.clock t.id
+      let s1 := {
+        s with
+        jvmHeap := jh'
+        heap := { s.heap with intWriteLog := s.heap.intWriteLog ++ [v] }
+        fieldHistory := assocSet s.fieldHistory key hist'
+      }
+      some (.stepped (s1.updateThread t.id fun cur =>
+        { cur with pc := cur.pc + 1, stack := rest, clock := clk' }))
+  | .invokevirtual "androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord"
+      "getValue" "()Ljava/lang/Object;",
+      .heapRef recAddr :: rest =>
+    match scSnapGetField? s.jvmHeap recAddr "value" with
+    | some v =>
+      let key : FieldKey := (recAddr, "value")
+      let hist := (assocGet? s.fieldHistory key).getD {}
+      if checkPlainReadRace t.id t.clock hist then
+        some (.dataRace t.id recAddr "value")
+      else
+        let hist' := { hist with lastReads := (t.id, vcGet t.clock t.id) :: hist.lastReads }
+        let s1 := { s with fieldHistory := assocSet s.fieldHistory key hist' }
+        some (.stepped (s1.updateThread t.id fun cur =>
+          { cur with pc := cur.pc + 1, stack := v :: rest, clock := t.clock }))
+    | none => some (.trapped t.id)
+  | .invokevirtual "androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord"
+      "setValue" "(Ljava/lang/Object;)V",
+      v :: .heapRef recAddr :: rest =>
+    let key : FieldKey := (recAddr, "value")
+    let hist := (assocGet? s.fieldHistory key).getD {}
+    if checkPlainWriteRace t.id t.clock hist then
+      some (.dataRace t.id recAddr "value")
+    else
+      let jh' := scSnapSetField s.jvmHeap recAddr "value" v
+      let log' := match v with
+        | .str str => s.heap.strWriteLog ++ [str]
+        | _ => s.heap.strWriteLog
+      let clkWrite := vcGet t.clock t.id
+      let hist' : FieldAccessHistory := { lastWrite? := some (t.id, clkWrite), lastReads := [] }
+      let clk' := vcTick t.clock t.id
+      let s1 := {
+        s with
+        jvmHeap := jh'
+        heap := { s.heap with strWriteLog := log' }
+        fieldHistory := assocSet s.fieldHistory key hist'
+      }
+      some (.stepped (s1.updateThread t.id fun cur =>
+        { cur with pc := cur.pc + 1, stack := rest, clock := clk' }))
+  | .invokestatic "androidx/compose/runtime/snapshots/SnapshotKt" "overwritableRecord"
+      "(Landroidx/compose/runtime/snapshots/StateRecord;Landroidx/compose/runtime/snapshots/StateObject;Landroidx/compose/runtime/snapshots/Snapshot;Landroidx/compose/runtime/snapshots/StateRecord;)Landroidx/compose/runtime/snapshots/StateRecord;",
+      .heapRef candAddr :: _snap :: _obj :: _firstRef :: rest =>
+    if s.heap.throwNextOverwritable then
+      none
+    else
+      match assocGet? s.monitors s.heap.lockAddr with
+      | some entry =>
+        if entry.owner == t.id then
+          if s.heap.copyOnWrite then
+            match s.jvmHeap.get? candAddr with
+            | some (.instance recCls fields) =>
+              let curVal := (fields.find? (fun p => p.1 == "value")).map Prod.snd |>.getD .null
+              let prevHead := s.heap.latestRecordAddr?.getD candAddr
+              let nextSid := s.heap.currentSnapshotId + 1
+              let (newAddr, jh') := s.jvmHeap.alloc
+                (.instance recCls [
+                  ("snapshotId", .i64 nextSid),
+                  ("value", curVal),
+                  ("next", .heapRef prevHead),
+                ])
+              let s1 := {
+                s with
+                jvmHeap := jh'
+                heap := {
+                  s.heap with
+                  currentSnapshotId := nextSid
+                  latestRecordAddr? := some newAddr
+                }
+              }
+              some (.stepped (s1.updateThread t.id fun cur =>
+                { cur with pc := cur.pc + 1, stack := .heapRef newAddr :: rest }))
+            | _ => some (.trapped t.id)
+          else
+            some (.stepped (s.updateThread t.id fun cur =>
+              { cur with pc := cur.pc + 1, stack := .heapRef candAddr :: rest }))
+        else
+          some (.illegalMonitorState t.id s.heap.lockAddr)
+      | none => some (.illegalMonitorState t.id s.heap.lockAddr)
+  | _, _ => none
 
 def scSnapInitState (slots : List (Nat × JvmVal ScSnapExt))
     (heap : ScSnapHeap := {}) (jvmHeap : JvmHeap ScSnapExt := {}) :
@@ -862,8 +1042,11 @@ theorem scDrfSnapshotMutableIntStateImpl_setIntValue_contendedBlocks :
         finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .blocked 1 0 := by
   rfl
 
-/-- 1c. `SnapshotMutableIntStateImpl.setIntValue`: two-thread interleaved monitor-protected
-mutation completes data-race-free, sequentially updating `10 → 42 → 99` and releasing the monitor. -/
+/-- 1c. `SnapshotMutableIntStateImpl.setIntValue`: two-thread interleaved monitor-protected MVCC
+copy-on-write mutation completes data-race-free under full `fieldHistory` race tracking:
+`overwritableRecord` allocates fresh records `3` (`42`, snapshot 2) and `4` (`99`, snapshot 3)
+linked `4 → 3 → 1`, leaving old snapshot record `1` (`10`) intact so Thread 1's unlocked pre-lock
+`getValue()` on record `1` never races with Thread 0's write, and releases the monitor. -/
 theorem scDrfSnapshotMutableIntStateImpl_setIntValue_twoThreadDrf :
     ∃ sEnd,
       Jvm.Concurrency.runMtBursts scSnapHooks scSnapSyncHook scSnapThrowHook
@@ -888,17 +1071,53 @@ theorem scDrfSnapshotMutableIntStateImpl_setIntValue_twoThreadDrf :
           jvmHeap := scSnapIntStateHeap 10
           volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .stepped sEnd ∧
-      scSnapGetField? sEnd.jvmHeap 1 "value" = some (.i32 99) ∧
+      scSnapGetField? sEnd.jvmHeap 1 "value" = some (.i32 10) ∧
+      scSnapGetField? sEnd.jvmHeap 3 "value" = some (.i32 42) ∧
+      scSnapGetField? sEnd.jvmHeap 4 "value" = some (.i32 99) ∧
+      scSnapGetField? sEnd.jvmHeap 4 "next" = some (.heapRef 3) ∧
+      sEnd.heap.latestRecordAddr? = some 4 ∧
       sEnd.heap.intWriteLog = [42, 99] ∧
       sEnd.heap.writeNotifications = 2 ∧
       sEnd.monitors = [] ∧
       (sEnd.findThread? 0).map (fun t => t.status) = some (.returned .unit) ∧
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned .unit) := by
-  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
+  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
+
+/-- 1c-neg. Honest JMM read-write race witness for `SnapshotMutableIntStateImpl.setIntValue`:
+if `overwritableRecord` mutates record `1` in-place (`copyOnWrite := false`) while Thread 1 has
+already performed its unlocked pre-lock `getValue()` read on record `1` with no happens-before
+edge to Thread 0, `scSnapSyncHook` genuinely detects `MtStepOutcome.dataRace 0 1 "value"`.
+This formally explains why Compose Runtime's MVCC copy-on-write record allocation is essential for
+SC-DRF soundness alongside `SnapshotKt.getLock()`. -/
+theorem scDrfSnapshotMutableIntStateImpl_setIntValue_inPlace_races :
+    Jvm.Concurrency.runMtBursts scSnapHooks scSnapSyncHook scSnapThrowHook
+      [(0, 44), (1, 43), (0, 40), (1, 41)]
+      { threads := [
+          { id := 0
+            pc := 0
+            prog := SnapshotMutableIntStateImpl_setIntValue_prog
+            handlers := SnapshotMutableIntStateImpl_setIntValue_handlers
+            locals := mkThreadLocals [(0, .heapRef 2), (1, .i32 42)]
+            clock := [(0, 1)]
+            status := .running },
+          { id := 1
+            pc := 0
+            prog := SnapshotMutableIntStateImpl_setIntValue_prog
+            handlers := SnapshotMutableIntStateImpl_setIntValue_handlers
+            locals := mkThreadLocals [(0, .heapRef 2), (1, .i32 99)]
+            clock := [(1, 1)]
+            status := .running },
+        ]
+        heap := { lockAddr := 0, copyOnWrite := false }
+        jvmHeap := scSnapIntStateHeap 10
+        volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
+        finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .dataRace 0 1 "value" := by
+  rfl
 
 /-- 1d. `SnapshotMutableIntStateImpl.setIntValue`: when `overwritableRecord` throws inside the
 critical section, the lifted exception handler executes `monitorexit` and rethrows, allowing
-Thread 1 to acquire the released monitor and complete the update without data races. -/
+Thread 1 to acquire the released monitor, allocate fresh MVCC record `3`, and complete the update
+without data races. -/
 theorem scDrfSnapshotMutableIntStateImpl_setIntValue_exceptionReleasesMonitor :
     ∃ sEnd,
       Jvm.Concurrency.runMtBursts scSnapHooks scSnapSyncHook scSnapThrowHook
@@ -923,13 +1142,15 @@ theorem scDrfSnapshotMutableIntStateImpl_setIntValue_exceptionReleasesMonitor :
           jvmHeap := scSnapIntStateHeap 10
           volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .stepped sEnd ∧
-      scSnapGetField? sEnd.jvmHeap 1 "value" = some (.i32 99) ∧
+      scSnapGetField? sEnd.jvmHeap 1 "value" = some (.i32 10) ∧
+      scSnapGetField? sEnd.jvmHeap 3 "value" = some (.i32 99) ∧
+      sEnd.heap.latestRecordAddr? = some 3 ∧
       sEnd.heap.writeNotifications = 1 ∧
       sEnd.monitors = [] ∧
       (sEnd.findThread? 0).map (fun t => t.status) =
         some (.thrown (.ext (.exObj "java/lang/IllegalStateException" "overwritable-failed"))) ∧
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned .unit) := by
-  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
+  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
 
 /-- `SnapshotMutableIntStateImpl.<init>`: global snapshot initializes a single record; nested
 snapshot links a fallback record with snapshotId `1`. -/
@@ -1059,6 +1280,83 @@ theorem scDrfSnapshotMutableIntStateImpl_mergeRecords :
         some (.null, endSt)) := by
   exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩
 
+/-- All 6 lifted methods of `SnapshotMutableIntStateImpl$IntStateStateRecord`:
+`<init>(J, I)`, `getValue()`, `setValue(I)`, `assign(StateRecord)`, `create()`, and `create(J)`. -/
+theorem scDrfIntStateStateRecord_allMethods (sid newSid : UInt64) (v v2 : UInt32) :
+    let hRec : JvmHeap ScSnapExt :=
+      let (_, j0) := ({} : JvmHeap ScSnapExt).alloc
+        (.instance "androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord"
+          [("snapshotId", .i64 sid), ("value", .i32 v), ("next", .null)])
+      let (_, j1) := j0.alloc
+        (.instance "androidx/compose/runtime/SnapshotMutableIntStateImpl$IntStateStateRecord"
+          [("snapshotId", .i64 newSid), ("value", .i32 v2), ("next", .null)])
+      j1
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 12 SnapshotMutableIntStateImpl_IntStateStateRecord_init_prog 0
+        SnapshotMutableIntStateImpl_IntStateStateRecord_init_prog
+        (scSnapInitState [(0, .heapRef 0), (1, .i64 newSid), (3, .i32 v2)] {} hRec) =
+        some (.unit, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 0 "snapshotId" = some (.i64 newSid) ∧
+      scSnapGetField? endSt.jvmHeap 0 "value" = some (.i32 v2)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 8 SnapshotMutableIntStateImpl_IntStateStateRecord_getValue_prog 0
+        SnapshotMutableIntStateImpl_IntStateStateRecord_getValue_prog
+        (scSnapInitState [(0, .heapRef 0)] {} hRec) = some (.i32 v, endSt)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 8 SnapshotMutableIntStateImpl_IntStateStateRecord_setValue_prog 0
+        SnapshotMutableIntStateImpl_IntStateStateRecord_setValue_prog
+        (scSnapInitState [(0, .heapRef 0), (1, .i32 v2)] {} hRec) = some (.unit, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 0 "value" = some (.i32 v2)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 16 SnapshotMutableIntStateImpl_IntStateStateRecord_assign_prog 0
+        SnapshotMutableIntStateImpl_IntStateStateRecord_assign_prog
+        (scSnapInitState [(0, .heapRef 0), (1, .heapRef 1)] {} hRec) = some (.unit, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 0 "value" = some (.i32 v2)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 16 SnapshotMutableIntStateImpl_IntStateStateRecord_create_prog 0
+        SnapshotMutableIntStateImpl_IntStateStateRecord_create_prog
+        (scSnapInitState [(0, .heapRef 0)] { currentSnapshotId := newSid } hRec) =
+        some (.heapRef 2, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 2 "snapshotId" = some (.i64 newSid) ∧
+      scSnapGetField? endSt.jvmHeap 2 "value" = some (.i32 v)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 16 SnapshotMutableIntStateImpl_IntStateStateRecord_create_1_prog 0
+        SnapshotMutableIntStateImpl_IntStateStateRecord_create_1_prog
+        (scSnapInitState [(0, .heapRef 0), (1, .i64 newSid)] {} hRec) =
+        some (.heapRef 2, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 2 "snapshotId" = some (.i64 newSid) ∧
+      scSnapGetField? endSt.jvmHeap 2 "value" = some (.i32 v)) := by
+  refine ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩,
+    ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+/-- Honest SC-DRF race witness for `IntStateStateRecord.setValue`:
+because `IntStateStateRecord.value` is a plain (non-volatile) field, two threads invoking
+`IntStateStateRecord_setValue_prog` concurrently WITHOUT holding `SnapshotKt.getLock()` genuinely
+trigger `MtStepOutcome.dataRace 1 1 "value"` — demonstrating why `SnapshotMutableIntStateImpl.setIntValue`
+MUST synchronize on `SnapshotKt.getLock()`. -/
+theorem scDrfIntStateStateRecord_setValue_unsynchronized_races :
+    Jvm.Concurrency.runMtBursts scSnapHooks scSnapSyncHook scSnapThrowHook
+      [(0, 4), (1, 3)]
+      { threads := [
+          { id := 0
+            pc := 0
+            prog := SnapshotMutableIntStateImpl_IntStateStateRecord_setValue_prog
+            locals := mkThreadLocals [(0, .heapRef 1), (1, .i32 42)]
+            clock := [(0, 1)]
+            status := .running },
+          { id := 1
+            pc := 0
+            prog := SnapshotMutableIntStateImpl_IntStateStateRecord_setValue_prog
+            locals := mkThreadLocals [(0, .heapRef 1), (1, .i32 99)]
+            clock := [(1, 1)]
+            status := .running },
+        ]
+        heap := { lockAddr := 0 }
+        jvmHeap := scSnapIntStateHeap 10
+        volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
+        finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .dataRace 1 1 "value" := by
+  rfl
+
 /-! ## Part 2: `SnapshotMutableStateImpl` (15 methods + SC-DRF monitor proofs) -/
 
 /-- Shared JVM heap for `SnapshotMutableStateImpl` with monitor lock at `0`,
@@ -1132,8 +1430,10 @@ theorem scDrfSnapshotMutableStateImpl_setValue_contendedBlocks :
         finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .blocked 1 0 := by
   rfl
 
-/-- 2c. `SnapshotMutableStateImpl.setValue`: two-thread interleaved monitor-protected mutation
-completes data-race-free, sequentially updating `"init" → "v1" → "v2"` and releasing the monitor. -/
+/-- 2c. `SnapshotMutableStateImpl.setValue`: two-thread interleaved monitor-protected MVCC
+copy-on-write mutation completes data-race-free under full `fieldHistory` race tracking:
+`overwritableRecord` allocates fresh records `3` (`"v1"`, snapshot 2) and `4` (`"v2"`, snapshot 3)
+linked `4 → 3 → 1`, leaving old snapshot record `1` (`"init"`) intact, and releases the monitor. -/
 theorem scDrfSnapshotMutableStateImpl_setValue_twoThreadDrf :
     ∃ sEnd,
       Jvm.Concurrency.runMtBursts scSnapHooks scSnapSyncHook scSnapThrowHook
@@ -1158,17 +1458,50 @@ theorem scDrfSnapshotMutableStateImpl_setValue_twoThreadDrf :
           jvmHeap := scSnapObjStateHeap (.str "init")
           volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .stepped sEnd ∧
-      scSnapGetField? sEnd.jvmHeap 1 "value" = some (.str "v2") ∧
+      scSnapGetField? sEnd.jvmHeap 1 "value" = some (.str "init") ∧
+      scSnapGetField? sEnd.jvmHeap 3 "value" = some (.str "v1") ∧
+      scSnapGetField? sEnd.jvmHeap 4 "value" = some (.str "v2") ∧
+      scSnapGetField? sEnd.jvmHeap 4 "next" = some (.heapRef 3) ∧
+      sEnd.heap.latestRecordAddr? = some 4 ∧
       sEnd.heap.strWriteLog = ["v1", "v2"] ∧
       sEnd.heap.writeNotifications = 2 ∧
       sEnd.monitors = [] ∧
       (sEnd.findThread? 0).map (fun t => t.status) = some (.returned .unit) ∧
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned .unit) := by
-  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
+  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
+
+/-- 2c-neg. Honest JMM read-write race witness for `SnapshotMutableStateImpl.setValue`:
+if `overwritableRecord` mutates record `1` in-place (`copyOnWrite := false`) while Thread 1 has
+already performed its unlocked pre-lock `getValue()` read on record `1` with no happens-before
+edge to Thread 0, `scSnapSyncHook` genuinely detects `MtStepOutcome.dataRace 0 1 "value"`. -/
+theorem scDrfSnapshotMutableStateImpl_setValue_inPlace_races :
+    Jvm.Concurrency.runMtBursts scSnapHooks scSnapSyncHook scSnapThrowHook
+      [(0, 47), (1, 46), (0, 40), (1, 41)]
+      { threads := [
+          { id := 0
+            pc := 0
+            prog := SnapshotMutableStateImpl_setValue_prog
+            handlers := SnapshotMutableStateImpl_setValue_handlers
+            locals := mkThreadLocals [(0, .heapRef 2), (1, .str "v1")]
+            clock := [(0, 1)]
+            status := .running },
+          { id := 1
+            pc := 0
+            prog := SnapshotMutableStateImpl_setValue_prog
+            handlers := SnapshotMutableStateImpl_setValue_handlers
+            locals := mkThreadLocals [(0, .heapRef 2), (1, .str "v2")]
+            clock := [(1, 1)]
+            status := .running },
+        ]
+        heap := { lockAddr := 0, copyOnWrite := false }
+        jvmHeap := scSnapObjStateHeap (.str "init")
+        volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
+        finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .dataRace 0 1 "value" := by
+  rfl
 
 /-- 2d. `SnapshotMutableStateImpl.setValue`: exception inside `overwritableRecord` triggers the
 lifted exception handler (`monitorexit` + `athrow`), leaving the monitor released so Thread 1
-acquires it and completes `"v2"` cleanly. -/
+acquires it, allocates fresh MVCC record `3`, and completes `"v2"` cleanly. -/
 theorem scDrfSnapshotMutableStateImpl_setValue_exceptionReleasesMonitor :
     ∃ sEnd,
       Jvm.Concurrency.runMtBursts scSnapHooks scSnapSyncHook scSnapThrowHook
@@ -1193,13 +1526,15 @@ theorem scDrfSnapshotMutableStateImpl_setValue_exceptionReleasesMonitor :
           jvmHeap := scSnapObjStateHeap (.str "init")
           volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
           finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .stepped sEnd ∧
-      scSnapGetField? sEnd.jvmHeap 1 "value" = some (.str "v2") ∧
+      scSnapGetField? sEnd.jvmHeap 1 "value" = some (.str "init") ∧
+      scSnapGetField? sEnd.jvmHeap 3 "value" = some (.str "v2") ∧
+      sEnd.heap.latestRecordAddr? = some 3 ∧
       sEnd.heap.writeNotifications = 1 ∧
       sEnd.monitors = [] ∧
       (sEnd.findThread? 0).map (fun t => t.status) =
         some (.thrown (.ext (.exObj "java/lang/IllegalStateException" "overwritable-failed"))) ∧
       (sEnd.findThread? 1).map (fun t => t.status) = some (.returned .unit) := by
-  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
+  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
 
 /-- `SnapshotMutableStateImpl.<init>`: stores `policy` and initializes record list for both
 global and nested snapshots. -/
@@ -1339,6 +1674,96 @@ theorem scDrfSnapshotMutableStateImpl_mergeRecords :
           (mkMergeHeap .structuralPolicy "a" "b")) =
         some (.null, endSt)) := by
   exact ⟨⟨_, rfl⟩, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl⟩⟩
+
+/-- All 8 lifted methods of `SnapshotMutableStateImpl$StateStateRecord`:
+`<init>(J, Object)`, `assign(StateRecord)`, `create()`, `create(J)`, `getValue()`, `setValue(Object)`,
+bridge `create() : StateRecord`, and bridge `create(J) : StateRecord`. -/
+theorem scDrfStateStateRecord_allMethods (sid newSid : UInt64) (s1 s2 : String) :
+    let hRec : JvmHeap ScSnapExt :=
+      let (_, j0) := ({} : JvmHeap ScSnapExt).alloc
+        (.instance "androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord"
+          [("snapshotId", .i64 sid), ("value", .str s1), ("next", .null)])
+      let (_, j1) := j0.alloc
+        (.instance "androidx/compose/runtime/SnapshotMutableStateImpl$StateStateRecord"
+          [("snapshotId", .i64 newSid), ("value", .str s2), ("next", .null)])
+      j1
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 12 SnapshotMutableStateImpl_StateStateRecord_init_prog 0
+        SnapshotMutableStateImpl_StateStateRecord_init_prog
+        (scSnapInitState [(0, .heapRef 0), (1, .i64 newSid), (3, .str s2)] {} hRec) =
+        some (.unit, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 0 "snapshotId" = some (.i64 newSid) ∧
+      scSnapGetField? endSt.jvmHeap 0 "value" = some (.str s2)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 16 SnapshotMutableStateImpl_StateStateRecord_assign_prog 0
+        SnapshotMutableStateImpl_StateStateRecord_assign_prog
+        (scSnapInitState [(0, .heapRef 0), (1, .heapRef 1)] {} hRec) = some (.unit, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 0 "value" = some (.str s2)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 16 SnapshotMutableStateImpl_StateStateRecord_create_prog 0
+        SnapshotMutableStateImpl_StateStateRecord_create_prog
+        (scSnapInitState [(0, .heapRef 0)] { currentSnapshotId := newSid } hRec) =
+        some (.heapRef 2, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 2 "snapshotId" = some (.i64 newSid) ∧
+      scSnapGetField? endSt.jvmHeap 2 "value" = some (.str s1)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 16 SnapshotMutableStateImpl_StateStateRecord_create_1_prog 0
+        SnapshotMutableStateImpl_StateStateRecord_create_1_prog
+        (scSnapInitState [(0, .heapRef 0), (1, .i64 newSid)] {} hRec) =
+        some (.heapRef 2, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 2 "snapshotId" = some (.i64 newSid) ∧
+      scSnapGetField? endSt.jvmHeap 2 "value" = some (.str s1)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 8 SnapshotMutableStateImpl_StateStateRecord_getValue_prog 0
+        SnapshotMutableStateImpl_StateStateRecord_getValue_prog
+        (scSnapInitState [(0, .heapRef 0)] {} hRec) = some (.str s1, endSt)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 8 SnapshotMutableStateImpl_StateStateRecord_setValue_prog 0
+        SnapshotMutableStateImpl_StateStateRecord_setValue_prog
+        (scSnapInitState [(0, .heapRef 0), (1, .str s2)] {} hRec) = some (.unit, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 0 "value" = some (.str s2)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 12 SnapshotMutableStateImpl_StateStateRecord_create_2_prog 0
+        SnapshotMutableStateImpl_StateStateRecord_create_2_prog
+        (scSnapInitState [(0, .heapRef 0)] { currentSnapshotId := newSid } hRec) =
+        some (.heapRef 2, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 2 "snapshotId" = some (.i64 newSid) ∧
+      scSnapGetField? endSt.jvmHeap 2 "value" = some (.str s1)) ∧
+    (∃ endSt,
+      Jvm.runJvmResFast scSnapHooks 12 SnapshotMutableStateImpl_StateStateRecord_create_3_prog 0
+        SnapshotMutableStateImpl_StateStateRecord_create_3_prog
+        (scSnapInitState [(0, .heapRef 0), (1, .i64 newSid)] {} hRec) =
+        some (.heapRef 2, endSt) ∧
+      scSnapGetField? endSt.jvmHeap 2 "snapshotId" = some (.i64 newSid) ∧
+      scSnapGetField? endSt.jvmHeap 2 "value" = some (.str s1)) := by
+  refine ⟨⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩,
+    ⟨_, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩, ⟨_, rfl, rfl, rfl⟩⟩
+
+/-- Honest SC-DRF race witness for `StateStateRecord.setValue`:
+two threads invoking `StateStateRecord_setValue_prog` concurrently WITHOUT holding
+`SnapshotKt.getLock()` genuinely trigger `MtStepOutcome.dataRace 1 1 "value"`. -/
+theorem scDrfStateStateRecord_setValue_unsynchronized_races :
+    Jvm.Concurrency.runMtBursts scSnapHooks scSnapSyncHook scSnapThrowHook
+      [(0, 4), (1, 3)]
+      { threads := [
+          { id := 0
+            pc := 0
+            prog := SnapshotMutableStateImpl_StateStateRecord_setValue_prog
+            locals := mkThreadLocals [(0, .heapRef 1), (1, .str "v1")]
+            clock := [(0, 1)]
+            status := .running },
+          { id := 1
+            pc := 0
+            prog := SnapshotMutableStateImpl_StateStateRecord_setValue_prog
+            locals := mkThreadLocals [(0, .heapRef 1), (1, .str "v2")]
+            clock := [(1, 1)]
+            status := .running },
+        ]
+        heap := { lockAddr := 0 }
+        jvmHeap := scSnapObjStateHeap (.str "init")
+        volatileFields := ExternalDeps.KotlinJvmBytecode.volatileFields
+        finalFields := ExternalDeps.KotlinJvmBytecode.finalFields } = .dataRace 1 1 "value" := by
+  rfl
 
 /-! ## Part 3: `SnapshotIdSet` (20 methods) -/
 

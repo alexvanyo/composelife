@@ -3,11 +3,11 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 0
+#   project-closed-world: 2
 #   project-cross-module: 0
 #   dependency-verified:  0
 #   external-runtime:     1
-#   total-hooked:         1
+#   total-hooked:         3
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -15,6 +15,8 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/scopes/UiGraphArguments getClipboard ()Landroidx/compose/ui/platform/Clipboard; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/scopes/UiGraphArguments getWindowState ()Landroidx/compose/ui/window/WindowState; [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
 

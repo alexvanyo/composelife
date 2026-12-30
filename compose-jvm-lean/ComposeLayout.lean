@@ -316,8 +316,12 @@ def layoutNode (oracle : TextMetricsOracle) (dir : LayoutDir) (c : Constraints) 
         let (rawPlaced, totalW, maxH) := placeRowChildren oracle dir looseC spacing 0 children
         let rowSz := effC.constrain { width := totalW, height := maxH }
         let alignedChildren := rawPlaced.map fun p =>
+          let dx :=
+            match dir with
+            | .ltr => 0
+            | .rtl => rowSz.width - p.boundsInRoot.left - p.boundsInRoot.right
           let dy := align1D vAlign p.boundsInRoot.height rowSz.height
-          p.translate { x := 0, y := dy }
+          p.translate { x := dx, y := dy }
         { tag := tag
           boundsInRoot := LayoutRect.ofOriginSize { x := 0, y := 0 } rowSz
           zIndex := z
@@ -325,8 +329,12 @@ def layoutNode (oracle : TextMetricsOracle) (dir : LayoutDir) (c : Constraints) 
       | .column spacing hAlign =>
         let (rawPlaced, maxW, totalH) := placeColumnChildren oracle dir looseC spacing 0 children
         let colSz := effC.constrain { width := maxW, height := totalH }
+        let effH :=
+          match dir with
+          | .ltr => hAlign
+          | .rtl => mirrorAxisAlign hAlign
         let alignedChildren := rawPlaced.map fun p =>
-          let dx := align1D hAlign p.boundsInRoot.width colSz.width
+          let dx := align1D effH p.boundsInRoot.width colSz.width
           p.translate { x := dx, y := 0 }
         { tag := tag
           boundsInRoot := LayoutRect.ofOriginSize { x := 0, y := 0 } colSz

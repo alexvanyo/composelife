@@ -15,6 +15,7 @@
  -/
 
 import Jvm
+import ComposeLife.Updatable.Contract
 
 namespace DesktopApp.JvmVerification
 

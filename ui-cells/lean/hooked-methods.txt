@@ -3,11 +3,11 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 10
-#   project-cross-module: 75
+#   project-closed-world: 24
+#   project-cross-module: 67
 #   dependency-verified:  96
 #   external-runtime:     323
-#   total-hooked:         504
+#   total-hooked:         510
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -17,20 +17,30 @@
 [project-closed-world]
 invokeinterface com/alexvanyo/composelife/model/GameOfLifeState getCellState ()Lcom/alexvanyo/composelife/model/CellState; [closed-world: 3/3 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/model/MutableGameOfLifeState getCellState ()Lcom/alexvanyo/composelife/model/CellState; [closed-world: 2/2 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder getPreferences ()Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences; [closed-world: 2/2 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getInfo ()Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo; [closed-world: 2/2 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getSessionValue ()Lcom/alexvanyo/composelife/sessionvalue/SessionValue; [closed-world: 2/2 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/cells/CellWindowInteractionState getViewportInteractionConfig ()Lcom/alexvanyo/composelife/ui/cells/ViewportInteractionConfig; [closed-world: 2/2 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/cells/CellWindowUiState getCellWindowInteractionState ()Lcom/alexvanyo/composelife/ui/cells/CellWindowInteractionState; [closed-world: 3/3 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/cells/CellWindowUiState getGameOfLifeState ()Lcom/alexvanyo/composelife/model/GameOfLifeState; [closed-world: 3/3 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/cells/CellWindowViewportState getCellWindowViewport ()Lcom/alexvanyo/composelife/ui/cells/CellWindowViewport; [closed-world: 2/2 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/ui/cells/MutableCellStateDropStateHolder getCellStateDropState ()Lcom/alexvanyo/composelife/ui/cells/CellStateDropState; [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/cells/MutableCellWindowInteractionState getSelectionSessionState ()Lcom/alexvanyo/composelife/sessionvalue/SessionValue; [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/cells/MutableCellWindowInteractionState setSelectionSessionState (Lcom/alexvanyo/composelife/sessionvalue/SessionValue;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportState getCellWindowViewport ()Lcom/alexvanyo/composelife/ui/cells/CellWindowViewport; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportState setCellWindowViewport (Lcom/alexvanyo/composelife/ui/cells/CellWindowViewport;)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportState setOffset-k-4lQ0M (J)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/ui/cells/MutableCellWindowViewportState setScale (F)V [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/ui/cells/TrackingCellWindowViewportState calculateCellWindowViewport-0AR0LA0 (FFJ)Lcom/alexvanyo/composelife/ui/cells/CellWindowViewport; [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/cells/ViewportInteractionConfig getSyncableMutableCellWindowViewportStates ()Ljava/util/List; [closed-world: 3/3 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/util/DraggableAnchors2D positionOf-tuRUvjQ (Ljava/lang/Object;)J [closed-world: 2/2 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/ui/util/WindowShape getPath ()Landroidx/compose/ui/graphics/Path; [closed-world: 1/1 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellState getAliveCells ()Ljava/util/Set; [closed-world: 3/3 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellState getAliveCellsInWindow-buPXSGY (Landroidx/compose/ui/unit/IntRect;)Ljava/lang/Iterable; [closed-world: 3/3 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellState getBoundingBox-wpbbTek ()Landroidx/compose/ui/unit/IntRect; [closed-world: 3/3 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/model/CellState hashCode ()I [closed-world: 3/3 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/preferences/LoadedComposeLifePreferencesHolder getPreferences ()Lcom/alexvanyo/composelife/preferences/LoadedComposeLifePreferences; [verified-in:preferences, lean-dep]
-invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getInfo ()Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo; [verified-in:session-value, lean-dep]
-invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getSessionValue ()Lcom/alexvanyo/composelife/sessionvalue/SessionValue; [verified-in:session-value, lean-dep]
-invokeinterface com/alexvanyo/composelife/ui/util/WindowShape getPath ()Landroidx/compose/ui/graphics/Path; [verified-in:ui-common, lean-dep]
 invokespecial com/alexvanyo/composelife/geometry/LineSegmentPath <init> (Ljava/util/List;)V [verified-in:geometry, lean-dep]
 invokespecial com/alexvanyo/composelife/imageloader/di/FetcherFactoryWithType <init> (Lkotlin/reflect/KClass;Lcoil3/fetch/Fetcher$Factory;)V [verified-in:image-loader, lean-dep]
 invokespecial com/alexvanyo/composelife/imageloader/di/KeyerWithType <init> (Lkotlin/reflect/KClass;Lcoil3/key/Keyer;)V [verified-in:image-loader, lean-dep]
@@ -75,10 +85,6 @@ invokestatic com/alexvanyo/composelife/ui/util/CustomDragGestureDetectorKt detec
 invokestatic com/alexvanyo/composelife/ui/util/CustomDragGestureDetectorKt detectDragGestures$default (Landroidx/compose/ui/input/pointer/PointerInputScope;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object; [verified-in:ui-common, lean-dep]
 invokestatic com/alexvanyo/composelife/ui/util/CustomTransformGestureDetectorKt detectTransformGestures$default (Landroidx/compose/ui/input/pointer/PointerInputScope;ZLjava/util/Set;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object; [verified-in:ui-common, lean-dep]
 invokestatic com/alexvanyo/composelife/ui/util/LocalWindowShape_nonAndroidKt currentWindowShape (Landroidx/compose/runtime/Composer;I)Lcom/alexvanyo/composelife/ui/util/WindowShape; [verified-in:ui-common, lean-dep]
-invokevirtual com/alexvanyo/composelife/model/CellState getAliveCells ()Ljava/util/Set; [verified-in:algorithm, lean-dep]
-invokevirtual com/alexvanyo/composelife/model/CellState getAliveCellsInWindow-buPXSGY (Landroidx/compose/ui/unit/IntRect;)Ljava/lang/Iterable; [verified-in:algorithm, lean-dep]
-invokevirtual com/alexvanyo/composelife/model/CellState getBoundingBox-wpbbTek ()Landroidx/compose/ui/unit/IntRect; [verified-in:algorithm, lean-dep]
-invokevirtual com/alexvanyo/composelife/model/CellState hashCode ()I [verified-in:algorithm, lean-dep]
 invokevirtual com/alexvanyo/composelife/model/CellStateParser parseCellState (Landroidx/compose/ui/draganddrop/DragData;Lkotlin/coroutines/Continuation;)Ljava/lang/Object; [verified-in:algorithm, lean-dep]
 invokevirtual com/alexvanyo/composelife/model/CellWindow unbox-impl ()Landroidx/compose/ui/unit/IntRect; [verified-in:algorithm, lean-dep]
 invokevirtual com/alexvanyo/composelife/model/DeserializationResult$Successful getCellState ()Lcom/alexvanyo/composelife/model/CellState; [verified-in:algorithm, lean-dep]

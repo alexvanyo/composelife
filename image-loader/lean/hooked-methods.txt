@@ -3,10 +3,10 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 0
-#   project-cross-module: 2
-#   dependency-verified:  4
-#   external-runtime:     34
+#   project-closed-world: 2
+#   project-cross-module: 0
+#   dependency-verified:  5
+#   external-runtime:     33
 #   total-hooked:         40
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
@@ -15,16 +15,17 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getIO ()Lkotlin/coroutines/CoroutineContext; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getMainImmediate ()Lkotlin/coroutines/CoroutineContext; [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getIO ()Lkotlin/coroutines/CoroutineContext; [verified-in:dispatchers, lean-dep]
-invokeinterface com/alexvanyo/composelife/dispatchers/ComposeLifeDispatchers getMainImmediate ()Lkotlin/coroutines/CoroutineContext; [verified-in:dispatchers, lean-dep]
 
 [dependency-verified]
 invokespecial kotlin/KotlinNothingValueException <init> ()V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/ResultKt throwOnFailure (Ljava/lang/Object;)V [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/TuplesKt to (Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/Pair; [verified-in:lean-external-deps, lean-dep]
 invokestatic kotlin/coroutines/intrinsics/IntrinsicsKt getCOROUTINE_SUSPENDED ()Ljava/lang/Object; [verified-in:lean-external-deps, lean-dep]
+invokevirtual dev/zacsweers/metro/internal/DoubleCheck$Companion lazy (Ldev/zacsweers/metro/Provider;)Lkotlin/Lazy; [verified-in:lean-external-deps, lean-dep]
 
 [external-runtime]
 invokeinterface coil3/ImageLoader shutdown ()V
@@ -59,5 +60,4 @@ invokevirtual coil3/disk/DiskCache$Builder cleanupCoroutineContext (Lkotlin/coro
 invokevirtual coil3/disk/DiskCache$Builder directory (Lokio/Path;)Lcoil3/disk/DiskCache$Builder;
 invokevirtual coil3/disk/DiskCache$Builder fileSystem (Lokio/FileSystem;)Lcoil3/disk/DiskCache$Builder;
 invokevirtual coil3/memory/MemoryCache$Builder build ()Lcoil3/memory/MemoryCache;
-invokevirtual dev/zacsweers/metro/internal/DoubleCheck$Companion lazy (Ldev/zacsweers/metro/Provider;)Lkotlin/Lazy;
 invokevirtual okio/Path resolve (Ljava/lang/String;)Lokio/Path;

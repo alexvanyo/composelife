@@ -50,9 +50,16 @@ import collections
 import dataclasses
 import pathlib
 import re
+import struct
 import sys
+import zipfile
 
 PROJECT_PREFIX = "com/alexvanyo/composelife/"
+
+ACC_PRIVATE = 0x0002
+ACC_FINAL = 0x0010
+ACC_INTERFACE = 0x0200
+ACC_ABSTRACT = 0x0400
 
 LEAN_STR = r'"((?:[^"\\]|\\.)*)"'
 
@@ -401,14 +408,172 @@ def parse_bytecode_invokes(bytecode_dir: pathlib.Path) -> tuple[set[CallSite], d
     return sites, callers
 
 
+@dataclasses.dataclass(frozen=True)
+class ClassFileMeta:
+    name: str
+    access_flags: int
+    super_name: str | None
+    methods: dict[tuple[str, str], int]
+
+    @property
+    def is_final_concrete(self) -> bool:
+        return (self.access_flags & ACC_FINAL) != 0 and (
+            self.access_flags & (ACC_ABSTRACT | ACC_INTERFACE)
+        ) == 0
+
+
+def parse_class_file_meta(data: bytes) -> ClassFileMeta | None:
+    """Parse minimal JVM class access flags, superclass, and method access flags."""
+    if len(data) < 10 or struct.unpack_from(">I", data, 0)[0] != 0xCAFEBABE:
+        return None
+    cp_count = struct.unpack_from(">H", data, 8)[0]
+    pos = 10
+    utf8: dict[int, str] = {}
+    cls_pool: dict[int, int] = {}
+    idx = 1
+    while idx < cp_count:
+        tag = data[pos]
+        pos += 1
+        if tag == 1:  # CONSTANT_Utf8
+            length = struct.unpack_from(">H", data, pos)[0]
+            pos += 2
+            utf8[idx] = data[pos : pos + length].decode("utf-8", errors="replace")
+            pos += length
+            idx += 1
+        elif tag in (3, 4):  # Integer, Float
+            pos += 4
+            idx += 1
+        elif tag in (5, 6):  # Long, Double
+            pos += 8
+            idx += 2
+        elif tag == 7:  # Class
+            cls_pool[idx] = struct.unpack_from(">H", data, pos)[0]
+            pos += 2
+            idx += 1
+        elif tag in (8, 16, 19, 20):  # String, MethodType, Module, Package
+            pos += 2
+            idx += 1
+        elif tag in (9, 10, 11, 12, 17, 18):  # Fieldref..InvokeDynamic
+            pos += 4
+            idx += 1
+        elif tag == 15:  # MethodHandle
+            pos += 3
+            idx += 1
+        else:
+            return None
+    acc_flags, this_idx, super_idx = struct.unpack_from(">HHH", data, pos)
+    pos += 6
+    this_name = utf8.get(cls_pool.get(this_idx, -1), "")
+    super_name = utf8.get(cls_pool.get(super_idx, -1), "") if super_idx else None
+    iface_count = struct.unpack_from(">H", data, pos)[0]
+    pos += 2 + iface_count * 2
+    fields_count = struct.unpack_from(">H", data, pos)[0]
+    pos += 2
+    for _ in range(fields_count):
+        pos += 6
+        attr_count = struct.unpack_from(">H", data, pos)[0]
+        pos += 2
+        for _ in range(attr_count):
+            attr_len = struct.unpack_from(">I", data, pos + 2)[0]
+            pos += 6 + attr_len
+    methods_count = struct.unpack_from(">H", data, pos)[0]
+    pos += 2
+    methods: dict[tuple[str, str], int] = {}
+    for _ in range(methods_count):
+        m_acc, m_name_idx, m_desc_idx, attr_count = struct.unpack_from(">HHHH", data, pos)
+        pos += 8
+        for _ in range(attr_count):
+            attr_len = struct.unpack_from(">I", data, pos + 2)[0]
+            pos += 6 + attr_len
+        methods[(utf8.get(m_name_idx, ""), utf8.get(m_desc_idx, ""))] = m_acc
+    return ClassFileMeta(
+        name=this_name,
+        access_flags=acc_flags,
+        super_name=super_name,
+        methods=methods,
+    )
+
+
+class ProjectClassMetaCache:
+    """Lazy, cached loader for compiled first-party JVM `.class` metadata."""
+
+    def __init__(self, all_modules: dict[str, ModuleLeanConfig]) -> None:
+        self._all_modules = all_modules
+        self._class_to_modules: dict[str, list[ModuleLeanConfig]] = collections.defaultdict(list)
+        for mod in all_modules.values():
+            for cls in mod.lifted_classes:
+                self._class_to_modules[cls].append(mod)
+        self._cache: dict[str, ClassFileMeta | None] = {}
+
+    def _read_from_module(self, mod: ModuleLeanConfig, cls: str) -> ClassFileMeta | None:
+        mod_dir = mod.build_file.parent
+        for sub in ("build/classes/kotlin/desktop/main", "build/classes/kotlin/jvm/main"):
+            cf = mod_dir / sub / f"{cls}.class"
+            if cf.is_file():
+                return parse_class_file_meta(cf.read_bytes())
+        libs_dir = mod_dir / "build/libs"
+        if libs_dir.is_dir():
+            entry_name = f"{cls}.class"
+            for jar_path in sorted(libs_dir.glob("*.jar")):
+                name_lower = jar_path.name.lower()
+                if "test" in name_lower or "sources" in name_lower or "javadoc" in name_lower:
+                    continue
+                try:
+                    with zipfile.ZipFile(jar_path) as zf:
+                        if entry_name in zf.namelist():
+                            return parse_class_file_meta(zf.read(entry_name))
+                except (zipfile.BadZipFile, OSError):
+                    continue
+        return None
+
+    def get(self, cls: str) -> ClassFileMeta | None:
+        if cls in self._cache:
+            return self._cache[cls]
+        meta: ClassFileMeta | None = None
+        for mod in self._class_to_modules.get(cls, ()):
+            meta = self._read_from_module(mod, cls)
+            if meta is not None:
+                break
+        if meta is None:
+            for mod in self._all_modules.values():
+                meta = self._read_from_module(mod, cls)
+                if meta is not None:
+                    break
+        self._cache[cls] = meta
+        return meta
+
+    def find_final_first_party_declarer(self, cls: str, method: str, desc: str) -> str | None:
+        """Walk first-party superclasses of `cls`; return the class declaring `(method, desc)` as
+        concrete `ACC_FINAL` or `ACC_PRIVATE`, or `None` if abstract, overridable, external, or unknown."""
+        seen: set[str] = set()
+        cur: str | None = cls
+        while cur is not None and cur.startswith(PROJECT_PREFIX) and cur not in seen:
+            seen.add(cur)
+            meta = self.get(cur)
+            if meta is None:
+                return None
+            if (meta.access_flags & ACC_INTERFACE) != 0:
+                return None
+            m_acc = meta.methods.get((method, desc))
+            if m_acc is not None:
+                if (m_acc & ACC_ABSTRACT) == 0 and (m_acc & (ACC_FINAL | ACC_PRIVATE)) != 0:
+                    return cur
+                return None
+            cur = meta.super_name
+        return None
+
+
 def audit_module(
     cfg: ModuleLeanConfig,
     all_modules: dict[str, ModuleLeanConfig],
     generic_handlers: set[tuple[str, str, str, str | None]],
     closed_world_manifest: dict[str, tuple[str, ...]],
     bytecode_dir: pathlib.Path,
+    class_meta_cache: ProjectClassMetaCache | None = None,
 ) -> ModuleAuditResult:
     sites, callers = parse_bytecode_invokes(bytecode_dir)
+    if class_meta_cache is None:
+        class_meta_cache = ProjectClassMetaCache(all_modules)
 
     class_to_modules: dict[str, list[ModuleLeanConfig]] = collections.defaultdict(list)
     dep_class_to_modules: dict[str, list[ModuleLeanConfig]] = collections.defaultdict(list)
@@ -431,12 +596,6 @@ def audit_module(
     external_runtime: set[CallSite] = set()
 
     for site in sites:
-        if site.cls in cfg.all_lifted_classes() and not is_unlifted(
-            cfg.unlifted_methods, site.cls, site.method, site.desc
-        ):
-            self_lifted.add(site)
-            continue
-
         if (site.kind, site.cls, site.method, site.desc) in generic_handlers or (
             site.kind,
             site.cls,
@@ -444,6 +603,65 @@ def audit_module(
             None,
         ) in generic_handlers:
             jvm_lean_generic.add(site)
+            continue
+
+        # Dynamic dispatch via `invokeinterface` on a first-party interface cannot be discharged
+        # by lifting the interface `.class` alone (whether in the same module or cross-module):
+        # every concrete runtime implementation on `:desktop-app`'s classpath must be manifested
+        # in `ClosedWorld.lean` and lifted in its owning Gradle module.
+        if site.kind == "invokeinterface" and site.cls.startswith(PROJECT_PREFIX):
+            cw_impls = closed_world_manifest.get(site.cls)
+            if cw_impls and all(impl.split("#", 1)[0] in all_lifted_project_classes for impl in cw_impls):
+                project_closed_world[site] = cw_impls
+            else:
+                project_unverified.add(site)
+            continue
+
+        # Dynamic dispatch via `invokevirtual` on a first-party abstract or non-final class cannot
+        # be discharged by lifting the superclass `.class` alone unless the resolved method is a
+        # concrete `ACC_FINAL`/`ACC_PRIVATE` method declared on a lifted first-party class (which
+        # the JVM forbids subclasses from overriding). All abstract, open/overridable, or
+        # externally inherited virtual calls must be guarded via `ClosedWorld.lean`.
+        if site.kind == "invokevirtual" and site.cls.startswith(PROJECT_PREFIX):
+            meta = class_meta_cache.get(site.cls)
+            is_polymorphic_receiver = (meta is not None and not meta.is_final_concrete) or (
+                meta is None and site.cls in closed_world_manifest
+            )
+            if is_polymorphic_receiver:
+                final_declarer = class_meta_cache.find_final_first_party_declarer(
+                    site.cls, site.method, site.desc
+                )
+                if final_declarer is None:
+                    cw_impls = closed_world_manifest.get(site.cls)
+                    if cw_impls and all(
+                        impl.split("#", 1)[0] in all_lifted_project_classes for impl in cw_impls
+                    ):
+                        project_closed_world[site] = cw_impls
+                    else:
+                        project_unverified.add(site)
+                    continue
+                if final_declarer in cfg.all_lifted_classes() and not is_unlifted(
+                    cfg.unlifted_methods, final_declarer, site.method, site.desc
+                ):
+                    self_lifted.add(site)
+                    continue
+                other_owners = sorted(
+                    other.module_id
+                    for other in class_to_modules.get(final_declarer, [])
+                    if other.module_id != cfg.module_id
+                    and not is_unlifted(other.unlifted_methods, final_declarer, site.method, site.desc)
+                )
+                if other_owners:
+                    has_dep = any(owner in cfg.lean_deps for owner in other_owners)
+                    project_cross_module[site] = (tuple(other_owners), has_dep)
+                else:
+                    project_unverified.add(site)
+                continue
+
+        if site.cls in cfg.all_lifted_classes() and not is_unlifted(
+            cfg.unlifted_methods, site.cls, site.method, site.desc
+        ):
+            self_lifted.add(site)
             continue
 
         if site.cls.startswith(PROJECT_PREFIX):
@@ -838,6 +1056,7 @@ def main() -> int:
     generic_handlers = parse_jvm_lean_generic_handlers(semantics_file)
     all_modules = discover_lean_modules(repo_root)
     closed_world_manifest = parse_closed_world_manifest(repo_root)
+    class_meta_cache = ProjectClassMetaCache(all_modules)
 
     if args.check_module:
         module_id = args.check_module.lstrip(":").replace(":", "/")
@@ -851,7 +1070,9 @@ def main() -> int:
             else repo_root / module_id / "build/generated/lean/jvm"
         )
         baseline_path = args.baseline.resolve() if args.baseline else cfg.lean_dir / "hooked-methods.txt"
-        result = audit_module(cfg, all_modules, generic_handlers, closed_world_manifest, bytecode_dir)
+        result = audit_module(
+            cfg, all_modules, generic_handlers, closed_world_manifest, bytecode_dir, class_meta_cache
+        )
         expected = render_module_baseline(result)
         if not baseline_path.is_file():
             print(
@@ -868,7 +1089,7 @@ def main() -> int:
             print(
                 f"ERROR {cfg.gradle_path}: {len(result.project_unverified)} project-unverified hook(s) found "
                 "(policy requires project-unverified == 0 across all Lean modules):\n"
-                + "\n".join(f"  - {s.format()}" for s in result.project_unverified)
+                + "\n".join(f"  - {s.format_base()}" for s in sorted(result.project_unverified, key=lambda x: x.key()))
                 + "\nLift and verify each first-party class in its owning Gradle module's `lean` block "
                 "(1:1 Gradle-to-Lean module alignment), or register all concrete runtime implementations in "
                 "`desktop-app/lean/ComposeLife/DesktopApp/ClosedWorld.lean` for interfaces/abstract classes.",
@@ -888,7 +1109,11 @@ def main() -> int:
     results: list[ModuleAuditResult] = []
     for module_id, cfg in all_modules.items():
         bytecode_dir = repo_root / module_id / "build/generated/lean/jvm"
-        results.append(audit_module(cfg, all_modules, generic_handlers, closed_world_manifest, bytecode_dir))
+        results.append(
+            audit_module(
+                cfg, all_modules, generic_handlers, closed_world_manifest, bytecode_dir, class_meta_cache
+            )
+        )
 
     dashboard_path = repo_root / "docs/lean-hooked-methods.md"
     dashboard_md = render_dashboard_markdown(results, closed_world_manifest)
@@ -930,7 +1155,7 @@ def main() -> int:
             print(
                 f"ERROR {r.config.gradle_path}: {len(r.project_unverified)} project-unverified hook(s) found "
                 "(policy requires project-unverified == 0 across all Lean modules):\n"
-                + "\n".join(f"  - {s.format()}" for s in r.project_unverified),
+                + "\n".join(f"  - {s.format_base()}" for s in sorted(r.project_unverified, key=lambda x: x.key())),
                 file=sys.stderr,
             )
             failures += 1

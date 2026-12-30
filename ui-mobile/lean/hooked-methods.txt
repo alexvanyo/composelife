@@ -3,8 +3,8 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 16
-#   project-cross-module: 23
+#   project-closed-world: 19
+#   project-cross-module: 20
 #   dependency-verified:  51
 #   external-runtime:     231
 #   total-hooked:         321
@@ -15,7 +15,10 @@
 [project-unverified]
 
 [project-closed-world]
+invokeinterface com/alexvanyo/composelife/navigation3/scene/SceneStrategy calculateScene (Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategyScope;Ljava/util/List;)Landroidx/navigation3/scene/Scene; [closed-world: 4/4 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/preferences/di/ComposeLifePreferencesProvider getComposeLifePreferences ()Lcom/alexvanyo/composelife/preferences/ComposeLifePreferences; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getInfo ()Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo; [closed-world: 2/2 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getSessionValue ()Lcom/alexvanyo/composelife/sessionvalue/SessionValue; [closed-world: 2/2 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/mobile/component/DetailEntry isDetailVisible ()Z [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/mobile/component/DialogableEntry isDialog ()Z [closed-world: 3/3 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/ui/mobile/component/DropdownOption getDisplayText ()Lcom/alexvanyo/composelife/parameterizedstring/ParameterizedString; [closed-world: 13/13 impls verified in :desktop-app]
@@ -33,9 +36,6 @@ invokeinterface com/alexvanyo/composelife/ui/mobile/component/SliderBijection va
 invokeinterface com/alexvanyo/composelife/ui/util/SealedEnumMeasurePolicy measure-3p2s80s (Landroidx/compose/ui/layout/MeasureScope;Ljava/util/Map;J)Landroidx/compose/ui/layout/MeasureResult; [closed-world: 3/3 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/navigation3/scene/SceneStrategy calculateScene (Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategyScope;Ljava/util/List;)Landroidx/navigation3/scene/Scene; [verified-in:navigation, lean-dep]
-invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getInfo ()Lcom/alexvanyo/composelife/sessionvalue/LocalSessionInfo; [verified-in:session-value, lean-dep]
-invokeinterface com/alexvanyo/composelife/sessionvalue/SessionValueHolder getSessionValue ()Lcom/alexvanyo/composelife/sessionvalue/SessionValue; [verified-in:session-value, lean-dep]
 invokespecial com/alexvanyo/composelife/navigation3/scene/SceneStrategy then (Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy;)Lcom/alexvanyo/composelife/navigation3/scene/SceneStrategy; [verified-in:navigation, lean-dep]
 invokespecial com/alexvanyo/composelife/sessionvalue/SessionValue <init> (Lkotlin/uuid/Uuid;Lkotlin/uuid/Uuid;Ljava/lang/Object;)V [verified-in:session-value, lean-dep]
 invokespecial com/alexvanyo/composelife/ui/util/TargetState$InProgress <init> (Ljava/lang/Object;Ljava/lang/Object;FLjava/lang/Object;)V [verified-in:ui-common, lean-dep]

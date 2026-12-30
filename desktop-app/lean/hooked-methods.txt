@@ -3,8 +3,8 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 13
-#   project-cross-module: 89
+#   project-closed-world: 14
+#   project-cross-module: 88
 #   dependency-verified:  19
 #   external-runtime:     56
 #   total-hooked:         177
@@ -22,6 +22,7 @@ invokeinterface com/alexvanyo/composelife/DesktopUiGraph close ()V [closed-world
 invokeinterface com/alexvanyo/composelife/DesktopUiGraph getComposeLifeAppUi ()Lcom/alexvanyo/composelife/ui/app/ComposeLifeAppUi; [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/DesktopUiGraph getUiUpdatables ()Ljava/util/Set; [closed-world: 1/1 impls verified in :desktop-app]
 invokeinterface com/alexvanyo/composelife/DesktopUiGraph$Factory create (Lcom/alexvanyo/composelife/scopes/UiGraphArguments;)Lcom/alexvanyo/composelife/DesktopUiGraph; [closed-world: 1/1 impls verified in :desktop-app]
+invokeinterface com/alexvanyo/composelife/updatable/Updatable update (Lkotlin/coroutines/Continuation;)Ljava/lang/Object; [closed-world: 8/8 impls verified in :desktop-app]
 invokespecial com/alexvanyo/composelife/DesktopApplicationGraph closeDriver (Lkotlin/Lazy;)V [closed-world: 1/1 impls verified in :desktop-app]
 invokespecial com/alexvanyo/composelife/DesktopApplicationGraph closeHttpClient (Lkotlin/Lazy;)V [closed-world: 1/1 impls verified in :desktop-app]
 invokespecial com/alexvanyo/composelife/DesktopApplicationGraph shutdownImageLoader (Lkotlin/Lazy;)V [closed-world: 1/1 impls verified in :desktop-app]
@@ -30,7 +31,6 @@ invokestatic com/alexvanyo/composelife/DesktopApplicationGraph access$closeHttpC
 invokestatic com/alexvanyo/composelife/DesktopApplicationGraph access$shutdownImageLoader$jd (Lcom/alexvanyo/composelife/DesktopApplicationGraph;Lkotlin/Lazy;)V [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
-invokeinterface com/alexvanyo/composelife/updatable/Updatable update (Lkotlin/coroutines/Continuation;)Ljava/lang/Object; [verified-in:updatable, lean-dep]
 invokestatic com/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithm$MetroFactory create (Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;)Lcom/alexvanyo/composelife/algorithm/ConfigurableGameOfLifeAlgorithm$MetroFactory; [verified-in:algorithm, lean-dep]
 invokestatic com/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm$MetroFactory$Companion create$default (Lcom/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm$MetroFactory$Companion;Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;ILjava/lang/Object;)Lcom/alexvanyo/composelife/algorithm/FlatLeanHashLifeAlgorithm$MetroFactory; [verified-in:algorithm, lean-dep]
 invokestatic com/alexvanyo/composelife/algorithm/HashLifeAlgorithm$MetroFactory$Companion create$default (Lcom/alexvanyo/composelife/algorithm/HashLifeAlgorithm$MetroFactory$Companion;Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;Ldev/zacsweers/metro/Provider;ILjava/lang/Object;)Lcom/alexvanyo/composelife/algorithm/HashLifeAlgorithm$MetroFactory; [verified-in:algorithm, lean-dep]

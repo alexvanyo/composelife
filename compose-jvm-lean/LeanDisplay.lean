@@ -80,25 +80,201 @@ def RGBA.blendSrcOver (src dst : RGBA) : RGBA :=
       b := blendChan src.b.toNat dst.b.toNat sa
       a := UInt8.ofNat (min 255 outA) }
 
-/-- Monotone piecewise-polynomial sRGB channel linearization scaled to `[0, 10000]`
-(exact 2.4-gamma approximation within `±1` of WCAG 2.1 sRGB transfer function). -/
+/-- Exact WCAG 2.1 sRGB channel linearization rounded to `[0, 10000]` (`±0.5` max error,
+    balanced O(log 256) lookup tree; for conservative interval-certified checks see
+    `ComposeJvm.M3Theme.wcagContrastExactMeets` in `M3ThemeSemantics.lean`). -/
 def srgbChannelLinear10000 (c : UInt8) : Nat :=
   let v := c.toNat
-  if v ≤ 10 then
-    -- c / 255 / 12.92 * 10000 ≈ v * 3
-    (v * 10000) / 3295
+  if v < 128 then
+    (if v < 64 then
+      (if v < 32 then
+        (if v < 16 then
+          (if v < 8 then
+            (if v < 4 then
+              (if v == 0 then 0 else if v == 1 then 3 else if v == 2 then 6 else 9)
+            else
+              (if v == 4 then 12 else if v == 5 then 15 else if v == 6 then 18 else 21))
+          else
+            (if v < 12 then
+              (if v == 8 then 24 else if v == 9 then 27 else if v == 10 then 30 else 33)
+            else
+              (if v == 12 then 37 else if v == 13 then 40 else if v == 14 then 44 else 48)))
+        else
+          (if v < 24 then
+            (if v < 20 then
+              (if v == 16 then 52 else if v == 17 then 56 else if v == 18 then 60 else 65)
+            else
+              (if v == 20 then 70 else if v == 21 then 75 else if v == 22 then 80 else 86))
+          else
+            (if v < 28 then
+              (if v == 24 then 91 else if v == 25 then 97 else if v == 26 then 103 else 110)
+            else
+              (if v == 28 then 116 else if v == 29 then 123 else if v == 30 then 130 else 137))))
+      else
+        (if v < 48 then
+          (if v < 40 then
+            (if v < 36 then
+              (if v == 32 then 144 else if v == 33 then 152 else if v == 34 then 160 else 168)
+            else
+              (if v == 36 then 176 else if v == 37 then 185 else if v == 38 then 194 else 203))
+          else
+            (if v < 44 then
+              (if v == 40 then 212 else if v == 41 then 222 else if v == 42 then 232 else 242)
+            else
+              (if v == 44 then 252 else if v == 45 then 262 else if v == 46 then 273 else 284)))
+        else
+          (if v < 56 then
+            (if v < 52 then
+              (if v == 48 then 296 else if v == 49 then 307 else if v == 50 then 319 else 331)
+            else
+              (if v == 52 then 343 else if v == 53 then 356 else if v == 54 then 369 else 382))
+          else
+            (if v < 60 then
+              (if v == 56 then 395 else if v == 57 then 409 else if v == 58 then 423 else 437)
+            else
+              (if v == 60 then 452 else if v == 61 then 467 else if v == 62 then 482 else 497)))))
+    else
+      (if v < 96 then
+        (if v < 80 then
+          (if v < 72 then
+            (if v < 68 then
+              (if v == 64 then 513 else if v == 65 then 529 else if v == 66 then 545 else 561)
+            else
+              (if v == 68 then 578 else if v == 69 then 595 else if v == 70 then 612 else 630))
+          else
+            (if v < 76 then
+              (if v == 72 then 648 else if v == 73 then 666 else if v == 74 then 685 else 704)
+            else
+              (if v == 76 then 723 else if v == 77 then 742 else if v == 78 then 762 else 782)))
+        else
+          (if v < 88 then
+            (if v < 84 then
+              (if v == 80 then 802 else if v == 81 then 823 else if v == 82 then 844 else 865)
+            else
+              (if v == 84 then 887 else if v == 85 then 908 else if v == 86 then 931 else 953))
+          else
+            (if v < 92 then
+              (if v == 88 then 976 else if v == 89 then 999 else if v == 90 then 1022 else 1046)
+            else
+              (if v == 92 then 1070 else if v == 93 then 1095 else if v == 94 then 1119 else 1144))))
+      else
+        (if v < 112 then
+          (if v < 104 then
+            (if v < 100 then
+              (if v == 96 then 1170 else if v == 97 then 1195 else if v == 98 then 1221 else 1248)
+            else
+              (if v == 100 then 1274 else if v == 101 then 1301 else if v == 102 then 1329 else 1356))
+          else
+            (if v < 108 then
+              (if v == 104 then 1384 else if v == 105 then 1413 else if v == 106 then 1441 else 1470)
+            else
+              (if v == 108 then 1500 else if v == 109 then 1529 else if v == 110 then 1559 else 1590)))
+        else
+          (if v < 120 then
+            (if v < 116 then
+              (if v == 112 then 1620 else if v == 113 then 1651 else if v == 114 then 1683 else 1714)
+            else
+              (if v == 116 then 1746 else if v == 117 then 1779 else if v == 118 then 1812 else 1845))
+          else
+            (if v < 124 then
+              (if v == 120 then 1878 else if v == 121 then 1912 else if v == 122 then 1946 else 1981)
+            else
+              (if v == 124 then 2016 else if v == 125 then 2051 else if v == 126 then 2086 else 2122))))))
   else
-    -- Quadratic/cubic blend matching ((v/255 + 0.055)/1.055)^2.4 * 10000
-    let x := v + 14  -- scaled by 255 (255 * 0.055 ≈ 14.025); denom = 269
-    let x2 := x * x
-    let x5 := x2 * x2 * x
-    -- Approximate x^2.4 via geometric interpolation between x^2 and x^3:
-    -- (x/269)^2.4 ≈ 0.6 * (x/269)^2 + 0.4 * (x/269)^3 is within 1.5% across [0,1];
-    -- we use the exact rational-power bound `x^2 * sqrt(x)` approximated cleanly:
-    let sq := (x2 * 10000) / (269 * 269)
-    let cu := (x2 * x * 10000) / (269 * 269 * 269)
-    let _ := x5
-    (sq * 6 + cu * 4) / 10
+    (if v < 192 then
+      (if v < 160 then
+        (if v < 144 then
+          (if v < 136 then
+            (if v < 132 then
+              (if v == 128 then 2159 else if v == 129 then 2195 else if v == 130 then 2232 else 2270)
+            else
+              (if v == 132 then 2307 else if v == 133 then 2346 else if v == 134 then 2384 else 2423))
+          else
+            (if v < 140 then
+              (if v == 136 then 2462 else if v == 137 then 2502 else if v == 138 then 2542 else 2582)
+            else
+              (if v == 140 then 2623 else if v == 141 then 2664 else if v == 142 then 2705 else 2747)))
+        else
+          (if v < 152 then
+            (if v < 148 then
+              (if v == 144 then 2789 else if v == 145 then 2831 else if v == 146 then 2874 else 2918)
+            else
+              (if v == 148 then 2961 else if v == 149 then 3005 else if v == 150 then 3050 else 3095))
+          else
+            (if v < 156 then
+              (if v == 152 then 3140 else if v == 153 then 3185 else if v == 154 then 3231 else 3278)
+            else
+              (if v == 156 then 3325 else if v == 157 then 3372 else if v == 158 then 3419 else 3467))))
+      else
+        (if v < 176 then
+          (if v < 168 then
+            (if v < 164 then
+              (if v == 160 then 3515 else if v == 161 then 3564 else if v == 162 then 3613 else 3663)
+            else
+              (if v == 164 then 3712 else if v == 165 then 3763 else if v == 166 then 3813 else 3864))
+          else
+            (if v < 172 then
+              (if v == 168 then 3916 else if v == 169 then 3968 else if v == 170 then 4020 else 4072)
+            else
+              (if v == 172 then 4125 else if v == 173 then 4179 else if v == 174 then 4233 else 4287)))
+        else
+          (if v < 184 then
+            (if v < 180 then
+              (if v == 176 then 4342 else if v == 177 then 4397 else if v == 178 then 4452 else 4508)
+            else
+              (if v == 180 then 4564 else if v == 181 then 4621 else if v == 182 then 4678 else 4735))
+          else
+            (if v < 188 then
+              (if v == 184 then 4793 else if v == 185 then 4851 else if v == 186 then 4910 else 4969)
+            else
+              (if v == 188 then 5029 else if v == 189 then 5089 else if v == 190 then 5149 else 5210)))))
+    else
+      (if v < 224 then
+        (if v < 208 then
+          (if v < 200 then
+            (if v < 196 then
+              (if v == 192 then 5271 else if v == 193 then 5333 else if v == 194 then 5395 else 5457)
+            else
+              (if v == 196 then 5520 else if v == 197 then 5583 else if v == 198 then 5647 else 5711))
+          else
+            (if v < 204 then
+              (if v == 200 then 5776 else if v == 201 then 5841 else if v == 202 then 5906 else 5972)
+            else
+              (if v == 204 then 6038 else if v == 205 then 6105 else if v == 206 then 6172 else 6240)))
+        else
+          (if v < 216 then
+            (if v < 212 then
+              (if v == 208 then 6308 else if v == 209 then 6376 else if v == 210 then 6445 else 6514)
+            else
+              (if v == 212 then 6584 else if v == 213 then 6654 else if v == 214 then 6724 else 6795))
+          else
+            (if v < 220 then
+              (if v == 216 then 6867 else if v == 217 then 6939 else if v == 218 then 7011 else 7084)
+            else
+              (if v == 220 then 7157 else if v == 221 then 7231 else if v == 222 then 7305 else 7379))))
+      else
+        (if v < 240 then
+          (if v < 232 then
+            (if v < 228 then
+              (if v == 224 then 7454 else if v == 225 then 7529 else if v == 226 then 7605 else 7682)
+            else
+              (if v == 228 then 7758 else if v == 229 then 7835 else if v == 230 then 7913 else 7991))
+          else
+            (if v < 236 then
+              (if v == 232 then 8070 else if v == 233 then 8148 else if v == 234 then 8228 else 8308)
+            else
+              (if v == 236 then 8388 else if v == 237 then 8469 else if v == 238 then 8550 else 8632)))
+        else
+          (if v < 248 then
+            (if v < 244 then
+              (if v == 240 then 8714 else if v == 241 then 8796 else if v == 242 then 8879 else 8963)
+            else
+              (if v == 244 then 9047 else if v == 245 then 9131 else if v == 246 then 9216 else 9301))
+          else
+            (if v < 252 then
+              (if v == 248 then 9387 else if v == 249 then 9473 else if v == 250 then 9560 else 9647)
+            else
+              (if v == 252 then 9734 else if v == 253 then 9823 else if v == 254 then 9911 else 10000))))))
 
 /-- Relative luminance scaled by `100,000,000` (`0` = black, `100,000,000` = white),
 using WCAG 2.1 / Rec. 709 weights `0.2126 R + 0.7152 G + 0.0722 B`. -/

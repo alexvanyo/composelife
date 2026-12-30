@@ -3,8 +3,8 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 0
-#   project-cross-module: 4
+#   project-closed-world: 1
+#   project-cross-module: 3
 #   dependency-verified:  7
 #   external-runtime:     24
 #   total-hooked:         35
@@ -15,12 +15,12 @@
 [project-unverified]
 
 [project-closed-world]
+invokevirtual com/alexvanyo/composelife/model/CellState offsetBy--gyyYBs (J)Lcom/alexvanyo/composelife/model/CellState; [closed-world: 3/3 impls verified in :desktop-app]
 
 [project-cross-module]
 invokestatic com/alexvanyo/composelife/model/CellStateKt emptyCellState ()Lcom/alexvanyo/composelife/model/CellState; [verified-in:algorithm, lean-dep]
 invokestatic com/alexvanyo/composelife/model/CellStateSerializationKt toCellState-aW-9-wM$default (Ljava/lang/String;JLcom/alexvanyo/composelife/model/FixedFormatCellStateSerializer;ZILjava/lang/Object;)Lcom/alexvanyo/composelife/model/CellState; [verified-in:algorithm, lean-dep]
 invokestatic com/alexvanyo/composelife/model/CellWindow constructor-impl (Landroidx/compose/ui/unit/IntRect;)Landroidx/compose/ui/unit/IntRect; [verified-in:algorithm, lean-dep]
-invokevirtual com/alexvanyo/composelife/model/CellState offsetBy--gyyYBs (J)Lcom/alexvanyo/composelife/model/CellState; [verified-in:algorithm, lean-dep]
 
 [dependency-verified]
 invokespecial androidx/compose/ui/unit/IntRect <init> (IIII)V [verified-in:lean-external-deps, lean-dep]

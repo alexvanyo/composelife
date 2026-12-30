@@ -3,11 +3,11 @@
 #
 # Summary:
 #   project-unverified:   0
-#   project-closed-world: 0
+#   project-closed-world: 2
 #   project-cross-module: 0
 #   dependency-verified:  3
 #   external-runtime:     46
-#   total-hooked:         49
+#   total-hooked:         51
 #
 # Do not edit by hand. After verifying classes or updating hooked calls, run:
 #   python3 script/audit-lean-hooks.py --update
@@ -15,6 +15,8 @@
 [project-unverified]
 
 [project-closed-world]
+invokevirtual com/alexvanyo/composelife/parameterizedstring/ParameterizedString getArgs$ComposeLife_parameterized_string ()Ljava/util/List; [closed-world: 1/1 impls verified in :desktop-app]
+invokevirtual com/alexvanyo/composelife/parameterizedstring/ParameterizedString hashCode ()I [closed-world: 1/1 impls verified in :desktop-app]
 
 [project-cross-module]
 

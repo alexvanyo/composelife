@@ -68,7 +68,7 @@ private inductive JvmExecKind where
 private inductive ExecOutcomeMode where
   | plain
   | withHandlers
-  | mtStepped
+  | mtStepped (scheduledTids : Array Nat)
   deriving DecidableEq
 
 open Lean in
@@ -881,15 +881,118 @@ private def handlersArgMatchesM (env : Environment) (progName : Name) (args : Ar
     else
       return false
 
+open Lean in
+private def extractListElements (e : Expr) : Option (Array Expr) :=
+  let rec go (cur : Expr) (acc : Array Expr) (fuel : Nat) : Option (Array Expr) :=
+    match fuel with
+    | 0 => none
+    | f + 1 =>
+      let cur := cur.consumeMData
+      if cur.isAppOfArity ``List.nil 1 then
+        some acc
+      else if cur.isAppOfArity ``List.cons 3 then
+        go (cur.getArg! 2) (acc.push (cur.getArg! 1)) f
+      else
+        none
+  go e #[] 100000
+
+open Lean in
+private def extractStrLit? (e : Expr) : Option String :=
+  match e.consumeMData with
+  | .lit (.strVal s) => some s
+  | _ => none
+
+open Lean in
+/-- Whether `progName` (short Lean name `s`) is listed in the sibling `synchronizedMethods`
+definition emitted by `script/jvm-bytecode2lean.py` in the same lifted bytecode module. -/
+private def isLiftedSynchronizedMethod (env : Environment) (progName : Name) : Bool :=
+  match progName with
+  | .str pre shortName =>
+    let syncName := Name.str pre "synchronizedMethods"
+    if env.getModuleIdxFor? syncName != env.getModuleIdxFor? progName then false
+    else
+      match env.find? syncName with
+      | some (.defnInfo info) =>
+        match extractListElements info.value with
+        | some elems => elems.any (fun el => extractStrLit? el == some shortName)
+        | none => false
+      | _ => false
+  | _ => false
+
 open Lean Meta in
-/-- Checks whether an `MtJvmState` thread entry starts at `pc = 0`, `.running`, with exact `progName`
-and exact companion `_handlers` (either directly or wrapped via `Jvm.Concurrency.wrapSynchronizedInstanceMethod`). -/
-private def mtThreadMatchesProgM (env : Environment) (thExpr : Expr) (progName : Name) : MetaM Bool := do
+/-- Checks that an `MtJvmState` argument uses the exact lifted `bytecodeNs.volatileFields` and
+`bytecodeNs.finalFields` constants from the same bytecode module as `progName` (never allowing
+forged or extended `volatileFields` / `finalFields` lists), and does NOT pre-seed synchronization
+or race-history state (`monitors`, `monitorReleaseClocks`, `volatileReleaseClocks`, `fieldHistory`,
+`staticVolatileReleaseClocks`, `staticFieldHistory` must all be `[]`). -/
+private def mtStateMetadataMatchesM (env : Environment) (stExpr : Expr) (progName : Name) : MetaM Bool := do
+  let .str pre _ := progName | return false
+  let volConst := Name.str pre "volatileFields"
+  let finConst := Name.str pre "finalFields"
+  if !env.contains volConst || !env.contains finConst then return false
+  if env.getModuleIdxFor? volConst != env.getModuleIdxFor? progName then return false
+  if env.getModuleIdxFor? finConst != env.getModuleIdxFor? progName then return false
+  let stW := (← whnfSafeNoExec env stExpr).consumeMData
+  let isMk := stW.isAppOf `Jvm.Concurrency.MtJvmState.mk && stW.getAppNumArgs ≥ 15
+  let projField (projIdx argIdx : Nat) : Expr :=
+    if isMk then stW.getAppArgs[argIdx]! else .proj `Jvm.Concurrency.MtJvmState projIdx stW
+  -- `MtJvmState.mk (Ext) (Heap) threads(0/2) jvmHeap(1/3) heap(2/4) monitors(3/5)
+  --   monitorReleaseClocks(4/6) volatileReleaseClocks(5/7) fieldHistory(6/8)
+  --   volatileFields(7/9) finalFields(8/10) frozenObjs(9/11) frozenClasses(10/12)
+  --   staticVolatileReleaseClocks(11/13) staticFieldHistory(12/14)`
+  let volRaw := projField 7 9
+  let finRaw := projField 8 10
+  let volRed := (← Meta.reduceProj? volRaw).getD volRaw
+  let finRed := (← Meta.reduceProj? finRaw).getD finRaw
+  if !(← isExactProgConstM volRed volConst) || !(← isExactProgConstM finRed finConst) then
+    return false
+  for (pIdx, aIdx) in [(3, 5), (4, 6), (5, 7), (6, 8), (11, 13), (12, 14)] do
+    let raw := projField pIdx aIdx
+    let red := (← Meta.reduceProj? raw).getD raw
+    let w ← whnfSafeNoExec env red
+    if !w.isAppOfArity ``List.nil 1 then return false
+  return true
+
+open Lean Meta in
+/-- Extracts a ground `ThreadId` (`Nat`) from a `ThreadState` expression and verifies that its
+initial vector `clock` is either `[]` or `[(tid, _)]` (containing only its own `tid`, never
+pre-seeded timestamps for other threads that would silently satisfy `vcHappensBefore`). -/
+private def mtThreadIdAndCleanClockM (env : Environment) (thExpr : Expr) : MetaM (Option Nat) := do
+  let thW := (← whnfSafeNoExec env thExpr).consumeMData
+  let isMk := thW.isAppOf `Jvm.Concurrency.ThreadState.mk && thW.getAppNumArgs ≥ 9
+  let idExpr := if isMk then thW.getAppArgs[1]! else .proj `Jvm.Concurrency.ThreadState 0 thW
+  let clkRaw := if isMk then thW.getAppArgs[7]! else .proj `Jvm.Concurrency.ThreadState 6 thW
+  let some tid ← extractGroundNatM env idExpr | return none
+  let clkRed := (← Meta.reduceProj? clkRaw).getD clkRaw
+  let clkW ← whnfSafeNoExec env clkRed
+  if clkW.isAppOfArity ``List.nil 1 then
+    return some tid
+  else if clkW.isAppOfArity ``List.cons 3 then
+    let tailW ← whnfSafeNoExec env (clkW.getArg! 2)
+    if !tailW.isAppOfArity ``List.nil 1 then return none
+    let pairW ← whnfSafeNoExec env (clkW.getArg! 1)
+    let entryTidExpr :=
+      if pairW.isAppOfArity ``Prod.mk 4 then pairW.getArg! 2
+      else .proj ``Prod 0 pairW
+    if (← extractGroundNatM env entryTidExpr) == some tid then
+      return some tid
+    else
+      return none
+  else
+    return none
+
+open Lean Meta in
+/-- Checks whether an `MtJvmState` thread entry starts at `pc = 0`, `.running`, with a clean initial
+clock (`[]` or `[(tid, _)]`), exact `progName`, and exact companion `_handlers` (either directly or
+wrapped via `Jvm.Concurrency.wrapSynchronizedInstanceMethod` when `progName` is actually in
+`bytecodeNs.synchronizedMethods`), returning its ground `ThreadId`. -/
+private def mtThreadMatchesProgM (env : Environment) (thExpr : Expr) (progName : Name) : MetaM (Option Nat) := do
+  let some tid ← mtThreadIdAndCleanClockM env thExpr | return none
   let thW := (← whnfSafeNoExec env thExpr).consumeMData
   let (pcExpr, progRaw, hRaw, stExpr) : Expr × Expr × Expr × Expr :=
     if thW.isAppOf `Jvm.Concurrency.ThreadState.mk && thW.getAppNumArgs ≥ 9 then
       let args := thW.getAppArgs
-      -- `ThreadState.mk (Ext) id pc stack locals prog handlers clock status`
+      -- `ThreadState.mk (Ext) id pc stack locals prog handlers clock status ...`
       (args[2]!, args[5]!, args[6]!, args[8]!)
     else
       (.proj `Jvm.Concurrency.ThreadState 1 thW,
@@ -897,9 +1000,9 @@ private def mtThreadMatchesProgM (env : Environment) (thExpr : Expr) (progName :
        .proj `Jvm.Concurrency.ThreadState 5 thW,
        .proj `Jvm.Concurrency.ThreadState 7 thW)
   let pcOk ← isZeroNatM env pcExpr
-  if !pcOk then return false
+  if !pcOk then return none
   let stW := (← whnfSafeNoExec env stExpr).consumeMData
-  if !stW.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.ThreadStatus.running then return false
+  if !stW.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.ThreadStatus.running then return none
   let progReduced := (← Meta.reduceProj? progRaw).getD progRaw
   let hReduced := (← Meta.reduceProj? hRaw).getD hRaw
   let progArg ← stripTrivialWrappers progReduced
@@ -912,36 +1015,39 @@ private def mtThreadMatchesProgM (env : Environment) (thExpr : Expr) (progName :
       return hW.isAppOfArity ``List.nil 1
   -- Case 1: direct `(prog := progName, handlers := expectedH / [])`.
   if ← isExactProgConstM progArg progName then
-    if ← hMatches hArg then return true
-  -- Case 2: `ACC_SYNCHRONIZED` wrapper `wrapSynchronizedInstanceMethod progName expectedH`.
-  let unwrapSyncPair (e : Expr) (wantFst : Bool) : MetaM (Option (Expr × Expr)) := do
-    let e' ← stripTrivialWrappers e
-    let projIdx := if wantFst then 0 else 1
-    let inner? : Option Expr :=
-      match e'.consumeMData with
-      | .proj ``Prod idx s => if idx == projIdx then some s else none
-      | _ =>
-        if wantFst && e'.isAppOfArity ``Prod.fst 3 then some (e'.getArg! 2)
-        else if !wantFst && e'.isAppOfArity ``Prod.snd 3 then some (e'.getArg! 2)
-        else none
-    match inner? with
-    | some s =>
-      let s' ← stripTrivialWrappers s
-      if s'.isAppOfArity `Jvm.Concurrency.wrapSynchronizedInstanceMethod 2 then
-        return some (s'.getArg! 0, s'.getArg! 1)
-      else return none
-    | none => return none
-  if let some (wp, wh) ← unwrapSyncPair progArg true then
-    if let some (wp2, wh2) ← unwrapSyncPair hArg false then
-      if (← isExactProgConstM wp progName) && (← isExactProgConstM wp2 progName) &&
-         (← hMatches wh) && (← hMatches wh2) then
-        return true
-  return false
+    if ← hMatches hArg then return some tid
+  -- Case 2: `ACC_SYNCHRONIZED` wrapper `wrapSynchronizedInstanceMethod progName expectedH`,
+  -- permitted ONLY when `progName` is genuinely `ACC_SYNCHRONIZED` in `bytecodeNs.synchronizedMethods`.
+  if isLiftedSynchronizedMethod env progName then
+    let unwrapSyncPair (e : Expr) (wantFst : Bool) : MetaM (Option (Expr × Expr)) := do
+      let e' ← stripTrivialWrappers e
+      let projIdx := if wantFst then 0 else 1
+      let inner? : Option Expr :=
+        match e'.consumeMData with
+        | .proj ``Prod idx s => if idx == projIdx then some s else none
+        | _ =>
+          if wantFst && e'.isAppOfArity ``Prod.fst 3 then some (e'.getArg! 2)
+          else if !wantFst && e'.isAppOfArity ``Prod.snd 3 then some (e'.getArg! 2)
+          else none
+      match inner? with
+      | some s =>
+        let s' ← stripTrivialWrappers s
+        if s'.isAppOfArity `Jvm.Concurrency.wrapSynchronizedInstanceMethod 2 then
+          return some (s'.getArg! 0, s'.getArg! 1)
+        else return none
+      | none => return none
+    if let some (wp, wh) ← unwrapSyncPair progArg true then
+      if let some (wp2, wh2) ← unwrapSyncPair hArg false then
+        if (← isExactProgConstM wp progName) && (← isExactProgConstM wp2 progName) &&
+           (← hMatches wh) && (← hMatches wh2) then
+          return some tid
+  return none
 
 open Lean Meta in
-/-- Checks whether an SC-DRF multithreaded schedule (or burst list) has at least `minSteps` steps. -/
-private def mtScheduleNonEmptyM (env : Environment) (schedExpr : Expr) (isBursts : Bool)
-    (minSteps : Nat) : MetaM Bool := do
+/-- Checks whether an SC-DRF multithreaded schedule (or burst list) actually schedules thread `tid`
+for at least `minSteps` instructions. -/
+private def mtScheduleStepsForTidM (env : Environment) (schedExpr : Expr) (isBursts : Bool)
+    (tid : Nat) (minSteps : Nat) : MetaM Bool := do
   let sW ← whnfSafeNoExec env schedExpr
   if sW.isAppOfArity ``List.nil 1 then return false
   if !isBursts then
@@ -952,13 +1058,11 @@ private def mtScheduleNonEmptyM (env : Environment) (schedExpr : Expr) (isBursts
       | f + 1 =>
         let cW ← whnfSafeNoExec env cur
         if cW.isAppOfArity ``List.cons 3 then
-          countElems (cW.getArg! 2) (acc + 1) f
+          let add := if (← extractGroundNatM env (cW.getArg! 1)) == some tid then 1 else 0
+          countElems (cW.getArg! 2) (acc + add) f
         else
           return minSteps ≤ acc
-    if minSteps ≤ 1 then
-      return sW.isAppOfArity ``List.cons 3 || !sW.isAppOfArity ``List.nil 1
-    else
-      countElems sW 0 256
+    countElems sW 0 1024
   else
     let rec checkBursts (cur : Expr) (acc : Nat) (fuel : Nat) : MetaM Bool := do
       if minSteps ≤ acc then return true
@@ -968,10 +1072,14 @@ private def mtScheduleNonEmptyM (env : Environment) (schedExpr : Expr) (isBursts
         let cW ← whnfSafeNoExec env cur
         if cW.isAppOfArity ``List.cons 3 then
           let pairW ← whnfSafeNoExec env (cW.getArg! 1)
-          let n? ←
-            if pairW.isAppOfArity ``Prod.mk 4 then extractGroundNatM env (pairW.getArg! 3)
-            else extractGroundNatM env (.proj ``Prod 1 pairW)
-          let add := n?.getD 0
+          let (tExpr, nExpr) :=
+            if pairW.isAppOfArity ``Prod.mk 4 then (pairW.getArg! 2, pairW.getArg! 3)
+            else (.proj ``Prod 0 pairW, .proj ``Prod 1 pairW)
+          let add ←
+            if (← extractGroundNatM env tExpr) == some tid then
+              pure ((← extractGroundNatM env nExpr).getD 0)
+            else
+              pure 0
           checkBursts (cW.getArg! 2) (acc + add) f
         else
           return minSteps ≤ acc
@@ -1015,20 +1123,36 @@ private def directExecHandlersModeM (env : Environment) (e : Expr) (progName : N
   | some (.mt schedIdx stateIdx isBursts) =>
     let args := e'.getAppArgs
     if !(schedIdx < args.size && stateIdx < args.size) then return none
-    if !(← mtScheduleNonEmptyM env args[schedIdx]! isBursts minFuel) then return none
-    let rec checkThreads (cur : Expr) (fuel : Nat) : MetaM Bool := do
+    if !(← mtStateMetadataMatchesM env args[stateIdx]! progName) then return none
+    let rec inspectThreads (cur : Expr) (seenTids matchedTids : Array Nat) (fuel : Nat) :
+        MetaM (Option (Array Nat)) := do
       match fuel with
-      | 0 => return false
+      | 0 => return none
       | f + 1 =>
         let cW ← whnfSafeNoExec env cur
-        if cW.isAppOfArity ``List.cons 3 then
-          if ← mtThreadMatchesProgM env (cW.getArg! 1) progName then return true
-          checkThreads (cW.getArg! 2) f
+        if cW.isAppOfArity ``List.nil 1 then
+          return some matchedTids
+        else if cW.isAppOfArity ``List.cons 3 then
+          let thExpr := cW.getArg! 1
+          let some tid ← mtThreadIdAndCleanClockM env thExpr | return none
+          if seenTids.contains tid then return none
+          let matched' :=
+            if (← mtThreadMatchesProgM env thExpr progName) == some tid then
+              matchedTids.push tid
+            else
+              matchedTids
+          inspectThreads (cW.getArg! 2) (seenTids.push tid) matched' f
         else
-          return false
-    let threadsExpr := .proj `Jvm.Concurrency.MtJvmState 0 args[stateIdx]!
-    if !(← checkThreads threadsExpr 32) then return none
-    return some .mtStepped
+          return none
+    let threadsRaw := .proj `Jvm.Concurrency.MtJvmState 0 args[stateIdx]!
+    let threadsExpr := (← Meta.reduceProj? threadsRaw).getD threadsRaw
+    let some matchedTids ← inspectThreads threadsExpr #[] #[] 64 | return none
+    let mut scheduledTids : Array Nat := #[]
+    for tid in matchedTids do
+      if ← mtScheduleStepsForTidM env args[schedIdx]! isBursts tid (Nat.max 1 minFuel) then
+        scheduledTids := scheduledTids.push tid
+    if scheduledTids.isEmpty then return none
+    return some (.mtStepped scheduledTids)
 
 open Lean Meta in
 private def isDirectExecOfM (env : Environment) (e : Expr) (progName : Name)
@@ -1043,21 +1167,6 @@ private def isGroundCtorApp (env : Environment) (e : Expr) : Bool :=
     | some (.ctorInfo _) => true
     | _ => false
   | none => false
-
-open Lean in
-private def extractListElements (e : Expr) : Option (Array Expr) :=
-  let rec go (cur : Expr) (acc : Array Expr) (fuel : Nat) : Option (Array Expr) :=
-    match fuel with
-    | 0 => none
-    | f + 1 =>
-      let cur := cur.consumeMData
-      if cur.isAppOfArity ``List.nil 1 then
-        some acc
-      else if cur.isAppOfArity ``List.cons 3 then
-        go (cur.getArg! 2) (acc.push (cur.getArg! 1)) f
-      else
-        none
-  go e #[] 100000
 
 open Lean in
 private def instrSuccs (pc : Nat) (instr : Expr) : Bool × Array Nat :=
@@ -1646,60 +1755,6 @@ private partial def isDefinitelySomeOutcomeM (env : Environment) (e : Expr)
       | none => return (false, false)
 
 open Lean Meta in
-/-- Checks whether a conclusion expression proves a direct trapping (`= none`) or throwing
-(`*WithHandlers = some (.thrown _, _)`) equation for `progName`, or `False` (for unreachable
-secondary arms of `match`/`if`). -/
-private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (progName : Name)
-    (minFuel : Nat) (exFVars : Array FVarId := #[]) : MetaM Bool := do
-  let e := e.consumeMData
-  match e with
-  | .letE n t v body _ =>
-    withLetDecl n t v fun fv => conclusionProvesTrapOfM env (body.instantiate1 fv) progName minFuel exFVars
-  | _ =>
-    if e.isConstOf ``False then return true
-    else if e.isAppOfArity ``Exists 2 then
-      lambdaBoundedTelescope (e.getArg! 1) 1 fun xs body => do
-        if xs.size == 1 then
-          conclusionProvesTrapOfM env body progName minFuel (exFVars.push xs[0]!.fvarId!)
-        else return false
-    else if e.isAppOf ``Prod.casesOn && e.getAppNumArgs ≥ 5 then
-      lambdaBoundedTelescope (e.getArg! 4) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesTrapOfM env body progName minFuel exFVars else return false
-    else if e.isAppOf ``Prod.rec && e.getAppNumArgs ≥ 5 then
-      lambdaBoundedTelescope (e.getArg! 3) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesTrapOfM env body progName minFuel exFVars else return false
-    else if e.isAppOfArity ``And 2 then
-      if ← conclusionProvesTrapOfM env (e.getArg! 0) progName minFuel exFVars then return true
-      conclusionProvesTrapOfM env (e.getArg! 1) progName minFuel exFVars
-    else if e.isAppOfArity ``Eq 3 then
-      let lhs ← stripTrivialWrappers (e.getArg! 1)
-      let rhs ← stripTrivialWrappers (e.getArg! 2)
-      let checkSide (execSide resSide : Expr) : MetaM Bool := do
-        if ← isNonTrivialTrapExecOfM env execSide progName minFuel then
-          let resW ← whnfSafeNoExec env resSide
-          if isOptionNoneExpr resW then return true
-          if (← directExecHandlersModeM env execSide progName minFuel (allowFast := false)) == some .withHandlers then
-            let (allOut, _) ← isDefinitelySomeOutcomeM env resW exFVars
-            return allOut
-          return false
-        else
-          return false
-      if ← checkSide lhs rhs then return true
-      checkSide rhs lhs
-    else
-      match e.getAppFn.constName? >>= (getMatcherInfoKernel? env ·) with
-      | some info =>
-        let args := e.getAppArgs
-        let numAlts := info.altNumParams.size
-        let firstAlt := info.getFirstAltPos
-        if numAlts == 1 && firstAlt + 1 ≤ args.size then
-          return (← withAltBody args[firstAlt]! info.altNumParams[0]! fun body =>
-            conclusionProvesTrapOfM env body progName minFuel exFVars).getD false
-        else
-          return false
-      | none => return false
-
-open Lean Meta in
 /-- Positive structural check that an `Option` expression is definitely `Option.some _` along every branch.
 Rejects `none`, stuck `if b then none else none`, vacuous `r <|> none`, and bare existential `fvar`s. -/
 private partial def isDefinitelySomeM (env : Environment) (e : Expr)
@@ -1740,60 +1795,356 @@ private partial def isDefinitelySomeM (env : Environment) (e : Expr)
 
 open Lean Meta in
 /-- Positive structural check that an `MtStepOutcome` expression is definitely `.stepped _`
-along every branch (rejecting `.blocked`, `.dataRace`, `.illegalMonitorState`, `.trapped`, and
-bare existential `fvar`s). -/
-private partial def isDefinitelyMtSteppedM (env : Environment) (e : Expr)
-    (exFVars : Array FVarId := #[]) (depth : Nat := 6) : MetaM Bool := do
+along every branch, returning the inner `MtJvmState` expressions for every branch (rejecting
+`.blocked`, `.dataRace`, `.illegalMonitorState`, `.trapped`, and bare existential `fvar`s). -/
+private partial def extractMtSteppedStatesM (env : Environment) (e : Expr)
+    (exFVars : Array FVarId := #[]) (depth : Nat := 6) : MetaM (Option (Array Expr)) := do
   let eW ← whnfSafeNoExec env e
-  if isBareExistentialFVar eW exFVars then return false
-  if eW.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.MtStepOutcome.stepped then return true
+  if isBareExistentialFVar eW exFVars then return none
+  if eW.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.MtStepOutcome.stepped && eW.getAppNumArgs ≥ 3 then
+    return some #[eW.getArg! 2]
   match depth with
-  | 0 => return false
+  | 0 => return none
   | d + 1 =>
     if eW.isAppOfArity ``ite 5 then
-      return (← isDefinitelyMtSteppedM env (eW.getArg! 3) exFVars d) &&
-        (← isDefinitelyMtSteppedM env (eW.getArg! 4) exFVars d)
+      match ← extractMtSteppedStatesM env (eW.getArg! 3) exFVars d,
+            ← extractMtSteppedStatesM env (eW.getArg! 4) exFVars d with
+      | some a, some b => return some (a ++ b)
+      | _, _ => return none
     else if eW.isAppOfArity ``dite 5 then
-      let okT ← lambdaBoundedTelescope (eW.getArg! 3) 1 fun _ b => isDefinitelyMtSteppedM env b exFVars d
-      let okE ← lambdaBoundedTelescope (eW.getArg! 4) 1 fun _ b => isDefinitelyMtSteppedM env b exFVars d
-      return okT && okE
+      let a? ← lambdaBoundedTelescope (eW.getArg! 3) 1 fun _ b => extractMtSteppedStatesM env b exFVars d
+      let b? ← lambdaBoundedTelescope (eW.getArg! 4) 1 fun _ b => extractMtSteppedStatesM env b exFVars d
+      match a?, b? with
+      | some a, some b => return some (a ++ b)
+      | _, _ => return none
     else if eW.isAppOfArity ``cond 4 then
-      return (← isDefinitelyMtSteppedM env (eW.getArg! 2) exFVars d) &&
-        (← isDefinitelyMtSteppedM env (eW.getArg! 3) exFVars d)
+      match ← extractMtSteppedStatesM env (eW.getArg! 2) exFVars d,
+            ← extractMtSteppedStatesM env (eW.getArg! 3) exFVars d with
+      | some a, some b => return some (a ++ b)
+      | _, _ => return none
     else
+      return none
+
+open Lean Meta in
+/-- Positive structural check that a `ThreadStatus` expression is concretely `.returned _` or
+`.thrown _` along every branch (rejecting `.running` and bare existential `fvar`s).
+Returns `(allTerminal, anyReturned)`, mirroring `classifyOutcomeExprM`. -/
+private partial def classifyThreadStatusM (env : Environment) (e : Expr)
+    (exFVars : Array FVarId := #[]) (depth : Nat := 6) : MetaM (Bool × Bool) := do
+  let eW ← whnfSafeNoExec env e
+  if isBareExistentialFVar eW exFVars then return (false, false)
+  let fn := eW.getAppFn.consumeMData
+  if fn.isConstOf `Jvm.Concurrency.ThreadStatus.returned then
+    return (true, true)
+  if fn.isConstOf `Jvm.Concurrency.ThreadStatus.thrown then
+    return (true, false)
+  match depth with
+  | 0 => return (false, false)
+  | d + 1 =>
+    if eW.isAppOfArity ``ite 5 then
+      let (a1, r1) ← classifyThreadStatusM env (eW.getArg! 3) exFVars d
+      let (a2, r2) ← classifyThreadStatusM env (eW.getArg! 4) exFVars d
+      return (a1 && a2, r1 || r2)
+    else if eW.isAppOfArity ``dite 5 then
+      let (a1, r1) ← lambdaBoundedTelescope (eW.getArg! 3) 1 fun _ b => classifyThreadStatusM env b exFVars d
+      let (a2, r2) ← lambdaBoundedTelescope (eW.getArg! 4) 1 fun _ b => classifyThreadStatusM env b exFVars d
+      return (a1 && a2, r1 || r2)
+    else if eW.isAppOfArity ``cond 4 then
+      let (a1, r1) ← classifyThreadStatusM env (eW.getArg! 2) exFVars d
+      let (a2, r2) ← classifyThreadStatusM env (eW.getArg! 3) exFVars d
+      return (a1 && a2, r1 || r2)
+    else
+      return (false, false)
+
+open Lean Meta in
+private def isThreadStatusProjFn (fn : Expr) : MetaM Bool := do
+  let fn' ← stripTrivialWrappers fn
+  if fn'.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.ThreadState.status then
+    return true
+  match fn'.consumeMData with
+  | .lam _ _ body _ =>
+    let b := body.consumeMData
+    match b with
+    | .proj `Jvm.Concurrency.ThreadState 7 (.bvar 0) => return true
+    | _ =>
+      if b.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.ThreadState.status &&
+          b.getAppNumArgs ≥ 2 && (b.getArg! (b.getAppNumArgs - 1)).consumeMData == .bvar 0 then
+        return true
       return false
+  | _ => return false
+
+open Lean Meta in
+private def sameStateExprM (a b : Expr) : MetaM Bool := do
+  let a' ← stripTrivialWrappers a
+  let b' ← stripTrivialWrappers b
+  return a' == b'
+
+open Lean Meta in
+private def extractFindThreadCallM (env : Environment) (e : Expr) (sEndExpr : Expr)
+    (scheduledTids : Array Nat) : MetaM (Option Nat) := do
+  let e' ← stripTrivialWrappers e
+  if e'.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.MtJvmState.findThread? && e'.getAppNumArgs ≥ 4 then
+    let args := e'.getAppArgs
+    if ← sameStateExprM args[2]! sEndExpr then
+      if let some tid ← extractGroundNatM env args[3]! then
+        if scheduledTids.contains tid then return some tid
+  return none
+
+open Lean Meta in
+/-- Checks whether `sEndExpr` (either concretely or via postcondition conjuncts in `siblingConjuncts`)
+proves that at least one scheduled thread `tid ∈ scheduledTids` assigned `progName` reached a
+terminal state (`.returned _` or `.thrown _`), returning `(hasTerminal, hasReturned)`.
+A thread contributes to `hasReturned` only when its status is terminal along every branch AND
+reaches `.returned _` (`allTerminal && anyReturned`). -/
+private def mtStateTerminalStatusM (env : Environment) (siblingConjuncts : Array Expr)
+    (sEndExpr : Expr) (scheduledTids : Array Nat) (exFVars : Array FVarId) : MetaM (Bool × Bool) := do
+  let mut foundTerm := false
+  let mut foundRet := false
+  -- Case 0: concrete `MtJvmState.mk` whose thread list directly contains a terminal scheduled thread.
+  let sW ← whnfSafeNoExec env sEndExpr
+  if sW.isAppOf `Jvm.Concurrency.MtJvmState.mk && sW.getAppNumArgs ≥ 3 then
+    let rec checkConcreteThreads (cur : Expr) (ft fr : Bool) (fuel : Nat) : MetaM (Bool × Bool) := do
+      if ft && fr then return (true, true)
+      match fuel with
+      | 0 => return (ft, fr)
+      | f + 1 =>
+        let cW ← whnfSafeNoExec env cur
+        if cW.isAppOfArity ``List.cons 3 then
+          let thW := (← whnfSafeNoExec env (cW.getArg! 1)).consumeMData
+          let (idExpr, stExpr) :=
+            if thW.isAppOf `Jvm.Concurrency.ThreadState.mk && thW.getAppNumArgs ≥ 9 then
+              (thW.getArg! 1, thW.getArg! 8)
+            else
+              (.proj `Jvm.Concurrency.ThreadState 0 thW, .proj `Jvm.Concurrency.ThreadState 7 thW)
+          let mut ft' := ft
+          let mut fr' := fr
+          if let some tid ← extractGroundNatM env idExpr then
+            if scheduledTids.contains tid then
+              let (t, r) ← classifyThreadStatusM env stExpr exFVars
+              ft' := ft' || t
+              fr' := fr' || (t && r)
+          checkConcreteThreads (cW.getArg! 2) ft' fr' f
+        else return (ft, fr)
+    let (ft0, fr0) ← checkConcreteThreads (sW.getArg! 2) false false 64
+    foundTerm := foundTerm || ft0
+    foundRet := foundRet || fr0
+    if foundTerm && foundRet then return (true, true)
+  -- Collect any `sEnd.findThread? tid = some tFv` bindings for 2-step postconditions.
+  let mut boundThreadFVars : Array FVarId := #[]
+  for conj in siblingConjuncts do
+    let c := conj.consumeMData
+    if c.isAppOfArity ``Eq 3 then
+      let lhs ← stripTrivialWrappers (c.getArg! 1)
+      let rhs ← stripTrivialWrappers (c.getArg! 2)
+      let checkBind (callSide valSide : Expr) : MetaM (Option FVarId) := do
+        if (← extractFindThreadCallM env callSide sEndExpr scheduledTids).isSome then
+          let vW ← whnfSafeNoExec env valSide
+          if vW.isAppOfArity ``Option.some 2 then
+            match (← stripTrivialWrappers (vW.getArg! 1)).consumeMData with
+            | .fvar fv => return some fv
+            | _ => return none
+        return none
+      if let some fv ← checkBind lhs rhs then boundThreadFVars := boundThreadFVars.push fv
+      if let some fv ← checkBind rhs lhs then boundThreadFVars := boundThreadFVars.push fv
+  -- Scan sibling conjuncts for explicit terminal-status assertions on scheduled threads of `sEndExpr`.
+  let checkConj (conj : Expr) (curEx : Array FVarId) : MetaM (Bool × Bool) := do
+    let rec go (e : Expr) (ex : Array FVarId) (fuel : Nat) : MetaM (Bool × Bool) := do
+      match fuel with
+      | 0 => return (false, false)
+      | f + 1 =>
+        let e := e.consumeMData
+        if e.isAppOfArity ``Exists 2 then
+          lambdaBoundedTelescope (e.getArg! 1) 1 fun xs body => do
+            if xs.size == 1 then go body (ex.push xs[0]!.fvarId!) f else return (false, false)
+        else if e.isAppOfArity ``And 2 then
+          let (t1, r1) ← go (e.getArg! 0) ex f
+          if t1 && r1 then return (true, true)
+          let (t2, r2) ← go (e.getArg! 1) ex f
+          return (t1 || t2, r1 || r2)
+        else if e.isAppOfArity ``Eq 3 then
+          let lhs ← stripTrivialWrappers (e.getArg! 1)
+          let rhs ← stripTrivialWrappers (e.getArg! 2)
+          let checkPair (callSide valSide : Expr) : MetaM (Bool × Bool) := do
+            -- Pattern A: `(sEnd.findThread? tid).map (fun t => t.status) = some (.returned _ / .thrown _)`
+            if callSide.isAppOfArity ``Option.map 4 then
+              let fn := callSide.getArg! 2
+              let inner := callSide.getArg! 3
+              if (← isThreadStatusProjFn fn) &&
+                 (← extractFindThreadCallM env inner sEndExpr scheduledTids).isSome then
+                let vW ← whnfSafeNoExec env valSide
+                if vW.isAppOfArity ``Option.some 2 then
+                  let (t, r) ← classifyThreadStatusM env (vW.getArg! 1) ex
+                  return (t, t && r)
+            -- Pattern B: `sEnd.findThread? tid = some { ..., status := .returned _ / .thrown _ }`
+            if (← extractFindThreadCallM env callSide sEndExpr scheduledTids).isSome then
+              let vW ← whnfSafeNoExec env valSide
+              if vW.isAppOfArity ``Option.some 2 then
+                let thW := (← whnfSafeNoExec env (vW.getArg! 1)).consumeMData
+                if !isBareExistentialFVar thW ex then
+                  let stExpr :=
+                    if thW.isAppOf `Jvm.Concurrency.ThreadState.mk && thW.getAppNumArgs ≥ 9 then
+                      thW.getArg! 8
+                    else
+                      .proj `Jvm.Concurrency.ThreadState 7 thW
+                  let (t, r) ← classifyThreadStatusM env stExpr ex
+                  if t then return (true, r)
+            -- Pattern C: `tFv.status = .returned _ / .thrown _` for `tFv` bound by `sEnd.findThread? tid = some tFv`
+            let statusRecv? : Option Expr :=
+              match callSide.consumeMData with
+              | .proj `Jvm.Concurrency.ThreadState 7 r => some r
+              | _ =>
+                if callSide.getAppFn.consumeMData.isConstOf `Jvm.Concurrency.ThreadState.status &&
+                    callSide.getAppNumArgs ≥ 2 then
+                  some (callSide.getArg! (callSide.getAppNumArgs - 1))
+                else none
+            if let some recv := statusRecv? then
+              match (← stripTrivialWrappers recv).consumeMData with
+              | .fvar fv =>
+                if boundThreadFVars.contains fv then
+                  let (t, r) ← classifyThreadStatusM env valSide ex
+                  if t then return (true, r)
+              | _ => pure ()
+            return (false, false)
+          let (t1, r1) ← checkPair lhs rhs
+          if t1 && r1 then return (true, true)
+          let (t2, r2) ← checkPair rhs lhs
+          return (t1 || t2, r1 || r2)
+        else return (false, false)
+    go conj curEx 16
+  for conj in siblingConjuncts do
+    let (tc, rc) ← checkConj conj exFVars
+    foundTerm := foundTerm || tc
+    foundRet := foundRet || rc
+    if foundTerm && foundRet then return (true, true)
+  return (foundTerm, foundRet)
+
+open Lean in
+private partial def collectConjuncts (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
+  let e := e.consumeMData
+  if e.isAppOfArity ``And 2 then
+    collectConjuncts (e.getArg! 1) (collectConjuncts (e.getArg! 0) acc)
+  else
+    acc.push e
+
+open Lean Meta in
+/-- Checks whether a conclusion expression proves a direct trapping (`= none`) or throwing
+(`*WithHandlers = some (.thrown _, _)` or `.mt` `.stepped sEnd` reaching `.thrown _`) equation for
+`progName`, or `False` (for unreachable secondary arms of `match`/`if`). -/
+private partial def conclusionProvesTrapOfM (env : Environment) (e : Expr) (progName : Name)
+    (minFuel : Nat) (exFVars : Array FVarId := #[]) (siblingConjuncts : Array Expr := #[])
+    (mtMinFuel? : Option Nat := none) : MetaM Bool := do
+  let e := e.consumeMData
+  match e with
+  | .letE n t v body _ =>
+    withLetDecl n t v fun fv =>
+      conclusionProvesTrapOfM env (body.instantiate1 fv) progName minFuel exFVars siblingConjuncts mtMinFuel?
+  | _ =>
+    if e.isConstOf ``False then return true
+    else if e.isAppOfArity ``Exists 2 then
+      lambdaBoundedTelescope (e.getArg! 1) 1 fun xs body => do
+        if xs.size == 1 then
+          conclusionProvesTrapOfM env body progName minFuel (exFVars.push xs[0]!.fvarId!)
+            siblingConjuncts mtMinFuel?
+        else return false
+    else if e.isAppOf ``Prod.casesOn && e.getAppNumArgs ≥ 5 then
+      lambdaBoundedTelescope (e.getArg! 4) 2 fun xs body => do
+        if xs.size == 2 then
+          conclusionProvesTrapOfM env body progName minFuel exFVars siblingConjuncts mtMinFuel?
+        else return false
+    else if e.isAppOf ``Prod.rec && e.getAppNumArgs ≥ 5 then
+      lambdaBoundedTelescope (e.getArg! 3) 2 fun xs body => do
+        if xs.size == 2 then
+          conclusionProvesTrapOfM env body progName minFuel exFVars siblingConjuncts mtMinFuel?
+        else return false
+    else if e.isAppOfArity ``And 2 then
+      let cs := collectConjuncts e
+      let allConjuncts := siblingConjuncts ++ cs
+      for c in cs do
+        if ← conclusionProvesTrapOfM env c progName minFuel exFVars allConjuncts mtMinFuel? then
+          return true
+      return false
+    else if e.isAppOfArity ``Eq 3 then
+      let lhs ← stripTrivialWrappers (e.getArg! 1)
+      let rhs ← stripTrivialWrappers (e.getArg! 2)
+      let checkSide (execSide resSide : Expr) : MetaM Bool := do
+        if ← isNonTrivialTrapExecOfM env execSide progName minFuel then
+          let resW ← whnfSafeNoExec env resSide
+          if isOptionNoneExpr resW then return true
+          if (← directExecHandlersModeM env execSide progName minFuel (allowFast := false)) == some .withHandlers then
+            let (allOut, _) ← isDefinitelySomeOutcomeM env resW exFVars
+            return allOut
+          return false
+        else
+          let mtFuel := mtMinFuel?.getD minFuel
+          match ← directExecHandlersModeM env execSide progName mtFuel (allowFast := false) with
+          | some (.mtStepped scheduledTids) =>
+            let resW ← whnfSafeNoExec env resSide
+            if resW == execSide then return false
+            match ← extractMtSteppedStatesM env resW exFVars with
+            | none => return false
+            | some states =>
+              if states.isEmpty then return false
+              states.allM fun st => do
+                let (hasTerm, _) ← mtStateTerminalStatusM env siblingConjuncts st scheduledTids exFVars
+                return hasTerm
+          | _ => return false
+      if ← checkSide lhs rhs then return true
+      checkSide rhs lhs
+    else
+      match e.getAppFn.constName? >>= (getMatcherInfoKernel? env ·) with
+      | some info =>
+        let args := e.getAppArgs
+        let numAlts := info.altNumParams.size
+        let firstAlt := info.getFirstAltPos
+        if numAlts == 1 && firstAlt + 1 ≤ args.size then
+          return (← withAltBody args[firstAlt]! info.altNumParams[0]! fun body =>
+            conclusionProvesTrapOfM env body progName minFuel exFVars siblingConjuncts mtMinFuel?).getD false
+        else
+          return false
+      | none => return false
 
 open Lean Meta in
 /-- Checks whether a conclusion expression proves a non-trivial, non-`none` execution equation for `progName`.
 Rejects `True`, `Or`, reflexive `Eq x x` (including `id`-wrapped), `= none` (including `if b then none else none`),
 `fuel = 0` (including `0 + 0`), non-zero initial `pc`, single/multi-binder `∃ r, exec = r` (including `r <|> none`),
-subexpression `prog` spoofing, bogus `instrs` in `*Fast` calls, and multi-arm `match`/`if` with ground constructor
-discriminants, compound-discriminant trap arms, or `True` arms. -/
+subexpression `prog` spoofing, bogus `instrs` in `*Fast` calls, unscheduled or non-terminating `.mt` threads,
+forged `MtJvmState.volatileFields`/`finalFields`, unauthorized `wrapSynchronizedInstanceMethod`, and multi-arm
+`match`/`if` with ground constructor discriminants, compound-discriminant trap arms, or `True` arms. -/
 private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (progName : Name)
-    (exFVars : Array FVarId := #[]) (unconstrainedUnivFVars : Array FVarId := #[]) : MetaM Bool := do
+    (exFVars : Array FVarId := #[]) (unconstrainedUnivFVars : Array FVarId := #[])
+    (siblingConjuncts : Array Expr := #[]) : MetaM Bool := do
   let e := e.consumeMData
   match e with
   | .letE n t v body _ =>
     withLetDecl n t v fun fv =>
-      conclusionProvesExecOfM env (body.instantiate1 fv) progName exFVars unconstrainedUnivFVars
+      conclusionProvesExecOfM env (body.instantiate1 fv) progName exFVars unconstrainedUnivFVars siblingConjuncts
   | _ =>
     if e.isConstOf ``True then return false
     else if e.isAppOfArity ``Or 2 then return false
     else if e.isAppOfArity ``Exists 2 then
       lambdaBoundedTelescope (e.getArg! 1) 1 fun xs body => do
         if xs.size == 1 then
-          conclusionProvesExecOfM env body progName (exFVars.push xs[0]!.fvarId!) unconstrainedUnivFVars
+          conclusionProvesExecOfM env body progName (exFVars.push xs[0]!.fvarId!)
+            unconstrainedUnivFVars siblingConjuncts
         else
           return false
     else if e.isAppOf ``Prod.casesOn && e.getAppNumArgs ≥ 5 then
       lambdaBoundedTelescope (e.getArg! 4) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars else return false
+        if xs.size == 2 then
+          conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars siblingConjuncts
+        else return false
     else if e.isAppOf ``Prod.rec && e.getAppNumArgs ≥ 5 then
       lambdaBoundedTelescope (e.getArg! 3) 2 fun xs body => do
-        if xs.size == 2 then conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars else return false
+        if xs.size == 2 then
+          conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars siblingConjuncts
+        else return false
     else if e.isAppOfArity ``And 2 then
-      if ← conclusionProvesExecOfM env (e.getArg! 0) progName exFVars unconstrainedUnivFVars then return true
-      conclusionProvesExecOfM env (e.getArg! 1) progName exFVars unconstrainedUnivFVars
+      let cs := collectConjuncts e
+      let allConjuncts := siblingConjuncts ++ cs
+      for c in cs do
+        if ← conclusionProvesExecOfM env c progName exFVars unconstrainedUnivFVars allConjuncts then
+          return true
+      return false
     else if e.isAppOfArity ``Eq 3 then
       let lhs ← stripTrivialWrappers (e.getArg! 1)
       let rhs ← stripTrivialWrappers (e.getArg! 2)
@@ -1807,8 +2158,18 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
           return allOut && anyRet
         | .plain =>
           isDefinitelySomeM env rhsW exFVars
-        | .mtStepped =>
-          isDefinitelyMtSteppedM env rhsW exFVars
+        | .mtStepped scheduledTids =>
+          match ← extractMtSteppedStatesM env rhsW exFVars with
+          | none => return false
+          | some states =>
+            if states.isEmpty then return false
+            let mut allTerm := true
+            let mut anyRet := false
+            for st in states do
+              let (t, r) ← mtStateTerminalStatusM env siblingConjuncts st scheduledTids exFVars
+              allTerm := allTerm && t
+              anyRet := anyRet || r
+            return allTerm && anyRet
       else if let some mode ← directExecHandlersModeM env rhs progName then
         let lhsW ← whnfSafeNoExec env lhs
         if lhsW == rhs then return false
@@ -1818,8 +2179,18 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
           return allOut && anyRet
         | .plain =>
           isDefinitelySomeM env lhsW exFVars
-        | .mtStepped =>
-          isDefinitelyMtSteppedM env lhsW exFVars
+        | .mtStepped scheduledTids =>
+          match ← extractMtSteppedStatesM env lhsW exFVars with
+          | none => return false
+          | some states =>
+            if states.isEmpty then return false
+            let mut allTerm := true
+            let mut anyRet := false
+            for st in states do
+              let (t, r) ← mtStateTerminalStatusM env siblingConjuncts st scheduledTids exFVars
+              allTerm := allTerm && t
+              anyRet := anyRet || r
+            return allTerm && anyRet
       else if ← isNonConstOptionMapExecOfM env lhs progName then
         isDefinitelySomeM env rhs exFVars
       else if ← isNonConstOptionMapExecOfM env rhs progName then
@@ -1838,7 +2209,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
           return (← withAltBodyAndVars args[firstAlt]! info.altNumParams[0]! fun xs body => do
             if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 64) then
               return false
-            conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars).getD false
+            conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars siblingConjuncts).getD false
         else
           let mut discrsNonGround := true
           let mut discrsAllUnconstrainedFVars := true
@@ -1867,7 +2238,7 @@ private partial def conclusionProvesExecOfM (env : Environment) (e : Expr) (prog
             let res? ← withAltBodyAndVars args[firstAlt + i]! info.altNumParams[i]! fun xs body => do
               if ← xs.anyM (fun x => do isVacuousPropM env (← inferType x) 64 #[] false) then
                 return (false, true, false)
-              let provesExec ← conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars
+              let provesExec ← conclusionProvesExecOfM env body progName exFVars unconstrainedUnivFVars siblingConjuncts
               let provesTrap ← match trapMinFuel? with
                 | some minSteps => conclusionProvesTrapOfM env body progName minSteps
                 | none => pure (body.consumeMData.isConstOf ``False)
@@ -1919,7 +2290,7 @@ def provesExecutionOfM (ty : Expr) (progName : Name) : MetaM Bool := do
     if ← conclusionProvesExecOfM env concl progName #[] unconstrainedUnivFVars then
       return true
     if let some minSteps := minStepsToAthrow? env progName then
-      conclusionProvesTrapOfM env concl progName (minSteps + 1)
+      conclusionProvesTrapOfM env concl progName (minSteps + 1) (mtMinFuel? := some minSteps)
     else
       return false
 
@@ -1951,12 +2322,6 @@ private def auditParseSamArity (desc : String) : Option Nat :=
   | "Lkotlin/jvm/functions/Function4;" => some 4
   | "Lkotlin/jvm/functions/Function5;" => some 5
   | "Lkotlin/jvm/functions/Function6;" => some 6
-  | _ => none
-
-open Lean Meta in
-private def extractStrLit? (e : Expr) : Option String :=
-  match e.consumeMData with
-  | .lit (.strVal s) => some s
   | _ => none
 
 open Lean Meta in
