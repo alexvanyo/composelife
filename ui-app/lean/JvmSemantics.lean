@@ -15,6 +15,9 @@
  -/
 
 import Jvm
+import M3ThemeSemantics
+import M3ModifierSoundness
+import ComposeLife.ExternalDeps.Material3
 
 namespace UiApp.JvmVerification
 

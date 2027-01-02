@@ -36,6 +36,7 @@ import proofs.KotlinJvmEquiv.EditableSliderLambdas
 import proofs.KotlinJvmEquiv.ListDetailMeasurePolicy
 import proofs.KotlinJvmEquiv.ListDetailLayoutBounds
 import proofs.KotlinJvmEquiv.ThemeContrastDisplay
+import proofs.KotlinJvmEquiv.ThemeContrastAndRolesEquiv
 import proofs.KotlinJvmEquiv.ListDetailPaneScaffoldFull
 import proofs.KotlinJvmEquiv.SpatialControllerEquiv
 

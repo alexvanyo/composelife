@@ -54,6 +54,7 @@ import proofs.KotlinJvmEquiv.Wave9FActionControlRowSingletonsEquiv
 import proofs.KotlinJvmEquiv.Wave9FClipboardWatchingSectionEquiv
 import proofs.KotlinJvmEquiv.Wave9FInlineEditPaneCtxStateEquiv
 import proofs.KotlinJvmEquiv.Wave9FInlineEditPaneCtxEnabledEquiv
+import proofs.KotlinJvmEquiv.ThemeContrastAndRolesEquiv
 
 set_option maxRecDepth 2048 in
 #audit_jvm_equiv_axioms UiApp.KotlinJvmVerification UiApp.KotlinJvmBytecode

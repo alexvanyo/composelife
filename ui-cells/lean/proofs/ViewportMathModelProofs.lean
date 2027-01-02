@@ -20,9 +20,36 @@ namespace UiCells.Model
 
 theorem gridAnchor_roundtrip_Impl (origin scale anchor : Int) (hpos : scale ≠ 0) :
     gridAnchorClosest origin scale (gridAnchorPos origin scale anchor) = anchor := by
-  unfold gridAnchorClosest gridAnchorPos
+  unfold gridAnchorClosest cellTileAtPixel gridAnchorPos
   rw [Int.mul_ediv_cancel _ hpos]
   omega
+
+theorem cellTileAtPixel_roundtrip_Impl (origin scale anchor : Int) (hpos : scale ≠ 0) :
+    cellTileAtPixel origin scale (gridAnchorPos origin scale anchor) = anchor :=
+  gridAnchor_roundtrip_Impl origin scale anchor hpos
+
+theorem gridHandleClosest_roundtrip_Impl (origin scale anchor : Int) (hpos : 0 < scale) :
+    gridHandleClosest origin scale (gridAnchorPos origin scale anchor) = anchor := by
+  unfold gridHandleClosest gridAnchorPos
+  have h2s : (2 * scale) ≠ 0 := by omega
+  have hEq : 2 * ((anchor - origin) * scale) + scale = scale + (2 * scale) * (anchor - origin) := by
+    have h1 : 2 * ((anchor - origin) * scale) = (2 * scale) * (anchor - origin) := by
+      rw [Int.mul_comm (anchor - origin) scale, ← Int.mul_assoc]
+    omega
+  rw [hEq, Int.add_mul_ediv_left _ _ h2s]
+  have hZero : scale / (2 * scale) = 0 := Int.ediv_eq_zero_of_lt (by omega) (by omega)
+  omega
+
+theorem gridHandleClosest_ne_cellTileAtPixel_witness_Impl :
+    gridHandleClosest 0 10 6 = 1 ∧
+    cellTileAtPixel 0 10 6 = 0 ∧
+    gridHandleClosest 0 10 6 ≠ cellTileAtPixel 0 10 6 ∧
+    float32RoundToInt? (Float32.ofBits 0x3f19999a) = some 1 ∧
+    float32RoundToInt? (Float32.ofBits 0x3fcccccd) = some 2 ∧
+    float32RoundToInt? (Float32.ofBits 0xbecccccd) = some 0 ∧
+    float32RoundToInt? (Float32.ofBits 0xbf19999a) = some 0xFFFFFFFF ∧
+    float32RoundToInt? (Float32.ofBits 0x7fc00000) = none := by
+  decide
 
 theorem setScaleRange_empty_none_Impl (curScale : Float32) (r : FloatRangeModel)
     (hemp : r.isEmpty = true) :

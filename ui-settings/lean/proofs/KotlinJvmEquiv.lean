@@ -45,6 +45,7 @@ import proofs.KotlinJvmEquiv.Wave9FInlineSettingsPaneEquiv
 import proofs.KotlinJvmEquiv.Wave9FFullscreenDetailPaneEquiv
 import proofs.KotlinJvmEquiv.Wave9FPatternCollectionsEquiv
 import proofs.KotlinJvmEquiv.RecompositionSkipSoundnessEquiv
+import proofs.KotlinJvmEquiv.ThemeContrastAndRolesEquiv
 
 namespace UiSettings.KotlinJvmVerification
 

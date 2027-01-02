@@ -1014,7 +1014,7 @@ theorem selectionOverlay_contentKey_lambda_10_0_equiv (uid sid : Nat) :
     Unites ALL FOUR real lifted JVM bytecode components in `:ui-cells`:
     1. `CellWindowKt.getSelectedCellState` (exact 1×1 cell crop),
     2. `CanvasNonInteractableCellsKt` + `SKSLNonInteractableCellsKt` (`LeanDisplay` pixel rendering),
-    3. `UiCells.Model.gridAnchorClosest` (`ViewportMath` pixel-to-cell inverse), and
+    3. `UiCells.Model.cellTileAtPixel` (floor-division pixel-to-cell tile inverse), and
     4. `SelectionOverlayKt.isDraggingOrAnimating` (exact handle drag/animation state predicate).
 
     Proves simultaneously that tapped pixels map to the exact rendered & cropped cell AND that
@@ -1023,6 +1023,7 @@ theorem selectionOverlay_contentKey_lambda_10_0_equiv (uid sid : Nat) :
 theorem touch_crop_render_and_handle_drag_correspondence
     (q : CellDispQuantizer) (spec : ComposeJvm.Display.CellGridRenderSpec)
     (hwf : spec.WellFormed)
+    (hEvenParity : (spec.cellSizePx - spec.sizePx) % 2 = 0)
     (cells : Int → Int → Bool)
     (aliveColor deadColor : UInt64) (cwL cwT : UInt32)
     (cellPx sf cf : Float32) (vpSize pixelOff : UInt64)
@@ -1041,8 +1042,8 @@ theorem touch_crop_render_and_handle_drag_correspondence
         (initSoCoreState [(0, .ext (.draggableState handleAnchorPos handleCurrentOffset 0))]) =
         some (.i32 (if handleAnchorPos != handleCurrentOffset then 1 else 0), endSt)) ∧
     (∀ px py : Int, (spec.tileRect cx cy).containsPoint px py →
-      UiCells.Model.gridAnchorClosest 0 spec.cellSizePx (px - spec.originX) = cx ∧
-      UiCells.Model.gridAnchorClosest 0 spec.cellSizePx (py - spec.originY) = cy) ∧
+      UiCells.Model.cellTileAtPixel 0 spec.cellSizePx (px - spec.originX) = cx ∧
+      UiCells.Model.cellTileAtPixel 0 spec.cellSizePx (py - spec.originY) = cy) ∧
     (∃ cropped cropEndSt canvasEndSt skslCacheEndSt skslDrawEndSt,
       let cwR := cwL + UInt32.ofNat spec.windowW
       let cwB := cwT + UInt32.ofNat spec.windowH
@@ -1109,7 +1110,7 @@ theorem touch_crop_render_and_handle_drag_correspondence
   have hDrag := selectionOverlay_isDraggingOrAnimating_equiv handleAnchorPos handleCurrentOffset 0
   have ⟨cropped, cropEndSt, canvasEndSt, skslCacheEndSt, skslDrawEndSt,
         hCropRun, hCanvasRun, hSkslCacheRun, hSkslDrawRun, hTouch, hCropAt, _, hAlive, _⟩ :=
-    touch_crop_matches_rendered_cell q spec hwf cells aliveColor deadColor cwL cwT cellPx sf cf
+    touch_crop_matches_rendered_cell q spec hwf hEvenParity cells aliveColor deadColor cwL cwT cellPx sf cf
       vpSize pixelOff hq hw32 hh32 hLen32 cx cy hcx hcy cellX cellY hCellX hCellY
       hCellXBounds hCellYBounds
   exact ⟨hDrag, hTouch, cropped, cropEndSt, canvasEndSt, skslCacheEndSt, skslDrawEndSt,

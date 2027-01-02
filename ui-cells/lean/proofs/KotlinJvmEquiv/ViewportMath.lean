@@ -82,6 +82,33 @@ def packFloatPair (x y : Float32) : UInt64 :=
   ((UInt64.ofBitVec (x.toBits.toBitVec.signExtend 64)) <<< 32) |||
     ((UInt64.ofBitVec (y.toBits.toBitVec.signExtend 64)) &&& 4294967295)
 
+/-- Exact IEEE-754 componentwise `Offset.minus-MK-Hz9U`. -/
+def vpOffsetMinusExact (a b : UInt64) : UInt64 :=
+  let ax := Float32.ofBits (a >>> 32).toUInt32
+  let ay := Float32.ofBits a.toUInt32
+  let bx := Float32.ofBits (b >>> 32).toUInt32
+  let by_ := Float32.ofBits b.toUInt32
+  packFloatPair (ax - bx) (ay - by_)
+
+/-- Exact IEEE-754 componentwise `Offset.times-tuRUvjQ`. -/
+def vpOffsetTimesExact (a : UInt64) (s : Float32) : UInt64 :=
+  let ax := Float32.ofBits (a >>> 32).toUInt32
+  let ay := Float32.ofBits a.toUInt32
+  packFloatPair (ax * s) (ay * s)
+
+/-- Exact IEEE-754 componentwise `Offset.div-tuRUvjQ`. -/
+def vpOffsetDivExact (a : UInt64) (s : Float32) : UInt64 :=
+  let ax := Float32.ofBits (a >>> 32).toUInt32
+  let ay := Float32.ofBits a.toUInt32
+  packFloatPair (ax / s) (ay / s)
+
+/-- Exact IEEE-754 `IntOffsetKt.round-k-4lQ0M` via `UiCells.Model.offsetRoundToIntOffset?`
+    (rounding both `Float32` lanes with Kotlin `Float.roundToInt()` / Java `Math.round(float)`,
+    failing closed with `none` on `NaN`, matching `CellWindowEquiv.lean` and
+    `SelectingBoxOverlaysBase.lean`). -/
+def vpOffsetRoundExact (a : UInt64) : Option UInt64 :=
+  UiCells.Model.offsetRoundToIntOffset? a
+
 def vpFormatFloat32 (f : Float32) : String :=
   "Float#" ++ toString f.toBits
 
@@ -101,7 +128,7 @@ def mkViewportBaseHooks
     (offsetMinus : UInt64 → UInt64 → UInt64 := fun a b => a - b)
     (offsetTimes : UInt64 → Float32 → UInt64 := fun a _ => a)
     (offsetDiv : UInt64 → Float32 → UInt64 := fun a _ => a)
-    (offsetRound : UInt64 → UInt64 := fun a => a)
+    (offsetRound : UInt64 → Option UInt64 := fun a => some a)
     (winHash : UInt32 := 7)
     (winEq : Bool := true) :
     Jvm.JvmHooks VpExt Unit where
@@ -258,7 +285,10 @@ def mkViewportBaseHooks
       | _, _ => .inr none
     | "androidx/compose/ui/unit/IntOffsetKt", "round-k-4lQ0M", "(J)J", v :: rest =>
       match v.asI64? with
-      | some p => .inl (some { st with pc := st.pc + 1, stack := .i64 (offsetRound p) :: rest })
+      | some p =>
+        match offsetRound p with
+        | some r => .inl (some { st with pc := st.pc + 1, stack := .i64 r :: rest })
+        | none => .inr none
       | none => .inr none
     | "androidx/compose/ui/geometry/Offset", "constructor-impl", "(J)J", v :: rest =>
       match v.asI64? with
@@ -370,7 +400,7 @@ def mkViewportHooksDepth (depth : Nat)
     (offsetMinus : UInt64 → UInt64 → UInt64 := fun a b => a - b)
     (offsetTimes : UInt64 → Float32 → UInt64 := fun a _ => a)
     (offsetDiv : UInt64 → Float32 → UInt64 := fun a _ => a)
-    (offsetRound : UInt64 → UInt64 := fun a => a)
+    (offsetRound : UInt64 → Option UInt64 := fun a => some a)
     (winHash : UInt32 := 7)
     (winEq : Bool := true) :
     Jvm.JvmHooks VpExt Unit :=
@@ -491,7 +521,7 @@ def mkViewportHooks
     (offsetMinus : UInt64 → UInt64 → UInt64 := fun a b => a - b)
     (offsetTimes : UInt64 → Float32 → UInt64 := fun a _ => a)
     (offsetDiv : UInt64 → Float32 → UInt64 := fun a _ => a)
-    (offsetRound : UInt64 → UInt64 := fun a => a)
+    (offsetRound : UInt64 → Option UInt64 := fun a => some a)
     (winHash : UInt32 := 7)
     (winEq : Bool := true) :
     Jvm.JvmHooks VpExt Unit :=
@@ -534,7 +564,8 @@ theorem gridDraggableAnchors2d_core_equiv (px : Float32) (anchor pos winTopLeft 
     (let p := ({} : Jvm.JvmHeap VpExt).alloc (.instance anchorsCls
        [("scaledCellPixelSize", .f32 px), ("cellWindow", .allocRef "W")])
      let r := offsetRound (offsetDiv pos px)
-     Jvm.runJvm (mkViewportHooks (winTopLeft := winTopLeft) (offsetDiv := offsetDiv) (offsetRound := offsetRound)) 25
+     Jvm.runJvm (mkViewportHooks (winTopLeft := winTopLeft) (offsetDiv := offsetDiv)
+       (offsetRound := fun a => some (offsetRound a))) 25
        GridDraggableAnchors2d_closestAnchor_prog
        (initVpState [(0, .heapRef p.1), (1, .i64 pos)] p.2) =
        some (.i64 (packI32Pair (unpackI32X r + unpackI32X winTopLeft) (unpackI32Y r + unpackI32Y winTopLeft)))) :=
@@ -550,7 +581,7 @@ theorem gridDraggableAnchors2d_positionOf_and_bridges_equiv (px : Float32) (anch
       [("scaledCellPixelSize", .f32 px), ("cellWindow", .allocRef "W")])
     let hooks := mkViewportHooks
       (winTopLeft := winTopLeft) (offsetMinus := offsetMinus) (offsetTimes := offsetTimes)
-      (offsetDiv := offsetDiv) (offsetRound := offsetRound)
+      (offsetDiv := offsetDiv) (offsetRound := fun a => some (offsetRound a))
     let expPos := expectedGridPositionOf winTopLeft offsetMinus offsetTimes px anchor
     let rClosest := offsetRound (offsetDiv pos px)
     let expClosest := packI32Pair (unpackI32X rClosest + unpackI32X winTopLeft)
@@ -622,6 +653,46 @@ theorem gridDraggableAnchors2d_offset_cast_fails_closed (px : Float32) (v : UInt
       [("scaledCellPixelSize", .f32 px), ("cellWindow", .allocRef "W")])
     Jvm.runJvm viewportHooks 20 GridDraggableAnchors2d_positionOf_1_prog
       (initVpState [(0, .heapRef p.1), (1, .ext (.boxedOffset v))] p.2) = none := rfl
+
+/-- **Exact Rounding vs Floor Distinguishing Witness for `GridDraggableAnchors2d.closestAnchor` (W3-C4)**:
+    Executes the REAL lifted `GridDraggableAnchors2d_closestAnchor_prog` bytecode under exact
+    IEEE-754 division (`vpOffsetDivExact`) and Kotlin `Float.roundToInt()` (`vpOffsetRoundExact`):
+    1. At `pos = (6.0f, 6.0f)`, `scale = 10.0f` (`0.6f`), `winTopLeft = (0, 0)`:
+       `GridDraggableAnchors2d.closestAnchor` returns `IntOffset(1, 1)` (matching `gridHandleClosest 0 10 6 = 1`),
+       strictly distinguishing it from floor-division `cellTileAtPixel 0 10 6 = 0`!
+    2. At `pos = (16.0f, -4.0f)`, `scale = 10.0f` (`(1.6f, -0.4f)`), `winTopLeft = (3, -2)`:
+       `GridDraggableAnchors2d.closestAnchor` returns `IntOffset(5, -2)` (matching
+       `(gridHandleClosest 3 10 16, gridHandleClosest (-2) 10 (-4))`), whereas floor division
+       gives `(cellTileAtPixel 3 10 16, cellTileAtPixel (-2) 10 (-4)) = (4, -3)`!
+    3. At `pos = (4.0f, -6.0f)`, `scale = 10.0f` (`(0.4f, -0.6f)`), `winTopLeft = (0, 0)`:
+       `GridDraggableAnchors2d.closestAnchor` returns `IntOffset(0, -1)`! -/
+theorem gridDraggableAnchors2d_closestAnchor_exact_rounding_witness :
+    let tenF : Float32 := Float32.ofBits 0x41200000   -- 10.0f
+    let p := ({} : Jvm.JvmHeap VpExt).alloc (.instance anchorsCls
+      [("scaledCellPixelSize", .f32 tenF), ("cellWindow", .allocRef "W")])
+    let hooks0 := mkViewportHooks
+      (winTopLeft := packI32Pair 0 0)
+      (offsetDiv := vpOffsetDivExact) (offsetRound := vpOffsetRoundExact)
+    let hooksShift := mkViewportHooks
+      (winTopLeft := packI32Pair 3 (-2))
+      (offsetDiv := vpOffsetDivExact) (offsetRound := vpOffsetRoundExact)
+    let pos06 := packFloatPair (Float32.ofBits 0x40c00000) (Float32.ofBits 0x40c00000) -- (6.0f, 6.0f) -> (0.6f, 0.6f)
+    let pos16m04 := packFloatPair (Float32.ofBits 0x41800000) (Float32.ofBits 0xc0800000) -- (16.0f, -4.0f) -> (1.6f, -0.4f)
+    let pos04m06 := packFloatPair (Float32.ofBits 0x40800000) (Float32.ofBits 0xc0c00000) -- (4.0f, -6.0f) -> (0.4f, -0.6f)
+    let posNaN := packFloatPair (Float32.ofBits 0x7fc00000) (Float32.ofBits 0x40c00000)   -- (NaN, 6.0f) fails closed
+    Jvm.runJvm hooks0 25 GridDraggableAnchors2d_closestAnchor_prog
+      (initVpState [(0, .heapRef p.1), (1, .i64 pos06)] p.2) = some (.i64 (packI32Pair 1 1)) ∧
+    gridHandleClosest 0 10 6 = 1 ∧
+    cellTileAtPixel 0 10 6 = 0 ∧
+    Jvm.runJvm hooksShift 25 GridDraggableAnchors2d_closestAnchor_prog
+      (initVpState [(0, .heapRef p.1), (1, .i64 pos16m04)] p.2) = some (.i64 (packI32Pair 5 (-2))) ∧
+    gridHandleClosest 3 10 16 = 5 ∧ gridHandleClosest (-2) 10 (-4) = -2 ∧
+    cellTileAtPixel 3 10 16 = 4 ∧ cellTileAtPixel (-2) 10 (-4) = -3 ∧
+    Jvm.runJvm hooks0 25 GridDraggableAnchors2d_closestAnchor_prog
+      (initVpState [(0, .heapRef p.1), (1, .i64 pos04m06)] p.2) = some (.i64 (packI32Pair 0 (-1))) ∧
+    Jvm.runJvm hooks0 25 GridDraggableAnchors2d_closestAnchor_prog
+      (initVpState [(0, .heapRef p.1), (1, .i64 posNaN)] p.2) = none :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### MutableCellWindowViewportStateImpl (21 programs) & TrackingCellWindowViewportState -/
 

@@ -75,6 +75,8 @@ private abbrev aclClsInProgress : String :=
   "com/alexvanyo/composelife/ui/util/TargetState$InProgress"
 private abbrev aclClsDefIntrinsic : String :=
   "com/alexvanyo/composelife/ui/util/DefaultIntrinsicMeasurable"
+private abbrev aclClsFixedPlaceable : String :=
+  "com/alexvanyo/composelife/ui/util/FixedSizeIntrinsicsPlaceable"
 private abbrev aclClsIntScope : String :=
   "com/alexvanyo/composelife/ui/util/IntrinsicsMeasureScope"
 
@@ -90,7 +92,7 @@ private inductive AclExt where
   | alignment (id : Nat)
   | placementScope (id : Nat)
   | measurable (target : String) (w h : UInt32)
-  | intrinsicMeasurable (target : String) (w h : UInt32)
+  | intrinsicMeasurable (target : String) (minW maxW minH maxH : UInt32)
   | placeable (target : String) (w h : UInt32) (measuredConstraints : UInt64)
   | boxedConstraints (c : UInt64)
   | boxedFloat (f : Float32)
@@ -135,7 +137,8 @@ private structure AclHeap where
   snapshotRestoreCount : Nat := 0
   placedTargets : List (String × UInt64) := []
   placedAlignmentOffsets : List UInt64 := []
-  lerpResult : UInt64 := 0
+  createdConstraints : List (UInt32 × UInt32 × UInt32 × UInt32) := []
+  intrinsicQueries : List (String × String × UInt32) := []
   lastMeasureConstraints : List (String × UInt64) := []
   deriving Inhabited
 
@@ -157,7 +160,8 @@ private def aclBeqExt : AclExt → AclExt → Bool
   | .alignment a, .alignment b => a == b
   | .placementScope a, .placementScope b => a == b
   | .measurable t1 w1 h1, .measurable t2 w2 h2 => t1 == t2 && w1 == w2 && h1 == h2
-  | .intrinsicMeasurable t1 w1 h1, .intrinsicMeasurable t2 w2 h2 => t1 == t2 && w1 == w2 && h1 == h2
+  | .intrinsicMeasurable t1 w1 W1 h1 H1, .intrinsicMeasurable t2 w2 W2 h2 H2 =>
+    t1 == t2 && w1 == w2 && W1 == W2 && h1 == h2 && H1 == H2
   | .placeable t1 w1 h1 c1, .placeable t2 w2 h2 c2 => t1 == t2 && w1 == w2 && h1 == h2 && c1 == c2
   | .boxedConstraints a, .boxedConstraints b => a == b
   | .boxedFloat a, .boxedFloat b => a.toBits == b.toBits
@@ -272,6 +276,50 @@ private def aclLookupEntryVal (hp : AclHeap) (oid : Nat) : Option AclVal :=
 private def aclPackIntSize (w h : UInt32) : UInt64 :=
   (w.toUInt64 <<< 32) ||| h.toUInt64
 
+/-- Exact kernel-reducible `Int` linear interpolation matching
+`androidx.compose.ui.util.lerp(start: Int, stop: Int, fraction: Float)`:
+`start + ((stop - start) * fraction.toDouble()).roundToInt()`.
+Decodes IEEE-754 binary32 `fraction` directly in exact integer arithmetic (failing closed on `NaN`
+or `±Inf`) and applies Java `Math.round` (half towards `+∞`), clamping the delta to `Int32` range. -/
+private def aclLerpInt (start stop : UInt32) (fraction : Float32) : Option UInt32 :=
+  let bits : Nat := fraction.toBits.toNat
+  let signNeg : Bool := (bits >>> 31) != 0
+  let exp : Nat := (bits >>> 23) &&& 0xFF
+  let frac : Nat := bits &&& 0x7FFFFF
+  if exp == 255 then none
+  else if exp == 0 && frac == 0 then some start
+  else
+    let mant : Int := Int.ofNat (if exp == 0 then frac else (1 <<< 23) + frac)
+    let shift : Int := if exp == 0 then -149 else Int.ofNat exp - 150
+    let diff : Int := (stop - start).toInt32.toInt
+    let signedProd : Int := if signNeg then -(diff * mant) else diff * mant
+    let rounded : Int :=
+      if shift ≥ 0 then
+        signedProd * Int.ofNat (1 <<< shift.toNat)
+      else
+        let k : Nat := (-shift).toNat
+        let denom : Int := Int.ofNat (1 <<< k)
+        let half : Int := Int.ofNat (1 <<< (k - 1))
+        Int.fdiv (signedProd + half) denom
+    let clamped : Int :=
+      if rounded > 2147483647 then 2147483647
+      else if rounded < -2147483648 then -2147483648
+      else rounded
+    let deltaU32 : UInt32 :=
+      if clamped ≥ 0 then UInt32.ofNat clamped.toNat
+      else UInt32.ofNat (0x100000000 - (-clamped).toNat)
+    some (start + deltaU32)
+
+/-- Matches `IntSizeLerpKt.lerp-e0twbBA(start: IntSize, stop: IntSize, fraction: Float)`. -/
+private def aclLerpIntSize (start stop : UInt64) (fraction : Float32) : Option UInt64 :=
+  let sw := (start >>> 32).toUInt32
+  let sh := start.toUInt32
+  let ew := (stop >>> 32).toUInt32
+  let eh := stop.toUInt32
+  match aclLerpInt sw ew fraction, aclLerpInt sh eh fraction with
+  | some rw, some rh => some (aclPackIntSize rw rh)
+  | _, _ => none
+
 private def aclIsSubtypeOf (sub sup : String) : Bool :=
   match sub, sup with
   | "com/alexvanyo/composelife/ui/util/AnimatedContentKt$AnimatedContent$3$1$measure$lambda$2$$inlined$compareBy$1",
@@ -284,6 +332,8 @@ private def aclIsSubtypeOf (sub sup : String) : Bool :=
       "com/alexvanyo/composelife/ui/util/TargetState"
   | "com/alexvanyo/composelife/ui/util/DefaultIntrinsicMeasurable",
       "androidx/compose/ui/layout/Measurable"
+  | "com/alexvanyo/composelife/ui/util/FixedSizeIntrinsicsPlaceable",
+      "androidx/compose/ui/layout/Placeable"
   | "com/alexvanyo/composelife/ui/util/IntrinsicsMeasureScope",
       "androidx/compose/ui/layout/MeasureScope"
   | "java/lang/IllegalStateException", "java/lang/RuntimeException"
@@ -303,7 +353,7 @@ private def aclCheckCast (cls : String) (v : AclVal) : Option AclVal :=
   | "java/util/Map", .ext (.mapRef _) => some v
   | "java/util/Map$Entry", .ext (.mapEntry _ _ _) => some v
   | "androidx/compose/ui/layout/Measurable", .ext (.measurable _ _ _) => some v
-  | "androidx/compose/ui/layout/IntrinsicMeasurable", .ext (.intrinsicMeasurable _ _ _) => some v
+  | "androidx/compose/ui/layout/IntrinsicMeasurable", .ext (.intrinsicMeasurable _ _ _ _ _) => some v
   | "androidx/compose/ui/layout/Placeable", .ext (.placeable _ _ _ _) => some v
   | "androidx/compose/ui/unit/Constraints", .ext (.boxedConstraints _) => some v
   | "androidx/compose/ui/unit/Density", .ext (.intrinsicScope _) => some v
@@ -366,6 +416,7 @@ private def aclMkHooks
       Option (Option AclState ⊕ Option AclVal) := fun _ _ _ _ => none) :
     Jvm.JvmHooks AclExt AclHeap where
   beqExt := aclBeqExt
+  beqRefExt := fun a b => some (aclBeqExt a b)
   isZero? := fun v => v.asI32?.map (· == 0)
   iteZero? := fun v t e =>
     match v.asI32?.map (· == 0) with | some true => t | some false => e | none => none
@@ -404,6 +455,8 @@ private def aclMkHooks
            ("$targetRenderingComparator", .null), ("$contentAlignment", .null)]
         | "com/alexvanyo/composelife/ui/util/DefaultIntrinsicMeasurable" =>
           [("measurable", .null), ("minMax", .null), ("widthHeight", .null)]
+        | "com/alexvanyo/composelife/ui/util/FixedSizeIntrinsicsPlaceable" =>
+          [("measuredSize", .i64 0)]
         | "com/alexvanyo/composelife/ui/util/IntrinsicsMeasureScope" =>
           [("$$delegate_0", .null), ("layoutDirection", .null)]
         | _ => []
@@ -445,23 +498,10 @@ private def aclMkHooks
             .str lbl :: _exit :: _enter :: .ext (.modifier m) :: _recv :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .ext (.modifier (m ++ "+enterExit:" ++ lbl)) :: rest })
         | _, _, _ => .inr none
-      | "com/alexvanyo/composelife/ui/util/DefaultIntrinsicMeasurable" =>
+      | "androidx/compose/ui/layout/Placeable" =>
         match method, desc, st.stack with
-        | "<init>",
-            "(Landroidx/compose/ui/layout/IntrinsicMeasurable;Lcom/alexvanyo/composelife/ui/util/IntrinsicMinMax;Lcom/alexvanyo/composelife/ui/util/IntrinsicWidthHeight;)V",
-            wh :: mm :: im :: .heapRef addr :: rest =>
-          let jh1 := st.jvmHeap.writeField addr "measurable" im
-          let jh2 := jh1.writeField addr "minMax" mm
-          let jh3 := jh2.writeField addr "widthHeight" wh
-          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh3 })
-        | _, _, _ => .inr none
-      | "com/alexvanyo/composelife/ui/util/IntrinsicsMeasureScope" =>
-        match method, desc, st.stack with
-        | "<init>", "(Landroidx/compose/ui/unit/Density;Landroidx/compose/ui/unit/LayoutDirection;)V",
-            ld :: dens :: .heapRef addr :: rest =>
-          let jh1 := st.jvmHeap.writeField addr "$$delegate_0" dens
-          let jh2 := jh1.writeField addr "layoutDirection" ld
-          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh2 })
+        | "<init>", "()V", .heapRef _ :: rest =>
+          .inl (some { st with pc := st.pc + 1, stack := rest })
         | _, _, _ => .inr none
       | _ => .inr none
   stepInvokeStatic st cls method desc :=
@@ -531,7 +571,7 @@ private def aclMkHooks
         | "getLayoutId", "(Landroidx/compose/ui/layout/Measurable;)Ljava/lang/Object;",
             .heapRef addr :: rest =>
           match st.jvmHeap.readField? (.heapRef addr) "measurable" with
-          | some (.ext (.intrinsicMeasurable tgt _ _)) =>
+          | some (.ext (.intrinsicMeasurable tgt _ _ _ _)) =>
             let (idAddr, jh') := st.jvmHeap.allocFast (.instance aclClsLayoutId [("value", .str tgt)])
             .inl (some { st with pc := st.pc + 1, stack := .heapRef idAddr :: rest, jvmHeap := jh' })
           | _ => .inr none
@@ -540,22 +580,34 @@ private def aclMkHooks
         match method, desc, st.stack with
         | "box-impl", "(J)Landroidx/compose/ui/unit/Constraints;", .i64 c :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .ext (.boxedConstraints c) :: rest })
+        | "getMaxWidth-impl", "(J)I", .i64 c :: rest =>
+          .inl (some { st with pc := st.pc + 1, stack := .i32 (c >>> 32).toUInt32 :: rest })
+        | "getMaxHeight-impl", "(J)I", .i64 c :: rest =>
+          .inl (some { st with pc := st.pc + 1, stack := .i32 c.toUInt32 :: rest })
+        | _, _, _ => .inr none
+      | "androidx/compose/ui/unit/IntSize" =>
+        match method, desc, st.stack with
+        | "constructor-impl", "(J)J", .i64 v :: rest =>
+          .inl (some { st with pc := st.pc + 1, stack := .i64 v :: rest })
         | _, _, _ => .inr none
       | "androidx/compose/ui/unit/ConstraintsKt" =>
         match method, desc, st.stack with
         | "Constraints$default", "(IIIIILjava/lang/Object;)J",
-            _marker :: _mask :: .i32 maxH :: _minH :: .i32 maxW :: _minW :: rest =>
-          .inl (some { st with pc := st.pc + 1, stack := .i64 (aclPackIntSize maxW maxH) :: rest })
-        | _, _, _ => .inr none
-      | "com/alexvanyo/composelife/ui/util/PlaceableExtensionsKt" =>
-        match method, desc, st.stack with
-        | "getSize", "(Landroidx/compose/ui/layout/Placeable;)J", .ext (.placeable _ w h _) :: rest =>
-          .inl (some { st with pc := st.pc + 1, stack := .i64 (aclPackIntSize w h) :: rest })
+            .null :: .i32 mask :: .i32 maxH :: .i32 minH :: .i32 maxW :: .i32 minW :: rest =>
+          let effMinW : UInt32 := if (mask &&& 1) != 0 then 0 else minW
+          let effMaxW : UInt32 := if (mask &&& 2) != 0 then 0x7FFFFFFF else maxW
+          let effMinH : UInt32 := if (mask &&& 4) != 0 then 0 else minH
+          let effMaxH : UInt32 := if (mask &&& 8) != 0 then 0x7FFFFFFF else maxH
+          let hp' := { st.heap with
+            createdConstraints := st.heap.createdConstraints ++ [(effMinW, effMaxW, effMinH, effMaxH)] }
+          .inl (some { st with pc := st.pc + 1, stack := .i64 (aclPackIntSize effMaxW effMaxH) :: rest, heap := hp' })
         | _, _, _ => .inr none
       | "com/alexvanyo/composelife/geometry/IntSizeLerpKt" =>
         match method, desc, st.stack with
-        | "lerp-e0twbBA", "(JJF)J", _p :: _stop :: _start :: rest =>
-          .inl (some { st with pc := st.pc + 1, stack := .i64 st.heap.lerpResult :: rest })
+        | "lerp-e0twbBA", "(JJF)J", .f32 p :: .i64 stop :: .i64 start :: rest =>
+          match aclLerpIntSize start stop p with
+          | some res => .inl (some { st with pc := st.pc + 1, stack := .i64 res :: rest })
+          | none => .inr none
         | _, _, _ => .inr none
       | "androidx/compose/ui/layout/MeasureScope" =>
         match method, desc, st.stack with
@@ -608,6 +660,33 @@ private def aclMkHooks
         match method, desc, st.stack with
         | "unbox-impl", "()J", .ext (.boxedConstraints c) :: rest =>
           .inl (some { st with pc := st.pc + 1, stack := .i64 c :: rest })
+        | _, _, _ => .inr none
+      | "com/alexvanyo/composelife/ui/util/FixedSizeIntrinsicsPlaceable" =>
+        match method, desc, st.stack with
+        | "setMeasuredSize-ozmzZPI", "(J)V", .i64 sz :: .heapRef addr :: rest =>
+          let jh' := st.jvmHeap.writeField addr "measuredSize" (.i64 sz)
+          .inl (some { st with pc := st.pc + 1, stack := rest, jvmHeap := jh' })
+        | _, _, _ => .inr none
+      | "androidx/compose/ui/layout/Placeable" =>
+        match method, desc, st.stack with
+        | "getWidth", "()I", .ext (.placeable _ w _ _) :: rest =>
+          .inl (some { st with pc := st.pc + 1, stack := .i32 w :: rest })
+        | "getHeight", "()I", .ext (.placeable _ _ h _) :: rest =>
+          .inl (some { st with pc := st.pc + 1, stack := .i32 h :: rest })
+        | "getWidth", "()I", .heapRef addr :: rest =>
+          match st.jvmHeap.get? addr with
+          | some (.instance "com/alexvanyo/composelife/ui/util/FixedSizeIntrinsicsPlaceable" _) =>
+            match st.jvmHeap.readField? (.heapRef addr) "measuredSize" with
+            | some (.i64 sz) => .inl (some { st with pc := st.pc + 1, stack := .i32 (sz >>> 32).toUInt32 :: rest })
+            | _ => .inr none
+          | _ => .inr none
+        | "getHeight", "()I", .heapRef addr :: rest =>
+          match st.jvmHeap.get? addr with
+          | some (.instance "com/alexvanyo/composelife/ui/util/FixedSizeIntrinsicsPlaceable" _) =>
+            match st.jvmHeap.readField? (.heapRef addr) "measuredSize" with
+            | some (.i64 sz) => .inl (some { st with pc := st.pc + 1, stack := .i32 sz.toUInt32 :: rest })
+            | _ => .inr none
+          | _ => .inr none
         | _, _, _ => .inr none
       | _ => .inr none
   stepInvokeInterface st cls method desc :=
@@ -702,13 +781,21 @@ private def aclMkHooks
             .i64 c :: .ext (.measurable tgt w h) :: rest =>
           let hp' := { st.heap with lastMeasureConstraints := st.heap.lastMeasureConstraints ++ [(tgt, c)] }
           .inl (some { st with pc := st.pc + 1, stack := .ext (.placeable tgt w h c) :: rest, heap := hp' })
-        | "measure-BRTryo0", "(J)Landroidx/compose/ui/layout/Placeable;",
-            .i64 c :: .heapRef addr :: rest =>
-          match st.jvmHeap.readField? (.heapRef addr) "measurable" with
-          | some (.ext (.intrinsicMeasurable tgt w h)) =>
-            let hp' := { st.heap with lastMeasureConstraints := st.heap.lastMeasureConstraints ++ [(tgt, c)] }
-            .inl (some { st with pc := st.pc + 1, stack := .ext (.placeable tgt w h c) :: rest, heap := hp' })
-          | _ => .inr none
+        | _, _, _ => .inr none
+      | "androidx/compose/ui/layout/IntrinsicMeasurable" =>
+        match method, desc, st.stack with
+        | "minIntrinsicWidth", "(I)I", .i32 h :: .ext (.intrinsicMeasurable tgt minW _ _ _) :: rest =>
+          let hp' := { st.heap with intrinsicQueries := st.heap.intrinsicQueries ++ [("minW", tgt, h)] }
+          .inl (some { st with pc := st.pc + 1, stack := .i32 minW :: rest, heap := hp' })
+        | "maxIntrinsicWidth", "(I)I", .i32 h :: .ext (.intrinsicMeasurable tgt _ maxW _ _) :: rest =>
+          let hp' := { st.heap with intrinsicQueries := st.heap.intrinsicQueries ++ [("maxW", tgt, h)] }
+          .inl (some { st with pc := st.pc + 1, stack := .i32 maxW :: rest, heap := hp' })
+        | "minIntrinsicHeight", "(I)I", .i32 w :: .ext (.intrinsicMeasurable tgt _ _ minH _) :: rest =>
+          let hp' := { st.heap with intrinsicQueries := st.heap.intrinsicQueries ++ [("minH", tgt, w)] }
+          .inl (some { st with pc := st.pc + 1, stack := .i32 minH :: rest, heap := hp' })
+        | "maxIntrinsicHeight", "(I)I", .i32 w :: .ext (.intrinsicMeasurable tgt _ _ _ maxH) :: rest =>
+          let hp' := { st.heap with intrinsicQueries := st.heap.intrinsicQueries ++ [("maxH", tgt, w)] }
+          .inl (some { st with pc := st.pc + 1, stack := .i32 maxH :: rest, heap := hp' })
         | _, _, _ => .inr none
       | "androidx/compose/ui/Alignment" =>
         match method, desc, st.stack with
@@ -738,9 +825,10 @@ private def aclMkHooks
 
 private def aclHooks0 : Jvm.JvmHooks AclExt AclHeap := aclMkHooks
 
-/-- Level 1 hooks: dispatch `ConstraintsType.<init>`, `TargetStateLayoutId.getValue`,
-`ConstraintsCache.getCache`, `TargetState$Single`/`TargetState$InProgress` getters,
-`TargetStateKt.isInProgress`, and `$compareBy$1.<init>`. -/
+/-- Level 1 hooks: dispatch `ConstraintsType.<init>`, `DefaultIntrinsicMeasurable.<init>`,
+`FixedSizeIntrinsicsPlaceable.<init>`, `IntrinsicsMeasureScope.<init>`, `PlaceableExtensionsKt.getSize`,
+`TargetStateLayoutId.getValue`, `ConstraintsCache.getCache`, `TargetState$Single`/`TargetState$InProgress`
+getters, `TargetStateKt.isInProgress`, and `$compareBy$1.<init>`. -/
 private def aclHooks1 : Jvm.JvmHooks AclExt AclHeap :=
   aclMkHooks
     (runInvokeSpecial := fun st cls method desc =>
@@ -758,6 +846,27 @@ private def aclHooks1 : Jvm.JvmHooks AclExt AclHeap :=
             AnimatedContentKt_AnimatedContent_3_1_measure_lambda_2__inlined_compareBy_1_init_prog
             [(0, recv), (1, cmp)] st rest
         | _, _, _ => none
+      | "com/alexvanyo/composelife/ui/util/DefaultIntrinsicMeasurable" =>
+        match method, desc, st.stack with
+        | "<init>",
+            "(Landroidx/compose/ui/layout/IntrinsicMeasurable;Lcom/alexvanyo/composelife/ui/util/IntrinsicMinMax;Lcom/alexvanyo/composelife/ui/util/IntrinsicWidthHeight;)V",
+            wh :: mm :: im :: recv :: rest =>
+          aclCallVoid aclHooks0 30 DefaultIntrinsicMeasurable_init_prog
+            [(0, recv), (1, im), (2, mm), (3, wh)] st rest
+        | _, _, _ => none
+      | "com/alexvanyo/composelife/ui/util/FixedSizeIntrinsicsPlaceable" =>
+        match method, desc, st.stack with
+        | "<init>", "(II)V", h :: w :: recv :: rest =>
+          aclCallVoid aclHooks0 40 FixedSizeIntrinsicsPlaceable_init_prog
+            [(0, recv), (1, w), (2, h)] st rest
+        | _, _, _ => none
+      | "com/alexvanyo/composelife/ui/util/IntrinsicsMeasureScope" =>
+        match method, desc, st.stack with
+        | "<init>", "(Landroidx/compose/ui/unit/Density;Landroidx/compose/ui/unit/LayoutDirection;)V",
+            ld :: dens :: recv :: rest =>
+          aclCallVoid aclHooks0 30 IntrinsicsMeasureScope_init_prog
+            [(0, recv), (1, dens), (2, ld)] st rest
+        | _, _, _ => none
       | _ => none)
     (runInvokeStatic := fun st cls method desc =>
       match cls with
@@ -765,6 +874,11 @@ private def aclHooks1 : Jvm.JvmHooks AclExt AclHeap :=
         match method, desc, st.stack with
         | "isInProgress", "(Lcom/alexvanyo/composelife/ui/util/TargetState;)Z", ts :: rest =>
           aclCallVal aclHooks0 25 TargetStateKt_isInProgress_prog [(0, ts)] st rest
+        | _, _, _ => none
+      | "com/alexvanyo/composelife/ui/util/PlaceableExtensionsKt" =>
+        match method, desc, st.stack with
+        | "getSize", "(Landroidx/compose/ui/layout/Placeable;)J", p :: rest =>
+          aclCallVal aclHooks0 40 PlaceableExtensionsKt_getSize_prog [(0, p)] st rest
         | _, _, _ => none
       | "com/alexvanyo/composelife/ui/util/AnimatedContentKt" =>
         match method, desc, st.stack with
@@ -835,6 +949,18 @@ private def aclHooks2 : Jvm.JvmHooks AclExt AclHeap :=
       | _ => aclHooks1.stepInvokeVirtual st cls method desc
     stepInvokeInterface := fun st cls method desc =>
       match cls with
+      | "androidx/compose/ui/layout/Measurable" =>
+        match method, desc, st.stack with
+        | "measure-BRTryo0", "(J)Landroidx/compose/ui/layout/Placeable;",
+            .i64 c :: .heapRef addr :: rest =>
+          match st.jvmHeap.get? addr with
+          | some (.instance "com/alexvanyo/composelife/ui/util/DefaultIntrinsicMeasurable" _) =>
+            match aclCallVal aclHooks1 80 DefaultIntrinsicMeasurable_measure_prog
+                [(0, .heapRef addr), (1, .i64 c)] st rest with
+            | some r => r
+            | none => .inr none
+          | _ => aclHooks1.stepInvokeInterface st cls method desc
+        | _, _, _ => aclHooks1.stepInvokeInterface st cls method desc
       | "java/util/Comparator" =>
         match method, desc, st.stack with
         | "compare", "(Ljava/lang/Object;Ljava/lang/Object;)I", b :: a :: .heapRef addr :: rest =>
@@ -1083,16 +1209,20 @@ theorem measurePolicy_single_target_caches_constraints_and_measures_exact_size (
               1, 1, [("A", constraints)]) := by
   cases lookahead <;> jvm_prove
 
-/-- Predictive-back in-progress measurement (`TargetState.InProgress("A", "B", 0.5f)`) with an
+/-- Predictive-back in-progress measurement (`TargetState.InProgress("A", "B", p)`) with an
 exiting third target `"C"` that already has cached constraints:
 - Updates constraints for `"A"` (`current`) and `"B"` (`provisional`) to the incoming `newConstraints`
 - Preserves the cached `oldConstraints` for exiting target `"C"` WITHOUT overwriting it!
-- Interpolates container size via `IntSizeLerpKt.lerp` and balances `Snapshot.withoutReadObservation` (3 = 3)! -/
+- Genuinely interpolates container size via `IntSizeLerpKt.lerp` from `(100, 60)` to `(120, 90)`:
+  - `p = 0.0f` → `(100, 60)`
+  - `p = 0.25f` → `(105, 68)` (`60 + round(30 * 0.25) = 60 + 8 = 68`)
+  - `p = 0.5f` → `(110, 75)`
+  - `p = 1.0f` → `(120, 90)`
+- Balances `Snapshot.withoutReadObservation` (`3 = 3`)! -/
 theorem measurePolicy_inProgress_updates_active_targets_preserves_exiting_cache_and_lerps :
     let newC : UInt64 := aclPackIntSize 400 300
     let oldC : UInt64 := aclPackIntSize 200 150
-    let lerpedSz : UInt64 := aclPackIntSize 110 75
-    let jh : Jvm.JvmHeap AclExt :=
+    let mkJh (pBits : UInt32) : Jvm.JvmHeap AclExt :=
       { objects := #[
           .instance aclClsMeasurePolicy
             [("$animatedContentState", .ext (.animatedContentState 0)),
@@ -1101,7 +1231,7 @@ theorem measurePolicy_inProgress_updates_active_targets_preserves_exiting_cache_
              ("$contentAlignment", .ext (.alignment 0))],
           .instance aclClsInProgress
             [("current", .str "A"), ("provisional", .str "B"),
-             ("progress", .f32 (Float32.ofBits 0x3f000000))],
+             ("progress", .f32 (Float32.ofBits pBits))],
           .instance aclClsConstraintsCache [("cache", .ext (.mapRef 2))],
           .instance aclClsConstraintsCache [("cache", .ext (.mapRef 3))],
           .instance aclClsConstraintsCache [("cache", .ext (.mapRef 4))],
@@ -1111,7 +1241,6 @@ theorem measurePolicy_inProgress_updates_active_targets_preserves_exiting_cache_
     let hp : AclHeap :=
       { isLookingAheadVal := false,
         targetStateVal := .heapRef 1,
-        lerpResult := lerpedSz,
         maps := [
           (1, [{ key := .str "A", val := .heapRef 2 },
                { key := .str "B", val := .heapRef 3 },
@@ -1125,20 +1254,52 @@ theorem measurePolicy_inProgress_updates_active_targets_preserves_exiting_cache_
           .ext (.measurable "B" 120 90),
           .ext (.measurable "C" 80 50)
         ])] }
-    ∃ endSt,
+    let lambdaDesc :=
+      "REF_invokeStatic com/alexvanyo/composelife/ui/util/AnimatedContentKt$AnimatedContent$3$1.measure$lambda$2:(Ljava/util/Map;Ljava/util/Comparator;Landroidx/compose/ui/Alignment;JLandroidx/compose/ui/layout/MeasureScope;Landroidx/compose/ui/layout/Placeable$PlacementScope;)Lkotlin/Unit;"
+    (∃ endSt,
       Jvm.runJvmResWithHandlers aclHooks2 AnimatedContentKt_AnimatedContent_3_1_measure_handlers
         (fun _ _ => none) 1200
         AnimatedContentKt_AnimatedContent_3_1_measure_prog
         (aclInitState
           [(0, .heapRef 0), (1, .ext (.measureScope 0)), (2, .ext (.listRef 1)),
-           (3, .i64 newC), (5, .i32 0)] hp jh) =
-        some (.returned (.ext (.measureResult 110 75
-          "REF_invokeStatic com/alexvanyo/composelife/ui/util/AnimatedContentKt$AnimatedContent$3$1.measure$lambda$2:(Ljava/util/Map;Ljava/util/Comparator;Landroidx/compose/ui/Alignment;JLandroidx/compose/ui/layout/MeasureScope;Landroidx/compose/ui/layout/Placeable$PlacementScope;)Lkotlin/Unit;")),
-          endSt) ∧
+           (3, .i64 newC), (5, .i32 0)] hp (mkJh 0x00000000)) =
+        some (.returned (.ext (.measureResult 100 60 lambdaDesc)), endSt) ∧
       endSt.heap.snapshotEnterCount = 3 ∧
       endSt.heap.snapshotRestoreCount = 3 ∧
-      -- Active current ("A") and provisional ("B") receive newC; exiting ("C") keeps oldC!
-      endSt.heap.lastMeasureConstraints = [("A", newC), ("B", newC), ("C", oldC)] := by
+      endSt.heap.lastMeasureConstraints = [("A", newC), ("B", newC), ("C", oldC)]) ∧
+    (∃ endSt,
+      Jvm.runJvmResWithHandlers aclHooks2 AnimatedContentKt_AnimatedContent_3_1_measure_handlers
+        (fun _ _ => none) 1200
+        AnimatedContentKt_AnimatedContent_3_1_measure_prog
+        (aclInitState
+          [(0, .heapRef 0), (1, .ext (.measureScope 0)), (2, .ext (.listRef 1)),
+           (3, .i64 newC), (5, .i32 0)] hp (mkJh 0x3e800000)) =
+        some (.returned (.ext (.measureResult 105 68 lambdaDesc)), endSt) ∧
+      endSt.heap.snapshotEnterCount = 3 ∧
+      endSt.heap.snapshotRestoreCount = 3 ∧
+      endSt.heap.lastMeasureConstraints = [("A", newC), ("B", newC), ("C", oldC)]) ∧
+    (∃ endSt,
+      Jvm.runJvmResWithHandlers aclHooks2 AnimatedContentKt_AnimatedContent_3_1_measure_handlers
+        (fun _ _ => none) 1200
+        AnimatedContentKt_AnimatedContent_3_1_measure_prog
+        (aclInitState
+          [(0, .heapRef 0), (1, .ext (.measureScope 0)), (2, .ext (.listRef 1)),
+           (3, .i64 newC), (5, .i32 0)] hp (mkJh 0x3f000000)) =
+        some (.returned (.ext (.measureResult 110 75 lambdaDesc)), endSt) ∧
+      endSt.heap.snapshotEnterCount = 3 ∧
+      endSt.heap.snapshotRestoreCount = 3 ∧
+      endSt.heap.lastMeasureConstraints = [("A", newC), ("B", newC), ("C", oldC)]) ∧
+    (∃ endSt,
+      Jvm.runJvmResWithHandlers aclHooks2 AnimatedContentKt_AnimatedContent_3_1_measure_handlers
+        (fun _ _ => none) 1200
+        AnimatedContentKt_AnimatedContent_3_1_measure_prog
+        (aclInitState
+          [(0, .heapRef 0), (1, .ext (.measureScope 0)), (2, .ext (.listRef 1)),
+           (3, .i64 newC), (5, .i32 0)] hp (mkJh 0x3f800000)) =
+        some (.returned (.ext (.measureResult 120 90 lambdaDesc)), endSt) ∧
+      endSt.heap.snapshotEnterCount = 3 ∧
+      endSt.heap.snapshotRestoreCount = 3 ∧
+      endSt.heap.lastMeasureConstraints = [("A", newC), ("B", newC), ("C", oldC)]) := by
   jvm_prove
 
 /-- Exception safety of `Snapshot.withoutReadObservation` in `AnimatedContent$3$1.measure`:
@@ -1186,9 +1347,13 @@ theorem measurePolicy_withoutReadObservation_restores_snapshot_on_exception :
   jvm_prove
 
 /-- All 4 intrinsic query methods (`maxIntrinsicHeight`, `maxIntrinsicWidth`, `minIntrinsicHeight`,
-`minIntrinsicWidth`) on `AnimatedContent$3$1` wrap measurables in `DefaultIntrinsicMeasurable`,
-construct `IntrinsicsMeasureScope`, invoke `measure(..., isIntrinsic = true)` without touching
-`Snapshot.withoutReadObservation` (`0 = 0`), and return the target's measured height or width! -/
+`minIntrinsicWidth`) on `AnimatedContent$3$1` wrap measurables in `DefaultIntrinsicMeasurable`
+(executing lifted `DefaultIntrinsicMeasurable.<init>`), build `Constraints` via `$default` bitmask
+(`mask = 13` for height queries → `(0, width, 0, 0x7FFFFFFF)`, `mask = 7` for width queries →
+`(0, 0x7FFFFFFF, 0, height)`), construct `IntrinsicsMeasureScope` (executing lifted `<init>`),
+invoke `measure(..., isIntrinsic = true)` which genuinely executes lifted `DefaultIntrinsicMeasurable.measure`
+→ `FixedSizeIntrinsicsPlaceable.<init>` → `PlaceableExtensionsKt.getSize`, bypass
+`Snapshot.withoutReadObservation` (`0 = 0`), and return each distinct queried dimension! -/
 theorem measurePolicy_all_four_intrinsics_bypass_snapshot_and_return_dimensions :
     let jh : Jvm.JvmHeap AclExt :=
       { objects := #[
@@ -1202,26 +1367,34 @@ theorem measurePolicy_all_four_intrinsics_bypass_snapshot_and_return_dimensions 
         ] }
     let hp : AclHeap :=
       { targetStateVal := .heapRef 1,
-        lists := [(1, [.ext (.intrinsicMeasurable "A" 140 85)])] }
+        lists := [(1, [.ext (.intrinsicMeasurable "A" 110 140 65 85)])] }
     (∃ stMaxH,
       Jvm.runJvmRes aclHooks3 200 AnimatedContentKt_AnimatedContent_3_1_maxIntrinsicHeight_prog
         (aclInitState [(0, .heapRef 0), (1, .ext (.intrinsicScope 0)), (2, .ext (.listRef 1)), (3, .i32 500)] hp jh) =
         some (.i32 85, stMaxH) ∧
+      stMaxH.heap.createdConstraints = [(0, 500, 0, 0x7FFFFFFF)] ∧
+      stMaxH.heap.intrinsicQueries = [("maxH", "A", 500)] ∧
       stMaxH.heap.snapshotEnterCount = 0 ∧ stMaxH.heap.snapshotRestoreCount = 0) ∧
     (∃ stMaxW,
       Jvm.runJvmRes aclHooks3 200 AnimatedContentKt_AnimatedContent_3_1_maxIntrinsicWidth_prog
         (aclInitState [(0, .heapRef 0), (1, .ext (.intrinsicScope 0)), (2, .ext (.listRef 1)), (3, .i32 500)] hp jh) =
         some (.i32 140, stMaxW) ∧
+      stMaxW.heap.createdConstraints = [(0, 0x7FFFFFFF, 0, 500)] ∧
+      stMaxW.heap.intrinsicQueries = [("maxW", "A", 500)] ∧
       stMaxW.heap.snapshotEnterCount = 0 ∧ stMaxW.heap.snapshotRestoreCount = 0) ∧
     (∃ stMinH,
       Jvm.runJvmRes aclHooks3 200 AnimatedContentKt_AnimatedContent_3_1_minIntrinsicHeight_prog
         (aclInitState [(0, .heapRef 0), (1, .ext (.intrinsicScope 0)), (2, .ext (.listRef 1)), (3, .i32 500)] hp jh) =
-        some (.i32 85, stMinH) ∧
+        some (.i32 65, stMinH) ∧
+      stMinH.heap.createdConstraints = [(0, 500, 0, 0x7FFFFFFF)] ∧
+      stMinH.heap.intrinsicQueries = [("minH", "A", 500)] ∧
       stMinH.heap.snapshotEnterCount = 0 ∧ stMinH.heap.snapshotRestoreCount = 0) ∧
     (∃ stMinW,
       Jvm.runJvmRes aclHooks3 200 AnimatedContentKt_AnimatedContent_3_1_minIntrinsicWidth_prog
         (aclInitState [(0, .heapRef 0), (1, .ext (.intrinsicScope 0)), (2, .ext (.listRef 1)), (3, .i32 500)] hp jh) =
-        some (.i32 140, stMinW) ∧
+        some (.i32 110, stMinW) ∧
+      stMinW.heap.createdConstraints = [(0, 0x7FFFFFFF, 0, 500)] ∧
+      stMinW.heap.intrinsicQueries = [("minW", "A", 500)] ∧
       stMinW.heap.snapshotEnterCount = 0 ∧ stMinW.heap.snapshotRestoreCount = 0) := by
   jvm_prove
 

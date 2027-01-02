@@ -37,8 +37,28 @@ Connects ComposeLife's real lifted JVM bytecode for:
 - `SKSLNonInteractableCellsKt.SKSLNonInteractableCells$lambda$4$0` + `lambda$4$0$1`
 
 directly to `ComposeJvm.Display` (`LeanDisplay.lean`) via `LeanDisplay`-backed `JvmHooks`,
-proving end-to-end pixel-level equivalence, zero visual bleed, alive-center & dead-tile color
-guarantees, and clip-bounds containment over arbitrary cell grids and well-formed render specs.
+proving end-to-end pixel-level equivalence over the honest valid domain, zero visual bleed,
+alive-center & dead-tile color guarantees, and clip-bounds containment.
+
+### Explicit Semantic Boundary & Valid Equivalence Domain (W3-C1)
+1. **SKSL `SHADER_SRC` Semantic Specification Boundary**: `SKSLNonInteractableCells.kt`'s
+   `SHADER_SRC` fragment shader is an AGSL/SKSL source string compiled by Skia's `RuntimeEffect`
+   at runtime—NOT lifted JVM bytecode. `Display.skslCellPixel` and `skslCellPixelWithClamp`
+   provide an audited mathematical specification of `SHADER_SRC`, backed by live headless Skiko
+   differential testing in `LeanDisplayDifferentialTests.kt`.
+2. **Interior In-Window Domain (`#3746` `TileMode.CLAMP` Divergence)**: Production
+   `SKSLNonInteractableCells.kt` binds `cellBitmap.makeShader()` with Skia's default
+   `FilterTileMode.CLAMP`, causing alive border cells to repeat into out-of-window pixels while
+   `CanvasNonInteractableCells` leaves out-of-window pixels dead. Canvas↔SKSL equivalence is
+   therefore stated strictly over interior in-window pixels `spec.windowRect.containsPoint px py`
+   (`originX ≤ px < originX + windowW * cellSizePx`, `originY ≤ py < originY + windowH * cellSizePx`),
+   and the `#3746` out-of-window discrepancy is proved explicitly in
+   `sksl_tileModeClamp_outOfWindow_divergence_witness`.
+3. **Even `(cellSizePx - sizePx)` Parity**: When `(cellSizePx - sizePx)` is odd, integer floor
+   inset `(cellSizePx - sizePx) / 2` shifts the quantized Canvas rectangle by half a pixel relative
+   to SKSL's symmetric continuous SDF (`offsetFromCenter - 0.5`). Equivalence therefore requires
+   `(spec.cellSizePx - spec.sizePx) % 2 = 0`, with the odd-parity asymmetry proved in
+   `odd_inset_half_pixel_asymmetry_witness`.
 -/
 
 /-! ### Bit-Level Packing, Color Conversion, and Pixel Quantization Bridge -/
@@ -2386,17 +2406,149 @@ theorem skslRenderer_bytecode_binds_shaderSpec
   · rw [hsk]; simp [expectedSksl, maskCoords]
   · simpa [expectedSksl, maskCoords] using hcap
 
-/-! ### Part 3: End-to-End Pixel Equivalence, Zero Bleed, and Clip Containment -/
+/-! ### Part 3: End-to-End Pixel Equivalence (Valid Domain), Negative Witnesses (`#3746`), Zero Bleed, and Clip Containment -/
+
+/-- Audited semantic specification of `SKSLNonInteractableCells.kt`'s `SHADER_SRC` INCLUDING Skia's
+    default `Bitmap.makeShader()` `FilterTileMode.CLAMP` out-of-window sampling behavior (production
+    bug `#3746`). For out-of-window coordinates `(cx, cy)`, Skia clamps `(cx, cy)` to
+    `[0, windowW - 1] × [0, windowH - 1]` so alive border cells repeat outside `spec.windowRect`.
+    `SHADER_SRC` is a runtime shader string (not lifted JVM bytecode) validated differentially
+    against headless Skiko in `LeanDisplayDifferentialTests.kt`. -/
+def skslCellPixelWithClamp (spec : Display.CellGridRenderSpec) (cells : Int → Int → Bool)
+    (px py : Int) : Display.RGBA :=
+  if spec.cellSizePx ≤ 0 || spec.windowW == 0 || spec.windowH == 0 then
+    spec.deadColor
+  else
+    let cx := (px - spec.originX) / spec.cellSizePx
+    let cy := (py - spec.originY) / spec.cellSizePx
+    let clampedX := max 0 (min ((spec.windowW : Int) - 1) cx)
+    let clampedY := max 0 (min ((spec.windowH : Int) - 1) cy)
+    if cells clampedX clampedY then
+      if Display.roundRectContains (spec.shapeRect cx cy) spec.radiusPx px py then
+        spec.aliveColor
+      else
+        spec.deadColor
+    else
+      spec.deadColor
+
+/-- Over interior in-window pixel coordinates `spec.windowRect.containsPoint px py`, Skia's
+    `FilterTileMode.CLAMP` sampler is a no-op (`clampedX = cx`, `clampedY = cy`), so
+    `skslCellPixelWithClamp` agrees identically with `Display.skslCellPixel`. -/
+theorem skslCellPixelWithClamp_eq_skslCellPixel_in_window
+    (spec : Display.CellGridRenderSpec) (hPos : 0 < spec.cellSizePx)
+    (cells : Int → Int → Bool) (px py : Int)
+    (hInWin : spec.windowRect.containsPoint px py) :
+    skslCellPixelWithClamp spec cells px py = Display.skslCellPixel spec cells px py := by
+  unfold Display.CellGridRenderSpec.windowRect LayoutRect.containsPoint at hInWin
+  dsimp only at hInWin
+  rcases hInWin with ⟨hxLo, hxHi, hyLo, hyHi⟩
+  have hdxLo : 0 ≤ px - spec.originX := by omega
+  have hdxHi : px - spec.originX < (spec.windowW : Int) * spec.cellSizePx := by omega
+  have hdyLo : 0 ≤ py - spec.originY := by omega
+  have hdyHi : py - spec.originY < (spec.windowH : Int) * spec.cellSizePx := by omega
+  have hcxLo : 0 ≤ (px - spec.originX) / spec.cellSizePx :=
+    Int.ediv_nonneg hdxLo (Int.le_of_lt hPos)
+  have hcxHi : (px - spec.originX) / spec.cellSizePx < (spec.windowW : Int) :=
+    (Int.ediv_lt_iff_lt_mul hPos).mpr hdxHi
+  have hcyLo : 0 ≤ (py - spec.originY) / spec.cellSizePx :=
+    Int.ediv_nonneg hdyLo (Int.le_of_lt hPos)
+  have hcyHi : (py - spec.originY) / spec.cellSizePx < (spec.windowH : Int) :=
+    (Int.ediv_lt_iff_lt_mul hPos).mpr hdyHi
+  have hwNe0 : spec.windowW ≠ 0 := by omega
+  have hhNe0 : spec.windowH ≠ 0 := by omega
+  have hwB : (spec.windowW == 0) = false := beq_false_of_ne hwNe0
+  have hhB : (spec.windowH == 0) = false := beq_false_of_ne hhNe0
+  have hNotLe : ¬ (spec.cellSizePx ≤ 0) := by omega
+  have hClampX : max 0 (min ((spec.windowW : Int) - 1) ((px - spec.originX) / spec.cellSizePx)) =
+      (px - spec.originX) / spec.cellSizePx := by omega
+  have hClampY : max 0 (min ((spec.windowH : Int) - 1) ((py - spec.originY) / spec.cellSizePx)) =
+      (py - spec.originY) / spec.cellSizePx := by omega
+  unfold skslCellPixelWithClamp Display.skslCellPixel
+  simp only [hNotLe, hwB, hhB, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+    hClampX, hClampY, hcxLo, hcxHi, hcyLo, hcyHi, decide_true, Bool.true_and]
+
+/-- Even `(cellSizePx - sizePx)` parity guarantees exact symmetric left/right and top/bottom
+    margins inside every cell tile (zero half-pixel floor-truncation asymmetry). -/
+theorem shapeRect_symmetric_margins_of_even_parity
+    (spec : Display.CellGridRenderSpec)
+    (hEvenParity : (spec.cellSizePx - spec.sizePx) % 2 = 0)
+    (cx cy : Int) :
+    (spec.shapeRect cx cy).left - (spec.tileRect cx cy).left =
+      (spec.tileRect cx cy).right - (spec.shapeRect cx cy).right ∧
+    (spec.shapeRect cx cy).top - (spec.tileRect cx cy).top =
+      (spec.tileRect cx cy).bottom - (spec.shapeRect cx cy).bottom := by
+  unfold Display.CellGridRenderSpec.shapeRect Display.CellGridRenderSpec.tileRect
+  dsimp only
+  have hmx : (cx + 1) * spec.cellSizePx = cx * spec.cellSizePx + spec.cellSizePx := by
+    rw [Int.add_mul, Int.one_mul]
+  have hmy : (cy + 1) * spec.cellSizePx = cy * spec.cellSizePx + spec.cellSizePx := by
+    rw [Int.add_mul, Int.one_mul]
+  omega
+
+/-- **Negative Witness for Production Bug `#3746` (`sksl_tileModeClamp_outOfWindow_divergence_witness`)**:
+    When a border cell `(0, 0)` of `cellWindow` is alive, an out-of-window pixel `(-8, 8)` lies
+    strictly outside `spec.windowRect`:
+    - `CanvasNonInteractableCells` renders `spec.deadColor` (never draws outside `cellWindow`).
+    - `SKSLNonInteractableCells` with Skia's default `Bitmap.makeShader()` (`FilterTileMode.CLAMP`)
+      clamps cell coordinate `(-1, 0)` to border cell `(0, 0)` and repeats `spec.aliveColor`!
+    - `spec.aliveColor ≠ spec.deadColor`, proving Canvas and SKSL strictly diverge outside
+      `spec.windowRect` until `#3746` switches `makeShader` to `FilterTileMode.DECAL` or clips. -/
+theorem sksl_tileModeClamp_outOfWindow_divergence_witness :
+    let spec : Display.CellGridRenderSpec :=
+      { originX := 0, originY := 0, windowW := 2, windowH := 2
+        cellSizePx := 16, sizePx := 12, radiusPx := 2
+        aliveColor := Display.RGBA.fromArgb 0xFF1D1B20
+        deadColor := Display.RGBA.fromArgb 0xFFFEF7FF }
+    let borderAlive : Int → Int → Bool := fun x y => x == 0 && y == 0
+    spec.WellFormed ∧
+    (spec.cellSizePx - spec.sizePx) % 2 = 0 ∧
+    ¬ spec.windowRect.containsPoint (-8) 8 ∧
+    Display.evalDrawCmds (-8) 8 spec.deadColor (Display.canvasCellDrawCmds spec borderAlive) = spec.deadColor ∧
+    skslCellPixelWithClamp spec borderAlive (-8) 8 = spec.aliveColor ∧
+    spec.aliveColor ≠ spec.deadColor := by
+  dsimp only
+  refine ⟨⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩,
+    by decide, ?_, by decide, by decide, by decide⟩
+  unfold Display.CellGridRenderSpec.windowRect LayoutRect.containsPoint
+  dsimp only
+  omega
+
+/-- **Negative Witness for Odd `(cellSizePx - sizePx)` Parity (`odd_inset_half_pixel_asymmetry_witness`)**:
+    When `cellSizePx = 16` and `sizePx = 11` (`(16 - 11) % 2 = 1`), integer floor inset
+    `(16 - 11) / 2 = 2` yields asymmetric left margin `2` vs right margin `3` (`2 ≠ 3`), whereas
+    SKSL's continuous SDF `offsetFromCenter - 0.5` is symmetric (`2.5` px on both sides). This is
+    why `canvas_and_sksl_bytecode_pixel_equivalent` honestly requires even `(cellSizePx - sizePx)`
+    parity! -/
+theorem odd_inset_half_pixel_asymmetry_witness :
+    let spec : Display.CellGridRenderSpec :=
+      { originX := 0, originY := 0, windowW := 1, windowH := 1
+        cellSizePx := 16, sizePx := 11, radiusPx := 2
+        aliveColor := Display.RGBA.fromArgb 0xFF1D1B20
+        deadColor := Display.RGBA.fromArgb 0xFFFEF7FF }
+    (spec.cellSizePx - spec.sizePx) % 2 = 1 ∧
+    (spec.shapeRect 0 0).left - (spec.tileRect 0 0).left = 2 ∧
+    (spec.tileRect 0 0).right - (spec.shapeRect 0 0).right = 3 ∧
+    (spec.shapeRect 0 0).left - (spec.tileRect 0 0).left ≠
+      (spec.tileRect 0 0).right - (spec.shapeRect 0 0).right := by
+  decide
 
 /-- **Theorem 3c (`canvas_and_sksl_bytecode_pixel_equivalent`)**:
-For ANY well-formed `CellGridRenderSpec`, ANY Game of Life grid `cells : Int → Int → Bool`,
-and ANY pixel `(px, py) : Int × Int`, executing ComposeLife's REAL lifted
+For ANY well-formed `CellGridRenderSpec` with **even `(cellSizePx - sizePx)` parity**, ANY Game of
+Life grid `cells : Int → Int → Bool`, and ANY **interior in-window pixel** `(px, py)` satisfying
+`spec.windowRect.containsPoint px py` (`originX ≤ px < originX + windowW * cellSizePx` and
+`originY ≤ py < originY + windowH * cellSizePx`), executing ComposeLife's REAL lifted
 `CanvasNonInteractableCellsKt` draw bytecode and REAL lifted `SKSLNonInteractableCellsKt`
 shader-binding + draw bytecode produces framebuffers with **IDENTICAL** RGBA pixels at `(px, py)`,
-both equal to `Display.skslCellPixel spec cells px py`! -/
+matching the audited `skslCellPixelWithClamp` fragment-shader specification (backed by headless
+Skiko differential testing in `LeanDisplayDifferentialTests.kt`).
+
+Out-of-window pixels are intentionally excluded due to production bug `#3746` (`TileMode.CLAMP`),
+and odd `(cellSizePx - sizePx)` parity is excluded due to half-pixel floor-truncation asymmetry
+(see `sksl_tileModeClamp_outOfWindow_divergence_witness` and `odd_inset_half_pixel_asymmetry_witness`). -/
 theorem canvas_and_sksl_bytecode_pixel_equivalent
     (q : CellDispQuantizer) (spec : Display.CellGridRenderSpec)
     (hwf : spec.WellFormed)
+    (hEvenParity : (spec.cellSizePx - spec.sizePx) % 2 = 0)
     (cells : Int → Int → Bool)
     (aliveColor deadColor : UInt64) (cwL cwT : UInt32)
     (cellPx sf cf : Float32) (vpSize pixelOff : UInt64)
@@ -2447,11 +2599,17 @@ theorem canvas_and_sksl_bytecode_pixel_equivalent
           [(0, .ext (.user (.shaderBrush spec maskCoords))),
            (1, .ext (.user (.sentinel "ContentDrawScope")))]) =
         some (.ext .unitObj, skslDrawEndSt) ∧
+      (∀ cx cy : Int,
+        (spec.shapeRect cx cy).left - (spec.tileRect cx cy).left =
+          (spec.tileRect cx cy).right - (spec.shapeRect cx cy).right ∧
+        (spec.shapeRect cx cy).top - (spec.tileRect cx cy).top =
+          (spec.tileRect cx cy).bottom - (spec.shapeRect cx cy).bottom) ∧
       ∀ px py : Int,
+        spec.windowRect.containsPoint px py →
         Display.evalDrawCmds px py spec.deadColor canvasEndSt.heap.user.displayCmds =
           Display.evalDrawCmds px py spec.deadColor skslDrawEndSt.heap.user.displayCmds ∧
         Display.evalDrawCmds px py spec.deadColor canvasEndSt.heap.user.displayCmds =
-          Display.skslCellPixel spec cells px py := by
+          skslCellPixelWithClamp spec cells px py := by
   intro cwR cwB coords maskCoords canvasInitHp skslInitHp
   have ⟨canvasEndSt, hCanvasRun, hCanvasCmds⟩ :=
     canvasRenderer_bytecode_emits_displayCmds q spec cells aliveColor deadColor cwL cwT
@@ -2461,8 +2619,9 @@ theorem canvas_and_sksl_bytecode_pixel_equivalent
     skslRenderer_bytecode_binds_shaderSpec q spec cells aliveColor deadColor cwL cwT
       cellPx sf cf vpSize pixelOff hq hw32 hh32 hLen32
   refine ⟨canvasEndSt, skslCacheEndSt, skslDrawEndSt,
-          hCanvasRun, hSkslCacheRun, hBoundSpec, hSkslDrawRun, ?_⟩
-  intro px py
+          hCanvasRun, hSkslCacheRun, hBoundSpec, hSkslDrawRun,
+          fun cx cy => shapeRect_symmetric_margins_of_even_parity spec hEvenParity cx cy, ?_⟩
+  intro px py hInWin
   have hCanvasEq :
       Display.evalDrawCmds px py spec.deadColor canvasEndSt.heap.user.displayCmds =
         Display.skslCellPixel spec cells px py := by
@@ -2475,25 +2634,29 @@ theorem canvas_and_sksl_bytecode_pixel_equivalent
     simp only [Display.evalDrawCmds, Display.evalDrawCmd]
     rw [cellDispSkslCellPixel_mask_eq spec hw32 hh32 cells px py]
     exact Display.blendSrcOver_opaque _ _ (cellDispSkslCellPixel_opaque spec hwf cells px py)
-  exact ⟨by rw [hCanvasEq, hSkslEq], hCanvasEq⟩
+  have hClampEq : skslCellPixelWithClamp spec cells px py = Display.skslCellPixel spec cells px py :=
+    skslCellPixelWithClamp_eq_skslCellPixel_in_window spec hwf.cellSize_pos cells px py hInWin
+  exact ⟨by rw [hCanvasEq, hSkslEq], by rw [hCanvasEq, hClampEq]⟩
 
 /-- **Theorem 3d (`cellsRenderer_zero_bleed_and_clip_containment`)**:
-For the `CellGridRenderSpec` and `DrawCmd` streams emitted by ComposeLife's REAL lifted Canvas
-and SKSL bytecode:
+For the `CellGridRenderSpec` (with even `(cellSizePx - sizePx)` parity) and `DrawCmd` streams
+emitted by ComposeLife's REAL lifted Canvas and SKSL bytecode:
 1. **Zero Visual Bleed**: every cell's drawn `shapeRect cx cy` is contained in its own tile
    `tileRect cx cy` (`shapeRect_containedIn_tileRect`), distinct cell tiles are pairwise disjoint
    (`tileRect_disjoint_of_ne`), and no pixel accepted by `roundRectContains (spec.shapeRect cx cy)`
    can lie in any neighboring cell's tile `(cx', cy') ≠ (cx, cy)`.
 2. **Alive-Cell Center Color**: every alive cell `(cx, cy)` inside `[0, windowW) × [0, windowH)`
    renders `spec.aliveColor` at its center pixel in BOTH the Canvas and SKSL framebuffers.
-3. **Dead-Cell Tile Color**: every pixel `(px, py)` inside a dead cell's tile `tileRect cx cy`
-   renders `spec.deadColor` in BOTH the Canvas and SKSL framebuffers.
+3. **In-Window Dead-Cell Tile Color**: every pixel `(px, py)` inside an in-window dead cell's tile
+   `tileRect cx cy` (`0 ≤ cx < windowW`, `0 ≤ cy < windowH`) renders `spec.deadColor` in BOTH the
+   Canvas and SKSL framebuffers (honestly scoped to in-window tiles due to `#3746` `TileMode.CLAMP`).
 4. **Clip-Bounds Containment**: wrapping either renderer's emitted `displayCmds` in
    `Display.DrawCmd.clipRect viewportBounds` guarantees zero pixel modification outside
    `viewportBounds` (`clipRect_preserves_outside`). -/
 theorem cellsRenderer_zero_bleed_and_clip_containment
     (q : CellDispQuantizer) (spec : Display.CellGridRenderSpec)
     (hwf : spec.WellFormed)
+    (hEvenParity : (spec.cellSizePx - spec.sizePx) % 2 = 0)
     (cells : Int → Int → Bool)
     (aliveColor deadColor : UInt64) (cwL cwT : UInt32)
     (cellPx sf cf : Float32) (vpSize pixelOff : UInt64)
@@ -2556,8 +2719,9 @@ theorem cellsRenderer_zero_bleed_and_clip_containment
         let py := sr.top + spec.sizePx / 2
         Display.evalDrawCmds px py spec.deadColor canvasEndSt.heap.user.displayCmds = spec.aliveColor ∧
         Display.evalDrawCmds px py spec.deadColor skslDrawEndSt.heap.user.displayCmds = spec.aliveColor) ∧
-      -- (3) Dead cell tiles render `deadColor` everywhere in both Canvas and SKSL
-      (∀ cx cy px py : Int,
+      -- (3) In-window dead cell tiles render `deadColor` everywhere in both Canvas and SKSL
+      (∀ (cx cy : Nat) (px py : Int),
+        cx < spec.windowW → cy < spec.windowH →
         (spec.tileRect cx cy).containsPoint px py →
         cells cx cy = false →
         Display.evalDrawCmds px py spec.deadColor canvasEndSt.heap.user.displayCmds = spec.deadColor ∧
@@ -2569,9 +2733,26 @@ theorem cellsRenderer_zero_bleed_and_clip_containment
         Display.evalDrawCmd (.clipRect viewportBounds skslDrawEndSt.heap.user.displayCmds) px py bg = bg) := by
   intro cwR cwB coords maskCoords canvasInitHp skslInitHp
   have ⟨canvasEndSt, skslCacheEndSt, skslDrawEndSt,
-        hCanvasRun, hSkslCacheRun, _, hSkslDrawRun, hPixEq⟩ :=
-    canvas_and_sksl_bytecode_pixel_equivalent q spec hwf cells aliveColor deadColor cwL cwT
+        hCanvasRun, hSkslCacheRun, _, hSkslDrawRun, _, hPixEq⟩ :=
+    canvas_and_sksl_bytecode_pixel_equivalent q spec hwf hEvenParity cells aliveColor deadColor cwL cwT
       cellPx sf cf vpSize pixelOff hq hw32 hh32 hLen32
+  have hTileInWin : ∀ (cx cy : Nat) (px py : Int),
+      cx < spec.windowW → cy < spec.windowH →
+      (spec.tileRect cx cy).containsPoint px py → spec.windowRect.containsPoint px py := by
+    intro cx cy px py hxLt hyLt hTile
+    unfold Display.CellGridRenderSpec.tileRect Display.CellGridRenderSpec.windowRect
+      LayoutRect.containsPoint at *
+    dsimp only at *
+    rcases hTile with ⟨h1, h2, h3, h4⟩
+    have hcx0 : (0 : Int) ≤ (cx : Int) * spec.cellSizePx :=
+      Int.mul_nonneg (Int.natCast_nonneg cx) (Int.le_of_lt hwf.cellSize_pos)
+    have hcy0 : (0 : Int) ≤ (cy : Int) * spec.cellSizePx :=
+      Int.mul_nonneg (Int.natCast_nonneg cy) (Int.le_of_lt hwf.cellSize_pos)
+    have hcx1 : ((cx : Int) + 1) * spec.cellSizePx ≤ (spec.windowW : Int) * spec.cellSizePx :=
+      Int.mul_le_mul_of_nonneg_right (by omega) (Int.le_of_lt hwf.cellSize_pos)
+    have hcy1 : ((cy : Int) + 1) * spec.cellSizePx ≤ (spec.windowH : Int) * spec.cellSizePx :=
+      Int.mul_le_mul_of_nonneg_right (by omega) (Int.le_of_lt hwf.cellSize_pos)
+    exact ⟨by omega, by omega, by omega, by omega⟩
   refine ⟨canvasEndSt, skslCacheEndSt, skslDrawEndSt,
           hCanvasRun, hSkslCacheRun, hSkslDrawRun, ?_, ?_, ?_, ?_⟩
   · -- (1) Zero visual bleed
@@ -2590,16 +2771,27 @@ theorem cellsRenderer_zero_bleed_and_clip_containment
     let sr := spec.shapeRect cx cy
     let px := sr.left + spec.sizePx / 2
     let py := sr.top + spec.sizePx / 2
-    have ⟨hEq, hCan⟩ := hPixEq px py
+    have hInSr : sr.containsPoint px py := by
+      unfold LayoutRect.containsPoint
+      dsimp only [px, py, sr, Display.CellGridRenderSpec.shapeRect]
+      have := hwf.sizePx_pos; omega
+    have hInTile : (spec.tileRect cx cy).containsPoint px py :=
+      Layout.containedIn_containsPoint _ _ (Display.shapeRect_containedIn_tileRect spec hwf cx cy)
+        px py hInSr
+    have hInWin : spec.windowRect.containsPoint px py := hTileInWin cx cy px py hxLt hyLt hInTile
+    have ⟨hEq, hCan⟩ := hPixEq px py hInWin
+    have hClamp := skslCellPixelWithClamp_eq_skslCellPixel_in_window spec hwf.cellSize_pos cells px py hInWin
     have hAliveCenter : Display.skslCellPixel spec cells px py = spec.aliveColor :=
       Display.skslCellPixel_alive_center spec hwf cells cx cy hxLt hyLt halive
-    exact ⟨by rw [hCan, hAliveCenter], by rw [← hEq, hCan, hAliveCenter]⟩
-  · -- (3) Dead cell tiles render `deadColor`
-    intro cx cy px py hInTile hdead
-    have ⟨hEq, hCan⟩ := hPixEq px py
+    exact ⟨by rw [hCan, hClamp, hAliveCenter], by rw [← hEq, hCan, hClamp, hAliveCenter]⟩
+  · -- (3) In-window dead cell tiles render `deadColor`
+    intro cx cy px py hxLt hyLt hInTile hdead
+    have hInWin : spec.windowRect.containsPoint px py := hTileInWin cx cy px py hxLt hyLt hInTile
+    have ⟨hEq, hCan⟩ := hPixEq px py hInWin
+    have hClamp := skslCellPixelWithClamp_eq_skslCellPixel_in_window spec hwf.cellSize_pos cells px py hInWin
     have hDeadTile : Display.skslCellPixel spec cells px py = spec.deadColor :=
       Display.skslCellPixel_dead_tile spec hwf cells cx cy px py hInTile hdead
-    exact ⟨by rw [hCan, hDeadTile], by rw [← hEq, hCan, hDeadTile]⟩
+    exact ⟨by rw [hCan, hClamp, hDeadTile], by rw [← hEq, hCan, hClamp, hDeadTile]⟩
   · -- (4) Clip-bounds containment
     intro px py bg hout
     exact ⟨Display.clipRect_preserves_outside viewportBounds canvasEndSt.heap.user.displayCmds px py bg hout,

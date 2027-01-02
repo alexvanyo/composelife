@@ -53,8 +53,10 @@ Proves:
 1. **Selection Crop Fidelity** over real lifted `CellWindowKt.getSelectedCellState` bytecode across
    all 4 sign quadrants (`width < 0` / `≥ 0`, `height < 0` / `≥ 0`) with exact coordinate preservation.
 2. **Touch ↔ Render Coordinate Correspondence** uniting `CellWindowKt.getSelectedCellState`,
-   `UiCells.Model.gridAnchorClosest` (`ViewportMath`), and `CellsRendererDisplayProofs` (`LeanDisplay`)
-   over real Canvas & SKSL renderer bytecode.
+   `UiCells.Model.cellTileAtPixel` (floor-division tile hit-test matching `LineSegmentPath` /
+   `InteractableCells`), `GridDraggableAnchors2d.closestAnchor` (`.round()` / `gridHandleClosest`
+   with concrete distinguishing witness `0.6f → 1 ≠ 0 = floor(0.6f)`), and
+   `CellsRendererDisplayProofs` (`LeanDisplay`) over real Canvas & SKSL renderer bytecode.
 3. **Contract Discharge** of `ComposeLife.UiCells.Contract.CellWindowGetSelectedCellStateContract`.
 -/
 
@@ -1034,15 +1036,18 @@ theorem cellWindowGetSelectedCellState_satisfies_contract :
 
 /-- Exact integer viewport inverse lemma: for any pixel `(px, py)` inside rendered tile
     `spec.tileRect cx cy` with `spec.cellSizePx > 0`, floor division `(px - originX) / cellSizePx`
-    (matching `UiCells.Model.gridAnchorClosest` from `ViewportMathModel`) recovers the exact cell
-    `(cx, cy)`. -/
+    (`UiCells.Model.cellTileAtPixel`, matching `LineSegmentPath.cellIntersections()` /
+    `InteractableCells` / `LeanDisplay`) recovers the exact cell `(cx, cy)`.
+    Note: `GridDraggableAnchors2d.closestAnchor` uses Kotlin `.round()` (`gridHandleClosest` /
+    `offsetRoundToIntOffset?`), NOT floor division — see
+    `cellWindow_gridDraggableAnchors2d_closestAnchor_rounds_not_floors` below! -/
 theorem touch_pixel_recovers_rendered_cell
     (spec : Display.CellGridRenderSpec) (hPos : 0 < spec.cellSizePx)
     (cx cy px py : Int)
     (hTile : (spec.tileRect cx cy).containsPoint px py) :
-    UiCells.Model.gridAnchorClosest 0 spec.cellSizePx (px - spec.originX) = cx ∧
-    UiCells.Model.gridAnchorClosest 0 spec.cellSizePx (py - spec.originY) = cy := by
-  unfold UiCells.Model.gridAnchorClosest Display.CellGridRenderSpec.tileRect LayoutRect.containsPoint at *
+    UiCells.Model.cellTileAtPixel 0 spec.cellSizePx (px - spec.originX) = cx ∧
+    UiCells.Model.cellTileAtPixel 0 spec.cellSizePx (py - spec.originY) = cy := by
+  unfold UiCells.Model.cellTileAtPixel Display.CellGridRenderSpec.tileRect LayoutRect.containsPoint at *
   dsimp only at hTile
   rcases hTile with ⟨hxLo, hxHi, hyLo, hyHi⟩
   have hdxLo : cx * spec.cellSizePx ≤ px - spec.originX := by omega
@@ -1071,6 +1076,70 @@ theorem touch_pixel_recovers_rendered_cell
       omega
     omega
 
+private abbrev cwClsGridAnchors : String :=
+  "com/alexvanyo/composelife/ui/cells/GridDraggableAnchors2d"
+
+private def cwPackFloatOffset (x y : Float32) : UInt64 :=
+  (x.toBits.toUInt64 <<< 32) ||| y.toBits.toUInt64
+
+/-- Faithful IEEE-754 rounding hooks for `GridDraggableAnchors2d.closestAnchor` in `CellWindowEquiv`
+    (exact `Offset.div-tuRUvjQ`, exact `IntOffsetKt.round-k-4lQ0M` via
+    `UiCells.Model.offsetRoundToIntOffset?` failing closed on NaN, and exact `IntOffset.plus-qkQi6aY`). -/
+def cwGridAnchorRoundingHooks (winTopLeft : UInt64) : Jvm.JvmHooks CwDataExt CwDataHeap where
+  stepInvokeStatic st cls method desc :=
+    match cls, method, desc, st.stack with
+    | "androidx/compose/ui/geometry/Offset", "div-tuRUvjQ", "(JF)J", .f32 s :: .i64 off :: rest =>
+      let ox := Float32.ofBits (off >>> 32).toUInt32
+      let oy := Float32.ofBits off.toUInt32
+      .inl (some { st with pc := st.pc + 1, stack := .i64 (cwPackFloatOffset (ox / s) (oy / s)) :: rest })
+    | "androidx/compose/ui/unit/IntOffsetKt", "round-k-4lQ0M", "(J)J", .i64 off :: rest =>
+      match UiCells.Model.offsetRoundToIntOffset? off with
+      | some rounded => .inl (some { st with pc := st.pc + 1, stack := .i64 rounded :: rest })
+      | none => .inr none
+    | "com/alexvanyo/composelife/model/CellWindow", "getTopLeft-nOcc-ac",
+        "(Landroidx/compose/ui/unit/IntRect;)J", recv :: rest =>
+      if recv.isRef && !recv.isNull then
+        .inl (some { st with pc := st.pc + 1, stack := .i64 winTopLeft :: rest })
+      else .inr none
+    | "androidx/compose/ui/unit/IntOffset", "plus-qkQi6aY", "(JJ)J", .i64 b :: .i64 a :: rest =>
+      let ax := (a >>> 32).toUInt32.toInt32
+      let ay := a.toUInt32.toInt32
+      let bx := (b >>> 32).toUInt32.toInt32
+      let by_ := b.toUInt32.toInt32
+      .inl (some { st with pc := st.pc + 1, stack := .i64 (cwPackIntOffset (ax + bx) (ay + by_)) :: rest })
+    | _, _, _, _ => .inr none
+
+/-- **W3-C4 Distinguishing Witness (`cellWindow_gridDraggableAnchors2d_closestAnchor_rounds_not_floors`)**:
+    Executes REAL lifted `GridDraggableAnchors2d_closestAnchor_prog` bytecode under faithful
+    IEEE-754 rounding (`UiCells.Model.offsetRoundToIntOffset?`, matching Kotlin `.round()` /
+    `MathKt.roundToInt`):
+    1. `(6.0f, 6.0f) / 10.0f = (0.6f, 0.6f)` with `winTopLeft = (0, 0)` rounds to `IntOffset(1, 1)`
+       (`gridHandleClosest 0 10 6 = 1`), whereas floor-division `cellTileAtPixel 0 10 6 = 0`!
+    2. `(-4.0f, 16.0f) / 10.0f = (-0.4f, 1.6f)` with `winTopLeft = (2, -1)` rounds to
+       `IntOffset(2, 1)` (`(gridHandleClosest 2 10 (-4), gridHandleClosest (-1) 10 16)`),
+       whereas floor-division `(cellTileAtPixel 2 10 (-4), cellTileAtPixel (-1) 10 16) = (1, 0)`! -/
+theorem cellWindow_gridDraggableAnchors2d_closestAnchor_rounds_not_floors :
+    let tenF : Float32 := Float32.ofBits 0x41200000   -- 10.0f
+    let jh0 : Jvm.JvmHeap CwDataExt :=
+      { objects := #[.instance cwClsGridAnchors
+          [("scaledCellPixelSize", .f32 tenF), ("cellWindow", .allocRef "W")]] }
+    let pos06 := cwPackFloatOffset (Float32.ofBits 0x40c00000) (Float32.ofBits 0x40c00000)
+    let posM04_16 := cwPackFloatOffset (Float32.ofBits 0xc0800000) (Float32.ofBits 0x41800000)
+    Jvm.runJvm (cwGridAnchorRoundingHooks (cwPackIntOffset 0 0)) 25 GridDraggableAnchors2d_closestAnchor_prog
+      (initCwDataState [(0, .heapRef 0), (1, .i64 pos06)] {} jh0) =
+        some (.i64 (cwPackIntOffset 1 1)) ∧
+    UiCells.Model.gridHandleClosest 0 10 6 = 1 ∧
+    UiCells.Model.cellTileAtPixel 0 10 6 = 0 ∧
+    UiCells.Model.gridHandleClosest 0 10 6 ≠ UiCells.Model.cellTileAtPixel 0 10 6 ∧
+    Jvm.runJvm (cwGridAnchorRoundingHooks (cwPackIntOffset 2 (-1))) 25 GridDraggableAnchors2d_closestAnchor_prog
+      (initCwDataState [(0, .heapRef 0), (1, .i64 posM04_16)] {} jh0) =
+        some (.i64 (cwPackIntOffset 2 1)) ∧
+    UiCells.Model.gridHandleClosest 2 10 (-4) = 2 ∧
+    UiCells.Model.gridHandleClosest (-1) 10 16 = 1 ∧
+    UiCells.Model.cellTileAtPixel 2 10 (-4) = 1 ∧
+    UiCells.Model.cellTileAtPixel (-1) 10 16 = 0 :=
+  ⟨rfl, rfl, rfl, by decide, rfl, rfl, rfl, rfl, rfl⟩
+
 private abbrev cwSkslLam401Sig : String :=
   "REF_invokeStatic com/alexvanyo/composelife/ui/cells/SKSLNonInteractableCellsKt.SKSLNonInteractableCells_LZQHP4Q$lambda$4$0$1:(Landroidx/compose/ui/graphics/ShaderBrush;Landroidx/compose/ui/graphics/drawscope/ContentDrawScope;)Lkotlin/Unit;"
 
@@ -1078,13 +1147,15 @@ private abbrev cwSkslLam401Sig : String :=
     Unites ComposeLife's REAL lifted JVM bytecode for:
     - `CellWindowKt.getSelectedCellState` (1×1 `FixedSelectingBox` crop at world cell `(cwL + cx, cwT + cy)`)
     - `CanvasNonInteractableCellsKt` (`Canvas` renderer via `LeanDisplay`)
-    - `SKSLNonInteractableCellsKt` (`SKSL` renderer via `LeanDisplay`)
-    - `UiCells.Model.gridAnchorClosest` (`ViewportMath` inverse coordinate map)
+    - `SKSLNonInteractableCellsKt` (`SKSL` renderer via `LeanDisplay`, over valid even-parity &
+      interior in-window domain)
+    - `UiCells.Model.cellTileAtPixel` (floor-division tile hit-test matching `LineSegmentPath` /
+      `InteractableCells`, distinct from `GridDraggableAnchors2d.closestAnchor` rounding)
 
-    Proves that for ANY well-formed `Display.CellGridRenderSpec`, live cell grid `cells`, and
-    window-relative cell `(cx, cy) ∈ [0, windowW) × [0, windowH)`:
+    Proves that for ANY well-formed `Display.CellGridRenderSpec` with even `(cellSizePx - sizePx)`
+    parity, live cell grid `cells`, and window-relative cell `(cx, cy) ∈ [0, windowW) × [0, windowH)`:
     1. Tapping ANY pixel `(px, py)` inside `spec.tileRect cx cy` maps back to exact cell `(cx, cy)`
-       via `gridAnchorClosest`.
+       via floor division `cellTileAtPixel`.
     2. Cropping a 1×1 `FixedSelectingBox` at `(cwL + cx, cwT + cy)` via real
        `CellWindowKt.getSelectedCellState` bytecode yields a `CellState` where `(cwL + cx, cwT + cy)`
        is alive iff `cells cx cy = true` (and every other cell is dead).
@@ -1095,6 +1166,7 @@ private abbrev cwSkslLam401Sig : String :=
 theorem touch_crop_matches_rendered_cell
     (q : CellDispQuantizer) (spec : Display.CellGridRenderSpec)
     (hwf : spec.WellFormed)
+    (hEvenParity : (spec.cellSizePx - spec.sizePx) % 2 = 0)
     (cells : Int → Int → Bool)
     (aliveColor deadColor : UInt64) (cwL cwT : UInt32)
     (cellPx sf cf : Float32) (vpSize pixelOff : UInt64)
@@ -1160,10 +1232,10 @@ theorem touch_crop_matches_rendered_cell
           [(0, .ext (.user (.shaderBrush spec maskCoords))),
            (1, .ext (.user (.sentinel "ContentDrawScope")))]) =
         some (.ext .unitObj, skslDrawEndSt) ∧
-      -- (1) Touch-to-cell inverse: every pixel in `tileRect cx cy` maps to `(cx, cy)`
+      -- (1) Touch-to-cell inverse: every pixel in `tileRect cx cy` maps to `(cx, cy)` via floor division
       (∀ px py : Int, (spec.tileRect cx cy).containsPoint px py →
-        UiCells.Model.gridAnchorClosest 0 spec.cellSizePx (px - spec.originX) = cx ∧
-        UiCells.Model.gridAnchorClosest 0 spec.cellSizePx (py - spec.originY) = cy) ∧
+        UiCells.Model.cellTileAtPixel 0 spec.cellSizePx (px - spec.originX) = cx ∧
+        UiCells.Model.cellTileAtPixel 0 spec.cellSizePx (py - spec.originY) = cy) ∧
       -- (2) Crop matches cell liveness at `(cellX, cellY)` and excludes all other coordinates
       gridOfCells cropped (cellX.toInt, cellY.toInt) = cells cx cy ∧
       (∀ c : Coord, c ≠ (cellX.toInt, cellY.toInt) → gridOfCells cropped c = false) ∧
@@ -1186,7 +1258,7 @@ theorem touch_crop_matches_rendered_cell
       (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
   have ⟨canvasEndSt, skslCacheEndSt, skslDrawEndSt,
         hCanvasRun, hSkslCacheRun, hSkslDrawRun, _, hAliveRender, hDeadRender, _⟩ :=
-    cellsRenderer_zero_bleed_and_clip_containment q spec hwf cells aliveColor deadColor cwL cwT
+    cellsRenderer_zero_bleed_and_clip_containment q spec hwf hEvenParity cells aliveColor deadColor cwL cwT
       cellPx sf cf vpSize pixelOff hq hw32 hh32 hLen32 spec.windowRect
   have hBoardAt : gridOfCells board (cellX.toInt, cellY.toInt) = cells cx cy := by
     unfold gridOfCells board coords cellDispAliveCoords
@@ -1236,7 +1308,7 @@ theorem touch_crop_matches_rendered_cell
     exact hAliveRender cx cy hcx hcy halive
   · intro hdead px py hTile
     rw [hCropAt] at hdead
-    exact hDeadRender cx cy px py hTile hdead
+    exact hDeadRender cx cy px py hcx hcy hTile hdead
 
 /-! ### Part 6: Bytecode Equivalence for `CellWindowKt` Composables & Recompose Lambdas (6 methods) -/
 

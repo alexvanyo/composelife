@@ -23,6 +23,25 @@ theorem gridAnchor_roundtrip (origin scale anchor : Int) (hpos : scale ≠ 0) :
     gridAnchorClosest origin scale (gridAnchorPos origin scale anchor) = anchor :=
   gridAnchor_roundtrip_Impl origin scale anchor hpos
 
+theorem cellTileAtPixel_roundtrip (origin scale anchor : Int) (hpos : scale ≠ 0) :
+    cellTileAtPixel origin scale (gridAnchorPos origin scale anchor) = anchor :=
+  cellTileAtPixel_roundtrip_Impl origin scale anchor hpos
+
+theorem gridHandleClosest_roundtrip (origin scale anchor : Int) (hpos : 0 < scale) :
+    gridHandleClosest origin scale (gridAnchorPos origin scale anchor) = anchor :=
+  gridHandleClosest_roundtrip_Impl origin scale anchor hpos
+
+theorem gridHandleClosest_ne_cellTileAtPixel_witness :
+    gridHandleClosest 0 10 6 = 1 ∧
+    cellTileAtPixel 0 10 6 = 0 ∧
+    gridHandleClosest 0 10 6 ≠ cellTileAtPixel 0 10 6 ∧
+    float32RoundToInt? (Float32.ofBits 0x3f19999a) = some 1 ∧
+    float32RoundToInt? (Float32.ofBits 0x3fcccccd) = some 2 ∧
+    float32RoundToInt? (Float32.ofBits 0xbecccccd) = some 0 ∧
+    float32RoundToInt? (Float32.ofBits 0xbf19999a) = some 0xFFFFFFFF ∧
+    float32RoundToInt? (Float32.ofBits 0x7fc00000) = none :=
+  gridHandleClosest_ne_cellTileAtPixel_witness_Impl
+
 theorem setScaleRange_empty_none (curScale : Float32) (r : FloatRangeModel)
     (hemp : r.isEmpty = true) :
     setScaleRangeModel curScale r = none :=

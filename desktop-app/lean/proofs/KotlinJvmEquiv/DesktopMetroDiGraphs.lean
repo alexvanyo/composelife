@@ -68,20 +68,36 @@ private def dmgClsTraceContext : String :=
 private def dmgClsLifecycle : String :=
   "dev/zacsweers/metro/internal/GraphLifecycleState"
 
-/-- Lightweight non-recursive reference summary used inside factory dependency records and
-    `TracedProvider` delegate slots. -/
+/-- Reference summary used inside factory dependency records, `DoubleCheck` delegates, and
+    `TracedProvider` delegate slots. Exhaustively covers every `DmgVal` constructor without any
+    lossy catch-all. -/
 inductive DmgRef where
   | heap (addr : Nat)
   | doubleCheck (dcId : Nat)
   | tracedProvider (tpId : Nat)
   | setFactory (dcIds : List Nat)
-  | providerOf (inner : Nat)
+  | setFactoryBuilder
+  | providerOf (inner : DmgRef)
+  | factory (fid : Nat)
+  | algoCompanion (cls : String)
+  | lazyWrapper (dcId : Nat)
+  | singleton (dcId : Nat) (bindingType : String)
+  | updatablesSet (items : List (Nat × String))
+  | composeLifeAppUi (prefsTpId : Nat) (uiGraphTpId : Nat)
+  | emptyCloseable
+  | eventMetadataCloseable (sectionName : String)
+  | eventMetadata (sectionName : String)
+  | sectionCloseable (sectionName : String)
   | tracer (id : Nat)
   | appArgs (id : Nat)
   | uiArgs (id : Nat)
   | loadedPrefsArgs (id : Nat)
+  | strVal (s : String)
+  | className (cls : String)
+  | pairRef (fst snd : DmgRef)
+  | strArrVal (xs : List String)
+  | primVal
   | nullRef
-  | other
   deriving DecidableEq
 
 /-- Domain extension values for Metro DI graph JVM bytecode execution. -/
@@ -93,7 +109,7 @@ inductive DmgExt where
   | tracedProviderRef (tpId : Nat)
   | doubleCheckRef (dcId : Nat)
   | providerOf (target : DmgRef)
-  | metroFactory (cls : String) (deps : List DmgRef)
+  | metroFactory (fid : Nat) (cls : String) (deps : List DmgRef)
   | algoCompanion (cls : String)
   | setFactoryBuilder
   | setFactory (dcIds : List Nat)
@@ -113,13 +129,31 @@ private def valToDmgRef : DmgVal → DmgRef
   | .ext (.doubleCheckRef dcId) => .doubleCheck dcId
   | .ext (.tracedProviderRef tpId) => .tracedProvider tpId
   | .ext (.setFactory dcIds) => .setFactory dcIds
-  | .ext (.providerOf (.heap a)) => .providerOf a
+  | .ext .setFactoryBuilder => .setFactoryBuilder
+  | .ext (.providerOf target) => .providerOf target
+  | .ext (.metroFactory fid _ _) => .factory fid
+  | .ext (.algoCompanion cls) => .algoCompanion cls
+  | .ext (.lazyWrapper dcId) => .lazyWrapper dcId
+  | .ext (.singletonInstance dcId ty) => .singleton dcId ty
+  | .ext (.updatablesSet items) => .updatablesSet items
+  | .ext (.composeLifeAppUi p u) => .composeLifeAppUi p u
+  | .ext .emptyCloseable => .emptyCloseable
+  | .ext (.eventMetadataCloseable s) => .eventMetadataCloseable s
+  | .ext (.eventMetadata s) => .eventMetadata s
+  | .ext (.sectionCloseable s) => .sectionCloseable s
   | .ext (.tracer id) => .tracer id
   | .ext (.appGraphArgs id) => .appArgs id
   | .ext (.uiGraphArgs id) => .uiArgs id
   | .ext (.uiWithLoadedPrefsArgs id) => .loadedPrefsArgs id
+  | .str s => .strVal s
+  | .classRef cls => .className cls
+  | .allocRef cls => .className cls
+  | .pair a b => .pairRef (valToDmgRef a) (valToDmgRef b)
+  | .strArr xs => .strArrVal xs.toList
+  | .i32 _ | .i64 _ | .f32 _ | .f64 _ | .bool _ | .boxedBool _
+  | .boxedByte _ | .boxedUByte _ | .boxedInt _ | .boxedUInt _
+  | .boxedLong _ | .boxedULong _ | .unit | .uninit => .primVal
   | .null => .nullRef
-  | _ => .other
 
 /-- O(1)-prepend heap state for Metro DI graphs (`tracedProviders`, `doubleChecks`, and event
     logs are stored most-recent-first via `::` to avoid quadratic list copying in kernel WHNF). -/
@@ -129,6 +163,9 @@ structure DmgHeap where
   tracedProviders : List (Nat × String × DmgRef) := []
   nextDcId : Nat := 0
   doubleChecks : List (Nat × String × Option (Nat × String)) := []
+  doubleCheckDelegates : List (Nat × DmgRef) := []
+  nextFactoryId : Nat := 0
+  factories : List (Nat × String × List DmgRef) := []
   builderProvidersRev : List Nat := []
   builderCapacity : Option (UInt32 × UInt32) := none
   wiredFactoriesRev : List (String × List DmgRef) := []
@@ -223,7 +260,7 @@ private def dmgExtCheckCast (cls : String) (ext : DmgExt) : Option DmgVal :=
   | "java/lang/Object", _ => some (.ext ext)
   | "dev/zacsweers/metro/Provider", .tracedProviderRef _ => some (.ext ext)
   | "dev/zacsweers/metro/Provider", .doubleCheckRef _ => some (.ext ext)
-  | "dev/zacsweers/metro/Provider", .metroFactory _ _ => some (.ext ext)
+  | "dev/zacsweers/metro/Provider", .metroFactory _ _ _ => some (.ext ext)
   | "dev/zacsweers/metro/Provider", .providerOf _ => some (.ext ext)
   | "dev/zacsweers/metro/Provider", .setFactory _ => some (.ext ext)
   | "java/util/Set", .updatablesSet _ => some (.ext ext)
@@ -319,10 +356,14 @@ private def dmgStepInvokeStatic (st : DmgState) (cls method _desc : String) :
       match dmgPopNRev arity [] st.stack with
       | some (args, rest) =>
         let deps := args.map valToDmgRef
+        let fid := st.heap.nextFactoryId
         .inl (some { st with
           pc := st.pc + 1
-          stack := .ext (.metroFactory cls deps) :: rest
-          heap := { st.heap with wiredFactoriesRev := (cls, deps) :: st.heap.wiredFactoriesRev } })
+          stack := .ext (.metroFactory fid cls deps) :: rest
+          heap := { st.heap with
+            nextFactoryId := fid + 1
+            factories := (fid, cls, deps) :: st.heap.factories
+            wiredFactoriesRev := (cls, deps) :: st.heap.wiredFactoriesRev } })
       | none => .inr none
     | none => .inr none
   else
@@ -338,7 +379,8 @@ private def dmgStepInvokeStatic (st : DmgState) (cls method _desc : String) :
           stack := .ext (.doubleCheckRef dcId) :: rest
           heap := { st.heap with
             nextDcId := dcId + 1
-            doubleChecks := (dcId, tyName, none) :: st.heap.doubleChecks } })
+            doubleChecks := (dcId, tyName, none) :: st.heap.doubleChecks
+            doubleCheckDelegates := (dcId, .tracedProvider tpId) :: st.heap.doubleCheckDelegates } })
       | none => .inr none
     | "lazy", .ext (.doubleCheckRef dcId) :: rest =>
       .inl (some { st with pc := st.pc + 1, stack := .ext (.lazyWrapper dcId) :: rest })
@@ -400,10 +442,14 @@ private def dmgStepInvokeStatic (st : DmgState) (cls method _desc : String) :
     | "create$default",
         .null :: .i32 12 :: .null :: .null :: tracerProv :: dispProv :: .ext (.algoCompanion _) :: rest =>
       let deps := [valToDmgRef dispProv, valToDmgRef tracerProv]
+      let fid := st.heap.nextFactoryId
       .inl (some { st with
         pc := st.pc + 1
-        stack := .ext (.metroFactory cls deps) :: rest
-        heap := { st.heap with wiredFactoriesRev := (cls, deps) :: st.heap.wiredFactoriesRev } })
+        stack := .ext (.metroFactory fid cls deps) :: rest
+        heap := { st.heap with
+          nextFactoryId := fid + 1
+          factories := (fid, cls, deps) :: st.heap.factories
+          wiredFactoriesRev := (cls, deps) :: st.heap.wiredFactoriesRev } })
     | _, _ => .inr none
   | _ => .inr none
 
@@ -724,34 +770,264 @@ def hasLifecycleClosed (jh : Jvm.JvmHeap DmgExt) (graphAddr : Nat) (expectedCls 
      | _ => false)
   | _ => false
 
-/-- True iff a `DmgVal` contains no `UiScope` references (`UiGraphArguments`,
-    `UiWithLoadedPreferencesGraphArguments`, `DesktopUiGraphImpl`, or `ComposeLifeAppUi`). -/
-def valHasNoUiScopeLeak (jh : Jvm.JvmHeap DmgExt) : DmgVal → Bool
-  | .ext (.uiGraphArgs _) => false
-  | .ext (.uiWithLoadedPrefsArgs _) => false
-  | .ext (.composeLifeAppUi _ _) => false
-  | .ext (.providerOf (.uiArgs _)) => false
-  | .ext (.providerOf (.loadedPrefsArgs _)) => false
-  | .ext (.metroFactory _ deps) =>
-    deps.all fun d => match d with | .uiArgs _ | .loadedPrefsArgs _ => false | _ => true
-  | .heapRef addr =>
-    match jh.objects.toList[addr]? with
-    | some (.instance cls _) => cls != dmgClsUiGraphImpl && cls != dmgClsLoadedPrefsGraphImpl
-    | _ => true
-  | _ => true
-
-/-- True iff every field on `graphAddr` has zero `UiScope` references. -/
-def appGraphHasNoUiScopeLeak (jh : Jvm.JvmHeap DmgExt) (graphAddr : Nat) : Bool :=
-  match jh.objects.toList[graphAddr]? with
-  | some (.instance cls fields) =>
-    cls == dmgClsAppGraphImpl && fields.all (fun (_, v) => valHasNoUiScopeLeak jh v)
-  | _ => false
-
 private def dmgBytesPrefix (pat bs : List UInt8) : Bool :=
   match pat, bs with
   | [], _ => true
   | p :: ps, b :: bs' => p == b && dmgBytesPrefix ps bs'
   | _, [] => false
+
+private def dmgPatDesktopUiGraph : List UInt8 := "DesktopUiGraph".toUTF8.data.toList
+private def dmgPatUiScope : List UInt8 := "UiScope".toUTF8.data.toList
+private def dmgPatUiWithLoadedPrefs : List UInt8 := "UiWithLoadedPreferencesGraph".toUTF8.data.toList
+private def dmgPatComposeLifeAppUi : List UInt8 := "ComposeLifeAppUi".toUTF8.data.toList
+private def dmgPatUiGraphArgs : List UInt8 := "UiGraphArguments".toUTF8.data.toList
+private def dmgPatUiUpdatables : List UInt8 := "UiUpdatables".toUTF8.data.toList
+private def dmgPatWindowState : List UInt8 := "WindowState".toUTF8.data.toList
+private def dmgPatClipboard : List UInt8 := "Clipboard".toUTF8.data.toList
+
+private def hasUiScopeBytes : List UInt8 → Bool
+  | [] => false
+  | b :: rest =>
+    let matched :=
+      if b == 68 then dmgBytesPrefix dmgPatDesktopUiGraph (b :: rest)
+      else if b == 85 then
+        dmgBytesPrefix dmgPatUiScope (b :: rest) ||
+        dmgBytesPrefix dmgPatUiWithLoadedPrefs (b :: rest) ||
+        dmgBytesPrefix dmgPatUiGraphArgs (b :: rest) ||
+        dmgBytesPrefix dmgPatUiUpdatables (b :: rest)
+      else if b == 67 then
+        dmgBytesPrefix dmgPatComposeLifeAppUi (b :: rest) ||
+        dmgBytesPrefix dmgPatClipboard (b :: rest)
+      else if b == 87 then dmgBytesPrefix dmgPatWindowState (b :: rest)
+      else false
+    matched || hasUiScopeBytes rest
+
+/-- Pure single-pass UTF-8 byte detector for any UI-scoped class, field, or binding name
+    (`DesktopUiGraph`, `UiScope`, `UiWithLoadedPreferencesGraph`, `ComposeLifeAppUi`,
+    `UiGraphArguments`, `UiUpdatables`, `WindowState`, `Clipboard`). -/
+def isUiScopeName (s : String) : Bool :=
+  hasUiScopeBytes s.toUTF8.data.toList
+
+private def dmgLookupDc (dcs : List (Nat × String × Option (Nat × String))) (dcId : Nat) :
+    Option (String × Option (Nat × String)) :=
+  match dcs with
+  | [] => none
+  | (id, ty, cached) :: rest => if id == dcId then some (ty, cached) else dmgLookupDc rest dcId
+
+private def dmgLookupDcDel (dels : List (Nat × DmgRef)) (dcId : Nat) : Option DmgRef :=
+  match dels with
+  | [] => none
+  | (id, ref) :: rest => if id == dcId then some ref else dmgLookupDcDel rest dcId
+
+private def dmgLookupFactory (facs : List (Nat × String × List DmgRef)) (fid : Nat) :
+    Option (String × List DmgRef) :=
+  match facs with
+  | [] => none
+  | (id, cls, deps) :: rest => if id == fid then some (cls, deps) else dmgLookupFactory rest fid
+
+private structure DmgSeen where
+  heaps : List Nat := []
+  dcs : List Nat := []
+  tps : List Nat := []
+  facs : List Nat := []
+
+/-- Core exhaustive, fail-closed, fuel-bounded, tail-recursive worklist DFS checking that every
+    `DmgVal` (`.inl`) and `DmgRef` (`.inr`) reachable from the worklist has zero `UiScope` leaks.
+    Handles EVERY constructor of `JvmVal`, `DmgExt`, `HeapObj`, and `DmgRef` with ZERO permissive
+    wildcards, visiting each heap object, `DoubleCheck`, `TracedProvider`, and `MetroFactory` at
+    most once (`O(V + E)` in constant kernel stack space).
+    Returns `false` if any UI-scope leak is reachable, if fuel runs out with pending work, or if
+    any referenced heap/provider/factory ID is missing. -/
+private def dmgVisitWorklist (jh : Jvm.JvmHeap DmgExt) (hp : DmgHeap) :
+    Nat → DmgSeen → List (Sum DmgVal DmgRef) → Bool
+  | _, _, [] => true
+  | 0, _, _ :: _ => false
+  | fuel + 1, seen, item :: work =>
+    match item with
+    | .inl v =>
+      match v with
+      | .i32 _ | .i64 _ | .f32 _ | .f64 _ | .bool _ | .boxedBool _
+      | .boxedByte _ | .boxedUByte _ | .boxedInt _ | .boxedUInt _
+      | .boxedLong _ | .boxedULong _ | .null | .unit | .uninit =>
+        dmgVisitWorklist jh hp fuel seen work
+      | .str s => if isUiScopeName s then false else dmgVisitWorklist jh hp fuel seen work
+      | .classRef cls => if isUiScopeName cls then false else dmgVisitWorklist jh hp fuel seen work
+      | .allocRef cls => if isUiScopeName cls then false else dmgVisitWorklist jh hp fuel seen work
+      | .strArr xs =>
+        if xs.toList.all (fun s => !isUiScopeName s) then dmgVisitWorklist jh hp fuel seen work
+        else false
+      | .pair a b => dmgVisitWorklist jh hp fuel seen (.inl a :: .inl b :: work)
+      | .heapRef addr =>
+        if seen.heaps.contains addr then dmgVisitWorklist jh hp fuel seen work
+        else
+          let seen' := { seen with heaps := addr :: seen.heaps }
+          match jh.get? addr with
+          | some (.instance cls fields) =>
+            if isUiScopeName cls || fields.any (fun p => isUiScopeName p.1) then false
+            else dmgVisitWorklist jh hp fuel seen' (fields.map (fun p => .inl p.2) ++ work)
+          | some (.objArray elemCls elems) =>
+            if isUiScopeName elemCls then false
+            else dmgVisitWorklist jh hp fuel seen' (elems.toList.map .inl ++ work)
+          | some (.stringBuilder buf) =>
+            if isUiScopeName buf then false else dmgVisitWorklist jh hp fuel seen' work
+          | some (.boolArray _) | some (.byteArray _) | some (.charArray _) | some (.shortArray _)
+          | some (.intArray _) | some (.longArray _) | some (.floatArray _) | some (.doubleArray _) =>
+            dmgVisitWorklist jh hp fuel seen' work
+          | none => false
+      | .ext e =>
+        match e with
+        | .tracer _ => dmgVisitWorklist jh hp fuel seen work
+        | .appGraphArgs _ => dmgVisitWorklist jh hp fuel seen work
+        | .uiGraphArgs _ => false
+        | .uiWithLoadedPrefsArgs _ => false
+        | .composeLifeAppUi _ _ => false
+        | .tracedProviderRef tpId =>
+          if seen.tps.contains tpId then dmgVisitWorklist jh hp fuel seen work
+          else
+            match dmgLookupTp hp.tracedProviders tpId with
+            | some (tyName, delRef) =>
+              if isUiScopeName tyName then false
+              else dmgVisitWorklist jh hp fuel { seen with tps := tpId :: seen.tps } (.inr delRef :: work)
+            | none => false
+        | .doubleCheckRef dcId =>
+          if seen.dcs.contains dcId then dmgVisitWorklist jh hp fuel seen work
+          else
+            match dmgLookupDc hp.doubleChecks dcId, dmgLookupDcDel hp.doubleCheckDelegates dcId with
+            | some (tyName, cached?), some delRef =>
+              if isUiScopeName tyName then false
+              else if !(match cached? with | none => true | some (_, cTy) => !isUiScopeName cTy) then
+                false
+              else dmgVisitWorklist jh hp fuel { seen with dcs := dcId :: seen.dcs } (.inr delRef :: work)
+            | _, _ => false
+        | .providerOf target => dmgVisitWorklist jh hp fuel seen (.inr target :: work)
+        | .metroFactory fid cls deps =>
+          if isUiScopeName cls then false
+          else if seen.facs.contains fid then
+            dmgVisitWorklist jh hp fuel seen (deps.map .inr ++ work)
+          else
+            match dmgLookupFactory hp.factories fid with
+            | some (fCls, fDeps) =>
+              if isUiScopeName fCls then false
+              else dmgVisitWorklist jh hp fuel { seen with facs := fid :: seen.facs }
+                (deps.map .inr ++ fDeps.map .inr ++ work)
+            | none => false
+        | .algoCompanion cls =>
+          if isUiScopeName cls then false else dmgVisitWorklist jh hp fuel seen work
+        | .setFactoryBuilder =>
+          dmgVisitWorklist jh hp fuel seen
+            (hp.builderProvidersRev.map (fun dcId => .inr (.doubleCheck dcId)) ++ work)
+        | .setFactory dcIds =>
+          dmgVisitWorklist jh hp fuel seen
+            (dcIds.map (fun dcId => .inr (.doubleCheck dcId)) ++ work)
+        | .lazyWrapper dcId =>
+          dmgVisitWorklist jh hp fuel seen (.inr (.doubleCheck dcId) :: work)
+        | .singletonInstance dcId bindingType =>
+          if isUiScopeName bindingType then false
+          else dmgVisitWorklist jh hp fuel seen (.inr (.doubleCheck dcId) :: work)
+        | .updatablesSet items =>
+          if items.any (fun p => isUiScopeName p.2) then false
+          else dmgVisitWorklist jh hp fuel seen
+            (items.map (fun p => .inr (.doubleCheck p.1)) ++ work)
+        | .emptyCloseable => dmgVisitWorklist jh hp fuel seen work
+        | .eventMetadataCloseable s =>
+          if isUiScopeName s then false else dmgVisitWorklist jh hp fuel seen work
+        | .eventMetadata s =>
+          if isUiScopeName s then false else dmgVisitWorklist jh hp fuel seen work
+        | .sectionCloseable s =>
+          if isUiScopeName s then false else dmgVisitWorklist jh hp fuel seen work
+    | .inr r =>
+      match r with
+      | .heap addr =>
+        dmgVisitWorklist jh hp fuel seen (.inl (.heapRef addr) :: work)
+      | .doubleCheck dcId =>
+        if seen.dcs.contains dcId then dmgVisitWorklist jh hp fuel seen work
+        else
+          match dmgLookupDc hp.doubleChecks dcId, dmgLookupDcDel hp.doubleCheckDelegates dcId with
+          | some (tyName, cached?), some delRef =>
+            if isUiScopeName tyName then false
+            else if !(match cached? with | none => true | some (_, cTy) => !isUiScopeName cTy) then
+              false
+            else dmgVisitWorklist jh hp fuel { seen with dcs := dcId :: seen.dcs } (.inr delRef :: work)
+          | _, _ => false
+      | .tracedProvider tpId =>
+        if seen.tps.contains tpId then dmgVisitWorklist jh hp fuel seen work
+        else
+          match dmgLookupTp hp.tracedProviders tpId with
+          | some (tyName, delRef) =>
+            if isUiScopeName tyName then false
+            else dmgVisitWorklist jh hp fuel { seen with tps := tpId :: seen.tps } (.inr delRef :: work)
+          | none => false
+      | .setFactory dcIds =>
+        dmgVisitWorklist jh hp fuel seen
+          (dcIds.map (fun dcId => .inr (.doubleCheck dcId)) ++ work)
+      | .setFactoryBuilder =>
+        dmgVisitWorklist jh hp fuel seen
+          (hp.builderProvidersRev.map (fun dcId => .inr (.doubleCheck dcId)) ++ work)
+      | .providerOf inner => dmgVisitWorklist jh hp fuel seen (.inr inner :: work)
+      | .factory fid =>
+        if seen.facs.contains fid then dmgVisitWorklist jh hp fuel seen work
+        else
+          match dmgLookupFactory hp.factories fid with
+          | some (cls, deps) =>
+            if isUiScopeName cls then false
+            else dmgVisitWorklist jh hp fuel { seen with facs := fid :: seen.facs }
+              (deps.map .inr ++ work)
+          | none => false
+      | .algoCompanion cls =>
+        if isUiScopeName cls then false else dmgVisitWorklist jh hp fuel seen work
+      | .lazyWrapper dcId =>
+        dmgVisitWorklist jh hp fuel seen (.inr (.doubleCheck dcId) :: work)
+      | .singleton dcId ty =>
+        if isUiScopeName ty then false
+        else dmgVisitWorklist jh hp fuel seen (.inr (.doubleCheck dcId) :: work)
+      | .updatablesSet items =>
+        if items.any (fun p => isUiScopeName p.2) then false
+        else dmgVisitWorklist jh hp fuel seen
+          (items.map (fun p => .inr (.doubleCheck p.1)) ++ work)
+      | .composeLifeAppUi _ _ => false
+      | .emptyCloseable => dmgVisitWorklist jh hp fuel seen work
+      | .eventMetadataCloseable s =>
+        if isUiScopeName s then false else dmgVisitWorklist jh hp fuel seen work
+      | .eventMetadata s =>
+        if isUiScopeName s then false else dmgVisitWorklist jh hp fuel seen work
+      | .sectionCloseable s =>
+        if isUiScopeName s then false else dmgVisitWorklist jh hp fuel seen work
+      | .tracer _ => dmgVisitWorklist jh hp fuel seen work
+      | .appArgs _ => dmgVisitWorklist jh hp fuel seen work
+      | .uiArgs _ => false
+      | .loadedPrefsArgs _ => false
+      | .strVal s => if isUiScopeName s then false else dmgVisitWorklist jh hp fuel seen work
+      | .className cls => if isUiScopeName cls then false else dmgVisitWorklist jh hp fuel seen work
+      | .pairRef a b => dmgVisitWorklist jh hp fuel seen (.inr a :: .inr b :: work)
+      | .strArrVal xs =>
+        if xs.all (fun s => !isUiScopeName s) then dmgVisitWorklist jh hp fuel seen work else false
+      | .primVal => dmgVisitWorklist jh hp fuel seen work
+      | .nullRef => dmgVisitWorklist jh hp fuel seen work
+
+/-- Exhaustive, fail-closed, fuel-bounded transitive check that a `DmgRef` and every object,
+    `DoubleCheck`, `TracedProvider`, `SetFactory`, `ProviderKt.providerOf`, and Metro factory
+    reachable from it contains zero `UiScope` references or bindings. -/
+def dmgRefHasNoUiScopeLeak (jh : Jvm.JvmHeap DmgExt) (hp : DmgHeap) (fuel : Nat) (r : DmgRef) :
+    Bool :=
+  dmgVisitWorklist jh hp fuel {} [.inr r]
+
+/-- Exhaustive, fail-closed, fuel-bounded transitive check that a `DmgVal` and every heap object
+    or provider wrapper reachable from it contains zero `UiScope` references or bindings. -/
+def valHasNoUiScopeLeak (jh : Jvm.JvmHeap DmgExt) (hp : DmgHeap) (fuel : Nat) (v : DmgVal) :
+    Bool :=
+  dmgVisitWorklist jh hp fuel {} [.inl v]
+
+/-- True iff `graphAddr` is a `DesktopApplicationGraph$Impl` and EVERY field—including
+    transitively through all `DoubleCheck`, `TracedProvider`, `SetFactory`, `ProviderKt.providerOf`,
+    Metro factory dependencies, and reachable `.heapRef` objects—has zero `UiScope` leaks. -/
+def appGraphHasNoUiScopeLeak (jh : Jvm.JvmHeap DmgExt) (hp : DmgHeap) (graphAddr : Nat)
+    (fuel : Nat := 256) : Bool :=
+  match jh.get? graphAddr with
+  | some (.instance cls fields) =>
+    cls == dmgClsAppGraphImpl &&
+    !fields.any (fun p => isUiScopeName p.1) &&
+    dmgVisitWorklist jh hp fuel { heaps := [graphAddr] } (fields.map (fun p => .inl p.2))
+  | _ => false
 
 private def hasTestOrFakeBytes : List UInt8 → Bool
   | 84 :: 101 :: 115 :: 116 :: _ => true -- ASCII "Test"
@@ -1712,6 +1988,18 @@ theorem desktopApplicationGraph_doubleCheck_singleton_identity
 
 /-! ### Universal Theorem 3 — Zero `UiScope` Leaks into `AppScope` & Non-Null Factory/UI Outputs -/
 
+private theorem desktopApplicationGraph_init_no_ui_scope_leak
+    (tracerId appArgsId : Nat) :
+    let jhApp := (({} : Jvm.JvmHeap DmgExt).allocFast (.instance dmgClsAppGraphImpl [])).2
+    ∃ stInit,
+      Jvm.runJvmRes dmgHooks 650 DesktopApplicationGraph_Impl_init_prog
+        (dmgInit [(0, .heapRef 0), (1, .ext (.tracer tracerId)),
+          (2, .ext (.appGraphArgs appArgsId))] jhApp) =
+        some (.unit, stInit) ∧
+      appGraphHasNoUiScopeLeak stInit.jvmHeap stInit.heap 0 = true := by
+  intro jhApp
+  jvm_prove
+
 /-- **Theorem 3 (Zero `UiScope` leaks into `AppScope` & non-null `Factory.create` / `DesktopUiGraph` outputs)**:
     1. `DesktopApplicationGraph$Factory$Impl.create(tracer, appArgs)` returns a non-null
        `DesktopApplicationGraph$Impl` (`heapRef 1 ≠ .null`) and delegates through the synthetic
@@ -1757,7 +2045,7 @@ theorem desktopApplicationGraph_factory_no_ui_leaks_and_uiGraph_outputs
         (dmgInit [(0, .heapRef 0), (1, .ext (.tracer tracerId)),
           (2, .ext (.appGraphArgs appArgsId))] jhApp) =
         some (.unit, stInit) ∧
-      appGraphHasNoUiScopeLeak stInit.jvmHeap 0 = true) ∧
+      appGraphHasNoUiScopeLeak stInit.jvmHeap stInit.heap 0 = true) ∧
     (∃ stUiUpd,
       Jvm.runJvmRes dmgHooks 35 DesktopApplicationGraph_Impl_DesktopUiGraphImpl_getUiUpdatables_prog
         (dmgInit [(0, .heapRef 2)] jhUi) =
@@ -1780,10 +2068,64 @@ theorem desktopApplicationGraph_factory_no_ui_leaks_and_uiGraph_outputs
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · jvm_prove
   · jvm_prove
-  · jvm_prove
+  · exact desktopApplicationGraph_init_no_ui_scope_leak tracerId appArgsId
   · jvm_prove
   · cases traceEnabled <;> jvm_prove
   · jvm_prove
+
+/-- **Concrete Negative Witnesses for `appGraphHasNoUiScopeLeak`**:
+    Proves that `appGraphHasNoUiScopeLeak` actively traverses `.doubleCheckRef`,
+    `.tracedProviderRef`, `MetroFactory` dependency lists, `ProviderKt.providerOf`, and nested
+    `.heapRef` objects rather than skipping them:
+    1. Injecting a `DesktopUiGraphImpl` instance inside a `.doubleCheckRef` field (via
+       `DoubleCheck -> TracedProvider -> providerOf(.heap uiAddr)`) makes
+       `appGraphHasNoUiScopeLeak = false`.
+    2. Injecting a `UiGraphArguments` (`.uiArgs`) inside a `TracedProvider`'s factory dependency
+       list makes `appGraphHasNoUiScopeLeak = false`.
+    3. Injecting a `UiWithLoadedPreferencesGraph` / `UiScope` provider inside a `.doubleCheckRef`
+       field makes `appGraphHasNoUiScopeLeak = false`.
+    4. Injecting a `DesktopUiGraphImpl` inside a nested `.heapRef` holder object's field makes
+       `appGraphHasNoUiScopeLeak = false`. -/
+theorem appGraphHasNoUiScopeLeak_rejects_injected_ui_leaks :
+    -- 1. DesktopUiGraphImpl hidden behind DoubleCheck -> TracedProvider -> providerOf(.heap 1)
+    (let jh :=
+      let (_, j1) := ({} : Jvm.JvmHeap DmgExt).allocFast
+        (.instance dmgClsAppGraphImpl [("leakedProvider", .ext (.doubleCheckRef 0))])
+      (j1.allocFast (.instance dmgClsUiGraphImpl [])).2
+     let hp : DmgHeap := {
+       doubleChecks := [(0, "SomeAppBinding", none)]
+       doubleCheckDelegates := [(0, .tracedProvider 0)]
+       tracedProviders := [(0, "SomeAppBinding", .providerOf (.heap 1))]
+     }
+     appGraphHasNoUiScopeLeak jh hp 0 = false) ∧
+    -- 2. UiGraphArguments hidden behind TracedProvider -> MetroFactory(deps := [.uiArgs 7])
+    (let jh :=
+      (({} : Jvm.JvmHeap DmgExt).allocFast
+        (.instance dmgClsAppGraphImpl [("leakedTracedProvider", .ext (.tracedProviderRef 0))])).2
+     let hp : DmgHeap := {
+       tracedProviders := [(0, "AppService", .factory 0)]
+       factories := [(0, "com/alexvanyo/composelife/AppService$MetroFactory", [.uiArgs 7])]
+     }
+     appGraphHasNoUiScopeLeak jh hp 0 = false) ∧
+    -- 3. UiWithLoadedPreferencesGraph / UiScope binding wrapped in DoubleCheck
+    (let jh :=
+      (({} : Jvm.JvmHeap DmgExt).allocFast
+        (.instance dmgClsAppGraphImpl [("loadedPrefsProvider", .ext (.doubleCheckRef 0))])).2
+     let hp : DmgHeap := {
+       doubleChecks := [(0, "UiWithLoadedPreferencesGraph", none)]
+       doubleCheckDelegates := [(0, .tracedProvider 0)]
+       tracedProviders := [(0, "UiWithLoadedPreferencesGraph", .providerOf .nullRef)]
+     }
+     appGraphHasNoUiScopeLeak jh hp 0 = false) ∧
+    -- 4. DesktopUiGraphImpl hidden inside a nested .heapRef holder object
+    (let jh :=
+      let (_, j1) := ({} : Jvm.JvmHeap DmgExt).allocFast
+        (.instance dmgClsAppGraphImpl [("holder", .heapRef 1)])
+      let (_, j2) := j1.allocFast
+        (.instance "com/alexvanyo/composelife/AppHolder" [("child", .heapRef 2)])
+      (j2.allocFast (.instance dmgClsUiGraphImpl [])).2
+     appGraphHasNoUiScopeLeak jh {} 0 = false) := by
+  refine ⟨by decide, by decide, by decide, by decide⟩
 
 /-! ### Universal Theorem 4 — Production-Only Wiring & Dispatcher Confinement -/
 

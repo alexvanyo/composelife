@@ -57,4 +57,4 @@ roots = ["ComposeLife.UiMobile.Model", "ComposeLife.UiMobile.Contract"]
 [[lean_lib]]
 name = "ComposeLifeExternalDeps"
 srcDir = "../../lean-external-deps/lean"
-roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract"]
+roots = ["ComposeLife.ExternalDeps.Model", "ComposeLife.ExternalDeps.Contract", "ComposeLife.ExternalDeps.Material3"]
